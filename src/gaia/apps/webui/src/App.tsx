@@ -1166,21 +1166,19 @@ function App() {
             <LogsDialog />
             <Presence show={showShortcuts} className="presence--exit-only"><ShortcutsDialog onClose={() => setShowShortcuts(false)} /></Presence>
             <UpdateIndicator />
-            {createError && (
-                <InToastDock>
-                    <div className="toast toast-dismissible" role="alert">
-                        <span>{createError}</span>
-                        <button
-                            type="button"
-                            className="toast-dismiss"
-                            onClick={() => setCreateError(null)}
-                            aria-label={t('banner.dismiss')}
-                        >
-                            <X size={14} aria-hidden="true" />
-                        </button>
-                    </div>
-                </InToastDock>
-            )}
+            <InToastDock>
+                <Presence show={!!createError} className="toast toast-dismissible" appear={false}>
+                    <span role="alert">{createError}</span>
+                    <button
+                        type="button"
+                        className="toast-dismiss"
+                        onClick={() => setCreateError(null)}
+                        aria-label={t('banner.dismiss')}
+                    >
+                        <X size={14} aria-hidden="true" />
+                    </button>
+                </Presence>
+            </InToastDock>
         </div>
     );
 }

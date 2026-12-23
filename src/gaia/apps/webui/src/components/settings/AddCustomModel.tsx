@@ -8,6 +8,7 @@ import { useT } from '../../i18n/useT';
 import { ErrorNotice } from './ErrorNotice';
 import type { CustomModelReport } from '../../types';
 import { Presence } from '../motion';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 /** Paste a Hugging Face link, see what GAIA checked, and add the model to the list. */
 export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => void }) {
@@ -20,6 +21,7 @@ export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => 
     const [error, setError] = useState<string | null>(null);
     // The link the newest check was for; an older answer is dropped.
     const asked = useRef('');
+    const needs = useFormNeeds();
 
     const check = useCallback(async (nextFile: string) => {
         const link = url.trim();
@@ -59,7 +61,10 @@ export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => 
     return (
         <form
             className="settings-field custom-model-add"
-            onSubmit={(e) => { e.preventDefault(); void check(''); }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (busy === null && needs.check([{ id: 'custom-model-url', missing: !url.trim(), message: t('formNeed.modelLink') }])) void check('');
+            }}
         >
             <label className="visually-hidden" htmlFor="custom-model-url">{t('settings.custom.title')}</label>
             <span className="settings-hint">{t('settings.custom.hint')}</span>
@@ -76,11 +81,13 @@ export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => 
                     readOnly={busy !== null}
                     onChange={(e) => { setUrl(e.target.value); setReport(null); setFile(''); asked.current = ''; }}
                     placeholder="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF"
+                    {...needProps('custom-model-url', needs.line('custom-model-url', !url.trim()))}
                 />
-                <button type="submit" className="btn-secondary" disabled={busy !== null || !url.trim()}>
+                <button type="submit" className="btn-secondary" disabled={busy !== null}>
                     {busy === 'check' ? <Loader2 size={13} className="spin" /> : null} {t('settings.custom.check')}
                 </button>
             </div>
+            <NeedLine id="custom-model-url" message={needs.line('custom-model-url', !url.trim())} />
             {report && (() => {
                 const list = (
                     <ul className="custom-model-checks" aria-label={t('settings.custom.checks')}>

@@ -69,7 +69,7 @@ describe('ModelSettings add provider', () => {
         expect(within(card).queryByLabelText('Name')).toBeNull();
         expect(within(card).getByText('https://api.venice.ai/api/v1')).toBeVisible();
         const add = within(card).getByRole('button', { name: /Add and connect/ });
-        expect(add).toBeDisabled();
+        expect(add).toBeEnabled();
 
         fireEvent.change(within(card).getByLabelText('API key'), { target: { value: 'vk_test_000' } });
         withProviders(VENICE);

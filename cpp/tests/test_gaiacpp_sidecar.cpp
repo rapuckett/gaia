@@ -6461,6 +6461,8 @@ TEST_F(GaiacppSidecar, DetachingADocumentRemovesItFromTheIndexAndWorkspace) {
 TEST_F(GaiacppSidecar, ACommandRedirectedToFileReadIsASkippedStepNotAFailure) {
     const fs::path sales = work_ / "sales.csv";
     std::ofstream(sales) << "region,revenue\nNorth,5\nSouth,7\n";
+    // There before the turn: one written in the two seconds before it counts as the turn's own output.
+    fs::last_write_time(sales, fs::file_time_type::clock::now() - std::chrono::minutes(1));
     mock().pushResponse(toolReply("bash_execute", {{"command", "awk -F, 'NR>1 {s+=$2} END {print s}' " + sales.string()}}));
     mock().pushResponse(answerReply("12."));
     ASSERT_NO_FATAL_FAILURE(startSidecar());
