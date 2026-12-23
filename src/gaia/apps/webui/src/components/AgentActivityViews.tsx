@@ -219,9 +219,10 @@ function fadeWhileMore(el: HTMLElement | null) {
     const update = () => el.toggleAttribute('data-more', Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 1);
     update();
     el.addEventListener('scroll', update, { passive: true });
-    const watch = new ResizeObserver(update);
-    watch.observe(el);
-    return () => { el.removeEventListener('scroll', update); watch.disconnect(); };
+    // jsdom has no ResizeObserver; a real browser always does.
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    watch?.observe(el);
+    return () => { el.removeEventListener('scroll', update); watch?.disconnect(); };
 }
 
 export function CommandOutputView({ output }: { output: CommandOutput }) {
