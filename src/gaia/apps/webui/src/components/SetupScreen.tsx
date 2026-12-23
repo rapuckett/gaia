@@ -98,8 +98,8 @@ function ServerProblem({ problem, onRetry, onUseGaia }: { problem: SetupProblem;
         <>
             {/* How to start it can be a command, so it waits behind Details. */}
             {problem.start && (
-                <details className="dl-details">
-                    <summary>{t('setup.server.howToStart')}</summary>
+                <details className="dl-details setup-card-more">
+                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.server.howToStart')}</summary>
                     <CopyPre text={problem.start} />
                 </details>
             )}
@@ -125,8 +125,8 @@ function PlanStale({ error, onRetry }: { error: string; onRetry: () => void }) {
     return (
         <div className="setup-error" role="alert">
             <p>{t('setup.plan.refreshFailed')}</p>
-            <details className="dl-details">
-                <summary>{t('setup.progress.details')}</summary>
+            <details className="dl-details setup-card-more">
+                <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                 <CopyPre text={error} />
             </details>
             <button type="button" className="btn-secondary" onClick={onRetry}>{t('setup.tryAgain')}</button>
@@ -140,8 +140,8 @@ function RunError({ run }: { run: SetupRunStatus }) {
         return (
             <div className="setup-error" role="alert">
                 <p>{t(run.problem.kind === 'server_too_old' ? 'setup.server.tooOld' : 'setup.server.unreachable')}</p>
-                <details className="dl-details">
-                    <summary>{t('setup.progress.details')}</summary>
+                <details className="dl-details setup-card-more">
+                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                     <CopyPre text={run.problem.message} />
                 </details>
             </div>
@@ -152,8 +152,8 @@ function RunError({ run }: { run: SetupRunStatus }) {
             {/* GAIA's own model server is downloaded first, so a failure there is usually the internet. */}
             <p>{t(run.components?.server === 'failed' ? 'setup.server.ownFailed' : 'setup.stopped')}</p>
             {run.error && (
-                <details className="dl-details">
-                    <summary>{t('setup.progress.details')}</summary>
+                <details className="dl-details setup-card-more">
+                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                     <CopyPre text={run.error} />
                 </details>
             )}
@@ -1573,8 +1573,8 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                             : t('setup.blocked')}
                                     </p>
                                     <button type="button" className="link-btn" onClick={() => { loadHardware(); void loadPlan(); }}>{t('setup.unknown.retry')}</button>
-                                    <details className="dl-details">
-                                        <summary>{t('setup.progress.details')}</summary>
+                                    <details className="dl-details setup-card-more">
+                                        <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                         <CopyPre text={hardware?.blockers.join('\n')} />
                                     </details>
                                 </div>
@@ -1778,8 +1778,8 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                         <div className="setup-error" role="alert">
                                             <p>{t('setup.download.stoppedBeforeCheck')}</p>
                                             {fullRun.error && (
-                                                <details className="dl-details">
-                                                    <summary>{t('setup.progress.details')}</summary>
+                                                <details className="dl-details setup-card-more">
+                                                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                                     <CopyPre text={fullRun.error} />
                                                 </details>
                                             )}
@@ -1842,8 +1842,8 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                             />
                             {/* A failed test already shows this under its own row. */}
                             {runFailed && fullRun.error && !(fullRun.tests ?? []).some((r) => r.error === fullRun.error) && (
-                                <details className="dl-details">
-                                    <summary>{t('setup.progress.details')}</summary>
+                                <details className="dl-details setup-card-more">
+                                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                     <CopyPre text={fullRun.error} />
                                 </details>
                             )}

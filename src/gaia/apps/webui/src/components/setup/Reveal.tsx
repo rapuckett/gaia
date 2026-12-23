@@ -27,9 +27,9 @@ export function Reveal({ open, children }: { open: boolean; children: ReactNode 
         return () => clearTimeout(t);
     }, [open]);
 
-    if (!mounted) return null;
+    if (!mounted && !open) return null;
     return (
-        <div className={`reveal${expanded ? ' is-open' : ''}`} aria-hidden={open ? undefined : true}>
+        <div className={`reveal${expanded ? ' is-open' : ''}`} aria-hidden={open ? undefined : true} inert={open ? undefined : true}>
             <div className="reveal-inner">{open ? children : last.current}</div>
         </div>
     );

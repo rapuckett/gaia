@@ -73,6 +73,9 @@ const IGNORED = new Map([
     ['--chat-min-w', "the desktop's chat and browser-pane split"],
     ['--pane-min-w', "the desktop's chat and browser-pane split"],
     ['--hit-min', "the desktop's pointer target; phones keep the platforms' larger touch targets"],
+    ['--toast-floor', "the web's toast dock offset; phone toasts use their own safe-area layout"],
+    ['--toast-dock-h', "the web's toast dock height; phone toasts use their own safe-area layout"],
+    ['--toast-reserve', "the web's toast dock reserve; phone toasts use their own safe-area layout"],
     ...['paper', 'ink', 'ink-dim', 'accent', 'on-accent', 'panel', 'rule'].map(
         (n) => [`--slide-${n}`, "the desktop's slide-deck preview, which phones don't render"]),
     // The desktop's small document pages; the phone lists no written documents.

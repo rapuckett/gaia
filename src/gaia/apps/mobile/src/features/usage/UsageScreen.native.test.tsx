@@ -44,6 +44,15 @@ function setup(scene: string) {
 describeNative('UsageScreen', () => {
     afterEach(() => act(() => sheetStore.reset()));
 
+    it('prices nothing until asked: Run on this PC replaces the saved tile, and Don\'t price is a choice', async () => {
+        const { wrapper } = setup('mix');
+        await render(<UsageScreen onBack={() => {}} />, { wrapper });
+        await screen.findByTestId('usage-kpi-tokens');
+        expect(screen.getByTestId('usage-kpi-local-tokens')).toHaveTextContent(/Run on your PC/);
+        expect(screen.queryByTestId('usage-kpi-saved')).toBeNull();
+        expect(screen.queryByTestId('usage-saved')).toBeNull();
+    });
+
     it('sums the tokens chart up in one label, and a tap on a bar shows that day', async () => {
         const { wrapper } = setup('mix');
         await render(<UsageScreen onBack={() => {}} />, { wrapper });
@@ -59,9 +68,18 @@ describeNative('UsageScreen', () => {
         expect(screen.getByTestId('usage-picked-day')).not.toHaveTextContent(/Cloud/);
     });
 
+    it('keeps a price the person picked, and reads unset as no price', async () => {
+        const { client, wrapper } = setup('mix');
+        const { rate_cards } = await client.getUsage(30);
+        await render(<UsageScreen onBack={() => {}} initialPrice={rate_cards[0].model} />, { wrapper });
+        expect(await screen.findByTestId('usage-kpi-saved')).toBeTruthy();
+        expect(screen.queryByTestId('usage-kpi-local-tokens')).toBeNull();
+    });
+
     it('says reuse is unknown instead of pricing a reused row', async () => {
-        const { wrapper } = setup('reuse-unknown');
-        await render(<UsageScreen onBack={() => {}} />, { wrapper });
+        const { client, wrapper } = setup('reuse-unknown');
+        const { rate_cards } = await client.getUsage(30);
+        await render(<UsageScreen onBack={() => {}} initialPrice={rate_cards[0].model} />, { wrapper });
         expect(await screen.findByTestId('usage-reuse-unknown')).toBeTruthy();
         expect(screen.queryByText('reused')).toBeNull();
         expect(screen.getByText('new')).toBeTruthy();

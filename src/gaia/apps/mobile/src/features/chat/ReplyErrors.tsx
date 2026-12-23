@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { failureRecordId } from '@webui/utils/streamErrors.core';
 import { agentsFault, offersAgentRecovery } from '@webui/utils/agentRecovery.core';
 import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
+import { splitReplyCut } from '@webui/utils/replyCut.core';
 
 import type { Message } from '@/api/client.types';
 import { useSession } from '@/data';
@@ -72,7 +73,8 @@ function PcOnlyFailureLines({ showLog, showReport }: { showLog: boolean; showRep
 
 /** The agent's own crash, or a turn it ended, names its log folder: its log is offered, not the model server's. */
 export function offersAgentLog(message: Message): boolean {
-    const { endedBy } = savedActivity(message);
+    const { endedBy: echoed } = savedActivity(message);
+    const endedBy = splitReplyCut(message.content, message.failure)?.note ?? echoed;
     const isError = message.failed === true || isErrorContent(message.content);
     return (isError || endedBy !== null) && namesAgentLog(endedBy ?? message.content);
 }
@@ -94,7 +96,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const agentLog = useMemo(() => offersAgentLog(message), [message]);
     const showLog = local && isError && !agentLog;
     const showReport = failureRecordId(message.content) !== null;
-    const turn = useMemo(() => (isError && !fixShownBelow ? failedTurnOf(message.content) : null), [isError, fixShownBelow, message.content]);
+    const turn = useMemo(() => (isError && !fixShownBelow ? failedTurnOf(splitReplyCut(message.content, message.failure)?.note ?? message.content) : null), [isError, fixShownBelow, message]);
     if (!isError && !showLog && !agentLog && !showReport) return null;
     const titleKey = turn ? causeTitleKey(turn) : null;
     const tryAgain = () => {

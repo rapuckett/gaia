@@ -24,6 +24,7 @@ import {
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
 import { ConfirmSheet } from './setup/ConfirmSheet';
+import { InToastDock } from './ToastDock';
 import './MemoryDashboard.css';
 
 // ── Type definitions ─────────────────────────────────────────────────────
@@ -2826,16 +2827,18 @@ export function MemoryDashboard() {
 
             {/* Toast container */}
             {toasts.length > 0 && (
-                <div className="mem-toast-container" aria-live="polite">
-                    {toasts.map(toast => (
-                        <div key={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
-                            {toast.type === 'success' && <CheckCircle size={14} />}
-                            {toast.type === 'error' && <AlertTriangle size={14} />}
-                            {toast.type === 'info' && <Brain size={14} />}
-                            <span>{toast.text}</span>
-                        </div>
-                    ))}
-                </div>
+                <InToastDock>
+                    <div className="mem-toast-container" aria-live="polite">
+                        {toasts.map(toast => (
+                            <div key={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
+                                {toast.type === 'success' && <CheckCircle size={14} />}
+                                {toast.type === 'error' && <AlertTriangle size={14} />}
+                                {toast.type === 'info' && <Brain size={14} />}
+                                <span>{toast.text}</span>
+                            </div>
+                        ))}
+                    </div>
+                </InToastDock>
             )}
             {/* Floating beta confirmation modal */}
             {betaConfirm && (() => {

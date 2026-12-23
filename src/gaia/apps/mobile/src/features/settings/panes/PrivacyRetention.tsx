@@ -122,6 +122,9 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                                 error={daysInvalid ? t('settings.retention.daysError') : undefined}
                                 testID="retention-days"
                             />
+                            <Text role="label" tone="muted" testID="retention-save-hint">
+                                {t('settings.retention.saveHint')}
+                            </Text>
                             <Button
                                 variant="primary"
                                 full

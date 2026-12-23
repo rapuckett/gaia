@@ -22,6 +22,14 @@ describe('permission text in Arabic', () => {
         for (const part of glossParts(scope)?.filter((p) => p.gloss) ?? []) expect(part.text).not.toMatch(ARABIC);
     });
 
+    it('words new-files and reading grants from the catalog in the phone language', () => {
+        const t = translator('de');
+        const words = (alwaysScope: string) => t.compose((say) => alwaysScopeWith({ ...prompt, alwaysScope } as GaiaNotification, say) ?? '');
+        expect(words('new files in /home/u/docs')).toContain('neue Dateien in');
+        expect(words('new files in /home/u/docs')).not.toContain('new files in');
+        expect(words('reading files in /home/u/docs')).not.toContain('reading files in');
+    });
+
     it('finds the path in the outside-folders note, and only in that note', () => {
         const note = "/Users/x/a b.txt is outside this chat's folders. Allowing this also lets GAIA use that file for the rest of the chat.";
         expect(outsideFolderPath(note)).toBe('/Users/x/a b.txt');

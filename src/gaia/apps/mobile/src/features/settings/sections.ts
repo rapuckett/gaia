@@ -3,6 +3,8 @@
 
 import type { ComponentType } from 'react';
 
+import type { MessageKey } from '@webui/i18n/registry';
+
 import type { LucideIcon } from '@/ui/icons';
 import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
 
@@ -26,7 +28,7 @@ import Setup from './panes/Setup';
 import Skills from './panes/Skills';
 import Voice from './panes/Voice';
 
-/** The phone's settings sections; `voice` is Voice: Read aloud, listening and voice mode. */
+/** The phone's settings sections; `voice` is the phone's Voice: dictation, voice mode and read aloud. */
 export type SectionId =
     | 'general'
     | 'setup'
@@ -48,7 +50,7 @@ export type SectionId =
     | 'about';
 
 export interface SettingsSectionEntry {
-    titleKey: `settings.section.${SectionId}`;
+    titleKey: MessageKey;
     icon: LucideIcon;
     /** The one place a pane is wired: a set-* task swaps in its pane's import. */
     pane: ComponentType<{ provider?: string }>;
@@ -70,7 +72,7 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     memory: { titleKey: 'settings.section.memory', icon: Brain, pane: Memory },
     notifications: { titleKey: 'settings.section.notifications', icon: Bell, pane: Notifications, local: true },
     skills: { titleKey: 'settings.section.skills', icon: Sparkles, pane: Skills },
-    voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: Voice },
+    voice: { titleKey: 'mobileApp.settings.section.voice', icon: Volume2, pane: Voice },
     privacy: { titleKey: 'settings.section.privacy', icon: Lock, pane: Privacy },
     advanced: { titleKey: 'settings.section.advanced', icon: Wrench, pane: Advanced },
     developer: { titleKey: 'settings.section.developer', icon: Code, pane: Developer },

@@ -236,6 +236,10 @@
     --titlebar-h: 48px;
     /* Width of the docked browser pane; set while it is open. */
     --browser-pane-inset: 0px;
+    /* Toasts: how far above the screen's foot they float on a phone (the composer sets it while it shows), and the room they take. */
+    --toast-floor: calc(12px + env(safe-area-inset-bottom, 0px));
+    --toast-dock-h: 0px;
+    --toast-reserve: 0px;
     /* The chat's and the pane's narrowest widths while both show (CHAT_MIN_WIDTH, PANE_MIN_WIDTH in browserPaneStore.ts). */
     --chat-min-w: 560px;
     --pane-min-w: 360px;
@@ -468,7 +472,7 @@ a:hover { text-decoration: underline; }
     color: inherit;
 }
 
-.main-content { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; position: relative; }
+.main-content { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; position: relative; padding-bottom: var(--toast-reserve); }
 
 /* The page cross-fade (App.tsx) fills the main area like the page itself did. */
 .main-swap { flex: 1; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -797,20 +801,42 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     cursor: pointer;
 }
 
-/* Phone: a toast spans the composer's width (same gutters), so its sentence reads in a line or two. */
+/* Floating toasts live in one dock. On desktop it adds no box, so each keeps its own corner. On a phone it is
+   the composer's width (12px gutters) and sits just above the composer, or at the screen's foot with none; toasts
+   stack upward, and none goes where a control is. */
+.toast-dock { display: contents; }
 @media (max-width: 480px) {
-    :root .toast,
-    :root[dir="rtl"] .toast {
+    .toast-dock {
+        position: fixed;
         inset-inline: 12px;
-        left: 12px;
-        right: 12px;
+        bottom: var(--toast-floor);
+        z-index: 200;
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+        pointer-events: none;
+    }
+    :root .toast-dock > .toast,
+    :root[dir="rtl"] .toast-dock > .toast {
+        position: static;
+        inset: auto;
         width: auto;
         max-width: none;
         transform: none;
         animation: toastInFull var(--duration-spring) var(--ease-spring), toastOutFull var(--duration) var(--ease) var(--toast-hold) forwards;
     }
-    :root .toast-dismissible {
+    :root .toast-dock > .toast-dismissible {
         animation: toastInFull var(--duration-spring) var(--ease-spring);
+    }
+    .toast-dock > .mem-toast-container,
+    .toast-dock > .undo-region {
+        position: static;
+        inset: auto;
+    }
+    .toast-dock .undo-bar {
+        max-width: none;
+        width: 100%;
+        justify-content: space-between;
     }
 }
 
