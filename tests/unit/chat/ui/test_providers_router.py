@@ -1940,7 +1940,7 @@ def test_a_failed_restore_is_a_loud_502(
     assert resp.status_code == 502
     assert resp.json()["detail"] == (
         "Fireworks AI didn't accept the new key, and GAIA couldn't restore the "
-        "old one. Enter a working key in Settings › Model."
+        "old one. Enter a working key in Settings › Models › Model provider."
     )
     assert "fireworks" in caplog.text
     for key in (KEY, OLD_KEY):
@@ -2078,7 +2078,7 @@ def test_connect_unregistered_provider_names_settings_not_a_command(
     assert resp.status_code == 409, resp.text
     detail = resp.json()["detail"]
     assert "no cloud provider registered" in detail
-    assert "Settings > Model provider" in detail
+    assert "Settings > Models > Model provider" in detail
     assert "connect it again" in detail
     assert "older than" not in detail
     assert "gaia gateway install" not in detail
@@ -2651,7 +2651,7 @@ def test_a_failed_restore_is_a_502_that_names_no_key(
     assert resp.json() == {
         "detail": "AMD LLM Gateway didn't accept the new address, and GAIA "
         "couldn't restore the old one. Enter a working address and key in "
-        "Settings › Model."
+        "Settings › Models › Model provider."
     }
     assert "restore the previous AMD LLM Gateway gateway" in caplog.text
     for key in (OLD_KEY, NEW_KEY):
@@ -4233,7 +4233,7 @@ def test_selecting_a_cloud_model_is_refused_under_local_only(
     assert resp.status_code == 409
     assert "Local only is on" in resp.json()["detail"]
     # The app names its own setting, never a command to run.
-    assert "Settings > Privacy" in resp.json()["detail"]
+    assert "Settings > Safety and privacy" in resp.json()["detail"]
     assert "gaia config" not in resp.json()["detail"]
     assert lemonade.paths("POST") == [] and lemonade.paths("DELETE") == []
     assert db.get_setting("custom_model") is None
@@ -4414,7 +4414,7 @@ def test_a_failed_known_models_restore_is_a_loud_502(
     assert resp.status_code == 502
     assert resp.json()["detail"] == (
         "Fireworks AI didn't accept the new key, and GAIA couldn't restore the "
-        "old one. Enter a working key in Settings › Model."
+        "old one. Enter a working key in Settings › Models › Model provider."
     )
     assert "fireworks" in caplog.text
     assert "POST" not in [c["method"] for c in lemonade.calls[3:]]
@@ -4479,7 +4479,7 @@ def test_a_failed_restore_after_a_failed_setup_is_a_loud_502(
     assert resp.json()["detail"] == (
         "Fireworks AI couldn't be set up, and GAIA couldn't restore the models it "
         "was using. Lemonade could not configure Fireworks AI: disk full. Connect "
-        "Fireworks AI again in Settings › Model."
+        "Fireworks AI again in Settings › Models › Model provider."
     )
     assert serving_known["restarts"] == ["stop"]
     assert "restore the known fireworks models" in caplog.text
@@ -4599,7 +4599,7 @@ def test_selecting_a_listed_cloud_model_is_refused_under_local_only(
         "Can't switch to big-model · othercloud: Local only is on, so it was blocked: it is a cloud model."
         in detail
     )
-    assert "Settings > Privacy" in detail and "gaia config" not in detail
+    assert "Settings > Safety and privacy" in detail and "gaia config" not in detail
     assert lemonade.paths() == ["models?show_all=true"]
     assert db.get_setting("custom_model") is None
 
@@ -4625,7 +4625,7 @@ def test_selecting_a_router_collection_is_refused_under_local_only(
         "it is a 'collection.router' model, which can forward requests to the cloud"
         in detail
     )
-    assert "Settings > Privacy" in detail and "gaia config" not in detail
+    assert "Settings > Safety and privacy" in detail and "gaia config" not in detail
     assert db.get_setting("custom_model") is None
 
 
@@ -4656,7 +4656,7 @@ def test_local_only_key_refusal_names_the_app_setting(
     client, lemonade, keys, local_only_on
 ):
     resp = client.post("/api/providers/fireworks/connect", json={"api_key": KEY})
-    assert "Settings > Privacy" in resp.json()["detail"]
+    assert "Settings > Safety and privacy" in resp.json()["detail"]
     assert "gaia config" not in resp.json()["detail"]
 
 

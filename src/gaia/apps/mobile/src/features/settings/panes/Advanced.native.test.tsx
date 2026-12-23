@@ -71,6 +71,31 @@ describeNative('Advanced pane', () => {
         queryClient.clear();
     });
 
+    it('names the loaded local model by its display name, not its id', async () => {
+        const status = { ...WRONG_MODEL, model_loaded: 'Gemma-4-E4B-it-GGUF', expected_model_loaded: true } as SystemStatus;
+        const client = createFakeClient({
+            status,
+            providerModels: { local: { provider: 'local', models: [{ id: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B' }] } } as never,
+        });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>
+                                <Advanced />
+                            </SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByText(/Gemma 4 E4B/);
+        expect(screen.queryByText(/Gemma-4-E4B-it-GGUF/)).toBeNull();
+        queryClient.clear();
+    });
+
     it('lets a value wrap onto its own line, by layout and not by length', async () => {
         const mountWith = async (status: SystemStatus) => {
             const client = createFakeClient({ status });

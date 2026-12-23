@@ -22,6 +22,9 @@ import type {
 import { CHATS_POLL_MS, CONNECTOR_POLL_MS, RESOURCE_RETRY_MS, SEARCH_DEBOUNCE_MS, STATUS_IDLE_POLL_MS, STATUS_POLL_MS, STATUS_REQUEST_TIMEOUT_MS } from '@/api/constants';
 import { GaiaConfigError } from '@/api/errors';
 
+import { useConnectionStore } from '@/state/connection';
+import { markPcReached } from '@/state/pcLastReached';
+
 import { useGaiaClient } from './GaiaClientProvider';
 import { classifyStatusError, createStatusHealth, type StatusHealth, type StatusHealthTracker } from './statusHealth';
 
@@ -197,6 +200,11 @@ export function clearBackendStalled(queryClient: QueryClient): void {
     statusHealthFor(queryClient).unstall();
 }
 
+/** The paired PC changed: the new one starts with a clean slow/lost record. */
+export function resetBackendHealth(queryClient: QueryClient): void {
+    statusHealthFor(queryClient).reset();
+}
+
 const statusHealthByClient = new WeakMap<QueryClient, StatusHealthTracker>();
 
 /** One tracker per query client, so every screen reading the status sees the same streak. */
@@ -220,8 +228,10 @@ export async function fetchStatus(client: GaiaClient, signal: AbortSignal, track
     const cancel = () => limit.abort();
     signal.addEventListener('abort', cancel);
     try {
+        const pcId = useConnectionStore.getState().connection?.pcId;
         const status = await client.getSystemStatus({ signal: limit.signal });
         tracker.record('ok');
+        markPcReached(pcId);
         return status;
     } catch (error) {
         if (!timedOut && signal.aborted) throw error;

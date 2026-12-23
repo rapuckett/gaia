@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
-import { CheckCircle, Loader } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import type { IndexJob, IndexJobFile } from '../types';
 import { useT } from '../i18n/useT';
 import type { Translate } from '../i18n/translator';
 import { isolate, type MessageKey } from '../i18n/registry';
 import { FOLDER_FAILURE_REASONS, splitFailureReason } from '../utils/documentLibrary.core';
+import { StatusEyes } from './StatusEyes';
 
 export { FOLDER_FAILURE_REASONS };
 
@@ -82,7 +83,7 @@ export function FolderIndexProgress({ job, onCancel }: { job: IndexJob; onCancel
     return (
         <div className="doc-folder-job" role="status" aria-live="polite">
             <div className="doc-folder-job-head">
-                {running ? <Loader size={14} className="doc-spin" /> : <CheckCircle size={14} />}
+                {running ? <StatusEyes act="read" /> : <CheckCircle size={14} />}
                 <span className="doc-folder-job-title">
                     {t('docs.job.progress', {
                         done: isolate(fmt(settled), 'ltr'),

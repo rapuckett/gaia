@@ -36,7 +36,7 @@ changing the app.
 | Settings | Undo history is a disclosure inside Privacy (days and MB limits), not its own row under Safety and privacy. | The phone has no separate undo pane, so its limits live with the privacy settings. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
-| Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |
+| Run mode | The composer's run-mode chip draws the place hue (Local teal, Gateway sky, Cloud violet) on its icon. | The desktop's chip has no place hue; its provider tabs and Run mode cards do. |
 | Start screen | GAIA's eyes hide while the keyboard leaves under 420 pt above it (a 320 pt phone), and fold back when it closes. | The greeting and composer need the room more than the eyes do. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 | Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
@@ -73,7 +73,7 @@ and so does a gallery build (below).
 
 **Paired with a real PC.** Leave `EXPO_PUBLIC_GAIA_URL` unset so the app shows the pairing screens
 and uses the pinned transport. On the PC, turn on phone access as the guide describes (the
-`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connections › Phones and tablets › Allow
+`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connectors › Phones and tablets › Allow
 paired devices to connect). A simulator has no usable camera: choose **Pair a phone or tablet** on
 the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
 PC. The simulator must reach the PC's home-network address, so run both on the same network.

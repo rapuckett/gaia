@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 import psutil
 
 from gaia.ports import AGENT_UI_PORT
+from gaia.tls import client_ssl_context
 from gaia.utils.process_tree import readable_processes
 from gaia.utils.terminal import windows_hidden_popen_kwargs
 
@@ -929,7 +930,9 @@ class TunnelManager:
             if api is None:
                 continue
             try:
-                async with httpx.AsyncClient(timeout=3.0) as client:
+                async with httpx.AsyncClient(
+                    timeout=3.0, verify=await client_ssl_context()
+                ) as client:
                     resp = await client.get(f"http://{api}/api/tunnels")
                     if resp.status_code == 200:
                         data = resp.json()

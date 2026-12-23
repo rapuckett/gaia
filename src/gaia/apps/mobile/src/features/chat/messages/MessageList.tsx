@@ -17,6 +17,7 @@ import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
+import { AutomationBubble } from './AutomationBubble';
 import { JumpButton } from './JumpButton';
 import { registerJumpToMessage } from './jumpToMessage';
 import { MessageActionsContext } from './MessageActionsContext';
@@ -77,7 +78,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
-    const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || parseScheduleRunMarker(m.content)).reverse(), [messages]);
+    const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation || parseScheduleRunMarker(m.content)).reverse(), [messages]);
     const newestReply = shown.find((m) => m.role === 'assistant')?.id;
 
     const shownRef = useRef(shown);
@@ -108,6 +109,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
 
     const renderItem = useCallback(
         ({ item, index }: { item: Message; index: number }) => {
+            if (item.automation) return <AutomationBubble message={item} origin={item.automation} />;
             if (item.role === 'system') {
                 const run = parseScheduleRunMarker(item.content);
                 return run ? <ScheduleRunDivider n={run.n} time={run.time} /> : null;

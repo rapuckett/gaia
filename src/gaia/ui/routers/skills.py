@@ -230,8 +230,8 @@ def preview_skill_link(body: SkillLinkRequest) -> Dict[str, Any]:
 
 
 DEVICE_SKILL_ERROR = (
-    "GAIA couldn't add the skill on the PC. Open Settings \u203a Skills on the PC "
-    "to see why."
+    "GAIA couldn't add the skill on the PC. Open Settings \u203a Abilities "
+    "\u203a Skills on the PC to see why."
 )
 
 

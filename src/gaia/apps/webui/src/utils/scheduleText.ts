@@ -8,13 +8,18 @@
 
 import { type Say } from '../i18n/registry';
 import { dateLocale, tEn, type Translate } from '../i18n/useT';
-import { formatClock as formatClockAt, formatNextRun as formatNextRunAt, formatTimeOfDay as formatTimeOfDayAt } from './scheduleText.core';
+import { formatClock as formatClockAt, formatNextRun as formatNextRunAt, formatTimeOfDay as formatTimeOfDayAt, nextRunLine as nextRunLineAt } from './scheduleText.core';
 
 export { describeSchedule, formatTime, isCountdownRange } from './scheduleText.core';
 
 /** Next run as the user's local clock time, plus how far away it is. */
 export function formatNextRun(iso: string | null, now?: Date, say: Say = tEn.bare, locale?: string): string {
     return formatNextRunAt(iso, now, say, locale);
+}
+
+/** "Next: Fri 9:00 AM (in 3h)", or "Due 2h ago" once that time has passed. */
+export function nextRunLine(iso: string | null, now?: Date, say: Say = tEn.bare, locale?: string): string {
+    return nextRunLineAt(iso, now, say, locale);
 }
 
 /** A clock time as the UI language writes it, 12h or 24h. */

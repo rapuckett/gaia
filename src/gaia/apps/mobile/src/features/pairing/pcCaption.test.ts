@@ -68,3 +68,12 @@ describe('pcCaption', () => {
         jest.restoreAllMocks();
     });
 });
+
+describe('pcCaption last reached', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    it('shows when the PC was last reached, and Paired before the first check', () => {
+        const a = pc('a', 4243, '2020-11-10T09:00:00');
+        expect(stripIsolates(pcCaption(a, [a], t, '2026-12-22T11:55:00Z', now)).replace(/ /g, ' ')).toMatch(/^Last reached 5 min\. ago$/);
+        expect(caption(a, [a])).toBe('Paired Nov 10, 2020');
+    });
+});

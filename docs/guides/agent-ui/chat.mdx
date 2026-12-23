@@ -36,11 +36,13 @@ Type your message and press `Enter` to send; `Shift+Enter` starts a new line. Us
   which model (**Local** or **Cloud**), **Customize** for the run modes, GAIA's
   size, and, once the chat has answered, **Context**: how full the model's
   view of the chat is. A priced cloud model adds what the chat has cost beside it. A
-  narrow window puts them on two lines.
+  narrow window puts them on two lines. A new chat also says there whether it will
+  be remembered (**Remember across chats: on**); click it to choose **Private
+  chat**, or, when memory is off, to open the setting.
 - **GAIA's size** names the agent that answers, **Fast and light** (`gaiacpp`)
   or **Full-featured** (`gaiapy`), and how much of it runs: Light, Balanced or
-  Full. Click it to switch agents, or for the way to **Settings › Features** and
-  **Settings › Agent**.
+  Full. Click it to switch agents, or for the way to **Settings › Abilities ›
+  Features** and **Settings › Models › Agent**.
 - **Research:** in the **+** menu. While it is on,
   each message in that chat is researched: GAIA searches the web, reads the
   sources and writes a report that cites each page it read. Turned on before a
@@ -119,9 +121,9 @@ One quiet line with GAIA's eyes says what it is doing now, opens to a card of it
   nothing is sent anywhere. Once the reply is finished, the eyes react to it
   the same way, from its words on this PC: concerned at an apology or an
   error, happy at a greeting or thanks, curious when GAIA asks you something
-  back. After a job of a minute or more with nothing else to react to, they give
-  you a short thank-you for waiting. They play it in the last step's icon spot before
-  it settles, or on a line of their own when the reply has no steps. Code in
+  back. After a job of a minute or more, not counting time spent waiting for you,
+  with nothing else to react to, they give you a short thank-you. They
+  play it in the last step's icon spot before it settles, or on a line of their own when the reply has no steps. Code in
   the reply is ignored, and the model is never asked for a mood.
 - **The icon GAIA's eyes settle on** stays with the answer, even after you
   reopen the chat. It is the brain unless something stands out: a tear after
@@ -158,6 +160,7 @@ Under each answer, a line says how long it took and where it ran, for example "A
   such as a saved deliverable, open in your file explorer when clicked. So does
   a file the answer names only by file name, in code formatting, when it is one
   of the files that turn wrote; two written files with the same name stay plain.
+  When a path can't be opened, the reason shows beside it.
 
 </Accordion>
 
@@ -202,9 +205,13 @@ wrote, with a line under it saying the model server stopped. Send your message
 again, or press **Try again**. If the server is still down, press **Start the
 model server** first.
 
-If a cloud provider drops the connection, the reply says which one, such as
-"Fireworks AI closed the connection before it finished." Your key is fine: press
-**Try again**.
+If a cloud provider drops the connection before any of the answer has arrived,
+GAIA asks it again a few times. If that doesn't help, or part of the answer
+was already there, the reply says which provider it was, such as "Fireworks AI
+closed the connection before it finished." Your key is fine: press **Try again**.
+It also says when the provider took too long to answer, when your PC looks
+offline, or when a secure connection couldn't be made. Any other network
+fault is shown in the connection's own words.
 
 </Accordion>
 
@@ -342,7 +349,7 @@ Recordings and video links can be transcribed in a chat too; see [Transcription 
 
 ## Read aloud
 
-Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings › Abilities › Voice**. The speaker button isn't shown on macOS.
+Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings › Models › Read aloud**. The speaker button isn't shown on macOS.
 
 <AccordionGroup>
 
@@ -350,13 +357,13 @@ Press the speaker button on a reply to hear it in a voice that runs on this PC; 
 
 <Note>
   Read aloud works on Windows and Linux. On macOS the speaker button isn't shown
-  and Settings › Abilities › Voice says why: GAIA hasn't verified the voice there yet
+  and Settings › Models › Read aloud says why: GAIA hasn't verified the voice there yet
   ([#8831](https://github.com/amd/gaia/issues/8831)).
 </Note>
 
 The speaker button on a reply reads it in a voice that runs on
 this PC through Lemonade; press it again to stop. Code blocks and links are
-skipped, so you hear the words. **Settings › Abilities › Voice › Speaking** picks the voice
+skipped, so you hear the words. **Settings › Models › Read aloud** picks the voice
 (American or British English, female or male, with **Preview**), the speed
 (0.5× to 2×), and whether every reply is read when it finishes. The voices
 speak English, so a reply in another language is read with an English accent.
@@ -400,7 +407,7 @@ languages) and Kokoro speaks. Nothing goes to a cloud speech service.
   say is sent, so a conversation in the room stays yours. Say "we're not
   talking to you", "be quiet" or "GAIA, go to sleep" to send her back to waiting
   at once. Turn the wake
-  word off in the voice screen's settings menu or in **Settings › Abilities › Voice**.
+  word off in the voice screen's settings menu or in **Settings › Models › Read aloud**.
 - **Talking over GAIA.** A sound only lowers her voice; about a third of a
   second of real speech stops it and she listens. Typing, a cough or a door
   never becomes a turn. While she is working, "stop", "wait" or "actually…"
@@ -416,14 +423,14 @@ languages) and Kokoro speaks. Nothing goes to a cloud speech service.
   captions, the "heard you" tone and the wake word herself. For any other
   setting she tells you
   where it is. With the Fast and light agent (`gaiacpp`) she can't change
-  these herself yet, and points you to **Settings › Abilities › Voice** instead.
+  these herself yet, and points you to **Settings › Models › Read aloud** instead.
 - **Pictures** a tool makes appear under that step in **What GAIA did**.
 - **The first time**, voice mode offers to download the speech models it needs,
   with their size. Nothing downloads until you click **Download**.
 - **Spoken replies are English-only for now.** In another language, dictation
   works and voice mode shows GAIA's short answer as a caption instead.
 
-**Settings › Abilities › Voice** holds read-aloud's voice and speed (**Speaking**), the
+**Settings › Models › Read aloud** holds read-aloud's voice and speed (**Speaking**), the
 microphone, the language you speak and the speech recognizer (**Listening**), and
 for voice mode: **Hands-free** or **Push to talk** (hold the button or Space), how
 long a pause ends your turn (300–1200 ms), whether GAIA says what it is doing
@@ -458,13 +465,34 @@ Click the eye button in a chat's header to make that chat private: it isn't save
 
 ## Several chats at once
 
-The model runs one chat at a time. A second chat sent while another is working waits its turn and says so; **Stop** takes it out of the line. Chats on a cloud model don't wait.
+You can leave a chat while it works: its row in the chat list shows GAIA's eyes acting out the step it is on, what that step is and how long it has run. The model runs one chat at a time. A second chat sent while another is working waits its turn and says so; **Stop** takes it out of the line. Chats on a cloud model don't wait.
+
+<Accordion title="What a working chat's row says">
+
+The chat's icon gives way to GAIA's eyes, and a line under the title says the rest:
+
+| The row shows | What it means |
+|---|---|
+| Eyes scanning, "Reading · quotes.pdf · 20 sec" | It is reading a file or a page |
+| Eyes at work, "Writing file · notes.txt · 1 min" | It is using a tool |
+| Eyes looking up, "Thinking · 8 sec" or "Writing · 8 sec" | It is thinking, or writing the reply |
+| "Working · 5 sec" | It is at work and has not said on what |
+| Gray sleeping eyes, "Waiting · Next in line" | It waits for the model |
+| Amber ring, "Needs your OK" or "Has a question", and what it asks | It waits for you, at the top of the list |
+| The eyes smile once, then a green check, "Ready" | It finished; the chat's icon returns once you open it |
+| Red ring, "Failed" | The turn failed |
+
+The time counts from when you sent the message, so it includes any wait in line.
+Collapse the sidebar and one button counts the chats at work or waiting for you;
+click it to open the list. With reduced motion on, the eyes hold still.
+
+</Accordion>
 
 <Accordion title="How waiting chats are ordered">
 
 **One chat at a time on the model.** A second chat sent while another is
-working waits its turn and says so ("Waiting for the GPU — 1st in line", also
-on its row in the sidebar), then runs when the first finishes. **Stop** takes a
+working waits its turn and says so ("Waiting for the GPU — 1st in line"; its row in
+the sidebar says "Waiting · Next in line"), then runs when the first finishes. **Stop** takes a
 waiting chat out of the line. A chat waiting on you (a permission prompt or a
 question) steps out of the line until you answer, then goes ahead of chats that
 arrived meanwhile. Chats on a cloud model don't wait for the line at all.
@@ -583,7 +611,9 @@ parallel requests, its share). It moves after every model call of a long turn,
 in the meter and in **Context & performance** alike, not only when the turn
 starts or ends. The parts are then estimates fitted to that
 total, and **Formatting and other** is what Lemonade counted beyond them, such as
-the chat template. Any other server keeps the estimate. As the window
+the chat template. With an online model on Fast and light, the provider's own
+count is shown the same way, against the window the provider sets or your
+context limit if that is smaller. Any other server keeps the estimate. As the window
 fills, a one-line note above the message box says the oldest turns will soon
 be summarized, or, where summaries are off or can't run, that they will drop
 out of the model's view; **Details** names them by their question, and you
@@ -609,9 +639,10 @@ the model's view; they stay saved, and you can ask GAIA to recall them.
 runs, time to the first word, how fast it read the prompt and wrote the
 answer, tokens in and out, how many were reused from the prompt cache, time
 in the model against time in GAIA (tools, waiting on you, GAIA's own work),
-tool calls, model loads, model memory and cost. Hover a number for the exact
-value. Anything that was not measured says "unknown", such as the writing
-speed of a one-word answer; hover it for the reason. The panel reads nothing
+tool calls, model loads and model memory. A turn on a cloud model also shows its
+cost; one on this PC says **On this PC**, with no amount of money. Hover a number
+for the exact value. Anything that was not measured says "unknown", such as the
+writing speed of a one-word answer; hover it for the reason. The panel reads nothing
 until you open it.
 
 </Accordion>

@@ -381,7 +381,7 @@ platform.
 
 **On a Mac the desktop app can't install updates itself yet** ([#7061](https://github.com/amd/gaia/issues/7061)):
 its builds aren't signed with an Apple Developer ID, and macOS rejects an unsigned
-update. A new release still shows on the corner chip and in **Settings → General →
+update. A new release still shows on the corner chip and in **Settings › General ›
 Updates**, with a **Download** link to its release page; install the `.dmg` from there
 over the app you have. **When an update is available** isn't shown, and **Install a
 specific version…** opens the chosen release's page instead of installing it.
@@ -401,7 +401,7 @@ cleanup prompt deletes **every file in `~/.gaia`**, including custom agents,
 connector sign-ins and permissions, memory, and shared runtimes. Other GAIA
 installations using that folder will stop working. Silent uninstalls keep it.
 
-Each part you installed has its own entry in **Settings → Apps → Installed apps**, so you can remove one and keep the other. To remove GAIA completely, uninstall both:
+Each part you installed has its own entry in **Settings › Apps › Installed apps**, so you can remove one and keep the other. To remove GAIA completely, uninstall both:
 
 - **GAIA** — the desktop app. Removes the app, its Start Menu / Desktop shortcuts, and the autostart registry entry.
 - **GAIA Terminal UI** — the terminal. Stops GAIA's background service, then removes `gaia-cli`, `gaia-agent`, `gaiacpp`, `gaia`, the PATH entry, the Windows Terminal profile, the font if the installer added it, and its shortcuts.

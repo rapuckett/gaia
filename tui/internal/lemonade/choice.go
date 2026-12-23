@@ -94,7 +94,7 @@ func ConfigPathFromLookup(lookup func(string) (string, bool), homeDir func() (st
 	if lookup != nil {
 		if raw, ok := lookup("GAIA_CONFIG_FILE"); ok {
 			if file := strings.TrimSpace(raw); file != "" {
-				return file
+				return gaiahome.ExpandPathWith(file, lookup, homeDir)
 			}
 		}
 	}
@@ -118,7 +118,7 @@ func ConfigDirFromLookup(lookup func(string) (string, bool), homeDir func() (str
 	if lookup != nil {
 		if raw, ok := lookup("GAIA_CONFIG_DIR"); ok {
 			if dir := strings.TrimSpace(raw); dir != "" {
-				return gaiahome.ExpandUser(dir, homeDir)
+				return gaiahome.ExpandPathWith(dir, lookup, homeDir)
 			}
 		}
 		if raw, ok := lookup("GAIA_HOME"); ok {

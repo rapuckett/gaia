@@ -249,8 +249,6 @@ describeNative('/dev/settings', () => {
         ['automations-list', /Inbox digest/],
         ['automations-list', 'Paused'],
         ['automations-remove', /Deleted .*Inbox digest/],
-        ['automations-no-delivery', 'Open Messaging'],
-        ['automations-delivery-unknown', /couldn.t check whether Discord is connected/],
         ['automations-empty', /No automations yet/],
         ['automations-load-failed', 'Could not load your automations.'],
         ['automations-pc-refused', 'Change this on the PC running GAIA.'],

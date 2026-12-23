@@ -13,6 +13,7 @@ import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetch';
 import { readBrowsingWithoutPc, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useForgetNoticeStore } from '@/state/forgetNotice';
+import { clearPcLastReached } from '@/state/pcLastReached';
 
 import { GaiaTransport, transportAvailable } from '../../../modules/gaia-transport';
 import { withDeadline } from './deadline';
@@ -426,6 +427,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
                 // Its leaving entry is saved, so finishing (now, or at the next start) moves the secret again.
                 console.error(`Moving the forgotten PC ${pcId}'s key aside failed (${failureCode(err)}); it is tried again.`);
             }
+            await clearPcLastReached(pcId);
             void finishLeaving(pc);
         },
 

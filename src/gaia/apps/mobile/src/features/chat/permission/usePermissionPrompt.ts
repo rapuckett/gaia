@@ -16,7 +16,7 @@ import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/permissionPrompts';
 import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
-export type PermissionChoice = 'once' | 'always' | 'deny';
+export type PermissionChoice = 'once' | 'always' | 'always_changes' | 'deny';
 
 export interface PermissionPromptState {
     prompt: GaiaNotification;
@@ -72,9 +72,9 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const everywhere = savedOn && offerEverywhere;
 
     const onAnswer = (choice: PermissionChoice) => {
-        const always = choice === 'always';
+        const always = choice.startsWith('always');
         confirm.mutate(
-            { session_id: sessionId, approved: choice !== 'deny', always, ...(always && everywhere ? { everywhere: true } : {}), confirm_id: prompt.confirmId },
+            { session_id: sessionId, approved: choice !== 'deny', always, ...(always && everywhere ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
             { onSuccess: () => recordAnsweredPrompt(sessionId, prompt, choice === 'deny' ? 'deny' : 'allow') },
         );
     };

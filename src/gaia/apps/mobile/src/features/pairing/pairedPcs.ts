@@ -4,12 +4,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { dropAllTurns } from '@/data';
+import { dropAllTurns, resetBackendHealth } from '@/data';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { resetChatRuns } from '@/state/chatRuns';
 import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
+import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -42,6 +43,7 @@ export function useDropPcDataOnChange(): void {
             useConnectionStore.subscribe((state, prev) => {
                 if (pcOf(state.connection) === pcOf(prev.connection)) return;
                 queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'pairing' });
+                resetBackendHealth(queryClient);
                 dropAllTurns();
                 resetChatRuns();
                 useChatAlertBannerStore.getState().dismiss();
@@ -62,6 +64,12 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
     await clearNewChatDraft(pcId);
+    await clearPcLastReached(pcId);
+}
+
+/** When each paired PC last answered, by PC id; read again whenever the PC list is. */
+export function usePcLastReached() {
+    return useQuery({ queryKey: [...PCS_KEY, 'lastReached'], queryFn: readLastReached, placeholderData: keepPreviousData });
 }
 
 export function useUsePc() {

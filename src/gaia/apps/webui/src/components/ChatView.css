@@ -102,7 +102,7 @@
     border-radius: var(--radius-md);
     color: var(--text-primary);
     font-size: var(--fs-body);
-    font-weight: 500;
+    font-weight: var(--fw-title);
 }
 
 /* A long title fades out at its end like the drawer rows, only when it is cut; the fade follows the title's own
@@ -136,7 +136,7 @@
 
 .title-edit {
     font-size: var(--fs-body);
-    font-weight: 500;
+    font-weight: var(--fw-title);
     font-family: var(--font-sans);
     padding: 4px 10px;
     border: 1px solid var(--border-control);
@@ -192,7 +192,7 @@
     color: var(--accent-green);
 }
 .doc-context-label {
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
     color: var(--text-secondary);
     font-size: var(--fs-label);
@@ -319,6 +319,7 @@
     padding: 8px 0 24px;
     overflow-anchor: auto;
 }
+.messages-scroll[data-toggling] { overflow-anchor: none; }
 
 /* A document group the reader just pressed holds its header still itself. */
 .messages-scroll[data-holding-head] {
@@ -432,7 +433,7 @@
     border-radius: var(--radius-lg);
     margin: 8px;
     color: var(--accent);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     font-size: 15px;
     font-family: var(--font-sans);
     letter-spacing: 0.3px;
@@ -551,7 +552,7 @@
     color: var(--accent-yellow);
     cursor: pointer;
     font: inherit;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     padding: 0;
     text-decoration: underline;
     text-decoration-style: dotted;
