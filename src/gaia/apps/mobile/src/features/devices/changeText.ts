@@ -73,6 +73,9 @@ const KEYS = {
     thinkingLevelDefault: `${P}thinkingLevelDefault`,
     historyCompactionOn: `${P}historyCompactionOn`,
     historyCompactionOff: `${P}historyCompactionOff`,
+    testBannerSent: `${P}testBannerSent`,
+    testBannerNotSetUp: `${P}testBannerNotSetUp`,
+    testBannerFailed: `${P}testBannerFailed`,
 } as const satisfies Record<string, MessageKey>;
 
 const DISCORD_ACTIONS = {

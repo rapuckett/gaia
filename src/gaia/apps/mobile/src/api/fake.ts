@@ -24,6 +24,7 @@ import type {
     ConnectorAccount,
     ConnectorDeviceAuthResponse,
     DeviceChange,
+    DeviceTestPushResult,
     ConnectorKeyStore,
     ConnectorListEntry,
     ConnectorRow,
@@ -319,6 +320,8 @@ export interface FakeClientData {
     disconnectOutcome?: DisconnectOutcome | null;
     /** What listDeviceChanges answers, newest first; an Error is thrown, and `'loading'` never answers. */
     deviceChanges?: DeviceChange[] | Error | 'loading';
+    /** What sendTestPush answers; an Error is thrown. Defaults to sent. */
+    testPush?: DeviceTestPushResult | Error;
     /** What watchSessionEvents streams before it ends; the real stream never ends on its own. */
     sessionEvents?: unknown[];
     /** Most chats a search returns before it says `truncated`. */
@@ -1628,6 +1631,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             }
             if (rows instanceof Error) throw rows;
             return { changes: rows.slice(0, limit), total: rows.length };
+        },
+        async sendTestPush() {
+            const answer = data.testPush ?? { status: 'sent', reason: 'The push service accepted it.' };
+            if (answer instanceof Error) throw answer;
+            return answer;
         },
         async listConnectorGrants(connectorId) {
             return { grants: { ...grants[connectorId] } };

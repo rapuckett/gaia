@@ -113,6 +113,9 @@ const CHANGE_KINDS = {
     thinkingLevelDefault: ['settings.devices.change.thinkingLevelDefault', ['model']],
     historyCompactionOn: ['settings.devices.change.historyCompactionOn', []],
     historyCompactionOff: ['settings.devices.change.historyCompactionOff', []],
+    testBannerSent: ['settings.devices.change.testBannerSent', []],
+    testBannerNotSetUp: ['settings.devices.change.testBannerNotSetUp', []],
+    testBannerFailed: ['settings.devices.change.testBannerFailed', []],
 } as const satisfies Record<string, readonly [MessageKey, readonly string[]]>;
 
 const CHANGES_PAGE = 20;
