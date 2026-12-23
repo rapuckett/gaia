@@ -10779,6 +10779,12 @@ for (const locale of ['en', 'ar'] as const) {
 for (const locale of ['en', 'ar'] as const) {
     test(`an answered approval card collapses over several frames, not in one step (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        // Presence removes an exit on a timer as well as on animationend, so slowing the CSS needs the timer slowed too.
+        await page.addInitScript(() => {
+            const real = window.setTimeout.bind(window);
+            window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+                real(fn, ms !== undefined && ms >= 100 && ms <= 500 ? ms * 6 : ms, ...args)) as typeof window.setTimeout;
+        });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
         }, 'dark');
