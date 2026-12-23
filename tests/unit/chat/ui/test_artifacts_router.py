@@ -4,17 +4,20 @@
 overwriting anyone, and never inside a running turn."""
 
 import asyncio
+import io
 import json
 import os
 import threading
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from gaia.agents.base import file_snapshots as fs
 from gaia.ui import artifacts, session_environment
 from gaia.ui.routers import artifacts as artifacts_router
 from gaia.ui.server import create_app
+from gaia.ui.turn_summary import TurnLedger
 
 
 @pytest.fixture
@@ -1230,3 +1233,281 @@ def test_away_from_the_pc_only_the_chats_own_plain_files_are_read(
         assert resp.json()["detail"]["status"] == code
         events = away.get(_url(session_id, "/events"), params={"path": str(path)})
         assert events.status_code == status, (path.name, events.text)
+
+
+# ── Every other file an answer made: cards and pictures ─────────────────────
+
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
+
+
+def _image(client, session_id, path):
+    return client.get(_url(session_id, "/image"), params={"path": str(path)})
+
+
+def _status(resp):
+    return resp.status_code, resp.json()["detail"]["status"]
+
+
+def _picture_bytes(fmt="PNG", size=(4, 4)):
+    out = io.BytesIO()
+    Image.new("RGB", size, "red").save(out, fmt)
+    return out.getvalue()
+
+
+def _says_it_wrote(client, session_id, path):
+    """An answer whose summary names *path*, which this helper does not create."""
+    client.app.state.db.add_message(
+        session_id,
+        "assistant",
+        "done",
+        turn_summary={
+            "files": [{"path": str(path), "name": path.name, "openable": False}],
+            "outputs": [],
+        },
+    )
+
+
+def test_the_list_names_every_other_file_beside_the_documents(client, session_id, home):
+    _wrote(client, session_id, home / "plan.md")
+    _wrote(client, session_id, home / "sun.svg", raw=SVG)
+    _wrote(client, session_id, home / "sales.xlsx", raw=b"PK")
+    (home / "other.png").write_bytes(_picture_bytes())
+
+    listed = client.get(_url(session_id)).json()
+
+    assert [i["name"] for i in listed["items"]] == ["plan.md"]
+    assert {f["name"] for f in listed["files"]} == {"sun.svg", "sales.xlsx"}
+
+
+def test_a_preview_gives_any_files_size_and_what_can_be_done_with_it(
+    client, session_id, home, monkeypatch
+):
+    monkeypatch.setattr(artifacts, "MAX_SVG_BYTES", 200)
+    made = {
+        "sun.svg": SVG,
+        "huge.svg": SVG + b" " * 200,
+        "photo.png": _picture_bytes(),
+        "sales.xlsx": b"PK\x03\x04",
+        "build.py": b"print(1)\n",
+        "blob": b"\x00\x01",
+    }
+    for name, raw in made.items():
+        _wrote(client, session_id, home / name, raw=raw)
+
+    resp = client.get(
+        _url(session_id, "/previews"), params={"path": [str(home / n) for n in made]}
+    )
+
+    got = {os.path.basename(i["path"]): i for i in resp.json()["items"]}
+    assert {i["status"] for i in got.values()} == {"ok"}
+    assert {n: i["size"] for n, i in got.items()} == {
+        n: len(raw) for n, raw in made.items()
+    }
+    # Only a document's text is sent: an SVG is markup, a script is code.
+    assert {i["text"] for i in got.values()} == {""}
+    assert [n for n, i in got.items() if i["picture"]] == ["sun.svg", "photo.png"]
+    assert [n for n, i in got.items() if i["openable"]] == ["photo.png", "sales.xlsx"]
+
+
+@pytest.mark.parametrize(
+    "name, media_type",
+    [
+        ("a.png", "image/png"),
+        ("a.JPG", "image/jpeg"),
+        ("a.gif", "image/gif"),
+        ("a.webp", "image/webp"),
+        ("a.svg", "image/svg+xml"),
+    ],
+)
+def test_a_picture_the_chat_made_is_served_as_that_picture(
+    client, session_id, home, name, media_type
+):
+    fmt = media_type.split("/")[1].upper()
+    raw = SVG if name.endswith("svg") else _picture_bytes(fmt)
+    _wrote(client, session_id, home / name, raw=raw)
+
+    resp = _image(client, session_id, home / name)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.content == raw
+    assert resp.headers["content-type"] == media_type
+
+
+def test_a_script_in_an_svg_can_never_run_or_load_anything(client, session_id, home):
+    evil = home / "evil.svg"
+    _wrote(
+        client,
+        session_id,
+        evil,
+        raw=b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'
+        b"<script>alert(1)</script></svg>",
+    )
+
+    resp = _image(client, session_id, evil)
+
+    # Opened on its own in a tab, the policy is what stops it.
+    policy = resp.headers["content-security-policy"]
+    assert policy.startswith("sandbox;") and "default-src 'none'" in policy
+    assert "allow-scripts" not in policy and "script-src" not in policy
+    assert resp.headers["x-content-type-options"] == "nosniff"
+
+
+def test_only_a_picture_this_chat_made_is_served(client, session_id, home, outside):
+    _wrote(client, session_id, home / "sun.svg", raw=SVG)
+    _wrote(client, session_id, home / "plan.md")
+    secret = outside / "secret.png"
+    secret.write_bytes(_picture_bytes())
+    beside = home / "beside.png"
+    beside.write_bytes(_picture_bytes())
+    other_chat = client.post("/api/sessions", json={}).json()["id"]
+
+    for path in (secret, beside, home / "sun.svg" / ".." / "beside.png"):
+        assert _status(_image(client, session_id, path)) == (404, "not_in_chat")
+    assert _status(_image(client, other_chat, home / "sun.svg")) == (404, "not_in_chat")
+    assert _status(_image(client, session_id, home / "plan.md")) == (415, "not_image")
+    assert _status(_image(client, session_id, "")) == (400, "bad_path")
+
+
+def test_a_picture_that_became_a_link_is_refused(client, session_id, home, outside):
+    secret = outside / "secret.png"
+    secret.write_bytes(_picture_bytes())
+    link = home / "link.png"
+    try:
+        link.symlink_to(secret)
+    except OSError as e:
+        pytest.skip(f"cannot create symlinks here: {e}")
+    _says_it_wrote(client, session_id, link)
+
+    assert _status(_image(client, session_id, link)) == (400, "symlink")
+
+
+def test_a_picture_behind_a_folder_link_is_refused(
+    client, session_id, outside, tmp_path
+):
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "photo.png").write_bytes(_picture_bytes())
+    link = outside / "linked"
+    _link_folder(link, private)
+    through = link / "photo.png"
+    _says_it_wrote(client, session_id, through)
+
+    assert _status(_image(client, session_id, through)) == (403, "outside")
+    assert client.get(_url(session_id)).json()["files"] == []
+    preview = client.get(
+        _url(session_id, "/previews"), params={"path": [str(through)]}
+    ).json()["items"][0]
+    assert (preview["status"], preview["size"]) == ("outside", None)
+
+
+def test_a_huge_picture_is_refused_by_bytes_and_by_pixels(
+    client, session_id, home, monkeypatch
+):
+    monkeypatch.setattr(artifacts, "MAX_IMAGE_BYTES", 2_000)
+    monkeypatch.setattr(artifacts, "MAX_IMAGE_PIXELS", 100)
+    heavy, wide = home / "heavy.png", home / "wide.png"
+    _wrote(client, session_id, heavy, raw=_picture_bytes() + b"x" * 2_000)
+    _wrote(client, session_id, wide, raw=_picture_bytes(size=(20, 20)))
+
+    assert _status(_image(client, session_id, heavy)) == (413, "too_large")
+    assert _status(_image(client, session_id, wide)) == (413, "too_large")
+
+
+def test_a_file_that_only_claims_to_be_a_picture_is_not_served(
+    client, session_id, home
+):
+    page, swapped = home / "page.png", home / "swapped.png"
+    _wrote(client, session_id, page, raw=b"<html><script>alert(1)</script></html>")
+    _wrote(client, session_id, swapped, raw=_picture_bytes("GIF"))
+
+    assert _status(_image(client, session_id, page)) == (415, "not_image")
+    assert _status(_image(client, session_id, swapped)) == (415, "not_image")
+
+
+def test_a_deleted_picture_is_gone(client, session_id, home):
+    sun = home / "sun.svg"
+    _wrote(client, session_id, sun, raw=SVG)
+    sun.unlink()
+
+    assert _image(client, session_id, sun).status_code == 404
+    assert _previews(client, session_id, sun)[str(sun)] == ("gone", "")
+
+
+def test_an_answer_that_made_many_files_names_them_all(tmp_path):
+    ledger = TurnLedger()
+    for i in range(45):
+        path = tmp_path / f"icon-{i}.svg"
+        path.write_bytes(SVG)
+        ledger.tool_started("write_file")
+        ledger.tool_args({"file_path": str(path)})
+        ledger.tool_result({"path": str(path)}, success=True)
+
+    assert len(ledger.summary(location=None)["files"]) == 45
+
+
+def _tunnel(client):
+    return TestClient(
+        client.app,
+        client=("127.0.0.1", 50000),
+        headers={"X-Forwarded-For": "203.0.113.9"},
+    )
+
+
+def test_over_the_tunnel_a_picture_outside_the_folders_gaia_shows_is_refused(
+    client, session_id, home, outside
+):
+    inside, away_pic = home / "inside.png", outside / "away.png"
+    _wrote(client, session_id, inside, raw=_picture_bytes())
+    _wrote(client, session_id, away_pic, raw=_picture_bytes())
+    tunnel = _tunnel(client)
+
+    assert _image(client, session_id, away_pic).status_code == 200
+    assert _image(tunnel, session_id, inside).status_code == 200
+    assert _status(_image(tunnel, session_id, away_pic)) == (403, "outside")
+
+
+@pytest.mark.parametrize("caller", ["device", "tunnel"])
+def test_away_from_the_pc_the_list_names_only_the_documents(
+    client, session_id, home, caller
+):
+    from .device_scope import ALLOWED, PC, on_listener
+
+    _wrote(client, session_id, home / "plan.md")
+    _wrote(client, session_id, home / "sun.png", raw=_picture_bytes())
+    _wrote(client, session_id, home / "sales.xlsx", raw=b"PK")
+    away = (
+        TestClient(on_listener(client.app, ALLOWED), client=PC)
+        if caller == "device"
+        else _tunnel(client)
+    )
+
+    listed = away.get(_url(session_id)).json()
+
+    assert [i["name"] for i in listed["items"]] == ["plan.md"]
+    assert listed["files"] == []
+    assert {f["name"] for f in client.get(_url(session_id)).json()["files"]} == {
+        "sun.png",
+        "sales.xlsx",
+    }
+
+
+def test_over_the_tunnel_a_preview_names_only_the_documents(client, session_id, home):
+    _wrote(client, session_id, home / "plan.md")
+    _wrote(client, session_id, home / "sun.png", raw=_picture_bytes())
+
+    got = _previews(_tunnel(client), session_id, home / "plan.md", home / "sun.png")
+
+    assert got[str(home / "plan.md")][0] == "ok"
+    assert got[str(home / "sun.png")][0] == "not_in_chat"
+
+
+def test_show_in_folder_is_offered_only_on_the_pc(client, session_id, home):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+
+    def revealable(caller):
+        resp = caller.get(_url(session_id, "/previews"), params={"path": [str(plan)]})
+        return resp.json()["items"][0]["revealable"]
+
+    assert revealable(client) is True
+    assert revealable(_tunnel(client)) is False
