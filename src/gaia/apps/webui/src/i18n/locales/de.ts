@@ -6537,7 +6537,6 @@ const messages: Messages = {
     'mobileApp.offline.empty': "Lade das Modell und sende dann eine Nachricht.",
     'mobileApp.offline.readyEmpty': "Das Modell ist geladen. Sende eine Nachricht.",
     'mobileApp.offline.where': "Auf diesem Telefon",
-    'mobileApp.offline.composer': "Nachricht (auf diesem Telefon)",
     'mobileApp.offline.newChatNote': "Das ist ein neuer Chat auf diesem Telefon. Er sieht deine PC-Chats nicht.",
     'mobileApp.offline.unreachable.notReady': "Der Offline-Chat ist noch nicht bereit: Das Modell ist noch nicht auf diesem Telefon.",
     'mobileApp.offline.unreachable.setUp': "Offline-Chat einrichten",

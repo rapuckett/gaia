@@ -6935,7 +6935,6 @@ const messages: Messages = {
     'mobileApp.offline.empty': "حمّل النموذج، ثم أرسل رسالة.",
     'mobileApp.offline.readyEmpty': "النموذج محمّل. أرسل رسالة.",
     'mobileApp.offline.where': "على هذا الهاتف",
-    'mobileApp.offline.composer': "رسالة (على هذا الهاتف)",
     'mobileApp.offline.newChatNote': "هذه دردشة جديدة على هذا الهاتف. لا يمكنها رؤية دردشات الكمبيوتر لديك.",
     'mobileApp.offline.unreachable.notReady': "الدردشة دون اتصال غير جاهزة: النموذج ليس على هذا الهاتف بعد.",
     'mobileApp.offline.unreachable.setUp': "إعداد الدردشة دون اتصال",

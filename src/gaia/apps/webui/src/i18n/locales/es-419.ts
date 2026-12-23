@@ -7005,7 +7005,6 @@ const messages: Messages = {
     'mobileApp.offline.empty': "Carga el modelo y luego envía un mensaje.",
     'mobileApp.offline.readyEmpty': "El modelo está cargado. Envía un mensaje.",
     'mobileApp.offline.where': "En este teléfono",
-    'mobileApp.offline.composer': "Mensaje (en este teléfono)",
     'mobileApp.offline.newChatNote': "Este es un chat nuevo en este teléfono. No puede ver los chats de tu PC.",
     'mobileApp.offline.unreachable.notReady': "El chat sin conexión no está listo: el modelo aún no está en este teléfono.",
     'mobileApp.offline.unreachable.setUp': "Configurar el chat sin conexión",
