@@ -205,6 +205,9 @@ export function alwaysScopeWith(n: GaiaNotification, say: Say, wrapName: (name: 
   if (n.alwaysScope?.startsWith(FILE_CHANGE_SCOPE)) {
     return say('prompt.always.changes', { folder: wrapName(n.alwaysScope.slice(FILE_CHANGE_SCOPE.length)) });
   }
+  for (const [start, key] of [[NEW_FILES_SCOPE, 'prompt.always.newFiles'], [READING_SCOPE, 'prompt.always.reading']] as const) {
+    if (n.alwaysScope?.startsWith(start)) return say(key, { folder: wrapName(n.alwaysScope.slice(start.length)) });
+  }
   const action = toolAction(n, say);
   const prefix = `${n.tool} `;
   if (!action || !n.alwaysScope?.startsWith(prefix)) return null;
