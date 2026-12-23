@@ -93,7 +93,7 @@ describe('MCP connector configure panel', () => {
         expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
     });
 
-    it('keeps Save disabled for a keyed connector until a value is typed', async () => {
+    it('answers a Save with nothing typed by asking for the key, until a value is typed', async () => {
         const row = mcpRow({
             id: 'mcp-github',
             display_name: 'GitHub MCP',
@@ -102,13 +102,19 @@ describe('MCP connector configure panel', () => {
         await openTile(row);
 
         const save = screen.getByRole('button', { name: 'Save' });
-        expect(save).toBeDisabled();
+        expect(save).toBeEnabled();
         expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+
+        fireEvent.click(save);
+        expect(screen.getByRole('alert')).toHaveTextContent(/Paste the key or token for .*GitHub MCP/);
+        expect(screen.getByPlaceholderText('Enter value')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByPlaceholderText('Enter value')).toHaveFocus();
+        expect(mocked.configureConnector).not.toHaveBeenCalled();
 
         fireEvent.change(screen.getByPlaceholderText('Enter value'), {
             target: { value: 'ghp_test' },
         });
-        expect(save).toBeEnabled();
+        await waitFor(() => expect(screen.queryByText(/Paste the key or token/)).not.toBeInTheDocument());
 
         fireEvent.click(save);
         await waitFor(() =>

@@ -20,6 +20,7 @@ import { automationRepeatPhrase } from '../utils/automationSchedule';
 import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
 import './ScheduleManager.css';
+import { NeedLine, useFormNeeds } from './FormNeed';
 
 const STATUS_LABEL: Record<Schedule['status'], MessageKey> = {
     active: 'schedules.status.active',
@@ -336,10 +337,12 @@ export function ScheduleManager() {
         };
     }, [loadSchedules, loadAutomations, dismissActionError]);
 
-    // Allow creation if all 3 fields are filled. parsed?.valid is a bonus
-    // (shows preview) but not a hard gate — the backend validates on create.
-    const canCreate = nlInput.trim() && scheduleName.trim() && schedulePrompt.trim()
-        && (parsed === null || parsed.valid);  // block only if parse explicitly returned invalid
+    const needs = useFormNeeds();
+    // The backend validates the time on create; only a parse that came back invalid blocks it here.
+    const whenUnreadable = nlInput.trim() !== '' && parsed !== null && !parsed.valid;
+    const whenNeed = needs.line(scheduleFieldId, !nlInput.trim());
+    const nameNeed = needs.line(nameFieldId, !scheduleName.trim());
+    const promptNeed = needs.line(promptFieldId, !schedulePrompt.trim());
 
     const closeForm = useCallback(() => {
         setShowCreate(false);
@@ -368,7 +371,16 @@ export function ScheduleManager() {
     }, [editing]);
 
     const handleCreate = useCallback(async () => {
-        if (!canCreate) return;
+        const ok = needs.check([
+            { id: scheduleFieldId, missing: !nlInput.trim(), message: t('formNeed.scheduleWhen') },
+            { id: nameFieldId, missing: !scheduleName.trim(), message: t('formNeed.scheduleName') },
+            { id: promptFieldId, missing: !schedulePrompt.trim(), message: t('formNeed.schedulePrompt') },
+        ]);
+        if (!ok) return;
+        if (whenUnreadable) {
+            document.getElementById(scheduleFieldId)?.focus();
+            return;
+        }
         setCreating(true);
         setFormError(null);
         setNameTaken(false);
@@ -389,7 +401,7 @@ export function ScheduleManager() {
         } finally {
             setCreating(false);
         }
-    }, [canCreate, editing, scheduleName, nlInput, schedulePrompt, createSchedule, editSchedule, closeForm, t]);
+    }, [needs, whenUnreadable, scheduleFieldId, nameFieldId, promptFieldId, editing, scheduleName, nlInput, schedulePrompt, createSchedule, editSchedule, closeForm, t]);
 
     // A deleted task stays on the server until its Undo runs out, as in the document library:
     // the card leaves the list at once, and only the timer (or closing) sends the delete.
@@ -487,11 +499,12 @@ export function ScheduleManager() {
                                         placeholder={t.bare('schedules.whenPlaceholder')}
                                         value={nlInput}
                                         onChange={(e) => setNlInput(e.target.value)}
-                                        aria-invalid={scheduleRejected}
-                                        aria-describedby={scheduleRejected ? `${scheduleErrorId} ${scheduleHintId}` : scheduleHintId}
+                                        aria-invalid={scheduleRejected || !!whenNeed}
+                                        aria-describedby={[scheduleRejected ? scheduleErrorId : '', whenNeed ? `${scheduleFieldId}-need` : '', scheduleHintId].filter(Boolean).join(' ')}
                                         autoFocus
                                         rows={2}
                                     />
+                                    <NeedLine id={scheduleFieldId} className="schedule-form-error" message={whenNeed} />
                                     <div id={scheduleHintId} className="schedule-field-hint">{t('schedules.whenHint')}</div>
                                 </div>
 
@@ -556,10 +569,11 @@ export function ScheduleManager() {
                                             onChange={(e) => { setScheduleName(e.target.value); setNameTaken(false); }}
                                             readOnly={editing !== null}
                                             className={!scheduleName.trim() && nlInput.trim() ? 'schedule-field-missing' : ''}
-                                            aria-invalid={nameTaken}
-                                            aria-describedby={nameTaken ? nameErrorId : editing ? nameHintId : undefined}
+                                            aria-invalid={nameTaken || !!nameNeed}
+                                            aria-describedby={nameTaken ? nameErrorId : nameNeed ? `${nameFieldId}-need` : editing ? nameHintId : undefined}
                                         />
                                     </div>
+                                    <NeedLine id={nameFieldId} className="schedule-form-error" message={nameNeed} />
                                     {editing && <div id={nameHintId} className="schedule-field-hint">{t('schedules.nameLocked')}</div>}
                                     {nameTaken && <p id={nameErrorId} className="schedule-form-error" role="alert">{t('schedules.nameTaken')}</p>}
                                 </div>
@@ -571,7 +585,10 @@ export function ScheduleManager() {
                                         placeholder={t('schedules.promptPlaceholder')}
                                         value={schedulePrompt}
                                         onChange={(e) => setSchedulePrompt(e.target.value)}
+                                        aria-invalid={!!promptNeed}
+                                        aria-describedby={promptNeed ? `${promptFieldId}-need` : undefined}
                                     />
+                                    <NeedLine id={promptFieldId} className="schedule-form-error" message={promptNeed} />
                                 </div>
 
                                 {formError && <p className="schedule-form-error"><bdi>{formError}</bdi></p>}
@@ -579,7 +596,7 @@ export function ScheduleManager() {
                                     <button className="btn-secondary" onClick={closeForm}>
                                         {t('schedules.cancel')}
                                     </button>
-                                    <button className="btn-primary" onClick={handleCreate} disabled={!canCreate || creating}>
+                                    <button className="btn-primary" onClick={handleCreate} disabled={creating}>
                                         {editing
                                             ? t(creating ? 'schedules.saving' : 'schedules.save')
                                             : t(creating ? 'schedules.creating' : 'schedules.create')}

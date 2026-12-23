@@ -7,6 +7,8 @@ import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
 import { lemonadeKeyRejected } from '../../utils/lemonade';
 import { useChatStore } from '../../stores/chatStore';
+import { isolate } from '../../i18n/registry';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { LemonadeTarget, LemonadeTargetBody } from '../../types';
 import '../SettingsModal.css';
 
@@ -22,6 +24,7 @@ export function LemonadeServerSection() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [keyAsked, setKeyAsked] = useState(false);
+    const needs = useFormNeeds();
 
     useEffect(() => {
         api.getLemonadeTarget()
@@ -53,7 +56,10 @@ export function LemonadeServerSection() {
         }
     }, [closeSettings, runSetupAgain]);
 
-    const connect = () => void save({ mode: 'external', base_url: url.trim(), api_key: key.trim() || undefined });
+    const connect = () => {
+        if (!needs.check([{ id: 'server-url', missing: !url.trim(), message: t('formNeed.serverUrl', { example: isolate('http://192.168.1.20:13305', 'ltr') }) }])) return;
+        void save({ mode: 'external', base_url: url.trim(), api_key: key.trim() || undefined });
+    };
 
     if (loadError) {
         return (
@@ -97,6 +103,7 @@ export function LemonadeServerSection() {
                     <form className="model-input-row" onSubmit={(e) => { e.preventDefault(); connect(); }}>
                         <input
                             type="text"
+                            id="server-url"
                             className="model-input"
                             placeholder="http://localhost:13305"
                             value={url}
@@ -106,6 +113,7 @@ export function LemonadeServerSection() {
                             autoCapitalize="off"
                             autoCorrect="off"
                             aria-label={t('settings.server.address')}
+                            {...needProps('server-url', needs.line('server-url', !url.trim()))}
                         />
                         <input
                             type="password"
@@ -118,11 +126,12 @@ export function LemonadeServerSection() {
                             aria-label={t('settings.server.key')}
                         />
                         <div className="model-btn-group">
-                            <button type="submit" className="btn-primary" disabled={busy || !url.trim()}>
+                            <button type="submit" className="btn-primary" disabled={busy}>
                                 {busy ? <><Loader2 size={13} className="btn-spinner" /> {t('settings.server.checking')}</> : t('settings.server.use')}
                             </button>
                         </div>
                     </form>
+                    <NeedLine id="server-url" message={needs.line('server-url', !url.trim())} />
                 </>
             )}
             {external && (

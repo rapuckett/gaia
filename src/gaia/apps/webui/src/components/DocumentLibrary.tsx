@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
 import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2 } from 'lucide-react';
@@ -149,6 +150,7 @@ export function DocumentLibrary() {
     const [folderPath, setFolderPath] = useState('');
     const [includeSubfolders, setIncludeSubfolders] = useState(false);
     const pathInputId = useId();
+    const pathNeeds = useFormNeeds();
     // Upload error state for rich error toasts
     const [uploadError, setUploadError] = useState<{ filename: string; error: string; status?: number; kind?: string | null } | null>(null);
     // Outcome of indexing a folder typed into the path box
@@ -766,14 +768,15 @@ export function DocumentLibrary() {
         }
     }, [documents, attachToTarget, targetChatName]);
 
+    const pathNeed = pathNeeds.line(pathInputId, !cleanPastedPath(folderPath));
     const handleFolderSubmit = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
         const typed = cleanPastedPath(folderPath);
-        if (!typed) return;
+        if (!pathNeeds.check([{ id: pathInputId, missing: !typed, message: t('formNeed.folderPath') }])) return;
         log.doc.info(`Indexing from path input: ${typed}`);
         const added = await uploadFile(typed, typed.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || 'file');
         if (added) setFolderPath('');
-    }, [folderPath, uploadFile]);
+    }, [folderPath, uploadFile, pathNeeds, pathInputId, t]);
 
     const renderDocStatus = (doc: Document) => {
         const status = doc.indexing_status || 'complete';
@@ -1022,8 +1025,9 @@ export function DocumentLibrary() {
                                 placeholder={examplePath()}
                                 dir="auto"
                                 disabled={docsOff}
+                                {...needProps(pathInputId, pathNeed)}
                             />
-                            <button type="submit" className="btn-secondary" disabled={!folderPath.trim() || isUploading || docsOff}>
+                            <button type="submit" className="btn-secondary" disabled={isUploading || docsOff}>
                                 {t('docs.index')}
                             </button>
                             <label className="path-subfolders">
@@ -1036,6 +1040,7 @@ export function DocumentLibrary() {
                                 {t('docs.includeSubfolders')}
                             </label>
                         </div>
+                        <NeedLine id={pathInputId} message={pathNeed} />
                     </form>
 
                     {notice && <p className="doc-target-notice">{notice}</p>}

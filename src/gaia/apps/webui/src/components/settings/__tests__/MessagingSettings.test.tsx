@@ -83,7 +83,11 @@ describe('MessagingSettings', () => {
         expect(link('Open Discord Developer Portal')).toHaveAttribute('target', '_blank');
         expect(screen.getByText(readsAs('Click “New Application”.'))).toBeInTheDocument();
         expect(screen.getByLabelText('Bot token')).toHaveAttribute('type', 'password');
-        expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Paste your bot\'s token from the Discord Developer Portal.');
+        expect(screen.getByLabelText('Bot token')).toHaveFocus();
+        expect(screen.getByLabelText('Bot token')).toHaveAttribute('aria-invalid', 'true');
         expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
     });
 
