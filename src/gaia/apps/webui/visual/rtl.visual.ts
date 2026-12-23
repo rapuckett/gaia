@@ -17566,3 +17566,32 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+for (const locale of ['ar', 'en'] as const) {
+    test(`390 px: the context meter's breakdown keeps its units in <bdi> and its columns in order (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withMeasuredContext, 'dark');
+        const meter = page.locator('button.context-meter');
+        await expect(meter).toBeVisible();
+        expect(await c390Small(page, 'button.context-meter, .context-warning button')).toEqual([]);
+        await meter.click();
+        const panel = page.locator('.context-meter-panel');
+        await expect(panel).toBeVisible();
+        await settled(panel);
+        const box = (await panel.boundingBox())!;
+        expect(box.x, 'the panel leaves the screen').toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width, 'the panel leaves the screen').toBeLessThanOrEqual(391);
+        const rows = panel.locator('.context-meter-row');
+        expect(await rows.count()).toBeGreaterThan(4);
+        for (const row of await rows.all()) {
+            const value = row.locator('dd');
+            await expect(value.locator('bdi[dir="ltr"]'), 'a figure with its unit is not isolated').toHaveCount(1);
+            const [label, figure] = await Promise.all([row.locator('dt').boundingBox(), value.boundingBox()]);
+            // The name reads from the start edge and the figure sits at the end: in Arabic the name is on the right.
+            if (locale === 'ar') expect(label!.x, 'the columns swapped').toBeGreaterThan(figure!.x);
+            else expect(label!.x, 'the columns swapped').toBeLessThan(figure!.x);
+        }
+        await shot(page, `cover390/context-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
