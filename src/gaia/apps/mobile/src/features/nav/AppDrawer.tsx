@@ -11,6 +11,7 @@ import { queryKeys, useActiveRuns } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
+import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useNewChatReset } from '@/state/newChatReset';
@@ -18,7 +19,7 @@ import { useTheme } from '@/ui';
 
 import { openLibrary } from './libraryEntry';
 import { useIsPermanentDrawer } from './ScreenHeader';
-import { activeMenuRoute, menuRouteNames } from './routes';
+import { activeMenuRoute, menuRouteNames, SKILLS_ENTRY } from './routes';
 import { activeChatId, liveRunsFromKey, liveTurnsKey, openChat, openNewChat } from './navigation';
 
 export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
@@ -47,6 +48,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     const onOpenRoute = useCallback(
         (route: string) => {
             if (route === 'documents') openLibrary(router);
+            else if (route === SKILLS_ENTRY) openSettings('skills');
             else router.push(`/${route}`);
             navigation.closeDrawer();
         },

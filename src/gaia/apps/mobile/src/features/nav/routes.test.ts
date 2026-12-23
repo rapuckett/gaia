@@ -49,7 +49,8 @@ describe('library stack', () => {
         expect(menuRouteNames(['index', LIBRARY_ROUTE])).toEqual(['index', 'documents']);
         expect(activeMenuRoute('/files')).toBe('documents');
         expect(activeMenuRoute('/file-preview')).toBe('documents');
-        expect(activeMenuRoute('/skills')).toBe('skills');
+        expect(activeMenuRoute('/settings/skills')).toBe('skills');
+        expect(menuRouteNames(['settings'])).toEqual(['settings', 'skills']);
         expect(activeMenuRoute('/')).toBeNull();
     });
 });

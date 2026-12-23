@@ -30,6 +30,18 @@ import { useAgentFirst } from './useAgentFirst';
 type Where = 'local' | 'cloud';
 type ContentState = 'active' | 'done' | 'failed' | undefined;
 
+/** The block's sentence: the PC is short of disk for GAIA itself, or it can't run GAIA. */
+function blockedText(view: PlanView, t: Translate, locale: string): string {
+    const d = view.diskShort;
+    if (!d) return t('setup.blocked');
+    return t('setup.blockedDisk', {
+        need: ltrIn(locale, formatSize(d.need_gb)),
+        free: ltrIn(locale, formatSize(d.free_gb)),
+        freeUp: ltrIn(locale, formatSize(d.free_up_gb)),
+        drive: ltrIn(locale, d.path),
+    });
+}
+
 /** A choice card: a radio row that names it, and what it offers below. */
 export function RadioCard({ where, picked, disabled, label, onPick, children, name }: {
     where: Where;
@@ -216,7 +228,8 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
     const openers = usePlanOpeners();
     const planQuery = useSetupPlan();
     const plan = ctx.plan ?? planQuery.data;
-    const preflight = useSetupPreflight().data;
+    const hardware = useSetupPreflight();
+    const preflight = hardware.data;
     const cloudBlocked = cloudIsBlocked(useCloudProviders().data?.providers);
     const start = useStartSetup();
     const backend = useApplyTestedBackend();
@@ -310,11 +323,25 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
 
             {view.blocked ? (
                 <Stack gap="sm">
-                    <Notice tone="danger" message={t('setup.blocked')} />
+                    <Notice
+                        tone="danger"
+                        message={blockedText(view, t, locale)}
+                        action={{ label: t('setup.unknown.retry'), onPress: () => { void hardware.refetch(); void planQuery.refetch(); } }}
+                    />
                     <Disclosure title={t('setup.progress.details')} open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)}>
                         <Text role="caption" mono dir="ltr" align="ltr" selectable>{view.blockers.join('\n')}</Text>
                     </Disclosure>
                 </Stack>
+            ) : null}
+            {planQuery.error ? (
+                <Presence show kind="height">
+                <Notice
+                    tone="danger"
+                    message={t('setup.plan.refreshFailed')}
+                    detail={describeHttpFailure(planQuery.error, t).detail}
+                    action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                />
+                </Presence>
             ) : null}
             {short && !cloud ? (
                 <Presence show kind="height">

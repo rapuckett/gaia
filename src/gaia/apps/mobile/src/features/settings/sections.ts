@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 
 import type { LucideIcon } from '@/ui/icons';
-import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Volume2, Wrench } from '@/ui/icons';
+import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
 
 import { PHONE_SETTINGS_GROUPS } from './groups';
 import About from './panes/About';
@@ -23,6 +23,7 @@ import Permissions from './panes/Permissions';
 import Privacy from './panes/Privacy';
 import RunMode from './panes/RunMode';
 import Setup from './panes/Setup';
+import Skills from './panes/Skills';
 import Voice from './panes/Voice';
 
 /** The phone's settings sections; `voice` is Voice: Read aloud, listening and voice mode. */
@@ -39,6 +40,7 @@ export type SectionId =
     | 'automations'
     | 'memory'
     | 'notifications'
+    | 'skills'
     | 'voice'
     | 'privacy'
     | 'advanced'
@@ -67,6 +69,7 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     automations: { titleKey: 'settings.section.automations', icon: Clock, pane: Automations },
     memory: { titleKey: 'settings.section.memory', icon: Brain, pane: Memory },
     notifications: { titleKey: 'settings.section.notifications', icon: Bell, pane: Notifications, local: true },
+    skills: { titleKey: 'settings.section.skills', icon: Sparkles, pane: Skills },
     voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: Voice },
     privacy: { titleKey: 'settings.section.privacy', icon: Lock, pane: Privacy },
     advanced: { titleKey: 'settings.section.advanced', icon: Wrench, pane: Advanced },

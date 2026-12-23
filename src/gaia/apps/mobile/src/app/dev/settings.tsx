@@ -12,7 +12,7 @@ import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { seedDevicePrompt, useDevicePromptStore } from '@/features/devices/devicePrompts';
 import { KeyedScene } from '@/features/dev/KeyedScene';
 import { LanguageSwitchHost, SeedLanguageSwitch } from '@/features/language/LanguageSwitchCover';
-import { SeedSkillsAdd, SkillsBody } from '@/features/skills';
+import { SeedSkillsAdd } from '@/features/skills';
 import { SeedExperimental } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { SeedConfirmFullAccess } from '@/features/settings/panes/Permissions';
 import { SeedAutomationRemove } from '@/features/settings/panes/Automations';
@@ -38,11 +38,6 @@ function Thrower(): never {
     throw new Error('Forced settings crash (dev scene)');
 }
 
-// Skills lives in the side menu now; its scenes keep this frame so the shots and tests stay as they were.
-function SkillsScenePane() {
-    return <SkillsBody onTry={() => undefined} />;
-}
-
 function SettingsView({ found }: { found: SettingsScene }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => settingsSceneClient(found));
@@ -59,7 +54,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
         useAppearance.setState(wanted);
     }, [wanted]);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const Pane = found.section === 'skills' ? SkillsScenePane : SETTINGS_SECTIONS[found.section].pane;
+    const Pane = SETTINGS_SECTIONS[found.section].pane;
     if (!seeded || !prompted) return null;
     return (
         <QueryClientProvider client={queryClient}>
@@ -67,7 +62,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
                         <Screen scroll scrollRef={scrollRef} scrollTestID="settings-scroll" keyboard="avoid" keyboardOffset={SAVE_CLEARANCE} header={found.from ? <BackToSection from={found.from} /> : undefined}>
-                            <SettingsTargets section={found.section === 'skills' ? 'general' : found.section} target={found.target} scrollRef={scrollRef}>
+                            <SettingsTargets section={found.section} target={found.target} scrollRef={scrollRef}>
                                 <SeedProviderKey.Provider value={found.keyEntry ?? null}>
                                 <SeedAddProvider.Provider value={found.addProvider ?? null}>
                                 <SeedOwnServer.Provider value={found.ownServer ?? null}>
