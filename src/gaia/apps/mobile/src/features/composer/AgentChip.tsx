@@ -142,8 +142,8 @@ export function AgentChip({ line = false }: { line?: boolean }) {
         return (
             <>
                 <Chip
-                    label={t.bare('composer.agentFast')}
-                    accessibilityLabel={t('composer.agentFast')}
+                    label={t.bare('setup.agent.gaiacpp')}
+                    accessibilityLabel={t('setup.agent.gaiacpp')}
                     hint={t('composer.agentFastTitle')}
                     icon={Feather}
                     onPress={() => setOpen(true)}
@@ -156,8 +156,8 @@ export function AgentChip({ line = false }: { line?: boolean }) {
     return (
         <>
             <ControlChip
-                label={t.bare('composer.agentFast')}
-                accessibilityLabel={t('composer.agentFast')}
+                label={t.bare('setup.agent.gaiacpp')}
+                accessibilityLabel={t('setup.agent.gaiacpp')}
                 accessibilityHint={t('composer.agentFastTitle')}
                 icon={Feather}
                 chip="agent"

@@ -29,16 +29,22 @@ function OptionChip({ label, accessibilityLabel, onPress, testID }: { label: str
 
 /** Whether any chat option is on or unusual, so the chips row shows. */
 export function hasOptionChips(options: ComposerOptions | undefined): boolean {
-    return !!options?.research?.on || (options?.internet?.kind === 'switch' && !options.internet.on);
+    return !!options?.research?.on || !!options?.private?.on || (options?.internet?.kind === 'switch' && !options.internet.on);
 }
 
 /** The chat options that are on or unusual, each a labeled chip that removes itself in one tap; wraps under the input. */
 export function OptionChips({ options }: { options: ComposerOptions }) {
     const t = useT();
     const research = options.research?.on ? options.research : null;
+    const priv = options.private?.on ? options.private : null;
     const noInternet = options.internet?.kind === 'switch' && !options.internet.on ? options.internet : null;
     return (
         <Row gap="sm" wrap testID="composer-option-chips">
+            {priv ? (
+                <Presence show>
+                    <OptionChip label={t.bare('composer.private')} accessibilityLabel={t('composer.memoryChipAria', { state: t.bare('composer.private') })} onPress={() => priv.onChange(false)} testID="private-chip" />
+                </Presence>
+            ) : null}
             {research ? (
                 <Presence show>
                     <OptionChip label={t.bare('mobileApp.composer.chip.research')} accessibilityLabel={t('mobileApp.composer.chip.researchAria')} onPress={() => research.onChange(false)} testID="research-chip" />

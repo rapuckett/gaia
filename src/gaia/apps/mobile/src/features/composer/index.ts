@@ -9,7 +9,6 @@ export { useNextChatFolder } from './nextChatFolder';
 export { AgentChip, AgentMenu } from './AgentChip';
 export { RunModeChip } from './RunModeChip';
 export { PermissionChip } from './PermissionChip';
-export { PrivateChip } from './PrivateChip';
 export { useResearch } from './ResearchChip';
 export { useRunsOn } from './useRunsOn';
 export type { ComposerOptions } from './composerOptions';

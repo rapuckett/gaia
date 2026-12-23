@@ -115,8 +115,8 @@ export function OfflineChatScreen({ onBack, initialAsk, resume = false }: {
                                 <TextField
                                     value={draft}
                                     onChangeText={setDraft}
-                                    accessibilityLabel={t('mobileApp.offline.composer')}
-                                    placeholder={t.bare('mobileApp.offline.composer')}
+                                    accessibilityLabel={t('composer.message')}
+                                    placeholder={t.bare('composer.placeholder')}
                                     multiline
                                     maxLines={4}
                                     disabled={replying}

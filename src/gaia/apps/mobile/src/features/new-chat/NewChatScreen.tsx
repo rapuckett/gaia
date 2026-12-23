@@ -13,7 +13,7 @@ import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn } from '@/features/composer';
+import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -118,6 +118,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
     const memory = useMemorySettings();
+    const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
+    // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.
+    const makePrivate = isPrivate && !memoryOff;
+    const privateOption: ComposerOptions['private'] = {
+        on: makePrivate,
+        onChange: setPrivate,
+        disabled: memoryOff,
+        note: memoryOff ? t('composer.memoryOffTitle') : memory.isError ? t('composer.memoryUnknownTitle') : undefined,
+    };
     const [mode, setMode] = useState<PermissionMode>('ask');
     const [internet, setInternet] = useState(!initialInternetOff);
     const documents = useDocuments().data?.documents;
@@ -129,7 +138,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         {
             createSession: async () => {
                 const folder = useNextChatFolder.getState().path;
-                const session = await createSession.mutateAsync({ document_ids: useNextChatDocs.getState().ids, private: isPrivate, folders: folder ? [folder] : [] });
+                const session = await createSession.mutateAsync({ document_ids: useNextChatDocs.getState().ids, private: makePrivate, folders: folder ? [folder] : [] });
                 useNextChatDocs.getState().clear();
                 useNextChatFolder.getState().set(null);
                 if (mode !== 'ask') await client?.setPermissionMode(session.id, mode);
@@ -396,7 +405,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Surface>
                         </Stack>
                     )}
-                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onEdit={(id) => { queue.edit(id); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
@@ -418,7 +427,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={!onPhone && starting ? (startingReason(status, t) ?? undefined) : fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
-                        options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn: runsOn.option }}
+                        options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, private: privateOption, runsOn: runsOn.option }}
                         leftControls={
                             onPhone ? (
                                 <Presence show>
@@ -427,12 +436,6 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             ) : pcMissing ? undefined : (
                             <>
                                 <PermissionChip mode={mode} onChange={setMode} />
-                                <PrivateChip
-                                    on={isPrivate}
-                                    onChange={setPrivate}
-                                    memoryEnabled={memory.isError ? null : (memory.data?.memory_enabled ?? null)}
-                                    memoryUnreadable={memory.isError}
-                                />
                             </>
                             )
                         }

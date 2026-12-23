@@ -60,4 +60,20 @@ describeNative('queued message cards', () => {
         expect(screen.getByTestId('queued-1')).toBeTruthy();
         expect(screen.getAllByTestId(/^queued-\d+$/).map((n) => n.props.testID)).toEqual(['queued-1', 'queued-2']);
     });
+
+    it('a queued or failed card has Edit beside Remove, and Edit hands the message back', async () => {
+        const onEdit = jest.fn();
+        await render(<QueuedMessages items={items} replying onRemove={jest.fn()} onEdit={onEdit} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByTestId('queued-remove-1')).toBeTruthy();
+        expect(screen.getByTestId('queued-remove-2')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('queued-edit-1'));
+        expect(onEdit).toHaveBeenCalledWith(1);
+        await fireEvent.press(screen.getByTestId('queued-edit-2'));
+        expect(onEdit).toHaveBeenCalledWith(2);
+    });
+
+    it('offers no Edit where the caller gives none', async () => {
+        await render(<QueuedMessages items={items} replying onRemove={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(screen.queryByTestId('queued-edit-1')).toBeNull();
+    });
 });

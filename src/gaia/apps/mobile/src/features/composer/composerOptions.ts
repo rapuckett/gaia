@@ -11,6 +11,8 @@ export interface ComposerOptions {
     };
     /** A new chat can switch the internet; an open chat reads it and points at the chat details. */
     internet?: { kind: 'switch'; on: boolean; onChange(on: boolean): void } | { kind: 'chat'; sessionId: string; onDetails(): void };
+    /** A new chat can be private: not saved to memory, not even its first message. A disabled row says why in `note`. */
+    private?: { on: boolean; onChange(on: boolean): void; disabled?: boolean; note?: string };
     /** Where the chat runs, for the "Runs on" row; pressing it opens Settings › Run mode. */
     runsOn?: { place: string; onOpen(): void };
 }

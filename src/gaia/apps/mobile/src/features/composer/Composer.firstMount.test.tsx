@@ -40,7 +40,7 @@ jest.mock('@/ui', () => {
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
     return {
         Button: host('Button'),
-        IconButton: host('IconButton'),
+        IconButton: host('IconButton'), ActionButton: host('ActionButton'),
         Notice: host('Notice'),
         TextField: host('TextField'),
         Row: host('Row'),

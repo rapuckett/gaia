@@ -29,7 +29,7 @@ jest.mock('@/ui', () => {
         }, [inputRef]);
         return mockElement('TextField', props);
     }
-    return { Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField, Row: host('Row'), Stack: host('Stack'), Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }) };
+    return { Button: host('Button'), IconButton: host('IconButton'), ActionButton: host('ActionButton'), Notice: host('Notice'), TextField, Row: host('Row'), Stack: host('Stack'), Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }) };
 });
 
 type Root = ReturnType<typeof createRoot>;

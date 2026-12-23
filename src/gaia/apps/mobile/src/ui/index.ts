@@ -20,6 +20,7 @@ export { Surface, Card, Divider, Rules, type SurfaceProps, type CardProps } from
 export { PRESSABLE_MIN_SIZE, Pressable, type PressableProps } from './controls/Pressable';
 export { Button, type ButtonProps } from './controls/Button';
 export { SmallButton, type SmallButtonProps } from './controls/SmallButton';
+export { ActionButton, type ActionButtonProps } from './controls/ActionButton';
 export { IconButton, type IconButtonProps } from './controls/IconButton';
 export { UpButton, type UpButtonProps } from './controls/UpButton';
 export { Icon, type IconProps } from './controls/Icon';

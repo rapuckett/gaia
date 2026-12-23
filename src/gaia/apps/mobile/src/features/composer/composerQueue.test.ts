@@ -7,7 +7,7 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
 import type { GaiaClient } from '@/api/client.types';
 
-import { RESTORE_SETTLE_MS, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore } from './composerQueue';
+import { RESTORE_SETTLE_MS, draftWithEdited, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -171,5 +171,13 @@ describe('restoreStopped', () => {
         expect(useComposerQueueStore.setState).toBe(real);
         expect(queue('chat-1').map((m) => m.text)).toEqual(['first']);
         expect(isReturning('chat-1')).toBe(true);
+    });
+});
+
+describe('draftWithEdited', () => {
+    it('puts a message taken back from the queue ahead of what was typed since', () => {
+        expect(draftWithEdited('queued one', '')).toBe('queued one');
+        expect(draftWithEdited('queued one', '   ')).toBe('queued one');
+        expect(draftWithEdited('queued one', 'typed later')).toBe('queued one\n\ntyped later');
     });
 });
