@@ -126,9 +126,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
     const starting = isStarting(systemStatus);
     const [notReady, setNotReady] = useState(false);
-    useEffect(() => {
-        if (!starting) setNotReady(false);
-    }, [starting]);
+    if (!starting && notReady) setNotReady(false);
     const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
         if (hold) return;

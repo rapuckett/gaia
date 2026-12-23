@@ -152,11 +152,7 @@ export function useMessageActions(
     const isUser = message.role === 'user';
     // The question a running reply answers keeps Delete and Resend, which say to wait.
     const waiting = isUser && answersRunningReply(busy, !!context.latest);
-    useEffect(() => {
-        if (waiting) return;
-        setReplyingHint(null);
-        if (hintTimer.current) clearTimeout(hintTimer.current);
-    }, [waiting]);
+    if (!waiting && replyingHint !== null) setReplyingHint(null);
     const canDelete = waiting || (saved && !answersRunningReply(busy, !!context.latest));
     const canRetry = !isUser && canChange && !readOnly && !!context.latest && !comparison && message.failed !== true && !isErrorContent(message.content);
     const regenerable =
