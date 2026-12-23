@@ -14,6 +14,7 @@ import { NativeAgentFailedNotice } from './NativeAgentFailedNotice';
 import type { Comparison } from '../hooks/useAnswerComparison';
 import type { Message } from '../types';
 import { retryWontHelp } from '../utils/failedTurn';
+import { answersRunningReply } from '../utils/replyTarget.core';
 
 export interface TranscriptRowProps {
     message: Message;
@@ -73,7 +74,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     const serverDown = msg.failure === 'model_server_down' && isLast && !busy;
     const canChange = !busy && !unsent && msg.role === 'user' && !readOnly;
     // The message the running reply answers may not be saved yet, so only earlier ones offer these.
-    const saved = !busy || !isLast;
+    const saved = !answersRunningReply(busy, isLast);
     const canResend = !unsent && saved && msg.role === 'user' && !readOnly;
     const model = msg.stats?.model ?? answeredBy;
     // The model server or the model itself failed: switching agents wouldn't help.
