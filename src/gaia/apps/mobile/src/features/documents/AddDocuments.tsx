@@ -281,6 +281,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 onSubmitEditing={() => void submitPath()}
                                 inputRef={pathField}
                                 error={typeFirst.error}
+                                errorTone={typeFirst.tone}
                                 testID="docs-path"
                             />
                         </Stack>

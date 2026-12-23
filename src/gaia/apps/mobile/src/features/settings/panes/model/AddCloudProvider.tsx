@@ -183,6 +183,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 returnKeyType="next"
                                 inputRef={nameField}
                                 error={nameFirst.error}
+                                errorTone={nameFirst.tone}
                                 testID="add-provider-name"
                             />
                             <TextField
@@ -195,6 +196,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 returnKeyType="next"
                                 inputRef={urlField}
                                 error={urlFirst.error}
+                                errorTone={urlFirst.tone}
                                 testID="add-provider-url"
                             />
                         </>
@@ -211,6 +213,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         onSubmitEditing={() => submit()}
                         inputRef={keyField}
                         error={keyFirst.error}
+                        errorTone={keyFirst.tone}
                         testID="add-provider-key"
                     />
                     {!preset ? (

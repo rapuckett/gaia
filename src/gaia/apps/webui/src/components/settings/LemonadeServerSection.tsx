@@ -7,7 +7,7 @@ import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
 import { lemonadeKeyRejected } from '../../utils/lemonade';
 import { useChatStore } from '../../stores/chatStore';
-import { isolate } from '../../i18n/registry';
+import { keepUrlTogether } from '../../i18n/registry';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { LemonadeTarget, LemonadeTargetBody } from '../../types';
 import '../SettingsModal.css';
@@ -57,7 +57,7 @@ export function LemonadeServerSection() {
     }, [closeSettings, runSetupAgain]);
 
     const connect = () => {
-        if (!needs.check([{ id: 'server-url', missing: !url.trim(), message: t('formNeed.serverUrl', { example: isolate('http://192.168.1.20:13305', 'ltr') }) }])) return;
+        if (!needs.check([{ id: 'server-url', missing: !url.trim(), message: t('formNeed.serverUrl', { example: keepUrlTogether('http://192.168.1.20:13305') }) }])) return;
         void save({ mode: 'external', base_url: url.trim(), api_key: key.trim() || undefined });
     };
 

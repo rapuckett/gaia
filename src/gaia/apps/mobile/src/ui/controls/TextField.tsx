@@ -32,6 +32,8 @@ export interface TextFieldProps {
     placeholder?: string;
     hint?: string;
     error?: string;
+    /** `warning` for a line that says what is missing, not what failed; the border and invalid state stay the same. */
+    errorTone?: 'danger' | 'warning';
     multiline?: boolean;
     maxLines?: number;
     returnKeyType?: ReturnKeyTypeOptions;
@@ -75,6 +77,7 @@ export function TextField({
     placeholder,
     hint,
     error,
+    errorTone = 'danger',
     multiline,
     maxLines = 6,
     returnKeyType,
@@ -241,9 +244,9 @@ export function TextField({
             </Pressable>
             {error ? (
                 <Row gap="xs" align="start">
-                    <Icon icon={CircleAlert} size="sm" tone="danger" />
+                    <Icon icon={CircleAlert} size="sm" tone={errorTone} />
                     <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
-                        <Text role="label" tone="danger">
+                        <Text role="label" tone={errorTone}>
                             {error}
                         </Text>
                     </View>

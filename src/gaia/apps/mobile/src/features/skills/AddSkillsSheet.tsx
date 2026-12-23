@@ -250,6 +250,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                     onSubmitEditing={readLink}
                     inputRef={urlField}
                     error={typeFirst.error}
+                    errorTone={typeFirst.tone}
                     disabled={busy || adding}
                 />
                 <Button
@@ -266,7 +267,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         <Text role="ui" tone="secondary">
                             {t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}
                         </Text>
-                        {pickFlag ? <Presence show kind="height"><Notice tone="danger" message={t('formNeed.pickSkill')} testID="skills-link-pick-needed" /></Presence> : null}
+                        {pickFlag ? <Presence show kind="height"><Notice tone="warning" message={t('formNeed.pickSkill')} testID="skills-link-pick-needed" /></Presence> : null}
                         <View>
                             {preview.skills.map((s, i) => (
                                 <View key={s.path}>
