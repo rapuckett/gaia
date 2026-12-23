@@ -2560,6 +2560,7 @@ export const enMessages = {
     'prompt.timer': 'Denied automatically when the time runs out',
     'prompt.timeLeft': '{time} left',
     'prompt.expired': 'Timed out with no answer. Nothing ran.',
+    'prompt.armingWait': 'Read it first. The buttons work in a moment.',
     'prompt.repeated.one': "You've allowed this once already.",
     'prompt.repeated.other': "You've allowed this {n} times already.",
     'prompt.alwaysHint': 'Always allow stops asking about {scope} in this chat.',

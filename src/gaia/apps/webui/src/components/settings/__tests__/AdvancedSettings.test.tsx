@@ -117,6 +117,19 @@ describe('AdvancedSettings', () => {
         expect(screen.queryByText('Context Size')).not.toBeInTheDocument();
     });
 
+    it('names the loaded local model as the chip does, not by its raw id', async () => {
+        useModelStore.setState({ names: { 'Gemma-4-E4B-it-GGUF': 'Gemma 4 E4B' } });
+        onTestFinished(() => useModelStore.setState({ names: {} }));
+        mockedApi.getSystemStatus.mockResolvedValue(status({
+            default_model_is_cloud: false, model_loaded: 'Gemma-4-E4B-it-GGUF', model_device: 'gpu',
+            default_model_name: 'Gemma-4-E4B-it-GGUF', model_labels: null, expected_model_loaded: true,
+        }));
+        render(<AdvancedSettings />);
+
+        await screen.findByText('Gemma 4 E4B');
+        expect(screen.queryByText('Gemma-4-E4B-it-GGUF')).not.toBeInTheDocument();
+    });
+
     it('offers no Load for an expected model Lemonade does not have', async () => {
         mockedApi.getSystemStatus.mockResolvedValue(status({
             default_model_is_cloud: false, model_loaded: 'Qwen3-4B-GGUF', model_device: 'gpu',
@@ -132,7 +145,7 @@ describe('AdvancedSettings', () => {
     it('marks Custom model ID as a place Settings can jump to', async () => {
         mockedApi.getSystemStatus.mockResolvedValue(status({}));
         const { container } = render(<AdvancedSettings />);
-        await screen.findByText('amd.o1-mini');
+        await screen.findByText('Disk space free');
 
         expect(container.querySelector('[data-settings-target="custom-model"]')).not.toBeNull();
     });
