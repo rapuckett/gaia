@@ -218,6 +218,7 @@
 }
 
 .perm-card-wait {
+    position: relative;
     margin: 0;
     color: var(--text-secondary);
     font-size: 13px;
