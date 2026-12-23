@@ -28,13 +28,14 @@ const items: HeldMessage[] = [
 ];
 
 describeNative('queued message cards', () => {
-    it('puts the status and its action button in one row under the message text', async () => {
+    it('puts the actions in a row under the message text and the status below them at full width', async () => {
         await render(<QueuedMessages items={items} replying onRemove={jest.fn()} onRetry={jest.fn()} onSteer={jest.fn()} />, { wrapper: wrap });
-        const queued = within(screen.getByTestId('queued-status-row-1'));
-        expect(queued.getByText(t('queue.queued'))).toBeTruthy();
+        const queued = within(screen.getByTestId('queued-actions-1'));
+        expect(queued.queryByText(t('queue.queued'))).toBeNull();
+        expect(screen.getByTestId('queued-status-1')).toHaveTextContent(t('queue.queued'));
         expect(queued.getByTestId('queued-steer-1')).toBeTruthy();
-        const failed = within(screen.getByTestId('queued-status-row-2'));
-        expect(failed.getByText(t('queue.notSentBare'))).toBeTruthy();
+        const failed = within(screen.getByTestId('queued-actions-2'));
+        expect(screen.getByTestId('queued-status-2')).toHaveTextContent(t('queue.notSentBare'));
         expect(failed.getByTestId('queued-retry-2')).toBeTruthy();
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
     });
