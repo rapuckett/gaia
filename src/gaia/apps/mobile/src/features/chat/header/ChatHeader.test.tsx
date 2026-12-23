@@ -234,9 +234,9 @@ describe('ChatHeader on a narrow window', () => {
         expect(screen.getByTestId('session-panel-toggle')).toBeTruthy();
         expect(screen.queryByTestId('private-toggle')).toBeNull();
         expect(screen.queryByTestId('export-chat')).toBeNull();
-        expect(screen.getByRole('button', { name: 'More' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'More for this chat' })).toBeTruthy();
 
-        await fireEvent.press(screen.getByRole('button', { name: 'More' }));
+        await fireEvent.press(screen.getByRole('button', { name: 'More for this chat' }));
         expect(await screen.findByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
         await fireEvent.press(await screen.findByTestId('export-chat'));
         expect(exportChat).toHaveBeenCalledWith(expect.anything(), 'chat-1', 'A chat');
@@ -264,6 +264,6 @@ describe('ChatHeader on a narrow window', () => {
     it('at 430 pt shows the four icons and no More', async () => {
         await mountAt(430);
         for (const id of ['resources-toggle', 'private-toggle', 'export-chat', 'session-panel-toggle']) expect(screen.getByTestId(id)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'More for this chat' })).toBeNull();
     });
 });

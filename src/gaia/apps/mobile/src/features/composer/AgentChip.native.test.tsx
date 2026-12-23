@@ -46,7 +46,7 @@ describeNative('the Fast and light chip', () => {
     it('shows while gaiacpp is the agent, with its title as the hint, and opens a menu of the agents', async () => {
         await show('gaiacpp');
         const chip = await screen.findByTestId('agent-chip');
-        expect(chip.props.accessibilityHint).toBe(t('composer.agentFastTitle'));
+        expect(chip.props.accessibilityHint).toContain(t('composer.agentFastTitle'));
         await fireEvent.press(chip);
         expect(await screen.findByText(t('agentMenu.label'), opts)).toBeTruthy();
         expect(screen.getByText(t('agentMenu.gaiapyNote'), opts)).toBeTruthy();

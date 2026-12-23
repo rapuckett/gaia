@@ -43,7 +43,7 @@ export function FolderChip({ folder, initialPicking = false }: { folder: StartSc
         </Row>
     );
     const chip = (
-        <View testID="folder-chip" accessible accessibilityLabel={where} accessibilityHint={folder.choosable ? undefined : t('folderChip.ownFixedHint')} style={{ flexShrink: 0 }}>
+        <View testID="folder-chip" accessible accessibilityLabel={where} accessibilityHint={folder.choosable || named ? undefined : t('folderChip.ownFixedHint')} style={{ flexShrink: 0 }}>
             <ChipMeasure id="folder">{content(false)}</ChipMeasure>
             {content(iconOnly)}
         </View>
@@ -56,7 +56,7 @@ export function FolderChip({ folder, initialPicking = false }: { folder: StartSc
             <Row gap="sm" wrap>
                 {named ? chip : null}
                 {picked ? (
-                    <Pressable onPress={() => setPicked(null)} accessibilityLabel={t('folderChip.remove', { name: pickedName })} testID="folder-picked-clear">
+                    <Pressable onPress={() => setPicked(null)} accessibilityLabel={t('folderChip.remove', { name: pickedName })} accessibilityHint={t('folderChip.picked', { path: picked })} testID="folder-picked-clear">
                         <View
                             testID="folder-picked"
                             style={{

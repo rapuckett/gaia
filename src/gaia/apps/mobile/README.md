@@ -33,13 +33,15 @@ changing the app.
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
 | Settings | There is no "Phones and tablets" row under Connections. Pairing has its own screen. | The phone is the device being paired, so its pairing flow lives where a phone user starts it. |
-| Settings | There is no "Undo history" row under Safety and privacy. | The phone has no undo pane, so there is nothing to configure. |
+| Settings | Undo history is a disclosure inside Privacy (days and MB limits), not its own row under Safety and privacy. | The phone has no separate undo pane, so its limits live with the privacy settings. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
 | Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |
 | Start screen | GAIA's eyes hide while the keyboard leaves under 420 pt above it (a 320 pt phone), and fold back when it closes. | The greeting and composer need the room more than the eyes do. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 | Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
+| Documents | The library shows files, not a folder's background indexing job with per-file progress. | The index-job routes stay closed to phones until a security review. |
+| Permissions | After Full access, the note sits at the top of the waiting card (PRM-12). | The permission sheet closes, so the card is all that's on screen. |
 
 ## Quick start
 

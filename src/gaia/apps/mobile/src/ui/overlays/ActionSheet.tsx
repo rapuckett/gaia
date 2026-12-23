@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { LucideIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { useT } from '@/i18n/useT';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
@@ -14,6 +15,8 @@ import { Sheet } from './Sheet';
 export interface SheetAction {
     label: string;
     icon?: LucideIcon;
+    /** Drawn in the icon slot instead of `icon`, at the same size (20). */
+    leading?: ReactNode;
     destructive?: boolean;
     disabled?: boolean;
     testID?: string;
@@ -53,7 +56,9 @@ export function ActionSheet({ open, onClose, actions, title, message }: ActionSh
                         }}
                     >
                         <Row gap="md" align="start">
-                            {a.icon ? (
+                            {a.leading ? (
+                                <FirstLine role="body">{a.leading}</FirstLine>
+                            ) : a.icon ? (
                                 <FirstLine role="body">
                                     <Icon icon={a.icon} size="md" tone={a.destructive ? 'danger' : 'secondary'} />
                                 </FirstLine>
