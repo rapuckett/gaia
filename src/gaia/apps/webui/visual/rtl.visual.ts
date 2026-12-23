@@ -13016,27 +13016,41 @@ for (const locale of ['ar', 'en']) {
     }
 }
 
-/** Records the after-switch notice's height and opacity every frame for *ms*, read later with `noticeFrames`. */
-const sampleNotice = (page: Page, ms: number) => page.evaluate((ms) => {
-    const w = window as unknown as { __noticeFrames: Promise<{ h: number; o: number }[]> };
-    w.__noticeFrames = new Promise((done) => {
-        const seen: { h: number; o: number }[] = [];
-        const start = performance.now();
-        const tick = () => {
-            const box = document.querySelector('.features-changed-notice')?.closest('.presence');
-            seen.push(box ? { h: box.getBoundingClientRect().height, o: Number(getComputedStyle(box).opacity) } : { h: 0, o: 0 });
-            if (performance.now() - start < ms) requestAnimationFrame(tick);
-            else done(seen);
-        };
-        tick();
-    });
-}, ms);
-const noticeFrames = (page: Page) => page.evaluate(() => (window as unknown as { __noticeFrames: Promise<{ h: number; o: number }[]> }).__noticeFrames);
-/** Frames caught part way, neither gone nor fully there: an animation, not a pop. */
-const between = (frames: { h: number; o: number }[]) => {
-    const full = Math.max(...frames.map((f) => f.h));
-    return frames.filter((f) => (f.h > 1 && f.h < full - 1) || (f.o > 0.05 && f.o < 0.95)).length;
-};
+/** Starts recording each animation that begins on the after-switch notice's Presence box, read later with `noticeAnimations`. */
+const watchNoticeAnimations = (page: Page) => page.evaluate(() => {
+    type Seen = { name: string; playState: string; duration: number; opacity: boolean };
+    const w = window as unknown as { __noticeAnims?: Seen[]; __noticeWatch?: boolean };
+    w.__noticeAnims = [];
+    if (w.__noticeWatch) return;
+    w.__noticeWatch = true;
+    document.addEventListener('animationstart', (e) => {
+        const el = e.target as Element;
+        if (!el.classList.contains('presence') || !el.querySelector('.features-changed-notice')) return;
+        for (const a of el.getAnimations()) {
+            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            const keyframes = (a.effect as KeyframeEffect).getKeyframes();
+            w.__noticeAnims!.push({
+                name: e.animationName,
+                playState: a.playState,
+                duration: Number(a.effect?.getTiming().duration ?? 0),
+                opacity: keyframes.some((k) => 'opacity' in k),
+            });
+        }
+    }, true);
+});
+const noticeAnimations = (page: Page) => page.evaluate(() => (window as unknown as { __noticeAnims: { name: string; playState: string; duration: number; opacity: boolean }[] }).__noticeAnims);
+/** The shortest motion token, in ms, as the page resolves it. */
+const durationFast = (page: Page) => page.evaluate(() => {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--duration-fast').trim();
+    return raw.endsWith('ms') ? parseFloat(raw) : parseFloat(raw) * 1000;
+});
+/** A running opacity animation at least *min* ms long began on the notice: it faded, it didn't pop. */
+async function expectNoticeFaded(page: Page, min: number, step: string): Promise<void> {
+    await expect.poll(() => noticeAnimations(page), { message: `${step}: an animation starts on the notice` }).not.toHaveLength(0);
+    const seen = await noticeAnimations(page);
+    const fade = seen.find((a) => a.opacity && a.playState === 'running' && a.duration >= min);
+    expect(fade, `${step}: a running opacity animation of at least ${min} ms (saw ${JSON.stringify(seen)})`).toBeTruthy();
+}
 
 for (const locale of ['en', 'ar', 'de']) {
     for (const width of [1440, 390]) {
@@ -13046,21 +13060,23 @@ for (const locale of ['en', 'ar', 'de']) {
                 await withPickedModelLoad(p, SYSTEM_STATUS.warm_up);
                 await p.route('**/api/providers/select', (route) => route.fulfill({
                     json: {
-                        provider: 'local', model: PICKED, label: `${PICKED} · local`, remote: false, is_default: false,
+                        provider: 'local', model: PICKED, display_name: 'Qwen3.6 35B A3B', label: `${PICKED} · local`, remote: false, is_default: false,
                         features_changed: { mode: 'balanced', reason: 'model', turned_on: [], turned_off: ['pictures', 'helpers'] },
                     },
                 }));
             });
             await page.emulateMedia({ reducedMotion: 'no-preference' });
+            const min = await durationFast(page);
+            expect(min, 'the --duration-fast token resolves').toBeGreaterThan(0);
             await modeChip(page).click();
             await page.getByRole('dialog').locator('.run-mode-expand').first().click();
-            await sampleNotice(page, 2500);
+            await watchNoticeAnimations(page);
             await page.getByRole('option', { name: new RegExp(PICKED) }).first().click();
             const notice = page.locator('.features-changed-notice');
             await expect(notice).toBeVisible();
-            const entered = await noticeFrames(page);
-            expect(between(entered), `enter: ${entered.map((f) => `${Math.round(f.h)}/${f.o.toFixed(2)}`).join(' ')}`).toBeGreaterThanOrEqual(1);
-            if (locale === 'en') await expect(notice).toContainText('GAIA now runs in Balanced');
+            await expectNoticeFaded(page, min, 'enter');
+            if (locale === 'en') await expect(notice).toContainText('With Qwen3.6 35B A3B as the chat model, GAIA now runs in Balanced');
+            await expect(notice).not.toContainText(PICKED);
             if (width <= 480) {
                 const close = await notice.locator('.app-notice-close').boundingBox();
                 expect(close!.width, 'the close is a real touch target').toBeGreaterThanOrEqual(44);
@@ -13072,11 +13088,10 @@ for (const locale of ['en', 'ar', 'de']) {
             expect(await audit(page)).toEqual([]);
             if (locale === 'ar') expect(await untranslated(page, '.features-changed-notice')).toEqual([]);
             await page.emulateMedia({ reducedMotion: 'no-preference' });
-            await sampleNotice(page, 1500);
+            await watchNoticeAnimations(page);
             await notice.locator('.app-notice-close').click();
+            await expectNoticeFaded(page, min, 'exit');
             await expect(notice).toHaveCount(0);
-            const left = await noticeFrames(page);
-            expect(between(left), `exit: ${left.map((f) => `${Math.round(f.h)}/${f.o.toFixed(2)}`).join(' ')}`).toBeGreaterThanOrEqual(1);
         });
     }
 }
