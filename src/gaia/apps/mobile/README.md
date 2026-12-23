@@ -21,6 +21,9 @@ changing the app.
 
 | Area | On the phone | Why |
 | --- | --- | --- |
+| Chat | Answer stats (time, place, first word, steps) are hidden under each reply. Open a reply's ⋯ menu to show its stats. | Small screens: the line costs space under every answer. |
+| Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |
+| Chat | Cards offer Copy and Share. There is no Print. | The share sheet covers it, and Print would need a new native dependency. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |

@@ -15,6 +15,7 @@ import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features
 import { ErrorState, Notice, Screen, Stack } from '@/ui';
 
 import { ChatPrompts } from './ChatPrompts';
+import { DocumentViewHost } from './documents/DocumentView';
 import { HistoryNotice, historyNoticeText } from './HistoryNotice';
 import { ChatHeader } from './header';
 import { PermissionPrompt } from './permission/PermissionPrompt';
@@ -194,6 +195,7 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                     }
                 />
             )}
+            <DocumentViewHost sessionId={sessionId} />
         </Screen>
     );
 }

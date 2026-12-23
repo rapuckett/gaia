@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { isErrorContent } from '@webui/utils/answerErrors.core';
+import { retryWontHelp } from '@webui/utils/failedTurn';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message, StreamEvent } from '@/api/client.types';
@@ -18,8 +19,9 @@ export interface TurnTail {
     events: readonly StreamEvent[];
     stop?: Stop;
     error?: GaiaError;
-    /** The saved reply the tail follows; null for one that was never saved. */
+    /** The saved reply a retry replaces; null for one that was never saved. */
     replyId: number | null;
+    canTryAgain: boolean;
     canContinue: boolean;
     /** The turn ended as a failed reply (GAIA said so, or the send failed for good). */
     failedReply?: boolean;
@@ -32,14 +34,17 @@ export interface TurnTail {
     policyAlert?: ChatStream['policyAlert'];
 }
 
+/** Whether asking again could succeed for a failed reply: the PC's verdict, else what its text says (rows saved before it classified). */
+export const failedRetryable = (reply: { content: string; retryable?: boolean | null }): boolean => reply.retryable ?? !retryWontHelp(reply.content);
+
 type Turn = Pick<
     ChatStream,
     'status' | 'liveText' | 'events' | 'error' | 'stopState' | 'stopError' | 'failed' | 'failure' | 'policyAlert'
->;
+> & { retryable?: boolean };
 
 /**
  * What goes under the saved messages: the running turn, how the last one ended
- * (stopped, failed, cut off) and its Continue. That goes on the
+ * (stopped, failed, cut off) and its Try again and Continue. Those two go on the
  * latest reply only, never while busy. Null when there is nothing to show.
  */
 export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | null {
@@ -58,6 +63,7 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
             events: turn.events,
             error: turn.error ?? undefined,
             replyId: null,
+            canTryAgain: false,
             canContinue: false,
             policyAlert: turn.policyAlert,
         };
@@ -72,6 +78,7 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
             // The saved "Cancelled." reply already carries its own note.
             stop: cancelled ? undefined : { state: turn.stopState!, error: turn.stopError },
             replyId: lastReply.id,
+            canTryAgain: stoppedCleanly,
             canContinue: stoppedCleanly && hasText,
             policyAlert: turn.policyAlert,
         };
@@ -87,7 +94,9 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
             events: turn.events,
             stop,
             error: turn.error ?? undefined,
+            // A failed reply GAIA saved is the one a retry replaces.
             replyId: turn.failed && !turn.error && lastReply ? lastReply.id : null,
+            canTryAgain: failed || (!!turn.failed && (turn.retryable ?? !retryWontHelp(turn.liveText))) || (stop?.state === 'stopped' && !stop.error),
             canContinue: false,
             failedReply,
             shownOnReply,
@@ -95,6 +104,13 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
             failure: turn.failure,
             policyAlert: turn.policyAlert,
         };
+    }
+    // A failed reply read back from GAIA keeps its Try again, as on the desktop.
+    if (lastReply && (cutOff || cancelled || lastReply.failed === true)) {
+        const canTryAgain = !!cutOff || cancelled || failedRetryable(lastReply);
+        if (!canTryAgain) return null;
+        // Cut off after it ran tools: picking up beats running them all again, as on the PC.
+        return { live: false, text: '', events: [], replyId: lastReply.id, canTryAgain, canContinue: !!cutOff?.tools };
     }
     return null;
 }

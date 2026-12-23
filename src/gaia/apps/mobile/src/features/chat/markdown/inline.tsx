@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent } from 'mdast';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
@@ -15,38 +15,51 @@ import {
     type LibraryDoc,
 } from '@webui/utils/citations';
 import { safeUrlTransform } from '@webui/utils/markdown';
-import { WIN_PATH_ONLY_RE, findFilePaths } from '@webui/utils/windowsPaths';
+import { filePathOfCodeSpan } from '@webui/utils/codeSpanPath';
+import { findFilePaths } from '@webui/utils/windowsPaths';
 import type { Translate } from '@/i18n/useT';
-import { isPcUrl } from '@/platform/fetch';
+import { isFileLink, openPcFile } from '@/features/files/openPcFile';
 import { openLinkFromPress } from '@/platform/openLink';
+import { isPcUrl } from '@/platform/pcUrl';
 import { Icon, Text } from '@/ui';
 import { FileText } from '@/ui/icons';
 
-import { footnoteLabel, plainText } from './parse';
+import { drawFormula, FormulaDrawing, type MathContext } from './math/MathFormula';
 
 export interface InlineContext {
     index: CitationIndex;
-    /** Where reference links point, from `linkTargets`. */
-    targets: ReadonlyMap<string, string>;
     t: Translate;
     onOpenCitation?: (doc: LibraryDoc, page?: number) => void;
+    /** The chat whose folders a file link may read; without one, a PC file link isn't offered. */
+    sessionId?: string | null;
+    math: MathContext;
 }
 
 const OPENABLE_URL = /^(https?|mailto):/i;
 const SCHEME_URL = /^\s*[a-z][a-z0-9+.-]*:/i;
 const CARET_BLINK_MS = 530;
-const WINDOWS_PATH = /^[A-Za-z]:[\\/]/;
 
-/** A `file://` URL or an absolute path, which names a file on the paired PC. */
-function isFileLink(url: string): boolean {
-    return /^file:\/\//i.test(url) || WINDOWS_PATH.test(url) || (url.startsWith('/') && !url.startsWith('//'));
-}
-
-/** A path names a file on the PC; the phone can't open it, so it shows as text, left to right, in mono. */
-function pathText(path: string, key: string): ReactNode {
+/** A path names a file on the PC: a link to the app's preview when a chat is in scope, else plain text; left to right, in mono. */
+function pathText(path: string, ctx: InlineContext, key: string, label = path): ReactNode {
+    const { sessionId, t } = ctx;
+    if (!sessionId) {
+        return (
+            <Text key={key} mono dir="ltr">
+                {isolate(label, 'ltr')}
+            </Text>
+        );
+    }
     return (
-        <Text key={key} mono dir="ltr">
-            {isolate(path, 'ltr')}
+        <Text
+            key={key}
+            mono
+            dir="ltr"
+            tone="accent"
+            accessibilityRole="link"
+            accessibilityLabel={t('activity.openPath', { path })}
+            onPress={() => openPcFile(path, sessionId)}
+        >
+            {isolate(label, 'ltr')}
         </Text>
     );
 }
@@ -56,7 +69,7 @@ function withPaths(text: string, ctx: InlineContext, keyBase: string): ReactNode
     let at = 0;
     for (const { start, path } of findFilePaths(text)) {
         if (start > at) out.push(text.slice(at, start));
-        out.push(pathText(path, `${keyBase}p${start}`));
+        out.push(pathText(path, ctx, `${keyBase}p${start}`));
         at = start + path.length;
     }
     if (out.length === 0) return [text];
@@ -73,6 +86,7 @@ function citation(doc: LibraryDoc, page: number | undefined, ctx: InlineContext,
             key={key}
             tone="accent"
             accessibilityRole="link"
+            testID="citation-link"
             accessibilityLabel={page ? t('citation.openPage', { page }) : t('citation.open', { name: doc.filename })}
             onPress={() => onOpenCitation(doc, page)}
         >
@@ -89,6 +103,7 @@ function pageLink(doc: LibraryDoc, page: number, label: string, ctx: InlineConte
             key={key}
             tone="accent"
             accessibilityRole="link"
+            testID="citation-link"
             accessibilityLabel={t('citation.openPage', { page })}
             onPress={() => onOpenCitation(doc, page)}
         >
@@ -139,7 +154,13 @@ function citeText(text: string, ctx: InlineContext, carried: LibraryDoc | null, 
 function inlineCode(value: string, ctx: InlineContext, key: string, page?: number): ReactNode {
     const doc = docForToken(ctx.index, value);
     if (doc) return citation(doc, page, ctx, key);
-    if (WIN_PATH_ONLY_RE.test(value.trim())) return pathText(value.trim(), key);
+    const path = filePathOfCodeSpan(value);
+    if (path) return pathText(path, ctx, key, value.trim());
+    return codeSpan(value, key);
+}
+
+/** A backtick span: left to right on the code surface. */
+function codeSpan(value: string, key: string): ReactNode {
     // No-break spaces keep a command on one line, so it never splits into reordered pieces.
     return (
         <Text key={key} code dir="ltr">
@@ -148,24 +169,75 @@ function inlineCode(value: string, ctx: InlineContext, key: string, page?: numbe
     );
 }
 
-function link(url: string, children: ReactNode, key: string, ctx: InlineContext): ReactNode {
-    // A file on the PC, or a PC address the browser has neither the pin nor the token for: plain text.
-    if (isFileLink(url) || isPcUrl(url)) return <Fragment key={key}>{children}</Fragment>;
+function link(url: string, children: ReactNode, key: string, ctx: InlineContext, hint?: string): ReactNode {
+    // A file:// URL or an absolute path names a file on the PC: the preview, or nothing where no chat is in scope.
+    if (isFileLink(url)) {
+        const { sessionId } = ctx;
+        if (!sessionId) return <Fragment key={key}>{children}</Fragment>;
+        return (
+            <Text key={key} tone="accent" accessibilityRole="link" onPress={() => openPcFile(url, sessionId)}>
+                {children}
+            </Text>
+        );
+    }
     const safe = safeUrlTransform(url);
     // A scheme the policy refuses stays tappable, so the tap explains the refusal; a link with no scheme shows as plain text.
     if (!OPENABLE_URL.test(safe)) {
         if (!SCHEME_URL.test(url)) return <Fragment key={key}>{children}</Fragment>;
         return (
-            <Text key={key} tone="accent" accessibilityRole="link" onPress={() => openLinkFromPress(url)}>
+            <Text key={key} tone="accent" accessibilityRole="link" accessibilityHint={hint} onPress={() => openLinkFromPress(url)}>
                 {children}
             </Text>
         );
     }
+    // A PC address opens only in the app's preview, which needs a chat in scope.
+    if (!ctx.sessionId && isPcUrl(safe)) return <Fragment key={key}>{children}</Fragment>;
     return (
-        <Text key={key} tone="accent" accessibilityRole="link" onPress={() => openLinkFromPress(safe)}>
+        <Text key={key} tone="accent" accessibilityRole="link" accessibilityHint={hint} onPress={() => openPcFile(safe, ctx.sessionId ?? null)}>
             {children}
         </Text>
     );
+}
+
+/** A tappable part of a spoken paragraph: a link, citation or file path. */
+export interface SpokenLink {
+    text: string;
+    open: () => void;
+}
+
+/**
+ * What a screen reader says for rendered inline content that holds a formula: its text with each formula's TeX in
+ * place, since iOS reads a view inside text as a blank and can't reach it on its own; and its links, which must stay
+ * reachable. Null without a formula.
+ */
+export function spokenParts(content: ReactNode): { label: string; links: SpokenLink[] } | null {
+    let formula = false;
+    const links: SpokenLink[] = [];
+    const say = (node: ReactNode, inLink: boolean): string => {
+        if (typeof node === 'string' || typeof node === 'number') return String(node);
+        if (Array.isArray(node)) return node.map((child) => say(child, inLink)).join('');
+        if (!isValidElement(node)) return '';
+        const props = node.props as { tex?: string; onPress?: unknown; children?: ReactNode };
+        if (node.type === FormulaDrawing) {
+            formula = true;
+            return props.tex ?? '';
+        }
+        const onPress = props.onPress;
+        if (inLink || typeof onPress !== 'function') return say(props.children, inLink);
+        const text = say(props.children, true);
+        links.push({ text: text.trim(), open: () => (onPress as () => void)() });
+        return text;
+    };
+    const label = say(content, false);
+    return formula ? { label, links } : null;
+}
+
+/** The text of a phrasing node, for choosing a block's direction. */
+export function plainText(node: { type?: string; value?: string; children?: unknown[] }): string {
+    // A formula reads left to right whatever language surrounds it.
+    if (node.type === 'inlineMath' || node.type === 'math') return '';
+    if (typeof node.value === 'string') return node.value;
+    return (node.children ?? []).map((c) => plainText(c as { type?: string; value?: string; children?: unknown[] })).join(' ');
 }
 
 export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBase = ''): ReactNode[] {
@@ -211,29 +283,19 @@ export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBa
             case 'break':
                 out.push('\n');
                 return;
+            case 'inlineMath': {
+                // A formula that doesn't parse shows as its source in a code span, as on the desktop.
+                const formula = drawFormula(ctx.math, node.value, false);
+                out.push(formula ? <FormulaDrawing key={key} formula={formula} tex={node.value} math={ctx.math} inline /> : codeSpan(node.value, key));
+                return;
+            }
             case 'link':
                 out.push(link(node.url, renderInline(node.children, ctx, `${key}.`), key, ctx));
                 return;
             case 'image':
-                out.push(link(node.url, node.alt || node.url, key, ctx));
-                return;
-            case 'linkReference':
-                out.push(link(ctx.targets.get(node.identifier) ?? '', renderInline(node.children, ctx, `${key}.`), key, ctx));
-                return;
-            case 'imageReference': {
-                const url = ctx.targets.get(node.identifier) ?? '';
-                out.push(link(url, node.alt || url, key, ctx));
-                return;
-            }
-            case 'footnoteReference':
-                out.push(isolate(footnoteLabel(node), 'ltr'));
-                return;
-            case 'html':
-                // Shown as written: a phone runs no HTML, and `List<String>` parses as a tag.
-                out.push(node.value);
+                out.push(link(node.url, node.alt || node.url, key, ctx, ctx.t('md.remoteImage')));
                 return;
             default:
-                out.push(plainText(node));
                 return;
         }
     });

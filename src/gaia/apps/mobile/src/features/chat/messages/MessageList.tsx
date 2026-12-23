@@ -1,21 +1,26 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { Platform, View } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 
 import type { Message } from '@/api/client.types';
-import { useMessages, useQueryFailure } from '@/data';
-import { describeError, useT } from '@/i18n/useT';
-import { ErrorState, List, ListSkeleton, Stack } from '@/ui';
+import { useChatActions, useMessages } from '@/data';
+import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useChatStatus } from '@/state/chatStreamSelectors';
+import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { AssistantBubble } from './AssistantBubble';
-import { AutomationBubble } from './AutomationBubble';
 import { JumpButton } from './JumpButton';
 import { registerJumpToMessage } from './jumpToMessage';
+import { MessageActionsContext } from './MessageActionsContext';
+import { AutomationBubble } from './AutomationBubble';
 import { UserBubble } from './UserBubble';
 import { useFollowScroll } from './useFollowScroll';
+import type { MessageContext } from './useMessageActions';
 
 export interface MessageListViewProps {
     /** Oldest first, as GAIA stores them. */
@@ -25,88 +30,195 @@ export interface MessageListViewProps {
     onRetry?: () => void;
     /** The answer being written, shown under the last message. */
     live?: ReactNode;
+    /** The chat, so each answer can show its file changes. */
+    sessionId?: string;
     /** The reply whose failure the model-server fix in `live` explains. */
     fixShownBelowId?: number | null;
+    /** The reply the tail offers Continue under. */
+    continueShownId?: number | null;
+    /** No turn is running, so a chat with no messages says it is empty. */
+    idle?: boolean;
+    /** A chat that can't be continued leaves out the line that says to send a message. */
+    readOnly?: boolean;
 }
 
-export function MessageListView({ messages, loading = false, error, onRetry, live, fixShownBelowId = null }: MessageListViewProps) {
+// A long chat draws a few screens around the view, not the whole history.
+const WINDOW_SIZE = 7;
+const INITIAL_ROWS = 8;
+const BATCH_ROWS = 6;
+const RETRY_MS = 120;
+
+/** A chat with no messages: the new-chat greeting's look, smaller. */
+export function EmptyChat({ readOnly }: { readOnly: boolean }) {
+    const t = useT();
+    return (
+        <Stack align="center" gap="sm" paddingX="lg" paddingY="xl" testID="chat-empty">
+            <Text role="title" align="center" accessibilityRole="header">{t('chat.empty.title')}</Text>
+            {readOnly ? null : <Text tone="muted" align="center">{t('chat.empty.hint')}</Text>}
+        </Stack>
+    );
+}
+
+/** `shown` is newest first, so the messages after `index` are the ones before it. */
+function contextOf(shown: readonly Message[], index: number): MessageContext {
+    for (let i = index - 1; i >= 0; i--) {
+        if (shown[i].role === 'user') return { laterTurns: i + 1, latest: index === 0 };
+    }
+    return { laterTurns: 0, latest: index === 0 };
+}
+
+export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
     const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
+    const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation).reverse(), [messages]);
 
+    const shownRef = useRef(shown);
+    useEffect(() => {
+        shownRef.current = shown;
+    });
     const bringIntoView = useCallback(
-        (index: number) => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }),
+        (index: number) => {
+            listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+        },
         [listRef],
     );
+
+    // One callback per message, so a row that didn't change keeps its props and skips its render.
+    const collapsers = useRef(new Map<number, () => void>());
+    const collapseTo = useCallback(
+        (id: number) => {
+            let collapse = collapsers.current.get(id);
+            if (!collapse) {
+                collapse = () => bringIntoView(shownRef.current.findIndex((m) => m.id === id));
+                collapsers.current.set(id, collapse);
+            }
+            return collapse;
+        },
+        [bringIntoView],
+    );
+
+    const renderItem = useCallback(
+        ({ item, index }: { item: Message; index: number }) => {
+            if (item.automation) return <AutomationBubble message={item} origin={item.automation} />;
+            const context = contextOf(shown, index);
+            return item.role === 'user' ? (
+                <UserBubble message={item} onCollapse={collapseTo(item.id)} context={context} />
+            ) : (
+                <AssistantBubble
+                    message={item}
+                    context={context}
+                    sessionId={sessionId}
+                    fixShownBelow={item.id === fixShownBelowId}
+                    continueShown={item.id === continueShownId}
+                    latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
+                />
+            );
+        },
+        [shown, collapseTo, sessionId, fixShownBelowId, continueShownId, latency],
+    );
+    // A row outside the rendered window has no measured offset: go near it, then ask again once it has drawn.
+    const retried = useRef<number | null>(null);
+    const onScrollToIndexFailed = useCallback(
+        ({ averageItemLength, index }: { averageItemLength: number; index: number }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true });
+            if (retried.current === index) {
+                retried.current = null;
+                return;
+            }
+            retried.current = index;
+            setTimeout(() => bringIntoView(index), RETRY_MS);
+        },
+        [listRef, bringIntoView],
+    );
+    const header = useMemo(() => (live ? <>{live}</> : undefined), [live]);
 
     useEffect(
         () =>
             registerJumpToMessage((messageId) => {
                 const index = shown.findIndex((m) => m.id === messageId);
                 if (index < 0) return false;
+                retried.current = null;
                 bringIntoView(index);
                 return true;
             }),
-        [shown, bringIntoView],
+        [shown, bringIntoView, retried],
     );
 
     if (loading) return <ListSkeleton rows={6} label={t('chat.loadingMessages')} />;
-    if (error) return <ErrorState title={describeError(error, t)} onRetry={onRetry} />;
+    if (error) {
+        const failure = describeHttpFailure(error, t);
+        return <ErrorState title={failure.text} detail={failure.detail} onRetry={onRetry} />;
+    }
+
+    if (idle && shown.length === 0) {
+        return (
+            <View style={{ flex: 1, minHeight: 0, justifyContent: 'center' }}>
+                <EmptyChat readOnly={readOnly} />
+                {live}
+            </View>
+        );
+    }
 
     return (
-        <Stack flex={1}>
+        <View
+            style={{ flex: 1, minHeight: 0 }}
+            onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}
+        >
             <List<Message>
                 listRef={listRef}
                 inverted
                 data={shown}
                 keyExtractor={(m) => String(m.id)}
-                renderItem={({ item, index }) =>
-                    item.automation ? (
-                        <AutomationBubble message={item} origin={item.automation} />
-                    ) : item.role === 'user' ? (
-                        <UserBubble message={item} onCollapse={() => bringIntoView(index)} />
-                    ) : (
-                        <AssistantBubble
-                            message={item}
-                            fixShownBelow={item.id === fixShownBelowId}
-                            latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
-                        />
-                    )
-                }
-                ListHeaderComponent={live ? <>{live}</> : undefined}
+                renderItem={renderItem}
+                ListHeaderComponent={header}
                 onScroll={onScroll}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
-                onScrollToIndexFailed={({ averageItemLength, index }) =>
-                    listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true })
-                }
+                windowSize={WINDOW_SIZE}
+                initialNumToRender={INITIAL_ROWS}
+                maxToRenderPerBatch={BATCH_ROWS}
+                removeClippedSubviews={Platform.OS === 'android'}
+                onScrollToIndexFailed={onScrollToIndexFailed}
             />
-            <JumpButton visible={showJump} onPress={jumpToBottom} />
-        </Stack>
+            <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
+        </View>
     );
 }
 
 /** A chat's transcript, from the PC. `live` is the answer still being written. */
-export function MessageList({
+export const MessageList = memo(function MessageList({
     sessionId,
     live,
+    readOnly = false,
     fixShownBelowId = null,
+    continueShownId = null,
 }: {
     sessionId: string;
     live?: ReactNode;
+    readOnly?: boolean;
     fixShownBelowId?: number | null;
+    continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
-    const { failed, error } = useQueryFailure(query);
+    const { send, retry } = useChatActions(sessionId);
+    const status = useChatStatus(sessionId);
+    const actions = useMemo(() => ({ send, retry, busy: status !== 'idle', readOnly }), [send, retry, status, readOnly]);
     return (
-        <MessageListView
-            messages={query.data?.messages ?? []}
-            loading={query.isPending && !failed}
-            error={failed ? error : undefined}
-            onRetry={() => void query.refetch()}
-            live={live}
-            fixShownBelowId={fixShownBelowId}
-        />
+        <MessageActionsContext.Provider value={actions}>
+            <MessageListView
+                messages={query.data?.messages ?? []}
+                loading={query.isPending}
+                error={query.error}
+                onRetry={() => void query.refetch()}
+                live={live}
+                sessionId={sessionId}
+                fixShownBelowId={fixShownBelowId}
+                continueShownId={continueShownId}
+                idle={status === 'idle'}
+                readOnly={readOnly}
+            />
+        </MessageActionsContext.Provider>
     );
-}
+});
