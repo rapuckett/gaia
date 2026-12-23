@@ -870,9 +870,9 @@ function openPathError(err: unknown, path: string, t: Translate): string {
     return t('sp.couldntOpen', { name: path, error: requestErrorParam(err) });
 }
 
-/** The path with a line break allowed after each folder, so a long one wraps between names. */
+/** The path with a line break allowed only after each folder; every name stays whole while it fits a line. */
 function breakableAtFolders(text: string): React.ReactNode {
-    return text.split(/(?<=[\\/])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{part}</React.Fragment>);
+    return text.split(/(?<=[\\/])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}<span className="file-path-part">{part}</span></React.Fragment>);
 }
 
 function FilePathLink({ path, label }: { path: string; label?: string }) {
