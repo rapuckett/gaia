@@ -1,7 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -75,11 +74,9 @@ export function ChatRowSheets({ target, onTarget, onRename, onChangeIcon, onSetP
         copyTitle: () => onCopy('copyTitle', row),
         delete: () => onTarget({ row, mode: 'delete' }),
     };
-    // The chat's own icon leads the item; the sheet's Icon draws it in its hue.
-    const current = (() => <ChatIcon name={row.icon} hue={row.iconHue} size={20} />) as unknown as LucideIcon;
     const actions: SheetAction[] = rowActions(row).map((a) => ({
         label: label[a],
-        icon: a === 'changeIcon' ? current : ICONS[a],
+        ...(a === 'changeIcon' ? { leading: <Row testID="row-change-icon-leading"><ChatIcon name={row.icon} hue={row.iconHue} size={20} /></Row> } : { icon: ICONS[a] }),
         destructive: a === 'delete',
         onPress: run[a],
     }));
