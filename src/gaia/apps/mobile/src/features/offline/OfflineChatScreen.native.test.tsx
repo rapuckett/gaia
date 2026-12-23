@@ -195,7 +195,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine(READY_FOLDER, { crash: { step: 'prefill', model: 'qwen4-35b-a3b', startedAt: '2026-12-13T16:00:00.000Z' } });
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(await screen.findByTestId('offline-crash-note')).toHaveTextContent('The last offline run stopped while reading your message. Share run log in Settings › Developer sends the details.');
+        expect(await screen.findByTestId('offline-crash-note')).toHaveTextContent('The last offline run stopped while reading your message. Share run log in Settings › Advanced › Developer sends the details.');
         expect(engine.native.lastCrash).toHaveBeenCalledTimes(1);
         expect(engine.native.load).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('offline-load'));
