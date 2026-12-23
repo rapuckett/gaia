@@ -17,6 +17,8 @@ export interface ListRowProps {
     subtitle?: string;
     /** `danger` for a failed state such as "1 not sent". */
     subtitleTone?: Tone;
+    /** A status word (a colored line) between the title and the subtitle. */
+    statusLine?: ReactNode;
     /** A third caption line under the subtitle. */
     detail?: string;
     detailTone?: Tone;
@@ -59,6 +61,7 @@ export function ListRow({
     title,
     subtitle,
     subtitleTone = 'muted',
+    statusLine,
     detail,
     detailTone = 'muted',
     leading,
@@ -107,6 +110,7 @@ export function ListRow({
                 <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
                     {title}
                 </Text>
+                {statusLine}
                 {subtitle ? (
                     <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
                         {subtitle}

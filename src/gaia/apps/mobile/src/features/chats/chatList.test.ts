@@ -77,6 +77,24 @@ describe('buildChatSections', () => {
         expect(rows.open).toMatchObject({ unread: false, active: true, dot: null });
     });
 
+    it('names the status word, with a question for a chat that asks one, and carries the icon', () => {
+        const live = { ...NO_LIVE_RUNS, running: ['run'], queued: ['wait'], awaiting: { ask: 'question', ok: 'permission' } };
+        const rows = Object.fromEntries(
+            buildChatSections({
+                sessions: [session('run', { icon: 'code', icon_hue: 'violet' }), session('wait'), session('ask'), session('ok'), session('quiet')],
+                live,
+                now: NOW,
+            })
+                .flatMap((s) => s.data)
+                .map((r) => [r.id, r]),
+        );
+        expect(rows.run).toMatchObject({ word: 'row.status.running', icon: 'code', iconHue: 'violet' });
+        expect(rows.wait.word).toBeNull();
+        expect(rows.ask.word).toBe('row.status.question');
+        expect(rows.ok.word).toBe('row.status.waiting');
+        expect(rows.quiet).toMatchObject({ dot: null, word: null, icon: undefined });
+    });
+
     it('reports place in line and unsent counts from the queues', () => {
         const live = { ...NO_LIVE_RUNS, queued: ['x', 'a'] };
         const [section] = buildChatSections({
@@ -115,7 +133,7 @@ describe('copyRowText', () => {
 });
 
 describe('rowText', () => {
-    const base: ChatRow = { id: 'a', title: 'Taxes', active: false, unread: false, dot: null, place: 0, private: false, pinned: false, unsent: 0, failed: 0 };
+    const base: ChatRow = { id: 'a', title: 'Taxes', active: false, unread: false, dot: null, place: 0, private: false, pinned: false, unsent: 0, failed: 0, word: null };
 
     it('joins title, status, note and unread into the aria label', () => {
         const text = rowText({ ...base, dot: 'queued', place: 2, unsent: 3, unread: true }, t);
