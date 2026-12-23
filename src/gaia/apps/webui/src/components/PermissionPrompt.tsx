@@ -24,7 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseen, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -369,13 +369,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const thisCommand = exactCommandRef(notification);
     const alwaysButtonScope = thisCommand
         ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
-        ?? alwaysScopeRef(markedNotice, shortPath)
+        ?? alwaysScopeRef(markedNotice, (v) => markLtr(shortPath(v)))
         // A command grant is the command: no path in it is shortened.
-        ?? (COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
+        ?? markLtr(COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
     const alwaysHintScope = thisCommand
         ?? alwaysCommandScopeRef(markedScope, markLtr)
-        ?? alwaysScopeRef(markedNotice)
-        ?? scopeText;
+        ?? alwaysScopeRef(markedNotice, markLtr)
+        ?? markLtr(scopeText);
     // A site in GAIA Browser has its own whole sentences; the site stays left to right.
     const browserSite = alwaysBrowserSite(notification);
     const site = browserSite ? markLtr(visibleStrict(browserSite)) : '';
@@ -414,7 +414,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const forwarded = isForwardedNote(rawNote);
     const riskNote = !rawNote ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
-        : riskNoteText(visibleText(rawNote, true), t);
+        : riskNoteText(visibleCode(rawNote, true), t);
+    // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
+    const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
     // A web read runs in no folder, so its card names none.
     const folder = riskNote && notification.tool !== 'fetch_page' && typeof args.working_directory === 'string'
         ? args.working_directory : '';
@@ -466,7 +468,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const calendar = CALENDAR_WRITE_TOOLS.has(notification.tool ?? '');
     // Who approving it sends to; the email and calendar cards already list them in full.
     const recipients = exactText || calendar ? [] : recipientArgs(args).filter(([key]) => key !== field.key);
-    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [code, relayed?.extras].some(unseen) || [command, decoded].some(unseenCommand)
+    // The summary is what the card shows when it has nothing more of the call.
+    const summaryOnly = !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!notification.summary && !relayed;
+    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [command, decoded].some(unseenCommand)
+        || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && notification.summary].some(unseenCode)
+        || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || [args.path, folder, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
 
 
@@ -612,7 +618,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         before it. */}
                     {rerunQuestion && (
                         <p className="perm-card-detail perm-card-question" data-testid="perm-rerun-question">
-                            <bdi><MarkedText text={visibleText(rerunQuestion, true)} /></bdi>
+                            <bdi><MarkedText text={visibleCode(rerunQuestion, true)} code /></bdi>
                         </p>
                     )}
                     {autoReason && (
@@ -646,10 +652,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
-                            <bdi>{forwarded ? <MarkedText text={riskNote} /> : riskNote}</bdi>
+                            <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>
                         </p>
                     )}
-                    {code && <RunnableText text={visibleText(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
+                    {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
                     {script?.text != null && !script.text.trim() && (
                         <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
                     )}
@@ -664,12 +670,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
                     {hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>}
                     {relayed?.folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
-                    {relayed?.extras && <p className="perm-card-detail"><bdi>{visibleText(relayed.extras, false)}</bdi></p>}
+                    {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
                     {relayed?.note && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>}
                     {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-                    {!detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && notification.summary && !relayed && <p className="perm-card-detail"><bdi>{visibleText(notification.summary, true)}</bdi></p>}
+                    {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(notification.summary!, true)} /></bdi></p>}
                     {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
@@ -704,7 +710,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         {t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
                     <Presence show={showArgs} kind="height">
-                        <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleText(argsText(detailArgs), true)} /></pre>
+                        <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>
                     </Presence>
                 </div>
             )}

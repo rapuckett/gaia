@@ -147,6 +147,23 @@ export function visibleText(value: string, multiline: boolean): string {
     return visibleWith(KEPT_AS_WRITTEN, value, multiline);
 }
 
+const KEPT_IN_CODE: ReadonlySet<string> = new Set(['\u0009', '\u000A']);
+
+/**
+ * Command-like text on a strict route (a script, raw arguments, a query, a relayed
+ * command's extras, a risk note): direction marks (U+200E, U+200F, U+061C) and
+ * joiners show as codes, as in file content, since there they can only reorder
+ * what is read. Prose keeps them through `visibleText`.
+ */
+export function visibleCode(value: string, multiline: boolean): string {
+    return visibleWith(KEPT_IN_CODE, value, multiline);
+}
+
+/** Whether `visibleCode` would show a code. */
+export function unseenCode(value: unknown): boolean {
+    return unseenWith(KEPT_IN_CODE, value);
+}
+
 /** Bidi isolates the translator wraps around each half and param; they cannot reverse a name. */
 const TRANSLATION_ISOLATE = /([\u2066-\u2069])/;
 

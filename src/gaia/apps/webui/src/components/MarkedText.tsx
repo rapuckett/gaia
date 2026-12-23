@@ -12,13 +12,18 @@ const MARKED = /([^]*)/;
 type RenderPiece = (piece: string) => ReactNode;
 
 /** Text with each marked piece in its own left-to-right `<bdi>`. */
-function Marked({ text, piece }: { text: string; piece?: RenderPiece }) {
-    return <>{text.split(MARKED).map((part, i) => (i % 2 ? <bdi dir="ltr" key={i}>{piece ? piece(part) : <IsolatedRuns text={part} />}</bdi> : part))}</>;
+function Marked({ text, piece, code }: { text: string; piece?: RenderPiece; code?: boolean }) {
+    return <>{text.split(MARKED).map((part, i) => (i % 2
+        ? <bdi dir="ltr" key={i}>{piece ? piece(part) : <IsolatedRuns text={part} />}</bdi>
+        : code ? <IsolatedRuns key={i} text={part} /> : part))}</>;
 }
 
-/** A translated line with marked params, its bracketed English set apart as the quieter gloss; `piece` draws each marked param. */
-export function MarkedText({ text, piece }: { text: string; piece?: RenderPiece }) {
+/**
+ * A translated line with marked params, its bracketed English set apart as the quieter gloss; `piece` draws each marked param.
+ * `code` isolates each RTL word of the unmarked text too, for a line that may quote a command.
+ */
+export function MarkedText({ text, piece, code }: { text: string; piece?: RenderPiece; code?: boolean }) {
     const [own, english] = bracketParts(text);
-    if (english === undefined) return <Marked text={own} piece={piece} />;
-    return <><Marked text={own} piece={piece} />{' '}<small className="i18n-gloss" lang="en"><Marked text={english} piece={piece} /></small></>;
+    if (english === undefined) return <Marked text={own} piece={piece} code={code} />;
+    return <><Marked text={own} piece={piece} code={code} />{' '}<small className="i18n-gloss" lang="en"><Marked text={english} piece={piece} code={code} /></small></>;
 }
