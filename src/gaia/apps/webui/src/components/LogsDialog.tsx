@@ -8,7 +8,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useT } from '../i18n/useT';
-import type { MessageKey } from '../i18n/registry';
+import { isolate, type MessageKey } from '../i18n/registry';
 import * as api from '../services/api';
 import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
 import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen';
@@ -17,6 +17,7 @@ import { useSaveReport } from './TroubleshootingReport';
 import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
+import { log } from '../utils/logger';
 import './LogsDialog.css';
 
 const POLL_MS = 2000;
@@ -150,16 +151,42 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
         }
     }, [t, text]);
 
+    const stopWatchingSave = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopWatchingSave.current?.(), []);
+
     const save = useCallback(() => {
-        const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `gaia-${source.replace('_', '-')}-log-${fileStamp(new Date())}.txt`;
-        a.click();
-        // Later, not now: the desktop app's save dialog reads the URL after the click.
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        stopWatchingSave.current?.();
+        const file = `gaia-${source.replace('_', '-')}-log-${fileStamp(new Date())}.txt`;
+        try {
+            const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = file;
+            a.click();
+            // Later, not now: the desktop app's save dialog reads the URL after the click.
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        } catch (err) {
+            log.system.error('Could not save the log', err);
+            setNotice({ ok: false, text: t('logs.saveFailed') });
+            return;
+        }
+        const downloads = window.gaiaAPI?.downloads;
+        if (!downloads) {
+            setNotice({ ok: true, text: t('logs.downloaded', { file: isolate(file, 'ltr') }) });
+            return;
+        }
+        // The desktop app asks where to put it: say where it went, and nothing if the user cancelled.
         setNotice(null);
-    }, [source, text]);
+        const stop = () => { off(); clearTimeout(giveUp); stopWatchingSave.current = null; };
+        const off = downloads.onDone((done) => {
+            if (done.filename !== file) return;
+            stop();
+            if (done.state === 'completed' && done.path) setNotice({ ok: true, text: t('logs.savedTo', { path: isolate(done.path, 'ltr') }) });
+            else if (done.state !== 'cancelled') setNotice({ ok: false, text: t('logs.saveFailed') });
+        });
+        const giveUp = setTimeout(stop, 10 * 60_000);
+        stopWatchingSave.current = stop;
+    }, [source, text, t]);
 
     const isServer = source === 'model_server';
     const reason = data && !data.available && data.reason
@@ -247,9 +274,11 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
                 </pre>
             )}
             {(data?.dropped ?? 0) > 0 && <p className="log-viewer-hint">{t('logs.older')}</p>}
-            {notice && (
-                <p className={notice.ok ? 'settings-ok' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>
-            )}
+            <Presence show={!!notice} kind="height">
+                {notice && (
+                    <p className={notice.ok ? 'settings-ok' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>
+                )}
+            </Presence>
         </div>
     );
 }
