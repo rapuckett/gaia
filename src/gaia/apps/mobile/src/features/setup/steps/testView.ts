@@ -27,6 +27,12 @@ const WHY: Record<string, MessageKey> = {
     refused: 'setup.test.why.refused',
 };
 
+/** Narrower than the kind: the server, not the file, failed, so the remedy is memory. */
+const CAUSE: Record<string, MessageKey> = {
+    graphics_memory: 'setup.test.why.graphicsMemory',
+    server_crashed: 'setup.test.why.serverCrashed',
+};
+
 /** The jobs this run should end up testing, so the bar has a true total: the server, each model's role, the assistant. */
 export function expectedTests(run: SetupRunStatus): Job[] {
     const roles = new Set<string>((run.models ?? []).flatMap((m) => m.roles));
@@ -38,7 +44,11 @@ export function expectedTests(run: SetupRunStatus): Job[] {
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 export function whyKey(row: SetupTest, canRedownload: boolean): MessageKey {
     if (row.kind === 'broken' && !canRedownload) return 'setup.test.why.brokenYours';
-    return WHY[row.kind ?? ''] ?? 'setup.test.why.other';
+    return CAUSE[row.cause ?? ''] ?? WHY[row.kind ?? ''] ?? 'setup.test.why.other';
+}
+
+function agentWhyKey(kind: string | undefined): MessageKey {
+    return kind === 'custom_build' ? 'setup.test.why.customBuild' : kind === 'no_release' ? 'setup.test.why.noRelease' : 'setup.test.why.hub';
 }
 
 export interface TestView {
@@ -50,6 +60,8 @@ export interface TestView {
     stopped: boolean;
     /** The assistant never installed (no download server, or no internet): its test can't run. */
     agentNotInstalled: boolean;
+    /** Why the assistant never installed: no release carries it, a custom build has none, or the download failed. */
+    agentWhy: MessageKey;
     /** The waiting job the run is starting right now. */
     startingJob: Job | undefined;
     /** The sentence under a stopped run. */
@@ -87,7 +99,9 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
             ? 'setup.test.failedNative'
             : required.some((r) => r.kind === 'memory_in_use')
               ? 'setup.test.failedMemoryInUse'
-              : required.some((r) => r.kind === 'memory')
+              : required.some((r) => r.cause && CAUSE[r.cause])
+                ? 'setup.test.failedGraphicsMemory'
+                : required.some((r) => r.kind === 'memory')
                 ? 'setup.test.failedMemory'
                 : 'setup.test.failedHelp';
     return {
@@ -98,6 +112,7 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
         percent: Math.round((finished / total) * 100),
         stopped,
         agentNotInstalled: stopped && run.components?.agent === 'failed',
+        agentWhy: agentWhyKey(run.component_kinds?.agent),
         startingJob: run.state === 'verifying' && !rows.some((r) => r.state === 'running') ? waiting[0] : undefined,
         lead,
         modelAtFault: required.some((r) => r.subject && r.kind !== 'missing' && !onNative(r)),

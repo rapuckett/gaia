@@ -1,23 +1,27 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import type { TextInput } from 'react-native';
 
+import { testHeading } from '@webui/components/setup/testHeading.core';
 import { isolate } from '@webui/i18n/registry';
 import type { SetupTest } from '@webui/types';
 
 import { requireClient, useCancelSetup, useGaiaClient, useRedownloadSetupModel, useStartSetup } from '@/data';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField, Presence } from '@/ui';
 import { Check, Clock, Minus, X } from '@/ui/icons';
 
+import { testHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
-import { SetupLogs } from '../sheets/SetupLogs';
 import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { onNative, redownloadBody, rerunOptions, testView, whyKey } from './testView';
 
@@ -77,9 +81,16 @@ function ResultRow({ state, label, subject, value, why, said, error }: {
 function AdminKeyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (key: string) => void }) {
     const t = useT();
     const [key, setKey] = useState('');
+    const typeFirst = useTypeFirst(key, t('formNeed.adminKey'));
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
     const send = () => {
         const typed = key.trim();
-        if (!typed) return;
+        if (!typed) {
+            if (busy) return;
+            typeFirst.flag();
+            keyField.current?.focus();
+            return;
+        }
         setKey('');
         onSubmit(typed);
     };
@@ -94,9 +105,12 @@ function AdminKeyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (key: strin
                 returnKeyType="go"
                 onSubmitEditing={send}
                 disabled={busy}
+                inputRef={keyField}
+                error={typeFirst.error}
+                errorTone={typeFirst.tone}
                 testID="setup-test-admin-key-field"
             />
-            <Button label={t('setup.test.useAdminKey')} variant="primary" busy={busy} disabled={busy || !key.trim()} wrap onPress={send} testID="setup-test-admin-key-use" />
+            <Button label={t('setup.test.useAdminKey')} variant="primary" busy={busy} disabled={busy} wrap onPress={send} testID="setup-test-admin-key-use" />
         </Stack>
     );
 }
@@ -119,7 +133,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const saveKey = useSaveServerKey();
     const [keyError, setKeyError] = useState<unknown>(null);
 
-    if (!run) return <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>;
+    if (!run) return <StepHead head={testHead(null, null)} />;
 
     const canRedownload = ctx.plan?.lemonade.mode !== 'external';
     const cloud = !!run.skip_chat_model;
@@ -213,8 +227,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>
-            <Text tone="secondary">{t('setup.test.lede')}</Text>
+            <StepHead head={testHead(run, testHeading(run, catalog))} />
             <Card>
                 <Stack gap="md" accessibilityRole="summary">
                     <ProgressLine
@@ -242,7 +255,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                         ))}
                         {view.waiting.map((job) =>
                             job === 'agent' && view.agentNotInstalled ? (
-                                <ResultRow key={job} state="failed" label={t(`setup.test.job.${job}`)} value={t('setup.test.failed')} why={t('setup.test.why.hub')} />
+                                <ResultRow key={job} state="failed" label={t(`setup.test.job.${job}`)} value={t('setup.test.failed')} why={t(view.agentWhy)} />
                             ) : (
                                 <ResultRow
                                     key={job}
@@ -268,7 +281,6 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 <Details text={run.error} open={errorOpen} onToggle={() => setErrorOpen((o) => !o)} />
             ) : null}
             {actionError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /></Presence> : null}
-            {view.stopped ? <SetupLogs run={run} failed={run.state === 'failed'} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
         </Stack>

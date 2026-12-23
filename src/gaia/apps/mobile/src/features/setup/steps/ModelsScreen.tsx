@@ -18,6 +18,7 @@ import { describeHttpFailure, technicalDetail, useLocaleCode, useT } from '@/i18
 import { Button, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { NpuNotReady } from '../npu/NpuNotReady';
+import { SetupHead } from '../SetupHead';
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
@@ -166,8 +167,9 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
 
     return (
         <Stack gap="lg">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.models.title')}</Text>
-            <Text tone="secondary">{t('setup.job.lede')}</Text>
+            <SetupHead title={t('setup.models.title')} eyes={{ phase: 'wait' }}>
+                <Text tone="secondary">{t('setup.job.lede')}</Text>
+            </SetupHead>
 
             <BackendChoice view={view} disabled={locked} onPick={(which) => setSelection(chooseBackend(plan, selection, which))} />
             {plan.lemonade.reachable ? (
@@ -210,6 +212,16 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
                 onPress={() => setKeepTrying(!keepTrying)}
                 name={<Text role="ui">{t('setup.keepTrying')}</Text>}
             />
+            {planQuery.error ? (
+                <Presence show kind="height">
+                <Notice
+                    tone="danger"
+                    message={t('setup.plan.refreshFailed')}
+                    detail={technicalDetail(planQuery.error)}
+                    action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                />
+                </Presence>
+            ) : null}
             {noChat ? <Presence show kind="height"><Notice tone="danger" message={t('setup.models.noChatReason')} /></Presence> : null}
             {saveError ? <SaveError error={saveError} /> : null}
 

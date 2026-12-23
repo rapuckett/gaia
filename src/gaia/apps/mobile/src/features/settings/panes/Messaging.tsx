@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import * as Clipboard from 'expo-clipboard';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import type { TextInput } from 'react-native';
 
 import { keepTogether } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -13,6 +14,7 @@ import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useConnectDiscord, useDiscordAction, useDiscordStatus, type DiscordAction } from '@/data';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
@@ -247,10 +249,18 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     const t = useT();
     const seed = useContext(SeedDiscord);
     const [token, setToken] = useState(seed?.typed ?? '');
+    const typeFirst = useTypeFirst(token, t('formNeed.botToken'));
+    const field = useRef<ComponentRef<typeof TextInput>>(null);
     const submit = () => {
+        if (busy !== null) return;
         const typed = token.trim();
+        if (!typed) {
+            typeFirst.flag();
+            field.current?.focus();
+            return;
+        }
         setToken('');
-        if (typed && busy === null) onConnect(typed);
+        onConnect(typed);
     };
     const seededSubmit = useRef(!!seed?.submit);
     useEffect(() => {
@@ -283,6 +293,9 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
                         disabled={busy !== null}
                         returnKeyType="done"
                         onSubmitEditing={submit}
+                        inputRef={field}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="messaging-token"
                     />
                 </Stack>
@@ -290,7 +303,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
                     variant="primary"
                     label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
                     busy={connecting}
-                    disabled={busy !== null || !token.trim()}
+                    disabled={busy !== null}
                     onPress={submit}
                     testID="messaging-connect"
                 />

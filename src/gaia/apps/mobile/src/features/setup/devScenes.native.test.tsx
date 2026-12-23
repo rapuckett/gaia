@@ -44,7 +44,7 @@ describeNative('/dev/setup ready/cards', () => {
     it('lists the task cards, including one that needs input', async () => {
         mockParams = { step: 'ready', state: 'cards' };
         await mount(<SetupGalleryRoute />);
-        expect(await screen.findByText(t('setup.ready.tasks'))).toBeTruthy();
+        expect(await screen.findByText(t('setup.ready.first'))).toBeTruthy();
         expect(await screen.findByText('Research a topic')).toBeTruthy();
         expect(await screen.findByText('Summarize something')).toBeTruthy();
         expect(await screen.findByText('Work on code')).toBeTruthy();

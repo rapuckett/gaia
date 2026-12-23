@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { CircleStop, PanelTopOpen, Server } from 'lucide-react';
 import { Popover } from '../Popover';
 import { log } from '../../utils/logger';
+import { failureOf, InlineFailure, type PaneFailure } from './paneFailure';
 import { useChatStore } from '../../stores/chatStore';
 import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/registry';
@@ -19,10 +20,6 @@ const STATUS: Record<DevServerStatus, MessageKey> = {
 };
 
 const isRunning = (s: DevServerState) => s.status === 'starting' || s.status === 'ready';
-
-function run(what: string, call: Promise<unknown>): void {
-    call.catch((err) => log.ui.error(`Browser pane: ${what} failed`, err));
-}
 
 /** Which chat started the server, by its title; nothing while the chat list has not loaded it. */
 function useStartedIn(server: DevServerState): string | null {
@@ -43,7 +40,17 @@ function StartedIn({ server }: { server: DevServerState }) {
 export function DevServersMenu({ api, servers }: { api: GaiaBrowserPaneAPI; servers: DevServerState[] }) {
     const [open, setOpen] = useState(false);
     const anchor = useRef<HTMLButtonElement>(null);
-    const close = () => setOpen(false);
+    const close = () => { setOpen(false); setFailure(null); };
+    const [failure, setFailure] = useState<PaneFailure | null>(null);
+    const run = (what: string, call: Promise<unknown>, onDone?: () => void) => {
+        call.then(
+            () => { setFailure(null); onDone?.(); },
+            (err) => {
+                log.ui.error(`Browser pane: ${what} failed`, err);
+                setFailure(failureOf(err, 'devServer'));
+            },
+        );
+    };
     const running = servers.filter(isRunning).length;
     const t = useT();
     return (
@@ -80,10 +87,7 @@ export function DevServersMenu({ api, servers }: { api: GaiaBrowserPaneAPI; serv
                                 type="button"
                                 className="bp-chip"
                                 disabled={s.status !== 'ready'}
-                                onClick={() => {
-                                    close();
-                                    run('open dev server', api.openTab(s.url));
-                                }}
+                                onClick={() => run('open dev server', api.openTab(s.url), close)}
                             >
                                 <PanelTopOpen size={12} aria-hidden="true" /> {t('browserPane.openInPane')}
                             </button>
@@ -98,6 +102,7 @@ export function DevServersMenu({ api, servers }: { api: GaiaBrowserPaneAPI; serv
                         </div>
                     </div>
                 ))}
+                <InlineFailure failure={failure} />
             </Popover>
         </div>
     );

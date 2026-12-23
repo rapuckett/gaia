@@ -8,7 +8,7 @@ import type { SettingsSection } from '../../stores/chatStore';
 import type { ProviderId } from '../../types';
 
 export type SettingsGroupId =
-    | 'general' | 'models' | 'abilities' | 'connections' | 'memory' | 'notifications' | 'safety' | 'advanced';
+    | 'general' | 'models' | 'abilities' | 'connectors' | 'memory' | 'notifications' | 'safety' | 'advanced';
 
 /** What a row needs before its setting exists on this PC. */
 export type RowNeed = 'devices' | 'gpuMemory' | 'fullAgent';
@@ -75,6 +75,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
                 links: [
                     { label: 'setup.job.vision', hint: 'settings.group.visionHint', section: 'images', target: '#vision-model' },
                     { label: 'settings.section.images', hint: 'settings.group.imagesHint', section: 'images', target: '#image-model' },
+                    { label: 'settings.section.voice', hint: 'settings.group.voiceHint', section: 'voice' },
                 ],
             },
             {
@@ -92,7 +93,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
                 title: 'settings.group.more',
                 links: [
                     { label: 'settings.section.skills', hint: 'settings.group.skillsHint', section: 'skills' },
-                    { label: 'settings.section.voice', hint: 'settings.group.voiceHint', section: 'voice' },
                     { label: 'settings.section.automations', hint: 'settings.group.automationsHint', section: 'automations' },
                     { label: 'settings.memory.summarize', hint: 'settings.group.summarizeHint', section: 'memory', target: '#chat-summary-title', needs: 'fullAgent' },
                     { label: 'settings.section.browser', hint: 'settings.group.browserHint', section: 'browser' },
@@ -102,8 +102,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         ],
     },
     {
-        id: 'connections',
-        label: 'settings.group.connections',
+        id: 'connectors',
+        label: 'settings.section.connectors',
         shown: ['connectors'],
         linksFirst: true,
         links: [
@@ -124,9 +124,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 
 /** A section on its own page belongs to the group whose rows open that page. */
 const OWN_PAGE: Partial<Record<SettingsSection, SettingsGroupId>> = {
-    model: 'models', images: 'models', setup: 'models',
-    skills: 'abilities', voice: 'abilities', automations: 'abilities', browser: 'abilities',
-    messaging: 'connections', devices: 'connections',
+    model: 'models', images: 'models', voice: 'models', setup: 'models',
+    skills: 'abilities', automations: 'abilities', browser: 'abilities',
+    messaging: 'connectors', devices: 'connectors',
 };
 
 export const sectionLabel = (section: SettingsSection) => `settings.section.${section}` as MessageKey;

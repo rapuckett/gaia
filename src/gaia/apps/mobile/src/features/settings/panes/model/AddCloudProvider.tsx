@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
@@ -11,6 +12,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence } from '@/ui';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { isolate } from './modelText';
 
@@ -64,6 +66,21 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
     }, []);
 
     const ready = !!key.trim() && (!!preset || (!!name.trim() && !!baseUrl.trim()));
+    const nameFirst = useTypeFirst(name, t('formNeed.providerName'));
+    const urlFirst = useTypeFirst(baseUrl, t('formNeed.providerUrl', { example: isolate(EXAMPLE_URL) }));
+    const keyFirst = useTypeFirst(key, preset ? t('formNeed.apiKey', { name: isolate(preset.name) }) : t('formNeed.apiKeyAny'));
+    const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+    const urlField = useRef<ComponentRef<typeof TextInput>>(null);
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
+
+    // Marks every empty field and focuses the first in reading order.
+    const flagMissing = () => {
+        if (!preset && !name.trim()) nameFirst.flag();
+        if (!preset && !baseUrl.trim()) urlFirst.flag();
+        if (!key.trim()) keyFirst.flag();
+        const first = !preset && !name.trim() ? nameField : !preset && !baseUrl.trim() ? urlField : keyField;
+        first.current?.focus();
+    };
 
     // Our sentence first; the PC's own words, already free of the key, go on the detail line.
     const report = (err: unknown) => {
@@ -81,7 +98,11 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
     };
 
     const submit = (allowServerChange = false) => {
-        if (!ready || busy) return;
+        if (busy) return;
+        if (!ready) {
+            flagMissing();
+            return;
+        }
         setFailure(null);
         const header = headerName.trim();
         const shownName = preset ? preset.name : name.trim();
@@ -160,6 +181,9 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 literal
                                 disabled={busy}
                                 returnKeyType="next"
+                                inputRef={nameField}
+                                error={nameFirst.error}
+                                errorTone={nameFirst.tone}
                                 testID="add-provider-name"
                             />
                             <TextField
@@ -170,6 +194,9 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 url
                                 disabled={busy}
                                 returnKeyType="next"
+                                inputRef={urlField}
+                                error={urlFirst.error}
+                                errorTone={urlFirst.tone}
                                 testID="add-provider-url"
                             />
                         </>
@@ -184,6 +211,9 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         disabled={busy}
                         returnKeyType="done"
                         onSubmitEditing={() => submit()}
+                        inputRef={keyField}
+                        error={keyFirst.error}
+                        errorTone={keyFirst.tone}
                         testID="add-provider-key"
                     />
                     {!preset ? (
@@ -216,7 +246,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         full
                         label={t('settings.providers.connect')}
                         busy={busy}
-                        disabled={busy || !ready}
+                        disabled={busy}
                         onPress={() => submit()}
                         testID="add-provider-connect"
                     />

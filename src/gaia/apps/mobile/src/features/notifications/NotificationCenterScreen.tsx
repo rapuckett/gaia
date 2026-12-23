@@ -30,7 +30,7 @@ import {
 import { usePermissionPromptStore } from '@/state/permissionPrompts';
 import { Badge, Button, Chip, Divider, EmptyState, FirstLine, Icon, IconButton, List, Notice, Pressable, Row, Screen, ScrollFade, type ScrollFadeHandle, Stack, Text, useTheme } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
-import { Bell, Check, CircleAlert, CircleCheck, Info, ShieldAlert, Trash2, TriangleAlert, X, type LucideIcon } from '@/ui/icons';
+import { Bell, CalendarClock, Check, CircleAlert, CircleCheck, Info, ShieldAlert, Trash2, TriangleAlert, X, type LucideIcon } from '@/ui/icons';
 
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { FILTER_LABELS, notificationText, relativeTime } from './notificationText';
@@ -42,6 +42,7 @@ const ICONS: Record<NotificationType, { icon: LucideIcon; tone: 'accent' | 'warn
     status_change: { icon: CircleCheck, tone: 'success' },
     info: { icon: Info, tone: 'accent' },
     error: { icon: CircleAlert, tone: 'danger' },
+    automation: { icon: CalendarClock, tone: 'accent' },
 };
 
 /** The notification center: a pushed screen, opened from the bell in the drawer's footer. */
@@ -218,6 +219,9 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
 
     // The PC waits on an ask for its full timeout whichever phone or screen is streaming; it is gone once the PC says so (404/409 on the answer, an expired event) or the timeout has passed.
     const refused = confirm.error instanceof GaiaApiError && (confirm.error.status === 404 || confirm.error.status === 409);
+    useEffect(() => {
+        if (refused && !n.read) markNotificationRead(n.id);
+    }, [refused, n.read, n.id]);
     const gone = !waiting && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
     // iOS reads the row as one element and hides the buttons inside it, so each is also an action on the row.
     const canAnswer = approval && !answered && !gone;
@@ -285,7 +289,7 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                 {approval && answered ? (
                     <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
                 ) : null}
-                {approval && !answered && gone ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
+                {approval && !answered && gone ? <Text role="caption" tone="muted">{t(refused ? 'notifications.answerExpired' : 'prompt.expired')}</Text> : null}
                 {failed && !refused ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
             </Stack>
         </View>

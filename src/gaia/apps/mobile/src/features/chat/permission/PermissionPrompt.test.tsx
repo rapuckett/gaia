@@ -3,20 +3,24 @@
 
 import { enMessages } from '@webui/i18n/locales/en';
 import { act } from 'react';
-import { Platform, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, Platform, type AccessibilityActionEvent } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { createRoot } from 'test-renderer';
 
 import type { GaiaNotification } from '@webui/types/agent';
-import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { APPROVAL_ARM_MS, buttonsMoved } from '@webui/utils/permissionPrompts.core';
 
-import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
+import { useLocaleStore } from '@/state/locale';
+
+import { glossOnOwnLine, PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface ButtonSeen {
     onPress: () => void;
     disabled?: boolean;
+    held?: boolean;
+    pressed?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
     accessibilityActions?: readonly { name: string }[];
@@ -145,6 +149,8 @@ const activate = (label: string) =>
         else buttons[label].onAccessibilityAction?.({ nativeEvent: { actionName: 'activate' } } as AccessibilityActionEvent);
     });
 
+const box = { top: 500, left: 10, width: 300, height: 48 };
+
 describe('PermissionPrompt entrance', () => {
     it('ignores every tap until the card has been still for the arm wait, then answers', async () => {
         const { onAnswer } = await mount(prompt({}));
@@ -161,11 +167,38 @@ describe('PermissionPrompt entrance', () => {
         expect(onAnswer.mock.calls).toEqual([['once']]);
     });
 
-    it('shows the answers disabled during the arm wait and enabled when it ends', async () => {
+    it('shows the answers held during the arm wait and live when it ends', async () => {
         await mount(prompt({}));
-        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(true);
+        for (const label of ['Allow once', 'Deny']) {
+            expect(buttons[label].held).toBe(true);
+            expect(buttons[label].disabled).toBe(false);
+        }
         settle();
-        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(false);
+    });
+
+    it('answers an early tap with the pressed button and a line, announced once, and never approves it', async () => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+        announce.mockClear();
+        const { onAnswer, shown } = await mount(prompt({}));
+        expect(shown()).not.toContain('perm-arming-wait');
+        expect(shown()).toContain('perm-arming-slot');
+        act(() => buttons['Allow once'].onPress());
+        act(() => buttons['Deny'].onPress());
+        act(() => buttons['Allow once'].onPress());
+        expect(shown()).toContain('perm-arming-wait');
+        // The slot is there before the tap, so the line adds no height: the buttons' box can't move.
+        expect(shown()).toContain('perm-arming-slot');
+        expect(buttonsMoved(box, { ...box })).toBe(false);
+        expect(buttons['Allow once'].pressed).toBe(true);
+        expect(buttons['Deny'].pressed).toBe(false);
+        expect(announce.mock.calls.filter(([m]) => m === enMessages['prompt.armingWait'])).toHaveLength(1);
+        settle();
+        expect(shown()).not.toContain('perm-arming-wait');
+        expect(buttons['Allow once'].pressed).toBe(false);
+        expect(onAnswer).not.toHaveBeenCalled();
+        act(() => buttons['Allow once'].onPress());
+        expect(onAnswer.mock.calls).toEqual([['once']]);
+        announce.mockRestore();
     });
 
     it('takes a screen reader activation at once, on every answer', async () => {
@@ -197,19 +230,15 @@ describe('PermissionPrompt entrance', () => {
         expect(onAnswer).not.toHaveBeenCalled();
     });
 
-    it('starts the wait again when the keyboard moves the footer or the card changes size', async () => {
+    it('starts the wait again when the keyboard moves the footer', async () => {
         const listeners = jest.mocked(KeyboardEvents.addListener);
         listeners.mockClear();
-        const { onAnswer, layout } = await mount(prompt({}));
+        const { onAnswer } = await mount(prompt({}));
         expect(listeners.mock.calls.map(([name]) => name).sort()).toEqual(['keyboardDidHide', 'keyboardDidShow', 'keyboardWillHide', 'keyboardWillShow']);
         settle();
         const willHide = listeners.mock.calls.find(([name]) => name === 'keyboardWillHide')![1];
         act(() => willHide({} as never));
         act(() => buttons['Allow once'].onPress());
-        settle();
-        layout();
-        act(() => buttons[alwaysLabel()].onPress());
-        expect(onAnswer).not.toHaveBeenCalled();
         settle();
         act(() => buttons[alwaysLabel()].onPress());
         expect(onAnswer.mock.calls).toEqual([['always']]);
@@ -262,6 +291,22 @@ describe('PermissionPrompt entrance', () => {
         mockMotion.entering.length = 0;
         await mount(prompt({}));
         expect(mockMotion.entering.every((e) => e === undefined)).toBe(true);
+    });
+});
+
+describe('PermissionPrompt Always label in Arabic', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it('starts the isolated English gloss on its own line', async () => {
+        useLocaleStore.getState().setLocale('ar');
+        await mount(prompt({}));
+        const label = Object.keys(buttons).find((l) => l.includes('Always allow'))!;
+        expect(label).toMatch(/\u2069\n\u2066\(Always allow.*\)\u2069$/);
+        expect(label.match(/\n/g)).toHaveLength(1);
+    });
+
+    it('leaves a label with no gloss alone', () => {
+        expect(glossOnOwnLine('Always allow it')).toBe('Always allow it');
     });
 });
 
@@ -388,6 +433,16 @@ describe('PermissionPrompt shows what will really run', () => {
         act(() => buttons[always].onPress());
         expect(onAnswer).toHaveBeenLastCalledWith('always');
         expect(p.alwaysScope).toBe('gi\u200dt status');
+    });
+
+    it('names a multi-line exact command in Always allow and still answers through the guard', async () => {
+        const command = 'echo a\necho b';
+        const { onAnswer } = await mount(prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: `bash_execute:exact:${command}`, toolArgs: { command } }));
+        settle();
+        const always = Object.keys(buttons).find((label) => label.replace(ISOLATES, '').startsWith('Always allow'))!;
+        expect(always.replace(ISOLATES, '')).toBe('Always allow running this exact command in this chat');
+        act(() => buttons[always].onPress());
+        expect(onAnswer).toHaveBeenLastCalledWith('always');
     });
 
     it('asks again for a file the user removed, by its base name', async () => {

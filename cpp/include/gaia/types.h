@@ -370,6 +370,8 @@ struct UsageStats {
     int serverPromptTokens = 0;
     /// The window one request gets on that server (capacity_tokens); 0 when not sent.
     int serverWindow = 0;
+    /// GAIA's own guess for a stopped reply whose server sent no count.
+    bool estimated = false;
 
     void operator+=(const UsageStats& other) {
         promptTokens += other.promptTokens;
@@ -652,11 +654,8 @@ struct AgentConfig {
     long long maxTurnTokens = 0;
     double maxTurnSeconds = 0;
 
-    /// "auto" (by model: isCompactModel), "full" or "compact". A compact model
-    /// is offered fewer tools and no prose copy of the tool list.
-    std::string featureTier = "auto";
-
-    /// Resolve featureTier against ``modelId``.
+    /// Whether ``modelId`` is a small model (isCompactModel), which is offered fewer
+    /// tools and no prose copy of the tool list.
     GAIA_API bool compactFeatures() const;
 
     /// What the user can do when a reply is cut off at the limit, where they are. Empty: the

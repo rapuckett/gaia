@@ -777,10 +777,14 @@ describe('Reminder due dates', () => {
         expect(screen.queryByLabelText('When to remind you')).not.toBeInTheDocument();
         fireEvent.change(screen.getByRole('combobox', { name: 'Kind' }), { target: { value: 'reminder' } });
         const add = screen.getByRole('button', { name: /Add/ });
-        expect(add).toBeDisabled();
+        expect(add).toBeEnabled();
+        fireEvent.click(add);
+        expect(screen.getByRole('alert')).toHaveTextContent('Pick when to be reminded.');
+        expect(screen.getByLabelText('When to remind you')).toHaveFocus();
+        expect(mockedApi.createKnowledge).not.toHaveBeenCalled();
 
         fireEvent.change(screen.getByLabelText('When to remind you'), { target: { value: '2026-10-25T18:00' } });
-        expect(add).toBeEnabled();
+        await waitFor(() => expect(screen.queryByText('Pick when to be reminded.')).not.toBeInTheDocument());
         fireEvent.click(add);
 
         await waitFor(() => expect(mockedApi.createKnowledge).toHaveBeenCalledWith({

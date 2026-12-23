@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
-import { Check, Circle, Loader2, Minus, X } from 'lucide-react';
+import { ChevronRight, Loader2, Minus } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import { ref, type Param } from '../../i18n/registry';
+import { StatusRing } from '../StatusRing';
 import * as api from '../../services/api';
 import { requestErrorParam } from '../../utils/requestErrors';
 import { displayModelName } from '../../stores/modelStore';
@@ -15,6 +16,9 @@ import { formatSize } from './format';
 import { SetupFooter } from './SetupFooter';
 import { Presence } from '../motion';
 import { CopyPre } from './CopyPre';
+import { onNative, requiredFailures, testHeading } from './testHeading.core';
+
+export { testHeading };
 
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 const WHY: Record<string, Parameters<Translate>[0]> = {
@@ -37,19 +41,13 @@ const CAUSE: Record<string, Parameters<Translate>[0]> = {
 
 const NATIVE = 'gaiacpp';
 
-/** The real chat ran on gaiacpp and that agent, not the model, failed it. */
-const onNative = (r: SetupTest) => r.job === 'agent' && r.agent === NATIVE;
-
 function jobLabel(job: SetupTest['job'], t: Translate): string {
     return t(`setup.test.job.${job}`);
 }
 
 function Icon({ state }: { state: SetupTest['state'] | 'waiting' }) {
-    if (state === 'passed') return <Check size={13} aria-hidden="true" />;
-    if (state === 'running') return <Loader2 size={13} className="spin" aria-hidden="true" />;
-    if (state === 'failed') return <X size={13} aria-hidden="true" />;
-    if (state === 'skipped') return <Minus size={13} aria-hidden="true" />;
-    return <Circle size={13} aria-hidden="true" />;
+    if (state === 'skipped') return <Minus size={18} aria-hidden="true" />;
+    return <StatusRing status={state === 'passed' ? 'ready' : state === 'running' ? 'working' : state === 'failed' ? 'failed' : 'idle'} size={18} />;
 }
 
 function resultText(row: SetupTest, t: Translate): string {
@@ -87,8 +85,7 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
     const finished = rows.filter((r) => r.state !== 'running').length;
     const total = Math.max(rows.length + waiting.length, 1);
     const percent = Math.round((finished / total) * 100);
-    const failed = rows.filter((r) => r.state === 'failed');
-    const required = failed.filter((r) => !catalog.find((e) => e.id === r.subject)?.roles.some((role) => ['speech', 'voice', 'image_creation'].includes(role)));
+    const required = requiredFailures(run, catalog);
     const refused = required.some((r) => r.kind === 'refused');
     const stopped = run.state === 'failed' || run.state === 'cancelled';
     const broken = onDownloadAgain
@@ -134,7 +131,7 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
     const startingJob = run.state === 'verifying' && !rows.some((r) => r.state === 'running') ? waiting[0] : undefined;
     return (
         <>
-            <section className="setup-card" aria-label={t('setup.test.title')}>
+            <section className="setup-card is-plain" aria-label={t('setup.test.title')}>
                 <div className="setup-bar-head">
                     <span>{t('setup.test.count', { done: String(finished), total: String(total) })}</span>
                     <bdi dir="ltr">{percent}%</bdi>
@@ -159,8 +156,8 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                                     {onNative(r) && r.agent_error && !r.agent_problem && (
                                         <p className="setup-result-error-said">{t('setup.test.agentSaid', { name: NATIVE })} <bdi dir="ltr">{r.agent_error}</bdi></p>
                                     )}
-                                    <details className="dl-details">
-                                        <summary>{t('setup.progress.details')}</summary>
+                                    <details className="dl-details setup-card-more">
+                                        <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                         <CopyPre text={r.error} />
                                     </details>
                                 </div>

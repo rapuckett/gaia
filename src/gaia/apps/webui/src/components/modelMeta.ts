@@ -14,6 +14,9 @@ export { RANK_NOTES as RECOMMENDED_NOTES } from '../utils/modelList.core';
 /** The icon for each run mode, wherever one is named. */
 export const MODE_ICONS: Record<RunModeId, typeof Cpu> = { local: Cpu, gateway: Building2, cloud: Cloud };
 
+/** Each place's duotone hue, the same on every card that names it. */
+export const PLACE_HUES: Record<RunModeId, 'teal' | 'sky' | 'violet'> = { local: 'teal', gateway: 'sky', cloud: 'violet' };
+
 /** "GPU · Vulkan" for a loaded model, "GPU · Vulkan (expected)" before it loads. */
 export function placementText(p: ModelPlacement | null | undefined, t: Translate = tEn): string | null {
     if (!p?.label) return null;

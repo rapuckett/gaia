@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider, useSetupPlan, useSetupStatus } from '@/data';
+import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -66,7 +67,9 @@ describeNative('Setup: use models already on the PC', () => {
         const client = await mount('check/models-folder');
         expect(await screen.findByText('Use models already on your PC')).toBeTruthy();
         expect(screen.queryByTestId('check-models-folder-pc-only')).toBeNull();
-        expect(screen.getByTestId('models-folder-use')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('models-folder-use'));
+        expect(await screen.findByText(translator('en')('formNeed.folderPath'))).toBeTruthy();
+        expect(client.modelsFolderChoices).toEqual([]);
 
         await fireEvent.changeText(screen.getByTestId('models-folder-path'), `  ${FOLDER} `);
         await fireEvent.press(screen.getByTestId('models-folder-use'));

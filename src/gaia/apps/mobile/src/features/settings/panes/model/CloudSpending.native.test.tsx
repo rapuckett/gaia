@@ -46,7 +46,9 @@ describeNative('CloudSpending', () => {
 
         await fireEvent.changeText(input, '-5');
         await screen.findByText('Enter an amount above zero, like 20.');
-        expect(screen.getByTestId('spend-limit-save')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('spend-limit-save'));
+        expect(await screen.findByText(tEn('formNeed.spendAmount'))).toBeTruthy();
+        expect(client.spendingLimitSets).toEqual([]);
 
         await fireEvent.changeText(input, '20');
         await waitFor(() => expect(screen.getByTestId('spend-limit-save')).toBeEnabled());

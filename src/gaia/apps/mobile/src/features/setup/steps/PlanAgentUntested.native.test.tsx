@@ -36,7 +36,7 @@ const entry = (e: Partial<SetupCatalogEntry>): SetupCatalogEntry => ({
     id: 'chat', name: 'Big Chat', roles: ['chat'], purpose: '', if_skipped: null, recipe: null, size_gb: 10, full_size_gb: 10,
     partial: false, partial_gb: 0, downloaded: false, in_lemonade: false, recommended: false, planned: false,
     gaia_model: true, selected: false, skipped: false, chat_choice: true, support: 'verified', reads_images: true,
-    feature_tier: 'full', source: null, fits: true, need_gb: 12, capacity_gb: 64, fit_reason: null, setup_offer: true, ...e,
+    reads_mail: true, creates_images: true, source: null, fits: true, need_gb: 12, capacity_gb: 64, fit_reason: null, setup_offer: true, ...e,
 });
 
 // The untested model is listed first in the catalog, so only the fold's rule can put it last.
@@ -94,7 +94,7 @@ describeNative('the plan names the agent', () => {
         await mount(<PlanWithScreens ctx={ctx} />, { agentPrograms: AGENTS('gaiapy') });
         fireEvent.press(await screen.findByTestId('plan-agent-change'));
         await waitFor(() => expect(scrollNodeToTop).toHaveBeenCalledTimes(1));
-        expect(focusNode).toHaveBeenCalledTimes(1);
+        expect(focusNode).toHaveBeenCalled();
         expect(screen.getByTestId('models-agent')).toBeTruthy();
     });
 

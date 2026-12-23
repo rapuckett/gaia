@@ -19,7 +19,7 @@ const entry = (e: Partial<SetupCatalogEntry>): SetupCatalogEntry => ({
     id: 'm', name: 'M', roles: ['chat'], purpose: '', if_skipped: null, recipe: null, size_gb: 10, full_size_gb: 10,
     partial: false, partial_gb: 0, downloaded: false, in_lemonade: false, recommended: false, planned: true,
     gaia_model: true, selected: true, skipped: false, chat_choice: true, support: 'verified', reads_images: false,
-    feature_tier: 'full', source: null, fits: true, need_gb: 12, capacity_gb: 64, fit_reason: null, setup_offer: true, ...e,
+    reads_mail: true, creates_images: true, source: null, fits: true, need_gb: 12, capacity_gb: 64, fit_reason: null, setup_offer: true, ...e,
 });
 
 const chat = entry({ id: 'chat', name: 'Chat One', downloaded: true });

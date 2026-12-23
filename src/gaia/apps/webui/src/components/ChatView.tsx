@@ -10,7 +10,7 @@ import { toolRowText } from './AgentActivity';
 import { agentEventToStep } from '../utils/streamSteps';
 import { latencyByMessage } from '../utils/answerStats.core';
 import { applyStatusEvent, selectToolStatus } from '../utils/statusEvents';
-import { carryMessageKeys, fromApiMessages, isEchoOfFailedTool, keepFailedReply, onlyFailureAfter, persistedQuestion, policyReceiptAnchor, stripStreamingEnvelope } from '../utils/chatStream';
+import { carryMessageKeys, fromApiMessages, isEchoOfFailedTool, keepFailedReply, lastTurnMessage, onlyFailureAfter, persistedQuestion, policyReceiptAnchor, stripStreamingEnvelope } from '../utils/chatStream';
 import { useChatStore } from '../stores/chatStore';
 import { endingMood } from '../utils/gaiaEyes';
 import { useBackendStore } from '../stores/backendStore';
@@ -58,6 +58,8 @@ import type { QueuedMessage } from '../utils/messageQueue';
 import { SessionPanel, SessionPanelToggle } from './session-panel/SessionPanel';
 import { MoreMenu } from './MoreMenu';
 import { useHeaderFit } from '../hooks/useHeaderFit';
+import { useToastFloor } from '../hooks/useToastFloor';
+import { InToastDock, TOAST_DOCK_EVENT } from './ToastDock';
 import { PrivateChatButton } from './PrivateChatButton';
 import { PrivateChip } from './PrivateChip';
 import { useChatInternetItem } from './InternetChip';
@@ -67,7 +69,7 @@ import { SessionDocsBar } from './SessionDocsBar';
 import { ResourceMonitor, lastAnswerPlace } from './ResourceMonitor';
 import { OfflineNotice } from './session-panel/OfflineNotice';
 import { ExportErrorBar } from './ExportErrorBar';
-import { Presence } from './motion';
+import { Presence, Swap } from './motion';
 import { useSessionPanelStore } from '../stores/sessionPanelStore';
 import { useResourceMonitorStore } from '../stores/resourceMonitorStore';
 import { useLiveSpeedStore } from '../stores/liveSpeedStore';
@@ -193,6 +195,14 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const answeringId = useChatStore((s) => waitingQuestionId(s.liveQuestions, sessionId));
     // An unanswered prompt means GAIA is waiting on the user, whatever event arrived last.
     const hasOpenPrompt = useNotificationStore((s) => selectSessionPermissionPrompt(sessionId)(s) !== null);
+    const waitingOnUser = isStreaming && (awaitingUser || hasLiveQuestion || hasOpenPrompt);
+    /** How long this turn has waited for the user, which is no part of how long the job took. */
+    const waitedMsRef = useRef(0);
+    useEffect(() => {
+        if (!waitingOnUser) return;
+        const from = Date.now();
+        return () => { waitedMsRef.current += Date.now() - from; };
+    }, [waitingOnUser]);
 
     const session = sessions.find((s) => s.id === sessionId);
     const sessionKnown = session !== undefined;
@@ -207,10 +217,13 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const attach = useAttachments();
     const [deletingMsgId, setDeletingMsgId] = useState<number | null>(null);
     const { policyToast, showPolicyToast, dismissPolicyToast } = usePolicyToast();
+    // Toasts stack above the composer, however tall its chip row and notices make it.
+    const inputAreaRef = useToastFloor();
     const [pendingReceiptScroll, setPendingReceiptScroll] = useState<string | null>(null);
     const { exportChat, exportError, clearExportError } = useChatExport(sessionId, session?.title);
     // Why the last rename, private toggle, drop or detach failed.
     const [actionError, setActionError] = useState<string | null>(null);
+    const [notReadyYet, setNotReadyYet] = useState(false);
     useEffect(() => setActionError(null), [sessionId]);
     const handleDetachFailed = useCallback((name: string, err: unknown) => {
         setActionError(t('chat.detachFailed', { name, error: requestErrorParam(err) }));
@@ -401,6 +414,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     const mountedRef = useRef(true);
     const initializing = isStarting(systemStatus);
+    useEffect(() => { if (!initializing) setNotReadyYet(false); }, [initializing]);
     useEffect(() => {
         mountedRef.current = true;
         return () => { mountedRef.current = false; };
@@ -454,6 +468,16 @@ export function ChatView({ sessionId }: ChatViewProps) {
         });
         observer.observe(column);
         return () => observer.disconnect();
+    }, [userScrolling]);
+
+    // A toast taking or giving back room under the transcript keeps a reader at the end where they were.
+    useEffect(() => {
+        const keepEnd = () => {
+            const el = messagesScrollRef.current;
+            if (el && isNearBottomRef.current && !userScrolling()) el.scrollTop = el.scrollHeight;
+        };
+        window.addEventListener(TOAST_DOCK_EVENT, keepEnd);
+        return () => window.removeEventListener(TOAST_DOCK_EVENT, keepEnd);
     }, [userScrolling]);
 
     // Auto-scroll (throttled) — scrolls at most once per 100ms while
@@ -746,6 +770,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return true;
         } else if ((!text && !hasAttachments) || isStreaming || isInitializing) {
             notTaken({ kind: 'busy' });
+            if (isInitializing && fromComposer && (text || hasAttachments)) setNotReadyYet(true);
             if (!text && !hasAttachments) log.chat.debug('Send blocked: empty message');
             if (isStreaming) log.chat.debug('Send blocked: already streaming');
             if (isInitializing) log.chat.debug('Send blocked: system initializing');
@@ -796,6 +821,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             optimisticUser = userMsg;
             sentRef.current += 1;
             useChatStore.getState().setTurnStart(sessionId, Date.now());
+            waitedMsRef.current = 0;
         } else {
             log.chat.info(`Re-attaching to background run for session=${sessionId}${reconnect ? ` (reconnect ${reconnect})` : ''}`);
         }
@@ -1237,8 +1263,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 // `done` is the run's last event, so it is no longer running.
                 streamEndedAtRef.current = Date.now();
                 observedEndRef.current = true;
-                const store = useChatStore.getState();
-                store.setRunningSessions(store.runningSessionIds.filter((id) => id !== sessionId));
+                useChatStore.getState().endRun(sessionId);
 
                 const content = event.content || fullContent;
                 log.chat.timed(`Agent response complete: ${content.length} chars${stopState ? ` (${stopState})` : ''}`, streamStart);
@@ -1275,7 +1300,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                     if (!event.failed) {
                         const began = useChatStore.getState().turnStarts[sessionId];
                         // A stopped job was not finished, so it earns no thank-you.
-                        const tookMs = began && !stopState ? Date.now() - began : 0;
+                        const tookMs = began && !stopState ? Date.now() - began - waitedMsRef.current : 0;
                         useChatStore.getState().setGaiaMood(endingMood(cleanToolCallContent(content), tookMs));
                     }
                     addMessage(assistantMsg);
@@ -1325,7 +1350,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                             carryMessageKeys(prevMsgs, msgs, messageKeysRef.current);
                             setMessages(msgs);
                             lastMsgCountRef.current = msgs.length;
-                            if (reattach && !content && msgs[msgs.length - 1]?.role === 'user') {
+                            if (reattach && !content && lastTurnMessage(msgs)?.role === 'user') {
                                 addMessage({
                                     id: Date.now() + 2,
                                     session_id: sessionId,
@@ -1597,6 +1622,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     // Resend a user message, or its edited text: delete it and everything below, then send.
     const resendingRef = useRef(false);
+    const [resendingId, setResendingId] = useState<number | null>(null);
     // True once the text went out or waits in the queue; false when nothing was sent and nothing deleted.
     const handleResendMessage = useCallback(async (message: Message, failedReply?: Message, editedText?: string): Promise<boolean> => {
         if (isStreaming || message.role !== 'user') return false;
@@ -1605,6 +1631,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return false;
         }
         resendingRef.current = true;
+        setResendingId(message.id);
         const text = editedText ?? message.content;
         log.chat.info(`Resending message ${message.id} from session=${sessionId}`, { preview: text.slice(0, 80) });
 
@@ -1681,6 +1708,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return false;
         } finally {
             resendingRef.current = false;
+            setResendingId(null);
         }
 
         removeMessagesFrom(message.id);
@@ -1972,7 +2000,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     // Stale connector-reply cue (#2119): when the newest reply was a connector
     // auth-required error, offer to re-run once the account is connected.
-    const lastMessage = messages.length > 0 ? messages[messages.length - 1] : undefined;
+    const lastMessage = lastTurnMessage(messages);
     const lastConnectProviders = useMemo(() => connectCardProviders(lastMessage), [lastMessage]);
     const lastConnectAccounts = useMemo(() => connectCardAccounts(lastMessage), [lastMessage]);
     const lastIsConnectorError = !isStreaming
@@ -2082,7 +2110,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
             <div className="messages-scroll" ref={messagesScrollRef} {...followListProps}>
                 <div className="messages-column" ref={messagesColumnRef}>
-                    {isLoadingMessages && !openingShown && (
+                    <Swap keyed={isLoadingMessages && !openingShown} className="skeleton-swap">
+                    {isLoadingMessages && !openingShown ? (
                         <div className="skeleton-messages" aria-label={t('chat.loadingMessages')}>
                             {[0, 1, 2].map((i) => (
                                 <div key={i} className="skeleton-msg">
@@ -2094,7 +2123,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 </div>
                             ))}
                         </div>
-                    )}
+                    ) : null}
+                    </Swap>
 
                     {historyLoaded && rows.length === 0 && !isStreaming && !openingShown && !pendingPrompt && (
                         <div className="chat-empty">
@@ -2116,7 +2146,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 busy={busy}
                                 readOnly={!!retiredAgent}
                                 unsent={unsent}
-                                isLast={idx === messages.length - 1}
+                                isLast={msg === lastMessage}
                                 comparing={!!comparison}
                                 comparison={comparison?.messageId === msg.id ? comparison : null}
                                 laterCount={msg.role === 'user' ? laterTurns(messages, idx) : 0}
@@ -2126,6 +2156,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 editDraft={editingId === msg.id ? editDraftRef.current : null}
                                 onDelete={handleDeleteMessage}
                                 onResend={handleResendMessage}
+                                onStopReply={isStreaming && !stopping ? handleStop : undefined}
+                                resendState={resendingId === null ? undefined : resendingId === msg.id ? 'running' : 'locked'}
                                 onEditStart={startEdit}
                                 onEditDraft={handleEditDraft}
                                 onEdit={handleEdit}
@@ -2163,7 +2195,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 cards={isStreaming ? cards : NO_CARDS}
                                 liveStatus={isStreaming ? liveStatus : null}
                                 toolStatus={isStreaming ? toolStatus : null}
-                                awaitingUser={isStreaming && (awaitingUser || hasLiveQuestion || hasOpenPrompt)}
+                                awaitingUser={waitingOnUser}
                                 turnStartedAt={turnStartedAt}
                             />
                         </div>
@@ -2195,36 +2227,38 @@ export function ChatView({ sessionId }: ChatViewProps) {
             )}
 
             {policyToast && (
-                <div className="toast policy-alert-toast" role="alert">
-                    <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
-                    {policyToast.receiptId ? (
-                        <button
-                            type="button"
-                            className="policy-alert-toast-link"
-                            onClick={() => {
-                                const receiptId = policyToast.receiptId;
-                                if (!receiptId) return;
-                                setNotificationTypeFilter('policy_alert');
-                                setNotificationPanelVisible(true);
-                                setPendingReceiptScroll(receiptId);
-                            }}
-                        >
-                            {t('chat.policyViewReceipt')}
-                        </button>
-                    ) : (
-                        <span className="policy-alert-toast-missing">{t('activity.policy.receiptUnavailable')}</span>
-                    )}
-                </div>
+                <InToastDock>
+                    <div className="toast policy-alert-toast" role="alert">
+                        <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
+                        {policyToast.receiptId ? (
+                            <button
+                                type="button"
+                                className="policy-alert-toast-link"
+                                onClick={() => {
+                                    const receiptId = policyToast.receiptId;
+                                    if (!receiptId) return;
+                                    setNotificationTypeFilter('policy_alert');
+                                    setNotificationPanelVisible(true);
+                                    setPendingReceiptScroll(receiptId);
+                                }}
+                            >
+                                {t('chat.policyViewReceipt')}
+                            </button>
+                        ) : (
+                            <span className="policy-alert-toast-missing">{t('activity.policy.receiptUnavailable')}</span>
+                        )}
+                    </div>
+                </InToastDock>
             )}
 
             {voiceOpen && <VoiceScreen phone={phone} prompt={<PermissionPrompt sessionId={sessionId} />} />}
 
-            <div className="input-area">
-                {showScrollBtn && (
+            <div className="input-area" ref={inputAreaRef}>
+                <Presence show={showScrollBtn}>
                     <button className="scroll-bottom-btn" onClick={scrollToBottom} title={t('chat.scrollBottom')} aria-label={t('chat.scrollBottom')}>
                         <ArrowDown size={16} />
                     </button>
-                )}
+                </Presence>
                 <div className="input-column">
                     <ExportErrorBar message={exportError} onDismiss={clearExportError} dismissLabel={t('chat.dismissExportError')} />
                     <ExportErrorBar message={actionError} onDismiss={() => setActionError(null)} dismissLabel={t('chat.dismissError')} />
@@ -2261,6 +2295,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         answering={!!answeringId}
                         onVoice={retiredAgent ? undefined : openVoiceMode}
                         onStop={handleStop}
+                        notReady={notReadyYet}
                         streaming={isStreaming}
                         stopping={stopping}
                         queueWhileStreaming

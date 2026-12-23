@@ -24,7 +24,9 @@
 .presence--height { display: grid; }
 .presence--height.is-entering { animation-name: presenceHeightIn; }
 .presence--height.is-exiting { animation-name: presenceHeightOut; }
-.presence-inner { min-block-size: 0; overflow: hidden; }
+.presence-inner { min-block-size: 0; min-inline-size: 0; overflow: hidden; }
+/* Clipping is only for the grow and collapse; at rest it would cut off a menu opened from inside. */
+.presence--height:not(.is-entering, .is-exiting) > .presence-inner { overflow: visible; }
 
 /* Two contents cross-fading sit on top of each other. */
 .swap { display: grid; }
@@ -49,3 +51,6 @@
     .presence.is-entering { animation-name: presenceFadeIn !important; }
     .presence.is-exiting { animation-name: presenceFadeOut !important; }
 }
+
+/* An overlay that already animates in on its own wants only the exit from its Presence. */
+.presence--exit-only.is-entering { animation: none; }

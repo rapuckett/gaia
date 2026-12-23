@@ -74,9 +74,11 @@ PC_ONLY = {
     "DELETE /api/agents/{agent_id}",
     "DELETE /api/devices/listener",
     "DELETE /api/devices/routes/{kind}",
+    "GET /api/automations/deliveries",
     "GET /api/connectors/_debug",
     "GET /api/connectors/eval-mailbox",
     "POST /api/auth/launch-code",
+    "POST /api/automations/deliveries/{delivery_id}/{mark}",
     "POST /api/connectors/eval-mailbox",
     "POST /api/connectors/{connector_id}/generate",
     "POST /api/devices/listener",
@@ -210,6 +212,7 @@ DEVICE = {
     "GET /api/devices/me/routes",
     "GET /api/devices/me/push",
     "PUT /api/devices/me/push",
+    "POST /api/devices/me/test-push",
 }
 
 DEVICE_SELF = {"DELETE /api/devices/me"}

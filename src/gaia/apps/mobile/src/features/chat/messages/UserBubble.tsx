@@ -103,6 +103,7 @@ export const UserBubble = memo(function UserBubble({ message, onCollapse, contex
                 </Surface>
             </Stack>
             {actions.notice}
+            {actions.replyingLine}
             {actions.sheet}
             {openFile ? <AttachmentPreview file={openFile} onClose={() => setOpenFile(null)} /> : null}
         </Stack>

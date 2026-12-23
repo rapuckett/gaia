@@ -13,8 +13,9 @@ import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, ChoiceList, Ltr, Notice, Row, Spinner, Stack, Surface, Text, FirstLine, Presence } from '@/ui';
 import { Check, Copy } from '@/ui/icons';
 
-import { GpuChange } from '../../settings/panes/model/GpuChange';
+import { GpuChange, PickGpuLine, useNeedPick } from '../../settings/panes/model/GpuChange';
 import { FieldLine } from '../../states/FieldLine';
+import { SetupHead } from '../SetupHead';
 import { SetupFooter } from '../SetupFooter';
 import type { PlanScreen } from './planScreens';
 import { defaultTarget, maxSetting, modelNames, unlockNames } from './gpu';
@@ -66,6 +67,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
     const [askedShowMe, setAskedShowMe] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
+    const needPick = useNeedPick();
 
     const chatInCloud = !!useActiveModel().data?.remote;
     const target = chosen !== undefined ? chosen : status ? defaultTarget(status, chatInCloud) : null;
@@ -74,14 +76,19 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
 
     const goBack = () => (guided ? setGuided(false) : close());
     const doneByHand = () => {
-        if (target != null) pendingChange.mutate(target, { onSuccess: () => setGuided(false) });
+        if (target == null) {
+            setGuided(false);
+            needPick.flag();
+            return;
+        }
+        pendingChange.mutate(target, { onSuccess: () => setGuided(false) });
     };
     const back = <Button variant="secondary" label={t('setup.back')} onPress={goBack} />;
 
     if (!status) {
         return (
             <Stack gap="md">
-                <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.gpu.title')}</Text>
+                <SetupHead title={t('setup.gpu.title')} eyes={{ phase: 'wait' }} />
                 {read.error ? (
                     <Notice tone="danger" message={describeHttpFailure(read.error, t).text} detail={describeHttpFailure(read.error, t).detail} action={{ label: t('setup.tryAgain'), onPress: () => void read.refetch() }} />
                 ) : (
@@ -206,11 +213,14 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
             {!restartPending && presets.length > 0 ? (
                 <Stack gap="md">
                     {fitsNow ? <Text tone="success">{t('gpu.keepRecommended', { model: names[fitsNow.id] ?? fitsNow.id })}</Text> : null}
+                    <PickGpuLine show={needPick.flagged} />
                     <ChoiceList
                         accessibilityLabel={t('gpu.presets.label')}
                         options={options}
                         value={target == null ? KEEP : String(target)}
+                        firstRef={needPick.firstRef}
                         onChange={(v) => {
+                            needPick.clear();
                             setCopied(null);
                             setChosen(v === KEEP ? null : Number(v));
                         }}
@@ -243,7 +253,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                 </>
             ) : null}
             {status.method === 'apply' || status.revert?.available ? (
-                <GpuChange status={status} target={target} />
+                <GpuChange status={status} target={target} onNeedPick={needPick.flag} />
             ) : pending ? (
                 <Presence show kind="height"><Notice tone="info" message={t('setup.plan.pcOnly')} /></Presence>
             ) : null}
@@ -252,8 +262,9 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.gpu.title')}</Text>
-            <Text tone="secondary">{t('setup.gpu.lede')}</Text>
+            <SetupHead title={t('setup.gpu.title')} eyes={{ phase: 'wait' }}>
+                <Text tone="secondary">{t('setup.gpu.lede')}</Text>
+            </SetupHead>
             {body}
             <SetupFooter>
                 {back}
@@ -262,7 +273,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                         variant="primary"
                         label={t('gpu.guided.done')}
                         busy={pendingChange.isPending}
-                        disabled={target == null || steps.data?.guided_value == null}
+                        disabled={steps.data?.guided_value == null}
                         onPress={doneByHand}
                     />
                 ) : restartPending ? (

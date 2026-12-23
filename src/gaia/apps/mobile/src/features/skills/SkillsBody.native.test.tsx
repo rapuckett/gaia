@@ -61,6 +61,23 @@ describeNative('Skills inline add field', () => {
         expect(await screen.findByText('docs-lookup')).toBeTruthy();
     });
 
+    it('Read link with the field empty says what to paste, and opens no sheet', async () => {
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({})}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <SkillsBody onTry={() => undefined} />
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(screen.getByTestId('skills-add'));
+        expect(await screen.findByText(translator('en')('formNeed.skillsLink'))).toBeTruthy();
+        expect(screen.queryByText('docs-lookup')).toBeNull();
+    });
+
     describe('description fold', () => {
         const text = 'Work with GitHub from the terminal: issues, pull requests, releases and checks, signed in with the gh command already on this PC.';
         const lines = (n: number) => ({ nativeEvent: { lines: Array.from({ length: n }, () => ({ text: 'x' })) } });

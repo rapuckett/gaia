@@ -3,7 +3,7 @@
 
 import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useEffect, useMemo } from 'react';
 import type { Components, Options as MarkdownOptions } from 'react-markdown';
-import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
+import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, Loader2, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
 import { useTerminalStore } from '../stores/terminalStore';
 import { offerCommand } from '../terminal/terminalActions';
 import { runnableCommand } from '../utils/shellCommand';
@@ -36,6 +36,7 @@ import { ApiError } from '../services/apiErrors';
 import { requestErrorParam } from '../utils/requestErrors';
 import { log } from '../utils/logger';
 import { plainAnswerText } from '../utils/plainText';
+import { calendarDaysAgo } from '../utils/format';
 import { AnswerStats } from './AnswerStats';
 import { dropErrorsEchoedInAnswer, isErrorContent, isModelFailure, namesAgentLog } from '../utils/answerErrors.core';
 import { SERVER_CANCELLED_TEXT, formatCutOffTools, splitCutOff, turnEnding } from '../utils/turnEnding.core';
@@ -60,6 +61,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useLogsStore } from '../stores/logsStore';
 import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { AutomationNote } from './AutomationNote';
 import { dropAnswerDrafts } from '../utils/answerDrafts';
 import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp, serverMessageText } from '../utils/failedTurn';
 import { localizeServerDownReply } from '../utils/serverDownReply';
@@ -80,6 +82,7 @@ import { dominantDirection } from '../i18n/textDirection.core';
 import './MessageBubble.css';
 import { visibleName, markStrayDirection } from './CalendarApproval';
 import { Presence } from './motion';
+import { pageLabel } from './settings/settingsGroups';
 
 interface MessageBubbleProps {
     message: Message;
@@ -96,6 +99,12 @@ interface MessageBubbleProps {
     onDelete?: (messageId: number) => void;
     /** Called when user clicks the resend button (user messages only). */
     onResend?: (message: Message) => void;
+    /** A reply is running: Delete and Resend say so instead of acting. */
+    replying?: boolean;
+    /** Stops the running reply; offered beside the line that asks to wait. */
+    onStopReply?: () => void;
+    /** This message's Resend is running, or another one is. */
+    resendState?: 'running' | 'locked';
     /** More message actions, before Copy (e.g. Retry with…). */
     extraActions?: React.ReactNode;
     /** Shows a labelled Try again under a failed, cut-off or stopped reply, which asks the user to press it. */
@@ -228,8 +237,7 @@ export function formatShortTimestamp(iso: string, t: Translate, now: Date = new 
     const when = new Date(iso);
     const locale = dateLocale(t);
     const time = dateFormat(locale, SHORT_TIME).format(when);
-    const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const daysAgo = Math.round((dayStart(now) - dayStart(when)) / 86_400_000);
+    const daysAgo = calendarDaysAgo(when, now);
     if (daysAgo === 0) return time;
     if (daysAgo === 1) return t('msg.yesterdayAt', { time });
     return dateFormat(locale, when.getFullYear() === now.getFullYear() ? SHORT_DATE : SHORT_DATE_YEAR).format(when);
@@ -315,7 +323,7 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
     );
 }
 
-export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
+export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, replying, onStopReply, resendState, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
     const t = useT();
     useModelNames();
     const echo = useMemo(() => {
@@ -441,7 +449,21 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.content);
     }, [copy, readText, hasAnswerText, stoppedNotes, message.content, message.role]);
 
+    const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
+    const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const showReplyingHint = useCallback((which: 'delete' | 'resend') => {
+        setReplyingHint(which);
+        if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = setTimeout(() => setReplyingHint(null), 5000);
+    }, []);
+    useEffect(() => () => { if (hintTimerRef.current) clearTimeout(hintTimerRef.current); }, []);
+    useEffect(() => { if (!replying) setReplyingHint(null); }, [replying]);
+
     const handleDelete = useCallback(() => {
+        if (replying) {
+            showReplyingHint('delete');
+            return;
+        }
         if (!confirmDelete) {
             setConfirmDelete(true);
             if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
@@ -452,7 +474,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         setConfirmDelete(false);
         if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
         onDelete?.(message.id);
-    }, [confirmDelete, message.id, onDelete]);
+    }, [replying, showReplyingHint, confirmDelete, message.id, onDelete]);
 
     const [pendingDrop, setPendingDrop] = useState<(() => void) | null>(null);
     const askBeforeDropping = useCallback((go: () => void) => {
@@ -461,8 +483,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, [laterCount]);
 
     const handleResend = useCallback(() => {
+        if (replying) {
+            showReplyingHint('resend');
+            return;
+        }
         askBeforeDropping(() => onResend?.(message));
-    }, [message, onResend, askBeforeDropping]);
+    }, [replying, showReplyingHint, message, onResend, askBeforeDropping]);
 
     // Tooltip shown on hover anywhere over the bubble — full absolute
     // timestamp (e.g. "Apr 25, 2026, 11:02:04 PM"). Both user and assistant
@@ -475,6 +501,44 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     const runMarker = message.role === 'system' ? parseScheduleRunMarker(message.content) : null;
     if (runMarker) {
         return <div className="msg-run-divider" role="separator">{t('msg.scheduledRun', runMarker)}</div>;
+    }
+
+    if (message.automation) {
+        return (
+            <div className="msg msg-automation" title={hoverTimestamp}>
+                <AutomationNote
+                    origin={message.automation}
+                    failed={message.failed}
+                    text={message.content}
+                    actions={(
+                        <div className="msg-actions">
+                            <button
+                                type="button"
+                                className={`msg-copy ${copyState === 'idle' ? '' : copyState}`}
+                                onClick={handleCopy}
+                                title={copyState === 'copied' ? t('msg.copied') : copyState === 'failed' ? t('msg.copyFailed') : t('msg.copy')}
+                                aria-label={copyState === 'copied' ? t('msg.copiedAria') : copyState === 'failed' ? t('msg.copyFailed') : t('msg.copy')}
+                            >
+                                {copyState === 'copied' ? <Check size={12} /> : copyState === 'failed' ? <AlertCircle size={12} /> : <Copy size={12} />}
+                            </button>
+                            {onDelete && (
+                                <button
+                                    type="button"
+                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    onClick={handleDelete}
+                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
+                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                >
+                                    <Trash2 size={12} />
+                                </button>
+                            )}
+                        </div>
+                    )}
+                >
+                    <RenderedContent content={message.content} sessionId={message.session_id} />
+                </AutomationNote>
+            </div>
+        );
     }
 
     return (
@@ -503,10 +567,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                                 <button
                                     className="msg-action-btn"
                                     onClick={handleResend}
+                                    disabled={!!resendState}
+                                    aria-busy={resendState === 'running' || undefined}
                                     title={t('msg.resend')}
                                     aria-label={t('msg.resend')}
                                 >
-                                    <RefreshCw size={12} />
+                                    {resendState === 'running' ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />}
                                 </button>
                             )}
                             {message.role === 'assistant' && onRegenerate && (
@@ -717,7 +783,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             }}
                         >
                             <Settings size={12} aria-hidden="true" />
-                            {t.compose((say) => say('failedTurn.openSettings', { tab: say(`settings.section.${section}`) }))}
+                            {t.compose((say) => say('failedTurn.openSettings', { tab: say(pageLabel(section)) }))}
                         </button>
                     ))}
                     {/* The agent itself stopped: its own log says why, not the model server's. */}
@@ -772,6 +838,14 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {message.role === 'assistant' && <ReadAloudError messageId={readAloudId} />}
                 </div>
             </div>
+            <Presence show={!!replyingHint && !!replying} kind="height" className="msg-busy-hint-slot">
+                <div className="msg-busy-hint" role="alert">
+                    <span>{t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')}</span>
+                    {onStopReply && (
+                        <button type="button" className="msg-busy-stop" onClick={onStopReply}>{t('composer.stop')}</button>
+                    )}
+                </div>
+            </Presence>
         </div>
     );
 }
@@ -865,14 +939,16 @@ function inlineCodePath(children: React.ReactNode): string | null {
 const OUTSIDE_HOME_DETAIL = /under user home directory/i;
 
 function openPathError(err: unknown, path: string, t: Translate): string {
-    if (err instanceof ApiError && err.httpStatus === 403 && OUTSIDE_HOME_DETAIL.test(err.detail)) return t('msg.openPathOutsideHome', { path });
-    if (err instanceof ApiError && err.httpStatus === 404) return t('msg.openPathGone', { path });
-    return t('sp.couldntOpen', { name: path, error: requestErrorParam(err) });
+    // Beside the path itself, so its last name is enough.
+    const name = visibleName(path.split(/[\\/]/).filter(Boolean).pop() ?? path);
+    if (err instanceof ApiError && err.httpStatus === 403 && OUTSIDE_HOME_DETAIL.test(err.detail)) return t('msg.openPathOutsideHome', { path: name });
+    if (err instanceof ApiError && err.httpStatus === 404) return t('msg.openPathGone', { path: name });
+    return t('sp.couldntOpen', { name, error: requestErrorParam(err) });
 }
 
-/** The path with a line break allowed after each folder, so a long one wraps between names. */
+/** The path with a line break allowed only after each folder; every name stays whole while it fits a line. */
 function breakableAtFolders(text: string): React.ReactNode {
-    return text.split(/(?<=[\\/])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{part}</React.Fragment>);
+    return text.split(/(?<=[\\/])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}<span className="file-path-part">{part}</span></React.Fragment>);
 }
 
 function FilePathLink({ path, label }: { path: string; label?: string }) {
@@ -893,6 +969,8 @@ function FilePathLink({ path, label }: { path: string; label?: string }) {
             dir="ltr"
             onClick={handleClick}
             title={t('msg.openInExplorer', { path: visibleName(path) })}
+            // The folder breaks would read as spaces in the accessible name.
+            aria-label={visibleName(label ?? path)}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(e as unknown as React.MouseEvent); } }}

@@ -18,6 +18,7 @@ import {
     useSelectModel,
     useSystemStatus,
 } from '@/data';
+import { PLACE_HUES } from '@webui/components/modelMeta';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -29,6 +30,8 @@ import { SettingsAnchor } from '../targets';
 import { AddCloudProvider, SeedAddProvider } from './model/AddCloudProvider';
 import { AgentChoice } from './model/AgentChoice';
 import { CloudPrices } from './model/CloudPrices';
+import { FeaturesChangedNotice } from '@/features/banners/HarnessNotice';
+
 import { CloudSpending } from './model/CloudSpending';
 import { GpuMemory } from './model/GpuMemory';
 import { LocalDownloads } from './model/LocalDownloads';
@@ -148,6 +151,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
     return (
         <Stack gap="lg" paddingX="lg" paddingY="md">
             {serverDown ? <ModelServerDownNotice detail={serverDetail} inPane /> : null}
+            <FeaturesChangedNotice />
             <AgentChoice inSettings />
             <ModelInUse
                 active={active}
@@ -181,6 +185,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 label: providerName(t, p),
                                 accessibilityLabel: providerNameFull(t, p),
                                 icon: p.remote ? Cloud : Cpu,
+                                hue: PLACE_HUES[p.remote ? 'cloud' : 'local'],
                                 dot: p.remote && p.configured ? t('settings.key.connectedDot') : undefined,
                                 disabled: !!p.blocked,
                             })),
@@ -281,6 +286,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 <ModelList
                                     provider={provider.id}
                                     remote={!!provider.remote}
+                                    providerLabel={providerName(t, provider)}
                                     models={models}
                                     activeModel={active?.model}
                                     switching={select.isPending ? (select.variables ?? null) : null}

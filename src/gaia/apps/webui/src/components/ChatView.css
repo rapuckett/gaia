@@ -102,26 +102,21 @@
     border-radius: var(--radius-md);
     color: var(--text-primary);
     font-size: var(--fs-body);
-    font-weight: 500;
+    font-weight: var(--fw-title);
 }
 
-/* A long title fades out rather than ending in an ellipsis, so it reads as
- * continuing instead of cut. The fade covers 24px of padding that only
- * overflowing text reaches, so a short title is never dimmed. */
+/* A long title fades out at its end like the drawer rows, only when it is cut; the fade follows the title's own
+ * direction, so it lands where the text runs out. */
 .task-title span {
     overflow: hidden;
     white-space: nowrap;
-    padding-inline-end: 24px;
-    -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-}
-.task-title span {
+    text-overflow: clip;
     unicode-bidi: plaintext;
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
 }
 .task-title span:dir(rtl) {
     text-align: right;
-    -webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
 }
 
 .task-title-edit {
@@ -141,7 +136,7 @@
 
 .title-edit {
     font-size: var(--fs-body);
-    font-weight: 500;
+    font-weight: var(--fw-title);
     font-family: var(--font-sans);
     padding: 4px 10px;
     border: 1px solid var(--border-control);
@@ -197,7 +192,7 @@
     color: var(--accent-green);
 }
 .doc-context-label {
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
     color: var(--text-secondary);
     font-size: var(--fs-label);
@@ -319,9 +314,12 @@
 .messages-scroll {
     flex: 1;
     overflow-y: auto;
+    /* Ends above any toasts on a phone, so they cover none of the chat. */
+    margin-bottom: var(--toast-dock-h);
     padding: 8px 0 24px;
     overflow-anchor: auto;
 }
+.messages-scroll[data-toggling] { overflow-anchor: none; }
 
 /* A document group the reader just pressed holds its header still itself. */
 .messages-scroll[data-holding-head] {
@@ -385,6 +383,14 @@
     transition: opacity var(--duration) var(--ease);
 }
 
+.skeleton-swap > .presence.is-exiting {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+}
+
+.skeleton-swap { position: relative; }
+
 .skeleton-msg {
     padding: 16px 24px;
     display: flex;
@@ -435,7 +441,7 @@
     border-radius: var(--radius-lg);
     margin: 8px;
     color: var(--accent);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     font-size: 15px;
     font-family: var(--font-sans);
     letter-spacing: 0.3px;
@@ -538,7 +544,8 @@
 }
 
 /* ── Policy alert toast ─────────────────────────────────────────── */
-.policy-alert-toast {
+.toast.policy-alert-toast {
+    bottom: var(--toast-floor);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -553,7 +560,7 @@
     color: var(--accent-yellow);
     cursor: pointer;
     font: inherit;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     padding: 0;
     text-decoration: underline;
     text-decoration-style: dotted;

@@ -65,7 +65,7 @@ describeNative('ModelsScreen', () => {
 
         it('is hidden while the model server is unreachable', async () => {
             await mountPlan(false, false);
-            await screen.findByText('Choose your agent and models');
+            await screen.findByText('Choose what runs each job');
             expect(screen.queryByTestId('advanced-experimental')).toBeNull();
         });
 

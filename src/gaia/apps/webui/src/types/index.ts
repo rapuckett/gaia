@@ -3,13 +3,14 @@
 
 /** Types shared across the GAIA Agent UI frontend. */
 
-import type { IndexFailure, TurnSummaryResponse } from './api.gen';
+import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, IndexFailure, TurnSummaryResponse } from './api.gen';
 
 export type { IndexFailure };
 import type { PageElementWire } from '../../services/browser-pane/contract';
 import type { SetupNpuProblem } from './setup';
 import type { AgentStep } from './steps';
 
+export type { AutomationOrigin } from './api.gen';
 export * from './files';
 export * from './setup';
 export * from './steps';
@@ -63,12 +64,27 @@ export type SessionKind = 'chat' | 'eval' | 'scheduled';
 /** What a chat's running turn is paused on. */
 export type AwaitingUser = 'permission' | 'question';
 
+/** The step a running turn is on, as the backend saw it last. */
+export type RunStep = ActiveRunStep;
+/** What a paused turn wants from the user. */
+export type RunAsk = ActiveRunAsk;
+
+/** What a running chat is doing, for its row in the list. */
+export interface RunActivity {
+    /** When the turn started, by this device's clock. */
+    startedAt: number;
+    step?: RunStep;
+    ask?: RunAsk;
+}
+
 /** GET /api/chat/active: chats with a turn in flight. */
 export interface ActiveRuns {
     session_ids: string[];
     /** Chats waiting for the model, first to run next first. */
     queued: string[];
     awaiting_user: Record<string, AwaitingUser>;
+    /** Chat id → how long its turn has run and what it is on. */
+    activity?: Record<string, ActiveRunActivity>;
 }
 
 /** Per-device configuration for an agent (CPU / GPU / NPU). */
@@ -326,7 +342,8 @@ export interface AgentMcpServer {
 }
 
 export interface InferenceStats {
-    tokens_per_second: number;
+    /** Absent when the answer was too short to time. */
+    tokens_per_second?: number;
     time_to_first_token: number;
     input_tokens: number;
     output_tokens: number;
@@ -357,9 +374,12 @@ export interface TurnRoute {
     notice?: string;
 }
 
-/** The model server's own count of the chat's latest request (Lemonade's `x_lemonade_context`). */
+/**
+ * The exact count of the chat's latest request: Lemonade's (`x_lemonade_context`), or for an
+ * online model the usage its provider sent back.
+ */
 export interface ContextMeasured {
-    source: 'lemonade';
+    source: 'lemonade' | 'provider';
     model?: string | null;
     prompt_tokens: number;
     /** What the request wrote back, thinking included. */
@@ -572,6 +592,8 @@ export interface Message {
     libraryNotices?: string[];
     /** Attached documents the turn couldn't index (`index_failures`). */
     indexFailures?: IndexFailure[];
+    /** Set when an automation posted this message, rather than a turn. */
+    automation?: AutomationOrigin | null;
 }
 
 /** What one turn used, wrote, and sent off this PC (`done.turn_summary`). */
@@ -696,10 +718,6 @@ export interface Settings {
     developer_mode_recommended_model: string;
     /** Why a saved developer setting cannot be used, or ''. */
     developer_settings_error: string;
-    /** A feature tier forced on every chat model; '' follows the model. Applies only in developer mode. */
-    feature_tier: '' | 'full' | 'compact';
-    /** True when GAIA_FEATURE_TIER sets it. */
-    feature_tier_locked: boolean;
     /** Who does a developer-mode fix. */
     developer_coder: 'gaia' | 'claude-code';
     /** The model GAIA fixes on when it is the coder, and the ones it may use. */
@@ -1017,6 +1035,8 @@ export interface ActiveModel {
     /** Where a new chat would be answered, as the backend resolves it; null when it can't tell. */
     inference_remote?: boolean | null;
     inference_description?: string | null;
+    /** A switch only: what Settings › Abilities › Features changed to suit the new model. */
+    features_changed?: import('./harness').FeaturesChanged | null;
     /** `pending` while the model server is still starting; ask again. */
     /** `retry`: a failed cloud restore the backend checks again on the next read. */
     restore?: {
@@ -1043,7 +1063,7 @@ export interface RunModeCapability {
     model: string | null;
     /** The model's name as a person reads it. */
     display_name: string | null;
-    unavailable: 'platform' | 'npu' | 'chat_model' | null;
+    unavailable: 'platform' | 'npu' | 'chat_model' | 'features' | null;
     /** Why a remote mode leaves it on this PC; null in Local. */
     cloud_note: 'not_offered' | 'not_tested' | null;
     /** The settings section that changes it, when one does. */
@@ -1071,7 +1091,7 @@ export interface RunModesView {
     modes: RunMode[];
 }
 
-export type { HarnessModeId, HarnessPartId, HarnessParts, HarnessAutoReason, HarnessView, HarnessUpdate } from './harness';
+export type { FeaturesChanged, HarnessModeId, HarnessPartId, HarnessParts, HarnessAutoReason, HarnessView, HarnessUpdate } from './harness';
 
 export interface ProvidersResponse {
     providers: ProviderInfo[];

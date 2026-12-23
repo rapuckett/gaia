@@ -11,9 +11,10 @@ import { Badge, Pressable, Row, Stack, Text } from '@/ui';
 
 import { statusText, tooBigText } from './modelsView';
 
-/** A model's support chip: Verified or Untested; nothing for an optional model. */
+/** A model's support chip: Experimental in place of Verified for one that may crash, else Verified or Untested; nothing for an optional model. */
 export function SupportBadge({ entry }: { entry: SetupCatalogEntry }) {
     const t = useT();
+    if (entry.experimental) return <Badge label={t('setup.label.experimental')} tone="warning" />;
     if (entry.support === 'verified') return <Badge label={t('setup.label.verified')} tone="success" />;
     if (entry.support === 'untested') return <Badge label={t('setup.label.untested')} tone="warning" />;
     return null;
@@ -72,13 +73,14 @@ export function ModelRadio({ entry: e, checked, recommended, disabled, remote, o
     const t = useT();
     const locale = useLocaleCode();
     const warning = e.fits === false ? tooBigText(e, t, locale) : e.fits === true && e.tight ? t('setup.models.warn.tight') : null;
+    const crash = e.experimental ? t('setup.label.experimentalWarning') : null;
     return (
         <MarkedRow
             kind="radio"
             checked={checked}
             disabled={disabled || cantRunHere(e)}
             label={e.name}
-            description={[recommended ? t('setup.models.recommended') : null, !remote && e.backend_untested ? t('setup.label.untestedBackend') : null, statusText(e, t, locale, remote), warning].filter(Boolean).join('. ')}
+            description={[recommended ? t('setup.models.recommended') : null, !remote && e.backend_untested ? t('setup.label.untestedBackend') : null, statusText(e, t, locale, remote), warning, crash].filter(Boolean).join('. ')}
             onPress={onPick}
             name={<Text role="ui" weight="medium" dir="ltr">{e.name}</Text>}
             chips={
@@ -92,6 +94,7 @@ export function ModelRadio({ entry: e, checked, recommended, disabled, remote, o
         >
             <Text role="caption" tone="secondary">{statusText(e, t, locale, remote)}</Text>
             {warning ? <Warn message={warning} /> : null}
+            {crash ? <Warn message={crash} /> : null}
         </MarkedRow>
     );
 }

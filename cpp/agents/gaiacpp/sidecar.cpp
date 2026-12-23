@@ -177,7 +177,7 @@ struct Run {
     std::function<bool(const std::string&)> enqueueFollowup;    // guarded by mu; live only during processQuery
     std::function<std::vector<std::string>()> takeFollowups;    // guarded by mu; drains untaken follow-ups on cancel
     std::vector<std::string> returnedFollowups;                 // guarded by mu; untaken follow-ups from cancel
-    json lastContext;  // guarded by mu; the latest context_usage Lemonade counted, for final.context
+    json lastContext;  // guarded by mu; the latest context_usage, for final.context
 
     // Under the lock, so a waiter between its check and its sleep can't miss it.
     void cancel() {
@@ -639,11 +639,6 @@ public:
             throw std::runtime_error("gaiacpp sidecar only listens on this PC: --host must be 127.0.0.1, localhost "
                                      "or ::1, not " + opts_.host + ".");
         }
-        if (!opts_.featureTier.empty() && opts_.featureTier != "auto" && opts_.featureTier != "full" &&
-            opts_.featureTier != "compact") {
-            throw std::invalid_argument("featureTier must be \"auto\", \"full\" or \"compact\", got \"" +
-                                        opts_.featureTier + "\"");
-        }
         // A role that can't be chosen stops the launch, not each chat's first turn.
         GaiaAgent::checkSkillConfig(opts_.skillManifest, opts_.skillSet);
         try {
@@ -957,7 +952,6 @@ private:
         cfg.maxHistoryMessages = 0;  // the UI fits history to the window
         cfg.responseMode = ResponseMode::Conversational;
         cfg.apiKey = server.apiKey;
-        if (!opts_.featureTier.empty()) cfg.featureTier = opts_.featureTier;
         cfg.skillManifest = opts_.skillManifest;
         cfg.skillSet = opts_.skillSet;
         cfg.disallowedTools = opts_.disallowedTools;
@@ -990,6 +984,8 @@ private:
         o.memory = !opts_.noMemory;
         o.documents = !opts_.noDocuments;
         o.documentsOff = opts_.noDocuments;
+        o.allFeatures = opts_.allFeatures;
+        o.imageTools = !opts_.noPictures;
         o.vision = !opts_.noVision;
         o.visionOff = opts_.noVision;
         o.fullAccess = s.fullAccess;
@@ -1016,6 +1012,18 @@ private:
         agent->connectUserMcpServers();
         agent->setPathAccessPrompt([this, raw](const std::string& path) { return askForPath(*raw, path); });
         agent->setGrantedPathOpener([this, raw](const std::string& path) { return openGrantedPath(*raw, path); });
+        GaiaAgent::FileCards cards;
+        cards.shown = [raw] {
+            std::lock_guard<std::mutex> lock(raw->currentMu);
+            return !raw->bypass.load() && raw->current && !raw->current->skipPermissions && !raw->current->unattended;
+        };
+        cards.covers = [this, raw](const std::string& path) {
+            return !declinedThisTurn(*raw, path) && !removedByUser(*raw, path);
+        };
+        cards.askReads = [this, raw](const std::vector<std::string>& files, const std::string& grant) {
+            return askToRead(*raw, files, grant);
+        };
+        agent->setFileCards(std::move(cards));
         auto console = std::make_unique<SidecarConsole>();
         SidecarConsole* consolePtr = console.get();
         agent->setOutputHandler(std::move(console));
@@ -1172,8 +1180,21 @@ private:
         return granted;
     }
 
-    // Park the agent thread until the UI decides.
-    ToolConfirmResult confirm(Session& s, const std::string& tool, const json& asked) {
+    // The folder card for named files: one question for all of them, or for the folder's files from now on.
+    ToolConfirmResult askToRead(Session& s, const std::vector<std::string>& files, const std::string& grant) {
+        json args = {{"path", files.front()}, {"kind", "file"}};
+        if (files.size() > 1) args = {{"paths", files}, {"kind", "files"}};
+        const ToolConfirmResult answer = confirm(s, kPathAccessPrompt, args, grant);
+        // A folder answer is kept as a grant, which reads only; the files themselves are not opened.
+        if (answer == ToolConfirmResult::ALLOW_ONCE) s.approved.insert(files.begin(), files.end());
+        else if (answer != ToolConfirmResult::ALWAYS_ALLOW) s.declined.insert(files.begin(), files.end());
+        return answer;
+    }
+
+    // Park the agent thread until the UI decides. `readGrant` is what "always" on a folder card covers.
+    ToolConfirmResult confirm(Session& s, const std::string& tool, const json& asked,
+                              const std::string& readGrant = "") {
+        const GaiaAgent::FileCard card = s.agent ? s.agent->fileCard() : GaiaAgent::FileCard{};
         // The registry's risk note goes on the card, not in the arguments shown.
         json args = asked;
         std::string riskNote;
@@ -1203,7 +1224,7 @@ private:
         // The card's own risk line: this command was not checked, and can reach outside the chat's folders.
         const std::string unchecked = shell && s.agent ? s.agent->shellApprovalNote(args.value("command", "")) : "";
         // The caller's yes covers a command GAIA can't check too; a folder outside is still asked for.
-        if (run->skipPermissions && tool != kPathAccessPrompt && !needsPersonToApprove(tool)) {
+        if (run->skipPermissions && tool != kPathAccessPrompt && !card.outside && !needsPersonToApprove(tool)) {
             return ToolConfirmResult::ALLOW_ONCE;
         }
         if (run->unattended) {
@@ -1229,7 +1250,10 @@ private:
         const bool chained = shell && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(args.value("command", ""), "", {}, nullptr).compound;
         // A note's grant could not cover what a later call carries, so "always" isn't offered.
-        const std::string key = info && !chained && riskNote.empty() ? grantKeyOf(*info, args) : "";
+        const std::string key = pathAccess                                 ? readGrant
+                                : !card.grant.empty() || card.outside      ? card.grant
+                                : info && !chained && riskNote.empty()     ? grantKeyOf(*info, args)
+                                                                           : "";
         const std::string autoSummary =
             s.agent ? s.agent->automationConfirmSummary(tool, args) : AutomationStore::confirmSummary(tool, args);
         const std::string learnSummary = s.agent ? s.agent->learningConfirmSummary(tool, args) : "";
@@ -1286,7 +1310,7 @@ private:
                 url.empty() ? "Wait for sign-in in GAIA Browser" : "Open " + url + " in GAIA Browser for sign-in";
         }
         const std::string summary = shell                     ? "Run: " + visible(args.value("command", ""), Shown::Command)
-                                    : pathAccess              ? approvalSummary(tool, args)
+                                    : pathAccess || tool == kWriteFilesPrompt ? approvalSummary(tool, args)
                                     : tool == "web_fetch"     ? forwardingQuestion(args)
                                     : !browserSummary.empty() ? browserSummary
                                     : !learnSummary.empty()   ? learnSummary
@@ -1305,9 +1329,11 @@ private:
         if (!key.empty()) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
-            ev["always_scope"] = folder.empty() ? key : grantLabel(key);
+            const bool ofFiles = pathAccess || card.outside;
+            ev["always_scope"] = folder.empty() && !ofFiles ? key : grantLabel(key);
             ev["always_label"] = folder.empty() ? grantLabel(key) : "changing files in " + folder;
         }
+        if (!card.changes.empty()) ev["changes_scope"] = grantLabel(card.changes);
         // Where the command runs: the shell's folder, which a `cd` or an allowed folder may have moved.
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
@@ -1316,8 +1342,6 @@ private:
             const std::string note = forwardingNote(args.value("url", ""));
             if (!note.empty()) ev["prompt_context"]["risk_note"] = note;
         }
-        const std::string undelivered = s.agent ? s.agent->automationDeliveryWarning(tool) : "";
-        if (!undelivered.empty()) ev["prompt_context"]["risk_note"] = undelivered;
         if (!riskNote.empty()) ev["prompt_context"]["risk_note"] = visible(riskNote, Shown::Line);
         run->push(ev);
         // Other chats may run while this one waits for its user.
@@ -1336,7 +1360,9 @@ private:
             run->push({{"type", "status"},
                        {"message", pathAccess ? "No answer to the folder request in " +
                                                     wire::waitWords(opts_.confirmTimeout) + ", so " +
-                                                    visible(args.value("path", ""), Shown::Name) + " stays closed."
+                                                    (args.contains("paths")
+                                                         ? std::string("those files stay closed.")
+                                                         : visible(args.value("path", ""), Shown::Name) + " stays closed.")
                                               : "No answer to the approval request in " +
                                                     wire::waitWords(opts_.confirmTimeout) + ", so " + shownTool +
                                                     " was not run."}});
@@ -1356,8 +1382,12 @@ private:
             if (!s.shellDir.empty()) fs::current_path(s.shellDir, ec);
         }
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
-        if (d == "always") {
-            if (!key.empty()) return ToolConfirmResult::ALWAYS_ALLOW;
+        if (d == "always_changes" && !card.changes.empty()) {
+            s.agent->coverChanges();
+            return ToolConfirmResult::ALWAYS_ALLOW;
+        }
+        if (d == "always" || d == "always_changes") {
+            if (d == "always" && !key.empty()) return ToolConfirmResult::ALWAYS_ALLOW;
             if (!pathAccess) {
                 run->push({{"type", "status"},
                            {"message",
@@ -1516,8 +1546,9 @@ private:
             json body = parseBoundedJsonOrDiscarded(req.body);
             const std::string decision = body.is_object() ? body.value("decision", "") : "";
             const std::string confirmId = body.is_object() ? body.value("confirm_id", "") : "";
-            if (decision != "allow" && decision != "deny" && decision != "always" && decision != "timeout") {
-                return sendDetail(res, 422, "decision must be allow, deny, always or timeout");
+            if (decision != "allow" && decision != "deny" && decision != "always" && decision != "always_changes" &&
+                decision != "timeout") {
+                return sendDetail(res, 422, "decision must be allow, deny, always, always_changes or timeout");
             }
             {
                 std::lock_guard<std::mutex> lock(run->mu);
@@ -1771,7 +1802,7 @@ private:
         return terminal;
     }
 
-    // final.context: the latest call Lemonade counted; else why there is none.
+    // final.context: the latest counted call; else why there is none.
     static void withContext(Run& run, json& terminal) {
         std::lock_guard<std::mutex> lock(run.mu);
         if (run.lastContext.is_object()) {
@@ -1794,6 +1825,8 @@ private:
                 {"skills", !opts_.noSkills},
                 {"documents", !opts_.noDocuments},
                 {"vision", !opts_.noVision},
+                {"pictures", !opts_.noPictures},
+                {"all_features", opts_.allFeatures},
                 {"max_helpers", opts_.maxHelpers >= 0 ? json(opts_.maxHelpers) : json(nullptr)},
                 {"ctx_size", opts_.ctxSize > 0 ? opts_.ctxSize : kDefaultContextSize}};
     }
@@ -2120,9 +2153,10 @@ private:
         auto run = std::make_shared<Run>();
         run->id = runId;
         // As on the Python agent: a card needs a chat to hold the answer and a caller who can give one.
-        run->unattended = sid.empty() || (body.contains("can_answer_questions") &&
-                                          body["can_answer_questions"].is_boolean() &&
-                                          !body["can_answer_questions"].get<bool>());
+        // A warm-up has no chat yet but primes the attended prompt the chat's first turn sends.
+        run->unattended = (sid.empty() && !warmUp) ||
+                          (body.contains("can_answer_questions") && body["can_answer_questions"].is_boolean() &&
+                           !body["can_answer_questions"].get<bool>());
         if (body.contains("surface") && body["surface"].is_string()) run->surface = body["surface"].get<std::string>();
         run->skipPermissions = skipPermissions || fullAccess;
         run->timeLimit = timeLimit;
@@ -2425,7 +2459,7 @@ private:
                 liveAgent->setFollowupReturnedCallback([run](const std::vector<std::string>& left) {
                     if (!left.empty()) run->push({{"type", "followup_returned"}, {"texts", left}});
                 });
-                // After every model call Lemonade counted, so the meter moves during a long turn.
+                // After every counted model call, so the meter moves during a long turn.
                 liveAgent->setContextCallback([run](const json& context) {
                     {
                         std::lock_guard<std::mutex> lock(run->mu);

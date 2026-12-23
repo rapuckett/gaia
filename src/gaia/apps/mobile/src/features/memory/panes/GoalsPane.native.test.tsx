@@ -75,7 +75,7 @@ describeNative('GoalsPane', () => {
         fireEvent.press(screen.getByTestId('goals-new'));
         const create = await screen.findByTestId('goals-create-submit');
         fireEvent.press(create);
-        expect(await screen.findByText(translator('en')('mobileApp.mem.goalTitleNeeded'))).toBeTruthy();
+        expect(await screen.findByText(translator('en')('formNeed.goalTitle'))).toBeTruthy();
         expect(client.goalCalls).toEqual([]);
         for (const label of ['Low priority', 'Medium priority', 'High priority']) expect(screen.getByText(label)).toBeTruthy();
         fireEvent.changeText(screen.getByTestId('goals-create-title'), '  Sort the receipts ');

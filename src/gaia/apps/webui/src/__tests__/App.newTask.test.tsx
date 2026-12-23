@@ -126,9 +126,9 @@ describe('the chat-create error', () => {
         const message = await screen.findByText(/The chat was created, but/);
         expect(message).toHaveTextContent('mode refused');
 
-        await userEvent.click(within(message.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+        await userEvent.click(within(message.closest('.toast') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
 
-        expect(screen.queryByText(/The chat was created, but/)).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText(/The chat was created, but/)).not.toBeInTheDocument());
     });
 });
 
@@ -493,7 +493,7 @@ describe('first-run setup', () => {
         expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
 
         answer(NOT_READY);
-        expect(await screen.findByRole('heading', { name: /^(Checking this PC|This PC is checked)$/ })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: /^(Checking this PC|This PC is checked|This PC can run GAIA)$/ })).toBeInTheDocument();
         expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
     });
 
@@ -643,7 +643,7 @@ describe('first-run setup', () => {
         mocked.checkSetup.mockResolvedValue(NOT_READY);
         render(<App />);
 
-        expect(await screen.findByRole('heading', { name: /^(Checking this PC|This PC is checked)$/ })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: /^(Checking this PC|This PC is checked|This PC can run GAIA)$/ })).toBeInTheDocument();
         // Setup reads as progress: the check's reason is not shown as a problem.
         expect(screen.queryByText('The local model server is not installed.')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();

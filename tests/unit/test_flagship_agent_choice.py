@@ -183,6 +183,9 @@ def test_the_daemon_starts_gaiacpp_when_it_is_chosen(fake_gaiacpp, monkeypatch):
     _choose("gaiacpp")
     GaiaConfig.save_key("harness_mode", "full")
     monkeypatch.setattr(fetch, "native_flagship_version", lambda binary: "0.1.0")
+    monkeypatch.setattr(
+        fetch, "native_flagship_flags", lambda b: frozenset({"--stdio"})
+    )
     m = _flagship_manager()
     argv, kwargs = m.build_spawn_command(port=45123)
     assert argv == [str(fake_gaiacpp), "--host", m.host, "--port", "45123"]
@@ -201,7 +204,7 @@ def test_a_chosen_gaiacpp_that_is_missing_fails_and_says_how_to_switch_back(
         _flagship_manager().build_spawn_command(port=45123)
     text = str(e.value)
     assert "gaiacpp" in text and str(no_gaiacpp) in text
-    assert "Settings › Agent" in text
+    assert "Settings › Models" in text
 
 
 def test_a_gaiacpp_that_cannot_report_its_version_is_not_started(fake_gaiacpp):

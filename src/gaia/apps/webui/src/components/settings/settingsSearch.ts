@@ -49,7 +49,7 @@ const SECTION_EXTRA: Partial<Record<SettingsSection, Pick<SearchEntry, 'also' | 
     messaging: { also: ['settings.messaging.pitch'], words: 'settings.search.words.messaging' },
     automations: { also: ['settings.automations.lede'], words: 'settings.search.words.automations' },
     memory: { also: ['settings.memory.lede'], words: 'settings.search.words.memory' },
-    notifications: { also: ['settings.alerts.lede'], words: 'settings.search.words.alerts' },
+    notifications: { also: ['settings.alerts.ledeAutomations'], words: 'settings.search.words.alerts' },
     voice: { also: ['readAloud.settings.lede'], words: 'settings.search.words.voice' },
     developer: { words: 'settings.search.words.developer' },
     about: { words: 'settings.search.words.about' },
@@ -127,7 +127,6 @@ const SETTINGS: SearchEntry[] = [
 
     { label: 'settings.developer.modeTitle', section: 'developer', target: '#developer-mode-title', also: ['settings.developer.modeHint'], words: 'settings.search.words.developer' },
     { label: 'settings.developer.coderTitle', section: 'developer', also: ['settings.developer.coderHint'] },
-    { label: 'settings.developer.tierTitle', section: 'developer', also: ['settings.developer.tierHint'] },
     { label: 'settings.advanced.dynamicTitle', section: 'developer', target: '#developer-dynamic-title', also: ['settings.advanced.dynamicDesc'], words: 'settings.search.words.dynamic' },
     { label: 'settings.advanced.mcp', section: 'developer', words: 'settings.search.words.mcp' },
 

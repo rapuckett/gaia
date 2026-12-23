@@ -58,10 +58,10 @@ describe('answer file paths', () => {
     });
 
     it.each([
-        [403, 'Access restricted to files under user home directory', "Couldn't open /etc/hosts: GAIA opens only files and folders inside your home folder."],
-        [404, 'Path not found', "Couldn't open /etc/hosts: it's no longer there. It may have been moved or deleted."],
-        [500, 'Failed to open file or folder. Check server logs for details.', "Couldn't open /etc/hosts: Failed to open file or folder. Check server logs for details."],
-        [403, "Do this on the PC running GAIA.", "Couldn't open /etc/hosts: Do this on the PC running GAIA."],
+        [403, 'Access restricted to files under user home directory', "Couldn't open hosts: GAIA opens only files and folders inside your home folder."],
+        [404, 'Path not found', "Couldn't open hosts: it's no longer there. It may have been moved or deleted."],
+        [500, 'Failed to open file or folder. Check server logs for details.', "Couldn't open hosts: Failed to open file or folder. Check server logs for details."],
+        [403, "Do this on the PC running GAIA.", "Couldn't open hosts: Do this on the PC running GAIA."],
     ])('says why an open failed with %i: %s', async (status, detail, shown) => {
         mockedApi.openFileOrFolder.mockRejectedValue(new ApiError(detail, status, detail, null));
         renderAnswer('See `/etc/hosts`.');
@@ -99,6 +99,25 @@ describe('answer file paths', () => {
 
         expect(links()).toHaveLength(0);
         expect(document.querySelector('code.inline-code')?.textContent).toBe(code);
+    });
+});
+
+describe('a path chip breaks only between names', () => {
+    const parts = () => Array.from(document.querySelectorAll('.file-path-part')).map((p) => p.textContent);
+
+    it('puts each folder and the file name in a part of its own, with the exact path as text', () => {
+        const path = 'C:\\Users\\me\\Documents\\action-items-for-the-volunteer-board.md';
+        renderAnswer(`Saved to \`${path}\`.`);
+        expect(parts()).toEqual(['C:\\', 'Users\\', 'me\\', 'Documents\\', 'action-items-for-the-volunteer-board.md']);
+        expect(links()[0].textContent).toBe(path);
+    });
+
+    it('keeps a single name longer than any line as one part, so it can wrap inside itself', () => {
+        const name = `${'a-very-long-name-'.repeat(20)}end.md`;
+        const path = `/home/me/${name}`;
+        renderAnswer(`Saved to \`${path}\`.`);
+        expect(parts()).toEqual(['/', 'home/', 'me/', name]);
+        expect(links()[0].textContent).toBe(path);
     });
 });
 

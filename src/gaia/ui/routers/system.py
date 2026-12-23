@@ -33,6 +33,7 @@ from gaia.llm.lemonade_client import (
 )
 from gaia.llm.lemonade_manager import gpu_display_info, gpu_names
 from gaia.llm.model_server_info import entry_ctx_size
+from gaia.tls import client_ssl_context
 
 from .. import security, warmup
 from ..agent_loop import resolve_agent_mode
@@ -106,7 +107,9 @@ async def _pull_body(model_name: str) -> Dict[str, Any]:
     base_url = resolve_lemonade_base_url()
     headers = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0, verify=await client_ssl_context()
+        ) as client:
             resp = await client.get(
                 f"{base_url}/models", params={"show_all": "true"}, headers=headers
             )
@@ -367,7 +370,9 @@ async def _stream_lemonade_pull(
                 {**starting, "message": "Getting the NPU backend ready…"},
             )
             await asyncio.to_thread(_install_npu_backend, model_name)
-        async with httpx.AsyncClient(timeout=client_timeout) as client:
+        async with httpx.AsyncClient(
+            timeout=client_timeout, verify=await client_ssl_context()
+        ) as client:
             async with client.stream(
                 "POST", f"{base_url}/pull", json=payload, headers=headers
             ) as resp:
@@ -787,7 +792,9 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
             _restart_gaia_lemonade()
             raise httpx.ConnectError("GAIA's own model server is not running")
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0, verify=await client_ssl_context()
+        ) as client:
             base_url = resolve_lemonade_base_url()
             _auth = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
 
@@ -1216,7 +1223,9 @@ async def _check_model_status(model_name: str) -> ModelStatus:
     try:
         base_url = resolve_lemonade_base_url()
         _auth = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(
+            timeout=5.0, verify=await client_ssl_context()
+        ) as client:
             # Check catalog: is model known and downloaded?
             models_resp = await client.get(
                 f"{base_url}/models",
@@ -1443,10 +1452,6 @@ def _developer_mode_fields(db: ChatDatabase, flagship_agent: str) -> Dict[str, A
         # No model a new chat could start on, so none that developer mode fits.
         model = None
     state = developer_mode.resolve(model, flagship_agent, asked=asked)
-    import os
-
-    from gaia.agents.base.model_features import TIERS
-    from gaia.config import GaiaConfig
     from gaia.engineering import coder
 
     # A hand-edited value GAIA cannot use is shown with its reason, so the pane
@@ -1462,22 +1467,8 @@ def _developer_mode_fields(db: ChatDatabase, flagship_agent: str) -> Dict[str, A
     except ValueError as e:
         coder_model = developer_mode.RECOMMENDED_MODEL
         problems.append(str(e))
-    env_tier = os.environ.get("GAIA_FEATURE_TIER", "").strip().lower()
-    tier, tier_locked = (
-        (env_tier, True) if env_tier else (GaiaConfig.load().feature_tier or "", False)
-    )
-    if tier not in ("", *TIERS):
-        problems.append(
-            f"The saved tool set {tier!r} is not one GAIA has; choose one below."
-            if not tier_locked
-            else f"GAIA_FEATURE_TIER={tier!r} is not a tool set GAIA has; "
-            f"set it to one of {', '.join(sorted(TIERS))} or unset it."
-        )
-        tier = ""
     return {
         "developer_settings_error": " ".join(problems),
-        "feature_tier": tier,
-        "feature_tier_locked": tier_locked,
         "developer_coder": chosen_coder,
         "developer_coder_model": coder_model,
         "developer_coder_models": list(developer_mode.CODER_MODELS),
@@ -1507,28 +1498,6 @@ def _set_developer_coder(name: str) -> None:
         )
     GaiaConfig.save_key(developer_mode.CODER_CONFIG_KEY, name)
     logger.info("Developer coder saved: %s", name)
-
-
-def _set_feature_tier(tier: str) -> None:
-    """Save the forced tier and stop the idle agent so the next message picks it up."""
-    from gaia import developer_mode
-    from gaia.agents.base.model_features import TIER_CONFIG_KEY
-    from gaia.config import GaiaConfig
-
-    wanted = tier or None
-    if GaiaConfig.load().feature_tier == wanted:
-        return
-    if wanted and not developer_mode.is_requested():
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Forcing a tool set is a developer-mode setting. Turn on "
-                "Developer mode first, then choose it again."
-            ),
-        )
-    GaiaConfig.save_key(TIER_CONFIG_KEY, wanted)
-    logger.info("Feature tier saved: %s", wanted or "follow the model")
-    _stop_idle_flagship(f"The feature tier was saved as {wanted or 'follow the model'}")
 
 
 def _set_developer_coder_model(model_id: str) -> None:
@@ -1914,11 +1883,6 @@ async def update_settings(
         security.require_local_pc(http_request)
         await run_in_threadpool(_set_developer_coder, request.developer_coder)
 
-    if "feature_tier" in request.model_fields_set and request.feature_tier is not None:
-        # Changes which tools the agent on this PC gets.
-        security.require_local_pc(http_request)
-        await run_in_threadpool(_set_feature_tier, request.feature_tier)
-
     if (
         "developer_coder_model" in request.model_fields_set
         and request.developer_coder_model is not None
@@ -1960,7 +1924,7 @@ async def update_settings(
                 logger.error("Network policy for a device not saved: %s", e)
                 detail = (
                     "GAIA couldn't change Local only on the PC. Open Settings "
-                    "\u203a Privacy on the PC to see why."
+                    "\u203a Safety and privacy on the PC to see why."
                 )
             raise HTTPException(status_code=400, detail=detail) from e
         policy_warnings = result["warnings"]

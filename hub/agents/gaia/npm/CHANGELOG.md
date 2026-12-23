@@ -26,8 +26,44 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   from speech recognition so it asks again instead of guessing at a
   misheard request, and never has it tell the user to type a command.
 
+### Changed
+
+- **Automatic goes by chat model and PC, not memory alone.** One table maps the
+  model, where it runs and the PC's RAM to Light, Balanced or Full. Qwen4 and cloud
+  models get Full on any PC; Gemma 4 E4B and Qwen3.5 get less. Before, Features
+  said everything was on while those small models had no pictures, helper agents or
+  email. A part that is off now says why, in Features and in the reply, and
+  switching the chat model says what changed. A size or part you pick is respected,
+  with a warning when the model hasn't passed GAIA's tests for it.
+- **Pictures, Music and speech, and Email and calendar are separate parts.** They
+  replace "Pictures and sound". A saved `media: false` now turns off only music
+  and speech. Pictures and email are off in Light and Balanced.
+- **`gaiacpp --all-features`** leaves nothing out because of the chat model.
+  `--no-pictures` turns pictures off.
+- **One question for several files outside the chat's folders.** `gaiacpp` asks
+  once for the new files of one step (`write_files`, listed in `args.files`), and
+  "always" covers new files in that folder for the chat. Reading several files is
+  one `allow_path_access` with `args.paths`. The optional `changes_scope` is a
+  second standing answer, given with the decision `always_changes`. A host that
+  matched on `file_write` for these prompts should match `write_files` too.
+- **Fewer questions while `gaiacpp` checks its own work.** In a chat that asks, it
+  reads its files back instead of starting programs to inspect them, and says what
+  it did not check. It still asks to run code it wrote, or a check you ask for.
+  Full access and headless runs check as before.
+
+### Removed
+
+- **`feature_tier`, `GAIA_FEATURE_TIER` and the Developer screen's Tools for small
+  models.** A saved `feature_tier` is ignored. `gaiacpp --feature-tier` stops with
+  a message saying it was removed.
+
 ### Fixed
 
+- **With `GAIA_HOME` set, the agent is installed where GAIA looks for it.** The
+  sidecar and its `.installed` record always went to `~/.gaia/agents/gaia`, so
+  the daemon, which follows `GAIA_HOME` (else `GAIA_CONFIG_DIR`), found no
+  agent. They now go to `$GAIA_HOME/agents/gaia`, with a leading `~` and
+  variables expanded. Without either variable nothing changes.
 - **A reply cut off part-way keeps its text.** When the model server stops while
   `gaiacpp` is answering, `final.answer` is what was already written plus a plain
   sentence, with `failure: "reply_cut"` (or `"model_server_down"` when the server
@@ -36,6 +72,14 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   turn with `failure: "reply_cut"` and a sentence such as "Fireworks AI closed
   the connection before it finished. Try again." in place of a raw CURL error or
   advice about the local model server.
+- **The context meter works with online models on `gaiacpp`.** It now sends
+  `context_usage` and `final.context` after each call to one, from the provider's
+  own token count, with the new `measured.source: "provider"`.
+- **A cloud provider that times out or can't be reached is named too, and asked
+  again where that helps.** The same `failure: "reply_cut"` sentence says the
+  provider took too long, couldn't be reached, that the PC looks offline, or that
+  a secure connection failed; a network fault with no plain sentence quotes the
+  connection error instead of claiming the answer was cut off.
 
 ## [0.3.14]
 

@@ -1,6 +1,6 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Settings › Messaging: connect, pair and run the Discord bridge.
+"""Settings › Connectors › Messaging: connect, pair and run the Discord bridge.
 
 Every route calls the same functions as ``gaia discord`` (``gaia.messaging.
 discord.cli``), so the app and the terminal can never disagree about what
@@ -45,7 +45,7 @@ _PC_OR_DEVICE = [Depends(require_ui_header), Depends(require_pc_or_allowed_devic
 
 #: A device's view of a failure, whose own text can name a log path or the keyring.
 DEVICE_BRIDGE_ERROR = (
-    "The Discord bridge has a problem on the PC. Open Settings › Messaging on "
+    "The Discord bridge has a problem on the PC. Open Settings › Connectors › Messaging on "
     "the PC to see what."
 )
 _FAILED_STATES = (
@@ -193,7 +193,7 @@ def _without_token(text: str, token: str) -> str:
 #: Said when a failed connect from a device couldn't bring back the bridge it stopped.
 BRIDGE_NOT_RESTARTED = (
     "The Discord bridge was stopped for the change and did not start again; "
-    "start it in Settings › Messaging."
+    "start it in Settings › Connectors › Messaging."
 )
 
 

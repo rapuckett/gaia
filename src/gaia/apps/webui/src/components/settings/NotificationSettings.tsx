@@ -10,11 +10,13 @@ import {
 } from '../../stores/notificationStore';
 import type { MessageKey } from '../../i18n/registry';
 import { useT } from '../../i18n/useT';
+import { Presence } from '../motion';
 
 const EVENTS: Array<{ id: AlertEvent; label: MessageKey }> = [
     { id: 'needs_approval', label: 'settings.alerts.approval' },
     { id: 'question', label: 'settings.alerts.question' },
     { id: 'finished', label: 'settings.alerts.finished' },
+    { id: 'automation', label: 'settings.alerts.automation' },
 ];
 
 const MODES: Array<{ value: AlertMode; label: MessageKey }> = [
@@ -37,17 +39,52 @@ export function NotificationSettings() {
     const [permission, setPermission] = useState(browserPermission);
     const wantsBanner = Object.values(settings.modes).includes('banner');
 
+    const [testResult, setTestResult] = useState<string | null>(null);
+    const canTest = isDesktop || permission === 'granted';
+
+    const [askFailed, setAskFailed] = useState(false);
     const askPermission = () => {
-        Notification.requestPermission().then(setPermission).catch((err) => {
-            console.error('[alerts] Notification permission request failed', err);
-            setPermission(browserPermission());
-        });
+        setAskFailed(false);
+        Notification.requestPermission()
+            .then((result) => {
+                setPermission(result);
+                setAskFailed(result === 'default');
+            })
+            .catch((err) => {
+                console.error('[alerts] Notification permission request failed', err);
+                setPermission(browserPermission());
+                setAskFailed(true);
+            });
+    };
+
+    // Alerts only fire for a chat you aren't looking at, so without this there is no way to see one.
+    const sendTest = () => {
+        const title = t('settings.alerts.testTitle');
+        const body = t('settings.alerts.testBody');
+        const failed = (err: unknown) => {
+            console.error('[alerts] Test banner failed', err);
+            setTestResult(t('settings.alerts.testFailed', { detail: err instanceof Error ? err.message : String(err) }));
+        };
+        const electron = window.gaiaAPI;
+        if (!electron) {
+            try {
+                new Notification(title, { body, tag: 'gaia-test' });
+            } catch (err) {
+                failed(err);
+                return;
+            }
+            setTestResult(t('settings.alerts.testSent'));
+            return;
+        }
+        electron.notification.show({ title, body, sessionId: '' })
+            .then((shown) => setTestResult(t(shown ? 'settings.alerts.testSent' : 'settings.alerts.testUnsupported')))
+            .catch(failed);
     };
 
     return (
         <div className="settings-pane">
             <h2 className="settings-pane-title">{t('settings.section.notifications')}</h2>
-            <p className="settings-pane-lede">{t('settings.alerts.lede')}</p>
+            <p className="settings-pane-lede">{t('settings.alerts.ledeAutomations')}</p>
             <section className="settings-card" aria-label={t('settings.alerts.when')}>
                 {EVENTS.map((e) => (
                     <div className="setting-row" key={e.id}>
@@ -70,15 +107,28 @@ export function NotificationSettings() {
                 ))}
                 {!isDesktop && wantsBanner && permission !== 'granted' && (
                     permission === 'default' ? (
-                        <button type="button" className="btn-secondary" onClick={askPermission}>
-                            {t('settings.alerts.allow')}
-                        </button>
+                        <>
+                            <button type="button" className="btn-secondary" onClick={askPermission}>
+                                {t('settings.alerts.allow')}
+                            </button>
+                            <Presence show={askFailed} kind="height">
+                                {askFailed ? <p className="settings-error" role="alert">{t('notifications.permissionBlocked')}</p> : null}
+                            </Presence>
+                        </>
                     ) : (
                         <p className="settings-error" role="alert">
                             {permission === 'unsupported'
                                 ? t('settings.alerts.unsupported') : t('settings.alerts.blocked')}
                         </p>
                     )
+                )}
+                {canTest && (
+                    <div>
+                        <button type="button" className="btn-secondary" onClick={sendTest}>
+                            {t('settings.alerts.test')}
+                        </button>
+                        {testResult && <p className="settings-hint" role="status">{testResult}</p>}
+                    </div>
                 )}
                 <label className="setting-row">
                     <span>{t('settings.alerts.sound')}</span>

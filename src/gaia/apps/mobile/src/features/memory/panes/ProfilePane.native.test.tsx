@@ -62,6 +62,19 @@ describeNative('ProfilePane', () => {
         expect(client.profileCommits[0]!.items).toEqual([expect.objectContaining({ content: 'Uses Firefox' })]);
     });
 
+    it('Save with nothing ticked says to tick an item, sends nothing, and the line goes on the first tick', async () => {
+        const client = await mount({ profileStreams: { discovery: { events: [finding('Uses Firefox'), { type: 'done', total: 1 }] } } });
+        fireEvent.press(screen.getByTestId('profile-discovery-run'));
+        await screen.findByTestId('profile-discovery-review');
+        fireEvent.press(screen.getByLabelText(/^Uses Firefox/));
+        await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Uses Firefox/, checked: false })).toBeOnTheScreen());
+        fireEvent.press(screen.getByTestId('profile-discovery-save'));
+        expect(await screen.findByText('Tick at least one item to save.')).toBeTruthy();
+        expect(client.profileCommits).toEqual([]);
+        fireEvent.press(screen.getByLabelText(/^Uses Firefox/));
+        await waitFor(() => expect(screen.queryByText('Tick at least one item to save.')).toBeNull());
+    });
+
     it('hides a sensitive finding in the checklist and the log until Show, and leaves a plain one as it was', async () => {
         const secret = 'Sample sensitive finding (demo text)';
         const hidden = { type: 'finding' as const, source: 'personal_files', item: { content: secret, category: 'profile', context: 'global', confidence: 0.7, sensitive: true, _source_name: 'personal_files' } };

@@ -391,6 +391,8 @@ def test_a_running_model_is_never_hidden_by_the_estimate():
         # gpt-oss keeps its official spelling; a quantization tag reads as one.
         ("gpt-oss-20b-mxfp4-GGUF", "gpt-oss 20B MXFP4"),
         ("LFM2-24B-A2B-GGUF", "LFM2 24B A2B"),
+        ("user.embeddinggemma-300m-GGUF", "EmbeddingGemma 300M"),
+        ("embeddinggemma-300m-GGUF", "EmbeddingGemma 300M"),
     ],
 )
 def test_friendly_name(model_id, name):
@@ -523,7 +525,7 @@ def test_config_rejects_a_malformed_context_sizes():
     # Looked up at call time: test_cli_config reloads gaia.config, replacing the class.
     with pytest.raises(config_mod.GaiaConfigError, match="context_sizes"):
         config_mod.GaiaConfig.load()
-    with pytest.raises(config_mod.GaiaConfigError, match="Settings › Agent"):
+    with pytest.raises(config_mod.GaiaConfigError, match="Settings › Models"):
         config_mod.GaiaConfig().set("context_sizes", "{}")
 
 
@@ -607,7 +609,7 @@ def test_a_saved_size_is_not_loaded_unchecked_when_memory_is_unreadable(monkeypa
             LemonadeClientError, match="can't read this PC's memory"
         ) as e:
             resolve_ctx_size(LARGE_DEFAULT_MODEL_NAME, base_url=BASE)
-        assert "Choose Automatic in Settings › Agent" in str(e.value)
+        assert "Choose Automatic in Settings › Models" in str(e.value)
         assert _load_bodies() == []
     finally:
         lc._CAPACITY_CACHE.clear()

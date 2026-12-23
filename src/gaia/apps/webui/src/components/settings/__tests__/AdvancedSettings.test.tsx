@@ -58,6 +58,13 @@ beforeEach(() => {
 });
 
 describe('AdvancedSettings', () => {
+    it('lays out its rows while it checks, so the page does not jump', () => {
+        mockedApi.getSystemStatus.mockReturnValue(new Promise(() => {}));
+        const { container } = render(<AdvancedSettings />);
+        expect(screen.getByRole('status')).toHaveTextContent('Checking system');
+        expect(container.querySelectorAll('.status-row')).toHaveLength(3);
+    });
+
     it('offers no local model actions for a cloud model', async () => {
         mockedApi.getSystemStatus.mockResolvedValue(status({ default_model_is_cloud: true }));
         render(<AdvancedSettings />);
@@ -113,8 +120,21 @@ describe('AdvancedSettings', () => {
 
         expect(screen.getByText('Download again')).toBeInTheDocument();
         expect(screen.getByText('Device')).toBeInTheDocument();
-        // Context size lives in Settings › Model, sized to what fits (#5213).
+        // Context size lives in Settings › Models › Model provider, sized to what fits (#5213).
         expect(screen.queryByText('Context Size')).not.toBeInTheDocument();
+    });
+
+    it('names the loaded local model as the chip does, not by its raw id', async () => {
+        useModelStore.setState({ names: { 'Gemma-4-E4B-it-GGUF': 'Gemma 4 E4B' } });
+        onTestFinished(() => useModelStore.setState({ names: {} }));
+        mockedApi.getSystemStatus.mockResolvedValue(status({
+            default_model_is_cloud: false, model_loaded: 'Gemma-4-E4B-it-GGUF', model_device: 'gpu',
+            default_model_name: 'Gemma-4-E4B-it-GGUF', model_labels: null, expected_model_loaded: true,
+        }));
+        render(<AdvancedSettings />);
+
+        await screen.findByText('Gemma 4 E4B');
+        expect(screen.queryByText('Gemma-4-E4B-it-GGUF')).not.toBeInTheDocument();
     });
 
     it('offers no Load for an expected model Lemonade does not have', async () => {
@@ -132,7 +152,7 @@ describe('AdvancedSettings', () => {
     it('marks Custom model ID as a place Settings can jump to', async () => {
         mockedApi.getSystemStatus.mockResolvedValue(status({}));
         const { container } = render(<AdvancedSettings />);
-        await screen.findByText('amd.o1-mini');
+        await screen.findByText('Disk space free');
 
         expect(container.querySelector('[data-settings-target="custom-model"]')).not.toBeNull();
     });

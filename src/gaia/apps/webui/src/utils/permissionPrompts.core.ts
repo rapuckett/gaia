@@ -7,6 +7,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
 import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
+import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
 /** The prompt raised when a tool reaches outside the chat's files (security.py). */
@@ -17,6 +18,25 @@ export const PROJECT_TRUST_TOOL = 'trust_project_folder';
 
 /** How long an approval card ignores taps and clicks once it has settled, so a press meant for something else can't grant. */
 export const APPROVAL_ARM_MS = 400;
+
+/** The buttons must move or resize by more than this many pixels to restart the wait; smaller drift is layout noise. */
+export const APPROVAL_MOVE_PX = 4;
+
+/** The longest an approval card stays unarmed, counted from its first paint, whatever moves. */
+export const APPROVAL_ARM_CAP_MS = 1000;
+
+/** Where the answer buttons sit on screen. */
+export interface ButtonsBox { top: number; left: number; width: number; height: number }
+
+/** The wait restarts only when the buttons themselves moved or resized by more than APPROVAL_MOVE_PX; a change elsewhere (a streaming reply, a re-wrapped heading) leaves a tap's target where it was. */
+export function buttonsMoved(was: ButtonsBox | null, now: ButtonsBox): boolean {
+  return !was || ['top', 'left', 'width', 'height'].some((k) => Math.abs(was[k as keyof ButtonsBox] - now[k as keyof ButtonsBox]) > APPROVAL_MOVE_PX);
+}
+
+/** How long to wait from now before arming: the full APPROVAL_ARM_MS, cut short only so the card is armed by APPROVAL_ARM_CAP_MS after its first paint. */
+export function armDelay(sinceFirstPaintMs: number): number {
+  return Math.max(0, Math.min(APPROVAL_ARM_MS, APPROVAL_ARM_CAP_MS - sinceFirstPaintMs));
+}
 
 function pathAccessArgs(args: unknown): { target: string | null; kind: unknown; removed: boolean } {
   const { path, kind, removed } = (args ?? {}) as { path?: unknown; kind?: unknown; removed?: unknown };
@@ -35,6 +55,8 @@ export function pathAccessQuestion(
   mark: (path: string) => string = (p) => p,
 ): string {
   const { target, kind, removed } = pathAccessArgs(args);
+  const several = askedPaths(args as Record<string, unknown> | undefined);
+  if (several.length) return t('prompt.path.askFiles', { n: several.length });
   // The user took this file off the chat; say so, so an Allow is a choice to bring it back.
   if (target && removed && !followUp) {
     return t('prompt.path.askRemoved', { path: mark(target.split(/[\\/]/).pop() || target) });
@@ -50,6 +72,7 @@ export function pathAccessQuestion(
 /** The path-access prompt's heading, in the user's terms rather than the tool's name. */
 export function pathAccessTitle(args: unknown, followUp = false, t: Translate = tEn): string {
   const { kind } = pathAccessArgs(args);
+  if (kind === 'files') return t('prompt.path.title.files');
   const noun = kind === 'folder' ? 'folder' : kind === 'file' ? 'file' : 'location';
   return t(`prompt.path.${followUp ? 'titleAlso' : 'title'}.${noun}`);
 }
@@ -65,6 +88,12 @@ const PLAIN_TITLES: Record<string, MessageKey> = {
   run_shell_command: 'prompt.title.command',
 };
 
+/** The catalog key of a request's allow button: one wording on the chat card and in the panel. */
+export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
+  if (tool === PROJECT_TRUST_TOOL) return 'prompt.trust.allow';
+  return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
+}
+
 export function permissionPromptText(
   n: GaiaNotification,
   t: Translate = tEn,
@@ -77,6 +106,8 @@ export function permissionPromptText(
       question: pathAccessQuestion(args, n.pathFollowUp, t, mark),
     };
   }
+  const files = askedFiles(n);
+  if (files) return { heading: askedFilesText(files, t, mark).heading, question: '' };
   if (n.tool === PROJECT_TRUST_TOOL) {
     return { heading: t('prompt.trust.title'), question: t('prompt.trust.ask') };
   }
@@ -110,6 +141,9 @@ function toolAction(n: GaiaNotification, say: Say): string | null {
 
 /** The scope of a folder grant shared by writes, edits and renames. */
 const FILE_CHANGE_SCOPE = 'changes to files in ';
+/** A chat's grants that also open a folder outside its own (`is_chat_only_scope` in native_tools.py). */
+const NEW_FILES_SCOPE = 'new files in ';
+const READING_SCOPE = 'reading files in ';
 const BASH_EXACT_SCOPE = 'bash_execute:exact:';
 const BASH_CMD_SCOPE = 'bash_execute:cmd:';
 
@@ -146,6 +180,9 @@ export function alwaysScopeRef(
   if (n.alwaysScope?.startsWith(FILE_CHANGE_SCOPE)) {
     return ref('prompt.always.changes', { folder: formatName(n.alwaysScope.slice(FILE_CHANGE_SCOPE.length)) });
   }
+  for (const [start, key] of [[NEW_FILES_SCOPE, 'prompt.always.newFiles'], [READING_SCOPE, 'prompt.always.reading']] as const) {
+    if (n.alwaysScope?.startsWith(start)) return ref(key, { folder: formatName(n.alwaysScope.slice(start.length)) });
+  }
   const found = toolActionKey(n);
   const prefix = `${n.tool} `;
   if (!found?.isAction || !n.alwaysScope?.startsWith(prefix)) return null;
@@ -178,6 +215,9 @@ export function alwaysScopeWith(n: GaiaNotification, say: Say, wrapName: (name: 
   if (command) return say(command.ref, command.params);
   if (n.alwaysScope?.startsWith(FILE_CHANGE_SCOPE)) {
     return say('prompt.always.changes', { folder: wrapName(n.alwaysScope.slice(FILE_CHANGE_SCOPE.length)) });
+  }
+  for (const [start, key] of [[NEW_FILES_SCOPE, 'prompt.always.newFiles'], [READING_SCOPE, 'prompt.always.reading']] as const) {
+    if (n.alwaysScope?.startsWith(start)) return say(key, { folder: wrapName(n.alwaysScope.slice(start.length)) });
   }
   const action = toolAction(n, say);
   const prefix = `${n.tool} `;
@@ -238,6 +278,19 @@ export function requiresFreshConsent(tool: string | undefined): boolean {
     || tool === 'approve_engineering_code'
     || tool === PATH_ACCESS_TOOL
     || tool === PROJECT_TRUST_TOOL;
+}
+
+/** The folder a chat-only grant covers, and whether it is for new files or for reading; null for any other scope. */
+export function chatOnlyScope(scope: string | undefined): { kind: 'new' | 'reading'; folder: string } | null {
+  if (scope?.startsWith(NEW_FILES_SCOPE)) return { kind: 'new', folder: scope.slice(NEW_FILES_SCOPE.length) };
+  if (scope?.startsWith(READING_SCOPE)) return { kind: 'reading', folder: scope.slice(READING_SCOPE.length) };
+  return null;
+}
+
+/** The lasting answer a card may offer: none where every call asks afresh, but reading a folder's files is one. */
+export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope'>): string | undefined {
+  if (!requiresFreshConsent(n.tool)) return n.alwaysScope;
+  return n.tool === PATH_ACCESS_TOOL && chatOnlyScope(n.alwaysScope)?.kind === 'reading' ? n.alwaysScope : undefined;
 }
 
 /**
@@ -467,11 +520,24 @@ export function splitCommandSummary(summary: string): { command: string; folder:
 }
 
 /** Longest command a button shows whole; a longer one keeps both ends around a visible "…". */
-const SCOPE_COMMAND_CHARS = 64;
+export const SCOPE_COMMAND_CHARS = 64;
 
 export function shortCommand(cmd: string): string {
   if (cmd.length <= SCOPE_COMMAND_CHARS) return cmd;
   return `${cmd.slice(0, SCOPE_COMMAND_CHARS - 20)} … ${cmd.slice(-16)}`;
+}
+
+/**
+ * "running this exact command", for a grant of exactly the multi-line command the card shows, which
+ * one button can't show readably. Null when the grant is anything else, so the words never cover more.
+ */
+export function exactCommandRef(n: GaiaNotification): MessageRef | null {
+  if (!n.alwaysScope?.startsWith(BASH_EXACT_SCOPE)) return null;
+  const granted = n.alwaysScope.slice(BASH_EXACT_SCOPE.length).trim();
+  const arg = n.toolArgs?.command;
+  const shown = typeof arg === 'string' ? arg : splitCommandSummary(n.summary ?? '')?.command ?? '';
+  if (!granted || granted !== shown.trim()) return null;
+  return /[\r\n]/.test(granted) ? ref('prompt.always.exactCommand') : null;
 }
 
 /** A grant's folder by its name alone, for a button; the full path stays in its tooltip. */

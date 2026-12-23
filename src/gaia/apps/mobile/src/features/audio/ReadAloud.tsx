@@ -28,7 +28,7 @@ export interface ReadAloudControl {
     toggle(): void;
 }
 
-/** The voice and speed a reply is read with: Settings › Voice's choices on this phone, at the read-aloud speed. */
+/** The voice and speed a reply is read with: Settings › Models › Voice's choices on this phone, at the read-aloud speed. */
 export function useReadAloudVoice(): ReadAloudVoice {
     const language = useVoicePrefs((s) => s.language);
     const voiceId = useVoicePrefs((s) => s.voiceId);
@@ -112,7 +112,7 @@ export function ReadAloudErrorNotice({ messageId }: { messageId: string }) {
     );
 }
 
-/** The phone has no offline voice for the language (or can't speak for another reason): the fix, in Settings › Voice's words. */
+/** The phone has no offline voice for the language (or can't speak for another reason): the fix, in Settings › Models › Voice's words. */
 function PhoneCantSpeak({ cause, onDismiss }: { cause: SpeechUnavailable; onDismiss(): void }) {
     const t = useT();
     const { speech, os } = useSpeech();

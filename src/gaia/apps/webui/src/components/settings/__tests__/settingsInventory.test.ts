@@ -14,7 +14,6 @@ import { describe, expect, it } from 'vitest';
 import type { SettingsSection } from '../../../stores/chatStore';
 import { SETTINGS_SECTIONS } from '../settingsSearch';
 import { SETTINGS_GROUPS, groupOf, hasOwnPage } from '../settingsGroups';
-import { enMessages as en } from '../../../i18n/locales/en';
 
 const DIR = join(__dirname, '..');
 
@@ -74,7 +73,7 @@ const OPTIONS: Record<SettingsSection, string[]> = {
     advanced: ['settings.advanced.modelServer', 'settings.advanced.load', 'settings.advanced.redownload', 'settings.advanced.details', 'logs.view',
         'settings.server.backend', 'settings.server.reload', 'settings.server.changeModel', 'settings.server.use', 'settings.server.useOwn',
         'settings.server.address', 'settings.server.key', 'settings.advanced.customTitle', 'settings.advanced.customSave'],
-    developer: ['settings.developer.modeTitle', 'settings.developer.coderTitle', 'settings.developer.coderModel', 'settings.developer.tierTitle',
+    developer: ['settings.developer.modeTitle', 'settings.developer.coderTitle', 'settings.developer.coderModel',
         'settings.advanced.dynamicTitle', 'settings.advanced.mcp'],
     about: ['settings.about.copy', 'settings.about.whatsNew', 'settings.about.docs', 'settings.about.report', 'settings.about.license'],
 };
@@ -136,17 +135,8 @@ describe('the options Settings had as 20 flat sections', () => {
         expect(groupOf('features').shown[0]).toBe('features');
     });
 
-    it('names the Connections group and keeps connectors and messaging on it', () => {
-        const group = SETTINGS_GROUPS.find((g) => g.id === 'connections')!;
-        expect(en[group.label]).toBe('Connections');
-        expect(group.shown).toEqual(['connectors']);
-        expect(groupOf('connectors').id).toBe('connections');
-        expect(groupOf('messaging').id).toBe('connections');
-        expect(groupOf('devices').id).toBe('connections');
-    });
-
     it('has eight groups, each section in exactly one', () => {
-        expect(SETTINGS_GROUPS.map((g) => g.id)).toEqual(['general', 'models', 'abilities', 'connections', 'memory', 'notifications', 'safety', 'advanced']);
+        expect(SETTINGS_GROUPS.map((g) => g.id)).toEqual(['general', 'models', 'abilities', 'connectors', 'memory', 'notifications', 'safety', 'advanced']);
         for (const section of SETTINGS_SECTIONS) expect(SETTINGS_GROUPS.filter((g) => g.shown.includes(section)).length).toBeLessThanOrEqual(1);
     });
 });

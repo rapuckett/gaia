@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import type { MessageKey } from '@webui/i18n/registry';
-import type { AlertEvent, AlertMode } from '@webui/utils/alertSettings.core';
+import type { AlertMode, ChatAlertEvent } from '@webui/utils/alertSettings.core';
 
+import { LocalTestBanner } from '@/features/push/LocalTestBanner';
+import { PcTestBanner } from '@/features/push/PcTestBanner';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { useT } from '@/i18n/useT';
 import { useAlertSettings } from '@/state/alertSettings';
@@ -11,7 +13,7 @@ import { Card, SegmentedControl, Stack, Switch, Text } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
 
-const EVENTS: { id: AlertEvent; label: MessageKey }[] = [
+const EVENTS: { id: ChatAlertEvent; label: MessageKey }[] = [
     { id: 'needs_approval', label: 'settings.alerts.approval' },
     { id: 'question', label: 'settings.alerts.question' },
     { id: 'finished', label: 'settings.alerts.finished' },
@@ -36,6 +38,7 @@ export default function Notifications() {
                 <PushSettingsRow />
             </SettingsAnchor>
             <SettingsAnchor name="alerts">
+                <Stack gap="lg">
                 <Card>
                     <Stack gap="lg">
                         {EVENTS.map((event) => (
@@ -52,12 +55,19 @@ export default function Notifications() {
                                 />
                             </Stack>
                         ))}
+                        <LocalTestBanner />
+                        <PcTestBanner />
+                    </Stack>
+                </Card>
+                <Card>
+                    <Stack gap="lg">
                         <Text role="label" tone="muted">
                             {t('mobileApp.settings.alerts.bannersHint')}
                         </Text>
                         <Switch label={t('settings.alerts.sound')} value={sound} onValueChange={(on) => update({ sound: on })} testID="alerts-sound" />
                     </Stack>
                 </Card>
+                </Stack>
             </SettingsAnchor>
 
             <SettingsAnchor name="keep-awake">

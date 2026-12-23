@@ -18,6 +18,8 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { translator } from '@/i18n/useT';
+
 import Messaging from './Messaging';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
@@ -134,7 +136,10 @@ describeNative('Messaging pane', () => {
         const field = await screen.findByTestId('messaging-token');
         // A secret field: masked with no reveal, and nothing offered to suggestions, autofill or password managers.
         expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false, autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no', placeholder: 'Paste the bot token', accessibilityLabel: 'Bot token' });
-        expect(screen.getByTestId('messaging-connect')).toBeDisabled();
+        // Connect stays tappable with nothing typed: it says so and sends nothing.
+        await fireEvent.press(screen.getByTestId('messaging-connect'));
+        expect(await screen.findByText(translator('en')('formNeed.botToken'))).toBeTruthy();
+        expect(connect).not.toHaveBeenCalled();
 
         await fireEvent.changeText(field, `  ${TOKEN} `);
         await fireEvent.press(screen.getByTestId('messaging-connect'));

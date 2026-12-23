@@ -24,7 +24,7 @@ import { DownloadChip } from './components/setup/DownloadChip';
 import { UndoBar } from './components/UndoBar';
 import { NotificationCenter } from './components/NotificationCenter';
 import { FlagshipAgentNotice } from './components/FlagshipAgentNotice';
-import { HarnessNotice } from './components/HarnessNotice';
+import { FeaturesChangedNotice, HarnessNotice } from './components/HarnessNotice';
 import { WhatsNew } from './components/WhatsNew';
 import { BrowserPane } from './components/browser-pane/BrowserPane';
 import { ArtifactPane } from './components/artifact-pane/ArtifactPane';
@@ -33,6 +33,7 @@ import { useChatStore } from './stores/chatStore';
 import { useUiAuthStore } from './stores/uiAuthStore';
 import { useModelStore } from './stores/modelStore';
 import { restoreFailedText } from './utils/restoreNotice';
+import { InToastDock } from './components/ToastDock';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
 import { useScheduleStore } from './stores/scheduleStore';
@@ -1109,10 +1110,11 @@ function App() {
                     <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />
                 </Presence>
                 <HarnessNotice ready={setup.state === 'ready'} />
+                <FeaturesChangedNotice />
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
-                    <div className="toast app-restore-toast">{t('model.restore.done')}</div>
+                    <InToastDock><div className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
                 )}
                 <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
                 {restoreNotice && !restoreNotice.ok ? (
@@ -1139,13 +1141,13 @@ function App() {
             {paneApi && <BrowserPane api={paneApi} />}
             {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
 
-            {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
-            {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}
-            {showFileBrowser && <Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense>}
+            <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
+            <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
+            <Presence show={showFileBrowser} className="presence--exit-only"><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
             <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
                 <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
             </Presence>
-            {showMobileAccess && (
+            <Presence show={showMobileAccess} className="presence--exit-only">
                 <Suspense fallback={null}>
                     <MobileAccessModal
                         isOpen={showMobileAccess}
@@ -1158,15 +1160,15 @@ function App() {
                         onStart={() => void startMobileAccess()}
                     />
                 </Suspense>
-            )}
-            {settingsSection && <SettingsDialog onUseSkill={useSkill} />}
+            </Presence>
+            <Presence show={!!settingsSection} className="presence--exit-only"><SettingsDialog onUseSkill={useSkill} /></Presence>
             <ModelNeededDialog />
             <LogsDialog />
-            {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+            <Presence show={showShortcuts} className="presence--exit-only"><ShortcutsDialog onClose={() => setShowShortcuts(false)} /></Presence>
             <UpdateIndicator />
-            {createError && (
-                <div className="toast toast-dismissible" role="alert">
-                    <span>{createError}</span>
+            <InToastDock>
+                <Presence show={!!createError} className="toast toast-dismissible" appear={false}>
+                    <span role="alert">{createError}</span>
                     <button
                         type="button"
                         className="toast-dismiss"
@@ -1175,8 +1177,8 @@ function App() {
                     >
                         <X size={14} aria-hidden="true" />
                     </button>
-                </div>
-            )}
+                </Presence>
+            </InToastDock>
         </div>
     );
 }

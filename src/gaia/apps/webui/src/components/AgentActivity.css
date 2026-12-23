@@ -566,7 +566,7 @@
     background: color-mix(in srgb, var(--accent-purple) 10%, transparent);
     color: var(--accent-purple);
     white-space: nowrap;
-    font-weight: 500;
+    font-weight: var(--fw-text);
 }
 
 /* Tool latency */
@@ -680,7 +680,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     color: var(--text-secondary);
     margin-bottom: 4px;
 }
@@ -720,7 +720,7 @@
 }
 .flow-plan-item.running .flow-plan-text {
     color: var(--text-primary);
-    font-weight: 500;
+    font-weight: var(--fw-title);
 }
 .flow-plan-item.pending .flow-plan-text {
     color: var(--text-muted);
@@ -807,7 +807,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 }
 .flow-stage.running .flow-stage-text {
     color: var(--text-primary);
-    font-weight: 500;
+    font-weight: var(--fw-title);
 }
 .flow-stage.pending .flow-stage-text,
 .flow-stage.stopped .flow-stage-text {
@@ -816,7 +816,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 /* The stage under way while GAIA waits on the user's answer. */
 .flow-stage.waiting .flow-stage-text {
     color: var(--text-primary);
-    font-weight: 500;
+    font-weight: var(--fw-title);
 }
 /* Stages a long list keeps out of view, one click from showing. */
 .flow-stage.more .flow-stage-text {
@@ -893,7 +893,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
     gap: 6px;
     color: var(--accent-yellow);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     text-transform: uppercase;
     letter-spacing: 0.7px;
 }
@@ -953,7 +953,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 .detail-section-label {
     display: block;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     font-family: var(--font-mono);
     text-transform: uppercase;
     letter-spacing: 0.8px;
@@ -984,7 +984,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 .arg-key {
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     color: var(--text-muted);
     flex-shrink: 0;
     min-width: 60px;
@@ -1087,7 +1087,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 .chunk-source {
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -1209,7 +1209,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 
 .cmd-exit-code {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     color: var(--danger);
 }
 
@@ -1324,6 +1324,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
     color: var(--text-muted);
     white-space: nowrap;
 }
+.flow-live-count .swap { display: inline-grid; }
 .flow-live-row .flow-live-count + .flow-tool-latency::before {
     content: '·';
     margin-inline-end: 6px;

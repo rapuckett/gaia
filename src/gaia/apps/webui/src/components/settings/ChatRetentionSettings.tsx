@@ -128,7 +128,8 @@ export function ChatRetentionSettings() {
                             {t('settings.retention.daysUnit')}
                         </span>
                     </div>
-                    <Presence show={daysInvalid} kind="height">{daysInvalid ? <p id="retention-days-error" className="settings-error">{t('settings.retention.daysError')}</p> : null}</Presence>
+                    <Presence show={daysInvalid} kind="height">{daysInvalid ? <p id="retention-days-error" className={isWholeInRange(days) ? 'settings-error' : 'form-need'}>{t('settings.retention.daysError')}</p> : null}</Presence>
+                    <p className="settings-hint">{t('settings.retention.saveHint')}</p>
                     <button type="button" className="btn-primary" onClick={submit} disabled={!dirty || saving}>
                         {saving ? t('settings.models.applying') : t('settings.advanced.save')}
                     </button>

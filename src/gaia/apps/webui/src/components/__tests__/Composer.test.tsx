@@ -457,3 +457,12 @@ describe('Composer with a refused file', () => {
         expect(await screen.findByRole('alert', { name: '' })).toHaveTextContent("Remove a.exe, b.exe before sending: GAIA can't read them, so they would be left out.");
     });
 });
+
+describe('Composer after a send was refused while GAIA starts', () => {
+    it('shows the line and keeps the typed text', () => {
+        const attachments = renderHook(() => useAttachments()).result.current;
+        render(<Composer value="hello there" onChange={() => {}} onSubmit={() => {}} onStop={() => {}} notReady attachments={attachments} />);
+        expect(screen.getByRole('alert')).toHaveTextContent('GAIA is still starting. Your message is kept; send it again in a moment.');
+        expect(screen.getByRole('textbox')).toHaveValue('hello there');
+    });
+});

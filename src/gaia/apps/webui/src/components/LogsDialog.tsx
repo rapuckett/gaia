@@ -8,14 +8,16 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useT } from '../i18n/useT';
-import type { MessageKey } from '../i18n/registry';
+import { isolate, type MessageKey } from '../i18n/registry';
 import * as api from '../services/api';
 import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
 import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen';
-import { formatBytes } from './setup/format';
 import { useSaveReport } from './TroubleshootingReport';
+import { watchDownload } from '../utils/watchDownload';
+import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
+import { log } from '../utils/logger';
 import './LogsDialog.css';
 
 const POLL_MS = 2000;
@@ -149,16 +151,27 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
         }
     }, [t, text]);
 
+    const stopWatchingSave = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopWatchingSave.current?.(), []);
+
     const save = useCallback(() => {
-        const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `gaia-${source.replace('_', '-')}-log-${fileStamp(new Date())}.txt`;
-        a.click();
-        // Later, not now: the desktop app's save dialog reads the URL after the click.
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        setNotice(null);
-    }, [source, text]);
+        stopWatchingSave.current?.();
+        const file = `gaia-${source.replace('_', '-')}-log-${fileStamp(new Date())}.txt`;
+        try {
+            const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = file;
+            a.click();
+            // Later, not now: the desktop app's save dialog reads the URL after the click.
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        } catch (err) {
+            log.system.error('Could not save the log', err);
+            setNotice({ ok: false, text: t('logs.saveFailed') });
+            return;
+        }
+        stopWatchingSave.current = watchDownload(file, t, setNotice);
+    }, [source, text, t]);
 
     const isServer = source === 'model_server';
     const reason = data && !data.available && data.reason
@@ -246,9 +259,11 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
                 </pre>
             )}
             {(data?.dropped ?? 0) > 0 && <p className="log-viewer-hint">{t('logs.older')}</p>}
-            {notice && (
-                <p className={notice.ok ? 'settings-ok' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>
-            )}
+            <Presence show={!!notice} kind="height">
+                {notice && (
+                    <p className={notice.ok ? 'settings-ok' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>
+                )}
+            </Presence>
         </div>
     );
 }
@@ -256,7 +271,7 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
 /** "Save all logs": every GAIA log, redacted, with this PC's details, as one file to attach. */
 export function SaveAllLogs() {
     const t = useT();
-    const { saving, saved, error, save } = useSaveReport('logs.saveAllFailed');
+    const { saving, notice, error, save } = useSaveReport('logs.saveAllFailed');
 
     return (
         <div className="log-viewer-save-all">
@@ -265,11 +280,7 @@ export function SaveAllLogs() {
                 {t('logs.saveAll')}
             </button>
             <span className="log-viewer-hint">{t('setup.logs.reportNote')}</span>
-            {saved && (
-                <p className="log-viewer-hint" role="status">
-                    {t('logs.savedAll', { size: formatBytes(saved.size_bytes) })} <bdi dir="ltr">{saved.path}</bdi>
-                </p>
-            )}
+            {notice && <p className={notice.ok ? 'log-viewer-hint' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
             {error && <p className="log-viewer-warning" role="alert">{error}</p>}
         </div>
     );
@@ -299,9 +310,9 @@ export function LogsDialog() {
     }, [open]);
     useEffect(() => { setFile(null); }, [source]);
 
-    if (!open) return null;
     const sourceFiles = files[source] ?? [];
     return createPortal(
+        <Presence show={open} className="presence--exit-only">
         <div className="log-viewer-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) hide(); }}>
             <div ref={panel} className="log-viewer" role="dialog" aria-modal="true" aria-labelledby="log-viewer-title">
                 <div className="log-viewer-head">
@@ -343,7 +354,8 @@ export function LogsDialog() {
                 <p className="log-viewer-hint">{t('logs.privacy')}</p>
                 <SaveAllLogs />
             </div>
-        </div>,
+        </div>
+        </Presence>,
         document.body,
     );
 }

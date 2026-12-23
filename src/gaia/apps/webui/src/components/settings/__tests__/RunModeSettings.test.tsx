@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** Settings › Model provider's run-mode cards: Local, AMD LLM Gateway and Cloud, what serves each capability, customize and reset. */
+/** Settings › Models › Model provider's run-mode cards: Local, AMD LLM Gateway and Cloud, what serves each capability, customize and reset. */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,13 @@ describe('RunModeSettings', () => {
         expect(within(cloud).getAllByText('Not offered by Fireworks AI.')).toHaveLength(3);
         expect(within(cloud).getAllByText('Not tested on Fireworks AI yet.')).toHaveLength(2);
         expect(within(local).queryByText(/Not offered by|Not tested on/)).not.toBeInTheDocument();
+    });
+
+    it('draws each card icon in its place hue', async () => {
+        render(<RunModeSettings />);
+        const hue = async (name: 'Local' | 'Cloud') => (await card(name)).querySelector('svg.duo')?.getAttribute('data-hue');
+        expect(await hue('Local')).toBe('teal');
+        expect(await hue('Cloud')).toBe('violet');
     });
 
     it('offers only models the mode can run: downloaded ones for Local, the provider’s for Cloud', async () => {

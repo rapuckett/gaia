@@ -16,6 +16,7 @@ jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
     Redirect: () => null,
+    useIsFocused: () => true,
     useLocalSearchParams: () => ({ state: mockState }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
 }));

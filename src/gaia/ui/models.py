@@ -412,11 +412,6 @@ class SettingsResponse(BaseModel):
     developer_mode_recommended_model: str = ""
     # Why a saved developer setting cannot be used, or "".
     developer_settings_error: str = ""
-    # A feature tier forced on every chat model: "" follows the model. It
-    # applies only while developer mode is on.
-    feature_tier: Literal["", "full", "compact"] = ""
-    # True when GAIA_FEATURE_TIER decided it, so the control cannot change it.
-    feature_tier_locked: bool = False
     # Who does a fix: "gaia" (GAIA on DeepSeek) or "claude-code" (`claude -p`).
     developer_coder: Literal["gaia", "claude-code"] = "gaia"
     # The model GAIA fixes on when it is the coder, and the ones it may use.
@@ -496,16 +491,6 @@ class SettingsUpdateRequest(BaseModel):
             "claude-code (the Claude Code CLI, `claude -p`). Choosing "
             "claude-code where the CLI is not installed is refused. Applies "
             "to the next fix. Omit the field to leave it unchanged."
-        ),
-    )
-    feature_tier: Optional[Literal["", "full", "compact"]] = Field(
-        None,
-        description=(
-            "Force one feature tier for every chat model: full (every tool) or "
-            "compact (the small-model set). An empty string follows the model "
-            "again. A developer setting: small models have not passed the "
-            "evals for the tools full adds. Applies from the next message. "
-            "GAIA_FEATURE_TIER overrides the saved value. Omit to leave it unchanged."
         ),
     )
     developer_coder_model: Optional[str] = Field(
@@ -993,6 +978,16 @@ class TurnSummaryResponse(BaseModel):
     error: Optional[str] = None
 
 
+class AutomationOrigin(BaseModel):
+    """The automation a message came from, and when it was due (epoch seconds)."""
+
+    name: str
+    #: One of ``gaia.automations.store.KINDS``; "" for a notice from GAIA itself.
+    kind: str
+    due_at: float
+    late: bool
+
+
 class MessageResponse(BaseModel):
     """A single message."""
 
@@ -1020,6 +1015,8 @@ class MessageResponse(BaseModel):
     failure: Optional[str] = None
     # Whether asking again could succeed, when the failure was classified; None is unknown.
     retryable: Optional[bool] = None
+    # Set when an automation delivered this message rather than a turn.
+    automation: Optional[AutomationOrigin] = None
 
 
 class MessageListResponse(BaseModel):
@@ -1463,6 +1460,15 @@ class DevicePushStatus(BaseModel):
 
     enabled: bool
     relay_host: Optional[str] = None
+
+
+class DeviceTestPushResult(BaseModel):
+    """What a test banner to this device came to: never the relay URL or a token."""
+
+    status: Literal["sent", "not_set_up", "relay_error"]
+    reason: str
+    # "relay_rejected": the relay refused this phone and push was turned off.
+    reason_code: Optional[Literal["relay_rejected"]] = None
 
 
 class DeviceRoutes(BaseModel):

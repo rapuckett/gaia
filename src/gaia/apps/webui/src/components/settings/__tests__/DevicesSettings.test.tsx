@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** Settings > Phones and tablets: the pairing code never outlives its window, and the section stays hidden while pairing is off. */
+/** Settings > Connectors > Phones and tablets: the pairing code never outlives its window, and the section stays hidden while pairing is off. */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -378,5 +378,18 @@ describe('DevicesSettings', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Pair a phone or tablet' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('--text-primary/--bg-primary');
         expect(screen.queryByAltText('Pairing code for the GAIA app')).not.toBeInTheDocument();
+    });
+});
+
+describe('DevicesSettings while the listener is off', () => {
+    it('says to turn on the switch first, and the link moves focus to it', async () => {
+        replies['GET /devices/status'] = { body: { ...STATUS, listening: false } };
+        render(<DevicesSettings />);
+        const pair = await screen.findByRole('button', { name: 'Pair a phone or tablet' });
+        expect(pair).toBeDisabled();
+        const leads = await screen.findAllByText(/To pair a phone, first turn on this switch:/);
+        expect(leads.length).toBeGreaterThan(0);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Allow paired devices to connect' })[0]);
+        expect(screen.getByRole('switch', { name: 'Allow paired devices to connect' })).toHaveFocus();
     });
 });

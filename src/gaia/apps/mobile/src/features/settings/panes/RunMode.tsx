@@ -3,14 +3,14 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { sameListedModel } from '@webui/components/modelMeta';
+import { PLACE_HUES, sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
-import { MODE_ICONS, modeShown, PLACE_HUE } from '@/features/composer/runModes';
+import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
@@ -121,7 +121,8 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
         const working = busy && change.variables?.mode === mode.id;
         const optionLabel = (m: ProviderModel) => {
             const base = m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
-            const name = m.backend_untested ? `${base} · ${t.bare('setup.label.untestedBackend')}` : base;
+            const tags = [m.backend_untested && t.bare('setup.label.untestedBackend'), m.experimental && t.bare('setup.label.experimental')].filter(Boolean);
+            const name = tags.length ? `${base} · ${tags.join(' · ')}` : base;
             const label = m.rank ? t.bare('runMode.settings.recommended', { name }) : m.tight ? t.bare('runMode.settings.tight', { name }) : name;
             return cloud && choices.length > 1 ? `${providerName(t, choices.find((l) => l.models.includes(m))!.provider)} · ${label}` : label;
         };
@@ -165,7 +166,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                 <Stack gap="md">
                     <Row gap="sm" align="center" wrap>
                         <Row gap="xs" align="center">
-                            <Icon icon={MODE_ICONS[mode.id]} size="sm" color={hueColor(colors, PLACE_HUE[mode.id])} />
+                            <Icon icon={MODE_ICONS[mode.id]} size="sm" color={hueColor(colors, PLACE_HUES[mode.id])} />
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t(`runMode.${mode.id}`)}
                             </Text>

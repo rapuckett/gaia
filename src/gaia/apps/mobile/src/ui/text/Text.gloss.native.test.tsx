@@ -8,7 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { isolate } from '@webui/i18n/registry';
 
 import { useLocaleStore } from '@/state/locale';
-import { Button, Text, ThemeProvider } from '@/ui';
+import { Button, Text, ThemeProvider, useTheme } from '@/ui';
+import { toneColor } from '../theme/tone';
 import { glossCut, isLongGloss } from './Text';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -102,6 +103,28 @@ describeNative('Text with a long English gloss', () => {
         );
         expect(screen.queryByTestId('inner-gloss')).toBeNull();
         expect(screen.getByTestId('inner')).toHaveTextContent(`(${LONG})`, { exact: false });
+    });
+
+    it.each([
+        { variant: 'primary' as const, tone: 'onAction' as const },
+        { variant: 'secondary' as const, tone: 'primary' as const },
+        { variant: 'danger' as const, tone: 'danger' as const },
+    ])('draws a $variant Button gloss in the label color, not the muted one', async ({ variant, tone }) => {
+        let colors!: ReturnType<typeof useTheme>['colors'];
+        const Probe = () => {
+            colors = useTheme().colors;
+            return null;
+        };
+        await render(
+            <>
+                <Probe />
+                <Button variant={variant} label={glossed('السماح مرة واحدة', 'Allow once')} onPress={() => {}} />
+            </>,
+            { wrapper: wrap },
+        );
+        const color = StyleSheet.flatten(screen.getByText(/\(Allow once\)/).props.style).color;
+        expect(color).toBe(toneColor(colors, tone));
+        expect(color).not.toBe(colors.textMuted);
     });
 
     it('stays inline in a Button label', async () => {

@@ -9,7 +9,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { GaiaEyes } from '@/features/chat/eyes/GaiaEyes';
 import { useMotion } from '@/ui/motion';
 
-import { eyesFit, startEyesState, useKeyboardHeight, useReadingAlong } from './startEyes';
+import { eyesFit, startEyesState, useKeyboardHeight, useReadingAlong } from './startEyesState';
 
 const SCALE = 3;
 const BLOCK = 16 * SCALE;

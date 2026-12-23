@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import { customModelNote } from '@webui/utils/modelServer.core';
@@ -35,8 +36,13 @@ export function CustomModel({ settings }: { settings: Settings }) {
     const justSaved = save.isSuccess && !dirty;
     const invalid = customModelRefused(value);
     const refusedByPc = save.error instanceof GaiaApiError && save.error.status === 422;
+    const field = useRef<ComponentRef<typeof TextInput>>(null);
     const apply = () => {
-        if (!invalid) save.mutate({ custom_model: value.trim() });
+        if (invalid) field.current?.focus();
+        else if (!dirty && !value.trim()) {
+            typeFirst.flag();
+            field.current?.focus();
+        } else save.mutate({ custom_model: value.trim() });
     };
 
     return (
@@ -56,7 +62,9 @@ export function CustomModel({ settings }: { settings: Settings }) {
                     if (!value.trim()) typeFirst.flag();
                     else if (dirty && !save.isPending) apply();
                 }}
+                inputRef={field}
                 error={typeFirst.error}
+                errorTone={typeFirst.tone}
                 testID="advanced-custom-model"
             />
             <Button
@@ -65,7 +73,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 variant="primary"
                 full
                 busy={save.isPending}
-                disabled={save.isPending || invalid || (!dirty && !justSaved)}
+                disabled={save.isPending || (!dirty && !justSaved && !!value.trim())}
                 onPress={apply}
                 testID="advanced-custom-save"
             />

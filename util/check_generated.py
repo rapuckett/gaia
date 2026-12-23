@@ -104,6 +104,12 @@ GENERATORS: List[Generator] = [
         [PY, "util/build_app_help.py", "--check"],
     ),
     Generator(
+        "harness-modes",
+        "util/sync_harness_modes.py",
+        "python util/sync_harness_modes.py",
+        [PY, "util/sync_harness_modes.py", "--check"],
+    ),
+    Generator(
         "release-versions",
         "util/release_versions.py",
         "python util/release_versions.py --stamp",
@@ -197,6 +203,12 @@ GENERATORS: List[Generator] = [
         "src/gaia/harnesses.py",
         "copy the rows of gaia.harnesses into tui/internal/catalog/harnesses.json",
         _harness_catalog,
+    ),
+    Generator(
+        "tui-prices",
+        "util/gen_tui_prices.py",
+        "python util/gen_tui_prices.py",
+        [PY, "util/gen_tui_prices.py", "--check"],
     ),
 ]
 

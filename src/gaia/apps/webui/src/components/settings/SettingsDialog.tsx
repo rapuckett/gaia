@@ -9,6 +9,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { MOBILE_MAX_PX } from '../../utils/constants';
+import { Swap } from '../motion';
 import { GeneralSettings } from './GeneralSettings';
 import { ModelSettings } from './ModelSettings';
 import { ImageSettings } from './ImageSettings';
@@ -44,7 +45,7 @@ const ICONS: Record<SettingsGroupId, { Icon: LucideIcon; hue?: string }> = {
     general: { Icon: SlidersHorizontal, hue: 'coral' },
     models: { Icon: Cpu, hue: 'teal' },
     abilities: { Icon: Sparkles, hue: 'rose' },
-    connections: { Icon: Plug, hue: 'moss' },
+    connectors: { Icon: Plug, hue: 'moss' },
     memory: { Icon: Brain, hue: 'violet' },
     notifications: { Icon: Bell, hue: 'sky' },
     safety: { Icon: ShieldCheck, hue: 'moss' },
@@ -72,7 +73,10 @@ function whereText(t: Translate, hit: SearchEntry): string {
 /** One settings window with eight groups on the left. On a phone the list and a page take turns. */
 export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => void }) {
     const t = useT();
-    const section = useChatStore((s) => s.settingsSection);
+    const live = useChatStore((s) => s.settingsSection);
+    const lastSection = useRef(live);
+    if (live) lastSection.current = live;
+    const section = live ?? lastSection.current;
     const open = useChatStore((s) => s.openSettings);
     const close = useChatStore((s) => s.closeSettings);
     const jump = useChatStore((s) => s.settingsJump);
@@ -86,7 +90,7 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
     const panel = useRef<HTMLDivElement>(null);
     const scroller = useRef<HTMLDivElement>(null);
 
-    const isOpen = section !== null;
+    const isOpen = live !== null;
     // A read that ran before the backend answered left the tab hidden; opening Settings asks again.
     useEffect(() => { if (isOpen) void useDeviceStore.getState().refreshIfUnknown(); }, [isOpen]);
     // The next open starts with the section list, not the last search.
@@ -105,7 +109,8 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
     useEffect(() => {
         const changed = lastView.current !== null && view !== null && lastView.current !== view;
         lastView.current = view;
-        if (!changed || !phone || panel.current?.contains(document.activeElement)) return;
+        const held = document.activeElement;
+        if (!changed || !phone || (panel.current?.contains(held) && !held?.closest('.is-exiting'))) return;
         panel.current?.querySelector<HTMLElement>(listOnly ? navFor(section!) : '.settings-back')?.focus();
     }, [view, phone, listOnly, section]);
 
@@ -135,12 +140,13 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
     // Panes load their data first, so wait for the setting to appear before landing on it.
     useEffect(() => {
         const root = scroller.current;
-        if (!landing || !section || !root) return;
+        if (!landing || !section || !root || !isOpen) return;
+        const page = () => root.querySelector<HTMLElement>('.swap > .presence:not(.is-exiting)') ?? root;
         const jump = landing;
         // The first section on a page is headed by the page's own title.
         const titled = jump.target === PANE_TITLE && groupOf(section).shown[0] === section;
-        const find = () => (titled ? root.querySelector<HTMLElement>('.settings-page-title')
-            : root.querySelector<HTMLElement>(`[data-pane="${section}"]`)?.querySelector<HTMLElement>(jump.target) ?? null);
+        const find = () => (titled ? page().querySelector<HTMLElement>('.settings-page-title')
+            : page().querySelector<HTMLElement>(`[data-pane="${section}"]`)?.querySelector<HTMLElement>(jump.target) ?? null);
         // The ring leaves the tab that was left, even when the setting never shows up.
         panel.current?.querySelector<HTMLElement>(navFor(section))?.focus();
         let unflash: ReturnType<typeof setTimeout> | undefined;
@@ -164,8 +170,8 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
                 if (!focusTo.matches('summary, button, input, select, textarea, a[href], [tabindex]')) focusTo.tabIndex = -1;
                 focusTo.focus({ preventScroll: true });
             }
-            const page = root.firstElementChild;
-            if (page) settle?.observe(page);
+            const body = page().firstElementChild;
+            if (body) settle?.observe(body);
             unflash = setTimeout(() => box?.classList.remove('settings-target-hit'), 1600);
             return true;
         };
@@ -181,7 +187,7 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
             clearTimeout(giveUp);
             clearTimeout(unflash);
         };
-    }, [landing, section]);
+    }, [landing, section, isOpen]);
 
     if (!section) return null;
     const group = groupOf(section);
@@ -330,12 +336,14 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
                         </button>
                     )}
                     <div ref={scroller} className="settings-scroll">
-                        <div className={`settings-page${ownPage ? ' is-own' : ''}`} data-group={group.id}>
-                            {!ownPage && <h2 className="settings-page-title">{t(group.label)}</h2>}
-                            {group.linksFirst && links}
-                            {panes}
-                            {!group.linksFirst && links}
-                        </div>
+                        <Swap keyed={ownPage ? section : group.id} className="settings-swap">
+                            <div className={`settings-page${ownPage ? ' is-own' : ''}`} data-group={group.id}>
+                                {!ownPage && <h2 className="settings-page-title">{t(group.label)}</h2>}
+                                {group.linksFirst && links}
+                                {panes}
+                                {!group.linksFirst && links}
+                            </div>
+                        </Swap>
                     </div>
                 </div>}
             </div>

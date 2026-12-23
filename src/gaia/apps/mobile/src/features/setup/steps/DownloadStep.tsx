@@ -22,16 +22,17 @@ import {
 } from '@/data';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Button, Card, Divider, Ltr, Notice, ProgressLine, Row, Rules, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
 import { useFlushQueuedModels, useQueuedModels } from '../optionalModels';
+import { downloadHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
 import { redownloadRequest, serverConfirmRequest, setupConfirmFrom } from '../sheets/setupConfirm';
-import { SetupLogs } from '../sheets/SetupLogs';
 import { Details, DownloadContents, ModelRow } from './DownloadRows';
 import { downloadView, milestones } from './downloadState';
 import { contentsPlan, localLeft } from './localSearch';
@@ -227,6 +228,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         );
     }
 
+    const downloadStopped = !!view && view.runFailed && !view.active && (!view.downloadDone || view.componentFailed);
     const chat = plan?.chat_model ? catalogOf(plan).find((e) => e.id === (run?.chat_model ?? plan.chat_model.id)) : undefined;
     const inRun = new Set((run?.models ?? []).map((m) => m.id));
     const optional = plan
@@ -282,8 +284,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.download.title')}</Text>
-            <Text tone="secondary">{t('setup.download.lede')}</Text>
+            <StepHead head={downloadHead({ stopped: downloadStopped, active: !view || view.active, failed: view?.run.state === 'failed' })} />
             {cloudModel ? (
                 <Presence show kind="height"><Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" /></Presence>
             ) : null}
@@ -297,37 +298,43 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Row>
             ) : (
                 <>
-                    {plan ? <DownloadContents plan={contentsPlan(plan, !!view.run.skip_chat_model)} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
-                    {rows.length > 0 ? (
+                    {rows.length > 0 ? <ProgressLine value={view.percent / 100} label={overallLine} /> : null}
+                    {plan || rows.length > 0 ? (
+                    <Card>
                         <Stack gap="md">
-                            <ProgressLine value={view.percent / 100} label={overallLine} />
-                            <Card>
-                                <Stack gap="lg">
-                                    {rows.map((m) => (
-                                        <ModelRow
-                                            key={m.id}
-                                            model={m}
-                                            name={names[m.id] ?? m.id}
-                                            estimate={estimates[m.id]}
-                                            now={now}
-                                            freeGb={plan?.disk?.free_gb ?? null}
-                                            checking={checking}
-                                            checkingFor={checkingSeconds(m.id)}
-                                            retryLater={view.retryLater}
-                                            idle={!view.active}
-                                            busy={busy}
-                                            askKey={plan?.lemonade.mode === 'external'}
-                                            onRetry={(row, key) => void retryModel(row, key)}
-                                            onResume={(row) => void resumeModel(row)}
-                                            onSkip={(row) => void skipModel(row)}
-                                            onRestart={() => void restart()}
-                                        />
-                                    ))}
+                            {plan ? <DownloadContents plan={contentsPlan(plan, !!view.run.skip_chat_model)} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
+                            {plan && rows.length > 0 ? <Divider /> : null}
+                            {rows.length > 0 ? (
+                                <Stack gap="md">
+                                    <Rules>
+                                        {rows.map((m) => (
+                                            <ModelRow
+                                                key={m.id}
+                                                model={m}
+                                                name={names[m.id] ?? m.id}
+                                                estimate={estimates[m.id]}
+                                                now={now}
+                                                freeGb={plan?.disk?.free_gb ?? null}
+                                                checking={checking}
+                                                checkingFor={checkingSeconds(m.id)}
+                                                retryLater={view.retryLater}
+                                                idle={!view.active}
+                                                busy={busy}
+                                                askKey={plan?.lemonade.mode === 'external'}
+                                                onRetry={(row, key) => void retryModel(row, key)}
+                                                onResume={(row) => void resumeModel(row)}
+                                                onSkip={(row) => void skipModel(row)}
+                                                onRestart={() => void restart()}
+                                            />
+                                        ))}
+                                    </Rules>
                                 </Stack>
-                            </Card>
-                            {view.active ? <Text role="caption" tone="secondary">{t('setup.progress.keepsGoing')}</Text> : null}
+                            ) : null}
                         </Stack>
-                    ) : view.active ? (
+                    </Card>
+                    ) : null}
+                    {rows.length > 0 && view.active ? <Text role="caption" tone="secondary">{t('setup.progress.keepsGoing')}</Text> : null}
+                    {rows.length === 0 && view.active ? (
                         <Row gap="sm" align="start">
                             <FirstLine role="caption">
                                 <Spinner />
@@ -366,7 +373,6 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
 
             {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
             {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} /></Presence> : null}
-            {run ? <SetupLogs run={run} failed={!!view?.runFailed || rows.some((m) => m.state === 'failed')} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
         </Stack>

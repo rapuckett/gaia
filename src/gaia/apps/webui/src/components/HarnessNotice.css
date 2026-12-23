@@ -8,7 +8,7 @@
 }
 
 .harness-notice-title {
-    font-weight: 500;
+    font-weight: var(--fw-text);
 }
 
 .harness-notice-off {
@@ -21,4 +21,14 @@
 
 .harness-notice .harness-notice-settings {
     color: var(--text-secondary);
+}
+
+/* A real touch target for the after-switch notice's close on a phone-width window. */
+@media (max-width: 480px) {
+    .features-changed-notice .app-notice-close {
+        min-width: 44px;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+    }
 }

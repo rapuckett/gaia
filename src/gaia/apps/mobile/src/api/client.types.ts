@@ -281,6 +281,14 @@ export interface DeviceChangeList {
     total: number;
 }
 
+/** What a test banner the PC sent this phone came to; `reason` is the PC's short sentence, never a URL or token. */
+export interface DeviceTestPushResult {
+    status: 'sent' | 'not_set_up' | 'relay_error';
+    reason: string;
+    /** `relay_rejected`: the relay refused this phone and push was turned off, so it must set notifications up again. */
+    reason_code?: 'relay_rejected' | null;
+}
+
 /** A `device_prompt` event on the sessions stream: where an OS prompt this phone raised on the PC stands. */
 export interface DevicePromptEvent {
     type: 'device_prompt';
@@ -461,6 +469,9 @@ export interface RefreshSystemContextResult {
 export interface SessionUpdate {
     title?: string;
     title_is_custom?: boolean;
+    /** A chat icon name from the shared set, or `auto` to let GAIA pick again. */
+    icon?: string;
+    icon_hue?: string;
 }
 
 export type HealthResponse = AgentUiHealthResponse;
@@ -770,6 +781,8 @@ export interface GaiaClient {
     listConnectorGrants(connectorId: string, options?: RequestOptions): Promise<ConnectorGrants>;
     /** The newest `limit` changes the PC recorded as made from this device, newest first; a device may read only its own id. */
     listDeviceChanges(deviceId: string, limit: number, options?: RequestOptions): Promise<DeviceChangeList>;
+    /** Asks the PC to send this phone, and only this one, a test banner through its push relay; 429 within 30 s of the last. */
+    sendTestPush(options?: RequestOptions): Promise<DeviceTestPushResult>;
     listConnectorActivations(connectorId: string, options?: RequestOptions): Promise<ConnectorActivations>;
     /** Sets the scopes an agent holds on a connector; the PC answers 400 for a scope past what the connector allows. */
     grantConnectorAgent(connectorId: string, agentId: string, scopes: string[], options?: RequestOptions): Promise<void>;
@@ -830,7 +843,7 @@ export interface GaiaClient {
     /** The chats with a turn in flight, those queued, and those paused on the user. */
     getActiveRuns(options?: RequestOptions): Promise<ActiveRuns>;
     listSchedules(options?: RequestOptions): Promise<ScheduleList>;
-    /** What GAIA runs on its own, and whether Discord delivers it (null when the PC couldn't check). */
+    /** What GAIA runs on its own. */
     listAutomations(options?: RequestOptions): Promise<AutomationList>;
     /** Pauses or resumes one automation by id; 404 when none matches. */
     automationAction(ref: string, action: AutomationAction, options?: RequestOptions): Promise<Automation>;

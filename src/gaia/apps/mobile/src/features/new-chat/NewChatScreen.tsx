@@ -11,7 +11,7 @@ import type { PermissionMode } from '@/api/client.types';
 import { useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
 import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
-import { HarnessNotice } from '@/features/banners/HarnessNotice';
+import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
@@ -125,6 +125,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         on: makePrivate,
         onChange: setPrivate,
         disabled: memoryOff,
+        memory: memoryOff ? 'off' : memory.isError ? 'unknown' : memory.data ? 'on' : undefined,
         note: memoryOff ? t('composer.memoryOffTitle') : memory.isError ? t('composer.memoryUnknownTitle') : undefined,
     };
     const [mode, setMode] = useState<PermissionMode>('ask');
@@ -445,6 +446,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         >
             <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
                 {onPhone ? null : <HarnessNotice />}
+                {onPhone ? null : <FeaturesChangedNotice />}
                 {!state.sending && (
                     <View>
                         <StartEyes text={state.text} />

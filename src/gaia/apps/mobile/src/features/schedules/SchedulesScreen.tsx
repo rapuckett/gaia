@@ -19,7 +19,6 @@ import { ChipButton } from './ChipButton';
 import { usePendingStates, type Observed, type PendingState } from './pendingStates';
 import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
-import { openSettings } from '../settings/openSettings';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
 
@@ -196,7 +195,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>
             <NewScheduleSheet open={creating} onClose={() => setCreating(false)} initial={dev?.form} />
             {editing ? <NewScheduleSheet key={editing.id} open editing={editing} onClose={() => setEditingName(null)} /> : null}
-            <Stack paddingX="lg" paddingY="sm">
+            <Stack paddingX="lg" paddingY="sm" gap="sm">
+                <Text role="label" tone="secondary" testID="schedules-purpose">
+                    {t('schedules.purpose')}
+                </Text>
                 <Row gap="sm" wrap>
                     {hasRows ? (
                         <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
@@ -248,14 +250,6 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                     </Stack>
                                     <IconButton icon={X} label={t('schedules.dismissError')} onPress={() => setActionError(null)} />
                                 </Row>
-                            ) : null}
-                            {automationsQuery.data && automationsQuery.data.delivers === false && chatMade.length > 0 ? (
-                                <Notice
-                                    tone="warning"
-                                    message={t('settings.automations.noDelivery')}
-                                    action={{ label: t('settings.automations.openMessaging'), onPress: () => openSettings('messaging', undefined, 'automations') }}
-                                    testID="schedules-no-delivery"
-                                />
                             ) : null}
                             {automationsFailure.failed && isPcRefusal(automationsFailure.error) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
                             {automationsFailure.failed && !isPcRefusal(automationsFailure.error) ? (

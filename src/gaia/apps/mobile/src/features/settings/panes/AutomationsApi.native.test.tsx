@@ -46,7 +46,7 @@ async function mountPane() {
             rows = rows.filter((r) => r.id !== del[1]);
             return jsonResponse(gone);
         }
-        return jsonResponse({ automations: rows, delivers: true });
+        return jsonResponse({ automations: rows });
     });
     const client = createHttpClient({ baseUrl: BASE, token: null, fetch });
     await render(

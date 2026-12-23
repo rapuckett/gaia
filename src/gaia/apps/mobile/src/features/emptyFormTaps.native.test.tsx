@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { ThemeProvider, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { AddMemory } from './memory/about/AddMemory';
 import { KnowledgeForm } from './memory/advanced/knowledge/KnowledgeForm';
 import { MemoryRow } from './memory/about/MemoryRow';
 import { NewGoalSheet } from './memory/goals/NewGoalSheet';
@@ -55,16 +56,16 @@ describeNative('Create and Save with a field left empty', () => {
         );
         await render(<NewScheduleSheet open onClose={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByText(t('schedules.create')));
-        expect(await screen.findByText(t('mobileApp.schedules.needTime'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needName'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needPrompt'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.scheduleWhen'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.scheduleName'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.schedulePrompt'))).toBeTruthy();
         expect(create).not.toHaveBeenCalled();
     });
 
     it('Create goal says the goal needs a title', async () => {
         await render(<NewGoalSheet open onClose={() => undefined} />, { wrapper: wrap });
         await fireEvent.press(await screen.findByTestId('goals-create-submit'));
-        expect(await screen.findByText(t('mobileApp.mem.goalTitleNeeded'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.goalTitle'))).toBeTruthy();
     });
 
     it('Save note says to write the note first and calls neither save', async () => {
@@ -84,6 +85,31 @@ describeNative('Create and Save with a field left empty', () => {
         await fireEvent.changeText(await screen.findByTestId('memory-about-edit-m1'), '');
         await fireEvent.press(screen.getByTestId('memory-about-save-m1'));
         expect(await screen.findByText(t('mobileApp.mem.aboutNeeded'))).toBeTruthy();
+    });
+});
+
+describeNative('Add memory with nothing typed', () => {
+    it('Add says to type first and saves nothing; typed text saves', async () => {
+        const theme = await renderHook(() => useTheme(), { wrapper: wrap });
+        const client = createFakeClient();
+        const add = jest.spyOn(client, 'addMemoryKnowledge');
+        const withClient = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        {children}
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        await render(<AddMemory notify={() => undefined} />, { wrapper: withClient });
+        await fireEvent.press(await screen.findByTestId('memory-about-add-submit'));
+        expect(StyleSheet.flatten((await screen.findByText(t('formNeed.aboutText'))).props.style).color).toBe(theme.result.current.colors.accentYellow);
+        expect(add).not.toHaveBeenCalled();
+        await fireEvent.changeText(screen.getByTestId('memory-about-add-text'), 'Likes tea');
+        expect(screen.queryByText(t('formNeed.aboutText'))).toBeNull();
+        await fireEvent.press(screen.getByTestId('memory-about-add-submit'));
+        expect(add).toHaveBeenCalledWith({ content: 'Likes tea', category: 'fact' });
     });
 });
 

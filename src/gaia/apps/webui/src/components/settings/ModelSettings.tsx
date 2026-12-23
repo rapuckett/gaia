@@ -25,7 +25,7 @@ import { RunModeSettings } from './RunModeSettings';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import { ADD_PROVIDER_TARGET } from './settingsGroups';
-import { isDownloading } from '../modelMeta';
+import { isDownloading, PLACE_HUES } from '../modelMeta';
 import { groupModels } from '../../utils/modelList.core';
 import { modelServerHealth } from '../../services/statusPoll';
 import '../ModelPicker.css';
@@ -34,6 +34,7 @@ import { SpendingLimit } from './SpendingLimit';
 import './CloudSpending.css';
 import type { ProviderId, ProviderInfo, ProviderModel } from '../../types';
 import { Presence } from '../motion';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 export const DOWNLOAD_POLL_MS = 2000;
 
@@ -93,6 +94,7 @@ export function ModelSettings() {
     const blocked = (p: ProviderInfo | null) => !!p?.blocked;
     // Off AMD's network the gateway is not offered, unless chat runs on it or its page is open.
     const hiddenOffNetwork = (p: ProviderInfo) => p.id === 'amd' && offline(p) && chosen !== p.id && active?.provider !== p.id;
+    const needs = useFormNeeds();
     const connected = !!provider && !blocked(provider) && (!provider.remote || !!provider.models_discovered);
 
     const loadProviders = useCallback(async () => {
@@ -384,7 +386,7 @@ export function ModelSettings() {
                         disabled={(offline(p) || blocked(p)) && chosen !== p.id}
                         title={blocked(p) ? t('settings.privacy.localOnlyBlocked') : offline(p) ? t('setup.key.gatewayOff') : undefined}
                     >
-                        {p.remote ? <Cloud size={14} aria-hidden="true" /> : <Cpu size={14} aria-hidden="true" />}
+                        {p.remote ? <Cloud size={14} className="duo" data-hue={PLACE_HUES.cloud} aria-hidden="true" /> : <Cpu size={14} className="duo" data-hue={PLACE_HUES.local} aria-hidden="true" />}
                         <span>{providerName(t, p)}</span>
                         {p.remote && p.models_discovered && <span className="provider-tab-dot" aria-label={t('settings.key.connectedDot')} />}
                     </button>
@@ -476,7 +478,12 @@ export function ModelSettings() {
                         <form
                             className="settings-field"
                             data-settings-target="cloud-key"
-                            onSubmit={(e) => { e.preventDefault(); void connect(); }}
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                const asksKey = !provider.key_source || replacingKey;
+                                if (asksKey && !needs.check([{ id: 'provider-key', missing: !key, message: t('formNeed.apiKey', { name: provider.name }) }])) return;
+                                void connect();
+                            }}
                         >
                             <div className="settings-row settings-row-between">
                                 <span className="settings-label">{t('settings.key.title')}</span>
@@ -559,12 +566,14 @@ export function ModelSettings() {
                                         autoComplete="off"
                                         spellCheck={false}
                                         autoFocus={replacingKey}
+                                        id="provider-key"
                                         value={key}
                                         onChange={(e) => setKey(e.target.value)}
                                         placeholder={replacingKey ? t('settings.key.pasteNew') : t('settings.key.paste')}
                                         aria-label={t('settings.key.fieldAria', { name: provider.name })}
+                                        {...needProps('provider-key', needs.line('provider-key', !key))}
                                     />
-                                    <button type="submit" className="btn-primary" disabled={busy !== null || !key}>
+                                    <button type="submit" className="btn-primary" disabled={busy !== null}>
                                         {busy === 'connect' ? <Loader2 size={13} className="spin" /> : null}
                                         {replacingKey ? t('settings.key.save') : t('settings.key.connect')}
                                     </button>
@@ -575,6 +584,7 @@ export function ModelSettings() {
                                     )}
                                 </div>
                             )}
+                            <NeedLine id="provider-key" message={needs.line('provider-key', !key)} />
                             {provider.key_source && !connected && !provider.error && !replacingKey && (
                                 <p className="settings-hint">{t('settings.key.notConnectedHint', { name: provider.name })}</p>
                             )}

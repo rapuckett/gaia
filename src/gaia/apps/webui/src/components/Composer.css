@@ -164,11 +164,26 @@
     container: composer-status / inline-size;
 }
 
+.composer-status > .swap {
+    flex: 1 1 auto;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.composer-status > .swap > .presence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    min-width: 0;
+}
+
 .composer-status .composer-chip-wrap {
     display: flex;
     min-width: 0;
     max-width: 100%;
 }
+.composer-meters:has(.spend-meter) .context-meter-bar { width: 28px; }
 
 /* Context and cost keep the far end, together or alone, and wrap as one. */
 .composer-meters {
@@ -264,7 +279,7 @@
     background: var(--action-fill);
     color: var(--action-fill-text);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
     flex-shrink: 0;
     transition: background var(--duration-fast) var(--ease), transform var(--duration) var(--ease-spring);
@@ -279,6 +294,17 @@
 }
 
 /* While a typed message can be queued, Stop stays in reach beside it, quietly. */
+.composer-stop-slot {
+    display: flex;
+    overflow: hidden;
+}
+
+.composer-stop-slot.presence.is-entering { animation-name: composerStopIn; }
+.composer-stop-slot.presence.is-exiting { animation-name: composerStopOut; }
+
+@keyframes composerStopIn { from { opacity: 0; max-inline-size: 0; } to { opacity: 1; max-inline-size: 200px; } }
+@keyframes composerStopOut { from { opacity: 1; max-inline-size: 200px; } to { opacity: 0; max-inline-size: 0; } }
+
 .composer-stop-too {
     display: inline-flex;
     align-items: center;
@@ -288,7 +314,7 @@
     border-radius: var(--radius-full);
     color: var(--text-secondary);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
 }
 
@@ -297,12 +323,12 @@
     color: var(--text-primary);
 }
 
-.composer-send:hover:not(:disabled) {
+.composer-send:hover:not(:disabled):not(.is-blocked) {
     background: var(--action-fill-hover);
     transform: translateY(-1px);
 }
 
-.composer-send:active:not(:disabled) {
+.composer-send:active:not(:disabled):not(.is-blocked) {
     transform: scale(0.94);
     transition-duration: var(--duration-press);
 }
@@ -313,10 +339,16 @@
     cursor: default;
 }
 
+.composer-send.is-blocked {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    cursor: default;
+}
+
 /* Stop is neutral: brass is for starting things, not halting them. */
 .composer-send.is-stop {
     background: none;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 80%, var(--bg-input));
+    box-shadow: inset 0 0 0 1px var(--border-control);
     color: var(--text-primary);
 }
 
@@ -499,7 +531,7 @@
     border-radius: var(--radius-md);
     color: var(--text-secondary);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
 }
 
@@ -612,7 +644,7 @@
 
 .skill-menu-row.is-selected { background: var(--bg-hover); }
 
-.skill-menu-name { flex: none; font-weight: 500; }
+.skill-menu-name { flex: none; font-weight: var(--fw-text); }
 
 .skill-menu-desc {
     min-width: 0;
@@ -728,7 +760,7 @@
 
 .composer-dictation-text strong {
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
 }
 
 .composer-dictation-action {

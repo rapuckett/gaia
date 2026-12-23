@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { Pencil, Plus, Trash2, Undo2, Eye } from 'lucide-react';
 import * as memoryApi from '../services/memoryApi';
 import { MemoryDamaged, MemoryRepaired, type MemoryRepair } from './MemoryDamaged';
@@ -205,10 +206,14 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
         }
     }, [load, onChanged, showToast, t]);
 
+    const needs = useFormNeeds();
     const add = useCallback(async () => {
         const content = newText.trim();
         const reminder = newCategory === 'reminder';
-        if (!content || (reminder && !newDue)) return;
+        if (!needs.check([
+            { id: 'mem-about-text', missing: !content, message: t('formNeed.aboutText') },
+            { id: 'mem-about-due', missing: reminder && !newDue, message: t('formNeed.reminderDue') },
+        ])) return;
         setBusyId('new');
         try {
             await memoryApi.createKnowledge({ content, category: newCategory, ...(reminder ? { due_at: newDue } : {}) });
@@ -223,7 +228,7 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
         } finally {
             setBusyId(null);
         }
-    }, [newText, newCategory, newDue, load, onChanged, showToast, t]);
+    }, [newText, newCategory, newDue, needs, load, onChanged, showToast, t]);
 
     if (!memoryEnabled) {
         return (
@@ -237,6 +242,9 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
         );
     }
 
+    const textNeed = needs.line('mem-about-text', !newText.trim());
+    const dueNeed = needs.line('mem-about-due', newCategory === 'reminder' && !newDue);
+
     const grouped = ABOUT_GROUPS
         .map(g => ({ ...g, rows: (items ?? []).filter(i => g.categories.includes(i.category)) }))
         .filter(g => g.rows.length > 0);
@@ -249,12 +257,15 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
             {damagedPath && <MemoryDamaged path={damagedPath} onRepaired={repaired} />}
             {repair && <MemoryRepaired repair={repair} />}
 
-            {!damagedPath && <form
+            {!damagedPath && <>
+            <form
                 className="mem-about-add"
                 onSubmit={e => { e.preventDefault(); add(); }}
             >
                 <input
+                    id="mem-about-text"
                     className="mem-input"
+                    {...needProps('mem-about-text', textNeed)}
                     placeholder={t.bare('mem.about.addPlaceholder')}
                     aria-label={t('mem.about.addLabel')}
                     value={newText}
@@ -273,7 +284,9 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
                 </select>
                 {newCategory === 'reminder' && (
                     <input
+                        id="mem-about-due"
                         type="datetime-local"
+                        {...needProps('mem-about-due', dueNeed)}
                         className="mem-input mem-about-when"
                         aria-label={t('mem.about.when')}
                         value={newDue}
@@ -283,11 +296,14 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
                 <button
                     className="btn-primary"
                     type="submit"
-                    disabled={!newText.trim() || (newCategory === 'reminder' && !newDue) || busyId === 'new'}
+                    disabled={busyId === 'new'}
                 >
                     <Plus size={14} /> {t('mem.about.add')}
                 </button>
-            </form>}
+            </form>
+            <NeedLine id="mem-about-text" message={textNeed} />
+            <NeedLine id="mem-about-due" message={dueNeed} />
+            </>}
 
             {forgotten.map(entry => {
                 const { item, count } = entry;

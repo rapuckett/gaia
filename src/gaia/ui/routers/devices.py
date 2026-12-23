@@ -65,7 +65,12 @@ from ..devices.push import (
     PUSH_HANDLE_BYTES,
     PUSH_KEY_BYTES,
     PUSH_SEND_TOKEN_BYTES,
+    TEST_NOT_SET_UP,
+    TEST_RELAY_ERROR,
+    TEST_RELAY_REJECTED,
+    TEST_SENT,
     PushRefused,
+    PushTestTooSoon,
     decode_b64url,
     relay_parts,
     stored_relay_host,
@@ -82,6 +87,7 @@ from ..models import (
     DevicePushStatus,
     DeviceRemoved,
     DeviceRoutes,
+    DeviceTestPushResult,
     PairedDevice,
     PairedDeviceList,
 )
@@ -135,8 +141,8 @@ _PC_OR_DEVICE = [Depends(require_pc_or_allowed_device)]
 
 #: What a device sees in place of a PC-side failure, which can name PC paths.
 DEVICE_ACCESS_ERROR = (
-    "Something on the PC is stopping paired devices. Open Settings › Phones "
-    "and tablets on the PC to see what."
+    "Something on the PC is stopping paired devices. Open Settings › Connectors › "
+    "Phones and tablets on the PC to see what."
 )
 
 
@@ -152,7 +158,11 @@ _DISCORD_KEPT = (PairingKept, BridgeStateError)
 def _discord_kept(request: Request, e: Exception, end_device: str = "") -> JSONResponse:
     """A 500 saying so; *end_device*'s other requests end once it is sent."""
     logger.error("A removed device's Discord pairing was kept: %s", e)
-    reason = str(e) if is_local_pc(request) else "Open Settings › Messaging on the PC."
+    reason = (
+        str(e)
+        if is_local_pc(request)
+        else "Open Settings › Connectors › Messaging on the PC."
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -456,6 +466,57 @@ def turn_off_push(
     return {"enabled": False, "relay_host": None}
 
 
+#: Each test-banner outcome: the reason the device shows, and its change-log kind.
+_TEST_PUSH_OUTCOMES = {
+    TEST_SENT: ("The push service accepted it.", "testBannerSent"),
+    TEST_NOT_SET_UP: (
+        "Alerts from this PC aren't set up on this device.",
+        "testBannerNotSetUp",
+    ),
+    TEST_RELAY_ERROR: ("The push service didn't accept it.", "testBannerFailed"),
+    TEST_RELAY_REJECTED: (
+        "The relay no longer accepts this phone, so push was turned off. "
+        "Set up notifications again.",
+        "testBannerFailed",
+    ),
+}
+
+
+@router.post(
+    "/me/test-push",
+    response_model=DeviceTestPushResult,
+    responses={429: {"description": "Asked again within 30 s; see retry_after."}},
+)
+def send_test_push(
+    request: Request, device_id: str = Depends(require_allowed_device)
+) -> Any:
+    """Send this device, and only this one, a test banner through its relay now."""
+    access = _access(request)
+    device = next((d for d in access.devices() if d.id == device_id), None)
+    if device is None:
+        raise HTTPException(status_code=403, detail="This device is no longer paired.")
+    try:
+        status = request.app.state.push.send_test(device, access.push_record(device_id))
+    except PushTestTooSoon as e:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": f"A test banner was just sent. Try again in {e.retry_after} s.",
+                "retry_after": e.retry_after,
+            },
+            headers={"Retry-After": str(e.retry_after), "Cache-Control": "no-store"},
+        )
+    reason, change = _TEST_PUSH_OUTCOMES[status]
+    record_device_change(request, change)
+    if status == TEST_RELAY_REJECTED:
+        return {
+            "status": TEST_RELAY_ERROR,
+            "reason": reason,
+            "reason_code": "relay_rejected",
+        }
+    return {"status": status, "reason": reason}
+
+
 @router.delete(SELF_ROUTE.removeprefix("/api/devices"), status_code=204)
 def unpair_this_device(
     request: Request, device_id: str = Depends(require_device)
@@ -545,7 +606,7 @@ def device_changes(
         raise HTTPException(
             status_code=403,
             detail="A paired device can see only its own changes. See every "
-            "device's on the PC, in Settings > Phones and tablets.",
+            "device's on the PC, in Settings › Connectors › Phones and tablets.",
         )
     access = _access(request)
     with _folder_checked(request):

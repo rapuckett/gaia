@@ -71,11 +71,13 @@ export interface ChatRow {
     pinned: boolean;
     unsent: number;
     failed: number;
-    /** The status word's key ("Has a question" for a chat that asks one); null while quiet or queued. */
+    /** The status word's key ("Has a question" for a chat that asks one, "Waiting" for one in line); null while quiet. */
     word: MessageKey | null;
     /** The chat's icon name and hue as the server named them; absent shows the neutral icon. */
     icon?: string;
     iconHue?: string;
+    /** The user picked the icon; the picker then offers "Let GAIA pick". */
+    iconCustom?: boolean;
 }
 
 export interface ChatSection {
@@ -118,9 +120,10 @@ export function buildChatSections({
                 active,
                 unread,
                 dot,
-                word: dot && dot !== 'queued' ? (dot === 'waiting' && live.awaiting[s.id] === 'question' ? 'row.status.question' : STATUS_TITLE[dot]) : null,
+                word: dot === 'queued' ? 'row.status.inLine' : dot ? (dot === 'waiting' && live.awaiting[s.id] === 'question' ? 'row.status.question' : STATUS_TITLE[dot]) : null,
                 icon: s.icon,
                 iconHue: s.icon_hue,
+                iconCustom: !!s.icon_is_custom,
                 place: live.queued.indexOf(s.id) + 1,
                 private: !!s.private,
                 pinned: !!s.pinned,
@@ -158,8 +161,13 @@ export interface RowText {
     aria: string;
 }
 
+/** A chat's place in line for the GPU: "Next in line", then "2nd in line". */
+export function placeText(place: number, t: Translate): string | null {
+    return place === 1 ? t('row.nextInLine') : place > 1 ? placeInLine(t, 'row.queuePlace', place) : null;
+}
+
 export function rowText(row: ChatRow, t: Translate): RowText {
-    const place = row.place > 0 ? placeInLine(t, 'row.queuePlace', row.place) : null;
+    const place = placeText(row.place, t);
     const status = row.dot ? [t(STATUS_TITLE[row.dot]), place].filter(Boolean).join(', ') : null;
     const waiting = row.failed > 0 ? t.plural('row.notSent', row.failed) : row.unsent > 0 ? t.plural('row.toSend', row.unsent) : null;
     const note = [place, waiting].filter(Boolean).join(' · ') || null;
@@ -201,11 +209,11 @@ export function searchedSessions(
     return sessions.filter((s) => foldText(s.title).includes(needle) || hits.has(s.id));
 }
 
-export type RowAction = 'rename' | 'pin' | 'unpin' | 'copyId' | 'copyTitle' | 'delete';
+export type RowAction = 'rename' | 'changeIcon' | 'pin' | 'unpin' | 'copyId' | 'copyTitle' | 'delete';
 
 /** The "⋯" menu's items, in the web menu's order; a pinned chat offers Unpin. */
 export function rowActions(row: Pick<ChatRow, 'pinned'>): RowAction[] {
-    return ['rename', row.pinned ? 'unpin' : 'pin', 'copyId', 'copyTitle', 'delete'];
+    return ['rename', 'changeIcon', row.pinned ? 'unpin' : 'pin', 'copyId', 'copyTitle', 'delete'];
 }
 
 export interface CopyNotice {
@@ -233,4 +241,45 @@ export async function copyRowText(
 export function renamedTitle(draft: string, previous: string): string | null {
     const title = draft.trim().slice(0, MAX_SESSION_TITLE_CHARS).trim();
     return !title || draft === previous || title === previous ? null : title;
+}
+
+/** How many chats need the person, are working or wait for the GPU. */
+export function runCounts(sections: readonly ChatSection[]): { needs: number; working: number; queued: number } {
+    const dots = sections.flatMap((s) => s.data.map((r) => r.dot));
+    const count = (dot: RowStatus) => dots.filter((d) => d === dot).length;
+    return { needs: count('waiting'), working: count('running'), queued: count('queued') };
+}
+
+/** "1 chat needs you, 2 chats working"; null when none is. */
+export function runsLabel(counts: ReturnType<typeof runCounts>, t: Translate): string | null {
+    const parts = [
+        counts.needs && t.plural('sidebar.runs.needsYou', counts.needs),
+        counts.working && t.plural('sidebar.runs.working', counts.working),
+        counts.queued && t.plural('sidebar.runs.queued', counts.queued),
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : null;
+}
+
+export interface RunChip {
+    dot: RowStatus;
+    /** The whole sentence: "1 chat needs you". */
+    label: string;
+    /** Where the first chat in this state sits in the list. */
+    at: { sectionIndex: number; itemIndex: number; id: string };
+}
+
+/** One chip per state with chats, each carrying the place of its first chat. */
+export function runChips(sections: readonly ChatSection[], t: Translate): RunChip[] {
+    const states: [RowStatus, 'needsYou' | 'working' | 'queued'][] = [
+        ['waiting', 'needsYou'],
+        ['running', 'working'],
+        ['queued', 'queued'],
+    ];
+    return states.flatMap(([dot, key]) => {
+        const n = sections.reduce((sum, sec) => sum + sec.data.filter((r) => r.dot === dot).length, 0);
+        const sectionIndex = sections.findIndex((sec) => sec.data.some((r) => r.dot === dot));
+        if (!n || sectionIndex < 0) return [];
+        const itemIndex = sections[sectionIndex].data.findIndex((r) => r.dot === dot);
+        return [{ dot, label: t.plural(`sidebar.runs.${key}`, n), at: { sectionIndex, itemIndex, id: sections[sectionIndex].data[itemIndex].id } }];
+    });
 }

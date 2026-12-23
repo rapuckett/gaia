@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { isKeyStoreLocked, keyStoreOf } from '@webui/utils/keyStore';
@@ -70,7 +71,8 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
     const retryRefused = useDeviceRefused('POST', ENDPOINTS.providersKeyStoreRetry);
     const { ask, sheet } = useConfirmSheet();
     const [key, setKey] = useState(seed?.typed ?? '');
-    const typeFirst = useTypeFirst(key);
+    const typeFirst = useTypeFirst(key, t('formNeed.apiKey', { name: ltr(name) }));
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
     const [replacing, setReplacing] = useState(!!seed?.replacing);
     const [gateway, setGateway] = useState({ ...NO_GATEWAY, ...seed?.gateway });
     const [refused, setRefused] = useState(false);
@@ -196,8 +198,12 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
 
     const onSubmit = () => {
         const typed = key.trim();
+        if (!typed) {
+            typeFirst.flag();
+            keyField.current?.focus();
+            return;
+        }
         setKey('');
-        if (!typed) return;
         setOutcome(null);
         send(typed, isGateway ? typedGateway(gateway) : undefined, false);
     };
@@ -291,8 +297,10 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         autoFocus={replacing && !seed}
                         disabled={busy}
                         returnKeyType="done"
-                        onSubmitEditing={() => (key.trim() ? (busy ? undefined : onSubmit()) : typeFirst.flag())}
+                        onSubmitEditing={() => (busy ? undefined : onSubmit())}
+                        inputRef={keyField}
                         error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="provider-key-field"
                     />
                     {isGateway ? (
@@ -322,7 +330,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         full
                         label={t(replacing ? 'settings.key.save' : 'settings.key.connect')}
                         busy={sendKey.isPending}
-                        disabled={busy || !key.trim()}
+                        disabled={busy}
                         onPress={onSubmit}
                         testID="provider-key-connect"
                     />

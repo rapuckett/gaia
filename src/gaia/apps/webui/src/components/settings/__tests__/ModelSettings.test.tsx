@@ -149,7 +149,10 @@ describe('ModelSettings provider keys', () => {
         const card = await openFireworks();
         expect(within(card).queryByLabelText('Fireworks AI API key')).not.toBeInTheDocument();
         fireEvent.click(within(card).getByRole('button', { name: 'Replace' }));
-        expect(within(card).getByRole('button', { name: 'Save key' })).toBeDisabled();
+        expect(within(card).getByRole('button', { name: 'Save key' })).toBeEnabled();
+        fireEvent.click(within(card).getByRole('button', { name: 'Save key' }));
+        expect(within(card).getByRole('alert')).toHaveTextContent('Paste your Fireworks AI API key.');
+        expect(mockedApi.connectProviderWaitingForOs).not.toHaveBeenCalled();
         fireEvent.change(within(card).getByLabelText('Fireworks AI API key'), { target: { value: 'fw-new' } });
         fireEvent.click(within(card).getByRole('button', { name: 'Save key' }));
         await waitFor(() => expect(mockedApi.connectProviderWaitingForOs).toHaveBeenCalledWith('fireworks', { api_key: 'fw-new' }, expect.any(Function), expect.any(Function)));
@@ -225,7 +228,7 @@ describe('ModelSettings provider keys', () => {
         const card = await openFireworks();
         expect(within(card).getByLabelText('Fireworks AI API key')).toHaveAttribute('type', 'password');
         expect(within(card).getByText('No key yet.')).toBeInTheDocument();
-        expect(within(card).getByRole('button', { name: 'Connect' })).toBeDisabled();
+        expect(within(card).getByRole('button', { name: 'Connect' })).toBeEnabled();
         expect(within(card).queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument();
     });
 

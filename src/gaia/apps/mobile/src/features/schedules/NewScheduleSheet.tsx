@@ -146,7 +146,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                         maxLines={3}
                         autoFocus={!editing}
                         inputRef={whenRef}
-                        error={tried && !when.trim() ? t('mobileApp.schedules.needTime') : undefined}
+                        error={tried && !when.trim() ? t('formNeed.scheduleWhen') : undefined}
                         testID="schedule-form-when"
                     />
                 </Stack>
@@ -167,7 +167,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                 ) : null}
                 {rejected ? (
                     <Notice
-                        tone="danger"
+                        tone="warning"
                         title={t('schedules.notUnderstood')}
                         message={/[A-Za-z]/.test(when) ? parsed.description : undefined}
                     />
@@ -182,7 +182,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     placeholder={t.bare('schedules.namePlaceholder')}
                     accessibilityLabel={t('schedules.namePlaceholder')}
                     inputRef={nameRef}
-                    error={nameTaken ? t('schedules.nameTaken') : tried && !name.trim() ? t('mobileApp.schedules.needName') : undefined}
+                    error={nameTaken ? t('schedules.nameTaken') : tried && !name.trim() ? t('formNeed.scheduleName') : undefined}
                     hint={editing ? t('schedules.nameLocked') : undefined}
                     disabled={editing !== undefined}
                     testID="schedule-form-name"
@@ -195,7 +195,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     accessibilityLabel={t('schedules.promptPlaceholder')}
                     multiline
                     inputRef={promptRef}
-                    error={tried && !prompt.trim() ? t('mobileApp.schedules.needPrompt') : undefined}
+                    error={tried && !prompt.trim() ? t('formNeed.schedulePrompt') : undefined}
                     testID="schedule-form-prompt"
                 />
                 {formError ? <Notice tone="danger" message={editing ? t('schedules.editFailed') : formError.text} detail={editing ? (formError.detail ?? formError.text) : formError.detail} /> : null}

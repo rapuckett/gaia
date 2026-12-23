@@ -49,7 +49,7 @@ function isAlreadyWaiting(err: GaiaApiError): boolean {
  * It comes with a 423 when the store is locked or its prompt was closed, and a 409 while the prompt is still unanswered.
  */
 export const KEY_STORE_LOCKED_DETAIL =
-    "The PC's key store is locked or its prompt was closed. Approve the prompt on the PC, or choose Try again in Settings \u203a Model.";
+    "The PC's key store is locked or its prompt was closed. Approve the prompt on the PC, or choose Try again in Settings \u203a Models \u203a Model provider.";
 
 const keyOf = (kind: DevicePromptEvent['kind'], action: string) => `${kind}\u0000${action}`;
 

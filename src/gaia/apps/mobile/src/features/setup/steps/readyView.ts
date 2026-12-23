@@ -37,9 +37,9 @@ export function readyView(run: SetupRunStatus | null, plan: SetupPlan | undefine
     };
 }
 
-/** A first run has no earlier chat to pick up, so "Check in" shows only when setup is run again. */
-export function starterCards(cards: StartCard[] | undefined, again: boolean): StartCard[] {
-    return again ? (cards ?? []) : (cards ?? []).filter((c) => c.skill !== 'check-in');
+/** A first run has no earlier chat to pick up, so "Check in" shows only when setup is run again; "Inbox triage" only where mail can be read. */
+export function starterCards(cards: StartCard[] | undefined, again: boolean, noMail = false): StartCard[] {
+    return (cards ?? []).filter((c) => (again || c.skill !== 'check-in') && !(noMail && c.skill === 'inbox-triage'));
 }
 
 /** What setup left on the PC, one line each; the screen words each by `kind`. */

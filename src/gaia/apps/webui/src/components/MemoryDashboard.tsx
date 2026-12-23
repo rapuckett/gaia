@@ -24,6 +24,8 @@ import {
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
 import { ConfirmSheet } from './setup/ConfirmSheet';
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
+import { InToastDock } from './ToastDock';
 import './MemoryDashboard.css';
 
 // ── Type definitions ─────────────────────────────────────────────────────
@@ -194,7 +196,8 @@ export function MemoryDashboard() {
 
     // UI state
     const [loading, setLoading] = useState(true);
-    const [loadFailed, setLoadFailed] = useState(false);
+    /** The Advanced reads whose latest try failed, so a failure never reads as an empty memory. */
+    const [failedLoads, setFailedLoads] = useState<ReadonlySet<string>>(new Set());
     const [hoveredBar, setHoveredBar] = useState<number | null>(null);
     const [showMaintenanceMenu, setShowMaintenanceMenu] = useState(false);
     const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
@@ -257,6 +260,7 @@ export function MemoryDashboard() {
     const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
     const [confirmGoalDeleteId, setConfirmGoalDeleteId] = useState<string | null>(null);
     const [showAddGoalForm, setShowAddGoalForm] = useState(false);
+    const memNeeds = useFormNeeds();
     const [goalForm, setGoalForm] = useState({ title: '', description: '', priority: 'medium' as memoryApi.Priority });
 
     // The server refused a PC-only call (scan, save, refresh, reset): this window isn't on the PC.
@@ -382,23 +386,36 @@ export function MemoryDashboard() {
         }
     }, []);
 
+    const markLoad = useCallback((what: string, ok: boolean) => {
+        setFailedLoads(prev => {
+            if (prev.has(what) !== ok) return prev;
+            const next = new Set(prev);
+            if (ok) next.delete(what); else next.add(what);
+            return next;
+        });
+    }, []);
+
     const loadStats = useCallback(async () => {
         try {
             const data = await memoryApi.getMemoryStats();
             setStats(data);
+            markLoad('stats', true);
         } catch (err) {
             log.system.warn('Failed to load memory stats', err);
+            markLoad('stats', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadActivity = useCallback(async () => {
         try {
             const data = await memoryApi.getMemoryActivity(activityDays);
             setActivity(data);
+            markLoad('activity', true);
         } catch (err) {
             log.system.warn('Failed to load memory activity', err);
+            markLoad('activity', false);
         }
-    }, [activityDays]);
+    }, [activityDays, markLoad]);
 
     const loadKnowledge = useCallback(async () => {
         try {
@@ -415,55 +432,67 @@ export function MemoryDashboard() {
                 include_superseded: includeSuperseded,
             });
             setKnowledge(data);
+            markLoad('knowledge', true);
         } catch (err) {
             log.system.warn('Failed to load knowledge', err);
+            markLoad('knowledge', false);
         }
-    }, [kCategories, kContext, kEntity, kSearch, kSort, kOrder, kOffset, includeSuperseded]);
+    }, [kCategories, kContext, kEntity, kSearch, kSort, kOrder, kOffset, includeSuperseded, markLoad]);
 
     const loadTools = useCallback(async () => {
         try {
             const data = await memoryApi.getToolSummary();
             setTools(data);
+            markLoad('tools', true);
         } catch (err) {
             log.system.warn('Failed to load tool summary', err);
+            markLoad('tools', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadConversations = useCallback(async () => {
         try {
             const data = await memoryApi.getMemoryConversations(20);
             setConversations(data);
+            markLoad('conversations', true);
         } catch (err) {
             log.system.warn('Failed to load conversations', err);
+            markLoad('conversations', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadUpcoming = useCallback(async () => {
         try {
             const data = await memoryApi.getUpcomingItems(UPCOMING_DAYS);
             setUpcoming(data);
+            markLoad('upcoming', true);
         } catch (err) {
             log.system.warn('Failed to load upcoming items', err);
+            markLoad('upcoming', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadEmbeddingCoverage = useCallback(async () => {
         try {
             const data = await memoryApi.getEmbeddingCoverage();
             setEmbeddingCoverage(data);
+            markLoad('coverage', true);
         } catch (err) {
             log.system.warn('Failed to load embedding coverage', err);
+            markLoad('coverage', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadEntities = useCallback(async () => {
         try {
             const data = await memoryApi.getEntities();
             setEntities(data || []);
+            markLoad('entities', true);
         } catch (err) {
             log.system.warn('Failed to load entities', err);
+            markLoad('entities', false);
         }
-    }, []);
+    }, [markLoad]);
 
     const loadSettings = useCallback(async () => {
         try {
@@ -471,10 +500,12 @@ export function MemoryDashboard() {
             setMcpMemoryEnabled(s.mcp_memory_enabled);
             setMemoryEnabled(s.memory_enabled);
             setSystemDiscoveryConsent(s.system_discovery_consent);
+            markLoad('settings', true);
         } catch (err) {
             log.system.warn('Failed to load memory settings', err);
+            markLoad('settings', false);
         }
-    }, []);
+    }, [markLoad]);
 
     /** `quiet` re-reads without swapping the list for a spinner. */
     const loadGoals = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
@@ -509,7 +540,7 @@ export function MemoryDashboard() {
     }, [loadGoals, showToast, t]);
 
     const createGoal = useCallback(async () => {
-        if (!goalForm.title.trim()) return;
+        if (!memNeeds.check([{ id: 'mem-goal-title', missing: !goalForm.title.trim(), message: t('formNeed.goalTitle') }])) return;
         setGoalFormError(null);
         try {
             await memoryApi.createGoal(goalForm);
@@ -522,7 +553,7 @@ export function MemoryDashboard() {
         setGoalForm({ title: '', description: '', priority: 'medium' });
         setShowAddGoalForm(false);
         loadGoals();
-    }, [goalForm, loadGoals, t]);
+    }, [goalForm, loadGoals, memNeeds, t]);
 
     // A goal list that reads again makes a "list is damaged" form error stale.
     useEffect(() => {
@@ -559,8 +590,8 @@ export function MemoryDashboard() {
 
     const loadAll = useCallback(async () => {
         setLoading(true);
-        setLoadFailed(false);
         const clearAdvanced = () => {
+            setFailedLoads(new Set());
             setStats(null);
             setActivity([]);
             setKnowledge(null);
@@ -601,9 +632,6 @@ export function MemoryDashboard() {
                 ...(found.supports.goals ? [loadGoals()] : []),
             ]);
             setAboutReloadKey(k => k + 1);
-        } catch (err) {
-            setLoadFailed(true);
-            log.system.error('Memory dashboard load failed', err);
         } finally {
             setLoading(false);
         }
@@ -798,7 +826,8 @@ export function MemoryDashboard() {
             () => showToast(t('mem.toast.idCopied'), 'info'),
             (err) => {
                 log.ui.warn(`Couldn't copy knowledge ID ${id}`, err);
-                showToast(t('mem.toast.copyFailed', { error: errorText(err) }), 'error');
+                const blocked = err instanceof DOMException && err.name === 'NotAllowedError';
+                showToast(blocked ? t('mem.toast.copyBlocked') : t('mem.toast.copyFailed', { error: errorText(err) }), 'error');
             },
         );
     }, [showToast, t]);
@@ -1028,7 +1057,7 @@ export function MemoryDashboard() {
 
     const saveDiscoveryItems = useCallback(async () => {
         const selected = discItems.filter(i => i._checked);
-        if (selected.length === 0) return;
+        if (!memNeeds.check([{ id: 'mem-disc-first', missing: selected.length === 0, message: t('formNeed.pickItem') }])) return;
         setDiscPhase('saving');
         try {
             // Strip the local _checked field before sending
@@ -1044,7 +1073,7 @@ export function MemoryDashboard() {
             else showToast(t('mem.disc.saveFailed', { error: errorText(err) }), 'error');
             setDiscPhase('review');
         }
-    }, [discItems, refreshKnowledgeViews, showToast, t]);
+    }, [discItems, memNeeds, refreshKnowledgeViews, showToast, t]);
 
     // ── Profile Setup: Inference ───────────────────────────────────────
 
@@ -1105,7 +1134,7 @@ export function MemoryDashboard() {
 
     const saveInferenceItems = useCallback(async () => {
         const selected = infItems.filter(i => i._checked);
-        if (selected.length === 0) return;
+        if (!memNeeds.check([{ id: 'mem-inf-first', missing: selected.length === 0, message: t('formNeed.pickItem') }])) return;
         setInfPhase('saving');
         try {
             const payload = selected.map(({ _checked, ...rest }) => rest);
@@ -1120,7 +1149,7 @@ export function MemoryDashboard() {
             else showToast(t('mem.inf.saveFailed', { error: errorText(err) }), 'error');
             setInfPhase('review');
         }
-    }, [infItems, refreshKnowledgeViews, showToast, t]);
+    }, [infItems, memNeeds, refreshKnowledgeViews, showToast, t]);
 
     // Auto-scroll log containers
     useEffect(() => {
@@ -1172,7 +1201,7 @@ export function MemoryDashboard() {
                         >
                             <ArrowLeft size={18} />
                         </button>
-                        <h1>{t('mem.title')} <span className="mem-beta" style={{ fontSize: 11, fontWeight: 500, color: 'var(--accent-yellow)', background: 'var(--accent-yellow-dim)', padding: '2px 8px', borderRadius: 4, marginInlineStart: 8, verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('mem.beta')}</span></h1>
+                        <h1>{t('mem.title')} <span className="mem-beta" style={{ fontSize: 11, fontWeight: 'var(--fw-text)', color: 'var(--accent-yellow)', background: 'var(--accent-yellow-dim)', padding: '2px 8px', borderRadius: 4, marginInlineStart: 8, verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('mem.beta')}</span></h1>
                     </div>
                     <div className="memory-dashboard-header-actions">
                         {activeTab === 'advanced' && <>
@@ -1334,13 +1363,13 @@ export function MemoryDashboard() {
                     )}
 
                     {activeTab === 'advanced' && (<>
-                    {loading && !stats ? (
+                    {loading && !(stats && knowledge) ? (
                         <div className="mem-loading">
                             <div className="mem-spinner" />
                             {t('mem.loadingData')}
                         </div>
-                    ) : loadFailed ? (
-                        <div className="mem-empty">
+                    ) : failedLoads.size > 0 && (!(stats && knowledge) || (!memoryEnabled && failedLoads.has('settings'))) ? (
+                        <div className="mem-empty" role="alert">
                             <div className="mem-empty-icon"><AlertTriangle size={32} /></div>
                             <p>{t('mem.loadFailed')}</p>
                             <button className="btn-secondary" onClick={loadAll} style={{ marginTop: 12 }}>
@@ -1359,6 +1388,14 @@ export function MemoryDashboard() {
                             )}
 
                             {memoryEnabled && <>
+                            {failedLoads.size > 0 && (
+                                <div className="mem-advanced-error" role="alert">
+                                    <AlertTriangle size={14} /> {t('mem.loadFailed')}
+                                    <button className="btn-secondary" onClick={loadAll}>
+                                        <RefreshCw size={14} /> {t('mem.retry')}
+                                    </button>
+                                </div>
+                            )}
                             {stats?.embedding_error && (
                                 <div className="mem-advanced-error" role="alert">
                                     <AlertTriangle size={14} /> <bdi>{stats.embedding_error}</bdi>
@@ -1506,7 +1543,7 @@ export function MemoryDashboard() {
                                 ) : (
                                     <div className="mem-empty">
                                         <div className="mem-empty-icon"><TrendingUp size={28} /></div>
-                                        <p>{t('mem.activity.empty')}</p>
+                                        <p>{t(failedLoads.has('activity') ? 'settings.connectors.unavailableStatus' : 'mem.activity.empty')}</p>
                                     </div>
                                 )}
                             </div>
@@ -1984,7 +2021,7 @@ export function MemoryDashboard() {
                                     ) : (
                                         <div className="mem-empty">
                                             <div className="mem-empty-icon"><Wrench size={28} /></div>
-                                            <p>{t('mem.tools.empty')}</p>
+                                            <p>{t(failedLoads.has('tools') ? 'settings.connectors.unavailableStatus' : 'mem.tools.empty')}</p>
                                         </div>
                                     )}
                                 </div>
@@ -2017,7 +2054,7 @@ export function MemoryDashboard() {
                                     ) : (
                                         <div className="mem-empty">
                                             <div className="mem-empty-icon"><CheckCircle size={28} /></div>
-                                            <p>{t('mem.upcoming.empty')}</p>
+                                            <p>{t(failedLoads.has('upcoming') ? 'settings.connectors.unavailableStatus' : 'mem.upcoming.empty')}</p>
                                         </div>
                                     )}
                                 </div>
@@ -2105,7 +2142,7 @@ export function MemoryDashboard() {
                                 ) : (
                                     <div className="mem-empty">
                                         <div className="mem-empty-icon"><MessageSquare size={28} /></div>
-                                        <p>{t('mem.conv.empty')}</p>
+                                        <p>{t(failedLoads.has('conversations') ? 'settings.connectors.unavailableStatus' : 'mem.conv.empty')}</p>
                                     </div>
                                 )}
                             </div>
@@ -2155,7 +2192,7 @@ export function MemoryDashboard() {
                             {/* ── Settings ─────────────────────── */}
                             <div className="mem-section">
                                 <div className="mem-section-title">
-                                    <Shield size={14} /> {t('mem.settings.title')} <span className="mem-beta" style={{ fontSize: 10, fontWeight: 500, color: 'var(--accent-yellow)', background: 'var(--accent-yellow-dim)', padding: '1px 6px', borderRadius: 4, marginInlineStart: 6, verticalAlign: 'middle' }}>{t('mem.beta')}</span>
+                                    <Shield size={14} /> {t('mem.settings.title')} <span className="mem-beta" style={{ fontSize: 10, fontWeight: 'var(--fw-text)', color: 'var(--accent-yellow)', background: 'var(--accent-yellow-dim)', padding: '1px 6px', borderRadius: 4, marginInlineStart: 6, verticalAlign: 'middle' }}>{t('mem.beta')}</span>
                                 </div>
                                 <div className="mem-setting-row">
                                     <div className="mem-setting-info">
@@ -2404,6 +2441,8 @@ export function MemoryDashboard() {
                                                 <label key={i} className="mem-review-item">
                                                     <input
                                                         type="checkbox"
+                                                        id={i === 0 ? 'mem-disc-first' : undefined}
+                                                        {...(i === 0 ? needProps('mem-disc-first', memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))) : {})}
                                                         checked={item._checked}
                                                         disabled={discPhase === 'saving' || discPhase === 'done'}
                                                         onChange={() => {
@@ -2437,10 +2476,11 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
+                                        <NeedLine id="mem-disc-first" message={memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
-                                                disabled={pcOnly || discPhase === 'saving' || discPhase === 'done' || discItems.filter(i => i._checked).length === 0}
+                                                disabled={pcOnly || discPhase === 'saving' || discPhase === 'done'}
                                                 onClick={saveDiscoveryItems}
                                             >
                                                 {discPhase === 'saving' ? (
@@ -2519,6 +2559,8 @@ export function MemoryDashboard() {
                                                 <label key={i} className="mem-review-item">
                                                     <input
                                                         type="checkbox"
+                                                        id={i === 0 ? 'mem-inf-first' : undefined}
+                                                        {...(i === 0 ? needProps('mem-inf-first', memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))) : {})}
                                                         checked={item._checked}
                                                         disabled={infPhase === 'saving' || infPhase === 'done'}
                                                         onChange={() => {
@@ -2535,10 +2577,11 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
+                                        <NeedLine id="mem-inf-first" message={memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
-                                                disabled={pcOnly || infPhase === 'saving' || infPhase === 'done' || infItems.filter(i => i._checked).length === 0}
+                                                disabled={pcOnly || infPhase === 'saving' || infPhase === 'done'}
                                                 onClick={saveInferenceItems}
                                             >
                                                 {infPhase === 'saving' ? (
@@ -2638,12 +2681,15 @@ export function MemoryDashboard() {
                             {showAddGoalForm && (
                                 <div className="mem-goals-add-form">
                                     <input
+                                        id="mem-goal-title"
                                         className="mem-input"
+                                        {...needProps('mem-goal-title', memNeeds.line('mem-goal-title', !goalForm.title.trim()))}
                                         placeholder={t('mem.goals.titlePlaceholder')}
                                         aria-label={t('mem.goals.titlePlaceholder')}
                                         value={goalForm.title}
                                         onChange={e => setGoalForm(f => ({ ...f, title: e.target.value }))}
                                     />
+                                    <NeedLine id="mem-goal-title" message={memNeeds.line('mem-goal-title', !goalForm.title.trim())} />
                                     <textarea
                                         className="mem-input"
                                         placeholder={t('mem.goals.descPlaceholder')}
@@ -2663,7 +2709,7 @@ export function MemoryDashboard() {
                                             <option value="medium">{t.bare('mem.goals.priorityMedium')}</option>
                                             <option value="high">{t.bare('mem.goals.priorityHigh')}</option>
                                         </select>
-                                        <button className="btn-primary" disabled={!goalForm.title.trim()} onClick={createGoal}>{t('mem.goals.create')}</button>
+                                        <button className="btn-primary" onClick={createGoal}>{t('mem.goals.create')}</button>
                                         <button className="btn-secondary" onClick={() => { setGoalFormError(null); setShowAddGoalForm(false); }}>{t('mem.cancel')}</button>
                                     </div>
                                     {goalFormError && <p className="mem-form-error" role="alert"><bdi>{goalFormError}</bdi></p>}
@@ -2793,16 +2839,18 @@ export function MemoryDashboard() {
 
             {/* Toast container */}
             {toasts.length > 0 && (
-                <div className="mem-toast-container" aria-live="polite">
-                    {toasts.map(toast => (
-                        <div key={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
-                            {toast.type === 'success' && <CheckCircle size={14} />}
-                            {toast.type === 'error' && <AlertTriangle size={14} />}
-                            {toast.type === 'info' && <Brain size={14} />}
-                            <span>{toast.text}</span>
-                        </div>
-                    ))}
-                </div>
+                <InToastDock>
+                    <div className="mem-toast-container" aria-live="polite">
+                        {toasts.map(toast => (
+                            <div key={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
+                                {toast.type === 'success' && <CheckCircle size={14} />}
+                                {toast.type === 'error' && <AlertTriangle size={14} />}
+                                {toast.type === 'info' && <Brain size={14} />}
+                                <span>{toast.text}</span>
+                            </div>
+                        ))}
+                    </div>
+                </InToastDock>
             )}
             {/* Floating beta confirmation modal */}
             {betaConfirm && (() => {
@@ -2878,11 +2926,11 @@ export function MemoryDashboard() {
                     >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                             <span className="mem-beta" style={{
-                                fontSize: 11, fontWeight: 500, color: 'var(--accent-yellow)',
+                                fontSize: 11, fontWeight: 'var(--fw-text)', color: 'var(--accent-yellow)',
                                 background: 'var(--accent-yellow-dim)', padding: '3px 10px',
                                 borderRadius: 4,
                             }}>{t('mem.beta')}</span>
-                            <h2 id="mem-beta-confirm-title" style={{ fontSize: 16, fontWeight: 500, color: 'var(--text-primary)' }}>
+                            <h2 id="mem-beta-confirm-title" style={{ fontSize: 16, fontWeight: 'var(--fw-title)', color: 'var(--text-primary)' }}>
                                 {t(cfg.title)}
                             </h2>
                         </div>
@@ -2924,7 +2972,7 @@ export function MemoryDashboard() {
                                     }
                                 }}
                                 style={{
-                                    padding: '8px 24px', fontSize: 13, fontWeight: 500,
+                                    padding: '8px 24px', fontSize: 13, fontWeight: 'var(--fw-text)',
                                     borderRadius: 6, border: 'none', cursor: 'pointer',
                                     background: 'var(--accent-fill)',
                                     color: 'var(--accent-fill-text)',

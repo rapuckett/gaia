@@ -1,9 +1,10 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
-import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, Loader, MessageSquarePlus, RefreshCcw, Undo2 } from 'lucide-react';
+import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -11,6 +12,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import * as api from '../services/api';
 import { log } from '../utils/logger';
 import { requestErrorParam } from '../utils/requestErrors';
+import { attachDocuments, attachFailureText } from '../utils/chatDocuments';
 import { formatSize } from '../utils/format';
 import { examplePath } from '../utils/platform';
 import { cleanPastedPath } from '../utils/pastedPath';
@@ -30,6 +32,7 @@ import { needsRetry, serverFailureText, serverNotAddedText, waitsForServerReturn
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './DocumentLibrary.css';
 import { visibleName } from './CalendarApproval';
+import { StatusEyes } from './StatusEyes';
 
 interface PendingRemoval { id: string; name: string }
 
@@ -108,7 +111,7 @@ export function DocumentLibrary() {
     const { documents, setDocuments, setShowDocLibrary, openFileBrowserFromLibrary, openSettings,
             currentSessionId, sessions, updateSessionInList,
             draftDocumentIds, addDraftDocuments, removeDraftDocument } = useChatStore();
-    // Document search off under Settings › Features: the server refuses adds, so don't offer them.
+    // Document search off under Settings › Abilities: the server refuses adds, so don't offer them.
     const [docsOff, setDocsOff] = useState(false);
     useEffect(() => {
         let live = true;
@@ -147,6 +150,7 @@ export function DocumentLibrary() {
     const [folderPath, setFolderPath] = useState('');
     const [includeSubfolders, setIncludeSubfolders] = useState(false);
     const pathInputId = useId();
+    const pathNeeds = useFormNeeds();
     // Upload error state for rich error toasts
     const [uploadError, setUploadError] = useState<{ filename: string; error: string; status?: number; kind?: string | null } | null>(null);
     // Outcome of indexing a folder typed into the path box
@@ -329,30 +333,22 @@ export function DocumentLibrary() {
     }, [targetSessionId, targetChatName, updateSessionInList, addDraftDocuments, t]);
 
     /** Attach a folder's newly indexed documents where the user chose. */
-    const attachIndexed = useCallback(async (docIds: string[], label: string) => {
+    const attachIndexed = useCallback(async (docs: Document[], label: string) => {
+        const docIds = docs.map((d) => d.id).filter(Boolean);
         if (docIds.length === 0) return;
         if (!targetSessionId) {
             addDraftDocuments(docIds);
             log.doc.info(`"${label}" will be attached to the next new chat`);
             return;
         }
-        const attached: string[] = [];
-        for (const id of docIds) {
-            try {
-                await api.attachDocument(targetSessionId, id);
-                attached.push(id);
-            } catch (attachErr) {
-                log.doc.warn(`Could not attach document to session: ${attachErr}`);
-            }
-        }
-        const freshSession = useChatStore.getState().sessions.find(s => s.id === targetSessionId);
-        const existing = freshSession?.document_ids ?? [];
-        const added = attached.filter((id) => !existing.includes(id));
-        if (added.length > 0) {
-            updateSessionInList(targetSessionId, { document_ids: [...existing, ...added] });
+        const failures = await attachDocuments(targetSessionId, docIds);
+        if (failures.length > 0) {
+            const nameOf = (id: string) => docs.find((d) => d.id === id)?.filename || id;
+            setActionError(attachFailureText(t, failures, nameOf, targetChatName));
+            return;
         }
         log.doc.info(`Attached "${label}" to session ${targetSessionId}`);
-    }, [targetSessionId, updateSessionInList, addDraftDocuments]);
+    }, [targetSessionId, targetChatName, addDraftDocuments, t]);
 
     // Shared upload state-machine: preflight extension check, set UI state,
     // run the caller-provided uploader, attach the result where the user
@@ -458,7 +454,7 @@ export function DocumentLibrary() {
      */
     const finishFolderJob = useCallback(async (result: IndexJob | IndexFolderResponse, folderName: string, recursive: boolean, attach = true) => {
         setFolderJob(null);
-        if (attach) await attachIndexed(result.documents.map((d) => d.id).filter(Boolean), folderName);
+        if (attach) await attachIndexed(result.documents, folderName);
         const jobFailure = folderJobFailure(t, result);
         if (jobFailure) {
             setUploadError({ filename: folderName, error: jobFailure, kind: 'folder_job_failed' });
@@ -772,14 +768,15 @@ export function DocumentLibrary() {
         }
     }, [documents, attachToTarget, targetChatName]);
 
+    const pathNeed = pathNeeds.line(pathInputId, !cleanPastedPath(folderPath));
     const handleFolderSubmit = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
         const typed = cleanPastedPath(folderPath);
-        if (!typed) return;
+        if (!pathNeeds.check([{ id: pathInputId, missing: !typed, message: t('formNeed.folderPath') }])) return;
         log.doc.info(`Indexing from path input: ${typed}`);
         const added = await uploadFile(typed, typed.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || 'file');
         if (added) setFolderPath('');
-    }, [folderPath, uploadFile]);
+    }, [folderPath, uploadFile, pathNeeds, pathInputId, t]);
 
     const renderDocStatus = (doc: Document) => {
         const status = doc.indexing_status || 'complete';
@@ -796,7 +793,7 @@ export function DocumentLibrary() {
                     return (
                         <div className="doc-indexing-status">
                             <span className="doc-indexing-label">
-                                <Loader size={12} className="doc-spin" />
+                                <StatusEyes act="read" />
                                 {folderFileState(t, jobFile)}
                             </span>
                         </div>
@@ -811,7 +808,7 @@ export function DocumentLibrary() {
                                 <div className="doc-indexing-bar-fill" />
                             </div>
                             <span className="doc-indexing-label">
-                                <Loader size={12} className="doc-spin" />
+                                <StatusEyes act="read" />
                                 {startTime ? t.hint(t('docs.indexingLabel'), elapsed(startTime)) : t('docs.indexing')}
                             </span>
                         </div>
@@ -992,7 +989,7 @@ export function DocumentLibrary() {
                         >
                             {isUploading ? (
                                 <>
-                                    <div className="upload-spinner" />
+                                    <StatusEyes act="read" />
                                     <p>{uploadStatus}</p>
                                 </>
                             ) : (
@@ -1004,7 +1001,7 @@ export function DocumentLibrary() {
                         </div>
                         <button
                             type="button"
-                            className="btn-secondary drop-zone-browse"
+                            className="btn-primary drop-zone-browse"
                             disabled={docsOff || isUploading}
                             onClick={(e) => { e.stopPropagation(); openFileBrowserFromLibrary(); }}
                             title={t('docs.browseTitle')}
@@ -1028,8 +1025,9 @@ export function DocumentLibrary() {
                                 placeholder={examplePath()}
                                 dir="auto"
                                 disabled={docsOff}
+                                {...needProps(pathInputId, pathNeed)}
                             />
-                            <button type="submit" className="btn-secondary" disabled={!folderPath.trim() || isUploading || docsOff}>
+                            <button type="submit" className="btn-secondary" disabled={isUploading || docsOff}>
                                 {t('docs.index')}
                             </button>
                             <label className="path-subfolders">
@@ -1042,6 +1040,7 @@ export function DocumentLibrary() {
                                 {t('docs.includeSubfolders')}
                             </label>
                         </div>
+                        <NeedLine id={pathInputId} message={pathNeed} />
                     </form>
 
                     {notice && <p className="doc-target-notice">{notice}</p>}
@@ -1152,11 +1151,12 @@ export function DocumentLibrary() {
                             </div>
                         )}
                         {groups.map((group) => (
-                            <section key={group.key} className="doc-group" hidden={!group.docs.some(matchesFilter)} aria-label={group.title}>
-                                <h4 className="doc-group-title">{group.title}</h4>
+                            <section key={group.key} className="library-group" hidden={!group.docs.some(matchesFilter)} aria-label={group.title}>
+                                <h4 className="library-group-title">{group.title}</h4>
                                 {group.docs.map((doc) => (
                                     <div key={doc.id} hidden={!matchesFilter(doc)} className={`doc-row ${doc.indexing_status === 'indexing' ? 'doc-row-indexing' : ''}`}>
                                         <div className="doc-row-head">
+                                            <FileText size={16} strokeWidth={1.75} className="doc-row-icon" aria-hidden="true" />
                                             <div className="doc-info">
                                                 <DocName name={visibleName(doc.filename)} />
                                             </div>

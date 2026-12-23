@@ -210,7 +210,7 @@ const sdxlIdle = (download_progress?: ImageModel['download_progress']): ImageSet
 });
 const IMAGES: ImageSettings = {
     model: 'Z-Image-Turbo', size: null, steps: null, max_steps: 50, models: [imageModel('Z-Image-Turbo')],
-    model_available: true, chat_model: CHAT_MODEL, chat_model_creates_images: true,
+    model_available: true, chat_model: CHAT_MODEL, chat_model_creates_images: true, pictures_turned_off: false,
 };
 const CHAT_NAMES: NonNullable<FakeClientData['providerModels']> = {
     local: { provider: 'local', models: [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)', downloaded: true })] },
@@ -371,7 +371,7 @@ const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
-    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '',
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
     history_compaction: true, history_compaction_locked: false,
 };
@@ -681,19 +681,17 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'spend-near-limit': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { ...cloud([]), spending: spent({ total_usd: 17.4, limit_usd: 20, state: 'near' }) } },
     'spend-over-limit': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { ...cloud([]), spending: spent({ total_usd: 20.3, limit_usd: 20, state: 'reached' }) } },
 
-    // Automations: one of each kind with a paused one, the remove sheet, the delivery notices, empty, a failed read, and an older PC that refuses a phone.
-    'automations-list': autos({ automations: AUTOMATIONS, delivers: true }),
-    'automations-remove': autos({ automations: AUTOMATIONS, delivers: true }, { confirmRemove: 'b2c3d4e5' }),
-    'automations-no-delivery': autos({ automations: AUTOMATIONS, delivers: false }),
-    'automations-delivery-unknown': autos({ automations: AUTOMATIONS, delivers: null }),
-    'automations-empty': autos({ automations: [], delivers: false }),
+    // Automations: one of each kind with a paused one, the remove sheet, empty, a failed read, and an older PC that refuses a phone.
+    'automations-list': autos({ automations: AUTOMATIONS }),
+    'automations-remove': autos({ automations: AUTOMATIONS }, { confirmRemove: 'b2c3d4e5' }),
+    'automations-empty': autos({ automations: [] }),
     'automations-load-failed': autos(new GaiaApiError(500, 'automations.json is not usable: Expecting value: line 1 column 1 (char 0)')),
     'automations-pc-refused': autos(new GaiaApiError(403, PC_ONLY_REFUSAL)),
-    'automations-loading': autos({ automations: [], delivers: true }, { override: { listAutomations: never } }),
+    'automations-loading': autos({ automations: [] }, { override: { listAutomations: never } }),
     // Pause on Call Sam never finishes: tap `#tap=automation-toggle-a1b2c3d4` and its button shows busy while Remove is disabled.
-    'automations-busy': autos({ automations: AUTOMATIONS, delivers: true }, { override: { automationAction: never } }),
+    'automations-busy': autos({ automations: AUTOMATIONS }, { override: { automationAction: never } }),
     // Pause on Call Sam fails: tap `#tap=automation-toggle-a1b2c3d4` and the danger notice shows with the PC's text on its own detail line.
-    'automations-action-error': autos({ automations: AUTOMATIONS, delivers: true }, { override: { automationAction: () => Promise.reject(new GaiaApiError(500, 'scheduler.json is locked by another process')) } }),
+    'automations-action-error': autos({ automations: AUTOMATIONS }, { override: { automationAction: () => Promise.reject(new GaiaApiError(500, 'scheduler.json is locked by another process')) } }),
 
     // SET-MSG-01: the card before the PC has answered, and when the read fails (`Try again`).
     'msg-loading': msg(discord({}), { override: { getDiscordStatus: never } }),
@@ -795,7 +793,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
     'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
     'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
-    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true, feature_tier: 'compact', feature_tier_locked: true }),
+    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true }),
     'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
@@ -830,6 +828,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).
     'images-normal': { section: 'images', gpuMemory: GPU, data: { imageSettings: IMAGES, providerModels: CHAT_NAMES } },
     'images-chat-model-too-small': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, chat_model_creates_images: false }, providerModels: CHAT_NAMES } },
+    'images-pictures-off': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, pictures_turned_off: true }, providerModels: CHAT_NAMES } },
     'images-no-models-only': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, models: [] }, providerModels: CHAT_NAMES } },
     'images-no-models': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, models: [], model_available: false }, providerModels: CHAT_NAMES } },
     'images-model-gone': {
@@ -1033,6 +1032,11 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'features-customized': {
         section: 'features', gpuMemory: GPU,
         data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
+    },
+    // The reasons per part: Automatic left Pictures off for the chat model, Email is on but not reliable on it, and the model isn't measured.
+    'features-reasons': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('balanced', { model_off: ['pictures'], unreliable: { pictures: 'failed_tests', email: 'not_tested' }, measured: false, parts: { ...FULL_HARNESS.modes.balanced, email: true } }) },
     },
     'features-busy': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light', { busy: true }) } },
     'features-full': { section: 'features', gpuMemory: GPU, data: { harness: FULL_HARNESS } },

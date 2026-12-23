@@ -64,6 +64,8 @@ export interface ComposerProps {
     answering?: boolean;
     /** The chat is being created: the text stays editable and Send waits. */
     starting?: boolean;
+    /** A send was refused because GAIA is still starting; the text stays in the box and a line says so. */
+    notReady?: boolean;
     /** Files attached to the message: the + button, a chip each, and their links go out with the text. */
     attachments?: Attachments;
     /** The chat options the + menu offers (Research, Internet, where it runs); one that is on or unusual shows as a chip under the input. */
@@ -133,6 +135,7 @@ export function Composer({
     pairFirst = false,
     initialAskedToPair = false,
     starting = false,
+    notReady = false,
     onVoice,
     attachments,
     attachMenu,
@@ -338,6 +341,10 @@ export function Composer({
     // First-strong isolates keep a Latin file name in one piece inside Arabic text.
     const refusedNames = refused.map((a) => `\u2068${a.name}\u2069`).join(t.bare('composer.refusedJoin'));
     const canSend = !disabledReason && !starting && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
+    // Send stays tappable during an upload so the tap can say to wait.
+    const waitUpload = !!attachments?.uploading && !disabledReason && !starting && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
+    const [uploadTapped, setUploadTapped] = useState(false);
+    if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
 
     // Clears without blurring, so the keyboard stays up for the next message.
     const deliver = (message: string) => {
@@ -359,6 +366,10 @@ export function Composer({
         }
         if (dictating) {
             dictation.stop();
+            return;
+        }
+        if (waitUpload) {
+            setUploadTapped(true);
             return;
         }
         if (!canSend || preparing.current) return;
@@ -445,6 +456,16 @@ export function Composer({
             {prepareError ? (
                 <Presence show kind="height">
                     <PrepareNotice error={prepareError} />
+                </Presence>
+            ) : null}
+            {uploadTapped && attachments?.uploading ? (
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.waitUpload')} testID="composer-wait-upload" />
+                </Presence>
+            ) : null}
+            {notReady && hasContent ? (
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.notReadyYet')} testID="composer-not-ready" />
                 </Presence>
             ) : null}
             {pairFirst && askedToPair ? (
@@ -572,7 +593,7 @@ export function Composer({
                                         accessibilityLabel={sendLabel}
                                         onPress={send}
                                         busy={starting}
-                                        disabled={!canSend && !dictating}
+                                        disabled={!canSend && !dictating && !waitUpload}
                                         dense={narrow}
                                         testID="composer-send"
                                     />

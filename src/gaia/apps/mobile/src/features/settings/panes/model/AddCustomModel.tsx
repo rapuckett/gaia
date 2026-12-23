@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
@@ -36,7 +37,8 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
     const seed = useContext(SeedCustomReport);
     const pending = useContext(SeedCheckPending);
     const [url, setUrl] = useState(seed?.url ?? pending ?? '');
-    const typeFirst = useTypeFirst(url);
+    const typeFirst = useTypeFirst(url, t('formNeed.modelLink'));
+    const urlField = useRef<ComponentRef<typeof TextInput>>(null);
     // A quantization's first file: unique even when two variants share a quant name.
     const [file, setFile] = useState(seed?.file ?? '');
     const [report, setReport] = useState<CustomModelReport | null>(seed);
@@ -65,6 +67,15 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                 fail(err);
             },
         });
+    };
+
+    const checkLink = () => {
+        if (!url.trim()) {
+            typeFirst.flag();
+            urlField.current?.focus();
+            return;
+        }
+        runCheck('');
     };
 
     const runAdd = () => {
@@ -107,8 +118,10 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                     label={t('settings.custom.title')}
                     placeholder={EXAMPLE_LINK}
                     returnKeyType="go"
-                    onSubmitEditing={() => { if (!url.trim()) typeFirst.flag(); else if (!busy) runCheck(''); }}
+                    onSubmitEditing={() => { if (!busy) checkLink(); }}
+                    inputRef={urlField}
                     error={typeFirst.error}
+                    errorTone={typeFirst.tone}
                     url
                     disabled={busy}
                     testID="custom-model-url"
@@ -116,9 +129,9 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                 <Button
                     label={t.bare('settings.custom.check')}
                     accessibilityLabel={t('settings.custom.check')}
-                    onPress={() => runCheck('')}
+                    onPress={checkLink}
                     busy={checking}
-                    disabled={busy || !url.trim()}
+                    disabled={busy}
                     testID="custom-model-check"
                 />
                 {report && report.ok ? (

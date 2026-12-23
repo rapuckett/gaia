@@ -25,21 +25,30 @@ changing the app.
 | Chat | The session panel opens only when you open it. It never slides open by itself when a chat first makes a file; a file card in the thread is the cue. | A sheet opening mid-chat would cover the answer you're reading. |
 | Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |
 | Chat | Cards offer Copy and Share. There is no Print. | The share sheet covers it, and Print would need a new native dependency. |
+| Chat | The features-changed notice after a model switch also shows in Settings › Model, where phone users usually switch; the desktop shows it once at the app level. | Phone users switch models in Settings, and the notice would otherwise wait behind that screen. |
 | Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
 | Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
 | Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No audio goes to the PC, and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The "your voice never leaves this phone" promise has to stay true. |
-| Voice | Settings › Voice lists the phone's languages and voices, with a preview, not the PC's speech models and Kokoro voices. | The phone speaks and listens with its own engine, so the PC's models don't apply. |
-| Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
-| Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
+| Voice | Settings › Models › Voice lists the phone's languages and voices, with a preview, not the PC's speech models and Kokoro voices. | The phone speaks and listens with its own engine, so the PC's models don't apply. |
+| Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
+| Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
-| Settings | There is no "Phones and tablets" row under Connections. Pairing has its own screen. | The phone is the device being paired, so its pairing flow lives where a phone user starts it. |
-| Settings | There is no "Undo history" row under Safety and privacy. | The phone has no undo pane, so there is nothing to configure. |
+| Setup | "Logs and report" is a button under the step rail that opens a sheet. It never opens by itself: when a step fails the button turns red instead. The download line says the download runs on your PC and you can close the app, and the eyes fold away while the keyboard is up. | A sheet opening on its own would cover the failure you're reading, closing the phone app never stops the PC's download, and the keyboard leaves no room for the eyes. |
+| Settings | The phone's Voice section (under Models) covers dictation, voice mode and sending when you stop talking, as well as read aloud; the PC's section is Read aloud. | The phone's own speech is set up on the phone, and it is more than reading aloud. |
+| Settings | No automation alerts switch under Notifications yet; the phone doesn't deliver automation alerts. | A switch that does nothing would be worse than none, so it waits until the phone delivers them. |
+| Settings | There is no "Phones and tablets" row under Connectors. Pairing has its own screen. | The phone is the device being paired, so its pairing flow lives where a phone user starts it. |
+| Settings | Undo history is a disclosure inside Privacy (days and MB limits), not its own row under Safety and privacy. | The phone has no separate undo pane, so its limits live with the privacy settings. |
+| Drawer | The "needs you / working / waiting" summary is a row of tappable chips: a tap scrolls to the first chat in that state and highlights it for a moment. The desktop shows a plain count line. | A phone's list is long and a thumb can't scan it, so the summary doubles as a way to jump. |
+| Drawer | Documents and Skills scroll away with the chat list; only the top bar and the search field stay fixed. | The sidebar is one narrow column, and pinned rows would leave the chat list too little room. |
+| Notifications | The phone has two tests: one shows a banner on this phone only, to check Focus and permission; the other asks your PC to send a banner through the push relay, the path real alerts take. | The first proves the phone's own banners without the PC; the second proves the whole path from the PC, which the desktop's test can't. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
-| Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |
+| Run mode | The composer's run-mode chip draws the place hue (Local teal, Gateway sky, Cloud violet) on its icon. | The desktop's chip has no place hue; its provider tabs and Run mode cards do. |
 | Start screen | GAIA's eyes hide while the keyboard leaves under 420 pt above it (a 320 pt phone), and fold back when it closes. | The greeting and composer need the room more than the eyes do. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 | Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
+| Documents | The library shows files, not a folder's background indexing job with per-file progress. | The index-job routes stay closed to phones until a security review. |
+| Permissions | After Full access, the note sits at the top of the waiting card (PRM-12). | The permission sheet closes, so the card is all that's on screen. |
 
 ## Quick start
 
@@ -71,7 +80,7 @@ and so does a gallery build (below).
 
 **Paired with a real PC.** Leave `EXPO_PUBLIC_GAIA_URL` unset so the app shows the pairing screens
 and uses the pinned transport. On the PC, turn on phone access as the guide describes (the
-`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connections › Phones and tablets › Allow
+`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connectors › Phones and tablets › Allow
 paired devices to connect). A simulator has no usable camera: choose **Pair a phone or tablet** on
 the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
 PC. The simulator must reach the PC's home-network address, so run both on the same network.

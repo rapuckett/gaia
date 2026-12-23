@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Check,
   Trash2,
+  CalendarClock,
 } from 'lucide-react';
 import {
   useNotificationStore,
@@ -22,16 +23,20 @@ import {
   selectVisibleNotifications,
   selectPresentTypes,
   permissionPromptText,
+  allowButtonKey,
 } from '../stores/notificationStore';
 import type { GaiaNotification, NotificationType } from '../types/agent';
 import { dateLocale, useT, type Translate } from '../i18n/useT';
 import { MarkedText, markLtr } from './MarkedText';
+import { AutomationDue, AutomationHeading } from './AutomationNote';
+import { RenderedContent } from './MessageBubble';
 import { ApiError } from '../services/api';
 import { removeDevice } from '../services/devicesApi';
 import { useDeviceStore } from '../stores/deviceStore';
 import { useChatStore } from '../stores/chatStore';
 import { log } from '../utils/logger';
 import './NotificationCenter.css';
+import { AnimatedRows, Presence } from './motion';
 import { noticeText, visibleStrict } from './CalendarApproval';
 
 interface NotificationCenterProps {
@@ -69,6 +74,10 @@ const NOTIFICATION_META: Record<
   error: {
     icon: <AlertCircle size={16} />,
     colorClass: 'notif-type-error',
+  },
+  automation: {
+    icon: <CalendarClock size={16} />,
+    colorClass: 'notif-type-automation',
   },
 };
 
@@ -117,21 +126,32 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
     [markRead, onOpenChat]
   );
 
-  // Handle approve for permission_request
-  const handleApprove = useCallback(
-    (notif: GaiaNotification) => {
-      respondToPermission(notif.id, 'allow').catch((err) => console.error('[NotificationCenter] allow failed:', err));
+  // Prompts being answered, and the line for one whose answer failed.
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(() => new Set());
+  const [answerErrors, setAnswerErrors] = useState<Readonly<Record<string, { text: string; detail: string | null }>>>({});
+  const answer = useCallback(
+    (notif: GaiaNotification, decision: 'allow' | 'deny') => {
+      setAnswering((prev) => new Set(prev).add(notif.id));
+      setAnswerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== notif.id)));
+      respondToPermission(notif.id, decision)
+        .catch((err) => {
+          console.error(`[NotificationCenter] ${decision} failed:`, err);
+          const ended = err instanceof ApiError && (err.httpStatus === 404 || err.httpStatus === 409);
+          if (ended) markRead(notif.id);
+          const text = ended ? t('notifications.answerExpired') : err instanceof Error ? err.message : String(err);
+          const detail = err instanceof ApiError && err.detail && err.detail !== text ? err.detail : null;
+          setAnswerErrors((prev) => ({ ...prev, [notif.id]: { text, detail } }));
+        })
+        .finally(() => setAnswering((prev) => {
+          const next = new Set(prev);
+          next.delete(notif.id);
+          return next;
+        }));
     },
-    [respondToPermission]
+    [respondToPermission, markRead, t]
   );
-
-  // Handle deny for permission_request
-  const handleDeny = useCallback(
-    (notif: GaiaNotification) => {
-      respondToPermission(notif.id, 'deny').catch((err) => console.error('[NotificationCenter] deny failed:', err));
-    },
-    [respondToPermission]
-  );
+  const handleApprove = useCallback((notif: GaiaNotification) => answer(notif, 'allow'), [answer]);
+  const handleDeny = useCallback((notif: GaiaNotification) => answer(notif, 'deny'), [answer]);
 
   // A device pairing notice: Review opens the device list; Deny unpairs it. Allowing happens only in Settings.
   const handleDeviceReview = useCallback(() => {
@@ -187,6 +207,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
     { key: 'security_alert', label: t('notifications.filter.security') },
     { key: 'status_change', label: t('notifications.filter.status') },
     { key: 'info', label: t('notifications.filter.info') },
+    { key: 'automation', label: t('settings.section.automations') },
   ];
   const filterTypes = allFilters.filter((ft) => ft.key === null || ft.key === typeFilter || presentTypes.includes(ft.key));
   const showFilters = filterTypes.length > 2 || typeFilter !== null;
@@ -230,13 +251,17 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
 
       {/* Notification list */}
       <div className="notification-list">
-        {notifications.length === 0 ? (
+        <Presence show={notifications.length === 0}>
           <div className="notification-empty">
             <Bell size={40} strokeWidth={1.2} />
             <span>{t('notifications.empty')}</span>
           </div>
-        ) : (
-          notifications.map((n) => {
+        </Presence>
+        <AnimatedRows
+          items={notifications}
+          getKey={(n) => n.id}
+          className="notification-rows"
+          render={(n) => {
             const meta = NOTIFICATION_META[n.type];
             // A prompt reads as its card does, not as its stored English text.
             const prompt = n.type === 'permission_request' && n.tool ? permissionPromptText(n, t, (s) => markLtr(visibleStrict(s))) : null;
@@ -244,7 +269,6 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
               <div
                 className={`notification-item ${!n.read ? 'unread' : ''} ${meta.colorClass}`}
                 id={n.type === 'policy_alert' && n.receiptId ? `policy-receipt-${encodeURIComponent(n.receiptId)}` : undefined}
-                key={n.id}
                 onClick={() => handleClick(n)}
                 role="button"
                 tabIndex={0}
@@ -266,7 +290,17 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                       {formatNotifTime(n.timestamp, t)}
                     </span>
                   </div>
-                  {prompt ? (
+                  {n.automation ? (
+                    <>
+                      <span className="notification-title">
+                        <AutomationHeading origin={n.automation} text={n.automation.text} failed={n.automation.failed} />
+                      </span>
+                      <div className="notification-automation-text">
+                        <RenderedContent content={n.automation.text} />
+                      </div>
+                      <AutomationDue origin={n.automation} />
+                    </>
+                  ) : prompt ? (
                     <>
                       <span className="notification-title"><MarkedText text={prompt.heading} /></span>
                       <span className="notification-message" dir="auto"><MarkedText text={prompt.question} /></span>
@@ -287,7 +321,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                           {t('activity.policy.tool')}: <code dir="ltr">{n.tool}</code>
                         </span>
                       )}
-                      {n.reason && (
+                      {n.reason && n.reason.trim() !== n.message.trim() && (
                         <span className="notification-policy-reason">
                           <span className="notification-policy-reason-label">{t('notifications.reason')}:</span>
                           <bdi dir="ltr">{n.reason}</bdi>
@@ -318,27 +352,43 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   {n.type === 'permission_request' && !n.response && (
                     <div className="notification-actions">
                       <button
-                        className="notification-action-btn notification-action-allow"
+                        className="notification-action-btn notification-action-allow is-primary"
+                        disabled={answering.has(n.id)}
+                        aria-busy={answering.has(n.id) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleApprove(n);
                         }}
                       >
-                        <Check size={14} />
-                        {t('notifications.approve')}
+                        {t(allowButtonKey(n.tool))}
                       </button>
                       <button
                         className="notification-action-btn notification-action-deny"
+                        disabled={answering.has(n.id)}
+                        aria-busy={answering.has(n.id) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeny(n);
                         }}
                       >
-                        <X size={14} />
-                        {t('notifications.deny')}
+                        {t('prompt.deny')}
                       </button>
                     </div>
                   )}
+
+                  <Presence show={n.type === 'permission_request' && !n.response && !!answerErrors[n.id]} kind="height">
+                    {answerErrors[n.id] ? (
+                      <div className="notification-action-error" role="alert">
+                        {answerErrors[n.id].text}
+                        {answerErrors[n.id].detail && (
+                          <details className="settings-more">
+                            <summary>{t('settings.errors.details')}</summary>
+                            <bdi dir="ltr">{answerErrors[n.id].detail}</bdi>
+                          </details>
+                        )}
+                      </div>
+                    ) : null}
+                  </Presence>
 
                   {n.deviceId && !n.response && (
                     <div className="notification-actions">
@@ -397,12 +447,12 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                 </button>
               </div>
             );
-          })
-        )}
+          }}
+        />
       </div>
 
       {/* Footer */}
-      {notifications.length > 0 && (
+      <Presence show={notifications.length > 0}>
         <div className="notification-center-footer">
           <button
             className="notification-footer-btn"
@@ -417,7 +467,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
             {t('notifications.clear')}
           </button>
         </div>
-      )}
+      </Presence>
     </div>
   );
 }

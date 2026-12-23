@@ -12,15 +12,11 @@ import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/registry';
 import { DevServersMenu } from './DevServersMenu';
 import { SignedInSitesMenu } from './SignedInSitesMenu';
+import { runPane as run } from './paneFailure';
 import type { GaiaBrowserPaneAPI, HistoryEntry, PaneState, TabState, ViewportChoice } from '../../../services/browser-pane/contract';
 
 export const TOGGLE_SHORTCUT = 'Mod+Shift+B';
 export const PICK_SHORTCUT = 'Mod+Shift+S';
-
-/** Run a pane call; its failure is a bug or a closed tab, so it is logged rather than shown. */
-function run(what: string, call: Promise<unknown>): void {
-    call.catch((err) => log.ui.error(`Browser pane: ${what} failed`, err));
-}
 
 interface BrowserToolbarProps {
     pane: PaneState;
@@ -358,7 +354,7 @@ function PaneMenu({ api, tab, onOpenChromeImport }: { api: GaiaBrowserPaneAPI; t
                     disabled={tab.url === null}
                     onClick={() => {
                         close();
-                        run('open in system browser', api.openExternal(tab.id));
+                        run('open in system browser', api.openExternal(tab.id), 'openExternal', tab.url ?? undefined);
                     }}
                 >
                     <ExternalLink size={14} aria-hidden="true" />
@@ -386,7 +382,7 @@ function PaneMenu({ api, tab, onOpenChromeImport }: { api: GaiaBrowserPaneAPI; t
                     className="popover-item"
                     onClick={() => {
                         close();
-                        run('clear browsing data', api.clearBrowsingData());
+                        run('clear browsing data', api.clearBrowsingData(), 'clearData');
                     }}
                 >
                     <Eraser size={14} aria-hidden="true" />

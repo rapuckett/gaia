@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { isolate } from '@webui/i18n/registry';
-import { createContext, useContext, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import type { FeaturedLibrary, SkillInfo } from '@/api/client.types';
 import { useGaiaClient, useLoadGate, useSkills } from '@/data';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { technicalDetail, useT } from '@/i18n/useT';
@@ -58,6 +59,8 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const seed = useContext(SeedSkillsAdd);
     const [adding, setAdding] = useState(!!seed);
     const [link, setLink] = useState('');
+    const typeFirst = useTypeFirst(link, t('formNeed.skillsLink'));
+    const linkField = useRef<ComponentRef<typeof TextInput>>(null);
     // A fresh key remounts the sheet, so each Read starts it on its own link.
     const [read, setRead] = useState<{ key: number; link: string } | null>(null);
     const client = useGaiaClient();
@@ -75,7 +78,11 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
         return () => controller.abort();
     }, [client]);
     const readLink = (value: string) => {
-        if (!value.trim()) return;
+        if (!value.trim()) {
+            typeFirst.flag();
+            linkField.current?.focus();
+            return;
+        }
         setRead((prev) => ({ key: (prev?.key ?? 0) + 1, link: value }));
         setAdding(true);
     };
@@ -137,9 +144,12 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                             accessibilityLabel={t('settings.skills.link.aria')}
                             returnKeyType="go"
                             onSubmitEditing={() => readLink(link)}
+                            inputRef={linkField}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
                             testID="skills-link-field"
                         />
-                        <Button label={t('settings.skills.link.read')} variant="secondary" full disabled={!link.trim()} onPress={() => readLink(link)} testID="skills-add" />
+                        <Button label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
                     </Stack>
                 </Surface>
                 <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>

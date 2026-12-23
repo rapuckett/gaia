@@ -127,7 +127,7 @@
     background: var(--bg-tertiary);
     color: var(--text-primary);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     font-family: var(--font-sans);
     cursor: pointer;
     white-space: nowrap;
@@ -349,7 +349,7 @@
 }
 
 .fb-entry.folder .fb-entry-name {
-    font-weight: 500;
+    font-weight: var(--fw-text);
 }
 
 .fb-entry-size, .fb-entry-date {
@@ -421,7 +421,7 @@
 
 .fb-preview-name {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: clip;
@@ -524,7 +524,7 @@
     padding: 8px 16px;
     border-radius: var(--radius-md);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: var(--fw-text);
     font-family: var(--font-sans);
     cursor: pointer;
     transition: all var(--duration) var(--ease);

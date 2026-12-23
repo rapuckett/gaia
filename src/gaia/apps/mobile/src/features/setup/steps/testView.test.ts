@@ -14,6 +14,8 @@ describe('which explanation a failed test shows', () => {
     it('a model file that did not load names the user\'s own server, unless GAIA can delete it', () => {
         expect(whyKey(test({ kind: 'broken' }), false)).toBe('setup.test.why.brokenYours');
         expect(whyKey(test({ kind: 'broken' }), true)).toBe('setup.test.why.broken');
+        expect(whyKey(test({ kind: 'memory', cause: 'graphics_memory' }), true)).toBe('setup.test.why.graphicsMemory');
+        expect(whyKey(test({ kind: 'stuck', cause: 'server_crashed' }), true)).toBe('setup.test.why.serverCrashed');
         expect(testView(stopped([test({ kind: 'broken' })]), [], true).broken).toEqual(['m1']);
         expect(testView(stopped([test({ kind: 'broken' })]), [], false).broken).toEqual([]);
     });
@@ -36,6 +38,9 @@ describe('which explanation a failed test shows', () => {
         const view = testView(stopped([test({ job: 'agent', subject: null, kind: 'missing' })], { components: { agent: 'failed' } }), [], true);
         expect(view.modelAtFault).toBe(false);
         expect(view.agentNotInstalled).toBe(true);
+        expect(view.agentWhy).toBe('setup.test.why.hub');
+        const noRelease = testView(stopped([], { components: { agent: 'failed' }, component_kinds: { agent: 'no_release' } } as never), [], true);
+        expect(noRelease.agentWhy).toBe('setup.test.why.noRelease');
     });
 });
 

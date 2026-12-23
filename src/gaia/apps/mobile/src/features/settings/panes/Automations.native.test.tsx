@@ -31,7 +31,7 @@ jest.setTimeout(30_000);
 // Sheets are native-only: the web jest project can't mount them.
 (Platform.OS === 'web' ? describe.skip : describe)('Settings > Automations', () => {
     it('pauses and resumes by id, and removes only once the Undo hold runs out', async () => {
-        const client = createFakeClient({ automations: { automations: [item('a1', 'Inbox digest'), item('b2', 'Keep me')], delivers: true } });
+        const client = createFakeClient({ automations: { automations: [item('a1', 'Inbox digest'), item('b2', 'Keep me')] } });
         await render(
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
@@ -64,7 +64,7 @@ jest.setTimeout(30_000);
     });
 
     it('shows the icon, title and hint when there are no automations', async () => {
-        const client = createFakeClient({ automations: { automations: [], delivers: true } });
+        const client = createFakeClient({ automations: { automations: [] } });
         await render(
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>

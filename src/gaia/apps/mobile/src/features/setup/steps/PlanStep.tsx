@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { formatSize, ltrIn } from '@webui/components/setup/format';
+import { formatFitGb, formatSize, ltrIn } from '@webui/components/setup/format';
 import { planAgentLabel } from '@webui/components/setup/jobModels.core';
 import { cantRunHere, catalogOf, initialSelection, tooBig } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupComponent, SetupPlan, SetupRunStatus } from '@webui/types';
@@ -16,7 +16,9 @@ import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
+import { planHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { noFitAsk } from '../sheets/setupConfirm';
 import { AgentWait } from './AgentWait';
@@ -29,6 +31,18 @@ import { useAgentFirst } from './useAgentFirst';
 
 type Where = 'local' | 'cloud';
 type ContentState = 'active' | 'done' | 'failed' | undefined;
+
+/** The block's sentence: the PC is short of disk for GAIA itself, or it can't run GAIA. */
+function blockedText(view: PlanView, t: Translate, locale: string): string {
+    const d = view.diskShort;
+    if (!d) return t('setup.blocked');
+    return t('setup.blockedDisk', {
+        need: ltrIn(locale, formatSize(d.need_gb)),
+        free: ltrIn(locale, formatSize(d.free_gb)),
+        freeUp: ltrIn(locale, formatSize(d.free_up_gb)),
+        drive: ltrIn(locale, d.path),
+    });
+}
 
 /** A choice card: a radio row that names it, and what it offers below. */
 export function RadioCard({ where, picked, disabled, label, onPick, children, name }: {
@@ -182,6 +196,7 @@ function LocalCard({ view, chatChosen, picked, disabled, onPick }: {
             <Text role="caption" tone="accent">{chatChosen ? t('setup.plan.yours') : t(view.remote ? 'setup.plan.recommendedRemote' : 'setup.plan.recommended')}</Text>
             <Stack gap="xs">
                 <Fact label={t('setup.summary.download')}>{formatSize(view.totals.downloadGb ?? 0)}</Fact>
+                {chat?.need_gb != null ? <Fact label={t('setup.plan.memoryNeeded')}>{formatFitGb(chat.need_gb)}</Fact> : null}
                 <Row gap="sm" justify="between">
                     <Text role="label" tone="secondary">{t('setup.plan.runsOn')}</Text>
                     <Text role="label" dir="ltr">{view.onNpu ? t('setup.checks.npu') : view.gpuName ?? t('setup.plan.cpu')}</Text>
@@ -216,7 +231,8 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
     const openers = usePlanOpeners();
     const planQuery = useSetupPlan();
     const plan = ctx.plan ?? planQuery.data;
-    const preflight = useSetupPreflight().data;
+    const hardware = useSetupPreflight();
+    const preflight = hardware.data;
     const cloudBlocked = cloudIsBlocked(useCloudProviders().data?.providers);
     const start = useStartSetup();
     const backend = useApplyTestedBackend();
@@ -291,10 +307,18 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
         else lowDiskThenGo();
     };
 
+    const head = planHead({
+        chat: view.chat,
+        chatChosen: selection.chatChosen,
+        blocked: view.blocked,
+        diskShort: !!view.diskShort,
+        short: !!short,
+        remote: view.remote,
+    });
     if (agent.held) {
         return (
             <Stack gap="md">
-                <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.plan.title')}</Text>
+                <StepHead head={head} />
                 <AgentWait agent={agent} />
             </Stack>
         );
@@ -302,19 +326,32 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.plan.title')}</Text>
-            <Text tone="secondary">{t('setup.plan.lede')}</Text>
+            <StepHead head={head} />
 
             <LocalCard view={view} chatChosen={selection.chatChosen} picked={!cloud} disabled={ctx.locked} onPick={setWhere} />
             <CloudCard blocked={cloudBlocked} picked={cloud} disabled={ctx.locked} onPick={setWhere} />
 
             {view.blocked ? (
                 <Stack gap="sm">
-                    <Notice tone="danger" message={t('setup.blocked')} />
+                    <Notice
+                        tone="danger"
+                        message={blockedText(view, t, locale)}
+                        action={{ label: t('setup.unknown.retry'), onPress: () => { void hardware.refetch(); void planQuery.refetch(); } }}
+                    />
                     <Disclosure title={t('setup.progress.details')} open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)}>
                         <Text role="caption" mono dir="ltr" align="ltr" selectable>{view.blockers.join('\n')}</Text>
                     </Disclosure>
                 </Stack>
+            ) : null}
+            {planQuery.error ? (
+                <Presence show kind="height">
+                <Notice
+                    tone="danger"
+                    message={t('setup.plan.refreshFailed')}
+                    detail={describeHttpFailure(planQuery.error, t).detail}
+                    action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                />
+                </Presence>
             ) : null}
             {short && !cloud ? (
                 <Presence show kind="height">

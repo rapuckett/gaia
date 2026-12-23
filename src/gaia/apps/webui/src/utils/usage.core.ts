@@ -7,17 +7,8 @@ import type { RateCard, UsageTokens } from '../types';
 
 export const WINDOWS = [7, 30, 90] as const;
 
-/** "812", "12.4K", "3.1M". */
-export function formatTokens(n: number): string {
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
-    return String(Math.round(n));
-}
-
-/** Four places for a share of a cent, so it never reads as $0.00; else two. */
-export function formatUsd(n: number): string {
-    return n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
-}
+// One token and dollar format for every surface.
+export { formatTokens, formatUsd } from './format';
 
 export interface Savings {
     fresh: number;

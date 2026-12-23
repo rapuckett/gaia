@@ -54,8 +54,10 @@ export function formatWholeDecimalGb(gb: number): string {
     return asTb(gb, Math.round(gb), 1000) ?? `${Math.round(gb)} GB`;
 }
 
-/** A byte count in decimal units: "23.3 GB", "300 MB" under 1 GB, "1.8 TB" from 1000 GB. */
+/** A byte count in decimal units: "23.3 GB", "300 MB" under 1 GB, "451 KB" under 1 MB, "451 B" under 1 KB, "1.8 TB" from 1000 GB. */
 export function formatDecimalBytes(bytes: number): string {
+    if (bytes > 0 && bytes < 1e3) return `${Math.round(bytes)} B`;
+    if (bytes >= 1e3 && Math.round(bytes / 1e3) < 1000) return `${Math.round(bytes / 1e3)} KB`;
     return formatDecimalSize(bytesToDecimalGb(bytes));
 }
 

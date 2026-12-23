@@ -5,13 +5,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { pluralKey } from '@webui/i18n/registry';
-import { contextPct, meterVisible } from '@webui/utils/contextMeter.core';
+import { contextPct } from '@webui/utils/contextMeter.core';
 import { formatTokens } from '@webui/utils/format';
 
 import type { ContextUsage } from '@/api/client.types';
 import { useContextFit } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Ltr, Notice, Pressable, Row, Sheet, Stack, Text, useTheme } from '@/ui';
+import { Button, Ltr, Notice, Presence, Pressable, Row, Sheet, Stack, Text, useTheme } from '@/ui';
 
 import { ChipMeasure, useChipCollapsed } from './ChipFitContext';
 
@@ -48,7 +48,6 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
 
     const pct = contextPct(usage);
     const warn = usage.at_risk.length > 0;
-    if (!meterVisible(pct, warn, open)) return null;
     const partColor = {
         system: colors.accentBlue,
         tools: colors.accentPurple,
@@ -58,19 +57,20 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
         thinking: colors.accentYellow,
         other: colors.textMuted,
     };
-    const aria = t('ctx.meter.aria', {
-        pct,
-        used: formatTokens(usage.used),
-        window: formatTokens(usage.window),
-    });
-
     const capped = usage.model_window != null && usage.model_window > usage.window;
+    const aria = t.compose((say) => {
+        const fill = say('ctx.meter.aria', { pct, used: formatTokens(usage.used), window: formatTokens(usage.window) });
+        return capped ? `${fill} (${say('ctx.meter.capNote', { gaia: formatTokens(usage.window), model: formatTokens(usage.model_window!) })})` : fill;
+    });
     const hint = capped
         ? t('ctx.meter.titleCapped', { gaia: formatTokens(usage.window), model: formatTokens(usage.model_window!) })
         : t('ctx.meter.title');
 
     const reading = (noBar: boolean) => (
         <Row gap="sm">
+            <Text role="caption" tone={warn ? 'warning' : 'secondary'} compact>
+                {t('ctx.meter.word')}
+            </Text>
             {noBar ? null : (
                 <View
                     style={{
@@ -100,6 +100,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
         <>
             <ChipMeasure id="meter">{reading(false)}</ChipMeasure>
             <ChipMeasure id="meterWord">{reading(true)}</ChipMeasure>
+            <Presence show>
             <Pressable
                 onPress={() => setOpen(true)}
                 accessibilityLabel={aria}
@@ -111,6 +112,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
             >
                 {reading(barless)}
             </Pressable>
+            </Presence>
             <Sheet open={open} onClose={() => setOpen(false)} title={t('ctx.meter.window')}>
                 <Breakdown
                     usage={usage}
@@ -223,7 +225,7 @@ function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usag
                               })
                             : '',
                         '. ',
-                        say(usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
+                        say(usage.measured?.source === 'provider' ? 'ctx.meter.measuredProvider' : usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
                         ' ',
                         say('ctx.meter.saved'),
                     ].join(''),

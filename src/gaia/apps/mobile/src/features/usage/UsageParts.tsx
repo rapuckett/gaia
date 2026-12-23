@@ -15,7 +15,7 @@ import { Badge, Card, IconButton, Row, Sheet, Stack, Text } from '@/ui';
 import { Info } from '@/ui/icons';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
 
-import { answerTotal, floorMark, modelCost, modelSaved, percent, perMillion, tokenTotals } from './usageView';
+import { answerTotal, floorMark, modelCost, modelSaved, percent, perMillion, showsMoney, tokenTotals } from './usageView';
 
 const ltr = (text: string) => isolate(text, 'ltr');
 
@@ -65,6 +65,8 @@ export function KpiTiles({ report, card }: { report: UsageReport; card: RateCard
     const answers = answerTotal(report);
     const tokens = tokenTotals(report);
     const saved = card ? localSavings(local, card) : null;
+    const money = showsMoney(report, card);
+    const localTokens = local.tokens_in + local.tokens_out;
     return (
         <Stack gap="md">
             <Row gap="md" align="stretch">
@@ -82,19 +84,30 @@ export function KpiTiles({ report, card }: { report: UsageReport; card: RateCard
                 />
             </Row>
             <Row gap="md" align="stretch">
-                <Tile
-                    testID="usage-kpi-cloud"
-                    label={t('usage.kpi.cloud')}
-                    value={`${floorMark(cloud.unpriced > 0)}${formatUsd(cloud.usd)}`}
-                    sub={[t.plural('usage.kpi.cloudSub', cloud.answers), cloud.unpriced > 0 ? t.plural('usage.kpi.cloudUnpriced', cloud.unpriced) : null].filter(Boolean).join(' · ')}
-                />
-                <Tile
-                    testID="usage-kpi-saved"
-                    success
-                    label={t('usage.kpi.saved')}
-                    value={saved ? `${floorMark(local.tokens_reuse_unknown > 0)}${formatUsd(saved.usd)}` : '–'}
-                    sub={card ? t('usage.kpi.savedSub', { model: ltr(card.model) }) : undefined}
-                />
+                {money ? (
+                    <Tile
+                        testID="usage-kpi-cloud"
+                        label={t('usage.kpi.cloud')}
+                        value={`${floorMark(cloud.unpriced > 0)}${formatUsd(cloud.usd)}`}
+                        sub={[t.plural('usage.kpi.cloudSub', cloud.answers), cloud.unpriced > 0 ? t.plural('usage.kpi.cloudUnpriced', cloud.unpriced) : null].filter(Boolean).join(' · ')}
+                    />
+                ) : null}
+                {saved && card ? (
+                    <Tile
+                        testID="usage-kpi-saved"
+                        success
+                        label={t('usage.kpi.saved')}
+                        value={`${floorMark(local.tokens_reuse_unknown > 0)}${formatUsd(saved.usd)}`}
+                        sub={t('usage.kpi.savedSub', { model: ltr(card.model) })}
+                    />
+                ) : (
+                    <Tile
+                        testID="usage-kpi-local-tokens"
+                        label={t('usage.kpi.localTokens')}
+                        value={formatTokens(localTokens)}
+                        sub={t('usage.kpi.localTokensSub', { pct: percent(localTokens, tokens.total) })}
+                    />
+                )}
             </Row>
         </Stack>
     );

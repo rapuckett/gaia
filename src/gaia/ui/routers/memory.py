@@ -2101,7 +2101,7 @@ def stream_inference(include_browser: bool = Query(False)):
                             "Profile inference runs only on a local model, and "
                             f"GAIA couldn't check '{model}' on this PC: Lemonade's "
                             "model list didn't load. Check that Lemonade is running "
-                            f"in Settings > Setup, then try again (id={cid})."
+                            f"in Settings > Models > Setup, then try again (id={cid})."
                         ),
                     }
                 )
@@ -2114,7 +2114,7 @@ def stream_inference(include_browser: bool = Query(False)):
                         "message": (
                             f"Profile inference runs only on a local model, but "
                             f"the chat model '{model}' isn't one this PC runs. "
-                            "Open Settings > Setup, press Run setup again and "
+                            "Open Settings > Models > Setup, press Run setup again and "
                             "choose a local chat model, then try again."
                         ),
                     }
@@ -2128,7 +2128,7 @@ def stream_inference(include_browser: bool = Query(False)):
                         "message": (
                             "Profile inference runs only on a local model, and "
                             f"'{model}' isn't downloaded on this PC. Download it "
-                            "under Settings > Model provider > Manage downloads and disk "
+                            "under Settings > Models > Model provider > Manage downloads and disk "
                             "space, then try again."
                         ),
                     }

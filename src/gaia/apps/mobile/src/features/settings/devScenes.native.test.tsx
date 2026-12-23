@@ -86,7 +86,7 @@ describeNative('/dev/settings', () => {
         ['model-key-error', /Your PC got an error from/],
         ['model-key-store-locked', "Your PC's key store is locked, so GAIA can't read your saved key."],
         ['model-key-saved-disconnected', /has your key but is not connected yet/],
-        ['model-search-empty', 'No models match.'],
+        ['model-search-empty', /found no models/],
         ['model-hf-checking', /Needs 64 GB/],
         ['model-hf-warnings', /Not tested on the NPU/],
         ['model-details-npu', /Measured:.*17\/20 tasks/],
@@ -234,6 +234,13 @@ describeNative('/dev/settings', () => {
         expect((await screen.findAllByText(text, { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
+    it('Developer has no tier row', async () => {
+        mockState = 'dev-off';
+        await mount();
+        expect((await screen.findAllByText('Developer mode', { includeHiddenElements: true })).length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('developer-tier', { includeHiddenElements: true })).toBeNull();
+    });
+
     it.each([
         ['adv-details', 'Capabilities', /chat, vision, tool calling/],
         ['adv-details-warn', 'Device', /CPU/],
@@ -249,8 +256,6 @@ describeNative('/dev/settings', () => {
         ['automations-list', /Inbox digest/],
         ['automations-list', 'Paused'],
         ['automations-remove', /Deleted .*Inbox digest/],
-        ['automations-no-delivery', 'Open Messaging'],
-        ['automations-delivery-unknown', /couldn.t check whether Discord is connected/],
         ['automations-empty', /No automations yet/],
         ['automations-load-failed', 'Could not load your automations.'],
         ['automations-pc-refused', 'Change this on the PC running GAIA.'],

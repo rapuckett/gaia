@@ -340,6 +340,21 @@ describeNative('ConnectorsScreen setup from the phone', () => {
         queryClient.clear();
     });
 
+    it('Save with no key typed marks the key field and sends nothing', async () => {
+        const { client, queryClient, wrap } = setup([slackSetup]);
+        const sent = recordConfigure(client);
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByTestId('connectors-group-servers'));
+        await fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
+        await fireEvent.press(await screen.findByTestId('connector-connect-mcp-slack'));
+        await fireEvent.press(await screen.findByTestId('connector-setup-save'));
+        expect(await screen.findByText(/Paste the key or token for/)).toBeTruthy();
+        expect(sent).toEqual([]);
+        await fireEvent.changeText(screen.getByTestId('connector-setup-SLACK_MCP_XOXB_TOKEN'), 'xoxb-test-token');
+        await waitFor(() => expect(screen.queryByText(/Paste the key or token for/)).toBeNull());
+        queryClient.clear();
+    });
+
     it('tells a tap on Generate a new key to do it on the PC, and never calls generate', async () => {
         const { client, queryClient, wrap } = setup([{ ...slackSetup, can_generate: true } as ConnectorRow]);
         const generate = jest.fn();

@@ -44,7 +44,7 @@ export function MobileAccessModal({ isOpen, onClose, onStop, error, setupCommand
     const [copyState, copy] = useCopyFeedback();
     const t = useT();
     const openSettings = useChatStore((s) => s.openSettings);
-    // The pointer names Settings › Phones and tablets, so it shows only where that section does.
+    // The pointer names Settings › Connectors › Phones and tablets, so it shows only where that section does.
     const devicesShown = useDeviceStore((s) => s.available === true);
     const needsSetup = Array.isArray(setupCommands);
     // Nothing to poll for or scan while the tunnel cannot start.

@@ -11,6 +11,9 @@ export interface ApiSchemas {
   ActivationRequest: ActivationRequest;
   ActivationSaved: ActivationSaved;
   ActiveModelResponse: ActiveModelResponse;
+  ActiveRunActivity: ActiveRunActivity;
+  ActiveRunAsk: ActiveRunAsk;
+  ActiveRunStep: ActiveRunStep;
   ActiveRunsResponse: ActiveRunsResponse;
   ActiveSkill: ActiveSkill;
   AddProviderRequest: AddProviderRequest;
@@ -34,7 +37,10 @@ export interface ApiSchemas {
   ArtifactSaved: ArtifactSaved;
   AttachDocumentRequest: AttachDocumentRequest;
   AuthorizeRequest: AuthorizeRequest;
+  AutomationDeliveryList: AutomationDeliveryList;
+  AutomationDeliveryRow: AutomationDeliveryRow;
   AutomationList: AutomationList;
+  AutomationOrigin: AutomationOrigin;
   AutomationRow: AutomationRow;
   AwayRouteStatus: AwayRouteStatus;
   BackendOption: BackendOption;
@@ -91,6 +97,7 @@ export interface ApiSchemas {
   CustomModelRequest: CustomModelRequest;
   CustomModelVariant: CustomModelVariant;
   DefaultPermissionModeResponse: DefaultPermissionModeResponse;
+  DeliveryMarked: DeliveryMarked;
   DeviceAccessStatus: DeviceAccessStatus;
   DeviceChange: DeviceChange;
   DeviceChangeList: DeviceChangeList;
@@ -101,6 +108,7 @@ export interface ApiSchemas {
   DevicePushStatus: DevicePushStatus;
   DeviceRemoved: DeviceRemoved;
   DeviceRoutes: DeviceRoutes;
+  DeviceTestPushResult: DeviceTestPushResult;
   DeviceUsage: DeviceUsage;
   DiscordConnectRequest: DiscordConnectRequest;
   DiscordConnectResponse: DiscordConnectResponse;
@@ -127,6 +135,7 @@ export interface ApiSchemas {
   ExactTokenizer: ExactTokenizer;
   ExperimentalBackendsRequest: ExperimentalBackendsRequest;
   FailedRedemption: FailedRedemption;
+  FeaturesChanged: FeaturesChanged;
   FeaturesUpdate: FeaturesUpdate;
   FileDiff: FileDiff;
   FileEntry: FileEntry;
@@ -475,6 +484,7 @@ export interface ActiveModelResponse {
   config_error: string | null;
   display_name: string | null;
   downloaded: boolean | null;
+  features_changed?: FeaturesChanged | null;
   inference_description?: string | null;
   inference_remote?: boolean | null;
   is_default: boolean;
@@ -487,6 +497,16 @@ export interface ActiveModelResponse {
   [k: string]: unknown | undefined;
 }
 /**
+ * What automatic features changed when the chat model was switched.
+ */
+export interface FeaturesChanged {
+  mode: string;
+  reason: string | null;
+  turned_off: string[];
+  turned_on: string[];
+  [k: string]: unknown | undefined;
+}
+/**
  * Whether last run's model was restored; ``retry`` is set only on a failure.
  */
 export interface ProviderRestoreNotice {
@@ -496,9 +516,47 @@ export interface ProviderRestoreNotice {
   [k: string]: unknown | undefined;
 }
 /**
+ * How long a turn has run, and its step when known.
+ */
+export interface ActiveRunActivity {
+  ask?: ActiveRunAsk | null;
+  elapsed_ms: number;
+  step?: ActiveRunStep | null;
+  [k: string]: unknown | undefined;
+}
+/**
+ * What a paused turn wants from the user.
+ */
+export interface ActiveRunAsk {
+  model_title?: boolean | null;
+  narration?: string | null;
+  path_kind?: string | null;
+  question?: string | null;
+  tool?: string | null;
+  [k: string]: unknown | undefined;
+}
+/**
+ * The step a turn is on, with what the chat's own live line needs to word it.
+ */
+export interface ActiveRunStep {
+  detail?: string | null;
+  kind: "thinking" | "writing" | "tool" | "status";
+  mcp_server?: string | null;
+  mcp_server_label?: string | null;
+  mcp_tool?: string | null;
+  model_title?: boolean | null;
+  narration?: string | null;
+  status?: string | null;
+  tool?: string | null;
+  [k: string]: unknown | undefined;
+}
+/**
  * Chats with a turn in flight, those waiting in line, and those paused on the user.
  */
 export interface ActiveRunsResponse {
+  activity: {
+    [k: string]: ActiveRunActivity | undefined;
+  };
   awaiting_user: {
     [k: string]: "permission" | "question" | undefined;
   };
@@ -784,8 +842,29 @@ export interface AuthorizeRequest {
   redirect_port?: number | null;
   scopes?: string[];
 }
+export interface AutomationDeliveryList {
+  deliveries: AutomationDeliveryRow[];
+  [k: string]: unknown | undefined;
+}
 /**
- * Every automation; ``delivers`` is null when Discord's state can't be read.
+ * One message an automation delivered in the app.
+ */
+export interface AutomationDeliveryRow {
+  announced: boolean;
+  delivered_at: number;
+  due_at: number;
+  failed: boolean;
+  id: string;
+  kind: string;
+  late: boolean;
+  name: string;
+  read: boolean;
+  session_id: string | null;
+  text: string;
+  [k: string]: unknown | undefined;
+}
+/**
+ * Every automation; ``delivers`` is always true now the app delivers them.
  */
 export interface AutomationList {
   automations: AutomationRow[];
@@ -812,6 +891,15 @@ export interface AutomationRow {
   runs: number;
   say: string;
   [k: string]: unknown | undefined;
+}
+/**
+ * The automation a message came from, and when it was due (epoch seconds).
+ */
+export interface AutomationOrigin {
+  due_at: number;
+  kind: string;
+  late: boolean;
+  name: string;
 }
 /**
  * An away route as the PC sees it: on or off, and why it failed.
@@ -1502,6 +1590,13 @@ export interface DefaultPermissionModeResponse {
   [k: string]: unknown | undefined;
 }
 /**
+ * ``first`` is false when it was marked before, e.g. by another window.
+ */
+export interface DeliveryMarked {
+  first: boolean;
+  [k: string]: unknown | undefined;
+}
+/**
  * What the PC shows about access from the home network. Carries no secret.
  */
 export interface DeviceAccessStatus {
@@ -1623,6 +1718,14 @@ export interface DeviceRemoved {
  */
 export interface DeviceRoutes {
   origins: DeviceOrigin[];
+}
+/**
+ * What a test banner to this device came to: never the relay URL or a token.
+ */
+export interface DeviceTestPushResult {
+  reason: string;
+  reason_code?: "relay_rejected" | null;
+  status: "sent" | "not_set_up" | "relay_error";
 }
 export interface DeviceUsage {
   /**
@@ -2254,6 +2357,7 @@ export interface ImageSettings {
   model: string;
   model_available: boolean;
   models: ImageModel[];
+  pictures_turned_off: boolean;
   size: string | null;
   steps: number | null;
 }
@@ -3027,6 +3131,7 @@ export interface MessageListResponse {
 export interface MessageResponse {
   agent_program?: string | null;
   agent_steps?: AgentStepResponse[] | null;
+  automation?: AutomationOrigin | null;
   content: string;
   created_at: string;
   failed?: boolean;
@@ -3416,6 +3521,7 @@ export interface PriceListResponse {
 export interface ProviderActiveView {
   config_error: string | null;
   display_name: string | null;
+  features_changed?: FeaturesChanged | null;
   inference_description?: string | null;
   inference_remote?: boolean | null;
   is_default: boolean;
@@ -3974,8 +4080,6 @@ export interface SettingsResponse {
   developer_settings_error?: string;
   dynamic_tools?: boolean;
   dynamic_tools_locked?: boolean;
-  feature_tier?: "" | "full" | "compact";
-  feature_tier_locked?: boolean;
   flagship_agent?: string;
   gaiacpp_available?: boolean;
   history_compaction?: boolean;
@@ -4014,10 +4118,6 @@ export interface SettingsUpdateRequest {
    */
   dynamic_tools?: boolean | null;
   /**
-   * Force one feature tier for every chat model: full (every tool) or compact (the small-model set). An empty string follows the model again. A developer setting: small models have not passed the evals for the tools full adds. Applies from the next message. GAIA_FEATURE_TIER overrides the saved value. Omit to leave it unchanged.
-   */
-  feature_tier?: ("" | "full" | "compact") | null;
-  /**
    * Which program is the GAIA agent: gaiacpp (the native C++ agent, the default) or gaiapy (the full-featured Python agent). Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
    */
   flagship_agent?: ("gaiapy" | "gaiacpp") | null;
@@ -4054,8 +4154,8 @@ export interface SetupCancelResponse {
 export interface SetupCatalogEntry {
   capacity_gb: number | null;
   chat_choice: boolean;
+  creates_images: boolean;
   downloaded: boolean | null;
-  feature_tier: "compact" | "full";
   fit_code: ("memory" | "npu" | "backend") | null;
   fit_reason: string | null;
   fits: boolean | null;
@@ -4071,6 +4171,7 @@ export interface SetupCatalogEntry {
   planned: boolean;
   purpose: string;
   reads_images: boolean;
+  reads_mail: boolean;
   recipe: string | null;
   recommended: boolean;
   roles: ("chat" | "vision" | "embedding" | "speech" | "voice" | "image_creation")[];
@@ -4273,8 +4374,8 @@ export interface SetupOverall {
 export interface SetupPlanModel {
   capacity_gb: number | null;
   chat_choice: boolean;
+  creates_images: boolean;
   downloaded: boolean | null;
-  feature_tier: "compact" | "full";
   fit_code: ("memory" | "npu" | "backend") | null;
   fit_reason: string | null;
   fits: boolean | null;
@@ -4290,6 +4391,7 @@ export interface SetupPlanModel {
   planned: boolean;
   purpose: string;
   reads_images: boolean;
+  reads_mail: boolean;
   recipe: string | null;
   recommended: boolean;
   role: "chat" | "embedding";
@@ -4784,12 +4886,14 @@ export interface ThinkingRequest {
  * ``always`` answers "allow" and grants this exact invocation for the rest of
  * the chat (see ``gaia.agents.base.tool_grants``); with ``everywhere`` the
  * grant is kept for every chat, across restarts, instead
- * (``gaia.ui.saved_grants``). ``confirm_id`` echoes the prompt being
- * answered, so a late click cannot approve a newer prompt.
+ * (``gaia.ui.saved_grants``). ``changes`` picks the wider "changes to files
+ * in the folder" where a prompt also offers it. ``confirm_id`` echoes the
+ * prompt being answered, so a late click cannot approve a newer prompt.
  */
 export interface ToolConfirmRequest {
   always?: boolean;
   approved: boolean;
+  changes?: boolean;
   confirm_id?: string | null;
   everywhere?: boolean;
   session_id: string;

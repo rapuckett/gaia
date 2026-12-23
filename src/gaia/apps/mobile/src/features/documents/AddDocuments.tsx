@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import type { DocumentListResponse, DocumentResponse, IndexFolderResponse } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -21,6 +22,7 @@ import { isStandInFailure, serverNotAddedText } from '@webui/utils/documentFailu
 import { describeUploadError, unsupportedTypeMessage, type UploadErrorInput, type UploadErrorView } from '@webui/utils/uploadErrors.core';
 
 import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fileRefusal';
+import { useTypeFirst } from '../states/useTypeFirst';
 import { useNextChatDocs } from './nextChatDocs';
 import { phonePathExample } from './phonePathExample';
 
@@ -134,6 +136,8 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     const [line, setLine] = useState<AddLine | null>(() => (initialLine ? resolveStart(t, initialLine) : null));
     const [path, setPath, clearPath] = useSheetDraft('documents-add:path', initialPath ?? '');
     const [pathOpen, setPathOpen] = useState(false);
+    const typeFirst = useTypeFirst(path, t('formNeed.folderPath'));
+    const pathField = useRef<ComponentRef<typeof TextInput>>(null);
     const [includeSubfolders, setIncludeSubfolders, clearSubfolders] = useSheetDraft('documents-add:subfolders', false);
     const busy = line?.kind === 'busy';
     const pcOs = preflight.data?.os;
@@ -184,7 +188,12 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     // Only the person's Add sends the path; the PC decides whether this chat may read it.
     async function submitPath() {
         const typed = path.trim();
-        if (!typed || busy) return;
+        if (busy) return;
+        if (!typed) {
+            typeFirst.flag();
+            pathField.current?.focus();
+            return;
+        }
         setPathOpen(false);
         if (!pcChatId) {
             setLine({ kind: 'unreadable', message: t('mobileApp.docs.pathNoPc', { screen: t('mobileApp.pairing.pcs.title') }) });
@@ -270,10 +279,13 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 url
                                 returnKeyType="go"
                                 onSubmitEditing={() => void submitPath()}
+                                inputRef={pathField}
+                                error={typeFirst.error}
+                                errorTone={typeFirst.tone}
                                 testID="docs-path"
                             />
                         </Stack>
-                        <Button label={t('docs.index')} variant="secondary" disabled={!path.trim() || busy} onPress={() => void submitPath()} testID="docs-path-add" />
+                        <Button label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
                     </Row>
                     <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>

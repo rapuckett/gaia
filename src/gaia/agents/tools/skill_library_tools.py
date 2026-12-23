@@ -69,7 +69,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from gaia.agents.base.model_features import FULL
+from gaia.agents.base.offered_tools import FULL
 from gaia.agents.tools.search_scope import in_env_scope
 from gaia.logger import get_logger
 from gaia.rag.text_units import estimate_tokens
@@ -505,7 +505,7 @@ class SkillLibraryToolsMixin:
                     "user has not trusted that folder. If they ask for one, "
                     f"tell them so; {untrusted_project_remedy(folder)}"
                 )
-            hub_offered = getattr(agent, "model_features", FULL).skill_hub
+            hub_offered = not getattr(agent, "model_features", FULL).small
             if not skills and hub_offered:
                 payload["hint"] = (
                     "No skills are installed. Use search_skill_hub to see what "
@@ -523,7 +523,7 @@ class SkillLibraryToolsMixin:
                     "You can't search for or install new skills: that needs a "
                     "larger model. Asked for a skill not listed here, say so and "
                     "name both ways to get it: a larger model (the user picks one "
-                    "in the model list), or adding it in Settings > Skills > Add "
+                    "in the model list), or adding it in Settings > Abilities > Skills > Add "
                     "skills. Don't offer a workaround instead."
                 )
             return payload

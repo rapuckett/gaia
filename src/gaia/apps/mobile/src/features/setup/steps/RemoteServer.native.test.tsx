@@ -69,7 +69,11 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         const client = await mount('check/other-server');
         await fireEvent.press(await screen.findByTestId('other-server-toggle'));
         expect(screen.getByText(t('setup.offer.otherServerNote'))).toBeTruthy();
-        expect(screen.getByTestId('other-server-connect')).toBeDisabled();
+        // Empty, Connect still answers: it says what to type and opens no sheet.
+        expect(screen.getByTestId('other-server-connect')).toBeEnabled();
+        await fireEvent.press(screen.getByTestId('other-server-connect'));
+        expect(await screen.findByText(/^Type the model server.s address, like /)).toBeTruthy();
+        expect(screen.queryByTestId('own-server-confirm')).toBeNull();
 
         await fireEvent.changeText(screen.getByTestId('other-server-url'), 'http://192.168.1.50:8000');
         await fireEvent.changeText(screen.getByTestId('other-server-key'), TYPED);
@@ -122,7 +126,9 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         expect(await screen.findByText(t('setup.test.why.refused'))).toBeTruthy();
         expect(screen.queryByText(t('setup.test.downloadItAgain'))).toBeNull();
         expect(screen.getByTestId('setup-test-admin-key-field').props.secureTextEntry).toBe(true);
-        expect(screen.getByTestId('setup-test-admin-key-use')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));
+        expect(await screen.findByText(t('formNeed.adminKey'))).toBeTruthy();
+        expect(client.setupStarts).toHaveLength(0);
 
         await fireEvent.changeText(screen.getByTestId('setup-test-admin-key-field'), ` ${TYPED} `);
         await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));

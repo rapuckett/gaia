@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowUp, AudioLines, BookOpen, FileAudio, FileText, FileVideo, Loader2, Paperclip, Square, X } from 'lucide-react';
 import type { UseAttachments } from '../hooks/useAttachments';
 import { useDictation } from '../hooks/useDictation';
-import { ElementChips, useElementChipsBlock } from './browser-pane/ElementChip';
+import { ElementChips, useElementChipsBlock, useTooManyChips } from './browser-pane/ElementChip';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useT } from '../i18n/useT';
 import { middleTruncate } from '../utils/format';
 import { isVideoFile } from '../utils/mediaFiles';
@@ -45,6 +46,8 @@ interface ComposerProps {
     answering?: boolean;
     /** Blocks typing and sending, with the reason shown as the placeholder. */
     disabledReason?: string | null;
+    /** A send was refused because GAIA is still starting; the typed text is kept. */
+    notReady?: boolean;
     attachments: UseAttachments;
     placeholder?: string;
     autoFocus?: boolean;
@@ -80,7 +83,7 @@ interface LargePaste {
 export { MAX_MESSAGE_CHARS };
 
 export function Composer({
-    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, attachments,
+    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, notReady = false, attachments,
     placeholder, autoFocus, inputRef, preparing = false, addItems, addSwitches, chips, status, centredIn, onEditLast, onVoice,
 }: ComposerProps) {
     const t = useT();
@@ -99,7 +102,16 @@ export function Composer({
     // A refused file would silently vanish on send, so it must be removed first.
     const refused = attachments.attachments.filter((a) => a.error);
     const refusedNames = refused.map((a) => a.name).join(', ');
-    const canSend = !disabled && !preparing && (!streaming || queueWhileStreaming) && !attachments.uploading && hasContent && !tooLong && !refusedNames && !chipsBlock;
+    const sendable = !disabled && !preparing && (!streaming || queueWhileStreaming) && hasContent && !tooLong && !refusedNames;
+    // Picked elements and uploads hold the send, but the button stays tappable so the tap can say why.
+    const softBlock = sendable ? (chipsBlock ?? (attachments.uploading ? t('composer.waitUpload') : null)) : null;
+    const canSend = sendable && !softBlock;
+    const [blockTapped, setBlockTapped] = useState(false);
+    useEffect(() => { if (!softBlock) setBlockTapped(false); }, [softBlock]);
+    const narrow = useMediaQuery('(max-width: 480px)');
+    const tooManyChips = useTooManyChips();
+    const showBlock = !!softBlock && !tooManyChips && (blockTapped || (narrow && !!chipsBlock));
+    const submitOrExplain = () => (softBlock ? setBlockTapped(true) : onSubmit());
     const offerPaste = largePaste !== null
         && value.slice(largePaste.start, largePaste.start + largePaste.text.length) === largePaste.text;
 
@@ -296,8 +308,9 @@ export function Composer({
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             if (canSend) onSubmit();
+            else if (softBlock) setBlockTapped(true);
         }
-    }, [canSend, onSubmit, onEditLast, value, skillMenu, pickSkill]);
+    }, [canSend, softBlock, onSubmit, onEditLast, value, skillMenu, pickSkill]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         if (!e.dataTransfer?.files?.length) return;
@@ -319,6 +332,11 @@ export function Composer({
     // The second click of a double-click on Send lands on what is Stop by then.
     const stop = (e: React.MouseEvent) => { if (e.detail <= 1) onStop?.(); };
 
+    const statusLine = status === undefined ? null : (
+        <div className="composer-status">
+            <Swap keyed={status ? 'on' : 'off'}>{status}</Swap>
+        </div>
+    );
     return (
         <div className="composer-stack">
         <div
@@ -426,8 +444,14 @@ export function Composer({
                     {' '}{t('composer.tooLongHint')}
                 </p>
             </Presence>
+            <Presence show={showBlock} kind="height">
+                <p className="composer-limit-error" role="alert">{softBlock}</p>
+            </Presence>
             <Presence show={!!refusedNames && hasContent} kind="height">
                 <p className="composer-limit-error" role="alert">{t.plural('composer.removeRefused', refused.length, { names: refusedNames })}</p>
+            </Presence>
+            <Presence show={notReady && hasContent} kind="height">
+                <p className="composer-limit-error" role="alert">{t('composer.notReadyYet')}</p>
             </Presence>
             <div className="composer-row">
                 <div className="composer-row-left">
@@ -455,8 +479,9 @@ export function Composer({
                         </span>
                     )}
                     <MicButton dictation={dictation} onStart={startDictation} disabled={disabled} />
-                    {queues && (
+                    <Presence show={!!queues} className="composer-stop-slot">
                         <button
+                            key="main"
                             type="button"
                             className="composer-stop-too"
                             onClick={stop}
@@ -467,16 +492,17 @@ export function Composer({
                             <Square size={10} fill="currentColor" aria-hidden="true" />
                             <span>{stopWord}</span>
                         </button>
-                    )}
+                    </Presence>
                     {/* Same key in every state: the button stays put, and keeps its focus. Voice and the action word cross-fade as the box fills or empties. */}
                     <Swap keyed={showVoice ? 'voice' : 'action'}>
                     {queues ? (
                         <button
                             key="main"
                             type="button"
-                            className="composer-send"
-                            onClick={onSubmit}
-                            disabled={!canSend}
+                            className={`composer-send${softBlock ? ' is-blocked' : ''}`}
+                            onClick={submitOrExplain}
+                            disabled={!sendable}
+                            aria-disabled={softBlock ? true : undefined}
                             aria-label={answering ? t('composer.sendAnswer') : t('composer.queue')}
                             title={answering ? t('composer.sendAnswerTitle') : (chipsBlock ?? t('composer.queueTitle'))}
                         >
@@ -511,9 +537,10 @@ export function Composer({
                         <button
                             key="main"
                             type="button"
-                            className="composer-send"
-                            onClick={onSubmit}
-                            disabled={!canSend || recording}
+                            className={`composer-send${softBlock ? ' is-blocked' : ''}`}
+                            onClick={submitOrExplain}
+                            disabled={!sendable || recording}
+                            aria-disabled={softBlock ? true : undefined}
                             aria-busy={preparing || undefined}
                             aria-label={t('composer.send')}
                             title={chipsBlock ?? t.hint(t('composer.send'), 'Enter')}
@@ -526,7 +553,7 @@ export function Composer({
                 </div>
             </div>
         </div>
-        {status && <div className="composer-status">{status}</div>}
+        {statusLine}
         </div>
     );
 }

@@ -39,6 +39,36 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// Confinement tests put "outside" folders in the working directory and ~, so neither may be under /tmp.
+class FixturesOutsideFreeFolders : public ::testing::Environment {
+public:
+    void SetUp() override {
+#ifndef _WIN32
+        const fs::path cwd = fs::current_path();
+        const fs::path probe = cwd / ("gaia-fixture-probe-" + std::to_string(std::random_device{}()));
+        fs::create_directories(probe);
+        const Workspace ws({probe.string()});
+        const auto nameable = [&ws](const fs::path& dir) {
+            return ws.checkCommand("cat " + (dir / "x").generic_string()).empty();
+        };
+        const char* home = std::getenv("HOME");
+        const bool cwdFree = nameable(cwd);
+        const bool homeFree = home && *home && nameable(fs::path(home));
+        std::error_code ec;
+        fs::remove_all(probe, ec);
+        if (cwdFree || homeFree) {
+            FAIL() << "tests_mock can't test folder confinement from here: "
+                   << (cwdFree ? "the working directory " + cwd.string() : "HOME " + std::string(home))
+                   << " is under a folder shell commands may always use (such as /tmp, /private/tmp or "
+                      "/private/var/folders), so its 'outside' folders count as inside. Run tests_mock from a "
+                      "build folder elsewhere, e.g. cpp/build, with HOME outside those folders too.";
+        }
+#endif
+    }
+};
+[[maybe_unused]] const ::testing::Environment* const kFixturesOutsideFreeFolders =
+    ::testing::AddGlobalTestEnvironment(new FixturesOutsideFreeFolders);
+
 struct Dirs {
     fs::path base, work, other;
     Dirs() {

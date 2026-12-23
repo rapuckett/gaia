@@ -3,22 +3,25 @@
 
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { cardText } from '@webui/components/startCardText';
+import { isolate } from '@webui/i18n/registry';
 import type { StartCard } from '@webui/types';
 import { router } from 'expo-router';
 import { ArrowUpRight } from 'lucide-react-native';
 import { useState } from 'react';
 
-import { useGpuMemory, useSelectModel, useStartScreen } from '@/data';
+import { useGpuMemory, useSelectModel, useSettings, useStartScreen } from '@/data';
 import { shortModelName } from '@/features/new-chat/warmUp';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, Card, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
 
+import { READY_HEAD } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { readyView, starterCards, summaryRows, type SummaryRow } from './readyView';
 
 /** One summary line's label and what it says; `name` marks plain model names, which keep their own direction. */
-function summaryText(row: SummaryRow, t: ReturnType<typeof useT>, locale: string): { label: string; value: string; warn?: boolean; name?: boolean } {
+function summaryText(row: SummaryRow, t: ReturnType<typeof useT>, locale: string, fastAgent: boolean): { label: string; value: string; warn?: boolean; name?: boolean } {
     const gb = (n: number) => ltrIn(locale, formatSize(n));
     switch (row.kind) {
         case 'chat':
@@ -26,7 +29,7 @@ function summaryText(row: SummaryRow, t: ReturnType<typeof useT>, locale: string
         case 'vision':
             return { label: t('setup.ready.vision'), value: row.downloaded ? row.model : t('setup.ready.visionOff', { name: row.model }), name: row.downloaded };
         case 'documents':
-            return { label: t('setup.ready.documents'), value: row.model, name: true };
+            return { label: t('setup.ready.documents'), value: fastAgent ? `${isolate(row.model, 'ltr')} · ${t('setup.ready.documentsWordsNote')}` : row.model, name: !fastAgent };
         case 'notInstalled':
             return { label: t('setup.ready.notInstalled'), value: row.models.join(', '), name: true };
         case 'gpuRestart':
@@ -46,10 +49,15 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
     const locale = useLocaleCode();
     const select = useSelectModel();
     const gpu = useGpuMemory().data;
-    const cards = starterCards(useStartScreen().data?.cards, ctx.again);
+    const agent = useSettings().data?.flagship_agent;
+    
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const view = readyView(ctx.run, ctx.plan);
     const names = new Map((ctx.plan?.catalog ?? []).map((e) => [e.id, e.name]));
+    const startCards = useStartScreen().data?.cards;
+    // Mail tools need the Python agent and a model whose catalog entry reads mail.
+    const noMail = agent === 'gaiacpp' || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.reads_mail === false);
+    const cards = starterCards(startCards, ctx.again, noMail);
     const model = view.answering ? (view.cloud ? shortModelName(view.answering) : names.get(view.answering) ?? shortModelName(view.answering)) : null;
 
     // Chat opens on the model setup set up and tested, not an older pick; a cloud setup keeps its model.
@@ -67,16 +75,35 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.ready.heading')}</Text>
+            <StepHead head={READY_HEAD} />
             {model ? (
                 <Text accessibilityRole="summary">
                     {t(view.cloud ? 'setup.ready.answersCloud' : 'setup.ready.answersLocal', { model })}
                 </Text>
             ) : null}
+            {cards.length > 0 ? (
+                <Stack gap="sm">
+                    <Text weight="semibold" accessibilityRole="header">{t('setup.ready.first')}</Text>
+                    {cards.map((card) => {
+                        const { title, note } = cardText(card, t);
+                        return (
+                            <Card key={card.skill} onPress={() => void finish(card)} accessibilityLabel={`${title}. ${note}`}>
+                                <Stack gap="xs">
+                                    <Row gap="xs" align="center" justify="between">
+                                        <Text weight="semibold">{title}</Text>
+                                        <Icon icon={ArrowUpRight} size="sm" fixed />
+                                    </Row>
+                                    <Text role="caption" tone="secondary">{note}</Text>
+                                </Stack>
+                            </Card>
+                        );
+                    })}
+                </Stack>
+            ) : null}
             {!view.cloud ? (
                 <Stack gap="md">
                     {summaryRows(ctx.plan, view.answering, gpu).map((row) => {
-                        const { label, value, warn, name } = summaryText(row, t, locale);
+                        const { label, value, warn, name } = summaryText(row, t, locale, agent === 'gaiacpp');
                         return (
                             <Stack key={row.kind} gap="xs">
                                 <Text role="label" tone="secondary">{label}</Text>
@@ -98,25 +125,6 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
             {view.localMissing ? <Text role="caption" tone="secondary" testID="ready-local-missing">{t('setup.ready.localMissing')}</Text> : null}
             {view.notDownloaded.length > 0 ? (
                 <Presence show kind="height"><Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} /></Presence>
-            ) : null}
-            {cards.length > 0 ? (
-                <Stack gap="sm">
-                    <Text tone="secondary" accessibilityLabel={t('newChat.cardsLabel')}>{t('setup.ready.tasks')}</Text>
-                    {cards.map((card) => {
-                        const { title, note } = cardText(card, t);
-                        return (
-                            <Card key={card.skill} onPress={() => void finish(card)} accessibilityLabel={`${title}. ${note}`}>
-                                <Stack gap="xs">
-                                    <Row gap="xs" align="center" justify="between">
-                                        <Text weight="semibold">{title}</Text>
-                                        <Icon icon={ArrowUpRight} size="sm" fixed />
-                                    </Row>
-                                    <Text role="caption" tone="secondary">{note}</Text>
-                                </Stack>
-                            </Card>
-                        );
-                    })}
-                </Stack>
             ) : null}
             <SetupFooter>
                 <Button label={t('setup.ready.start')} variant="primary" full busy={select.isPending} onPress={() => void finish()} />
