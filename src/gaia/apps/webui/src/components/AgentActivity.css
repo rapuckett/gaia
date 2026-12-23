@@ -1347,8 +1347,17 @@ button.flow-stage-head:focus-visible .flow-stage-text {
 /* Step rows, their Details toggle and a command's Copy are real touch targets on a phone-width window. */
 @media (max-width: 480px) {
     .flow-tool-header,
-    .flow-details-toggle {
+    .flow-details-toggle,
+    .flow-steps-summary,
+    button.flow-stage-head,
+    .flow-stage.more button {
         min-height: 44px;
+    }
+    .flow-stage {
+        padding-bottom: 4px;
+    }
+    .flow-stage:not(:last-child)::before {
+        inset-block-start: 30px;
     }
     .cmd-output {
         min-height: 44px;

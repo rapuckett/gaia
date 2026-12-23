@@ -17412,3 +17412,64 @@ for (const locale of ['en', 'ar']) {
         });
     }
 }
+
+const C390_PATH = '/home/you/projects/quarterly-reports/2026/design-review-meeting-notes/final-archive-2026-edition/action-items-draft.md';
+const C390_STAGES = ['Find the draft', 'Read the notes', 'Check the dates', 'Compare with last year', 'List the owners', 'Draft the summary', 'Review the wording', 'Write the final version'];
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a step with a long path and a failed step with its error fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withTurn([
+            turnStep(1, { type: 'tool', label: 'Using read_file', tool: 'read_file', narration: 'Reading file', detail: `file_path: ${C390_PATH}`, success: true, result: 'ok' }),
+            turnStep(2, {
+                type: 'tool', label: 'Using write_file', tool: 'write_file', narration: 'Writing file', detail: `file_path: ${C390_PATH}`, success: false,
+                result: `Error: could not write ${C390_PATH}: permission denied (the folder is read-only). Choose another folder.`,
+            }),
+        ], 'I could read the draft but not save it.'), 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await answer.locator('.flow-steps-summary').first().click();
+        const rows = answer.locator('.flow-tool-header');
+        await expect(rows).toHaveCount(2);
+        expect(await c390Small(page, '.msg-assistant .flow-tool-header')).toEqual([]);
+        await rows.nth(0).click();
+        await rows.nth(1).click();
+        await expect(answer.locator('.flow-io-in').first()).toBeVisible();
+        await answer.locator('.flow-io-in').first().scrollIntoViewIfNeeded();
+        // The path reads left to right and is whole in the box, wrapped or scrolled inside it.
+        for (const el of await answer.locator('.arg-value, .flow-io-in').all()) {
+            if ((await el.textContent())?.includes('action-items-draft.md')) {
+                await expect(el).toHaveCSS('direction', 'ltr');
+                expect(await el.evaluate((n) => n.getBoundingClientRect().right <= innerWidth + 1 && n.getBoundingClientRect().left >= -1)).toBe(true);
+            }
+        }
+        const reason = answer.getByText('permission denied').first();
+        await expect(reason).toBeVisible();
+        await reason.scrollIntoViewIfNeeded();
+        if (locale === 'ar') {
+            // An English error reads left to right inside the Arabic UI: its first line starts at the box's left edge.
+            const gap = await reason.evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getClientRects()[0].left - el.getBoundingClientRect().left;
+            });
+            expect(gap, 'the English error starts away from the left edge').toBeLessThan(24);
+        }
+        await shot(page, `cover390/steps-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a stage checklist of eight stages shows five and offers the rest (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withTurn([
+            stageList(1, ['completed', 'completed', 'completed', 'in_progress', 'pending', 'pending', 'pending', 'pending'], C390_STAGES),
+            pageRead(2, 'example.com/reports/2026/quarterly-financial-summary'),
+        ], 'Done.'), 'dark');
+        await page.locator('.msg-assistant .flow-steps-summary').first().click();
+        await expect(page.locator('.flow-stage:not(.more)')).toHaveCount(5);
+        expect(await c390Small(page, '.flow-stage button, .msg-assistant .flow-steps-summary, .flow-stage.more button')).toEqual([]);
+        while (await page.locator('.flow-stage.more button').count()) await page.locator('.flow-stage.more button').first().click();
+        await expect(page.locator('.flow-stage:not(.more)')).toHaveCount(8);
+        await shot(page, `cover390/stages-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
