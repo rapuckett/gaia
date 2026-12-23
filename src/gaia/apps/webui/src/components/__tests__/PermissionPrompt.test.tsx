@@ -155,7 +155,7 @@ describe('PermissionPrompt', () => {
         expect(screen.queryByTestId('perm-code-risk')).not.toBeInTheDocument();
     });
 
-    it('collapses long code and shows every line on "Show all"', () => {
+    it('shows long code whole, never behind "Show all"', () => {
         const code = Array.from({ length: 30 }, (_, i) => `line_${i + 1} = ${i + 1}`).join('\n');
         useNotificationStore.getState().addNotification(request({
             tool: 'run_python', toolArgs: { code },
@@ -164,13 +164,10 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         const block = screen.getByTestId('perm-code');
-        expect(block.textContent).toContain('line_12 = 12');
-        expect(block.textContent).not.toContain('line_13 = 13');
+        expect(block.textContent).toBe(code);
         // The code block replaces the shortened summary rather than repeating it.
-        expect(screen.getByRole('alertdialog')).not.toHaveTextContent('more lines');
-        fireEvent.click(screen.getByRole('button', { name: 'Show all 30 lines' }));
-        expect(screen.getByTestId('perm-code').textContent).toBe(code);
-        expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent('more lines]');
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
     });
 
     it('splits a relayed command summary with no args into the command and its risk note', () => {

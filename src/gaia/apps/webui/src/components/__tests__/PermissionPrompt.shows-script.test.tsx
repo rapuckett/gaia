@@ -3,7 +3,7 @@
 
 // "Allow running python file?" names a file, and a path says nothing about what
 // the file does. The card shows the script as the run_python card shows its
-// code, counts the lines it was not given, and says so when there is none to show.
+// code; a script it can't show whole, or at all, can only be denied.
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,11 +15,11 @@ import type { GaiaNotification } from '../../types/agent';
 const originalRespond = useNotificationStore.getState().respondToPermission;
 const PATH = 'C:\\Users\\me\\AppData\\Local\\Temp\\gaia-scratch-e521\\build_recon.py';
 
-function show(script: unknown, tool = 'execute_python_file') {
+function show(script: unknown, tool = 'execute_python_file', argsTruncated?: boolean) {
     const request: GaiaNotification = {
         id: 'perm-1', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
         agentName: 'GAIA', title: 'Allow running python file?', message: '', timestamp: 1,
-        read: false, dismissed: false, priority: 'high', tool,
+        read: false, dismissed: false, priority: 'high', tool, argsTruncated,
         toolArgs: script === undefined ? { file_path: PATH } : { file_path: PATH, _script: script },
     };
     useNotificationStore.getState().addNotification(request);
@@ -41,23 +41,33 @@ describe('the card that asks to run a Python file', () => {
         const card = show({ text: 'import shutil\nshutil.rmtree("out")', hidden_lines: 0 });
         expect(card).toHaveTextContent('build_recon.py');
         expect(screen.getByTestId('perm-code').textContent).toBe('import shutil\nshutil.rmtree("out")');
-        expect(screen.queryByTestId('perm-script-more')).toBeNull();
-        expect(screen.queryByTestId('perm-script-unreadable')).toBeNull();
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
     });
 
-    it('collapses a long script like run_python code, with all of it one click away', () => {
+    it('shows a long script whole, like run_python code, with no toggle', () => {
         const lines = Array.from({ length: 40 }, (_, i) => `step_${i}()`);
         show({ text: lines.join('\n'), hidden_lines: 0 });
-        expect(screen.getByTestId('perm-code').textContent).not.toContain('step_39()');
-        fireEvent.click(screen.getByRole('button', { name: 'Show all 40 lines' }));
         expect(screen.getByTestId('perm-code').textContent).toContain('step_39()');
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
     });
 
-    it('says how many lines of a capped script it was not given', () => {
-        show({ text: 'a = 1\nb = 2', hidden_lines: 250 });
-        expect(screen.getByTestId('perm-script-more')).toHaveTextContent(
-            '250 more lines of this file are not shown. Open the file to read them.',
+    it('offers only Deny on a script past the shown cap, with no separate count', () => {
+        const card = show({ text: 'a = 1\nb = 2', hidden_lines: 250 });
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps.",
         );
+        expect(card).not.toHaveTextContent('250');
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it('says why right under the title, before the script, with no scroll caption', () => {
+        const card = show({ text: 'a = 1\nb = 2', hidden_lines: 250 }, 'execute_python_file', true);
+        const note = screen.getByTestId('perm-cut-short');
+        expect(card.querySelector('.perm-card-title')?.nextElementSibling).toBe(note);
+        expect(note.compareDocumentPosition(screen.getByTestId('perm-code')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
     });
 
     it('shows a hidden character in the script as a code, with the note', () => {
@@ -69,15 +79,17 @@ describe('the card that asks to run a Python file', () => {
     });
 
     it.each([
-        ['missing', "This file doesn't exist, so there is no code to show."],
-        ['not_text', "This file isn't text, so its code can't be shown."],
-        ['too_large', 'This file is too large to show here. Open it to read what will run.'],
-        ['unreadable', "GAIA couldn't read this file, so its code isn't shown."],
-        ['a reason this build has not heard of', "GAIA couldn't read this file, so its code isn't shown."],
-    ])('says why when the script is %s, never an empty card', (unreadable, said) => {
-        show({ unreadable });
-        expect(screen.getByTestId('perm-script-unreadable')).toHaveTextContent(said);
+        ['missing', false], ['not_text', false], ['too_large', false], ['unreadable', false],
+        ['a reason this build has not heard of', false], ['missing', true],
+    ])('says a %s script can\'t be read (flagged cut: %s), and offers only Deny', (unreadable, flagged) => {
+        show({ unreadable }, 'execute_python_file', flagged || undefined);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "This script can't be read, so it can't be allowed. Deny it and ask GAIA to check the file.",
+        );
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
         expect(screen.queryByTestId('perm-code')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
     });
 
     it('says an empty script is empty', () => {
@@ -101,6 +113,6 @@ describe('the card that asks to run a Python file', () => {
     it('says it in Arabic', () => {
         useChatStore.setState({ locale: 'ar' });
         show({ text: 'a = 1', hidden_lines: 3 });
-        expect(screen.getByTestId('perm-script-more')).toHaveTextContent('عدد الأسطر غير المعروضة من هذا الملف: 3.');
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكن السماح');
     });
 });

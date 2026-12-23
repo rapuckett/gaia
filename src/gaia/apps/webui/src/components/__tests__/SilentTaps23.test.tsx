@@ -81,9 +81,10 @@ describe('Composer while a file uploads', () => {
 
 describe('Notification panel Approve and Deny', () => {
     const prompt: GaiaNotification = {
-        id: 'p1', type: 'permission_request', agentId: 'gaia', agentName: 'GAIA', title: 'Run Python', message: 'GAIA needs your OK.',
-        timestamp: Date.now(), read: false, dismissed: false, priority: 'high', tool: 'run_python', toolLabel: 'running Python',
-        toolArgs: { code: 'print(1)' }, sessionId: 's1',
+        // A folder request: the one kind a row shows whole, so it keeps its Allow.
+        id: 'p1', type: 'permission_request', agentId: 'gaia', agentName: 'GAIA', title: 'Let GAIA use this folder?', message: 'GAIA needs your OK.',
+        timestamp: Date.now(), read: false, dismissed: false, priority: 'high', tool: 'allow_path_access',
+        toolArgs: { path: '/home/you/reports', kind: 'folder' }, sessionId: 's1',
     } as GaiaNotification;
 
     beforeEach(() => useNotificationStore.setState({ notifications: [{ ...prompt }], typeFilter: null }));

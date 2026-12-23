@@ -94,6 +94,38 @@ export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' |
   return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
 }
 
+/** Longest path a notification row shows whole; a longer one is answered from the chat card. */
+export const ROW_TARGET_CHARS = 512;
+
+/**
+ * Nothing can show all of this request, so it may only be denied: the PC cut part of
+ * it to send it, or the script it runs is past the shown cap or couldn't be read.
+ */
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+  if (n.argsTruncated === true) return true;
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+}
+
+/** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+  if (!cutShort(n)) return null;
+  return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
+}
+
+/**
+ * Whether a notification row shows exactly and fully what its Allow allows. Only a request for one
+ * named file or folder does: its question carries the whole path. A command, code, a write, a folder's
+ * instructions or several files read as a heading alone, so they are answered from the chat card.
+ */
+export function rowShowsWholeRequest(n: GaiaNotification): boolean {
+  if (n.tool !== PATH_ACCESS_TOOL || cutShort(n) || n.rerunQuestion) return false;
+  const args = n.toolArgs ?? {};
+  if (askedPaths(args).length) return false;
+  const { target, removed } = pathAccessArgs(args);
+  return !!target && !removed && target.length <= ROW_TARGET_CHARS;
+}
+
 export function permissionPromptText(
   n: GaiaNotification,
   t: Translate = tEn,
@@ -383,6 +415,22 @@ export function summarizeField(n: GaiaNotification): { key: string; text: string
   const key = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name']
     .find((k) => typeof args[k] === 'string' && (args[k] as string).trim());
   return key ? { key, text: args[key] as string } : { key: '', text: '' };
+}
+
+/** Keys naming who a call reaches: approving it sends to them, so they show before Allow. */
+const RECIPIENT_ARG = /^(to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|notify_attendees|notify|emails?|email_addresses|addresses|channels?|channel_ids?|users?|user_ids?|chat_ids?|phone_numbers?|numbers?)$/;
+
+/** Every recipient-like argument, whole: lists joined, anything else as JSON. */
+export function recipientArgs(args: Record<string, unknown>): Array<[string, string]> {
+  return Object.entries(args).flatMap(([key, value]): Array<[string, string]> => {
+    const snake = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    if (!RECIPIENT_ARG.test(snake) || value === null || value === undefined || value === '') return [];
+    if (Array.isArray(value)) {
+      if (!value.length) return [];
+      return [[key, value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(', ')]];
+    }
+    return [[key, typeof value === 'string' ? value : JSON.stringify(value)]];
+  });
 }
 
 /** A command keeps its layout, a search query reads as prose, and anything else is a name. */

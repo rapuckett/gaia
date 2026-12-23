@@ -1333,7 +1333,10 @@ constexpr SectionEntry kSections[] = {
          "  never becomes a turn. While she is working, \"stop\", \"wait\" or \"actually\342\200\246\"\n"
          "  cancels the work; anything else you say waits until she is done.\n"
          "- **Yes or no.** When GAIA needs your OK for a tool she asks out loud, and\n"
-         "  \"yes\" or \"no\" answers the prompt. The card is on screen too.\n"
+         "  \"yes\" or \"no\" answers the prompt. The card is on screen too. A yes counts\n"
+         "  only if you started saying it after the card appeared, not while GAIA is\n"
+         "  speaking, and not while something covers the card; otherwise she asks again,\n"
+         "  or asks you to answer on screen.\n"
          "- **Mute and settings.** The microphone button at the top of the voice screen\n"
          "  mutes you; GAIA keeps talking and working. The button beside it opens\n"
          "  volume, voice, speed and the wake word; a new voice or speed is used from\n"
@@ -1346,14 +1349,15 @@ constexpr SectionEntry kSections[] = {
          "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.\n"
          "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
          "- **The first time**, voice mode offers to download the speech models it needs,\n"
-         "  with their size. Nothing downloads until you click **Download**.\n"
-         "- **Spoken replies are English-only for now.** In another language, dictation\n"
-         "  works and voice mode shows GAIA's short answer as a caption instead.",
+         "  with their size. Nothing downloads until you click **Download**.",
      "",
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "**Settings \342\200\272 Models \342\200\272 Read aloud** holds read-aloud's voice and speed (**Speaking**), the\n"
+     "- **Spoken replies are English-only for now.** In another language, dictation\n"
+         "  works and voice mode shows GAIA's short answer as a caption instead.\n"
+         "\n"
+         "**Settings \342\200\272 Models \342\200\272 Read aloud** holds read-aloud's voice and speed (**Speaking**), the\n"
          "microphone, the language you speak and the speech recognizer (**Listening**), and\n"
          "for voice mode: **Hands-free** or **Push to talk** (hold the button or Space), how\n"
          "long a pause ends your turn (300\342\200\2231200 ms), whether GAIA says what it is doing\n"
@@ -2712,9 +2716,14 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
      "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first. The buttons work in a moment.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
          "\n"
-         "The answers:\n"
+         "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**: deny it and ask GAIA to do it in smaller steps. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
          "\n"
-         "- **Allow once**\n"
+         "The answers:",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
          "  file write or edit, this covers changes to files in that folder: writing,\n"
          "  editing, and a plain rename that keeps the file in the folder. Unresolved or\n"
@@ -2726,12 +2735,9 @@ constexpr SectionEntry kSections[] = {
          "- **Deny**\n"
          "\n"
          "For files outside the chat's folders, the buttons say what they do instead (see\n"
-         "**Several files in one question** below).",
-     "",
-     ""},
-    {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
+         "**Several files in one question** below).\n"
+         "\n"
+         "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
          "remembers the tick for the next question, so you set it once. It covers exactly\n"
@@ -2740,9 +2746,12 @@ constexpr SectionEntry kSections[] = {
          "asks when it warns about a call, or when it asks again about one you declined.\n"
          "Answers for every chat are made on the PC running GAIA, not over mobile access.\n"
          "For a folder outside the chat's own, the answer covers this chat right away. A later\n"
-         "chat still asks before it uses that folder.\n"
-         "\n"
-         "When the same question comes back after you allowed it once, the prompt says\n"
+         "chat still asks before it uses that folder.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "When the same question comes back after you allowed it once, the prompt says\n"
          "so and highlights **Always allow**. It never answers for you, and a different\n"
          "tool or a riskier call gets no hint.\n"
          "\n"
@@ -2755,12 +2764,9 @@ constexpr SectionEntry kSections[] = {
          "  what you asked);\n"
          "- a shell line GAIA can't split into the programs it runs, or one that chains\n"
          "  a delete (`rm`, `git reset`) with other commands;\n"
-         "- sharing context with a coding app in developer mode.",
-     "",
-     ""},
-    {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "A line of several commands (`mkdir out && cp a out`) does get **Always allow**,\n"
+         "- sharing context with a coding app in developer mode.\n"
+         "\n"
+         "A line of several commands (`mkdir out && cp a out`) does get **Always allow**,\n"
          "for the programs it names (*Always allow running mkdir, cp commands*). For code\n"
          "of several lines the button reads *Always allow running this exact command in\n"
          "this chat*: it covers the command shown on the card, word for word, and nothing else.\n"
@@ -2992,7 +2998,9 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Notifications",
      "**Settings \342\200\272 Notifications** picks, for each event (needs your approval, has a question, finished, a reminder or other automation), a **Banner**, a **Badge** only, or **Off**.\n"
          "\n"
-         "Banners only appear for a chat you aren't looking at, so use **Send a test banner** to see that they work. If nothing appears, allow GAIA in your system's notification settings; on a Mac, that's **System Settings \342\200\272 Notifications \342\200\272 GAIA**. In a browser, the button shows once you've allowed banners for the site.",
+         "Banners only appear for a chat you aren't looking at, so use **Send a test banner** to see that they work. If nothing appears, allow GAIA in your system's notification settings; on a Mac, that's **System Settings \342\200\272 Notifications \342\200\272 GAIA**. In a browser, the button shows once you've allowed banners for the site.\n"
+         "\n"
+         "A request for approval in the **Notifications** panel offers **Allow** only when the row shows all of what it allows: a single file or folder, named in full. Anything else, such as a command, code, an email, a calendar invitation or a file GAIA wants to write, shows **Open chat** and **Deny**; **Open chat** takes you to the chat with its question in view, where you can read all of it before you answer.",
      "",
      "settings.notifications"},
     {"agent_ui",

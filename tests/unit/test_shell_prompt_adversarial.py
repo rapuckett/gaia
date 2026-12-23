@@ -775,6 +775,7 @@ def test_no_answer_lets_a_scratch_script_run_unasked(folders, follow_up):
 
 def test_a_python_files_grant_from_outside_does_not_reach_scratch(folders):
     project, scratch = folders
+    (project / "tool.py").write_text("print(1)", encoding="utf-8")
     agent, handler = scratch_mod._agent(folders)
 
     _r, prompts = scratch_mod._drive(
@@ -1119,6 +1120,7 @@ def test_other_ways_of_naming_scratch_still_ask(folders, command):
 def test_a_project_script_handed_scratch_args_asks(folders, args):
     project, scratch = folders
     agent, handler = _run_agent(folders)
+    (project / "tool.py").write_text("print(1)", encoding="utf-8")
     script = str(project / "tool.py")
     _r, prompts = scratch_mod._drive(
         agent,
@@ -1170,6 +1172,7 @@ def test_a_grant_that_never_touches_scratch_still_holds(folders, granted, follow
 def test_a_project_script_with_project_args_keeps_its_grant(folders):
     project, _scratch = folders
     agent, handler = _run_agent(folders)
+    (project / "tool.py").write_text("print(1)", encoding="utf-8")
     script = str(project / "tool.py")
     scratch_mod._drive(
         agent, handler, "execute_python_file", {"file_path": script}, (True, True)
