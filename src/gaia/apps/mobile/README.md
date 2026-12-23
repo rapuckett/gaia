@@ -154,6 +154,8 @@ Design conventions:
 - No colored side rails on cards, notices or banners; show severity with an icon and a tint or a
   hairline border.
 - Indent only what a disclosure reveals; content at the same level aligns to the gutter.
+- Nothing pops in or out. `Presence` fades or slides a thing in and out; use it by default. Use `Collapse` when
+  content in the middle of a page leaves and what is around it must slide into its place.
 - Use the tokens in `src/ui/tokens` (generated from the web UI's CSS by `npm run gen:tokens`), never
   new hex values.
 - Check screenshots in dark mode as well as light, in English and Arabic.
