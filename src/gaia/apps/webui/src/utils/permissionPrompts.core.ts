@@ -185,8 +185,6 @@ export function alwaysScopeRef(
   for (const [start, key] of [[NEW_FILES_SCOPE, 'prompt.always.newFiles'], [READING_SCOPE, 'prompt.always.reading']] as const) {
     if (n.alwaysScope?.startsWith(start)) return ref(key, { folder: formatName(n.alwaysScope.slice(start.length)) });
   }
-  const site = n.alwaysScope && BROWSER_SCOPE.exec(n.alwaysScope)?.[1];
-  if (site) return ref('prompt.always.browser', { site: formatName(site) });
   const found = toolActionKey(n);
   const prefix = `${n.tool} `;
   if (!found?.isAction || !n.alwaysScope?.startsWith(prefix)) return null;
@@ -201,6 +199,14 @@ export function alwaysScopeRef(
     action: ref(found.key),
     name: formatName(rest.startsWith('on ') ? rest.slice(3) : rest),
   });
+}
+
+/**
+ * The site of a GAIA Browser grant, else null. Its Always button and hint are whole sentences
+ * (`mobileApp.approval.always.browser` and the others), never a phrase put into "Always allow {scope}".
+ */
+export function alwaysBrowserSite(n: Pick<GaiaNotification, 'alwaysScope'>): string | null {
+  return (n.alwaysScope && BROWSER_SCOPE.exec(n.alwaysScope)?.[1]) || null;
 }
 
 /**

@@ -22,6 +22,8 @@ describe('the Always sentence says exactly what the answer grants', () => {
         ['write_file', 'changes to files in /srv/data', 'Always allow changing files in /srv/data'],
         ['bash_execute', 'bash_execute:cmd:git', 'Always allow running git commands'],
         ['bash_execute', 'bash_execute:exact:git status', 'Always allow running git status'],
+        ['browser_click', 'browser_site:site:https://example.com', 'Always allow using GAIA Browser on https://example.com'],
+        ['browser_click', 'Use GAIA Browser on https://example.com', 'Always allow using GAIA Browser on https://example.com'],
     ])('%s, %s', (tool, scope, start) => {
         expect(sentence(card(tool, scope))).toBe(`${start} in this chat`);
         expect(sentence(card(tool, scope), true)).toBe(`${start} in every chat`);

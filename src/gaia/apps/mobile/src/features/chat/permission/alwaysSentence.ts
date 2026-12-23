@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { MessageKey, MessageRef, Params, Say } from '@webui/i18n/registry';
-import { alwaysScopeRef } from '@webui/utils/permissionPrompts.core';
+import { alwaysBrowserSite, alwaysScopeRef } from '@webui/utils/permissionPrompts.core';
 import type { GaiaNotification } from '@webui/types/agent';
 
 type Pair = readonly [chat: MessageKey, every: MessageKey];
@@ -31,6 +31,8 @@ const SCOPES: Partial<Record<MessageKey, Pair>> = {
  * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
  */
 export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
+    const site = exact ? null : alwaysBrowserSite(n);
+    if (site) return say(everywhere ? 'mobileApp.approval.alwaysEvery.browser' : 'mobileApp.approval.always.browser', { site: shown(site) });
     const scope = exact ?? alwaysScopeRef(n, shown);
     if (!scope) return null;
     const pair = scope.ref === 'prompt.always.file' ? FILE_TOOLS[n.tool ?? ''] : SCOPES[scope.ref];
