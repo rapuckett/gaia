@@ -24,7 +24,6 @@ import type {
     ConnectorAccount,
     ConnectorDeviceAuthResponse,
     DeviceChange,
-    ConnectorKeyStore,
     ConnectorListEntry,
     ConnectorRow,
     ConnectorSignInEnd,
@@ -198,8 +197,6 @@ export interface FakeClientData {
     /** What attachToRun replays, by chat; a chat not listed has no turn running. */
     running?: Record<string, StreamEvent[]>;
     connectors?: ConnectorListEntry[];
-    /** The list's top-level `key_store`; rows carry their own. */
-    connectorsKeyStore?: ConnectorKeyStore;
     agents?: AgentInfo[];
     /** Grants by connector id, then namespaced agent id. */
     grants?: Record<string, Record<string, string[]>>;
@@ -1441,7 +1438,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async listConnectors() {
             const connectors = [...(data.connectors ?? [])];
-            return data.connectorsKeyStore ? { connectors, key_store: data.connectorsKeyStore } : { connectors };
+            return { connectors };
         },
         async startConnectorDeviceSignIn(connectorId, _scopes, options) {
             if (options?.target) deviceSignInTargets.push({ connectorId, target: options.target });
@@ -1726,7 +1723,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             knowledgeCalls.push({ action: 'update', id, body });
             const at = knowledge.findIndex((item) => item.id === id);
             if (at < 0) throw new GaiaApiError(404, `Knowledge entry ${id} not found`);
-            knowledge[at] = { ...knowledge[at]!, ...body, updated_at: new Date().toISOString() } as MemoryKnowledgeItem;
+            knowledge[at] = { ...knowledge[at]!, ...body, updated_at: new Date().toISOString() } as (typeof knowledge)[number];
             return { status: 'updated', knowledge_id: id };
         },
         async deleteMemoryKnowledge(id) {
@@ -2333,7 +2330,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (data.providerAddError) throw data.providerAddError;
             if (data.providers) {
                 const host = new URL(base_url).host;
-                const added: ProviderSummary = { id, name, remote: true, custom: true, host, privacy_notice: `Chat history is sent to ${name} (${host}).`, configured: true, blocked: false };
+                const added: ProviderSummary = { id, name, remote: true, host, privacy_notice: `Chat history is sent to ${name} (${host}).`, configured: true, blocked: false };
                 data.providers = { ...data.providers, providers: [...data.providers.providers, added] };
             }
             return { id, name, remembered: true };
