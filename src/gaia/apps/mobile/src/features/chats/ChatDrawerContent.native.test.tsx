@@ -12,6 +12,7 @@ import { GaiaClientProvider } from '@/data';
 import { useNotificationStore } from '@/state/notifications';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
@@ -66,7 +67,7 @@ async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>
         <QueryClientProvider client={queries}>
             <GaiaClientProvider client={client}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-                    <ThemeProvider>{children}</ThemeProvider>
+                    <ThemeProvider><SheetHost>{children}</SheetHost></ThemeProvider>
                 </SafeAreaProvider>
             </GaiaClientProvider>
         </QueryClientProvider>
@@ -75,7 +76,7 @@ async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>
         <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
         { wrapper: Wrapped },
     );
-    try { await screen.findByText('Trip plan'); } catch (e) { require('fs').appendFileSync('/tmp/dbg.txt', JSON.stringify(screen.toJSON(), (k, v) => (k === 'style' ? undefined : v)).slice(0, 3000) + '\n\n'); throw e; }
+    await screen.findByText('Trip plan');
 }
 
 describeNative('the drawer footer and header', () => {
