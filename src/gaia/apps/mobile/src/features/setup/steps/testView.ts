@@ -47,6 +47,10 @@ export function whyKey(row: SetupTest, canRedownload: boolean): MessageKey {
     return CAUSE[row.cause ?? ''] ?? WHY[row.kind ?? ''] ?? 'setup.test.why.other';
 }
 
+function agentWhyKey(kind: string | undefined): MessageKey {
+    return kind === 'custom_build' ? 'setup.test.why.customBuild' : kind === 'no_release' ? 'setup.test.why.noRelease' : 'setup.test.why.hub';
+}
+
 export interface TestView {
     rows: SetupTest[];
     waiting: Job[];
@@ -56,6 +60,8 @@ export interface TestView {
     stopped: boolean;
     /** The assistant never installed (no download server, or no internet): its test can't run. */
     agentNotInstalled: boolean;
+    /** Why the assistant never installed: no release carries it, a custom build has none, or the download failed. */
+    agentWhy: MessageKey;
     /** The waiting job the run is starting right now. */
     startingJob: Job | undefined;
     /** The sentence under a stopped run. */
@@ -106,6 +112,7 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
         percent: Math.round((finished / total) * 100),
         stopped,
         agentNotInstalled: stopped && run.components?.agent === 'failed',
+        agentWhy: agentWhyKey(run.component_kinds?.agent),
         startingJob: run.state === 'verifying' && !rows.some((r) => r.state === 'running') ? waiting[0] : undefined,
         lead,
         modelAtFault: required.some((r) => r.subject && r.kind !== 'missing' && !onNative(r)),
