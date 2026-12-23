@@ -687,7 +687,6 @@ export function PermissionPrompt({
     const answerBy = (choice: PermissionChoice) => ({
         disabled: busy,
         held: !arm.ready,
-        accessibilityHint: arm.ready ? undefined : t('prompt.armingWait'),
         pressed: early?.choice === choice,
         ...guarded(() => {
             if (!busy) onAnswer(choice);

@@ -18,7 +18,6 @@ interface ButtonSeen {
     onPress: () => void;
     disabled?: boolean;
     held?: boolean;
-    accessibilityHint?: string;
     pressed?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
@@ -171,10 +170,8 @@ describe('PermissionPrompt entrance', () => {
         for (const label of ['Allow once', 'Deny']) {
             expect(buttons[label].held).toBe(true);
             expect(buttons[label].disabled).toBe(false);
-            expect(buttons[label].accessibilityHint).toBe(enMessages['prompt.armingWait']);
         }
         settle();
-        for (const label of ['Allow once', 'Deny']) expect(buttons[label].accessibilityHint).toBeUndefined();
     });
 
     it('answers an early tap with the pressed button and a line, announced once, and never approves it', async () => {
