@@ -36,7 +36,7 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     const [shown, setShown] = useState(false);
     const opacity = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const firstPaint = useRef(Date.now());
+    const firstPaint = useRef(0);
     const armedOnce = useRef(false);
     const start = useCallback(() => {
         ready.current = false;
