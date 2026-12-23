@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { PLACE_HUES } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 
 import type { RunModeId } from '@/api/client.types';
@@ -18,7 +19,7 @@ import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
 import { useSpendLine } from './SpendMeter';
 import { RunModeMenu, type PhonePlace, type QueuedPick, type RunModeMenuProps, type SwitchNotice } from './RunModeMenu';
-import { activeRunMode, MODE_ICONS, PLACE_HUE } from './runModes';
+import { activeRunMode, MODE_ICONS } from './runModes';
 
 export interface RunModeSheetOptions {
     /** The chat, so the sheet can show its cloud cost when the composer row has no room for it. */
@@ -130,7 +131,7 @@ export function RunModeChip(props: RunModeSheetOptions) {
                 place={next}
                 icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : CircleHelp}
                 warning={notDownloaded || !!switchError}
-                iconColor={mode ? hueColor(colors, PLACE_HUE[mode]) : undefined}
+                iconColor={mode ? hueColor(colors, PLACE_HUES[mode]) : undefined}
                 accessibilityHint={queued ? undefined : hint}
                 menu
                 expanded={open}

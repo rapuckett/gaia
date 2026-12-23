@@ -22,9 +22,8 @@ import {
     MAIL_FIELDS,
     type MailHeader,
     outsideFolderPath,
-    PATH_ACCESS_TOOL,
+    allowButtonKey,
     permissionPromptText,
-    PROJECT_TRUST_TOOL,
     PROMPT_CODE_PREVIEW_LINES,
     requiresFreshConsent,
     SCRIPT_UNREADABLE,
@@ -648,9 +647,7 @@ export function PermissionPrompt({
                 : (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`,
         ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
     const suggestAlways = !!scope && repeats > 0;
-    const allowLabel = t(
-        prompt.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : prompt.tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce',
-    );
+    const allowLabel = t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
     // Keeps the every-chat choice inside the details on an SE.
     const shortWindow = height < COMPACT_HEIGHT;
