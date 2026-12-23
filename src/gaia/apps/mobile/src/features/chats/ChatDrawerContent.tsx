@@ -46,6 +46,7 @@ import {
     Swap,
     Text,
     useMotion,
+    hueColor,
     useTheme,
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
@@ -523,13 +524,14 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
 
 function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; onOpen: (route: string) => void }) {
     const t = useT();
+    const { colors } = useTheme();
     return (
         <View style={{ flexShrink: 0 }}>
             <ListRow
                 title={t(entry.labelKey)}
                 titleMaxScale={TITLE_MAX_FONT_SCALE}
                 selected={active}
-                leading={<Icon icon={entry.icon} size="sm" tone="secondary" />}
+                leading={<Icon icon={entry.icon} size="sm" tone="secondary" color={entry.hue && hueColor(colors, entry.hue)} duo />}
                 onPress={() => onOpen(entry.route)}
                 testID={`drawer-nav-${entry.key}`}
             />
