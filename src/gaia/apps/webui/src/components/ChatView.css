@@ -22,6 +22,8 @@
 
 .library-notices {
     color: var(--text-primary);
+    /* Clears the previous user message's action row, which hangs below its bubble. */
+    margin-block-start: 36px;
 }
 
 .index-failures {
