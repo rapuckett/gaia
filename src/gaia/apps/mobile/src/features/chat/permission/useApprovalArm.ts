@@ -39,6 +39,12 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     const ready = useRef(false);
     const holding = useRef(hold);
     const [shown, setShown] = useState(false);
+    // Its wait starts over once the hold clears, whatever it had reached before.
+    const [held, setHeld] = useState(hold);
+    if (held !== hold) {
+        setHeld(hold);
+        setShown(false);
+    }
     const opacity = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const denyReady = useRef(false);
@@ -79,8 +85,8 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         if (hold) {
             ready.current = false;
             clearTimeout(timer.current);
-        } else rearm();
-    }, [hold, rearm]);
+        } else start();
+    }, [hold, start]);
     const seen = useRef(new Map<string, ButtonsBox>());
     const buttonsLaidOut = useCallback(
         (key: string, ref: { current: Measurable | null }) => {
@@ -113,5 +119,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown && !hold, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, hold, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
 }

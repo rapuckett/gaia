@@ -6394,6 +6394,7 @@ const messages: Messages = {
     'mobileApp.approval.blanksCounted': '[␣ ×N] steht für N Leerzeichen hintereinander, [↵ ×N] für N Leerzeilen.',
     'mobileApp.approval.hideKeyboard': 'Zum Antworten die Tastatur ausblenden',
     'mobileApp.approval.loadingCommand': 'Ganzer Befehl wird geladen…',
+    'mobileApp.approval.scrollFirst': 'Scrolle nach unten, um zu sehen, was passiert.',
     'mobileApp.approval.loadingRequest': 'Ganze Anfrage wird geladen…',
     'mobileApp.approval.cleared': 'Wird gelöscht',
     'mobileApp.approval.always.write': 'Schreiben in {name} in diesem Chat immer erlauben',

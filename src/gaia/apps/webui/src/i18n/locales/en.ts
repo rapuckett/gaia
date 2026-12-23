@@ -6794,6 +6794,7 @@ export const enMessages = {
     'mobileApp.approval.blanksCounted': '[␣ ×N] stands for N blanks in a row, and [↵ ×N] for N blank lines.',
     'mobileApp.approval.hideKeyboard': 'Hide the keyboard to answer',
     'mobileApp.approval.loadingCommand': 'Loading the full command…',
+    'mobileApp.approval.scrollFirst': 'Scroll down to see what this does.',
     'mobileApp.approval.loadingRequest': 'Loading the full request…',
     'mobileApp.approval.cleared': 'Will be cleared',
     'mobileApp.approval.always.write': 'Always allow writing {name} in this chat',

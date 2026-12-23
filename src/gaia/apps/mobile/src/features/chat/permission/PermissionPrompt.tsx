@@ -68,7 +68,7 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { alwaysSentence } from './alwaysSentence';
 import { countBlanks } from './blankRuns';
-import { PreviewBox, usePreviewSizes } from './PreviewBox';
+import { Lead, PreviewBox, usePreviewSizes } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -151,7 +151,8 @@ const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
-const shownCode = (text: string): string => countBlanks(visibleCode(text));
+// Only Python keeps an emoji's joining marks; anything else may reach a shell, which reads them.
+const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleCode(text)) : shownCommand(text));
 // A note keeps its line breaks; everything else in it follows the rule for names.
 const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
 const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
@@ -422,9 +423,9 @@ function hasAutomationFacts(tool: string, args: Record<string, unknown>): boolea
 /** The name, schedule and action of an automation change, so the card says what will run before it is approved. */
 function AutomationFacts({ tool, args }: { tool: string; args: Record<string, unknown> }) {
     const t = useT();
-    const rows: { label: string; text: string; dir: 'auto' | 'ltr'; command?: boolean }[] = [];
+    const rows: { label: string; text: string; dir: 'auto' | 'ltr'; command?: boolean; key?: MessageKey }[] = [];
     const push = (labelKey: MessageKey, text: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
-        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownProse(text, multiline), dir });
+        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownProse(text, multiline), dir, key: labelKey });
     };
     if (tool === 'edit_automation') {
         push('permission.automation.target', argText(args, 'ref'));
@@ -444,27 +445,30 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     push('permission.automation.quiet', argText(args, 'quiet'), 'ltr');
     if (args.alert === true) rows.push({ label: t('permission.automation.mode'), text: t('permission.automation.alertOnly'), dir: 'auto' });
     const check = argText(args, 'check');
-    if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', command: true });
+    if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', command: true, key: 'permission.automation.check' });
     push('permission.automation.say', argText(args, 'say'), 'auto', true);
     push('permission.automation.prompt', argText(args, 'prompt'), 'auto', true);
     for (const key of clearedFields(tool, args)) rows.push({ label: t(CLEARABLE[key]), text: t('mobileApp.approval.cleared'), dir: 'auto' });
     if (!rows.length) return null;
+    // What it will do each time, under its name and schedule.
+    const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
+    const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
+        <Stack key={label} gap="xs">
+            <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
+                {label}
+            </Text>
+            {command ? (
+                <Exact text={text} code />
+            ) : (
+                <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} maxScale={NOTE_MAX_SCALE}>
+                    {text}
+                </Text>
+            )}
+        </Stack>
+    );
     return (
         <Stack gap="xs" testID="perm-automation">
-            {rows.map(({ label, text, dir, command }) => (
-                <Stack key={label} gap="xs">
-                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
-                        {label}
-                    </Text>
-                    {command ? (
-                        <Exact text={text} code />
-                    ) : (
-                        <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} maxScale={NOTE_MAX_SCALE}>
-                            {text}
-                        </Text>
-                    )}
-                </Stack>
-            ))}
+            {rows.map((r) => (runs && r.key === runs ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
         </Stack>
     );
 }
@@ -544,11 +548,13 @@ function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<
                     {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
                 </Text>
             ) : null}
-            {many ? (
-                <FoldedList items={asked.files} row={(file, i) => <FileRow key={i} file={file} whole={whole} />} testID="perm-file-list" />
-            ) : (
-                <ChangePreview args={args} whole={whole} />
-            )}
+            <Lead row>
+                {many ? (
+                    <FoldedList items={asked.files} row={(file, i) => <FileRow key={i} file={file} whole={whole} />} testID="perm-file-list" />
+                ) : (
+                    <ChangePreview args={args} whole={whole} />
+                )}
+            </Lead>
         </Stack>
     );
 }
@@ -655,7 +661,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         detailCoded ||
         automationHidden ||
         [relayed?.extras, exactText, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
-        unseenCode(code) ||
+        (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
         [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
     const mail = exactText ? splitMailHeader(exactText) : null;
@@ -733,6 +739,23 @@ function countsBlanks(value: unknown): boolean {
 /** Whether the call has anything `CallMain` would show. */
 const hasMain = (facts: CallFacts): boolean => facts.hasArgs || !!(facts.summary || facts.rerunQuestion?.trim() || facts.grants.length);
 
+type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation' | 'change' | 'detail' | 'others' | 'paths' | 'summary';
+
+/** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
+function leadPart(facts: CallFacts): LeadPart {
+    const { args, asked, automationFacts, calendar, code, command, exactText, mail, othersText, paths, relayed, shownDetail } = facts;
+    if (code) return 'code';
+    if (exactText) return mail ? 'mail' : 'exact';
+    if (relayed) return 'relayed';
+    if (calendar) return 'calendar';
+    if (automationFacts) return 'automation';
+    if (asked || fileChange(args)) return 'change';
+    if (command) return 'detail';
+    if (othersText) return 'others';
+    if (paths.length) return 'paths';
+    return shownDetail ? 'detail' : 'summary';
+}
+
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
@@ -754,15 +777,26 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     );
     // A re-run of a call the person declined: the PC's own question, said first, its blank lines kept to set the call apart.
     const rerunQuestion = (facts.rerunQuestion ?? '').trim();
+    const lead = leadPart(facts);
+    // What the counts stand for follows what runs, so it never takes the room of its first lines.
+    const blanksNote = countsBlanks([args, summary, rerunQuestion]) ? caption(t('mobileApp.approval.blanksCounted'), sheet ? undefined : 'perm-blanks-note') : null;
+    const part = (name: LeadPart, node: ReactNode) =>
+        name === lead ? (
+            <>
+                {node ? <Lead>{node}</Lead> : null}
+                {blanksNote}
+            </>
+        ) : (
+            node
+        );
     return (
         <Stack gap="sm">
-            {countsBlanks([args, summary, rerunQuestion]) ? caption(t('mobileApp.approval.blanksCounted'), sheet ? undefined : 'perm-blanks-note') : null}
             {rerunQuestion ? (
                 <Text role="label" dir="auto" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE}>
                     {shownProse(rerunQuestion)}
                 </Text>
             ) : null}
-            {!shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />}
+            {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
             {folder ? inFolder(folder) : null}
             {grants.map((place) => (
                 <Stack key={place} gap="xs">
@@ -770,29 +804,31 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
                     {pathLine(place, 'perm-grant-folder')}
                 </Stack>
             ))}
-            {!code ? null : sheet ? <CodeBox lines={linesOf(shownCode(code)).map((text) => ({ text }))} /> : <Exact text={shownCode(code)} code />}
+            {part('code', !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact text={shownProse(mail.before)} boxed={sheet} /> : null}
-            {mail ? <MailFacts header={mail} /> : null}
-            {exactText ? <Exact text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null}
-            {relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null}
+            {part('mail', mail ? <MailFacts header={mail} /> : null)}
+            {part('exact', exactText ? <Exact text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
+            {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
             {decoded ? caption(t('prompt.decodedCommand')) : null}
             {decoded ? <Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /> : null}
             {reading && reading !== command ? caption(t('prompt.cmdReading')) : null}
             {reading && reading !== command ? <Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /> : null}
             {relayed?.folder ? inFolder(relayed.folder) : null}
             {relayed?.extras ? caption(shownProse(relayed.extras, false)) : null}
-            {calendar && hasArgs ? <CalendarDetails tool={tool} args={args} /> : null}
-            {calendar && !hasArgs && summary ? <Exact text={shownProse(summary)} boxed={sheet} /> : null}
-            {automationFacts ? <AutomationFacts tool={tool} args={args} /> : null}
-            {!detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? caption(shownProse(summary)) : null}
-            {paths.length ? (
-                <Stack gap="xs" testID="perm-paths">
-                    {paths.map((path) => pathLine(path))}
-                </Stack>
-            ) : null}
-            {asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : <ChangePreview args={args} whole={sheet} />}
-            {othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null}
+            {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact text={shownProse(summary)} boxed={sheet} /> : null)}
+            {part('automation', automationFacts ? <AutomationFacts tool={tool} args={args} /> : null)}
+            {part('summary', !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? caption(shownProse(summary)) : null)}
+            {part(
+                'paths',
+                paths.length ? (
+                    <Stack gap="xs" testID="perm-paths">
+                        {paths.map((path) => pathLine(path))}
+                    </Stack>
+                ) : null,
+            )}
+            {part('change', asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : fileChange(args) ? <ChangePreview args={args} whole={sheet} /> : null)}
+            {part('others', othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null)}
         </Stack>
     );
 }
@@ -949,7 +985,12 @@ export function PermissionPrompt({
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const { undrawn, report: reportDrawing } = useDrawing();
     const loading = undrawn.pending;
-    const arm = useApprovalArm({ keyboard: true, hold: loading });
+    // Whether the first lines of what runs are in view; the preview says.
+    const [leadSeen, setLeadSeen] = useState(true);
+    const arm = useApprovalArm({ keyboard: true, hold: loading || !leadSeen });
+    // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
+    const [wasLoading, setWasLoading] = useState(loading);
+    if (loading ? !wasLoading : wasLoading && (arm.ready || !leadSeen)) setWasLoading(loading);
     // An early tap: that button looks pressed and the "read first" line shows until the card arms. The tap itself is never kept.
     const [early, setEarly] = useState<{ choice?: PermissionChoice; loading: boolean } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
@@ -1047,6 +1088,10 @@ export function PermissionPrompt({
                     return;
                 }
                 setEarly({ choice, loading: false });
+                if (allows && !leadSeen) {
+                    AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
+                    return;
+                }
                 if (waitAnnounced.current) return;
                 waitAnnounced.current = true;
                 AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
@@ -1221,7 +1266,7 @@ export function PermissionPrompt({
 
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
-            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent}>
+            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadSeen={setLeadSeen}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain key={content} facts={facts} />
                 </DrawingContext.Provider>
@@ -1257,20 +1302,27 @@ export function PermissionPrompt({
         <View testID="perm-arming-slot">
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0 }} testID="perm-arming-spacer">
                 <Text role="caption" maxScale={CARD_MAX_SCALE}>
-                    {t('prompt.armingWait')}
+                    {[t('prompt.armingWait'), t('mobileApp.approval.scrollFirst'), loadingText].reduce((a, b) => (b.length > a.length ? b : a))}
                 </Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={early !== null && !early.loading && !loading} kind="fade">
+                <Presence show={early !== null && !early.loading && !wasLoading && leadSeen} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
                         {t('prompt.armingWait')}
                     </Text>
                 </Presence>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={loading && !facts.cut} kind="fade">
+                <Presence show={wasLoading && !facts.cut} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-loading">
                         {loadingText}
+                    </Text>
+                </Presence>
+            </View>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+                <Presence show={!leadSeen && !wasLoading && !facts.cut} kind="fade">
+                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-scroll-first">
+                        {t('mobileApp.approval.scrollFirst')}
                     </Text>
                 </Presence>
             </View>

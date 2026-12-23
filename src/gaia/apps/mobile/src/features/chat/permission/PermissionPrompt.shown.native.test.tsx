@@ -259,6 +259,12 @@ describeNative('the approval card shows direction marks as codes', () => {
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
     });
 
+    it('in code no Python tool runs, an emoji\'s joining marks included', async () => {
+        await mount(prompt({ tool: 'mcp_run', toolArgs: { code: 'echo \u2764\ufe0f' } }), { maxHeight: 560 });
+        expect(tree()).toContain('[U+FE0F]');
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
     it.each(MARKS)('in a risk note: %j', async (char) => {
         await mount(shell('ls', { _risk_note: `Reads a${char} file.` }));
         expect(screen.getByTestId('perm-risk-note')).toHaveTextContent(`Reads a${codeOf(char)} file.`);
@@ -307,6 +313,66 @@ describeNative('Allow waits until every line is drawn', () => {
         await fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 180 } } });
         await fireEvent(scroll, 'contentSizeChange', 342, 1400);
         expect(Number(/(\d+) more line/.exec(tree().replace(/","/g, ''))?.[1] ?? 0)).toBeGreaterThan(450);
+    });
+});
+
+describeNative('a dimmed Allow says why', () => {
+    const LONG = Array.from({ length: 200 }, (_, i) => `echo ${i + 1}`).join('\n');
+
+    it('until it can be tapped, not only until the last line is drawn', async () => {
+        await mount(shell(LONG), { maxHeight: 560 });
+        for (let i = 0; i < 3; i++) await layOutDrawn();
+        expect(screen.getByText('echo 200')).toBeTruthy();
+        expect(screen.getByTestId('perm-loading')).toBeTruthy();
+        await still();
+        expect(screen.queryByTestId('perm-loading')).toBeNull();
+    });
+});
+
+describeNative('Allow waits until the first lines of what runs are in view', () => {
+    beforeEach(() => noAnswer.mockClear());
+    const at = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
+    const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+    const allow = async () => {
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        return noAnswer.mock.calls.length > 0;
+    };
+
+    it('and what a count of blanks means comes after them', async () => {
+        await mount(shell(`echo a${' '.repeat(200)}b`), { maxHeight: 560 });
+        const json = tree();
+        expect(json.indexOf('echo a[')).toBeGreaterThan(-1);
+        expect(json.indexOf('echo a[')).toBeLessThan(json.indexOf('"testID":"perm-blanks-note"'));
+    });
+
+    it.each([
+        ['a command under a question', prompt({ tool: 'run_shell_command', toolArgs: { command: 'ls' }, rerunQuestion: 'Run it again?' }), 0],
+        ['a script under its path', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 0],
+        ['an automation under its name and schedule', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: 'ls' } }), 60],
+        ['a file under its folder', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }] } }), 60],
+    ])('%s', async (_, p, row) => {
+        const allowableRef: Allowable = { current: null };
+        await mount(p, { maxHeight: 560, allowableRef });
+        await at('perm-lead-part', 90 - row, 200);
+        if (row) await at('perm-lead-row', row, 100);
+        await at('perm-preview-scroll', 0, 80);
+        await previewHolds(400);
+        expect(await allow()).toBe(false);
+        expect(allowableRef.current?.()).toBeNull();
+        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll down to see what this does.');
+        await scrollTo(60);
+        expect(await allow()).toBe(true);
+        expect(allowableRef.current?.()).not.toBeNull();
+        expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
+    });
+
+    it('but not when they already are, however much is below', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        await at('perm-lead-part', 0, 600);
+        await at('perm-preview-scroll', 0, 80);
+        await previewHolds(620);
+        expect(await allow()).toBe(true);
     });
 });
 

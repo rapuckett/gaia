@@ -6788,6 +6788,7 @@ const messages: Messages = {
     'mobileApp.approval.blanksCounted': 'الرمز \u2066[␣ ×N]\u2069 يعني N من الفراغات المتتالية، و\u2066[↵ ×N]\u2069 يعني N من الأسطر الفارغة.',
     'mobileApp.approval.hideKeyboard': 'أخفِ لوحة المفاتيح للإجابة',
     'mobileApp.approval.loadingCommand': 'جارٍ تحميل الأمر كاملًا…',
+    'mobileApp.approval.scrollFirst': 'مرّر للأسفل لترى ما سيحدث.',
     'mobileApp.approval.loadingRequest': 'جارٍ تحميل الطلب كاملًا…',
     'mobileApp.approval.cleared': 'سيُمسح',
     'mobileApp.approval.always.write': 'السماح دائمًا بالكتابة في {name} في هذه المحادثة',

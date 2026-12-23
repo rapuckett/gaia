@@ -6955,6 +6955,7 @@ const messages: Messages = {
     'mobileApp.approval.blanksCounted': '[␣ ×N] representa N espaços seguidos, e [↵ ×N], N linhas em branco.',
     'mobileApp.approval.hideKeyboard': 'Oculte o teclado para responder',
     'mobileApp.approval.loadingCommand': 'Carregando o comando completo…',
+    'mobileApp.approval.scrollFirst': 'Role para baixo para ver o que isso faz.',
     'mobileApp.approval.loadingRequest': 'Carregando a solicitação completa…',
     'mobileApp.approval.cleared': 'Será apagado',
     'mobileApp.approval.always.write': 'Sempre permitir gravar em {name} nesta conversa',
