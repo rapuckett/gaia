@@ -245,11 +245,18 @@ function isolateEnd(text: string, start: number): number {
 export function glossParts(text: string): GlossPart[] | null {
     const opening = `${LRI}(`;
     const joined = `${PDI}${BRACKET_JOIN}${opening}`;
+    // A card may start the gloss on its own line (`own\ngloss`); it is still the gloss.
+    const onOwnLine = `${PDI}\n${opening}`;
+    const find = (from: number): number => {
+        const a = text.indexOf(joined, from);
+        const b = text.indexOf(onOwnLine, from);
+        return a < 0 ? b : b < 0 ? a : Math.min(a, b);
+    };
     const parts: GlossPart[] = [];
     let done = 0;
     let from = text.startsWith(opening) ? -1 : 0;
     for (;;) {
-        const at = from < 0 ? -1 : text.indexOf(joined, from);
+        const at = from < 0 ? -1 : find(from);
         if (from >= 0 && at < 0) break;
         const start = from < 0 ? 0 : at + 1 + BRACKET_JOIN.length;
         const end = isolateEnd(text, start);

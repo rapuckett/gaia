@@ -9,7 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
-import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
+import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeWith,
@@ -831,10 +831,17 @@ export function PermissionPrompt({
             : '',
         deny: t('prompt.deny'),
     };
+    // A long name is cut on the button; a screen reader gets it whole.
+    const alwaysFull =
+        scope && !chatOnly
+            ? t.compose((say) => alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : shortName, say, false) ?? '')
+            : '';
+    const alwaysAria = alwaysFull && alwaysFull !== labels.always ? stripIsolates(bracketParts(alwaysFull)[0]).trim() : undefined;
     const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
         <Button
             key={choice}
             label={labels[choice]}
+            accessibilityLabel={choice === 'always' ? alwaysAria : undefined}
             // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
             variant={choice === 'once' ? 'primary' : 'secondary'}
             maxScale={CARD_MAX_SCALE}

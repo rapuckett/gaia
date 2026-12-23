@@ -542,7 +542,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 .btn-primary { background: var(--action-fill); color: var(--action-fill-text); }
 .btn-primary:hover { background: var(--action-fill-hover); }
 /* On an ink fill the gloss's own lightened colour would vanish into the button, so it takes the label's. */
-:is(.btn-primary, .perm-btn.is-primary, .compare-keep, .vp-btn-confirm, .fb-action-btn.primary, .composer-send,
+:is(.btn-primary, .perm-btn, .perm-btn.is-primary, .compare-keep, .vp-btn-confirm, .fb-action-btn.primary, .composer-send,
     .render-needs-input__free-text-submit, .render-connect__button, .render-guide__start, .email-connect-cta__button, .vs-row.is-status .vs-row-ic)
     .i18n-gloss.i18n-gloss { color: inherit; }
 /* So does the gloss on a selected pill: dimmed, it falls below 4.5:1 on some palettes' fills. */

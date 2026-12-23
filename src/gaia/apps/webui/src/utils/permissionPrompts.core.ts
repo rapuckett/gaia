@@ -199,6 +199,32 @@ export function alwaysScopeRef(
   });
 }
 
+/** Longest name or command prefix an Always button shows; the card's preview and the button's label keep the whole. */
+export const BUTTON_NAME_CHARS = 24;
+
+/** A file or folder name cut in the middle with "…", its extension kept. */
+export function capName(name: string, max = BUTTON_NAME_CHARS): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
+  const stem = name.slice(0, name.length - ext.length);
+  const tail = stem.slice(-Math.min(4, Math.floor((max - 1 - ext.length) / 2))) + ext;
+  return `${name.slice(0, max - 1 - tail.length)}…${tail}`;
+}
+
+/** A command prefix cut at the end after a whole word. */
+export function capCommandPrefix(command: string, max = BUTTON_NAME_CHARS): string {
+  if (command.length <= max) return command;
+  const words = command.split(/\s+/);
+  let kept = '';
+  for (const word of words) {
+    const next = kept ? `${kept} ${word}` : word;
+    if (next.length > max - 1) break;
+    kept = next;
+  }
+  return `${kept || command.slice(0, max - 1)}…`;
+}
+
 type SentencePair = readonly [chat: MessageKey, every: MessageKey];
 
 const sentencePair = (name: string): SentencePair => {
@@ -250,14 +276,29 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
  * The Always button as one sentence for exactly what the grant covers; null when no sentence fits, and the caller
  * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
  */
-export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
+export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say, capNames = true): string | null {
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
   const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? '']
     : scope.ref === 'prompt.always.folder' ? SENTENCE_FOLDER_TOOLS[n.tool ?? '']
     : SENTENCE_SCOPES[scope.ref];
   if (!pair) return null;
-  const { action: _action, ...params } = (scope.params ?? {}) as Params;
+  const { action: _action, ...given } = (scope.params ?? {}) as Params;
+  const params: Record<string, Params[string]> = { ...given };
+  if (capNames) {
+    const cuts: Partial<Record<MessageKey, [string, (v: string) => string]>> = {
+      'prompt.always.file': ['name', capName],
+      'prompt.always.folder': ['folder', capName],
+      'prompt.always.changes': ['folder', capName],
+      'prompt.always.commands': ['command', capCommandPrefix],
+    };
+    const cut = cuts[scope.ref];
+    const value = cut ? params[cut[0]] : undefined;
+    if (cut && typeof value === 'string') {
+      const [, lead, text, tail] = /^([\u2066-\u2069]*)([^]*?)([\u2066-\u2069]*)$/.exec(value) ?? [];
+      params[cut[0]] = `${lead}${cut[1](text)}${tail}`;
+    }
+  }
   return say(pair[everywhere ? 1 : 0], params);
 }
 

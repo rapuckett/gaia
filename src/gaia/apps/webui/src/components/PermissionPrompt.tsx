@@ -52,7 +52,7 @@ import {
     summarizeField,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
-import { pluralKey, type MessageKey } from '../i18n/registry';
+import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
@@ -291,6 +291,17 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
         say,
     ) ?? '') || null;
+    const alwaysFullText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+        false,
+    ) ?? '');
+    const alwaysAria = alwaysSentenceText && alwaysSentenceText !== alwaysFullText
+        ? stripIsolates(bracketParts(alwaysFullText)[0]).trim()
+        : undefined;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -613,6 +624,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             onClick={clicked(everywhere && !chatOnly ? 'always_everywhere' : 'always')}
                             disabled={busy}
                             title={scopeText}
+                            aria-label={alwaysAria}
                             data-testid="perm-always"
                         >
                             <span className="perm-btn-label"><MarkedText

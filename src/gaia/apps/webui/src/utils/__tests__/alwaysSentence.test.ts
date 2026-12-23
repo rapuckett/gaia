@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { compose, type MessageRef, type Say } from '../../i18n/registry';
 import type { GaiaNotification } from '../../types/agent';
-import { alwaysSentence, exactCommandRef } from '../permissionPrompts.core';
+import { glossParts } from '../../i18n/registry';
+import { alwaysSentence, capCommandPrefix, capName, exactCommandRef } from '../permissionPrompts.core';
 
 const card = (tool: string, alwaysScope: string, toolArgs: Record<string, unknown> = {}) => ({ id: '1', type: 'permission_request', tool, toolLabel: 'using a tool', alwaysScope, toolArgs }) as unknown as GaiaNotification;
 
@@ -84,5 +85,47 @@ describe('no Always label falls back to the nested wording', () => {
                 expect((made as unknown as string).split(':').length - 1).toBeLessThanOrEqual(0);
             }
         }
+    });
+});
+
+describe('long names are cut on the Always button only', () => {
+    it('cuts a file name in the middle and keeps its extension', () => {
+        const cut = capName('quarterly-financial-summary-final-v2.xlsx');
+        expect(cut.length).toBeLessThanOrEqual(24);
+        expect(cut).toMatch(/^quarterly.+….*\.xlsx$/);
+        expect(capName('notes.txt')).toBe('notes.txt');
+    });
+
+    it('cuts a folder name in the middle', () => {
+        const cut = capName('a-very-long-project-folder-name-2026');
+        expect(cut.length).toBeLessThanOrEqual(24);
+        expect(cut).toContain('…');
+    });
+
+    it('cuts a command prefix at the end after a whole word', () => {
+        expect(capCommandPrefix('docker compose up --build --force-recreate')).toBe('docker compose up…');
+        expect(capCommandPrefix('git')).toBe('git');
+    });
+
+    it('applies on the sentence, and not when asked for the whole', () => {
+        const n = card('write_file', 'write_file on quarterly-financial-summary-final-v2.xlsx');
+        let capped = '';
+        let whole = '';
+        compose('en', (say: Say) => (capped = alwaysSentence(n, false, null, (v) => v, say) ?? ''));
+        compose('en', (say: Say) => (whole = alwaysSentence(n, false, null, (v) => v, say, false) ?? ''));
+        expect(capped).toContain('…');
+        expect(capped).toMatch(/\.xlsx in this chat$/);
+        expect(whole).toBe('Always allow writing quarterly-financial-summary-final-v2.xlsx in this chat');
+        const cmd = card('bash_execute', 'bash_execute:cmd:docker compose up --build --force-recreate');
+        compose('en', (say: Say) => (capped = alwaysSentence(cmd, false, null, (v) => v, say) ?? ''));
+        expect(capped).toBe('Always allow running docker compose up… commands in this chat');
+    });
+});
+
+describe('the English gloss stays a gloss when it starts its own line', () => {
+    it('is found after a line break as after a space', () => {
+        const label = '\u2069 \u2066(Always allow writing a.md)\u2069';
+        expect(glossParts(`x${label}`)?.some((p) => p.gloss)).toBe(true);
+        expect(glossParts(`x${label.replace(' ', '\n')}`)?.some((p) => p.gloss)).toBe(true);
     });
 });
