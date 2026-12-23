@@ -10,7 +10,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
+import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { LogsCard } from '@/features/logs';
@@ -38,21 +38,20 @@ export default function Advanced() {
 }
 
 /** A label and its value: the value ends the label's line, or wraps to its own full-width line when it doesn't fit; the hint sits under it. */
-function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode; ok: boolean; hint?: string }) {
+/** `live` marks a state, which is green when good; a plain fact takes a color only when it needs a look. */
+function StatusRow({ label, value, ok, hint, live = false }: { label: string; value: ReactNode; ok: boolean; hint?: string; live?: boolean }) {
     // The hint follows the value: under it at the end of the line, or leading-aligned once the row stacks.
     const stacked = useAccessibilityText();
     return (
-        <Surface tone="secondary" border radius="md" padding="md">
-            <Stack gap="xs">
-                <LabelValueRow
-                    testID="advanced-status-row"
-                    valueTestID="advanced-status-value"
-                    label={<Text role="label">{label}</Text>}
-                    value={<Text role="label" weight="semibold" tabular tone={ok ? 'success' : 'warning'}>{value}</Text>}
-                />
-                {hint ? <Text role="caption" tone="muted" align={stacked ? 'start' : 'end'}>{hint}</Text> : null}
-            </Stack>
-        </Surface>
+        <Stack gap="xs" paddingY="sm">
+            <LabelValueRow
+                testID="advanced-status-row"
+                valueTestID="advanced-status-value"
+                label={<Text role="label">{label}</Text>}
+                value={<Text role="label" weight="semibold" tabular tone={ok ? (live ? 'success' : 'primary') : 'warning'}>{value}</Text>}
+            />
+            {hint ? <Text role="caption" tone="muted" align={stacked ? 'start' : 'end'}>{hint}</Text> : null}
+        </Stack>
     );
 }
 
@@ -139,8 +138,8 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
 
     return (
         <Stack gap="md">
-            <Stack gap="sm">
-                <StatusRow label={t('settings.advanced.modelServer')} value={serverValue} ok={status.lemonade_running} hint={serverHint} />
+            <Rules>
+                <StatusRow label={t('settings.advanced.modelServer')} value={serverValue} ok={status.lemonade_running} live hint={serverHint} />
                 {setupNeeded ? <SetUpLocalButton /> : null}
                 <StatusRow
                     label={t('settings.section.model')}
@@ -166,7 +165,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                             : undefined
                     }
                 />
-            </Stack>
+            </Rules>
 
             {notDownloaded ? (
                 <Stack gap="sm">
@@ -208,7 +207,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
             {actions.error ? <ActionError error={actions.error} /> : null}
 
             <Disclosure title={t('settings.advanced.details')} open={detailsOpen} onToggle={onToggleDetails}>
-                <Stack gap="sm">
+                <Rules>
                     {status.model_size_gb != null ? (
                         <StatusRow label={t('settings.advanced.modelSize')} value={<Ltr>{`${status.model_size_gb} GB`}</Ltr>} ok />
                     ) : null}
@@ -262,7 +261,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                             />
                         </Row>
                     ) : null}
-                </Stack>
+                </Rules>
             </Disclosure>
 
             <LoadAnywaySheet

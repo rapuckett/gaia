@@ -5,11 +5,14 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View, type ScrollView } from 'react-native';
 
+import type { MessageKey } from '@webui/i18n/registry';
+
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
-import { Icon, IconButton, ListRow, Screen, SearchField, Stack, Text } from '@/ui';
+import { Icon, IconButton, ListRow, Screen, SearchField, SectionHeader, Stack, Text } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
+import { groupOfSection, PHONE_SETTINGS_GROUPS } from './groups';
 import { isMovedSection } from './movedSections';
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
@@ -24,6 +27,14 @@ export function moveInSections(at: number, key: Extract<HardwareKey, 'up' | 'dow
     if (key === 'down') return (at + 1) % count;
     if (key === 'up') return (at - 1 + count) % count;
     return key === 'home' ? 0 : count - 1;
+}
+
+/** Where a setting lives, as the PC writes it: "Models › Model provider". */
+function hitPath(hit: SettingsHit, say: (key: MessageKey) => string): string {
+    if (isMovedSection(hit.section)) return say(`settings.section.${hit.section}`);
+    const section = say(SETTINGS_SECTIONS[hit.section].titleKey);
+    const group = groupOfSection(hit.section).label;
+    return group === SETTINGS_SECTIONS[hit.section].titleKey ? section : `${say(group)} › ${section}`;
 }
 
 type RowView = ComponentRef<typeof View>;
@@ -136,39 +147,44 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                             key={`${hit.section}:${hit.label}`}
                             testID={`settings-hit-${hit.label}`}
                             title={t(hit.label, hit.params)}
-                            subtitle={hit.setting ? t(isMovedSection(hit.section) ? `settings.section.${hit.section}` : SETTINGS_SECTIONS[hit.section].titleKey) : undefined}
+                            subtitle={hit.setting ? hitPath(hit, t.bare) : undefined}
                             trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
                             onPress={() => pick(hit)}
                         />
                     ))
                 )
             ) : null}
-            {searching ? null : SECTION_ORDER.map((id) => {
-                const { titleKey, icon } = SETTINGS_SECTIONS[id];
-                return (
-                    <View
-                        key={id}
-                        collapsable={false}
-                        ref={(node) => {
-                            if (node) rows.current[id] = node;
-                            else delete rows.current[id];
-                        }}
-                    >
-                        <ListRow
-                            testID={`settings-section-${id}`}
-                            title={t(titleKey)}
-                            leading={<Icon icon={icon} tone="secondary" />}
-                            trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
-                            selected={keyboard && selected === id}
-                            keyboardFocus={keyboard && outlined === id}
-                            onPress={() => {
-                                setOutlined(null);
-                                open(id);
-                            }}
-                        />
-                    </View>
-                );
-            })}
+            {searching ? null : PHONE_SETTINGS_GROUPS.map((group) => (
+                <View key={group.id}>
+                    {group.sections.length > 1 ? <SectionHeader title={t.bare(group.label)} /> : null}
+                    {group.sections.map((id) => {
+                        const { titleKey, icon } = SETTINGS_SECTIONS[id];
+                        return (
+                            <View
+                                key={id}
+                                collapsable={false}
+                                ref={(node) => {
+                                    if (node) rows.current[id] = node;
+                                    else delete rows.current[id];
+                                }}
+                            >
+                                <ListRow
+                                    testID={`settings-section-${id}`}
+                                    title={t(titleKey)}
+                                    leading={<Icon icon={icon} tone="secondary" />}
+                                    trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
+                                    selected={keyboard && selected === id}
+                                    keyboardFocus={keyboard && outlined === id}
+                                    onPress={() => {
+                                        setOutlined(null);
+                                        open(id);
+                                    }}
+                                />
+                            </View>
+                        );
+                    })}
+                </View>
+            ))}
         </Screen>
     );
 }

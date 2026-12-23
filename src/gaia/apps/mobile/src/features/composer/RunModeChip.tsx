@@ -10,13 +10,15 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
+import { useTheme } from '@/ui';
+import { hueColor } from '@/ui/lists/ChatIcon';
 import { CircleHelp, Download, TriangleAlert } from '@/ui/icons';
 
 import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
 import { useSpendLine } from './SpendMeter';
 import { RunModeMenu, type PhonePlace, type QueuedPick, type RunModeMenuProps, type SwitchNotice } from './RunModeMenu';
-import { activeRunMode, MODE_ICONS } from './runModes';
+import { activeRunMode, MODE_ICONS, PLACE_HUE } from './runModes';
 
 export interface RunModeSheetOptions {
     /** The chat, so the sheet can show its cloud cost when the composer row has no room for it. */
@@ -101,6 +103,7 @@ function RunModeSheetBody({ sessionId, ...props }: Omit<RunModeMenuProps, 'spend
 /** Where the next message runs, Local, AMD LLM Gateway or Cloud; tap to switch mode or pick a mode's model. */
 export function RunModeChip(props: RunModeSheetOptions) {
     const t = useT();
+    const { colors } = useTheme();
     const { open, setOpen, queued, switchError, sheet } = useRunModeSheet(props);
     const active = useActiveModel({ poll: true }).data;
 
@@ -127,6 +130,7 @@ export function RunModeChip(props: RunModeSheetOptions) {
                 place={next}
                 icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : CircleHelp}
                 warning={notDownloaded || !!switchError}
+                iconColor={mode ? hueColor(colors, PLACE_HUE[mode]) : undefined}
                 accessibilityHint={queued ? undefined : hint}
                 menu
                 expanded={open}

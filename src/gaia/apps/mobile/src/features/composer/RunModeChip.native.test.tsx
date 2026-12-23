@@ -11,10 +11,12 @@ import type { ActiveModel } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { ThemeProvider } from '@/ui';
+import { hueColor } from '@/ui/lists/ChatIcon';
+import { ThemeProvider, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { RunModeChip } from './RunModeChip';
+import { PLACE_HUE, RUN_MODES } from './runModes';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
@@ -61,5 +63,17 @@ describeNative('RunModeChip', () => {
         await render(<RunModeChip />, { wrapper });
         expect(await screen.findByLabelText(/^Model: .*Gemma 4 E4B.*, Local$/)).toBeTruthy();
         queryClient.clear();
+    });
+
+    it('gives Local, Gateway and Cloud three different place hues from the theme', async () => {
+        let colors!: ReturnType<typeof useTheme>['colors'];
+        function Probe() {
+            colors = useTheme().colors;
+            return null;
+        }
+        await render(<ThemeProvider><Probe /></ThemeProvider>);
+        const hues = RUN_MODES.map((mode) => hueColor(colors, PLACE_HUE[mode]));
+        expect(new Set(hues).size).toBe(3);
+        for (const hue of hues) expect(hue).toMatch(/^#/);
     });
 });

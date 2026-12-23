@@ -24,12 +24,14 @@ export interface IconProps {
     icon: LucideIcon;
     size?: keyof typeof SIZES;
     tone?: Tone;
+    /** A color that replaces the tone's, e.g. a place hue. */
+    color?: string;
     label?: string;
     /** Points the way it is drawn, in every language (a left-to-right path). */
     fixed?: boolean;
 }
 
-export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', label, fixed }: IconProps) {
+export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, label, fixed }: IconProps) {
     const { colors } = useTheme();
     const rtl = useDirection() === 'rtl';
     const mirror = rtl && !fixed && DIRECTIONAL.has(Glyph.displayName ?? '');
@@ -37,7 +39,7 @@ export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', label, fixe
     return (
         <Glyph
             size={px}
-            color={toneColor(colors, tone)}
+            color={color ?? toneColor(colors, tone)}
             accessibilityLabel={label}
             {...a11yVisibility({ accessible: !!label, importantForAccessibility: label ? 'yes' : 'no-hide-descendants' })}
             style={mirror ? { transform: [{ scaleX: -1 }] } : undefined}

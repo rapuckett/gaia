@@ -565,7 +565,7 @@ describeNative('with the Small model turned off (SMALL_MODEL_OFFERED)', () => {
         await render(<SmallWithdrawnNotice />, { wrapper });
         await act(async () => useOfflineStore.getState().followDownloads());
         expect(textOf('offline-small-withdrawn')).toMatch(/Its download \(\d.* MB\) stays on this phone/);
-        expect(textOf('offline-small-withdrawn')).toContain('To free the space, open Settings › Run mode and delete it there.');
+        expect(textOf('offline-small-withdrawn')).toContain('To free the space, open Settings › Models › Run mode and delete it there.');
         expect(screen.queryByText('Delete')).toBeNull();
     });
 });

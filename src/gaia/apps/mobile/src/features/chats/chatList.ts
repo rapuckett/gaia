@@ -15,6 +15,7 @@ import {
 
 import { foldText } from '@webui/utils/chatSearch';
 
+import type { RingStatus } from '@/ui';
 import { GaiaError } from '@/api/errors';
 import { describeErrorWith, serverText } from '@/i18n/useT';
 import type { Session, SessionSearchResult } from '@/api/client.types';
@@ -47,6 +48,16 @@ const STATUS_TONE: Record<RowStatus, StatusTone> = {
     failed: 'error',
 };
 
+/** The web sidebar's ring for each row status. */
+export const RING: Record<RowStatus, RingStatus> = {
+    running: 'working',
+    queued: 'queued',
+    waiting: 'needs',
+    done: 'ready',
+    stopped: 'stopped',
+    failed: 'failed',
+};
+
 export interface ChatRow {
     id: string;
     title: string;
@@ -60,6 +71,11 @@ export interface ChatRow {
     pinned: boolean;
     unsent: number;
     failed: number;
+    /** The status word's key ("Has a question" for a chat that asks one); null while quiet or queued. */
+    word: MessageKey | null;
+    /** The chat's icon name and hue as the server named them; absent shows the neutral icon. */
+    icon?: string;
+    iconHue?: string;
 }
 
 export interface ChatSection {
@@ -95,12 +111,16 @@ export function buildChatSections({
             const unread = !!s.unread && !active;
             const status = sessionRowStatus(s, live);
             const queue = queues[s.id] ?? [];
+            const dot = (status === 'done' || status === 'stopped') && !unread ? null : status;
             return {
                 id: s.id,
                 title: s.title,
                 active,
                 unread,
-                dot: (status === 'done' || status === 'stopped') && !unread ? null : status,
+                dot,
+                word: dot && dot !== 'queued' ? (dot === 'waiting' && live.awaiting[s.id] === 'question' ? 'row.status.question' : STATUS_TITLE[dot]) : null,
+                icon: s.icon,
+                iconHue: s.icon_hue,
                 place: live.queued.indexOf(s.id) + 1,
                 private: !!s.private,
                 pinned: !!s.pinned,

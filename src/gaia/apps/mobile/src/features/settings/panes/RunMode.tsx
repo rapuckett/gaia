@@ -10,12 +10,13 @@ import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } fro
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
-import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
+import { MODE_ICONS, modeShown, PLACE_HUE } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
-import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence, useTheme } from '@/ui';
+import { hueColor } from '@/ui/lists/ChatIcon';
 import { RotateCcw } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
@@ -39,6 +40,7 @@ export default function RunMode() {
 /** The PC's modes, each one's chat model, what stays on the PC, and Reset to defaults. */
 function PcRunModes({ after }: { /** The card that follows the PC's, shown whatever state the PC is in. */ after: ReactNode }) {
     const t = useT();
+    const { colors } = useTheme();
     const modes = useRunModes();
     const providers = useProviders();
     const rows = providers.data?.providers;
@@ -163,7 +165,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                 <Stack gap="md">
                     <Row gap="sm" align="center" wrap>
                         <Row gap="xs" align="center">
-                            <Icon icon={MODE_ICONS[mode.id]} size="sm" tone="primary" />
+                            <Icon icon={MODE_ICONS[mode.id]} size="sm" color={hueColor(colors, PLACE_HUE[mode.id])} />
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t(`runMode.${mode.id}`)}
                             </Text>

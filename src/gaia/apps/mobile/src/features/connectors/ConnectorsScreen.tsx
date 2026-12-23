@@ -36,7 +36,7 @@ import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
+import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
@@ -158,7 +158,7 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
                 onToggle={setGroup(id, byDefault)}
                 headerTestID={`connectors-group-${id}`}
             >
-                {body}
+                <Rules>{body}</Rules>
             </SettingsGroup>
         );
     }
@@ -278,11 +278,11 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
     );
 }
 
-/** The desktop's `.connector-tile`: a bordered row that opens a detail panel under a rule. */
+/** The desktop's `.connector-tile`: a row of its group's card that opens a detail panel under a rule; rows are told apart by `Rules`. */
 function Tile({ header, open, children, overlays }: { header: ReactNode; open?: boolean; children?: ReactNode; overlays?: ReactNode }) {
     const { colors, space } = useTheme();
     return (
-        <Surface tone="secondary" radius="md" border>
+        <View>
             {header}
             {open ? (
                 <View style={{ borderTopWidth: 1, borderTopColor: colors.borderLight, paddingHorizontal: space.lg, paddingVertical: space.lg }}>
@@ -290,7 +290,7 @@ function Tile({ header, open, children, overlays }: { header: ReactNode; open?: 
                 </View>
             ) : null}
             {overlays}
-        </Surface>
+        </View>
     );
 }
 
@@ -903,7 +903,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                         const held = granted[agent.namespaced_agent_id] ?? [];
                         const scopes = agent.required_connections?.find((rc) => rc.connector_id === connector.id)?.scopes ?? [];
                         return (
-                            <Surface key={agent.namespaced_agent_id} tone="secondary" radius="sm" border padding="md">
+                            <Surface key={agent.namespaced_agent_id} tone="secondary" radius="sm" padding="md">
                               <Stack gap="xs">
                                 <Text role="label" weight="semibold">{agent.name}</Text>
                                 {scopes.map((scope) => (
