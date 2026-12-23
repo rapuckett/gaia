@@ -16,7 +16,7 @@ export { LabelValueRow, type LabelValueRowProps } from './layout/LabelValueRow';
 export { HScroll } from './layout/HScroll';
 export { ScrollFade, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadeProps } from './layout/ScrollFade';
 export { VScrollFade, type VScrollFadeProps } from './layout/VScrollFade';
-export { Surface, Card, Divider, type SurfaceProps, type CardProps } from './layout/Surface';
+export { Surface, Card, Divider, Rules, type SurfaceProps, type CardProps } from './layout/Surface';
 export { PRESSABLE_MIN_SIZE, Pressable, type PressableProps } from './controls/Pressable';
 export { Button, type ButtonProps } from './controls/Button';
 export { SmallButton, type SmallButtonProps } from './controls/SmallButton';

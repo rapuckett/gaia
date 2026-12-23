@@ -148,6 +148,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                 </Pressable>
                 <Row gap="xs" wrap>
                     <Button size="sm"
+                        variant="quiet"
                         icon={Zap}
                         label={t(running ? 'schedules.card.running' : 'schedules.card.runNow')}
                         accessibilityLabel={named(running ? 'schedules.card.running' : 'schedules.card.runNow')}
@@ -156,6 +157,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         testID={`schedule-run-${schedule.name}`}
                     />
                     <Button size="sm"
+                        variant="quiet"
                         icon={schedule.status === 'active' ? Pause : Play}
                         label={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
                         accessibilityLabel={named(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
