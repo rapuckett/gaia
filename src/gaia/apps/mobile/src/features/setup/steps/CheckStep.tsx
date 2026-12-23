@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { initialSelection } from '@webui/components/setup/selection';
+import { catalogOf, initialSelection } from '@webui/components/setup/selection';
 import type { MessageKey } from '@webui/i18n/registry';
 import type { SetupProblem } from '@webui/types';
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +21,9 @@ import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
 
+import { checkHead, isBlocked } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { CheckFound } from './CheckFound';
 import { CheckOffer } from './CheckOffer';
@@ -215,7 +217,10 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
 
     const checksDone = !!(planData?.catalog && planData.lemonade.reachable && (hardware || hardwareError));
     const rows = checkRows({ hardware, hardwareError, hardwareErrorDetail: hardwareFailure?.detail, plan: planData, serverRun, awaitingChoice }, t);
-    const ticked = planData ? initialSelection(planData).ticked : new Set<string>();
+    const selection = planData ? initialSelection(planData) : null;
+    const ticked = selection?.ticked ?? new Set<string>();
+    const chatEntry = planData && selection ? catalogOf(planData).find((e) => e.id === selection.defaultChat) : undefined;
+    const canRun = checksDone && !isBlocked(hardware, selection?.defaultChat) && !planData?.lemonade.remote && chatEntry?.fits === true;
     const canInstallOwn = !!planData && !planData.lemonade.reachable && !serverRun;
     const startError = start.isError ? describeDetail(start.error, t) : null;
     const [errorOpen, setErrorOpen] = useState(false);
@@ -274,8 +279,7 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t(checksDone ? 'setup.check.headingDone' : 'setup.check.heading')}</Text>
-            <Text tone="secondary">{t(checkLede(checksDone, planData, ticked))}</Text>
+            <StepHead head={checkHead({ checksDone, canRun, serverRun, failed: serverFailed, lede: checkLede(checksDone, planData, ticked) })} />
             <Checks rows={rows} awaitingChoice={awaitingChoice} />
             {serverRunning && serverRun ? <RunActivity run={serverRun} plan={planData} /> : null}
             {checksDone && planData ? <CheckFound plan={planData} hardware={hardware} onChangeMemory={changeMemory} /> : null}

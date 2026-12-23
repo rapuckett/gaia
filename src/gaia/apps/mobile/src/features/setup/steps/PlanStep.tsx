@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { formatSize, ltrIn } from '@webui/components/setup/format';
+import { formatFitGb, formatSize, ltrIn } from '@webui/components/setup/format';
 import { planAgentLabel } from '@webui/components/setup/jobModels.core';
 import { cantRunHere, catalogOf, initialSelection, tooBig } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupComponent, SetupPlan, SetupRunStatus } from '@webui/types';
@@ -16,7 +16,9 @@ import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
+import { planHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { noFitAsk } from '../sheets/setupConfirm';
 import { AgentWait } from './AgentWait';
@@ -194,6 +196,7 @@ function LocalCard({ view, chatChosen, picked, disabled, onPick }: {
             <Text role="caption" tone="accent">{chatChosen ? t('setup.plan.yours') : t(view.remote ? 'setup.plan.recommendedRemote' : 'setup.plan.recommended')}</Text>
             <Stack gap="xs">
                 <Fact label={t('setup.summary.download')}>{formatSize(view.totals.downloadGb ?? 0)}</Fact>
+                {chat?.need_gb != null ? <Fact label={t('setup.plan.memoryNeeded')}>{formatFitGb(chat.need_gb)}</Fact> : null}
                 <Row gap="sm" justify="between">
                     <Text role="label" tone="secondary">{t('setup.plan.runsOn')}</Text>
                     <Text role="label" dir="ltr">{view.onNpu ? t('setup.checks.npu') : view.gpuName ?? t('setup.plan.cpu')}</Text>
@@ -304,10 +307,18 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
         else lowDiskThenGo();
     };
 
+    const head = planHead({
+        chat: view.chat,
+        chatChosen: selection.chatChosen,
+        blocked: view.blocked,
+        diskShort: !!view.diskShort,
+        short: !!short,
+        remote: view.remote,
+    });
     if (agent.held) {
         return (
             <Stack gap="md">
-                <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.plan.title')}</Text>
+                <StepHead head={head} />
                 <AgentWait agent={agent} />
             </Stack>
         );
@@ -315,8 +326,7 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.plan.title')}</Text>
-            <Text tone="secondary">{t('setup.plan.lede')}</Text>
+            <StepHead head={head} />
 
             <LocalCard view={view} chatChosen={selection.chatChosen} picked={!cloud} disabled={ctx.locked} onPick={setWhere} />
             <CloudCard blocked={cloudBlocked} picked={cloud} disabled={ctx.locked} onPick={setWhere} />

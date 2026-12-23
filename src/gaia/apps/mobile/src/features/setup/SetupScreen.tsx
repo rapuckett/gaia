@@ -18,6 +18,7 @@ import {
 import { LanguagePicker } from './LanguagePicker';
 import { Reveal } from './Reveal';
 import { SetupFooterBar, SetupFooterProvider } from './SetupFooter';
+import { SetupLogsEntry } from './sheets/SetupLogs';
 import { SetupRail } from './SetupRail';
 import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SETUP_STEPS } from './steps';
@@ -143,6 +144,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
                 <Stack gap="lg" padding="lg">
                     <DirectionNotice />
                     <SetupRail steps={steps} onOpen={goTo} />
+                    <SetupLogsEntry run={run} failed={failed || run?.state === 'failed'} />
 
                     <Row gap="sm" wrap>
                         <IconButton icon={ChevronLeft} label={t('setup.nav.prev')} disabled={!prev} onPress={() => prev && goTo(prev)} />
