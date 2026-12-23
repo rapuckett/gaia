@@ -28,10 +28,11 @@ const MODES: RunModesView = {
     active: 'local',
     modes: [{ id: 'local', active: true, chat, capabilities: [cap('documents', null), cap('speech_to_text', null), cap('images', 'images')] }],
 };
+const withImages = (images: RunModeCapability): RunModesView => ({ ...MODES, modes: [{ ...MODES.modes[0]!, capabilities: [cap('documents', null), cap('speech_to_text', null), images] }] });
 
-async function mount(agent: 'gaiapy' | 'gaiacpp') {
+async function mount(agent: 'gaiapy' | 'gaiacpp', images: RunModeCapability = cap('images', 'images')) {
     const client = createFakeClient({
-        runModes: MODES,
+        runModes: withImages(images),
         settings: { flagship_agent: agent } as Settings,
         providers: { providers: [{ id: 'local', name: 'Local', remote: false, privacy_notice: '', configured: true, blocked: false }], lemonade_error: null },
     });
@@ -63,5 +64,12 @@ describeNative('Settings › Run mode on Fast and light', () => {
         expect(await screen.findByText(/images model/)).toBeTruthy();
         expect(screen.queryByText(t('runMode.documents.keywordOnly'))).toBeNull();
         expect(within(screen.getByTestId('run-mode-cap-local-images')).getByText(t('runMode.settings.change'))).toBeTruthy();
+    });
+
+    it('a capability turned off in Features says so, with no model line and no Change link', async () => {
+        await mount('gaiapy', { ...cap('images', 'images'), unavailable: 'features' });
+        expect(await screen.findByText(t('runMode.unavailable.features'))).toBeTruthy();
+        expect(within(screen.getByTestId('run-mode-cap-local-images')).queryByText(t('runMode.settings.change'))).toBeNull();
+        expect(screen.queryByText(/images model/)).toBeNull();
     });
 });

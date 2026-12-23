@@ -130,6 +130,28 @@ describe('Composer', () => {
         expect(find(r, 'composer-input').props.placeholder).toBe('composer.placeholder');
     });
 
+    it('keeps Send live during an upload, says to wait and sends nothing, and clears the line when it ends', async () => {
+        const attachments = {
+            items: [{ id: 'a', name: 'a.pdf', status: 'uploading' }],
+            add: jest.fn(),
+            addFailed: jest.fn(),
+            remove: jest.fn(),
+            restore: jest.fn(),
+            clear: jest.fn(),
+            uploading: true,
+            hasUploaded: false,
+            compose: (text: string) => text,
+        } as unknown as Attachments;
+        const { r, onSend } = await mount({ attachments });
+        await type(r, 'hello');
+        expect(find(r, 'composer-send').props.disabled).toBe(false);
+        await act(async () => find(r, 'composer-send').props.onPress());
+        expect(onSend).not.toHaveBeenCalled();
+        expect(find(r, 'composer-wait-upload').props.message).toBe('composer.waitUpload');
+        await act(async () => r.render(<Composer onSend={onSend} attachments={{ ...attachments, uploading: false, hasUploaded: true }} />));
+        expect(find(r, 'composer-wait-upload')).toBeUndefined();
+    });
+
     it('sends the text with its file links, lets a file go with no words, and waits for uploads', async () => {
         const attachments: Attachments = {
             items: [],

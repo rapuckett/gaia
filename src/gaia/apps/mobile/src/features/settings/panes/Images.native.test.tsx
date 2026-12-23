@@ -31,7 +31,7 @@ const model = (id: string, extra: Partial<ImageModel> = {}): ImageModel => ({
 const SETTINGS: ImageSettings = {
     model: 'Z-Image-Turbo', size: null, steps: null, max_steps: 50,
     models: [model('Z-Image-Turbo'), model('SDXL-Turbo', { downloaded: false, downloads_on_first_use: true, size_gb: 6.9 })],
-    model_available: true, chat_model: 'Gemma-4-E4B-it-GGUF', chat_model_creates_images: true,
+    model_available: true, chat_model: 'Gemma-4-E4B-it-GGUF', chat_model_creates_images: true, pictures_turned_off: false,
 };
 const LOCAL = { provider: 'local', models: [{ id: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B (Multimodal)' }] };
 
@@ -105,6 +105,19 @@ describeNative('Settings > Image creation', () => {
         expect(await screen.findByText(t('images.settings.chatModelCannot', { model: 'Gemma 4 E4B (Multimodal)' }))).toBeTruthy();
         await fireEvent.press(screen.getByText(t('images.settings.chooseChatModel')));
         expect(mockOpenSettings).toHaveBeenCalledWith('model');
+    });
+
+    it('pictures turned off in Features: says so, and the button opens Features', async () => {
+        await mount({ ...SETTINGS, pictures_turned_off: true });
+        expect(await screen.findByText(t('images.settings.picturesOff'))).toBeTruthy();
+        await fireEvent.press(screen.getByText(t('images.settings.openFeatures')));
+        expect(mockOpenSettings).toHaveBeenCalledWith('features');
+    });
+
+    it('pictures on: no pictures-off line', async () => {
+        await mount();
+        await screen.findByTestId('images-model');
+        expect(screen.queryByTestId('images-pictures-off')).toBeNull();
     });
 
     it('no models: the note replaces the pickers', async () => {

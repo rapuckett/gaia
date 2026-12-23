@@ -183,6 +183,9 @@ def test_the_daemon_starts_gaiacpp_when_it_is_chosen(fake_gaiacpp, monkeypatch):
     _choose("gaiacpp")
     GaiaConfig.save_key("harness_mode", "full")
     monkeypatch.setattr(fetch, "native_flagship_version", lambda binary: "0.1.0")
+    monkeypatch.setattr(
+        fetch, "native_flagship_flags", lambda b: frozenset({"--stdio"})
+    )
     m = _flagship_manager()
     argv, kwargs = m.build_spawn_command(port=45123)
     assert argv == [str(fake_gaiacpp), "--host", m.host, "--port", "45123"]

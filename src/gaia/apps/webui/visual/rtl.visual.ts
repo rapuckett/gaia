@@ -6988,6 +6988,35 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// A line that says "I couldn't read what you typed" is the warning tone, like a what's-missing line.
+for (const locale of ['ar', 'en']) {
+    test(`an unreadable-input line is the warning tone, not the failure red (${locale})`, async ({ page }) => {
+        await open(page, '', locale, withSettingsPanes);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('0');
+        const line = page.locator('#retention-days-error');
+        await expect(line).toBeVisible();
+        const colors = await page.evaluate(() => {
+            const paint = (cls: string, color?: string) => {
+                const probe = document.createElement('p');
+                probe.className = cls;
+                if (color) probe.style.color = color;
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            };
+            return { need: paint('form-need'), danger: paint('', 'var(--danger)') };
+        });
+        const lineColor = await line.evaluate((el) => getComputedStyle(el).color);
+        expect(lineColor, 'the retention-days line matches .form-need').toBe(colors.need);
+        expect(lineColor, 'it is not the failure red').not.toBe(colors.danger);
+    });
+}
+
 // Settings › Privacy › Delete old chats: lowering the days asks before deleting.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion asks before lowering the days (${locale}${locale === 'en' ? ', dark' : ''})`, async ({ page }) => {
@@ -7065,7 +7094,7 @@ for (const locale of ['ar', 'en']) {
         test('customized on Fast and light: Reset, and notes on parts it ignores', async ({ page }) => {
             await openFeatures(page, locale, harness('balanced', { media: true, helpers: true }, { harness: 'gaiacpp', saved_mb: 640 }));
             await expect(page.locator('.features-customized button')).toBeVisible();
-            // Document search works on both agents now; only Pictures and sound does nothing here.
+            // Document search works on both agents now; only Music and speech does nothing here.
             await expect(page.locator('.features-part[data-part="document_search"] .features-part-note')).toHaveCount(0);
             await expect(page.locator('.features-part[data-part="media"] .features-part-note')).toBeVisible();
             await shot(page, `features-${locale}-customized`);
@@ -7075,6 +7104,34 @@ for (const locale of ['ar', 'en']) {
             await shot(page, `features-${locale}-customized-end`);
             expect(await audit(page)).toEqual([]);
         });
+
+        for (const [name, small, mode] of [['small-model', true, 'auto'], ['small-model-full', true, 'full'], ['large-model', false, 'auto']] as const) {
+            test(`${mode} on a ${name}: parts say why they are off or not reliable`, async ({ page }) => {
+                const auto = mode === 'auto';
+                const view = harness(small && auto ? 'balanced' : 'full', {}, {
+                    harness: 'gaiacpp', auto, auto_reason: auto ? (small ? 'model' : 'ram') : null,
+                    chat_model: small ? 'Gemma 4 E4B' : 'Qwen4 35B', recommended: small ? 'balanced' : 'full', recommended_reason: small ? 'model' : 'ram',
+                    ...(small && { measured: false, unreliable: { pictures: 'failed_tests', helpers: 'not_tested', email: 'failed_tests' } }),
+                    ...(small && auto && { model_off: ['pictures', 'helpers'] }),
+                });
+                await openFeatures(page, locale, view);
+                for (const part of ['pictures', 'helpers']) {
+                    const row = page.locator(`.features-part[data-part="${part}"]`);
+                    await expect(row.getByRole('switch')).toBeEnabled();
+                    await expect(row.getByRole('switch')).toBeChecked({ checked: !(small && auto) });
+                    if (small) await expect(row.locator('.features-part-note')).toContainText('Gemma 4 E4B');
+                    else await expect(row.locator('.features-part-note')).toHaveCount(0);
+                }
+                await shot(page, `features-${locale}-${name}-top`);
+                await page.locator('.features-part[data-part="pictures"]').scrollIntoViewIfNeeded();
+                await shot(page, `features-${locale}-${name}`);
+                expect(await audit(page)).toEqual([]);
+                if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
+                await scrollPane(page, 'bottom');
+                await shot(page, `features-${locale}-${name}-end`);
+                expect(await audit(page)).toEqual([]);
+            });
+        }
 
         test('a chat answering: every control waits and says why', async ({ page }) => {
             await openFeatures(page, locale, harness('full', {}, { busy: true }));
@@ -10236,7 +10293,7 @@ for (const locale of ['ar', 'en']) {
             await expect(notice.locator('.harness-notice-off')).toBeVisible();
             if (locale === 'en') {
                 await expect(notice).toContainText('GAIA is running in Light on this PC to save memory.');
-                await expect(notice.locator('.harness-notice-off')).toHaveText('Turned off: Memory, Document search, Image reading, Skills, Pictures and sound.');
+                await expect(notice.locator('.harness-notice-off')).toHaveText('Turned off: Memory, Document search, Image reading, Skills, Pictures, Music and speech, Email and calendar.');
             }
             await shot(page, `harness-notice-${locale}${at}`);
             if (width) {
@@ -12590,6 +12647,31 @@ for (const locale of ['ar', 'en']) {
         });
 
         // The add field once had the browser's own inset border and no padding, and Undo was link blue.
+        test('a what-is-missing line is the same warning tone in Settings and Memory', async ({ page }) => {
+            await openModelPage(page, locale);
+            const add = page.locator('.settings-disclosure', { has: page.locator('#custom-model-url') });
+            await add.locator('summary').click();
+            await add.locator('button[type="submit"]').click();
+            const settingsLine = add.locator('#custom-model-url-need');
+            await expect(settingsLine).toBeVisible();
+            const settingsColor = await settingsLine.evaluate((el) => getComputedStyle(el).color);
+            await openMemory(page, locale);
+            await page.locator('.mem-about-add button[type="submit"]').click();
+            const memoryLine = page.locator('#mem-about-text-need');
+            await expect(memoryLine).toBeVisible();
+            const memoryColor = await memoryLine.evaluate((el) => getComputedStyle(el).color);
+            expect(memoryColor, 'Memory and Settings need lines share one color').toBe(settingsColor);
+            const danger = await page.evaluate(() => {
+                const probe = document.createElement('i');
+                probe.style.color = 'var(--danger)';
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            });
+            expect(settingsColor, 'a need line is not the failure red').not.toBe(danger);
+        });
+
         test('about you, the add field and a forgotten memory', async ({ page }) => {
             await openMemory(page, locale);
             await page.route('**/api/memory/knowledge/*', (route) =>
@@ -13065,6 +13147,86 @@ for (const locale of ['ar', 'en']) {
     }
 }
 
+/** Starts recording each animation that begins on the after-switch notice's Presence box, read later with `noticeAnimations`. */
+const watchNoticeAnimations = (page: Page) => page.evaluate(() => {
+    type Seen = { name: string; playState: string; duration: number; opacity: boolean };
+    const w = window as unknown as { __noticeAnims?: Seen[]; __noticeWatch?: boolean };
+    w.__noticeAnims = [];
+    if (w.__noticeWatch) return;
+    w.__noticeWatch = true;
+    document.addEventListener('animationstart', (e) => {
+        const el = e.target as Element;
+        if (!el.classList.contains('presence') || !el.querySelector('.features-changed-notice')) return;
+        for (const a of el.getAnimations()) {
+            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            const keyframes = (a.effect as KeyframeEffect).getKeyframes();
+            w.__noticeAnims!.push({
+                name: e.animationName,
+                playState: a.playState,
+                duration: Number(a.effect?.getTiming().duration ?? 0),
+                opacity: keyframes.some((k) => 'opacity' in k),
+            });
+        }
+    }, true);
+});
+const noticeAnimations = (page: Page) => page.evaluate(() => (window as unknown as { __noticeAnims: { name: string; playState: string; duration: number; opacity: boolean }[] }).__noticeAnims);
+/** The shortest motion token, in ms, as the page resolves it. */
+const durationFast = (page: Page) => page.evaluate(() => {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--duration-fast').trim();
+    return raw.endsWith('ms') ? parseFloat(raw) : parseFloat(raw) * 1000;
+});
+/** A running opacity animation at least *min* ms long began on the notice: it faded, it didn't pop. */
+async function expectNoticeFaded(page: Page, min: number, step: string): Promise<void> {
+    await expect.poll(() => noticeAnimations(page), { message: `${step}: an animation starts on the notice` }).not.toHaveLength(0);
+    const seen = await noticeAnimations(page);
+    const fade = seen.find((a) => a.opacity && a.playState === 'running' && a.duration >= min);
+    expect(fade, `${step}: a running opacity animation of at least ${min} ms (saw ${JSON.stringify(seen)})`).toBeTruthy();
+}
+
+for (const locale of ['en', 'ar', 'de']) {
+    for (const width of [1440, 390]) {
+        test(`the notice after a model switch changed Features fades in and out (${locale}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, '', locale, async (p) => {
+                await withPickedModelLoad(p, SYSTEM_STATUS.warm_up);
+                await p.route('**/api/providers/select', (route) => route.fulfill({
+                    json: {
+                        provider: 'local', model: PICKED, display_name: 'Qwen3.6 35B A3B', label: `${PICKED} · local`, remote: false, is_default: false,
+                        features_changed: { mode: 'balanced', reason: 'model', turned_on: [], turned_off: ['pictures', 'helpers'] },
+                    },
+                }));
+            });
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+            const min = await durationFast(page);
+            expect(min, 'the --duration-fast token resolves').toBeGreaterThan(0);
+            await modeChip(page).click();
+            await page.getByRole('dialog').locator('.run-mode-expand').first().click();
+            await watchNoticeAnimations(page);
+            await page.getByRole('option', { name: new RegExp(PICKED) }).first().click();
+            const notice = page.locator('.features-changed-notice');
+            await expect(notice).toBeVisible();
+            await expectNoticeFaded(page, min, 'enter');
+            if (locale === 'en') await expect(notice).toContainText('With Qwen3.6 35B A3B as the chat model, GAIA now runs in Balanced');
+            await expect(notice).not.toContainText(PICKED);
+            if (width <= 480) {
+                const close = await notice.locator('.app-notice-close').boundingBox();
+                expect(close!.width, 'the close is a real touch target').toBeGreaterThanOrEqual(44);
+                expect(close!.height, 'the close is a real touch target').toBeGreaterThanOrEqual(44);
+                await page.addStyleTag({ content: '.sb:not(.is-open) { display: none; }' });
+            }
+            await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+            await shot(page, `features-changed-notice-${locale}-${width}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.features-changed-notice')).toEqual([]);
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+            await watchNoticeAnimations(page);
+            await notice.locator('.app-notice-close').click();
+            await expectNoticeFaded(page, min, 'exit');
+            await expect(notice).toHaveCount(0);
+        });
+    }
+}
+
 /** Text where an object arrives crashes the screen that renders it, so each placement's fallback shows. */
 const BROKEN = { not: 'text' };
 const CRASHES: Record<'main' | 'sidebar' | 'window', { hash: string; before: (page: Page) => Promise<void> }> = {
@@ -13506,7 +13668,7 @@ for (const locale of ['en', 'ar']) {
         await openFailedSetup(page, locale);
         const logs = page.locator('.setup-help-toggle');
         await expect(logs).toBeVisible();
-        const colors = await page.evaluate(() => {
+        const iconAndDanger = () => page.evaluate(() => {
             const probe = document.createElement('span');
             probe.style.color = 'var(--danger)';
             document.body.append(probe);
@@ -13514,7 +13676,8 @@ for (const locale of ['en', 'ar']) {
             probe.remove();
             return { danger, icon: getComputedStyle(document.querySelector('.setup-help-toggle svg')!).color };
         });
-        expect(colors.icon).toBe(colors.danger);
+        // The icon's color eases from its resting hue; read it once the change has settled.
+        await expect.poll(async () => (await iconAndDanger()).icon).toBe((await iconAndDanger()).danger);
         await shot(page, `setup-logs-failed-${locale}-390`);
     });
 }
