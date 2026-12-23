@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { forwardRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
+import { createContext, forwardRef, useContext, useState, type ComponentRef } from 'react';
+import { Platform, Pressable as RNPressable, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
 import { useDirection } from '@/i18n/useT';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -40,13 +40,18 @@ function Fade({ side, color, testID, ltr }: { side: 'start' | 'end'; color: stri
     );
 }
 
+// iOS won't scroll while a view above holds the touch, so a scroller under a long-press takes the touch in its own content.
+export const ScrollLongPress = createContext<(() => void) | undefined>(undefined);
+
 /** A horizontal ScrollView with a 24 pt fade at each edge while more content is hidden that way. */
 export const ScrollFade = forwardRef<ScrollFadeHandle, ScrollFadeProps>(function ScrollFade(
-    { background, testID, dir: pinned, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, ...rest },
+    { background, testID, dir: pinned, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, children, ...rest },
     ref,
 ) {
     const { colors } = useTheme();
     const uiDir = useDirection();
+    const held = useContext(ScrollLongPress);
+    const onLongPress = Platform.OS === 'ios' ? held : undefined;
     const dir = pinned ?? uiDir;
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
@@ -74,7 +79,15 @@ export const ScrollFade = forwardRef<ScrollFadeHandle, ScrollFadeProps>(function
                     setOffset(e.nativeEvent.contentOffset.x);
                     onScroll?.(e);
                 }}
-            />
+            >
+                {onLongPress ? (
+                    <RNPressable accessible={false} onLongPress={onLongPress} testID="scroll-long-press">
+                        {children}
+                    </RNPressable>
+                ) : (
+                    children
+                )}
+            </ScrollView>
             {awayFromStart ? <Fade side="start" color={color} ltr={dir === 'ltr'} testID={testID ? `${testID}-fade-start` : undefined} /> : null}
             {more ? <Fade side="end" color={color} ltr={dir === 'ltr'} testID={testID ? `${testID}-fade` : undefined} /> : null}
         </View>
