@@ -26,6 +26,8 @@ import { cmdReading, decodedPowerShell } from './shownText';
 import {
     APPROVAL_ARM_MS,
     argsText,
+    buttonsMoved,
+    type ButtonsBox,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -325,25 +327,40 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Take focus from the composer so its Enter can't land on a button here.
     useEffect(() => { cardRef.current?.focus({ preventScroll: true }); }, []);
 
-    // A ref for the check, so a click in the same frame as a resize reads it disarmed; state only marks the card.
+    // A ref for the check, so a click in the same frame as a move reads it disarmed; state only marks the card.
     const ready = useRef(false);
     const [armed, setArmed] = useState(false);
+    // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
+    const [early, setEarly] = useState<PermissionDecision | null>(null);
+    const [heldBack, setHeldBack] = useState(false);
+    const actionsRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let where: ButtonsBox | null = null;
+        const place = (): ButtonsBox | null => {
+            const box = (actionsRef.current ?? cardRef.current)?.getBoundingClientRect();
+            return box ? { top: box.top, left: box.left, width: box.width, height: box.height } : null;
+        };
         const rearm = () => {
             ready.current = false;
             setArmed(false);
             clearTimeout(timer);
+            where = place();
             timer = setTimeout(() => {
                 ready.current = true;
                 setArmed(true);
+                setEarly(null);
             }, APPROVAL_ARM_MS);
         };
-        rearm();
         // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
-        // queued message) changing size moves the buttons.
+        // queued message) changing size can move the buttons; only an actual move restarts the wait.
+        const moved = () => {
+            const now = place();
+            if (now && buttonsMoved(where, now)) rearm();
+        };
+        rearm();
         const card = cardRef.current;
-        const resized = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(rearm) : null;
+        const resized = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(moved) : null;
         for (const el of [card, card?.parentElement]) if (el) resized?.observe(el);
         return () => {
             clearTimeout(timer);
@@ -389,7 +406,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
 
     // `detail` is 0 for a click from the keyboard or a screen reader, which is aimed by focus, not by position.
     const clicked = (decision: PermissionDecision) => (e: ReactMouseEvent) => {
-        if (e.detail > 0 && !ready.current) return;
+        if (e.detail > 0 && !ready.current) {
+            setEarly(decision);
+            setHeldBack(true);
+            return;
+        }
         void answer(decision);
     };
 
@@ -509,15 +530,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
-                <div className="perm-card-actions">
-                    <button type="button" className="perm-btn is-primary" onClick={clicked('allow')} disabled={busy}>
+                <div className="perm-card-actions" ref={actionsRef}>
+                    <button type="button" className={`perm-btn is-primary${early === 'allow' ? ' is-pressed' : ''}`} onClick={clicked('allow')} disabled={busy}>
                         {/* Granting a path lasts for the chat, as the question says. */}
                         {t(allowButtonKey(notification.tool))}
                     </button>
                     {scope && (
                         <button
                             type="button"
-                            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}`}
+                            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
                             onClick={clicked(everywhere ? 'always_everywhere' : 'always')}
                             disabled={busy}
                             title={scopeText}
@@ -526,11 +547,17 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })} /></span>
                         </button>
                     )}
-                    <button type="button" className="perm-btn" onClick={clicked('deny')} disabled={busy}>
+                    <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>
                 </div>
             )}
+            {/* Appears on the first early tap and keeps its space, so fading out when the card arms moves nothing. */}
+            <Presence show={heldBack} kind="height">
+                <p className={`perm-card-wait${armed ? '' : ' is-shown'}`} role="status" aria-live="polite" aria-hidden={armed || undefined}>
+                    {t('prompt.armingWait')}
+                </p>
+            </Presence>
             <Presence show={!!error} kind="height">
                 {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
             </Presence>

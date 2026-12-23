@@ -196,6 +196,27 @@
     background: var(--bg-hover);
 }
 
+.perm-btn.is-pressed {
+    background: var(--bg-active);
+    transform: translateY(1px);
+}
+
+.perm-btn.is-primary.is-pressed {
+    background: var(--action-fill-hover);
+}
+
+.perm-card-wait {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity var(--duration) var(--ease);
+}
+
+.perm-card-wait.is-shown {
+    opacity: 1;
+}
+
 .perm-btn.is-primary {
     border-color: var(--action-fill);
     background: var(--action-fill);

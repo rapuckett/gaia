@@ -2329,6 +2329,7 @@ const messages: Messages = {
     'prompt.timer': 'Wird automatisch abgelehnt, wenn die Zeit abläuft',
     'prompt.timeLeft': 'noch {time}',
     'prompt.expired': 'Zeit abgelaufen ohne Antwort. Nichts wurde ausgeführt.',
+    'prompt.armingWait': 'Erst lesen. Die Schaltflächen reagieren gleich.',
     'prompt.repeated.one': 'Du hast das bereits einmal erlaubt.',
     'prompt.repeated.other': 'Du hast das bereits {n}-mal erlaubt.',
     'prompt.alwaysHint': '„Immer erlauben“ beendet in diesem Chat die Nachfragen zu: {scope}.',
