@@ -2173,7 +2173,7 @@ const messages: Messages = {
     'fileBrowser.desktop': 'سطح المكتب',
     'fileBrowser.documents': 'المستندات',
     'fileBrowser.downloads': 'التنزيلات',
-    'fileBrowser.searchPlaceholder': 'ابحث عن ملفات على جهازك...',
+    'fileBrowser.searchPlaceholder': 'ابحث عن ملفات على جهازك…',
     'fileBrowser.searchAria': 'البحث عن ملفات',
     'fileBrowser.clearSearch': 'مسح البحث',
     'fileBrowser.typeFilter': 'تصفية حسب نوع الملف',

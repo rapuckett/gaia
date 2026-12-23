@@ -17762,6 +17762,20 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(search).toBeEnabled();
         await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /^\u2067?بحث/ : 'Search');
         await page.locator('.fb-search-input').fill('');
+        // No non-dialog control paints above an open modal: the floating sidebar button is under the scrim, even mid-fade.
+        const covered = await page.evaluate(() => {
+            const tg = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+            const hit = document.elementFromPoint(tg.x + tg.width / 2, tg.y + tg.height / 2);
+            return { inDialog: !!hit?.closest('[role="dialog"][aria-modal="true"]'), inToggle: !!hit?.closest('.sidebar-toggle') };
+        });
+        expect(covered.inToggle, 'the sidebar button paints above the open file browser').toBe(false);
+        expect(covered.inDialog, 'the scrim does not cover the sidebar button').toBe(true);
+        await expect.poll(() => page.locator('.file-browser-modal').evaluate((el) => getComputedStyle(el.closest('.presence')!).opacity), 'the dialog is still fading in').toBe('1');
+        const solid = await page.locator('.file-browser-modal').evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, op: c.opacity }; });
+        expect(solid.op, 'the panel is see-through').toBe('1');
+        expect(solid.bg, 'the panel has no opaque surface').toMatch(/^rgb\(/);
+        const current = page.locator('.fb-crumb[aria-current="location"]');
+        await expect(current, 'the open folder is not marked current').toHaveText('attachments-and-exports');
         await shot(page, `cover390/files-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });

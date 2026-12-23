@@ -54,3 +54,6 @@
 
 /* An overlay that already animates in on its own wants only the exit from its Presence. */
 .presence--exit-only.is-entering { animation: none; }
+
+/* While a dialog fades, its wrapper is a stacking context: lift it so a fixed control (the sidebar toggle) stays under the scrim. */
+.presence--exit-only:is(.is-entering, .is-exiting) { position: relative; z-index: 100; }

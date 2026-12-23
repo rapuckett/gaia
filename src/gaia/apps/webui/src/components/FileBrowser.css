@@ -194,6 +194,11 @@
     color: var(--text-primary);
 }
 
+.fb-crumb[aria-current="location"] {
+    color: var(--text-primary);
+    font-weight: var(--fw-title);
+}
+
 .fb-crumb-item {
     display: flex;
     align-items: center;

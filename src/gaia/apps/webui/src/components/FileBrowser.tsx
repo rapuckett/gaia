@@ -628,13 +628,13 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                     {!searchResults && (
                         <div className="fb-pathbar">
                             <div className="fb-breadcrumb" dir="ltr" ref={crumbsRef}>
-                                <button className="fb-crumb" onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
+                                <button className="fb-crumb" aria-current={breadcrumbs.length === 0 ? 'location' : undefined} onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
                                     <HardDrive size={12} />
                                 </button>
                                 {breadcrumbs.map((crumb, i) => (
                                     <span key={i} className="fb-crumb-item">
                                         <ChevronRight size={12} className="fb-crumb-sep" />
-                                        <button className="fb-crumb" onClick={() => loadDirectory(crumb.path)}>
+                                        <button className="fb-crumb" aria-current={i === breadcrumbs.length - 1 ? 'location' : undefined} onClick={() => loadDirectory(crumb.path)}>
                                             {visibleName(crumb.label)}
                                         </button>
                                     </span>

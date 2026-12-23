@@ -1962,7 +1962,7 @@ const messages: Messages = {
     'fileBrowser.desktop': 'Schreibtisch',
     'fileBrowser.documents': 'Dokumente',
     'fileBrowser.downloads': 'Downloads',
-    'fileBrowser.searchPlaceholder': 'Dateien auf deinem PC suchen...',
+    'fileBrowser.searchPlaceholder': 'Dateien auf deinem PC suchen…',
     'fileBrowser.searchAria': 'Dateien suchen',
     'fileBrowser.clearSearch': 'Suche leeren',
     'fileBrowser.typeFilter': 'Dateitypfilter',

@@ -1992,7 +1992,7 @@ const messages: Messages = {
     'fileBrowser.desktop': 'Área de Trabalho',
     'fileBrowser.documents': 'Documentos',
     'fileBrowser.downloads': 'Downloads',
-    'fileBrowser.searchPlaceholder': 'Pesquisar arquivos no seu PC...',
+    'fileBrowser.searchPlaceholder': 'Pesquisar arquivos no seu PC…',
     'fileBrowser.searchAria': 'Pesquisar arquivos',
     'fileBrowser.clearSearch': 'Limpar pesquisa',
     'fileBrowser.typeFilter': 'Filtro de tipo de arquivo',

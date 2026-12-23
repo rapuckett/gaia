@@ -2175,7 +2175,7 @@ export const enMessages = {
     'fileBrowser.desktop': 'Desktop',
     'fileBrowser.documents': 'Documents',
     'fileBrowser.downloads': 'Downloads',
-    'fileBrowser.searchPlaceholder': 'Search files on your PC...',
+    'fileBrowser.searchPlaceholder': 'Search files on your PC…',
     'fileBrowser.searchAria': 'Search files',
     'fileBrowser.clearSearch': 'Clear search',
     'fileBrowser.typeFilter': 'File type filter',
