@@ -58,11 +58,11 @@ const REFUSALS: Record<string, MessageKey> = {
     read_only_hard_link: 'docPane.readOnly.hard_link',
 };
 
-function refusalText(t: Translate, err: unknown): string {
+function refusalText(t: Translate, err: unknown, saving = false): string {
     const key = err instanceof ApiError && err.reason ? REFUSALS[err.reason] : undefined;
     if (key) return t(key);
     const reason: Param = requestErrorParam(err);
-    return t('docPane.error.other', { error: reason });
+    return t(saving ? 'docPane.error.saveOther' : 'docPane.error.other', { error: reason });
 }
 
 const reasonOf = (err: unknown): string | null => (err instanceof ApiError ? err.reason : null);
@@ -459,7 +459,7 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
             <Presence show={doc.saving === 'failed'} kind="height">
                 {doc.saving === 'failed' && (
                     <div className="dp-notice is-warn" role="alert">
-                        <span>{refusalText(t, doc.saveError)}</span>
+                        <span>{refusalText(t, doc.saveError, true)}</span>
                         <span className="dp-notice-actions">
                             <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.saveNow}>{t('docPane.saveAgain')}</button>
                         </span>

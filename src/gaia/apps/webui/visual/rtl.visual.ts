@@ -17544,6 +17544,8 @@ for (const locale of ['en', 'ar'] as const) {
         await doc.changeOnDisk();
         await expect(pane.getByRole('alert')).toHaveCount(2);
         await expect(pane.getByRole('alert').first()).toContainText(DOC_WORDS[locale].conflict);
+        // A failed save says it could not save, not that it could not open.
+        await expect(pane.getByRole('alert').last()).toContainText(locale === 'ar' ? 'تعذّر حفظ هذا المستند' : "Couldn't save this document");
         // The name reads left to right, whole or cut with a fade, and every control is inside the screen and 44 px.
         await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
         // A long name is cut in the middle with "…", keeps its extension, and carries its full name for readers and hovers.

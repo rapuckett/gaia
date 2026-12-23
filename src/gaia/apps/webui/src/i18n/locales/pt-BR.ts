@@ -5815,6 +5815,7 @@ const messages: Messages = {
     'docPane.error.badPath': 'Este documento não tem um caminho utilizável, então não pode ser aberto aqui.',
     'docPane.error.saveFailed': 'Não foi possível salvar este documento. Tente novamente.',
     'docPane.error.other': 'Não foi possível abrir este documento: {error}',
+    'docPane.error.saveOther': 'Não foi possível salvar este documento: {error}',
     'docPane.announce.writing': 'O GAIA está escrevendo {name}',
     'docPane.announce.ready': '{name} está pronto',
     'docPane.card.open': 'Abrir {name}',

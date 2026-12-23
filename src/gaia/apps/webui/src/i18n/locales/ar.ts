@@ -7334,6 +7334,7 @@ const messages: Messages = {
     'docPane.error.badPath': 'مسار هذا المستند غير صالح، لذا لا يمكن فتحه هنا.',
     'docPane.error.saveFailed': 'تعذّر حفظ هذا المستند. حاول مرة أخرى.',
     'docPane.error.other': 'تعذّر فتح هذا المستند: {error}',
+    'docPane.error.saveOther': 'تعذّر حفظ هذا المستند: {error}',
     'docPane.announce.writing': 'GAIA يكتب {name}',
     'docPane.announce.ready': '{name} جاهز',
     'docPane.card.open': 'فتح {name}',
