@@ -6364,8 +6364,6 @@ export const enMessages = {
     'mobileApp.composer.internetChange': 'Change in chat details',
     'mobileApp.composer.chip.research': 'Research',
     'mobileApp.composer.chip.researchAria': 'Research is on. Turn it off',
-    'mobileApp.composer.chip.noInternet': 'No internet',
-    'mobileApp.composer.chip.noInternetAria': 'Internet is off for this chat. Turn it on',
     'mobileApp.composer.runsOn': 'Runs on: {place}',
     'mobileApp.composer.runsOnPlace': 'your PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Opens the models: on your PC, in the cloud or on this phone',
@@ -7422,7 +7420,6 @@ export const enMessages = {
     'browserPane.chromeImport.googleSessionWarning': 'Google may sign you out in your other browser later when both share the same session.',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': "Only models that passed GAIA's own fix tests are listed.",
-    'images.settings.downloadHint': "It downloads the first time you ask for a picture, or you can download it now.",
     'resources.hint': 'Live stats appear here when there\'s activity. Close any you don\'t want.',
     'resources.gotIt': 'Got it',
     'resources.turnOff': 'Turn off',

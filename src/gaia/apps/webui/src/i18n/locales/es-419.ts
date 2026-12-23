@@ -6511,8 +6511,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'Cambiar en los detalles del chat',
     'mobileApp.composer.chip.research': 'Investigación',
     'mobileApp.composer.chip.researchAria': 'La investigación está activada. Desactívala',
-    'mobileApp.composer.chip.noInternet': 'Sin internet',
-    'mobileApp.composer.chip.noInternetAria': 'Internet está desactivado para este chat. Actívalo',
     'mobileApp.composer.runsOn': 'Se ejecuta en: {place}',
     'mobileApp.composer.runsOnPlace': 'tu PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Abre los modelos: en tu PC, en la nube o en este teléfono',
@@ -7320,7 +7318,6 @@ const messages: Messages = {
     'usage.table.unpriced': 'precio desconocido',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': 'Solo se listan los modelos que pasaron las pruebas de corrección propias de GAIA.',
-    'images.settings.downloadHint': "Se descarga la primera vez que pides una imagen, o puedes descargarlo ahora.",
     'resources.hint': 'Aquí aparecen datos en vivo cuando hay actividad. Cierra los que no quieras.',
     'resources.gotIt': 'Entendido',
     'resources.turnOff': 'Desactivar',

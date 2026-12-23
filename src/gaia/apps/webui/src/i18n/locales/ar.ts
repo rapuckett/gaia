@@ -6358,8 +6358,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'غيّره في تفاصيل المحادثة',
     'mobileApp.composer.chip.research': 'بحث',
     'mobileApp.composer.chip.researchAria': 'البحث مفعّل. أوقفه',
-    'mobileApp.composer.chip.noInternet': 'بدون إنترنت',
-    'mobileApp.composer.chip.noInternetAria': 'الإنترنت متوقف لهذه المحادثة. شغّله',
     'mobileApp.composer.runsOn': 'يعمل على: {place}',
     'mobileApp.composer.runsOnPlace': 'الكمبيوتر · {mode}',
     'mobileApp.composer.runsOnHint': 'يفتح النماذج: على حاسوبك أو في السحابة أو على هذا الهاتف',
@@ -7416,7 +7414,6 @@ const messages: Messages = {
     'browserPane.chromeImport.googleSessionWarning': 'قد يسجّل Google خروجك من متصفحك الآخر لاحقًا عندما يتشاركان الجلسة نفسها.',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
-    'images.settings.downloadHint': "يُنزَّل أول مرة تطلب فيها صورة، أو يمكنك تنزيله الآن.",
     'resources.hint': 'تظهر الإحصاءات الحية هنا عند وجود نشاط. أغلق ما لا تريده.',
     'resources.gotIt': 'حسنًا',
     'resources.turnOff': 'إيقاف',
