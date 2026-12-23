@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { GaiaApiError } from '@/api/errors';
-import { queueNotSent } from '@/features/composer/composerQueue';
+import { queueNotSent, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { advance, CHAT, fakePc, mountChat, quit, READY, STARTING, type, type FakePc } from '@/test-support/unsentChat';
@@ -80,6 +80,26 @@ describe('a message sent while GAIA is starting', () => {
         expect(waits()).toHaveLength(1);
         pc.status = READY;
         await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toEqual(['First']);
+    });
+
+    it('keeps waiting when the chat opens again before the PC has said whether GAIA is ready', async () => {
+        const pc = await open();
+        await type('First');
+        await screen.unmount();
+        const { byChat } = useComposerQueueStore.getState();
+        let answer = () => {};
+        pc.client.getSystemStatus = async () => {
+            await new Promise<void>((done) => (answer = done));
+            return pc.status;
+        };
+        await mountChat(pc.client, <ChatScreen sessionId={CHAT} />);
+        await act(async () => useComposerQueueStore.setState({ byChat }));
+        await advance(5000);
+        expect(sent(pc)).toEqual([]);
+        pc.status = READY;
+        answer();
+        await advance(5000);
         expect(sent(pc)).toEqual(['First']);
     });
 

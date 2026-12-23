@@ -130,10 +130,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
-    const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const { data: systemStatus, dataUpdatedAt: pcAnsweredAt, isPending: statusUnread } = useSystemStatus();
     const starting = isStarting(systemStatus);
     // Messages typed while GAIA starts or a reply runs go out one by one after it; after Stop they return to the box.
-    const sendable = !starting && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    // Not yet read is not "started", so what waits stays; a failed read lets it try and say why it can't.
+    const sendable = !statusUnread && !starting && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const { flush, restore, returning } = queue;
     const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
