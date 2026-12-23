@@ -311,7 +311,7 @@
 }
 
 .perm-card-run.has-more {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
 }
 
 /* A "›" opens each real line, so a wrapped line can't pass for a new one. */
@@ -336,7 +336,7 @@
 
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
@@ -382,7 +382,7 @@
 /* Why a request can only be denied: the warning tone, not an error. */
 .perm-card-cut {
     margin-top: 6px;
-    color: var(--status-needs);
+    color: var(--accent-yellow);
     font-size: 13px;
     overflow-wrap: anywhere;
 }
