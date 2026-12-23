@@ -52,6 +52,7 @@ function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered, r
                 <>
                     {purposeChips(e, t).map((c) => <Badge key={c} label={c} />)}
                     {isNpu(e) ? <Badge label={t('setup.models.npu')} /> : null}
+                    {e.experimental ? <Badge label={t('setup.label.experimental')} tone="warning" /> : null}
                 </>
             }
         >

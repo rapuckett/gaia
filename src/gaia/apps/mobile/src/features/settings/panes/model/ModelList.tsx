@@ -8,8 +8,10 @@ import { distinctLabels, groupModels } from '@webui/utils/modelList.core';
 
 import type { ProviderModel } from '@/api/client.types';
 import { useRemoveCustomModel, useStartModelDownload } from '@/data';
+import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useT } from '@/i18n/useT';
 import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { RotateCw } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { noFitRequest } from '../../../setup/sheets/setupConfirm';
@@ -29,6 +31,8 @@ export const SeedTightUse = createContext<string | null>(null);
 export interface ModelListProps {
     provider: string;
     remote: boolean;
+    /** The cloud provider's name for the found-no-models line. */
+    providerLabel?: string;
     /** Undefined until the PC has answered. */
     models: ProviderModel[] | undefined;
     activeModel: string | null | undefined;
@@ -62,7 +66,7 @@ function Group({ id, title, count, defaultOpen, force, children }: {
 }
 
 /** Settings > Model's list: what is on the PC, what can be downloaded, and what can't run here. */
-export function ModelList({ provider, remote, models, activeModel, switching, onUse, onRefresh }: ModelListProps) {
+export function ModelList({ provider, remote, providerLabel, models, activeModel, switching, onUse, onRefresh }: ModelListProps) {
     const t = useT();
     const seeded = useContext(SeedAddedModel);
     const download = useStartModelDownload();
@@ -160,6 +164,7 @@ export function ModelList({ provider, remote, models, activeModel, switching, on
     return (
         <Stack gap="md" testID="model-list">
             <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{t('settings.model.models')}</Text>
+            {remote ? <PcOnlyAction label={t('settings.model.refresh')} icon={RotateCw} detail={t('mobileApp.settings.pcOnly')} full={false} testID="model-refresh" /> : null}
             {(models?.length ?? 0) > SEARCHABLE_FROM ? (
                 <SearchField
                     value={query}
@@ -181,7 +186,11 @@ export function ModelList({ provider, remote, models, activeModel, switching, on
                 </Row>
             ) : null}
             {models && groups.filtered.length === 0 ? (
-                <Text role="label" tone="muted">{searching || remote ? t('settings.model.noMatch') : t('settings.model.noModels')}</Text>
+                <Text role="label" tone="muted" testID={remote && !searching ? 'model-found-none' : undefined}>
+                    {remote && !searching && providerLabel
+                        ? t('modelMenu.foundNoModels', { provider: providerLabel })
+                        : searching || remote ? t('settings.model.noMatch') : t('settings.model.noModels')}
+                </Text>
             ) : null}
             {local ? (
                 <>
