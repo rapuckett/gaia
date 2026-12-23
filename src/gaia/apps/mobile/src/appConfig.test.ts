@@ -75,7 +75,7 @@ describe('app config', () => {
     });
 
     it('trusts only system CAs on Android and turns off cloud backup', () => {
-        const { securityConfig } = require('../plugins/withCleartextHosts') as { securityConfig: (hosts: string[]) => string };
+        const { securityConfig } = jest.requireActual('../plugins/withCleartextHosts') as { securityConfig: (hosts: string[]) => string };
         const release = securityConfig([]);
         expect(release).toContain('<base-config cleartextTrafficPermitted="false">');
         expect(release).toContain('<certificates src="system" />');
@@ -86,7 +86,7 @@ describe('app config', () => {
     });
 
     it('keeps every storage domain out of cloud backup and device-to-device transfer', () => {
-        const { extractionRules } = require('../plugins/withBackupExclusions') as { extractionRules: () => string };
+        const { extractionRules } = jest.requireActual('../plugins/withBackupExclusions') as { extractionRules: () => string };
         const rules = extractionRules();
         expect(rules).not.toContain('<include');
         for (const section of ['cloud-backup', 'device-transfer']) {

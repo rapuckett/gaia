@@ -1,11 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { BackHandler, Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { createFakeClient } from '@/api/fake';
+import { GaiaClientProvider } from '@/data';
 import { useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
@@ -16,10 +19,21 @@ import type { PairingService, RedeemResult } from './service';
 
 const describeAndroid = Platform.OS === 'android' ? describe : describe.skip;
 
+/** Once paired, the gate asks the PC for its status to spot a changed certificate. */
+function Client({ children }: { children: ReactNode }) {
+    const connection = useConnectionStore((s) => s.connection);
+    const client = useMemo(() => (connection ? createFakeClient() : null), [connection]);
+    return <GaiaClientProvider client={client}>{children}</GaiaClientProvider>;
+}
+
 const wrap = ({ children }: { children: ReactNode }) => (
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <UIProvider>{children}</UIProvider>
-    </SafeAreaProvider>
+    <QueryClientProvider client={new QueryClient()}>
+        <Client>
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <UIProvider>{children}</UIProvider>
+            </SafeAreaProvider>
+        </Client>
+    </QueryClientProvider>
 );
 
 const INVITE = JSON.stringify({
