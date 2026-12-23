@@ -62,7 +62,7 @@ async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>
         <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
         { wrapper: Wrapped },
     );
-    await screen.findByText('Trip plan');
+    try { await screen.findByText('Trip plan'); } catch (e) { screen.debug(); throw e; }
 }
 
 describeNative('the drawer footer and header', () => {
