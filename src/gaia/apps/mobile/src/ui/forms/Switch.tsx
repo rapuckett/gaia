@@ -56,6 +56,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
         return { transform: [{ translateX: rtl ? -x : x }] };
     });
 
+    // One tree, locked or not: lifting the lock keeps the control mounted and lets the reason animate out.
     const row = (
         <Pressable
             onPress={() => (locked ? lock.show('self', locked.reason) : onValueChange(!value))}
@@ -116,7 +117,6 @@ export function Switch({ value, onValueChange, label, description, disabled, des
             ) : null}
         </Pressable>
     );
-    if (!locked) return row;
     return (
         <View>
             {row}

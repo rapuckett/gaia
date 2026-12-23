@@ -96,6 +96,41 @@ describeNative('locked controls', () => {
         expect(screen.queryByText(REASON)).toBeNull();
     });
 
+    // Another option stays locked, so the list as a whole is still locked when this one is freed.
+    const lifting = [
+        {
+            name: 'Switch',
+            id: 'ctl',
+            draw: (lock?: typeof locked) => <Switch value={false} onValueChange={jest.fn()} label="Summarize" locked={lock} testID="ctl" />,
+        },
+        {
+            name: 'ChoiceList',
+            id: 'ctl-option-a',
+            draw: (lock?: typeof locked) => <ChoiceList options={[{ value: 'a', label: 'Alpha', locked: lock }, { value: 'b', label: 'Beta', locked }]} onChange={jest.fn()} testID="ctl" />,
+        },
+        {
+            name: 'PillTabs',
+            id: 'ctl-a',
+            draw: (lock?: typeof locked) => <PillTabs tabs={[{ value: 'a', label: 'Alpha', locked: lock }, { value: 'b', label: 'Beta', locked }]} value="c" onChange={jest.fn()} testID="ctl" />,
+        },
+        {
+            name: 'PillTabs, its only lock',
+            id: 'ctl-a',
+            draw: (lock?: typeof locked) => <PillTabs tabs={[{ value: 'a', label: 'Alpha', locked: lock }]} value="b" onChange={jest.fn()} testID="ctl" />,
+        },
+    ];
+
+    it.each(lifting)('$name: lifting the lock removes the reason and keeps the same control mounted', async ({ id, draw }) => {
+        const view = await render(draw(locked), { wrapper: wrap });
+        const control = screen.getByTestId(id);
+        await fireEvent.press(control);
+        expect(screen.getByText(REASON)).toBeTruthy();
+        await view.rerender(draw());
+        expect(screen.queryByText(REASON)).toBeNull();
+        expect(screen.getByTestId(id)).toBe(control);
+        expect(control).toBeEnabled();
+    });
+
     it('without a lock the control still changes, with no lock line', async () => {
         const change = jest.fn();
         await render(<Switch value={false} onValueChange={change} label="Summarize" testID="ctl" />, { wrapper: wrap });

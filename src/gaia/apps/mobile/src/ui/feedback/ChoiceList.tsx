@@ -60,7 +60,6 @@ export function ChoiceList(props: ChoiceListProps) {
                 const spoken = [second, o.note?.text].filter(Boolean).join(' ');
                 const row = (
                     <Pressable
-                        key={o.value}
                         ref={index === 0 ? props.firstRef : undefined}
                         testID={props.testID ? `${props.testID}-option-${o.value}` : undefined}
                         onPress={() => toggle(o.value)}
@@ -130,25 +129,21 @@ export function ChoiceList(props: ChoiceListProps) {
                         </Row>
                     </Pressable>
                 );
-                const reason = lock.shown?.key === o.value ? (
-                    <LockReason reason={lock.shown.reason} testID={props.testID ? `${props.testID}-option-${o.value}-reason` : undefined} />
-                ) : null;
-                if (!o.accessory) {
-                    if (!held) return row;
-                    return (
-                        <View key={o.value}>
-                            {row}
-                            {reason}
-                        </View>
-                    );
-                }
+                // One tree, locked or not: lifting the lock keeps the row mounted and lets the reason animate out.
                 return (
                     <View key={o.value}>
-                        <Row gap="sm" stack>
-                            <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
-                            {o.accessory}
-                        </Row>
-                        {reason}
+                        {o.accessory ? (
+                            <Row gap="sm" stack>
+                                <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
+                                {o.accessory}
+                            </Row>
+                        ) : (
+                            row
+                        )}
+                        <LockReason
+                            reason={held && lock.shown?.key === o.value ? lock.shown.reason : null}
+                            testID={props.testID ? `${props.testID}-option-${o.value}-reason` : undefined}
+                        />
                     </View>
                 );
             })}

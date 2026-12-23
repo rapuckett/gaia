@@ -51,10 +51,10 @@ export function useLockReason(anyLocked: boolean) {
     return { shown: anyLocked ? shown : null, show };
 }
 
-/** The reason under a tapped locked control: a warning line that fades in. */
+/** The reason under a tapped locked control: a warning line whose height grows and collapses, so the rows below slide. */
 export function LockReason({ reason, testID }: { reason: string | null; testID?: string }) {
     return (
-        <Presence show={reason !== null}>
+        <Presence show={reason !== null} kind="height">
             <Text role="caption" tone="warning" testID={testID}>
                 {reason}
             </Text>

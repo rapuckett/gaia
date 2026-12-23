@@ -108,11 +108,13 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
             })}
         </ScrollFade>
     );
-    if (!tabs.some((tab) => tab.locked)) return strip;
+    // The tapped tab may be freed while another stays locked.
+    const stillLocked = tabs.some((tab) => tab.value === lock.shown?.key && tab.locked && tab.value !== value);
+    // One tree, locked or not: lifting the lock keeps the strip mounted and lets the reason animate out.
     return (
         <View>
             {strip}
-            <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
+            <LockReason reason={stillLocked && lock.shown ? lock.shown.reason : null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );
 }
