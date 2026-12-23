@@ -2685,7 +2685,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first. The buttons work in a moment.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
+     "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
          "\n"
          "The answers:\n"
          "\n"

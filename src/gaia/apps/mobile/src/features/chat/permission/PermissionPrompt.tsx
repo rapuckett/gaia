@@ -944,7 +944,7 @@ function ApprovalPage({
             </ScrollView>
             <View
                 onLayout={onRelayout}
-                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.md / 2, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
+                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.xs, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
                 testID="perm-modal-bar"
             >
                 {bar}
@@ -1114,7 +1114,7 @@ export function PermissionPrompt({
             }
             if (waitAnnounced.current) return;
             waitAnnounced.current = true;
-            AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
+            AccessibilityInfo.announceForAccessibility(t('prompt.armingWaitSpoken'));
         };
         const act = allows ? press : answer;
         return {
@@ -1320,19 +1320,27 @@ export function PermissionPrompt({
             </Stack>
         </View>
     );
-    // A slot as tall as the line, there from the start, so the line fades in and out without moving the buttons.
+    // A slot as tall as the tallest of its lines, there from the start, so a line fades in and out without moving the buttons.
     const armingWait = (
         <View testID="perm-arming-slot">
-            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0 }} testID="perm-arming-spacer">
-                <Text role="caption" maxScale={CARD_MAX_SCALE}>
-                    {[t('prompt.armingWait'), t('mobileApp.approval.scrollFirst'), loadingText].reduce((a, b) => (b.length > a.length ? b : a))}
-                </Text>
+            <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0, flexDirection: 'row', overflow: 'hidden' }} testID="perm-arming-spacer">
+                {/* Side by side, each at the full width: the row is as tall as the one that wraps most. */}
+                {[t('prompt.armingWait'), t('mobileApp.approval.scrollFirst'), loadingText].map((text) => (
+                    <View key={text} style={{ width: '100%', flexShrink: 0 }}>
+                        <Text role="caption" maxScale={CARD_MAX_SCALE}>
+                            {text}
+                        </Text>
+                    </View>
+                ))}
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
                 <Presence show={early !== null && !early.loading && !wasLoading && !mustScroll} kind="fade">
-                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
-                        {t('prompt.armingWait')}
-                    </Text>
+                    {/* Announced in full on the early tap, so the short line isn't read out as well. */}
+                    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                        <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
+                            {t('prompt.armingWait')}
+                        </Text>
+                    </View>
                 </Presence>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
@@ -1508,7 +1516,7 @@ export function PermissionPrompt({
                                 onRelayout={() => arm.buttonsLaidOut('page', pageButtonsRef)}
                                 onEscape={focusDeny}
                                 bar={
-                                    <Stack gap="sm">
+                                    <Stack gap="xs">
                                         {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
                                         <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
                                         {armingWait}

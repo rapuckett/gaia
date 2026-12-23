@@ -10919,7 +10919,8 @@ for (const locale of ['en', 'ar'] as const) {
         // A click the moment the card appears, inside the wait.
         const tapped = await tapAllowAtOnce(page);
         const line = card.locator('.perm-card-wait');
-        await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
+        await expect(line.locator('[aria-hidden="true"]')).toHaveText(locale === 'ar' ? 'اقرأ أولًا.' : 'Read it first.');
+        await expect(line.locator('.visually-hidden')).toHaveText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
         expect(tapped.lineShown).toBe(true);
         expect(tapped.pressed).toBe(true);
         await settled(card);

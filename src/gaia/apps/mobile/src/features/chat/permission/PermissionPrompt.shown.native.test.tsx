@@ -295,6 +295,15 @@ describeNative('Allow waits until every line is drawn', () => {
         expect(noAnswer.mock.calls).toEqual([['deny']]);
     });
 
+    it('keeps room for the tallest of its captions from the start, whichever shows', async () => {
+        await mount(shell('ls'), { maxHeight: 560 });
+        const room = screen.getByTestId('perm-arming-spacer', { includeHiddenElements: true });
+        for (const line of ['Read it first.', 'Scroll to see what this does.', 'Loading the full command\u2026']) {
+            expect(queriesWithin(room).getByText(line, { includeHiddenElements: true })).toBeTruthy();
+            expect(screen.queryByText(line)).toBeNull();
+        }
+    });
+
     it("ignores a screen reader's Allow too", async () => {
         await mount(shell(LONG), { maxHeight: 560 });
         await still();

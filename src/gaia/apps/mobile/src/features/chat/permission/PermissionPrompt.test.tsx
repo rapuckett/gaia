@@ -192,7 +192,10 @@ describe('PermissionPrompt entrance', () => {
         expect(buttonsMoved(box, { ...box })).toBe(false);
         expect(buttons['Allow once'].pressed).toBe(true);
         expect(buttons['Deny'].pressed).toBe(false);
-        expect(announce.mock.calls.filter(([m]) => m === enMessages['prompt.armingWait'])).toHaveLength(1);
+        // The short line is seen; the full sentence is the one read out.
+        expect(enMessages['prompt.armingWait']).toBe('Read it first.');
+        expect(shown()).not.toContain('The buttons work in a moment.');
+        expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual([['Read it first. The buttons work in a moment.']]);
         settle();
         expect(shown()).not.toContain('perm-arming-wait');
         expect(buttons['Allow once'].pressed).toBe(false);
