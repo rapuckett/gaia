@@ -22,6 +22,10 @@ export interface ButtonProps {
     iconEnd?: LucideIcon;
     busy?: boolean;
     disabled?: boolean;
+    /** Looks disabled but still takes a tap, for a caller that answers it itself (an approval still arming). */
+    held?: boolean;
+    /** Shows the pressed state without a touch. */
+    pressed?: boolean;
     full?: boolean;
     /** False keeps the button at its own width; set it beside a text that should wrap first. */
     shrink?: boolean;
@@ -29,6 +33,8 @@ export interface ButtonProps {
     wrap?: boolean;
     /** What a screen reader says instead of the visible label. */
     accessibilityLabel?: string;
+    /** What a screen reader says after the label. */
+    accessibilityHint?: string;
     /** Screen-reader actions; on Android an `activate` here takes TalkBack's double tap instead of `onPress`. */
     accessibilityActions?: readonly AccessibilityActionInfo[];
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
@@ -53,10 +59,13 @@ export function Button({
     iconEnd,
     busy,
     disabled,
+    held,
+    pressed,
     full,
     shrink = true,
     wrap,
     accessibilityLabel,
+    accessibilityHint,
     accessibilityActions,
     onAccessibilityAction,
     onAccessibilityTap,
@@ -85,9 +94,11 @@ export function Button({
             <Pressable
                 onPress={busy ? undefined : onPress}
                 disabled={disabled}
+                dimmed={disabled || held}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}
+                accessibilityHint={accessibilityHint}
                 accessibilityActions={accessibilityActions}
                 onAccessibilityAction={onAccessibilityAction}
                 onAccessibilityTap={onAccessibilityTap}
@@ -102,8 +113,8 @@ export function Button({
                         paddingHorizontal: size === 'sm' ? 10 : 16,
                         borderRadius: size === 'sm' ? radius.sm : radius.md,
                         borderWidth: 1,
-                        borderColor: highlight && variant === 'primary' ? colors.actionFillHover : v.border,
-                        backgroundColor: highlight ? pressedBg[variant] : v.bg,
+                        borderColor: (highlight || pressed) && variant === 'primary' ? colors.actionFillHover : v.border,
+                        backgroundColor: highlight || pressed ? pressedBg[variant] : v.bg,
                         alignItems: 'center',
                         justifyContent: 'center',
                     }}
