@@ -7,6 +7,7 @@ import type { SetupRunStatus } from '@webui/types';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import type { GaiaClient, Message, Session } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
+import { SCHEDULE_SCENES } from '@/features/schedules/devScenes';
 
 import type { ChatListError } from './ChatDrawerContent';
 import type { RowSheet } from './ChatRowSheets';
@@ -91,6 +92,7 @@ export const DRAWER_SCENES = {
     queued: scene({ live: { ...NO_LIVE_RUNS, queued: ['queued', 'run'] }, queues: { queued: [{ state: 'waiting' }, { state: 'waiting' }] } }),
     unsent: scene({ queues: { run: [{ state: 'waiting' }], failed: [{ state: 'failed' }, { state: 'failed' }] } }),
     'status-dots': scene({ live: { ...NO_LIVE_RUNS, running: ['run'], queued: ['queued'], awaiting: { ask: 'question' } } }),
+    'schedule-running': scene({ data: { schedules: SCHEDULE_SCENES.running.data.schedules } }),
     private: scene({ activeId: 'private' }),
     active: scene({ activeId: 'pin' }),
     'row-menu': scene({ live, dev: { sheet: { rowId: 'today', mode: 'menu' } } }),

@@ -33,6 +33,7 @@ import { useDrawerFloor } from '../hooks/useDrawerFloor';
 import { useToday } from '../hooks/useToday';
 import { sameTitleTimes, shortAgo } from '../utils/rowTime';
 import { setVisibleInterval } from '../utils/visibleInterval';
+import { anyScheduleRunning } from '../utils/scheduleRun.core';
 import { Popover } from './Popover';
 import { newChatShortcut } from './ShortcutsDialog';
 import { StatusEyes } from './StatusEyes';
@@ -373,7 +374,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const showMemory = useChatStore((s) => s.showMemoryDashboard);
     const showUsage = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
-    const scheduleRunning = useScheduleStore((s) => s.schedules.some((task) => task.running));
+    const scheduleRunning = useScheduleStore((s) => anyScheduleRunning(s.schedules));
     const pagesFolded = useChatStore((s) => s.sidebarPagesFolded);
     const togglePages = useChatStore((s) => s.toggleSidebarPagesFolded);
     const unread = useNotificationStore(selectUnreadCount);
