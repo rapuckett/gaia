@@ -13022,6 +13022,19 @@ const gridProblems = (page: Page): Promise<string[]> =>
         return problems;
     });
 
+/** Resolves once every animation inside the document group has finished, so a shot never catches a frame of the stack or grid mid-motion. */
+const groupSettled = (page: Page): Promise<void> =>
+    page.evaluate(async () => {
+        const start = performance.now();
+        for (;;) {
+            const live = document.querySelectorAll('.doc-group, .doc-stack');
+            const running = [...live].flatMap((el) => el.getAnimations({ subtree: true })).filter((a) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused' && a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity);
+            if (!running.length) return;
+            if (performance.now() - start > 5000) throw new Error(`document group animations never finished: ${running.map((a) => a.id || a.constructor.name).join(', ')}`);
+            await new Promise((done) => requestAnimationFrame(done));
+        }
+    });
+
 for (const locale of ['en', 'ar'] as const) {
     const count = locale === 'ar' ? 'المستندات: 8' : '8 documents';
 
@@ -13035,6 +13048,7 @@ for (const locale of ['en', 'ar'] as const) {
             await expect(page.locator('.doc-stack .doc-page-title').first()).toHaveText('Quarterly report: north basin');
             await expect(page.locator('.doc-card')).toHaveCount(0);
             await head.scrollIntoViewIfNeeded();
+            await groupSettled(page);
             await shot(page, `document-group-closed-${where}-${locale}`);
             expect(await groupAudit(page)).toEqual([]);
             // A name too long for the row loses its end, never its start.
@@ -13051,6 +13065,7 @@ for (const locale of ['en', 'ar'] as const) {
             await expect(head).toBeFocused();
             expect(Math.abs((await head.boundingBox())!.y - before), 'the header moved when the group opened').toBeLessThan(1);
             expect(await gridProblems(page)).toEqual([]);
+            await groupSettled(page);
             await shot(page, `document-group-open-${where}-${locale}`);
             expect(await groupAudit(page)).toEqual([]);
             if (locale === 'ar') expect(await untranslated(page, '.doc-group', '.doc-page, .doc-card-name')).toEqual([]);
@@ -13065,10 +13080,12 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(page.locator('.document-pane.is-docked').getByRole('heading', { name: 'Quarterly report: north basin' })).toBeVisible();
         await expect(page.locator('.doc-card').first()).toHaveAttribute('aria-current', 'true');
         expect(await gridProblems(page)).toEqual([]);
+        await groupSettled(page);
         await shot(page, `document-group-pane-${locale}`);
         expect(await groupAudit(page)).toEqual([]);
         await page.locator('.doc-group-head').click();
         await expect(page.locator('.doc-group-shown')).toBeVisible();
+        await groupSettled(page);
         await shot(page, `document-group-pane-closed-${locale}`);
         expect(await groupAudit(page)).toEqual([]);
     });
@@ -13086,6 +13103,7 @@ test('fifty documents scroll inside the group instead of filling the chat', asyn
     expect(size.whole).toBeGreaterThan(size.shown * 2);
     const faded = () => window.evaluate((el) => getComputedStyle(el).maskImage !== 'none');
     expect(await faded(), 'the cut row fades').toBe(true);
+    await groupSettled(page);
     await shot(page, 'document-group-fifty');
     expect(await audit(page)).toEqual([]);
     await page.locator('.doc-card').last().focus();
