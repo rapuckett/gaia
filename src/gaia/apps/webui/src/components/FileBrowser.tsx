@@ -539,7 +539,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
     // A long path scrolls, so keep its last folder in view.
     useEffect(() => {
         const strip = crumbsRef.current;
-        if (strip) strip.scrollLeft = getComputedStyle(strip).direction === 'rtl' ? -strip.scrollWidth : strip.scrollWidth;
+        if (strip) strip.scrollLeft = strip.scrollWidth;
     }, [currentPath, searchResults]);
 
     // Nothing the user can't see gets indexed: covers Show hidden turned off and leaving a search.
@@ -585,7 +585,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             <input
                                 type="text"
                                 className="fb-search-input"
-                                placeholder={t('fileBrowser.searchPlaceholder')}
+                                placeholder={t.bare('fileBrowser.searchPlaceholder')}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyDown}
@@ -608,7 +608,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             aria-label={t('fileBrowser.typeFilter')}
                         >
                             {FILE_TYPE_FILTERS.map(f => (
-                                <option key={f.value} value={f.value}>{t(f.label)}</option>
+                                <option key={f.value} value={f.value}>{t.bare(f.label)}</option>
                             ))}
                         </select>
                         <button
@@ -623,7 +623,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                     {/* Breadcrumb */}
                     {!searchResults && (
                         <div className="fb-pathbar">
-                            <div className="fb-breadcrumb" ref={crumbsRef}>
+                            <div className="fb-breadcrumb" dir="ltr" ref={crumbsRef}>
                                 <button className="fb-crumb" onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
                                     <HardDrive size={12} />
                                 </button>

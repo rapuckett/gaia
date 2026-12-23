@@ -1027,3 +1027,23 @@
     font-size: 12px;
 }
 .msg-busy-stop:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* A failed turn's buttons and Details are real touch targets on a phone-width window; a long label wraps instead of clipping. */
+@media (max-width: 480px) {
+    .msg-try-again {
+        min-height: 44px;
+        max-width: 100%;
+        margin-top: 4px;
+        text-align: start;
+    }
+    /* Buttons that wrap onto a second row line up at the edge, not 8 px in. */
+    .msg-try-again + .msg-try-again {
+        margin-inline: 0 8px;
+    }
+    .msg-failed-details summary {
+        display: flex;
+        align-items: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
