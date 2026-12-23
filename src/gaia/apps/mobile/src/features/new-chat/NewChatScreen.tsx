@@ -32,7 +32,7 @@ import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
+import { Collapse, Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text, useTheme } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
 
 import { AgentFallbackLine } from './AgentFallbackLine';
@@ -134,6 +134,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const holdDocuments = useNextChatDocs((s) => s.add);
     const dropDocument = useNextChatDocs((s) => s.remove);
     const queue = useComposerQueue(null);
+    const { space } = useTheme();
     const { hold, holdForStart } = queue;
     const { state, setText, submit, sendWaiting } = useFirstSend(
         {
@@ -265,7 +266,6 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }, [heldForSwitch]);
     const waiting = nextToSend(queue.held) !== undefined;
-    const rowsShown = queue.held.some((item) => item.state !== 'starting');
     useEffect(() => {
         if (!doneNote) return undefined;
         const timer = setTimeout(() => setDoneNote(null), DONE_NOTE_MS);
@@ -387,15 +387,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             backdrop={<DotGrid ref={gridRef} dimBehind={dimBehind} onLayout={measureDim} />}
             header={<ScreenHeader />}
             footer={
-                <View
-                    ref={composerRef}
-                    collapsable={false}
-                    onLayout={() => {
-                        measureDim();
-                        // Rows take the screen's height: keep the chips whole above them, not cut by them.
-                        if (rowsShown) showCard();
-                    }}
-                >
+                <View ref={composerRef} collapsable={false} onLayout={measureDim}>
                     <QueuedMessages items={queue.held} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
@@ -434,7 +426,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 </View>
             }
         >
-            <Stack gap="lg" paddingX="lg" paddingY={rowsShown ? 'lg' : 'xl'} flex={1} justify="center">
+            <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
                 {onPhone ? null : <HarnessNotice />}
                 {onPhone ? null : <FeaturesChangedNotice />}
                 {!state.sending && (
@@ -509,7 +501,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     </Stack>
                 </Presence>
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
-                {!state.sending && !pcMissing && !starting && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
+                {/* Messages in line need the room, and are what the person is working on. */}
+                <Collapse show={!state.sending && !pcMissing && !starting && queue.held.length === 0} gap={space.lg} onSettled={measureDim}>
+                    <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />
+                </Collapse>
                 {fallback !== null && !handled && !state.sending && !onPhone ? (
                     <Presence show kind="height">
                         <AgentFallbackLine

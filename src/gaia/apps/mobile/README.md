@@ -50,7 +50,6 @@ changing the app.
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 | Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
 | Documents | The library shows files, not a folder's background indexing job with per-file progress. | The index-job routes stay closed to phones until a security review. |
-| New chat | When the memory setting can't be read, the chip says only "Remember across chats"; the desktop adds "unknown". | Design ruled (2026-12-23) that a value nobody knows is not worth showing; tapping the chip explains. |
 | Permissions | After Full access, the note sits at the top of the waiting card (PRM-12). | The permission sheet closes, so the card is all that's on screen. |
 
 ## Quick start

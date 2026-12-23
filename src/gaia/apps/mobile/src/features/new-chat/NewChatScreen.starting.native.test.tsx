@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { Session } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { ChatScreen } from '@/features/chat/ChatScreen';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { pickDocuments } from '@/features/composer/pickFiles';
 import { translator } from '@/i18n/useT';
 import { undecidedOf } from '@/state/undecidedSends';
@@ -85,6 +86,24 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         expect(sent(pc)).toEqual(['First', 'Second']);
         await advance(NEXT_STATUS_MS);
         expect(sent(pc)).toHaveLength(2);
+    });
+
+    it('take the place of the example chips, which come back once none is left', async () => {
+        const { pc } = await open(READY);
+        await advance(2000);
+        const chips = () => screen.queryByTestId('try-chips', { includeHiddenElements: true });
+        expect(screen.getByTestId('try-chips')).toBeTruthy();
+        await act(async () => void useComposerQueueStore.setState({ byChat: { '': [{ id: 1, text: 'First', state: 'failed' }, { id: 2, text: 'Second', state: 'failed' }] } }));
+        expect(screen.queryByTestId('try-chips')).toBeNull();
+        await advance(1000);
+        expect(chips()).toBeNull();
+        await fireEvent.press(rowAction('queue.removeAria', 'First'));
+        await advance(1000);
+        expect(chips()).toBeNull();
+        await fireEvent.press(rowAction('queue.removeAria', 'Second'));
+        await advance(1000);
+        expect(screen.getByTestId('try-chips')).toBeTruthy();
+        expect(pc.made).toBe(0);
     });
 
     it('can be edited and removed, and the box stays open', async () => {

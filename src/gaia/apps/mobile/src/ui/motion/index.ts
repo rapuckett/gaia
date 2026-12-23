@@ -4,5 +4,6 @@
 export { useMotion, type Motion } from './useMotion';
 export { enterFor, exitFor, moveFor, SLIDE_OFFSET, type MotionSpec, type PresenceKind } from './spec';
 export { Presence, type PresenceProps } from './Presence';
+export { Collapse, type CollapseProps } from './Collapse';
 export { Swap, type SwapProps } from './Swap';
 export { AnimatedRow, AnimatedRows, AnimatedCell, useRowMotion, useListLayout } from './AnimatedRows';
