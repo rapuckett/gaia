@@ -94,14 +94,39 @@ describe('Delete and Resend while the reply to a message runs', () => {
         expect(screen.queryByTestId('reply-hint')).toBeNull();
     });
 
-    it("another message's Delete still asks and deletes", async () => {
+    it.each([
+        { label: 'msg.delete', line: 'msg.deleteWhileReplying' },
+        { label: 'msg.resend', line: 'msg.resendWhileReplying' },
+    ] as const)('$label on a message the reply is not answering shows its line and does not act', async ({ label, line }) => {
         await render(tree(message(1), false, true));
         await openActions(message(1));
-        await fireEvent.press(screen.getByLabelText(t('msg.delete')));
-        expect(await screen.findByText(t('mobileApp.msg.deleteTitle'))).toBeTruthy();
-        await fireEvent.press(screen.getByLabelText(t('msg.delete')));
-        await act(async () => void (await jest.advanceTimersByTimeAsync(10)));
-        expect(client.deletedOne).toEqual([{ sessionId: 's', messageId: 1 }]);
-        expect(screen.queryByTestId('reply-hint')).toBeNull();
+        await fireEvent.press(screen.getByLabelText(t(label)));
+        expect(await screen.findByText(t(line))).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.msg.deleteTitle'))).toBeNull();
+        expect(client.deletedOne).toEqual([]);
+        expect(client.deleted).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it("Edit on another message opens the editor, and its Send shows the wait line and sends nothing", async () => {
+        await render(tree(message(1), false, true));
+        await openActions(message(1));
+        await fireEvent.press(screen.getByLabelText(t('msg.edit')));
+        await fireEvent.changeText(screen.getByLabelText(t('msg.editLabel')), 'Changed');
+        await fireEvent.press(screen.getByLabelText(t('msg.editSend')));
+        expect(await screen.findByText(t('msg.resendWhileReplying'))).toBeTruthy();
+        expect(client.deleted).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('no menu item disappears when a reply starts', async () => {
+        const labels = ['msg.edit', 'msg.resend', 'msg.copy', 'msg.delete'] as const;
+        for (const busy of [false, true]) {
+            const view = await render(tree(message(1), false, busy));
+            await openActions(message(1));
+            for (const label of labels) expect(screen.getByLabelText(t(label))).toBeTruthy();
+            await view.unmount();
+            await act(() => sheetStore.reset());
+        }
     });
 });
