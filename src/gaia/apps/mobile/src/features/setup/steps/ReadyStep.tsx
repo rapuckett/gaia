@@ -55,8 +55,8 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
     const view = readyView(ctx.run, ctx.plan);
     const names = new Map((ctx.plan?.catalog ?? []).map((e) => [e.id, e.name]));
     const startCards = useStartScreen().data?.cards;
-    // Mail tools need the Python agent and a full-tier model.
-    const noMail = agent === 'gaiacpp' || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.feature_tier === 'compact');
+    // Mail tools need the Python agent and a model whose catalog entry reads mail.
+    const noMail = agent === 'gaiacpp' || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.reads_mail === false);
     const cards = starterCards(startCards, ctx.again, noMail);
     const model = view.answering ? (view.cloud ? shortModelName(view.answering) : names.get(view.answering) ?? shortModelName(view.answering)) : null;
 

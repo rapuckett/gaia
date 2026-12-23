@@ -210,7 +210,7 @@ const sdxlIdle = (download_progress?: ImageModel['download_progress']): ImageSet
 });
 const IMAGES: ImageSettings = {
     model: 'Z-Image-Turbo', size: null, steps: null, max_steps: 50, models: [imageModel('Z-Image-Turbo')],
-    model_available: true, chat_model: CHAT_MODEL, chat_model_creates_images: true,
+    model_available: true, chat_model: CHAT_MODEL, chat_model_creates_images: true, pictures_turned_off: false,
 };
 const CHAT_NAMES: NonNullable<FakeClientData['providerModels']> = {
     local: { provider: 'local', models: [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)', downloaded: true })] },
@@ -371,7 +371,7 @@ const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
-    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '',
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
     history_compaction: true, history_compaction_locked: false,
 };
@@ -793,7 +793,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
     'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
     'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
-    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true, feature_tier: 'compact', feature_tier_locked: true }),
+    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true }),
     'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
@@ -828,6 +828,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).
     'images-normal': { section: 'images', gpuMemory: GPU, data: { imageSettings: IMAGES, providerModels: CHAT_NAMES } },
     'images-chat-model-too-small': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, chat_model_creates_images: false }, providerModels: CHAT_NAMES } },
+    'images-pictures-off': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, pictures_turned_off: true }, providerModels: CHAT_NAMES } },
     'images-no-models-only': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, models: [] }, providerModels: CHAT_NAMES } },
     'images-no-models': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, models: [], model_available: false }, providerModels: CHAT_NAMES } },
     'images-model-gone': {
@@ -1031,6 +1032,11 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'features-customized': {
         section: 'features', gpuMemory: GPU,
         data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
+    },
+    // The reasons per part: Automatic left Pictures off for the chat model, Email is on but not reliable on it, and the model isn't measured.
+    'features-reasons': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('balanced', { model_off: ['pictures'], unreliable: { pictures: 'failed_tests', email: 'not_tested' }, measured: false, parts: { ...FULL_HARNESS.modes.balanced, email: true } }) },
     },
     'features-busy': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light', { busy: true }) } },
     'features-full': { section: 'features', gpuMemory: GPU, data: { harness: FULL_HARNESS } },
