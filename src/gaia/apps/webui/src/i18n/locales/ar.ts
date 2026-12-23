@@ -3093,7 +3093,7 @@ const messages: Messages = {
     'voice.error.mic_missing': 'لم يُعثر على ميكروفون',
     'voice.error.mic_missing.body': 'وصّل ميكروفونًا، ثم أعد المحاولة.',
     'voice.error.mic_busy': 'الميكروفون قيد الاستخدام في تطبيق آخر.',
-    'voice.error.mic_busy.body': 'أغلق التطبيق الآخر أو اختر ميكروفونًا آخر من الإعدادات › النماذج › الصوت، ثم أعد المحاولة.',
+    'voice.error.mic_busy.body': 'أغلق التطبيق الآخر أو اختر ميكروفونًا آخر من الإعدادات › النماذج › القراءة بصوت عالٍ، ثم أعد المحاولة.',
     'voice.error.remote_lemonade': 'يحتاج الصوت إلى خادم النماذج على هذا الجهاز',
     'voice.error.remote_lemonade.body': 'يستخدم GAIA خادم نماذج على جهاز آخر، ولا يعمل الصوت إلا مع خادم على هذا الجهاز.',
     'voice.error.cloud_model': 'يحتاج الصوت إلى نموذج على هذا الجهاز',
