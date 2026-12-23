@@ -405,9 +405,7 @@
 .doc-card-name-head {
     min-inline-size: 0;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 .doc-card-name-tail { flex-shrink: 0; white-space: pre; }
 .doc-card-meta { font-size: 12px; color: var(--text-muted); }

@@ -247,7 +247,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
@@ -16719,7 +16719,7 @@ for (const locale of ['en', 'ar'] as const) {
 const LONG_FILE_NAME = 'harbour-approach-chart-with-every-buoy-light-and-mooring-2027.xlsx';
 
 for (const locale of ['en', 'ar'] as const) {
-    test(`a long file name on a card is cut in its middle and keeps its extension (${locale})`, async ({ page }) => {
+    test(`a long file name on a card is cut in its middle with a "…" and keeps its extension (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await withDocumentGroup(p, [[LONG_FILE_NAME, 'x'.repeat(48_230)], GROUP_ICONS[0]]);
@@ -16735,6 +16735,7 @@ for (const locale of ['en', 'ar'] as const) {
             return {
                 tail: tail.textContent,
                 cut: head.scrollWidth > head.clientWidth,
+                ellipsis: getComputedStyle(head).textOverflow === 'ellipsis',
                 widths: `${head.scrollWidth}/${head.clientWidth} in ${Math.round(box.width)}`,
                 tailInside: t.left >= box.left - 1 && t.right <= box.right + 1 && t.width > 0,
                 tailLast: t.left >= head.getBoundingClientRect().right - 1,
@@ -16742,6 +16743,7 @@ for (const locale of ['en', 'ar'] as const) {
         });
         expect(name.tail!.endsWith('.xlsx')).toBe(true);
         expect(name.cut, `the name is cut, not wrapped or overflowing (${name.widths})`).toBe(true);
+        expect(name.ellipsis, 'a cut name shows "…" where its middle is missing').toBe(true);
         expect(name.tailInside, 'the extension is on the card').toBe(true);
         expect(name.tailLast, 'the extension stays last in either language').toBe(true);
         await card.scrollIntoViewIfNeeded();
