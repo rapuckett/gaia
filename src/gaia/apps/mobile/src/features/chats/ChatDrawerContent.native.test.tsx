@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import type { ComponentProps, ReactNode } from 'react';
+import { Platform, SectionList as RNSectionList } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { createFakeClient } from '@/api/fake';
+import { GaiaClientProvider } from '@/data';
+import { useNotificationStore } from '@/state/notifications';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 
@@ -44,5 +47,60 @@ describeNative('the drawer header', () => {
         const second = await render(<ChatDrawerContent onSelect={() => {}} routeNames={[]} />, { wrapper: wrap });
         expect(screen.queryByLabelText('Collapse sidebar')).toBeNull();
         second.unmount();
+    });
+});
+
+const session = (id: string, title: string) => ({
+    id, title, created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 1, document_ids: [],
+});
+
+async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>> = {}) {
+    const client = createFakeClient({ sessions: [session('a', 'Trip plan'), session('b', 'Taxes'), session('c', 'Recipes')] as never });
+    const live = { running: ['b', 'c'], queued: [], awaiting: {}, prompting: [] };
+    const Wrapped = ({ children }: { children: ReactNode }) => <GaiaClientProvider client={client}>{wrap({ children })}</GaiaClientProvider>;
+    await render(
+        <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
+        { wrapper: Wrapped },
+    );
+    await screen.findByText('Trip plan');
+}
+
+describeNative('the drawer footer and header', () => {
+    it('puts Settings, Notifications and a truncated Model in one row of buttons', async () => {
+        await mountList();
+        const footer = screen.getByTestId('drawer-footer');
+        expect(within(footer).getByLabelText('Settings')).toBeTruthy();
+        expect(within(footer).getByLabelText('Notifications')).toBeTruthy();
+        const model = within(footer).getByTestId('model-status-pill');
+        expect(model).toBeTruthy();
+        expect(within(model).getAllByText(/./).some((n) => n.props.numberOfLines === 1)).toBe(true);
+    });
+
+    it('shows the Notifications badge', async () => {
+        useNotificationStore.setState({ items: [{ id: 'n1', read: false }] } as never);
+        await mountList();
+        expect(screen.getByLabelText(/Notifications, 1 unread/)).toBeTruthy();
+        useNotificationStore.setState({ items: [] } as never);
+    });
+
+    it('keeps Documents, Skills and the summary in the scrolling list header', async () => {
+        await mountList();
+        expect(screen.getByTestId('drawer-nav-documents')).toBeTruthy();
+        expect(screen.getByTestId('drawer-nav-skills')).toBeTruthy();
+        const header = screen.getByLabelText('Recent').props.ListHeaderComponent ?? null;
+        expect(header).not.toBeNull();
+        expect(screen.getByTestId('drawer-runs')).toBeTruthy();
+    });
+
+    it('scrolls to the first chat in a state and marks that row when its chip is tapped', async () => {
+        const scroll = jest.spyOn(RNSectionList.prototype, 'scrollToLocation').mockImplementation(() => undefined);
+        await mountList();
+        const chip = screen.getByLabelText('2 chats working');
+        await fireEvent.press(chip);
+        expect(scroll).toHaveBeenCalledTimes(1);
+        const args = scroll.mock.calls[0][0];
+        expect(args.itemIndex).toBeGreaterThanOrEqual(0);
+        expect(args.viewPosition).toBeLessThan(0.2);
+        expect(screen.getAllByTestId('row-highlight')).toHaveLength(1);
     });
 });
