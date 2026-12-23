@@ -17,7 +17,7 @@ import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
+import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
@@ -101,6 +101,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
 
     // A chat made by a retired agent can be read but not continued.
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;
+    // Until the chat's agent is known, nothing in it may be deleted to be asked again.
+    const sessionLoading = !session.data;
 
     const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
@@ -109,6 +111,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // A Connect card names its connectors outright; a reply with only its wording is read for them.
     const connectorError =
         !busy &&
+        !sessionLoading &&
         !retiredAgent &&
         lastReply?.role === 'assistant' &&
         !isAgentNotGranted(lastReply.content) &&
@@ -198,8 +201,12 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     useEffect(() => registerOpenChat((text) => void sendRef.current(text)), []);
 
     const tryAgain = (replyId: number | null) => {
+        if (sessionLoading) {
+            setActionError({ text: t('mobileApp.chat.stillLoading') });
+            return;
+        }
         setActionError(null);
-        stream.retry(replyId).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
+        stream.retry(replyId, (text, error) => queueUnsent(sessionId, text, error)).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
     };
     const continueReply = () => {
         setActionError(null);
@@ -364,6 +371,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                     <MessageList
                         sessionId={sessionId}
                         readOnly={!!retiredAgent}
+                        sessionLoading={sessionLoading}
                         fixShownBelowId={serverDownReplyId(tail)}
                         continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                         live={live}

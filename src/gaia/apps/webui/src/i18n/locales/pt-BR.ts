@@ -5729,6 +5729,7 @@ const messages: Messages = {
     'mobileApp.pairing.pinMismatch.action': 'Parear de novo',
     'mobileApp.pairing.removed': 'Este celular foi removido de {pc}. Pareie-o de novo para usar o GAIA aqui.',
     'mobileApp.chat.notFound': 'Essa conversa não está mais no seu PC.',
+    'mobileApp.chat.stillLoading': 'Esta conversa ainda está carregando, então nada foi alterado. Tente de novo em instantes.',
     'mobileApp.chat.refreshFailed': 'Não foi possível atualizar esta conversa. Pode haver mensagens faltando.',
     'mobileApp.about.links': 'Links',
     'mobileApp.about.whatsNew': 'Novidades',

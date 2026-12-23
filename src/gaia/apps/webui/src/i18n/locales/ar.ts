@@ -6591,6 +6591,7 @@ const messages: Messages = {
     'mobileApp.share.exportUnreachable': 'تعذّر تصدير هذه المحادثة لأن GAIA على جهاز الكمبيوتر لا يمكن الوصول إليه. جرّب التصدير مرة أخرى عندما يستجيب GAIA.',
     'mobileApp.share.unavailable': 'لا تتوفر على هذا الهاتف نافذة مشاركة للملفات.',
     'mobileApp.chat.notFound': 'هذه المحادثة لم تعد موجودة على جهاز الكمبيوتر.',
+    'mobileApp.chat.stillLoading': 'لا تزال هذه المحادثة قيد التحميل، لذلك لم يتغيّر شيء. حاول مرة أخرى بعد قليل.',
     'mobileApp.chat.indexFailureNoKind': "تعذّرت إضافة {name}. سيحاول GAIA إضافته مرة أخرى مع رسالتك التالية. لمعرفة السبب، افتح GAIA على حاسوبك.",
     'mobileApp.mem.activitySummary': 'الإجمالي {total}، الذروة {peak} في {date}',
     'mobileApp.mem.activityTapHint': 'اضغط على عمود لعرض ذلك اليوم.',

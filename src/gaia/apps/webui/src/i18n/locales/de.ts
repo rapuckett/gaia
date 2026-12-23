@@ -6197,6 +6197,7 @@ const messages: Messages = {
     'mobileApp.share.exportUnreachable': 'Dieser Chat konnte nicht exportiert werden, weil GAIA auf deinem PC nicht erreichbar ist. Versuche den Export erneut, sobald GAIA antwortet.',
     'mobileApp.share.unavailable': 'Dieses Handy hat kein Teilen-Menü für Dateien.',
     'mobileApp.chat.notFound': 'Dieser Chat ist nicht mehr auf deinem PC.',
+    'mobileApp.chat.stillLoading': 'Dieser Chat wird noch geladen, daher wurde nichts geändert. Versuch es gleich noch einmal.',
     'mobileApp.chat.indexFailureNoKind': '{name} konnte nicht hinzugefügt werden. GAIA versucht es bei deiner nächsten Nachricht erneut. Öffne GAIA auf deinem PC, um den Grund zu sehen.',
     'mobileApp.mem.activitySummary': '{total} insgesamt, Spitze {peak} am {date}',
     'mobileApp.mem.activityTapHint': 'Tippe auf einen Balken, um diesen Tag zu sehen.',
