@@ -283,3 +283,123 @@ class TestApprovalNeedsId:
         assert resp.status_code == 200, resp.text
         waiting.finish()
         assert waiting.result is True
+
+
+ALWAYS_FIELDS = ("always_scope", "always_label", "changes_scope")
+
+
+class TestDenyOnlyOffersNoAlways:
+    """A prompt that can only be denied never offers "always"."""
+
+    @pytest.mark.parametrize(
+        "args", [OVER_CAP, UNREADABLE], ids=["over cap", "unreadable"]
+    )
+    def test_in_process(self, args):
+        waiting = _Waiting("execute_python_file", args)
+        try:
+            event = _prompt_event(waiting.handler, waiting.confirm_id)
+        finally:
+            waiting.finish()
+        assert event["args_truncated"] is True
+        assert not any(field in event for field in ALWAYS_FIELDS), event
+
+    def test_in_process_whole_script_still_offers_always(self):
+        waiting = _Waiting(
+            "execute_python_file",
+            {"file_path": "ok.py", SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 0}},
+        )
+        try:
+            event = _prompt_event(waiting.handler, waiting.confirm_id)
+        finally:
+            waiting.finish()
+        assert event.get("always_scope")
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"args_truncated": True},
+            {"prompt_context": {"script": OVER_CAP[SCRIPT_ARG]}},
+            {"prompt_context": {"script": UNREADABLE[SCRIPT_ARG]}},
+        ],
+        ids=["args cut", "script over cap", "script unreadable"],
+    )
+    def test_relayed(self, extra):
+        handler = SSEOutputHandler()
+        handler.active_relay_proxy = _RecordingProxy()
+        handler.active_relay_run_id = "r1"
+        event = {
+            "type": "needs_confirmation",
+            "run_id": "r1",
+            "action": "run_shell_command",
+            "summary": "Run this command?",
+            "confirm_id": "c-1",
+            "args": {"command": "echo hi"},
+            "always_scope": "echo",
+            "always_label": "running echo",
+            "changes_scope": "everything",
+            **extra,
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, offers_always=True)
+        request = _prompt_event(handler, "c-1")
+        assert request["args_truncated"] is True
+        assert not any(field in request for field in ALWAYS_FIELDS), request
+        assert handler.relay_always_scope("c-1") is None
+        assert handler.relay_always_scope("c-1", changes=True) is None
+
+    def test_relayed_whole_request_still_offers_always(self):
+        handler = SSEOutputHandler()
+        handler.active_relay_proxy = _RecordingProxy()
+        handler.active_relay_run_id = "r1"
+        event = {
+            "type": "needs_confirmation",
+            "run_id": "r1",
+            "action": "run_shell_command",
+            "summary": "Run this command?",
+            "confirm_id": "c-1",
+            "args": {"command": "echo hi"},
+            "always_scope": "echo",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, offers_always=True)
+        assert _prompt_event(handler, "c-1")["always_scope"] == "echo"
+
+    def test_a_saved_grant_does_not_answer_a_relayed_cut_request(self, monkeypatch):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda tool, scope: True)
+        handler, proxy = _relayed(
+            {"always_scope": "echo", "args_truncated": True},
+        )
+        assert proxy.decisions == []
+        assert handler.relay_confirmation_pending("c-1")
+        whole, whole_proxy = _relayed({"always_scope": "echo"})
+        assert whole_proxy.decisions == [("r1", "allow", "c-1")]
+
+
+class TestAGrantDoesNotCoverACutScript:
+    """An "always" for running Python files never runs a script nobody saw."""
+
+    def _granted(self):
+        handler = SSEOutputHandler()
+        assert handler.grant_call_for_session(
+            "execute_python_file", {"file_path": "ok.py"}
+        )
+        return handler
+
+    @pytest.mark.parametrize(
+        "args", [OVER_CAP, UNREADABLE], ids=["over cap", "missing"]
+    )
+    def test_the_cut_script_is_asked_about_and_deny_only(self, args):
+        handler = self._granted()
+        assert handler.call_is_granted("execute_python_file", args) is False
+        assert handler.confirm_tool_execution("execute_python_file", args, 0.3) is False
+        [event] = [
+            e
+            for e in list(handler.event_queue.queue)
+            if e and e.get("type") == "permission_request"
+        ]
+        assert event["args_truncated"] is True
+        assert not any(field in event for field in ALWAYS_FIELDS)
+
+    def test_a_whole_script_still_runs_unasked(self):
+        handler = self._granted()
+        whole = {"file_path": "ok.py", SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 0}}
+        assert handler.confirm_tool_execution("execute_python_file", whole, 0.3)
+        assert handler.event_queue.empty()
