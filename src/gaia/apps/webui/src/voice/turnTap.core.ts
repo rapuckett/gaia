@@ -10,6 +10,7 @@
  * listens alongside it.
  */
 
+import { toolArgsUpdates } from '../utils/toolEvents.core';
 import type { Translate } from '../i18n/useT';
 import type { AgentStep, StreamEvent } from '../types';
 import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp, serverMessageText } from '../utils/failedTurn';
@@ -47,6 +48,8 @@ export interface TurnTapOutput {
     /** The line the model wrote before a tool call. */
     statusLine: (text: string) => void;
     toolStarted: (step: AgentStep) => void;
+    /** The running call's arguments arrived: what they add to its step. */
+    toolDetailed: (updates: Partial<AgentStep>) => void;
     toolFinished: (result: string, ok: boolean, event: StreamEvent) => void;
     /** The turn is waiting on a permission prompt or a question card. */
     needsYou: (kind: 'permission' | 'question') => void;
@@ -150,6 +153,10 @@ export class VoiceTurnTap {
             if (this.fed) this.restart();
             const step = this.buildStep(event, this.stepIds);
             if (step) this.out.toolStarted(step);
+            return;
+        }
+        if (event.type === 'tool_args') {
+            this.out.toolDetailed(toolArgsUpdates(event));
             return;
         }
         if (event.type === 'tool_result') {

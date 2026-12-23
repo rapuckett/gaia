@@ -457,32 +457,44 @@ describe('the voice loop on the phone', () => {
             expect(r.sent).toEqual(['draw a dog', 'make it a cat', 'and make it orange']);
         });
 
+        // What the server's SSE handler sends for `rm old-leaf-list.txt`, in order.
+        const command = { command: 'rm old-leaf-list.txt' };
+        const asked = [
+            { type: 'tool_start', tool: 'run_shell_command', detail: 'Executing a shell command', narration: 'Running a shell command' },
+            { type: 'tool_args', tool: 'run_shell_command', args: command, detail: 'command: rm old-leaf-list.txt', narration: 'Deleting old-leaf-list.txt' },
+            { type: 'permission_request', tool: 'run_shell_command', args: command, confirm_id: 'c1' },
+        ] as unknown as StreamEvent[];
+        const answered = (approved: boolean) => [
+            { type: 'permission_resolved', confirm_id: 'c1', approved },
+            approved
+                ? { type: 'tool_result', tool: 'run_shell_command', title: 'Result', summary: 'Command completed (no output)', success: true, status: 'success' }
+                : { type: 'tool_result', tool: 'run_shell_command', title: 'Result', summary: 'denied: declined by the user', success: false, status: 'denied' },
+            { type: 'tool_end', success: approved },
+        ] as unknown as StreamEvent[];
+        const toolRow = () => state().log.find((l) => l.kind === 'tool')!;
+
         it('shows a command as waiting for your OK, then words it as it ended', async () => {
             const r = make();
             await started(r);
             await hear(r, 'delete the list');
-            const row = () => state().log.find((l) => l.kind === 'tool')!;
-            r.feed(
-                { type: 'tool_start', tool: 'run_shell_command' } as StreamEvent,
-                { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent,
-            );
+            r.feed(...asked);
             expect(state().waiting).toBe(true);
-            r.feed({ type: 'permission_resolved' } as StreamEvent);
+            expect(toolRow()).toMatchObject({ done: false, label: 'Deleting old-leaf-list.txt' });
+            const [allowed, ...ran] = answered(true);
+            r.feed(allowed!);
             expect(state().waiting).toBe(false);
-            expect(row()).toMatchObject({ done: false, label: en('tool.run_shell_command.active') });
-            r.feed({ type: 'tool_end', success: true } as StreamEvent);
-            expect(row()).toMatchObject({ done: true, ok: true, label: en('tool.run_shell_command.done') });
+            expect(toolRow()).toMatchObject({ done: false, label: 'Deleting old-leaf-list.txt' });
+            r.feed(...ran);
+            // The phone chat's step row keeps the command's title once it has run.
+            expect(toolRow()).toMatchObject({ done: true, ok: true, label: 'Deleting old-leaf-list.txt' });
         });
 
         it('never words a denied command as one that ran', async () => {
             const r = make();
             await started(r);
             await hear(r, 'delete the list');
-            r.feed(
-                { type: 'tool_start', tool: 'run_shell_command' } as StreamEvent,
-                { type: 'tool_result', status: 'denied', success: false, summary: 'Denied' } as unknown as StreamEvent,
-            );
-            expect(state().log.find((l) => l.kind === 'tool')).toMatchObject({
+            r.feed(...asked, ...answered(false));
+            expect(toolRow()).toMatchObject({
                 ok: false,
                 label: en('tool.declined', { label: en('tool.run_shell_command.active') }),
             });
