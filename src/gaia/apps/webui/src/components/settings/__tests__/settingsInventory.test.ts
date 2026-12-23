@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import type { SettingsSection } from '../../../stores/chatStore';
 import { SETTINGS_SECTIONS } from '../settingsSearch';
 import { SETTINGS_GROUPS, groupOf, hasOwnPage } from '../settingsGroups';
+import { enMessages as en } from '../../../i18n/locales/en';
 
 const DIR = join(__dirname, '..');
 
@@ -133,6 +134,15 @@ describe('the options Settings had as 20 flat sections', () => {
         expect(groupOf('features').id).toBe('abilities');
         expect(groupOf('agent').shown[0]).toBe('agent');
         expect(groupOf('features').shown[0]).toBe('features');
+    });
+
+    it('names the Connections group and keeps connectors and messaging on it', () => {
+        const group = SETTINGS_GROUPS.find((g) => g.id === 'connections')!;
+        expect(en[group.label]).toBe('Connections');
+        expect(group.shown).toEqual(['connectors']);
+        expect(groupOf('connectors').id).toBe('connections');
+        expect(groupOf('messaging').id).toBe('connections');
+        expect(groupOf('devices').id).toBe('connections');
     });
 
     it('has eight groups, each section in exactly one', () => {

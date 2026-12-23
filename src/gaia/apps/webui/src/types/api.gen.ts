@@ -3135,7 +3135,7 @@ export interface ModelServerBackendRequest {
   backend: string;
 }
 /**
- * Which Lemonade GAIA talks to and what it runs (Settings → Advanced).
+ * Which Lemonade GAIA talks to and what it runs (Settings › Advanced).
  */
 export interface ModelServerInfo {
   available_backends?: BackendOption[];

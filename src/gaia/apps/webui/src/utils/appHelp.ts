@@ -6,7 +6,7 @@ import type { ProviderId } from '../types';
 
 export const APP_HELP_RENDER = 'app_help';
 
-export type AppPage = 'memory' | 'documents' | 'schedules' | 'skills';
+export type AppPage = 'memory' | 'documents' | 'schedules';
 
 /** `provider` is the Model provider tab a setting is on; without it the jump can miss. */
 export type AppPlace = { section: SettingsSection; target?: string; provider?: ProviderId } | { page: AppPage };

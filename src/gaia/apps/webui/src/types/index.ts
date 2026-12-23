@@ -92,7 +92,7 @@ export interface ModelTier {
 
 /**
  * An agent as ``GET /api/agents`` (``gaia.ui.models.AgentInfo``) describes it.
- * Settings → Connectors uses it to grant scopes.
+ * Settings › Connectors uses it to grant scopes.
  *
  * Every field must be emitted by that response: declaring one nothing sends
  * reads as ``undefined`` forever at runtime (#2970, #3842), so
@@ -109,14 +109,14 @@ export interface AgentInfo {
     min_memory_gb?: number | null;
     /**
      * Connection requirements declared by the agent's REQUIRED_CONNECTORS
-     * (issue #915). The Settings → Connectors page renders these so the
+     * (issue #915). The Settings › Connectors page renders these so the
      * user can grant scopes per agent.
      */
     required_connections?: ConnectorRequirement[];
     /**
      * True when the agent loads MCP servers dynamically at runtime (e.g. the
      * chat agent) and gates their tools through the activation ledger. The
-     * Settings → Connectors "Active for" panel lists such agents as
+     * Settings › Connectors "Active for" panel lists such agents as
      * activatable for `mcp_server` connectors even without a matching
      * `required_connections` entry.
      */

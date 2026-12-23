@@ -313,7 +313,7 @@
     --switch-knob: #F0F1F3;
 
     --text-primary: #F0F1F3;
-    --text-secondary: #AEB4BC;
+    --text-secondary: #ABB1B9;
     --text-muted: #AEB4BC;
     /* Sits on a surface of the opposite polarity, so it flips with the theme:
      * pairing it with a semantic token (--danger, --accent-yellow) stays
@@ -478,6 +478,11 @@ input:focus-visible,
 textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+
+/* Focus the app moved by itself after a mouse press (Settings opening, a header it re-draws) draws no ring; a key press brings it back. */
+html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, .doc-group-head):focus-visible {
+    outline-color: transparent;
 }
 
 /* Scrollbar -- thin, refined */

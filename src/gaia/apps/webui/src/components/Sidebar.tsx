@@ -263,12 +263,15 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
                             {time && !says && <span className="sb-row-time" aria-hidden="true">{time}</span>}
                         </span>
                         {snippet && <span className="sb-row-snippet" dir="auto"><Highlight parts={snippet} /></span>}
-                        {says && statusKey && (
-                            <span className="sb-row-status">
-                                <Swap keyed={statusKey}><StatusWord status={RING[says]} word={t.bare(statusKey)} /></Swap>
-                                {says === 'running' && active ? <CurrentStep /> : time && <span className="sb-row-detail">{time}</span>}
-                            </span>
-                        )}
+                        {/* The line fades in and out as a whole; a new word inside it swaps in place. */}
+                        <Presence show={!!(says && statusKey)} as="span" appear={false} className="sb-row-status">
+                            {says && statusKey ? (
+                                <>
+                                    <StatusWord status={RING[says]} word={t.bare(statusKey)} />
+                                    {says === 'running' && active ? <CurrentStep /> : time && <span className="sb-row-detail">{time}</span>}
+                                </>
+                            ) : null}
+                        </Presence>
                         {/* Its own line, so the notes never cut a long title short; the second wraps rather than clip. */}
                         {note && (
                             <span className={`sb-row-queue${failed > 0 ? ' is-failed' : ''}`} title={note}>
@@ -743,7 +746,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         { key: 'schedules', hue: 'sky', label: t('sidebar.schedules'), icon: Clock, on: showSchedules, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', hue: 'moss', label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
         { key: 'documents', hue: 'coral', label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
-        { key: 'skills', hue: 'violet', label: t('settings.section.skills'), icon: Sparkles, on: false, onClick: () => { openSettings('skills'); closeOnMobile(); } },
+        { key: 'skills', hue: 'rose', label: t('settings.section.skills'), icon: Sparkles, on: false, onClick: () => { openSettings('skills'); closeOnMobile(); } },
     ];
 
     return (

@@ -46,6 +46,8 @@ interface NewChatProps {
      * Resolves false when the chat was made but the message was not sent (it says why itself).
      */
     onSend: (text: string) => Promise<boolean | void>;
+    /** Creates an empty chat that opens in voice mode; the empty box's voice button. */
+    onVoice?: () => Promise<boolean | void>;
     /** Text to start the message box with, e.g. a task picked at the end of setup. */
     initialText?: string;
     /** Changes each time New chat is chosen, so the box takes focus even when already shown. */
@@ -206,7 +208,7 @@ function SetupFailed({ error }: { error: string }) {
 }
 
 /** An empty chat: a greeting and the composer over the NPU backdrop. Created on the first message. */
-export function NewChat({ onSend, initialText = '', focusRequest = 0, clearAttachmentsRequest = 0, agentMissing = false, agentRefused: heldRefused = false }: NewChatProps) {
+export function NewChat({ onSend, onVoice, initialText = '', focusRequest = 0, clearAttachmentsRequest = 0, agentMissing = false, agentRefused: heldRefused = false }: NewChatProps) {
     const t = useT();
     const researchMode = useResearchMode(null);
     const starting = useChatStore((s) => isStarting(s.systemStatus));
@@ -320,6 +322,23 @@ export function NewChat({ onSend, initialText = '', focusRequest = 0, clearAttac
         }
     }, [attachments, onSend, t]);
 
+    const startVoice = useCallback(async () => {
+        if (!onVoice || sendingRef.current) return;
+        sendingRef.current = true;
+        setSending(true);
+        setError(null);
+        setAgentRefused(false);
+        try {
+            await onVoice();
+        } catch (err) {
+            if (err instanceof FlagshipMissing) setAgentRefused(true);
+            else setError(requestErrorText(err));
+        } finally {
+            sendingRef.current = false;
+            setSending(false);
+        }
+    }, [onVoice]);
+
     const readingSkillsRef = useRef(false);
     const submit = useCallback(async () => {
         // It would only fail: the box keeps the message until the agent is back.
@@ -428,6 +447,7 @@ export function NewChat({ onSend, initialText = '', focusRequest = 0, clearAttac
                         value={text}
                         onChange={setText}
                         onSubmit={submit}
+                        onVoice={onVoice && !agentProblem ? startVoice : undefined}
                         attachments={attachments}
                         disabledReason={starting ? t('composer.starting') : null}
                         autoFocus

@@ -102,7 +102,13 @@ describe('Sidebar', () => {
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: /Skills/ }));
         expect(useChatStore.getState().settingsSection).toBe('skills');
-        expect(useChatStore.getState().showSkills).toBe(false);
+    });
+
+    it("draws the Skills row's icon in the Abilities hue, not Memory's", () => {
+        render(<Sidebar onNewChat={vi.fn()} />);
+        const hue = (name: RegExp) => screen.getByRole('button', { name }).querySelector('[data-hue]')?.getAttribute('data-hue');
+        expect(hue(/Skills/)).toBe('rose');
+        expect(hue(/Memory/)).toBe('violet');
     });
 
     it('opens a chat', () => {

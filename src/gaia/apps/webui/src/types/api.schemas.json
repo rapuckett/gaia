@@ -11004,7 +11004,7 @@
     "type": "object"
   },
   "ModelServerInfo": {
-    "description": "Which Lemonade GAIA talks to and what it runs (Settings → Advanced).",
+    "description": "Which Lemonade GAIA talks to and what it runs (Settings › Advanced).",
     "properties": {
       "available_backends": {
         "items": {

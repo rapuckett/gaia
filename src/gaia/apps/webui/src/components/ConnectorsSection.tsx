@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Settings → Connectors section (T-8b).
+ * Settings › Connectors section (T-8b).
  *
  * Renders a tile grid of all connectors in the catalog. Clicking a tile
  * expands a detail view in-place (plan amendment A16). The detail view

@@ -21,7 +21,7 @@ import type { LucideIcon } from '@/ui/icons';
 
 import { UnsupportedCard } from './UnsupportedCard';
 
-const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | '/skills' | null }> = {
+const PAGES: Record<AppPage | 'skills', { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | '/skills' | null }> = {
     memory: { label: 'appHelp.open.memory', icon: Brain, route: '/memory' },
     documents: { label: 'appHelp.open.documents', icon: FileText, route: null },
     schedules: { label: 'appHelp.open.schedules', icon: Clock, route: '/schedules' },

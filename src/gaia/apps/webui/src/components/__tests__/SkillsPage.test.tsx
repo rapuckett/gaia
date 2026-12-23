@@ -218,21 +218,11 @@ describe('SkillsPage', () => {
         expect(await screen.findByText('my-notes')).toBeInTheDocument();
     });
 
-    it('is a page of its own: a title, no Settings section, and a close that goes back to the chat', async () => {
-        useChatStore.setState({ showSkills: true });
+    it('is the Settings pane: a titled section, nothing to close', async () => {
         render(<SkillsPage onUseSkill={vi.fn()} />);
-        expect(screen.getByRole('heading', { level: 1, name: 'Skills' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 2, name: 'Skills' })).toBeInTheDocument();
         await screen.findByText('gh-cli');
-        fireEvent.click(screen.getByRole('button', { name: 'Close skills' }));
-        expect(useChatStore.getState().showSkills).toBe(false);
-    });
-
-    it('closes on Escape', async () => {
-        useChatStore.setState({ showSkills: true });
-        render(<SkillsPage onUseSkill={vi.fn()} />);
-        await screen.findByText('gh-cli');
-        fireEvent.keyDown(document, { key: 'Escape' });
-        expect(useChatStore.getState().showSkills).toBe(false);
+        expect(screen.queryByRole('button', { name: 'Close skills' })).not.toBeInTheDocument();
     });
 
     it('says when a search matches nothing, with a way to clear it', async () => {

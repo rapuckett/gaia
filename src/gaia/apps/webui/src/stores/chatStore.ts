@@ -203,7 +203,7 @@ export interface RecordingSection {
 }
 
 interface ChatState {
-    /** Registered agents; Settings → Connectors grants scopes to them. */
+    /** Registered agents; Settings › Connectors grants scopes to them. */
     agents: AgentInfo[];
     setAgents: (agents: AgentInfo[]) => void;
 
@@ -369,7 +369,6 @@ interface ChatState {
     showMemoryDashboard: boolean;
     showUsageDashboard: boolean;
     showSchedules: boolean;
-    showSkills: boolean;
     /** Permission mode picked on the new-chat screen, applied when the chat is created. */
     draftPermissionMode: PermissionMode;
     /** The user picked the draft mode on the chip; the configured default no longer moves it. */
@@ -396,6 +395,8 @@ interface ChatState {
     isLoadingMessages: boolean;
     /** A message queued for one chat; only that chat's view sends it. */
     pendingPrompt: PendingPrompt | null;
+    /** A chat made from the new-chat box's voice button: its view opens voice mode once. */
+    pendingVoice: string | null;
     setThemePreference: (pref: ThemePreference) => void;
     /** Interface language, a code registered in src/i18n/registry.ts. */
     locale: string;
@@ -427,7 +428,6 @@ interface ChatState {
     setShowMemoryDashboard: (show: boolean) => void;
     setShowUsageDashboard: (show: boolean) => void;
     setShowSchedules: (show: boolean) => void;
-    setShowSkills: (show: boolean) => void;
     /** The user's pick on the new-chat chip. */
     setDraftPermissionMode: (mode: PermissionMode) => void;
     /** Adopt the configured default; an untouched draft follows it. */
@@ -452,6 +452,7 @@ interface ChatState {
     setSidebarCollapsed: (collapsed: boolean) => void;
     setLoadingMessages: (loading: boolean) => void;
     setPendingPrompt: (prompt: PendingPrompt | null) => void;
+    setPendingVoice: (sessionId: string | null) => void;
 }
 
 const removedListeners = new Set<(id: string) => void>();
@@ -463,7 +464,7 @@ export function onSessionRemoved(listener: (id: string) => void): () => void {
 }
 
 /** The sidebar's Memory, Usage, Scheduled tasks, Skills and Documents: opening one closes the others. */
-const NO_DESTINATION = { showMemoryDashboard: false, showUsageDashboard: false, showSchedules: false, showSkills: false, showDocLibrary: false };
+const NO_DESTINATION = { showMemoryDashboard: false, showUsageDashboard: false, showSchedules: false, showDocLibrary: false };
 
 /** The chat with the latest activity, where the view goes when the open one is deleted elsewhere. */
 function mostRecentSession(sessions: Session[]): Session | null {
@@ -572,7 +573,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         })),
     // Opening a chat leaves Memory and closes Scheduled tasks.
     setCurrentSession: (id) => set(id
-        ? { currentSessionId: id, showMemoryDashboard: false, showUsageDashboard: false, showSchedules: false, showSkills: false }
+        ? { currentSessionId: id, showMemoryDashboard: false, showUsageDashboard: false, showSchedules: false }
         : { currentSessionId: id }),
     addSession: (session) =>
         set((state) => ({ sessions: [session, ...state.sessions] })),
@@ -826,7 +827,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
     showMemoryDashboard: false,
     showUsageDashboard: false,
     showSchedules: false,
-    showSkills: false,
     draftPermissionMode: 'ask',
     draftPermissionModeChosen: false,
     defaultPermissionMode: 'ask',
@@ -879,6 +879,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     sidebarCollapsed: readPref('gaia-chat-sidebar-collapsed', 'false') === 'true',
     isLoadingMessages: false,
     pendingPrompt: null,
+    pendingVoice: null,
     setShowDocLibrary: (show) =>
         set(show ? { ...NO_DESTINATION, showDocLibrary: true } : { showDocLibrary: false }),
     setShowFileBrowser: (show) => {
@@ -922,8 +923,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
         set(show ? { ...NO_DESTINATION, showUsageDashboard: true } : { showUsageDashboard: false }),
     setShowSchedules: (show) =>
         set(show ? { ...NO_DESTINATION, showSchedules: true } : { showSchedules: false }),
-    setShowSkills: (show) =>
-        set(show ? { ...NO_DESTINATION, showSkills: true } : { showSkills: false }),
     setDraftPermissionMode: (mode) => set({ draftPermissionMode: mode, draftPermissionModeChosen: true }),
     setDefaultPermissionMode: (mode) =>
         set((state) => ({
@@ -974,4 +973,5 @@ export const useChatStore = create<ChatState>((set, get) => ({
     },
     setLoadingMessages: (loading) => set({ isLoadingMessages: loading }),
     setPendingPrompt: (prompt) => set({ pendingPrompt: prompt }),
+    setPendingVoice: (sessionId) => set({ pendingVoice: sessionId }),
 }));

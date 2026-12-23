@@ -6,7 +6,7 @@ import { LOCALES, localeOptionLabel } from '../../i18n/registry';
 import { useT } from '../../i18n/useT';
 import { useChatStore } from '../../stores/chatStore';
 
-/** The interface language, from the first screen on; the same setting as Settings → General. */
+/** The interface language, from the first screen on; the same setting as Settings › General. */
 export function LanguagePicker() {
     const t = useT();
     const locale = useChatStore((s) => s.locale);

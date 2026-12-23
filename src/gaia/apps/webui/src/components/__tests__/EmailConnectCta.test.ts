@@ -42,13 +42,13 @@ describe('isAuthRequiredMessage', () => {
     // Fallback fuzzy matches
     it('returns true when message mentions connectors → google', () => {
         expect(
-            isAuthRequiredMessage('Please go to Settings → Connectors → Google and reconnect.')
+            isAuthRequiredMessage('Please go to Settings › Connectors › Google and reconnect.')
         ).toBe(true);
     });
 
     it('returns true when message mentions connections → google (case-insensitive)', () => {
         expect(
-            isAuthRequiredMessage('Visit Settings → Connections → Google to fix this.')
+            isAuthRequiredMessage('Visit Settings › Connections › Google to fix this.')
         ).toBe(true);
     });
 
@@ -85,13 +85,13 @@ describe('isAuthRequiredMessage', () => {
 
     it('returns true when message mentions connectors → microsoft', () => {
         expect(
-            isAuthRequiredMessage('Please go to Settings → Connectors → Microsoft and reconnect.')
+            isAuthRequiredMessage('Please go to Settings › Connectors › Microsoft and reconnect.')
         ).toBe(true);
     });
 
     it('returns true when message mentions connections → microsoft (case-insensitive)', () => {
         expect(
-            isAuthRequiredMessage('Visit Settings → Connections → Microsoft to fix this.')
+            isAuthRequiredMessage('Visit Settings › Connections › Microsoft to fix this.')
         ).toBe(true);
     });
 
