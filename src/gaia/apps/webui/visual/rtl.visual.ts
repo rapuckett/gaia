@@ -1171,39 +1171,60 @@ for (const locale of ['en', 'ar']) {
         expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
     });
 
-    for (const width of [320, 390]) {
-        test(`an open sidebar drawer keeps the toast dock off its rows (${locale}, ${width}px)`, async ({ page }) => {
-            await page.setViewportSize({ width, height: 844 });
-            await open(page, '', locale);
-            await page.locator('.sidebar-toggle').first().click();
-            await page.evaluate(() => {
-                const dock = document.getElementById('toast-dock');
-                for (const text of ['First toast', 'Second toast']) {
-                    const toast = document.createElement('div');
-                    toast.className = 'toast toast-dismissible';
-                    toast.textContent = text;
-                    dock?.append(toast);
-                }
-            });
-            await expect(page.locator('.sb.is-open')).toBeVisible();
-            await settled(page.locator('.sb.is-open'));
-            const clash = await page.evaluate(() => {
-                const toasts = [...document.querySelectorAll('#toast-dock .toast')];
-                const hit = (el: Element) => {
-                    const r = el.getBoundingClientRect();
-                    return document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)[0];
-                };
-                const rows = [...document.querySelectorAll('.sb button')].filter((b) => b.getBoundingClientRect().width > 0);
-                return toasts.flatMap((toast) => rows.filter((row) => {
-                    const a = toast.getBoundingClientRect();
-                    const b = row.getBoundingClientRect();
-                    const overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-                    return overlap && (hit(row) === toast || toast.contains(hit(row)));
-                }).map((row) => row.className));
-            });
-            expect(clash).toEqual([]);
+    test(`with the drawer open the Undo bar after a delete is fully visible and its button takes the tap (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect(page.locator('.sb.is-open')).toBeVisible();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        const action = page.locator('.undo-bar-action');
+        await expect(action).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        const hit = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const button = document.querySelector('.undo-bar-action')!;
+            const b = button.getBoundingClientRect();
+            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            const corner = document.elementFromPoint(bar.left + 2, bar.top + 2);
+            return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
         });
-    }
+        expect(hit).toEqual({ onButton: true, cornerInBar: true });
+    });
+
+    test(`every toast in the dock sits at the same offset, whichever children are mounted (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(page.locator('.undo-bar'));
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        const gap = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            return Math.round(bar.top - toast.bottom);
+        });
+        expect(gap, 'the toast above the Undo bar leaves exactly the dock gap').toBe(8);
+        await page.evaluate(() => document.querySelector('.undo-bar-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        await expect(page.locator('.undo-bar')).toHaveCount(0);
+        await settled(page.locator('#probe-toast'));
+        const floor = await page.evaluate(() => {
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            const dock = document.getElementById('toast-dock')!.getBoundingClientRect();
+            return Math.round(dock.bottom - toast.bottom);
+        });
+        expect(floor, 'a lone toast sits on the dock floor, with no gap from empty siblings').toBe(0);
+    });
 
     test(`closing Settings fades over several frames instead of vanishing (${locale})`, async ({ page }) => {
         await open(page, '', locale);
