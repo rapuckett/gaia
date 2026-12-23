@@ -122,7 +122,7 @@ describe('Settings forms with an empty field', () => {
         fireEvent.click(use);
 
         expect(screen.getByRole('alert').textContent).toContain('Type the model server\'s address, like');
-        expect(screen.getByRole('alert').textContent).toContain('http://192.168.1.20:13305');
+        expect(screen.getByRole('alert').textContent?.replace(/\u2060/g, '')).toContain('http://192.168.1.20:13305');
         expect(screen.getByLabelText('Lemonade Server address')).toHaveFocus();
         expect(mockedApi.setLemonadeTarget).not.toHaveBeenCalled();
     });

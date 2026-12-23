@@ -71,6 +71,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                 onSubmitEditing={submit}
                 inputRef={textField}
                 error={textFirst.error}
+                errorTone={textFirst.tone}
                 testID="memory-about-add-text"
             />
             <Row gap="sm" align="end">
@@ -103,6 +104,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                     hint={t('mobileApp.mem.whenHint')}
                     inputRef={whenField}
                     error={whenWrong ? t('mobileApp.mem.whenHint') : whenFirst.error}
+                    errorTone="warning"
                     testID="memory-about-add-when"
                 />
             ) : null}

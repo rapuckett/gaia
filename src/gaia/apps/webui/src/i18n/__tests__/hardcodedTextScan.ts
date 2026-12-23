@@ -34,7 +34,7 @@ const LABEL_PROPS = new Set(['label', 'title', 'heading', 'placeholder', 'toolti
 const MESSAGE_CALL = /(^|\.)(set\w*(Error|Message|Notice|Status|Text|Label|Hint|Title|Toast|Banner|Warning)|toast|showToast|addToast|notify|showError|showNotice|alert|confirm)$/;
 const TRANSLATE_CALL = /^(t|tp|tr|translate|t\.plural|i18n\.t|getT\(\)|getT\(\)\.plural)$/;
 const LOG_CALL = /^(console|logger|log)\./;
-const VALUE_CALL = /(^|\.)(keepTogether|isolate)$/;
+const VALUE_CALL = /(^|\.)(keepTogether|keepUrlTogether|isolate)$/;
 const ENGLISH_MARKER = /\/\/\s*english:(.*)$/;
 const WRAPPERS = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression']);
 

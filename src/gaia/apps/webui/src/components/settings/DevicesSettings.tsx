@@ -30,6 +30,7 @@ import { pairingLink } from '../../utils/pairingLink';
 import { MarkedText, markLtr } from '../MarkedText';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { SettingsDisclosure } from './SettingsDisclosure';
+import { Presence } from '../motion';
 import './DevicesSettings.css';
 
 const REASON_KEYS = {
@@ -507,6 +508,11 @@ export function DevicesSettings() {
     }
 
     const connectLabel = t('settings.devices.connect');
+    const focusConnectSwitch = () => {
+        const el = document.getElementById('devices-connect-switch');
+        el?.scrollIntoView({ block: 'center' });
+        el?.focus();
+    };
     const listenError = waiting ? null : status.error_code === 'port_in_use'
         ? t('settings.devices.portInUse', { port: markLtr(String(status.port)) })
         : status.error_code ? t('settings.devices.listenFailed', { detail: status.error_detail ?? status.error_code }) : null;
@@ -525,6 +531,7 @@ export function DevicesSettings() {
                             <input
                                 type="checkbox"
                                 role="switch"
+                                id="devices-connect-switch"
                                 checked={listening || waiting}
                                 aria-describedby="devices-connect-hint"
                                 onChange={() => void toggle()}
@@ -562,6 +569,12 @@ export function DevicesSettings() {
                                 <span className="toggle-track" />
                             </span>
                         </label>
+                        <Presence show={!listening} kind="height">
+                                <p className="settings-hint devices-needs-listener">
+                                    {t('settings.devices.needsListenerLead')}{' '}
+                                    <button type="button" className="devices-link-btn" onClick={focusConnectSwitch}>{connectLabel}</button>
+                                </p>
+                            </Presence>
                         <p className="settings-hint" id="devices-tailnet-hint">
                             {tailnet.on && tailnet.origin
                                 ? <MarkedText text={t('settings.devices.tailnetOnHint', { address: markLtr(new URL(tailnet.origin).hostname) })} />
@@ -615,6 +628,12 @@ export function DevicesSettings() {
                             </button>
                         </div>
                         {expired && <p className="settings-hint" role="status">{t('settings.devices.expired')}</p>}
+                        <Presence show={!listening} kind="height">
+                                <p className="settings-hint devices-needs-listener">
+                                    {t('settings.devices.needsListenerLead')}{' '}
+                                    <button type="button" className="devices-link-btn" onClick={focusConnectSwitch}>{connectLabel}</button>
+                                </p>
+                            </Presence>
                     </div>
                 )}
                 {offer && (

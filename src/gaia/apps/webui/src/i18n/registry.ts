@@ -85,6 +85,11 @@ export function keepTogether(name: string): string {
     return `${FSI}${name.replace(/ /g, '\u00A0')}${PDI}`;
 }
 
+/** A URL on one line: an LTR isolate with a word joiner between characters, so no break opportunity is left. */
+export function keepUrlTogether(url: string): string {
+    return isolate(Array.from(url).join('\u2060'), 'ltr');
+}
+
 /** `text` without bidi isolates, for comparing what a label says. */
 export function stripIsolates(text: string): string {
     return text.replace(ISOLATES, '');
