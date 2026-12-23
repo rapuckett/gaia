@@ -4459,7 +4459,6 @@ const messages: Messages = {
     'settings.connectors.savedClient': 'Cliente guardado: {id}',
     'settings.connectors.envClient': 'Desde el entorno: {id}',
     'settings.connectors.noClient': 'No hay ningún cliente OAuth configurado',
-    'settings.connectors.clientRequired': 'El ID de cliente es obligatorio.',
     'settings.connectors.client': 'Cliente OAuth',
     'settings.connectors.clientHelp': 'Usa tu propio cliente OAuth: se guarda cifrado en el llavero de tu sistema operativo y se reutiliza en conexiones futuras. Las variables de entorno solo se usan cuando no hay un cliente guardado.',
     'settings.connectors.saveClient': 'Guardar cliente',

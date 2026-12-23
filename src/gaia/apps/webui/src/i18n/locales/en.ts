@@ -4841,7 +4841,6 @@ export const enMessages = {
     'settings.connectors.savedClient': 'Saved client: {id}',
     'settings.connectors.envClient': 'From environment: {id}',
     'settings.connectors.noClient': 'No OAuth client configured',
-    'settings.connectors.clientRequired': 'Client ID is required.',
     'settings.connectors.client': 'OAuth client',
     'settings.connectors.clientHelp': 'Bring your own OAuth client — saved encrypted in your OS keyring and reused for future connections. Environment variables are only used when no saved client exists.',
     'settings.connectors.saveClient': 'Save client',

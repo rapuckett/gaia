@@ -4837,7 +4837,6 @@ const messages: Messages = {
     'settings.connectors.savedClient': 'العميل المحفوظ: {id}',
     'settings.connectors.envClient': 'من البيئة: {id}',
     'settings.connectors.noClient': 'لم يُعدّ عميل OAuth',
-    'settings.connectors.clientRequired': 'معرّف العميل مطلوب.',
     'settings.connectors.client': 'عميل OAuth',
     'settings.connectors.clientHelp': 'استخدم عميل OAuth الخاص بك — يُحفظ مشفرًا في سلسلة مفاتيح النظام ويُعاد استخدامه للاتصالات القادمة. لا تُستخدم متغيرات البيئة إلا عند عدم وجود عميل محفوظ.',
     'settings.connectors.saveClient': 'حفظ العميل',

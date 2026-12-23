@@ -4,7 +4,7 @@
 /** The New Goal form's Create button is off until the goal has a title. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryDashboard } from '../MemoryDashboard';
 import * as memoryApi from '../../services/memoryApi';
 import { PYTHON_MEMORY_STORE } from '../../test/memoryStore';

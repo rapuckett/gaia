@@ -96,6 +96,7 @@ export function SpendingLimit() {
             )}
             <form
                 className="settings-row"
+                noValidate
                 onSubmit={(e) => { e.preventDefault(); if (!busy) trySave(); }}
             >
                 <label className="spending-limit-label" htmlFor="spend-limit">{t('settings.spend.limit')}</label>
