@@ -415,6 +415,7 @@ const messages: Messages = {
     'queue.errorStopped': 'Gestoppt, bevor GAIA den Empfang dieser Nachricht bestätigt hat.',
     'queue.errorRetiredAgent': 'Der Agent „{agent}“ dieses Chats wurde stillgelegt und kann keine neuen Nachrichten annehmen.',
     'queue.errorInterrupted': 'GAIA wurde beim Senden geschlossen, daher ist die Nachricht vielleicht nicht rausgegangen. Prüfe den Chat oben, bevor du sie erneut sendest.',
+    'queue.errorSameText': 'Im Chat gibt es bereits eine Nachricht mit diesem Text, sie wurde also vielleicht schon gesendet. Sieh oben im Chat nach, bevor du sie erneut sendest.',
     'queue.errorUnconfirmed': 'GAIA konnte nicht bestätigen, dass es diese Nachricht gelesen hat.',
     'queue.errorUnread': 'GAIA konnte nicht sagen, ob diese Nachricht gelesen wurde.',
     'queue.restoreDraftFailed': 'Der Entwurf konnte nicht gespeichert werden. Deine Nachrichten sind noch in der Warteschlange dieses Chats und werden nicht automatisch gesendet.',

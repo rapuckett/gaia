@@ -8,7 +8,7 @@ import { GaiaApiError, GaiaNetworkError, GaiaStreamDroppedError, type GaiaError 
 import { createFakeClient } from '@/api/fake';
 import { readTurn } from '@/state/chatStreams';
 
-import { dropAllTurns, isSaved, retryLastTurn, sendTurn } from './chatStream';
+import { dropAllTurns, findSaved, retryLastTurn, sendTurn } from './chatStream';
 import { queryKeys } from './queries';
 
 const TEXT = 'And the second file?';
@@ -143,12 +143,15 @@ describe('a message GAIA did not save', () => {
 
 describe('a message sent before this phone had read the chat', () => {
     const before = [message(1, 'user', 'First?'), message(2, 'assistant', 'One.')];
+    const sent = { known: null, text: TEXT };
 
-    it('counts as saved once GAIA has answered it, so it is never offered again', () => {
-        expect(isSaved({ known: null, text: TEXT }, [...before, message(3, 'user', TEXT), message(4, 'assistant', 'Two.')])).toBe(true);
+    it('is never certain from equal text alone, wherever it stands in the chat', () => {
+        const same = message(3, 'user', TEXT);
+        expect(findSaved(sent, [...before, same])).toEqual({ id: 3, certain: false });
+        expect(findSaved(sent, [...before, same, message(4, 'assistant', 'Two.'), message(5, 'user', 'Third?')])).toEqual({ id: 3, certain: false });
     });
 
-    it('counts as missing when the chat ends on another question', () => {
-        expect(isSaved({ known: null, text: TEXT }, before)).toBe(false);
+    it('is missing when the chat has no such text', () => {
+        expect(findSaved(sent, before)).toBeNull();
     });
 });

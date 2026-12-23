@@ -9,7 +9,8 @@ import { Platform } from 'react-native';
 
 import { GaiaApiError } from '@/api/errors';
 import type { FakeGaiaClient } from '@/api/fake';
-import { GaiaClientProvider, useDeleteSession } from '@/data';
+import { GaiaClientProvider, resendTurn, useDeleteSession } from '@/data';
+import { queueUnsent } from '@/features/composer/composerQueue';
 import { forgetPc } from '@/features/pairing/pairedPcs';
 import { setPairingService } from '@/features/pairing/registry';
 import type { PairingService } from '@/features/pairing/service';
@@ -146,6 +147,54 @@ describeNative('an unsent message after quitting the app', () => {
         await advance(NEXT_STATUS_MS);
         expect(screen.getAllByText(TEXT)).toHaveLength(1);
         expect(screen.getByTestId('send-undecided')).toBeTruthy();
+    });
+
+    it.each(['a queued message', 'a question asked again'])('brings back %s that the switch itself cut off, once', async (kind) => {
+        const pc = fakePc();
+        const { queryClient } = await open(pc.client);
+        const sent: string[] = [];
+        let endReply!: () => void;
+        const replyEnds = new Promise<void>((resolve) => (endReply = resolve));
+        pc.client.sendMessage = async function* (_chat, text) {
+            sent.push(text);
+            if (text === TEXT) await new Promise(() => undefined);
+            yield { type: 'chunk', content: 'Working' };
+            await replyEnds;
+            yield { type: 'done' };
+        };
+        if (kind === 'a queued message') {
+            await type('A long job');
+            await type(TEXT);
+            endReply();
+            await advance(10_000);
+        } else {
+            await act(async () => void resendTurn({ client: pc.client, queryClient }, CHAT, TEXT, (text, error) => queueUnsent(CHAT, text, error)));
+            await advance(10);
+        }
+        expect(sent.filter((text) => text === TEXT)).toHaveLength(1);
+
+        await act(async () => use('pc-b'));
+        await advance(NEXT_STATUS_MS);
+        expect(screen.queryByText(TEXT)).toBeNull();
+        await act(async () => use('pc-a'));
+        await advance(NEXT_STATUS_MS);
+        expect(screen.getAllByText(TEXT)).toHaveLength(1);
+        expect(sendAgain()).toBeTruthy();
+        expect(sent.filter((text) => text === TEXT)).toHaveLength(1);
+    });
+
+    it('comes back with a word of caution when the chat had never loaded and already has the same text', async () => {
+        const pc = fakePc();
+        pc.saved.push({ ...pc.saved[0]!, id: 3, content: TEXT }, { ...pc.saved[1]!, id: 4, content: 'The rent.' });
+        pc.up = false;
+        await open(pc.client);
+        await type(TEXT);
+        await quit();
+        pc.up = true;
+        await open(pc.client);
+        await advance(NEXT_STATUS_MS);
+        expect(sendAgain()).toBeTruthy();
+        expect(screen.getByText(/already has a message with this text/)).toBeTruthy();
     });
 
     it('goes when its chat is deleted', async () => {

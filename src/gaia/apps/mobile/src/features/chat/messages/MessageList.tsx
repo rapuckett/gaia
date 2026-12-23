@@ -10,7 +10,7 @@ import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
 import { GaiaError } from '@/api/errors';
-import { isSaved, useChatActions, useMessages } from '@/data';
+import { findSaved, useChatActions, useMessages } from '@/data';
 import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
@@ -233,10 +233,14 @@ export const MessageList = memo(function MessageList({
     const saved = query.data?.messages;
     const messages = useMemo(() => {
         const shown = saved ?? [];
-        const missing = undecided.filter((s) => !shown.some((m) => m.id === s.id) && !isSaved({ text: s.text, known: s.known && new Set(s.known) }, shown));
+        const missing = undecided.filter((s) => {
+            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known) }, shown);
+            // While it is still being sent, a copy that may be its own isn't shown twice.
+            return !shown.some((m) => m.id === s.id) && !(copy && (copy.certain || status !== 'idle'));
+        });
         if (!missing.length) return shown;
         return [...shown, ...missing.map((s): Message => ({ id: s.id, session_id: sessionId, role: 'user', content: s.text, created_at: s.at, rag_sources: null }))];
-    }, [saved, undecided, sessionId]);
+    }, [saved, undecided, sessionId, status]);
     // A chat that never loaded still shows what was sent to it, also while it is read again.
     const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {

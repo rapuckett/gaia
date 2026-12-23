@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 
 import { GaiaApiError } from '@/api/errors';
 import { isUnanswered, refreshAfterReconnect, resumeUndecided, useGaiaClient, useMessages, useSession } from '@/data';
-import { queueNotSent } from '@/features/composer/composerQueue';
+import { queueNotSent, queueUnsent } from '@/features/composer/composerQueue';
 import { useChatError, useChatStatus } from '@/state/chatStreamSelectors';
 import { markChatGone, useUndecidedSends } from '@/state/undecidedSends';
 
@@ -38,7 +38,11 @@ export function useChatRecovery(sessionId: string, pcAnsweredAt: number): { refr
     }, [pcAnsweredAt]);
 
     useEffect(() => {
-        if (client) resumeUndecided({ client, queryClient }, sessionId, (text) => queueNotSent(sessionId, text));
+        if (client) resumeUndecided({ client, queryClient }, sessionId, (text, error) => {
+            // Any other reason belongs to the earlier launch.
+            if (error?.messageKey === 'queue.errorSameText') queueUnsent(sessionId, text, error);
+            else queueNotSent(sessionId, text);
+        });
     }, [client, queryClient, sessionId, undecided]);
 
     const deleted = messages.error instanceof GaiaApiError && messages.error.status === 404;

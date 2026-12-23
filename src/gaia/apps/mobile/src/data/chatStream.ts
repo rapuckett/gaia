@@ -86,7 +86,7 @@ interface UnsureSend {
     /** The chat's turn before this send. */
     readonly before: ChatTurn;
     /** The saved messages from before this send; null when none had been read. */
-    readonly known: ReadonlySet<number> | null;
+    readonly known: Set<number> | null;
     shownId?: number;
     /** Why the send failed; absent when this phone only stopped following it. */
     error?: GaiaError;
@@ -163,15 +163,14 @@ function finishRun(sessionId: string): void {
     if (run.unsure) watchUnsure(sessionId, run.unsure);
 }
 
-/** Whether GAIA's transcript holds the message. */
-export function isSaved({ known, text }: { known: ReadonlySet<number> | null; text: string }, messages: readonly Message[]): boolean {
-    const saved = messages.filter((m) => m.id > 0 && !m.automation);
-    const same = (m: Message | undefined) => m?.role === 'user' && m.content.trim() === text;
-    return known ? saved.some((m) => !known.has(m.id) && same(m)) : same(saved.filter((m) => m.role === 'user').at(-1));
+/** GAIA's copy of the message. `certain` is false when the chat had never been read, so the same text may be an older message. */
+export function findSaved({ known, text }: { known: ReadonlySet<number> | null; text: string }, messages: readonly Message[]): { id: number; certain: boolean } | null {
+    const copy = messages.find((m) => m.id > 0 && !m.automation && m.role === 'user' && m.content.trim() === text && !known?.has(m.id));
+    return copy ? { id: copy.id, certain: known !== null } : null;
 }
 
-/** GAIA doesn't have the message: its on-screen copy gives way to the kept one. */
-function giveBack(sessionId: string, sent: UnsureSend): void {
+/** GAIA doesn't have the message, or can't be shown to: its on-screen copy gives way to the kept one, with `reason` when given. */
+function giveBack(sessionId: string, sent: UnsureSend, reason?: GaiaError): void {
     const { deps, error, shownId } = sent;
     const key = queryKeys.messages(sessionId);
     if (deps.queryClient.getQueryData<MessageList>(key)?.messages.some((m) => m.id === shownId)) {
@@ -183,7 +182,7 @@ function giveBack(sessionId: string, sent: UnsureSend): void {
     // The kept row says why, so the chat drops this send's own error.
     if (!runs.has(sessionId) && error && (turn.error === error || turn.stopError === error)) writeTurn(sessionId, sent.before);
     // With no error at all the queue would send it again by itself.
-    sent.keep(sent.text, error ?? new GaiaStreamError('queue.errorInterrupted'));
+    sent.keep(sent.text, reason ?? error ?? new GaiaStreamError('queue.errorInterrupted'));
 }
 
 /** Keeps the message unless the next successful transcript read holds it. */
@@ -197,7 +196,10 @@ function watchUnsure(sessionId: string, sent: UnsureSend): void {
             if (!set.delete(watch)) return;
             unsubscribe();
             settleUndecided(sessionId, sent.recordId);
-            if (!isSaved(sent, messages)) giveBack(sessionId, sent);
+            const copy = findSaved(sent, messages);
+            // One saved copy settles one send: an equal text sent after it still needs its own.
+            if (copy?.certain) for (const other of set) other.sent.known?.add(copy.id);
+            else giveBack(sessionId, sent, copy ? new GaiaStreamError('queue.errorSameText') : undefined);
         },
         stop() {
             set.delete(watch);
@@ -641,7 +643,7 @@ export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, rep
         // A message sent while the chat was read is newer than what was read.
         if (runs.has(sessionId)) return false;
         // A message still unaccounted for isn't the older question this would delete and ask again.
-        const unsaved = [...(watches.get(sessionId) ?? [])].filter((w) => !isSaved(w.sent, messages));
+        const unsaved = [...(watches.get(sessionId) ?? [])].filter((w) => !findSaved(w.sent, messages)?.certain);
         if (unsaved.length) {
             await refreshChat(deps.queryClient, sessionId);
             for (const watch of unsaved) watch.check(messages);

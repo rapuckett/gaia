@@ -112,6 +112,47 @@ describeNative('a message sent while the PC is off', () => {
         expect(screen.getByText('The costs.')).toBeTruthy();
     });
 
+    describe('with the same text already in the chat', () => {
+        /** The chat, whose latest question on the PC is the text itself, opened for the first time while the PC is off. */
+        async function openedWithPcOff() {
+            const pc = fakePc();
+            pc.saved.push({ ...pc.saved[0]!, id: 3, content: TEXT }, { ...pc.saved[1]!, id: 4, content: 'The rent.' });
+            pc.up = false;
+            await mountChat(pc.client, <ChatScreen sessionId={CHAT} />);
+            return pc;
+        }
+
+        it.each([false, true])('comes back as Not sent with a word of caution when the chat had never loaded (the PC got it: %s)', async (takesSilently) => {
+            const pc = await openedWithPcOff();
+            pc.takesSilently = takesSilently;
+            await type(TEXT);
+            expect(screen.getAllByText(TEXT)).toHaveLength(1);
+            await advance(NEXT_STATUS_MS);
+            pc.up = true;
+            await advance(NEXT_STATUS_MS);
+            expect(screen.getByText('The rent.')).toBeTruthy();
+            expect(sendAgain()).toBeTruthy();
+            expect(screen.getByText(/already has a message with this text/)).toBeTruthy();
+            expect(pc.client.sent).toHaveLength(1);
+        });
+
+        it('keeps the second of two equal messages when the PC got only the first', async () => {
+            const pc = fakePc();
+            await mountChat(pc.client, <ChatScreen sessionId={CHAT} />);
+            pc.up = false;
+            pc.takesSilently = true;
+            await type(TEXT);
+            pc.takesSilently = false;
+            await type(TEXT);
+            await advance(NEXT_STATUS_MS);
+            pc.up = true;
+            await advance(NEXT_STATUS_MS);
+            expect(screen.getAllByLabelText(t('queue.sendAgainAria', { text: TEXT }))).toHaveLength(1);
+            expect(screen.getAllByText(TEXT)).toHaveLength(2);
+            expect(pc.client.sent).toHaveLength(2);
+        });
+    });
+
     it('still shows the full-screen error for a chat with nothing to show, which clears by itself', async () => {
         const pc = fakePc();
         pc.up = false;
