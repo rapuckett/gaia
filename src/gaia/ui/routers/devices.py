@@ -65,7 +65,12 @@ from ..devices.push import (
     PUSH_HANDLE_BYTES,
     PUSH_KEY_BYTES,
     PUSH_SEND_TOKEN_BYTES,
+    TEST_NOT_SET_UP,
+    TEST_RELAY_ERROR,
+    TEST_RELAY_REJECTED,
+    TEST_SENT,
     PushRefused,
+    PushTestTooSoon,
     decode_b64url,
     relay_parts,
     stored_relay_host,
@@ -82,6 +87,7 @@ from ..models import (
     DevicePushStatus,
     DeviceRemoved,
     DeviceRoutes,
+    DeviceTestPushResult,
     PairedDevice,
     PairedDeviceList,
 )
@@ -458,6 +464,57 @@ def turn_off_push(
     if _access(request).drop_push(device_id):
         audit_approval(request, "push turned off")
     return {"enabled": False, "relay_host": None}
+
+
+#: Each test-banner outcome: the reason the device shows, and its change-log kind.
+_TEST_PUSH_OUTCOMES = {
+    TEST_SENT: ("The push service accepted it.", "testBannerSent"),
+    TEST_NOT_SET_UP: (
+        "Alerts from this PC aren't set up on this device.",
+        "testBannerNotSetUp",
+    ),
+    TEST_RELAY_ERROR: ("The push service didn't accept it.", "testBannerFailed"),
+    TEST_RELAY_REJECTED: (
+        "The relay no longer accepts this phone, so push was turned off. "
+        "Set up notifications again.",
+        "testBannerFailed",
+    ),
+}
+
+
+@router.post(
+    "/me/test-push",
+    response_model=DeviceTestPushResult,
+    responses={429: {"description": "Asked again within 30 s; see retry_after."}},
+)
+def send_test_push(
+    request: Request, device_id: str = Depends(require_allowed_device)
+) -> Any:
+    """Send this device, and only this one, a test banner through its relay now."""
+    access = _access(request)
+    device = next((d for d in access.devices() if d.id == device_id), None)
+    if device is None:
+        raise HTTPException(status_code=403, detail="This device is no longer paired.")
+    try:
+        status = request.app.state.push.send_test(device, access.push_record(device_id))
+    except PushTestTooSoon as e:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": f"A test banner was just sent. Try again in {e.retry_after} s.",
+                "retry_after": e.retry_after,
+            },
+            headers={"Retry-After": str(e.retry_after), "Cache-Control": "no-store"},
+        )
+    reason, change = _TEST_PUSH_OUTCOMES[status]
+    record_device_change(request, change)
+    if status == TEST_RELAY_REJECTED:
+        return {
+            "status": TEST_RELAY_ERROR,
+            "reason": reason,
+            "reason_code": "relay_rejected",
+        }
+    return {"status": status, "reason": reason}
 
 
 @router.delete(SELF_ROUTE.removeprefix("/api/devices"), status_code=204)
