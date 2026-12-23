@@ -102,6 +102,8 @@ PUSH_TEST_SECONDS = 30.0
 TEST_SENT = "sent"
 TEST_NOT_SET_UP = "not_set_up"
 TEST_RELAY_ERROR = "relay_error"
+#: The relay refused the phone's handle (401/410), so push was turned off for it.
+TEST_RELAY_REJECTED = "relay_rejected"
 
 ASK_APPROVAL = "approval"
 ASK_QUESTION = "question"
@@ -838,7 +840,7 @@ class PushNotifier:
             return TEST_SENT
         access = getattr(self._app.state, "devices", None)
         if access is not None and access.push_record(device.id) is None:
-            return TEST_NOT_SET_UP
+            return TEST_RELAY_REJECTED
         return TEST_RELAY_ERROR
 
     def _send(

@@ -1168,7 +1168,11 @@ def test_a_test_banner_is_sent_to_the_calling_device_through_its_relay(tester):
     tester.notifier.stream_opened(tester.phone.device_id)
     resp = tester.phone.clients["device"].post(TEST_ROUTE)
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"status": "sent", "reason": "The push service accepted it."}
+    assert resp.json() == {
+        "status": "sent",
+        "reason": "The push service accepted it.",
+        "reason_code": None,
+    }
     _no_secrets(tester, resp.text)
     [call] = tester.relay.calls
     assert call.body[PUSH_DELIVERY_FIELD] == "alert"
@@ -1186,10 +1190,19 @@ def test_a_device_without_push_is_told_it_isnt_set_up(tester):
     assert _test_changes(tester) == ["testBannerNotSetUp"]
 
 
-def test_a_refused_handle_reports_not_set_up_and_turns_push_off(tester):
-    tester.relay.answers.append(RelayAnswer(410))
+@pytest.mark.parametrize("code", [401, 410])
+def test_a_refused_handle_reports_relay_rejected_and_turns_push_off(tester, code):
+    tester.relay.answers.append(RelayAnswer(code))
     resp = tester.phone.clients["device"].post(TEST_ROUTE)
-    assert resp.json()["status"] == "not_set_up"
+    assert resp.json() == {
+        "status": "relay_error",
+        "reason": (
+            "The relay no longer accepts this phone, so push was turned off. "
+            "Set up notifications again."
+        ),
+        "reason_code": "relay_rejected",
+    }
+    _no_secrets(tester, resp.text)
     assert tester.phone.access.push_record(tester.phone.device_id) is None
 
 
@@ -1211,6 +1224,7 @@ def test_a_relay_failure_is_reported_generically_and_logged_without_secrets(
     assert resp.json() == {
         "status": "relay_error",
         "reason": "The push service didn't accept it.",
+        "reason_code": None,
     }
     _no_secrets(tester, resp.text)
     assert "test" in caplog.text or "OSError" in caplog.text

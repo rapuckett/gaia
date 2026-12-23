@@ -67,6 +67,7 @@ from ..devices.push import (
     PUSH_SEND_TOKEN_BYTES,
     TEST_NOT_SET_UP,
     TEST_RELAY_ERROR,
+    TEST_RELAY_REJECTED,
     TEST_SENT,
     PushRefused,
     PushTestTooSoon,
@@ -473,6 +474,11 @@ _TEST_PUSH_OUTCOMES = {
         "testBannerNotSetUp",
     ),
     TEST_RELAY_ERROR: ("The push service didn't accept it.", "testBannerFailed"),
+    TEST_RELAY_REJECTED: (
+        "The relay no longer accepts this phone, so push was turned off. "
+        "Set up notifications again.",
+        "testBannerFailed",
+    ),
 }
 
 
@@ -502,6 +508,12 @@ def send_test_push(
         )
     reason, change = _TEST_PUSH_OUTCOMES[status]
     record_device_change(request, change)
+    if status == TEST_RELAY_REJECTED:
+        return {
+            "status": TEST_RELAY_ERROR,
+            "reason": reason,
+            "reason_code": "relay_rejected",
+        }
     return {"status": status, "reason": reason}
 
 

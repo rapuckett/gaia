@@ -285,6 +285,8 @@ export interface DeviceChangeList {
 export interface DeviceTestPushResult {
     status: 'sent' | 'not_set_up' | 'relay_error';
     reason: string;
+    /** `relay_rejected`: the relay refused this phone and push was turned off, so it must set notifications up again. */
+    reason_code?: 'relay_rejected' | null;
 }
 
 /** A `device_prompt` event on the sessions stream: where an OS prompt this phone raised on the PC stands. */

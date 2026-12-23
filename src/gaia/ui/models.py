@@ -1482,6 +1482,8 @@ class DeviceTestPushResult(BaseModel):
 
     status: Literal["sent", "not_set_up", "relay_error"]
     reason: str
+    # "relay_rejected": the relay refused this phone and push was turned off.
+    reason_code: Optional[Literal["relay_rejected"]] = None
 
 
 class DeviceRoutes(BaseModel):
