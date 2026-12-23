@@ -22,6 +22,8 @@ export interface ControlChipProps {
     /** The menu is open now; a menu chip reports it. */
     expanded?: boolean;
     warning?: boolean;
+    /** The icon's own color, e.g. the place hue; a warning's tone wins over it. */
+    iconColor?: string;
     /** A setting that is on: the accent-dim fill and accent glyph of the desktop's `is-on` chip. */
     active?: boolean;
     /** `active` is a switch's on state, not a menu's: read as a switch that is on or off. */
@@ -43,7 +45,7 @@ export interface ControlChipProps {
 const MODEL_CHIP_MIN = 44;
 
 /** A flat control in the message box's bottom row, as the desktop's composer chips: an icon, a short label and a chevron. */
-export function ControlChip({ label, icon, onPress, menu, expanded, warning, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value }: ControlChipProps) {
+export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value }: ControlChipProps) {
     const { colors, radius } = useTheme();
     const tone = warning ? 'warning' : active ? 'accent' : 'secondary';
     const collapsed = useChipCollapsed(chip);
@@ -60,7 +62,7 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, act
     const content = (compact: boolean, placed = false, of = label) => (
         <Row gap="xs">
             <View style={{ flexShrink: 0 }}>
-                <Icon icon={icon} size="sm" tone={tone} />
+                <Icon icon={icon} size="sm" tone={tone} color={warning || active ? undefined : iconColor} />
             </View>
             {compact ? null : (
                 <View style={{ flexShrink: chip === 'model' ? 1 : 0 }}>
