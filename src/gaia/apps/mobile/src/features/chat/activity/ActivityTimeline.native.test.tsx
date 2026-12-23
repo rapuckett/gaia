@@ -48,7 +48,7 @@ describeNative('a gated call GAIA turned down unasked', () => {
         ];
         await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getByRole('button'));
-        expect(screen.getByText('Not run, not needed for this request: Running command')).toBeTruthy();
+        expect(screen.getByText('Not run, not needed for this request: Running echo')).toBeTruthy();
         expect(screen.getByText(/^You declined: /)).toBeTruthy();
         expect(screen.getByText(/^Timed out, nothing ran: /)).toBeTruthy();
     });

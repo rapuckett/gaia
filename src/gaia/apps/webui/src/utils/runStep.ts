@@ -3,7 +3,7 @@
 
 /** What a working chat's row says it is doing, in the words of the chat's own live line. */
 
-import { toolRowText } from './agentActivity.core';
+import { stepLineText } from './agentActivity.core';
 import { glossParts, stripIsolates, type MessageKey } from '../i18n/registry';
 import { dateLocale, tEn, type Translate } from '../i18n/translator';
 import type { AgentStep, RunAsk, RunStep } from '../types';
@@ -53,9 +53,9 @@ function named(act: RunStepView['act'], line: string, t: Translate): RunStepView
 
 /** The view of a running call; `status` is its latest progress line, from the backend in English. */
 export function toolStepView(step: AgentStep, status: string | null | undefined, t: Translate): RunStepView {
-    const reads = [status ?? '', toolRowText(step, tEn)].some((line) => eyesPhase(line, false) === 'read');
+    const reads = [status ?? '', stepLineText(step, tEn)].some((line) => eyesPhase(line, false) === 'read');
     const act = reads ? 'read' : 'tool';
-    return named(act, status ? localizeLiveStatus(t, status) : toolRowText(step, t), t);
+    return named(act, status ? localizeLiveStatus(t, status) : stepLineText(step, t), t);
 }
 
 /** The view of the step GET /api/chat/active reports for a chat; an unknown step is only "Working". */
@@ -84,7 +84,7 @@ export function runAskText(ask: RunAsk | undefined, t: Translate): string {
     if (!ask.tool) return '';
     if (ask.tool === PATH_ACCESS_TOOL) return pathAccessTitle({ kind: ask.path_kind }, false, t);
     if (ask.tool === PROJECT_TRUST_TOOL) return t('prompt.trust.title');
-    return toolRowText(asToolStep(ask), t);
+    return stepLineText(asToolStep(ask), t);
 }
 
 const MINUTE = 60_000;

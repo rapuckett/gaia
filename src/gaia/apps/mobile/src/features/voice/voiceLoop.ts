@@ -14,7 +14,7 @@ import type { MessageKey } from '@webui/i18n/registry';
 import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from '@webui/voice/conversationRules.core';
 import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
 import { classifyChatError } from '@webui/utils/streamErrors.core';
-import { toolRowText } from '@webui/utils/agentActivity.core';
+import { stepLineText } from '@webui/utils/agentActivity.core';
 import { toolResultUpdates } from '@webui/utils/toolEvents.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
@@ -458,13 +458,13 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     }
                 }),
                 toolStarted: own((step) => {
-                    addRow({ kind: 'tool', text: '', tool: step.tool, step, label: toolRowText(step, t), done: false });
+                    addRow({ kind: 'tool', text: '', tool: step.tool, step, label: stepLineText(step, t), done: false });
                 }),
                 toolDetailed: own((updates) => {
                     const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
                     if (!row?.step) return;
                     const step = { ...row.step, ...updates };
-                    patchRow(row.id, { step, label: toolRowText(step, t) });
+                    patchRow(row.id, { step, label: stepLineText(step, t) });
                 }),
                 needsYou: own((kind) => {
                     // A permission can be answered out loud; a question card is answered on screen.
@@ -491,7 +491,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     patchRow(row.id, {
                         done: true,
                         ok,
-                        ...(step ? { step, label: toolRowText(step, t) } : {}),
+                        ...(step ? { step, label: stepLineText(step, t) } : {}),
                         ...(result ? { result } : {}),
                         ...(image ? { image } : {}),
                     });

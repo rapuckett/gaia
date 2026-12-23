@@ -46,18 +46,18 @@ import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '.
 import {
     AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
     formatToolLatency, getToolLabels, isBackgroundStep, matchesStepFilter, readableListValue,
-    skillName, thoughtLabel, toTimeline,
+    skillName, thoughtLabel, toTimeline, toolRowText,
     type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
-import { plainTranslator, tEn, useT, type Translate } from '../i18n/useT';
-import { TOOL_ACTION_ALIASES, localizeCommandTitle, localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
+import { tEn, useT, type Translate } from '../i18n/useT';
+import { localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
 import { warningText } from '../utils/streamSteps';
 import { ensureModel } from '../stores/modelNeededStore';
 import './AgentActivity.css';
 import { StatusRing, type RingStatus } from './StatusRing';
 import { MoodHostContext, StepGlyph } from './StepGlyph';
 import { eyesPhase, type EyesGlyph, type EyesPhase } from '../utils/gaiaEyes';
-import { visibleName, markStrayDirection } from './CalendarApproval';
+import { markStrayDirection } from './CalendarApproval';
 import {
     ChunksView,
     CommandOutputView,
@@ -198,127 +198,6 @@ export function toolActionLabel(
     const meta = getToolMeta(canonical);
     const label = sayFn(meta.activeLabel.ref, meta.activeLabel.params);
     return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
-}
-
-/** Steps GAIA takes itself, not the model: their own label is in the UI's language, unlike a narration. */
-const GAIA_WRITTEN_TOOLS = new Set(['index_documents']);
-
-/** Tools that run a command or script; their rows read "Running command: <it>", then "Ran command: <it>". */
-const COMMAND_TOOLS = new Set(['run_shell_command', 'run_python', 'execute_python_file', 'wait_for_condition']);
-
-/** The fallback line for a tool row that arrived without a narration (older saved turns); `title` names a call that never ran. */
-function toolFallbackLabel(step: AgentStep, t: Translate, title?: string): string {
-    const meta = getToolMeta(step.tool, step);
-    const label = title ?? meta.activeLabel;
-    // The done-label ("Wrote file") would claim a failed, denied or stopped call succeeded.
-    const unfinished = step.success == null && !step.result;
-    return step.active
-        ? say(t, meta.activeLabel)
-        : step.skipped ? t('tool.notSaved')
-        : step.timedOut ? t('tool.timedOut', { label })
-        : step.autoDeclined ? t('tool.autoDeclined', { label })
-        : step.declined ? t('tool.declined', { label })
-        : step.refused ? t('tool.refused', { label })
-        : step.success === false ? t('tool.failed', { label: meta.activeLabel })
-        : unfinished ? t('tool.unfinished', { label: meta.activeLabel }) : say(t, meta.label);
-}
-
-/** The detail of a narration that only spells out the tool's id ("Running calculators/show tip calculator"), or null. */
-function nameOnlyNarration(step: AgentStep): { detail?: string } | null {
-    if (!step.narration || !step.tool) return null;
-    // Mirrors _humanize_tool in event_narration.py for a tool whose name opens with no known verb.
-    const guess = `Running ${step.tool.split(/[_\-.\s]+/).filter(Boolean).join(' ').toLowerCase()}`;
-    if (step.narration === guess) return {};
-    return step.narration.startsWith(`${guess}: `) ? { detail: step.narration.slice(guess.length + 2) } : null;
-}
-
-const MEMORY_WRITE_ROWS = new Set(['remember', 'update_memory', 'forget']);
-
-/** "Saving to memory: <fact>" once the save succeeded: "Saved to memory: <fact>". Null for any other row. */
-function finishedMemoryRow(step: AgentStep, bare: string | undefined, t: Translate): string | null {
-    if (step.active || step.success !== true || !step.narration || !bare || !MEMORY_WRITE_ROWS.has(bare)) return null;
-    const activeKey = `tool.${bare}.active` as MessageKey;
-    const doneKey = `tool.${bare}.done` as MessageKey;
-    const prefix = `${tEn(activeKey)}: `;
-    if (!step.narration.startsWith(prefix)) return null;
-    const detail = step.narration.slice(prefix.length);
-    if (bare === 'forget' && detail === '[private]') return t('tool.forget.doneSensitive');
-    return t.bare('live.toolAction', { action: t(doneKey), detail });
-}
-
-/** The one plain line a tool row shows by default, and the live line while it runs. */
-/** `settled` words a finished step in the past tense; the live line keeps its words while the next step starts. */
-export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true): string {
-    // The server only knew the tool's id; GAIA's own label says it in the chosen language.
-    const guessed = nameOnlyNarration(step);
-    if (guessed) {
-        const label = toolFallbackLabel(step, t);
-        return guessed.detail ? t.bare('live.toolAction', { action: label, detail: compactDetail(guessed.detail) }) : label;
-    }
-    // Narration can only humanize the prefixed tool id; the connector's own name says more.
-    if (step.mcpServerLabel) return toolFallbackLabel(step, t);
-    // GAIA writes this row itself, so it can say it in the UI's language.
-    if (step.tool === 'use_skill' && step.detail) return t('activity.usingSkill', { name: visibleName(step.detail) });
-    if (GAIA_WRITTEN_TOOLS.has(step.tool ?? '')) return toolFallbackLabel(step, t);
-    const bare = step.tool?.slice(step.tool.lastIndexOf('/') + 1);
-    // A present-tense narration alone would read as if a call that never ran had run; it says what was turned down.
-    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped) && !step.active) {
-        // Each language gets its own title, so a bracketed line brackets once.
-        return t.compose((_, code) => {
-            const own = plainTranslator(code);
-            return toolFallbackLabel(step, own, notRunTitle(step, bare, own));
-        });
-    }
-    // A bare present-tense label from tool_start ("Listing automations") switches to past tense once finished.
-    const saved = finishedMemoryRow(step, bare, t);
-    if (saved) return saved;
-    if (!step.active && bare && isMessageKey(`tool.${bare}.done`) && isMessageKey(`tool.${bare}.active`)) {
-        const present = tEn(`tool.${bare}.active` as MessageKey);
-        if (step.narration === present) return toolFallbackLabel(step, t);
-        // A command row names what it ran, and says "Ran" once it has.
-        if (COMMAND_TOOLS.has(bare) && step.narration?.startsWith(`${present}: `)) {
-            const detail = markStrayDirection(step.narration.slice(present.length + 2));
-            return t.bare('live.toolAction', { action: toolFallbackLabel(step, t), detail: compactDetail(detail) });
-        }
-        // "Searching web: q" says "Searched web: q" once it worked; a failed call keeps its words.
-        if (settled && ranFine(step) && step.narration && !step.modelTitle) {
-            const doneKey = `tool.${bare}.done` as MessageKey;
-            for (const said of presentForms(present)) {
-                if (step.narration === said) return t(doneKey);
-                if (step.narration.startsWith(`${said}: `)) {
-                    const detail = markStrayDirection(step.narration.slice(said.length + 2));
-                    return t.bare('live.toolAction', { action: t(doneKey), detail: compactDetail(detail) });
-                }
-            }
-        }
-    }
-    // GAIA's own plain title for a command, in the chosen language; a model's own title stays as written.
-    if (bare === 'run_shell_command' && step.narration && !step.modelTitle) {
-        const titled = localizeCommandTitle(t, step.narration, settled && !step.active && ranFine(step));
-        if (titled) return titled;
-    }
-    return step.narration ? localizeNarration(t, compactNarration(markStrayDirection(step.narration))) : toolFallbackLabel(step, t);
-}
-
-/** A finished call that worked: its row can say what it did, in the past tense. */
-function ranFine(step: AgentStep): boolean {
-    return step.success === true || (step.success == null && !!step.result);
-}
-
-/** A tool's present-tense label as GAIA's UI writes it, and as the backend may ("Searching the web"). */
-function presentForms(present: string): string[] {
-    return [present, ...Object.entries(TOOL_ACTION_ALIASES).filter(([, key]) => tEn(key) === present).map(([said]) => said)];
-}
-
-/** What a call that never ran would have done, in plain words ("Running command: ls -la", "Listing files in src"); none for a bare tool label. */
-function notRunTitle(step: AgentStep, bare: string | undefined, t: Translate): string | undefined {
-    if (!step.narration) return undefined;
-    if (bare && isMessageKey(`tool.${bare}.active`) && step.narration === tEn(`tool.${bare}.active` as MessageKey)) return undefined;
-    if (bare === 'run_shell_command' && !step.modelTitle) {
-        const titled = localizeCommandTitle(t, step.narration);
-        if (titled) return titled;
-    }
-    return localizeNarration(t, compactNarration(markStrayDirection(step.narration)));
 }
 
 const COMPACT_DETAIL_CHARS = 48;
@@ -670,7 +549,7 @@ export function formatElapsed(seconds: number): string {
 }
 
 export {
-    argRows, autoApprovalMode, formatToolLatency, readableListValue, thoughtLabel, toTimeline,
+    argRows, autoApprovalMode, formatToolLatency, readableListValue, thoughtLabel, toTimeline, toolRowText,
 } from '../utils/agentActivity.core';
 export type { TimelineItem } from '../utils/agentActivity.core';
 

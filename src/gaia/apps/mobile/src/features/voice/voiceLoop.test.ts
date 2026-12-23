@@ -485,8 +485,7 @@ describe('the voice loop on the phone', () => {
             expect(state().waiting).toBe(false);
             expect(toolRow()).toMatchObject({ done: false, label: 'Deleting old-leaf-list.txt' });
             r.feed(...ran);
-            // The phone chat's step row keeps the command's title once it has run.
-            expect(toolRow()).toMatchObject({ done: true, ok: true, label: 'Deleting old-leaf-list.txt' });
+            expect(toolRow()).toMatchObject({ done: true, ok: true, label: 'Deleted old-leaf-list.txt' });
         });
 
         it('never words a denied command as one that ran', async () => {
@@ -494,10 +493,7 @@ describe('the voice loop on the phone', () => {
             await started(r);
             await hear(r, 'delete the list');
             r.feed(...asked, ...answered(false));
-            expect(toolRow()).toMatchObject({
-                ok: false,
-                label: en('tool.declined', { label: en('tool.run_shell_command.active') }),
-            });
+            expect(toolRow()).toMatchObject({ ok: false, label: 'You declined: Deleting old-leaf-list.txt' });
         });
 
         it('a turn that fails says so', async () => {
