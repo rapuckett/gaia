@@ -4,7 +4,7 @@
 import { searchSettings, type SearchEntry } from '@webui/components/settings/settingsSearch';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 
-import { isSectionId, type SectionId } from './sections';
+import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
 
 /** The phone's anchor for each PC setting it shows (see `SettingsAnchor`); `{}` opens the section. A setting missing here is left out of the results. */
 const ON_PHONE: Partial<Record<MessageKey, { target?: string }>> = {
@@ -80,7 +80,7 @@ function toHit(entry: SearchEntry): SettingsHit | null {
     if (entry.label === 'runMode.settings.title') return { label: 'settings.section.mode', section: 'mode', setting: false };
     const section = entry.section === 'agent' ? 'model' : entry.section;
     if (!isSectionId(section)) return null;
-    if (entry.label === `settings.section.${section}`) return { label: entry.label, section, setting: false };
+    if (entry.label === `settings.section.${section}`) return { label: SETTINGS_SECTIONS[section].titleKey, section, setting: false };
     const phone = ON_PHONE[entry.label];
     if (!phone) return null;
     return { label: entry.label, params: entry.params, section, setting: true, target: phone.target, provider: entry.provider };

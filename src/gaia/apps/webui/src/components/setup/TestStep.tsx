@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { ChevronRight, Loader2, Minus } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
-import { ref, type MessageKey, type Param, type Params } from '../../i18n/registry';
+import { ref, type Param } from '../../i18n/registry';
 import { StatusRing } from '../StatusRing';
 import * as api from '../../services/api';
 import { requestErrorParam } from '../../utils/requestErrors';
@@ -16,6 +16,9 @@ import { formatSize } from './format';
 import { SetupFooter } from './SetupFooter';
 import { Presence } from '../motion';
 import { CopyPre } from './CopyPre';
+import { onNative, requiredFailures, testHeading } from './testHeading.core';
+
+export { testHeading };
 
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 const WHY: Record<string, Parameters<Translate>[0]> = {
@@ -38,9 +41,6 @@ const CAUSE: Record<string, Parameters<Translate>[0]> = {
 
 const NATIVE = 'gaiacpp';
 
-/** The real chat ran on gaiacpp and that agent, not the model, failed it. */
-const onNative = (r: SetupTest) => r.job === 'agent' && r.agent === NATIVE;
-
 function jobLabel(job: SetupTest['job'], t: Translate): string {
     return t(`setup.test.job.${job}`);
 }
@@ -55,24 +55,6 @@ function resultText(row: SetupTest, t: Translate): string {
     if (row.state === 'failed') return t('setup.test.failed');
     if (row.state === 'skipped') return t('setup.test.skipped');
     return row.seconds != null ? t('setup.test.passedIn', { seconds: String(Math.round(row.seconds)) }) : t('setup.test.passed');
-}
-
-/** Failed tests of the parts setup needs; an optional extra's failure holds nothing up. */
-function requiredFailures(run: SetupRunStatus, catalog: SetupCatalogEntry[]): SetupTest[] {
-    return (run.tests ?? []).filter((r) => r.state === 'failed'
-        && !catalog.find((e) => e.id === r.subject)?.roles.some((role) => ['speech', 'voice', 'image_creation'].includes(role)));
-}
-
-/** The Test screen's title and the line under it: what is happening, or what went wrong. */
-export function testHeading(run: SetupRunStatus, catalog: SetupCatalogEntry[]): { title: MessageKey; params?: Params; lede: MessageKey } {
-    const lede = 'setup.download.ledeKept';
-    if (run.state === 'cancelled') return { title: 'setup.test.titleStopped', lede };
-    if (run.state !== 'failed') return { title: 'setup.test.title', lede: 'setup.test.lede' };
-    const required = requiredFailures(run, catalog);
-    if (required.some(onNative)) return { title: 'setup.test.titleNative', lede };
-    if (required.some((r) => r.kind === 'memory' || r.kind === 'memory_in_use') && !required.some((r) => r.cause)) return { title: 'setup.test.titleMemory', lede };
-    if (run.components?.agent === 'failed') return { title: 'setup.test.titleNoAgent', lede };
-    return { title: 'setup.test.titleFailed', lede };
 }
 
 interface Props {

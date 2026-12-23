@@ -8,7 +8,7 @@ import type { SetupComponent, SetupModelProgress, SetupPlan, SetupRunStatus } fr
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Rules, Spinner, Stack, Text, TextField } from '@/ui';
 import { Check, ChevronDown, ChevronUp, CircleAlert, Circle, Pause, RotateCw, X } from '@/ui/icons';
 
 import { collapseProgress } from '../sheets/logLines';
@@ -149,8 +149,8 @@ export function DownloadContents({ plan, run, onRetry, busy }: { plan: SetupPlan
     const ended = run.state !== 'running' && run.state !== 'verifying';
     const modelFailed = (run.models ?? []).some((m) => m.state === 'failed');
     return (
-        <Card accessibilityLabel={t('setup.contents.title')} testID="download-contents">
-            <Stack gap="md">
+        <Stack gap="md" accessibilityLabel={t('setup.contents.title')} testID="download-contents">
+            <Rules>
                 {(plan.components ?? []).map((c) => {
                     const reported = run.components?.[c.id] as RunState;
                     // A run that ended mid-step left that step unfinished, not still working.
@@ -208,8 +208,8 @@ export function DownloadContents({ plan, run, onRetry, busy }: { plan: SetupPlan
                         </Stack>
                     );
                 })}
-            </Stack>
-        </Card>
+            </Rules>
+        </Stack>
     );
 }
 

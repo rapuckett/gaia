@@ -16,6 +16,7 @@ import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextF
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
+import { SetupHead } from '../SetupHead';
 import { SetupFooter } from '../SetupFooter';
 import { formatPrice } from './cloudPrice';
 import { localSearchModels, localSearchSize } from './localSearch';
@@ -230,7 +231,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
 
     return (
         <Stack gap="md" testID="key-screen">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.key.title')}</Text>
+            <SetupHead title={t('setup.key.title')} eyes={{ phase: 'wait' }} />
             {providers.error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(providers.error, t).text} detail={describeHttpFailure(providers.error, t).detail} /></Presence> : null}
             <ChoiceList
                 options={options}

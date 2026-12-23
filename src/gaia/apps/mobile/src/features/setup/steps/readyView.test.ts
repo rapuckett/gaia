@@ -12,6 +12,12 @@ describe('starterCards', () => {
         expect(starterCards(cards, false).map((c) => c.skill)).toEqual(['summarize']);
         expect(starterCards(cards, true).map((c) => c.skill)).toEqual(['summarize', 'check-in']);
     });
+
+    it('leaves "Inbox triage" out where mail can\'t be read', () => {
+        const withMail = [{ skill: 'summarize' }, { skill: 'inbox-triage' }] as StartCard[];
+        expect(starterCards(withMail, false, true).map((c) => c.skill)).toEqual(['summarize']);
+        expect(starterCards(withMail, false, false).map((c) => c.skill)).toEqual(['summarize', 'inbox-triage']);
+    });
 });
 
 describe('summaryRows', () => {

@@ -602,12 +602,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </button>
                 </div>
             )}
-            {/* Appears on the first early tap and keeps its space, so fading out when the card arms moves nothing. */}
-            <Presence show={heldBack} kind="height">
-                <p className={`perm-card-wait${armed ? '' : ' is-shown'}`} role="status" aria-live="polite" aria-hidden={armed || undefined}>
-                    {t('prompt.armingWait')}
-                </p>
-            </Presence>
+            {/* A caption-height slot present from the start: the line only fades in on an early tap, so the card never changes height. */}
+            <p className={`perm-card-wait${heldBack && !armed ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={heldBack && !armed ? undefined : true}>
+                {t('prompt.armingWait')}
+            </p>
             <Presence show={!!error} kind="height">
                 {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
             </Presence>

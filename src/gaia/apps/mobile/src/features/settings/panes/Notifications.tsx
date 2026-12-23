@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import type { MessageKey } from '@webui/i18n/registry';
-import type { ChatAlertEvent, AlertMode } from '@webui/utils/alertSettings.core';
+import type { AlertMode, ChatAlertEvent } from '@webui/utils/alertSettings.core';
 
+import { LocalTestBanner } from '@/features/push/LocalTestBanner';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { useT } from '@/i18n/useT';
 import { useAlertSettings } from '@/state/alertSettings';
@@ -36,6 +37,7 @@ export default function Notifications() {
                 <PushSettingsRow />
             </SettingsAnchor>
             <SettingsAnchor name="alerts">
+                <Stack gap="lg">
                 <Card>
                     <Stack gap="lg">
                         {EVENTS.map((event) => (
@@ -52,12 +54,18 @@ export default function Notifications() {
                                 />
                             </Stack>
                         ))}
+                        <LocalTestBanner />
+                    </Stack>
+                </Card>
+                <Card>
+                    <Stack gap="lg">
                         <Text role="label" tone="muted">
                             {t('mobileApp.settings.alerts.bannersHint')}
                         </Text>
                         <Switch label={t('settings.alerts.sound')} value={sound} onValueChange={(on) => update({ sound: on })} testID="alerts-sound" />
                     </Stack>
                 </Card>
+                </Stack>
             </SettingsAnchor>
 
             <SettingsAnchor name="keep-awake">

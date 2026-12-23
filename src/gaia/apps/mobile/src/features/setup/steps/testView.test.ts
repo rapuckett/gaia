@@ -38,6 +38,9 @@ describe('which explanation a failed test shows', () => {
         const view = testView(stopped([test({ job: 'agent', subject: null, kind: 'missing' })], { components: { agent: 'failed' } }), [], true);
         expect(view.modelAtFault).toBe(false);
         expect(view.agentNotInstalled).toBe(true);
+        expect(view.agentWhy).toBe('setup.test.why.hub');
+        const noRelease = testView(stopped([], { components: { agent: 'failed' }, component_kinds: { agent: 'no_release' } } as never), [], true);
+        expect(noRelease.agentWhy).toBe('setup.test.why.noRelease');
     });
 });
 

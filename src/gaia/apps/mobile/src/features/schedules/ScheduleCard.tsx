@@ -13,7 +13,7 @@ import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, R
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
-import { describeSchedule, formatNextRun, formatTime } from '@webui/utils/scheduleText.core';
+import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
     active: { label: 'schedules.status.active', tone: 'success' },
@@ -130,9 +130,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             </Text>
                             <Text role="label" tone="muted">
                                 {when((say, locale) =>
-                                    say('schedules.card.next', {
-                                        when: schedule.status === 'paused' ? say('schedules.status.paused') : formatNextRun(schedule.next_run_at, now, say, locale),
-                                    }),
+                                    schedule.status === 'paused' ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, locale),
                                 )}
                             </Text>
                         </Row>
