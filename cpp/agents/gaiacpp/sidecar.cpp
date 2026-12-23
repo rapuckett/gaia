@@ -2120,9 +2120,10 @@ private:
         auto run = std::make_shared<Run>();
         run->id = runId;
         // As on the Python agent: a card needs a chat to hold the answer and a caller who can give one.
-        run->unattended = sid.empty() || (body.contains("can_answer_questions") &&
-                                          body["can_answer_questions"].is_boolean() &&
-                                          !body["can_answer_questions"].get<bool>());
+        // A warm-up has no chat yet but primes the attended prompt the chat's first turn sends.
+        run->unattended = (sid.empty() && !warmUp) ||
+                          (body.contains("can_answer_questions") && body["can_answer_questions"].is_boolean() &&
+                           !body["can_answer_questions"].get<bool>());
         if (body.contains("surface") && body["surface"].is_string()) run->surface = body["surface"].get<std::string>();
         run->skipPermissions = skipPermissions || fullAccess;
         run->timeLimit = timeLimit;
