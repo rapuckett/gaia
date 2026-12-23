@@ -125,7 +125,7 @@ def load() -> str:
     if not token:
         raise DiscordCredentialsError(
             "Discord is not connected on this machine: no bot token is stored. "
-            "Connect it in Settings → Messaging → Discord, or with /discord setup "
+            "Connect it in Settings › Messaging › Discord, or with /discord setup "
             "in the terminal app. Docs: https://amd-gaia.ai/docs/guides/discord"
         )
     return token

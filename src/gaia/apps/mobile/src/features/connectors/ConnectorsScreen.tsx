@@ -360,7 +360,7 @@ function UnavailableTile({ connector }: { connector: UnavailableConnectorRow }) 
 
 /**
  * The one notice for connectors the PC's key store held back: its prompt still open, or refused with Try again,
- * as Settings → Model's key notice offers. The list is read again once Try again settles.
+ * as Settings › Model's key notice offers. The list is read again once Try again settles.
  */
 function KeyStoreNotice({ state, onSettled }: { state: ConnectorKeyStore; onSettled: () => void }) {
     const t = useT();

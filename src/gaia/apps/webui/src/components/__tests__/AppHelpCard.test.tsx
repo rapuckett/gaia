@@ -193,14 +193,12 @@ describe('open buttons', () => {
         show({ open: 'settings.skills' });
         fireEvent.click(button('Open Settings › Skills')!);
         expect(useChatStore.getState().settingsSection).toBe('skills');
-        expect(useChatStore.getState().showSkills).toBe(false);
     });
 
     it('send an older chat\'s Skills page card to Settings › Abilities › Skills', () => {
         show({ open: 'page.skills' });
         fireEvent.click(button('Open Settings › Skills')!);
         expect(useChatStore.getState().settingsSection).toBe('skills');
-        expect(useChatStore.getState().showSkills).toBe(false);
     });
 
     it('skip a place the app does not have', () => {

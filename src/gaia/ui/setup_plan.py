@@ -920,7 +920,7 @@ def choose_chat_model(
     ):
         raise UnknownModel(
             f"GAIA hasn't tested {_display_name(model_id)}, so it is offered only "
-            "with Experimental backends on (Settings → Advanced → Model server). "
+            "with Experimental backends on (Settings › Advanced › Model server). "
             "Choose another chat model, or turn that on first."
         )
     if entry is None and any(
@@ -946,7 +946,7 @@ def choose_chat_model(
     if entry is None or not entry["chat_choice"]:
         raise UnknownModel(
             f"{model_id} is not a chat model GAIA knows or one this Lemonade "
-            "Server has downloaded. Download it first (Settings → Model provider in the "
+            "Server has downloaded. Download it first (Settings › Model provider in the "
             "Agent UI), then pick it."
         )
     model_id = entry["id"]
@@ -1272,7 +1272,7 @@ def _download_entry(model_id: str):
     if entry is None:
         raise UnknownModel(
             f"{model_id} is not a model GAIA knows or one in this Lemonade "
-            "Server. Add it in Settings → Model provider first."
+            "Server. Add it in Settings › Model provider first."
         )
     return plan, entry
 

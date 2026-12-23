@@ -223,7 +223,7 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
             case 'features': return <FeatureSettings />;
             case 'images': return <ImageSettings />;
             case 'permissions': return <PermissionsSettings />;
-            case 'skills': return <SkillsPage inSettings onUseSkill={(name) => { close(); onUseSkill(name); }} />;
+            case 'skills': return <SkillsPage onUseSkill={(name) => { close(); onUseSkill(name); }} />;
             case 'connectors': return <ConnectorsPane />;
             case 'messaging': return <MessagingPane />;
             case 'devices': return devicesAvailable ? <DevicesPane /> : null;

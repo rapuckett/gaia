@@ -10,6 +10,7 @@ import { isInstallScreen } from './utils/engineInstall';
 import { purgeLegacyAlwaysAllow } from './stores/notificationStore';
 import { applyTheme, markTitleBar, resolveTheme, syncTitleBar, watchTitleBarScrim } from './utils/theme';
 import { applyPalette } from './utils/palette';
+import { trackInputModality } from './utils/inputModality';
 import { useChatStore } from './stores/chatStore';
 import { applyLocale } from './i18n/registry';
 import { registerServiceWorker } from './pwa/register';
@@ -35,6 +36,7 @@ applyLocale(ui.locale);
 // The window controls follow the language, because it moves the sidebar under them.
 syncTitleBar();
 watchTitleBarScrim();
+trackInputModality();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

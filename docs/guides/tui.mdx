@@ -1071,7 +1071,7 @@ giving up on something you never saw.
 | `ask` (default) | Every shell command except plain reads inside the allowed folders, every Python run and file write |
 | `accept edits` | Shell commands and Python still ask. File edits inside the folder you started GAIA in run without asking. Hidden files and folders (`.git/`, `.bashrc`, `.github/`), folders on your `PATH`, and a file that would stand in for a real program on Windows (`git.bat`) still ask. So do `.py` files and pytest config files while a loaded skill lets GAIA run `python` or `pytest` unasked, unless your message names the file. Started from your home folder or a drive root, nothing is auto-accepted |
 | `workspace` | Edits as in `accept edits`, and shell commands that start in that folder, run without asking, the commands in a sandbox — see [Workspace mode](#workspace-mode). Everything else asks as in `ask` |
-| `full access` | Nothing — see below. Deletes run only here: in the other modes they are refused, not asked |
+| `full access` | Nothing — see below. Deletes run without a card only here: in the other modes the Full-featured agent refuses them, and Fast and light asks first |
 
 Full access is never switched on by a stray keypress. The first time `Shift+Tab`
 reaches it in a session, GAIA explains what it does and stays in `ask`; type
@@ -1112,7 +1112,7 @@ started GAIA in:
   the folder, installs into the system, pushes to a remote or reaches your local
   network, one that starts outside the folder, one that needs the internet
   (`pip install`, `npm install`, `git fetch`, `curl`), Python runs, and every
-  other gated tool. Deletes stay refused. A prompt you decline, or one that times out,
+  other gated tool. A delete stays refused on the Full-featured agent, and asks on Fast and light. A prompt you decline, or one that times out,
   isn't put to you again in that request, and the agent carries on with what it
   may do.
 

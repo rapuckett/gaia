@@ -114,7 +114,7 @@ export const colors = {
         bgRecessed: '#181A1E',
         switchKnob: '#F0F1F3',
         textPrimary: '#F0F1F3',
-        textSecondary: '#AEB4BC',
+        textSecondary: '#ABB1B9',
         textMuted: '#AEB4BC',
         textInverse: '#1D2024',
         border: '#3D4043',

@@ -1107,7 +1107,7 @@ function _restorePinAfterFailedInstall(previousPin, failedTag) {
       params: { tag: failedTag, path: UPDATE_CONFIG_PATH, reason },
       message:
         `The pin to ${failedTag} could not be undone in ${UPDATE_CONFIG_PATH} ` +
-        `(${reason}) — fix that file, then use Unpin in Settings → General → Updates.`,
+        `(${reason}) — fix that file, then use Unpin in Settings › General › Updates.`,
     };
   }
   if (!previousPin) {
@@ -1314,7 +1314,7 @@ async function revertUpdate() {
     throw _userError(
       "noEarlier",
       { url: RELEASES_PAGE },
-      `There is no earlier GAIA version to go back to on this PC. Pick one in Settings → General → Updates, or download it from ${RELEASES_PAGE}.`
+      `There is no earlier GAIA version to go back to on this PC. Pick one in Settings › General › Updates, or download it from ${RELEASES_PAGE}.`
     );
   }
   log("info", `Going back to GAIA ${version}`);
@@ -1367,7 +1367,7 @@ async function revertToLastWorking() {
     throw _userError(
       "noEarlier",
       { url: RELEASES_PAGE },
-      `There is no earlier GAIA version to go back to on this PC. Pick one in Settings → General → Updates, or download it from ${RELEASES_PAGE}.`
+      `There is no earlier GAIA version to go back to on this PC. Pick one in Settings › General › Updates, or download it from ${RELEASES_PAGE}.`
     );
   }
   if (state.status === STATES.DOWNLOADING) {

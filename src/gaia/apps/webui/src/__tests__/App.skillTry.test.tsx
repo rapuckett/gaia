@@ -79,7 +79,7 @@ beforeEach(() => {
         sessions: [], currentSessionId: null, messages: [], agents: [], pendingPrompt: null,
         draftPermissionMode: 'ask', draftPermissionModeChosen: false,
         defaultPermissionMode: 'ask', defaultPermissionModeKnown: false,
-        showMemoryDashboard: false, showSchedules: false, showSkills: false, settingsSection: null, draftDocumentIds: [],
+        showMemoryDashboard: false, showSchedules: false, settingsSection: null, draftDocumentIds: [],
     });
 });
 
@@ -97,7 +97,7 @@ async function advance(ms: number) {
 // The page loads on demand; under fake timers its import would not settle in time.
 beforeAll(() => import('../components/SkillsPage'));
 
-describe('trying a skill from the Skills page', () => {
+describe('trying a skill from Settings › Abilities › Skills', () => {
     it('opens a new chat with the prompt in the box, and sends nothing', async () => {
         mocked.listSkills.mockResolvedValue({
             skills: [{ name: 'pdf-forms', description: 'Fill PDF forms', version: null, tier: null, tools: [], path: '/s/pdf-forms/SKILL.md', source: 'agent-bundled' }],
@@ -106,13 +106,13 @@ describe('trying a skill from the Skills page', () => {
         mocked.listFeaturedSkillLibraries.mockResolvedValue({ libraries: [] });
         render(<App />);
         await advance(0);
-        act(() => useChatStore.getState().setShowSkills(true));
+        act(() => useChatStore.getState().openSettings('skills'));
         await advance(0);
         const row = screen.getByText('pdf-forms').closest('li')!;
         fireEvent.click(within(row).getByRole('button', { name: /Try .* in a new chat/ }));
         await advance(0);
 
-        expect(useChatStore.getState().showSkills).toBe(false);
+        expect(useChatStore.getState().settingsSection).toBeNull();
         const box = screen.getByLabelText('Message') as HTMLTextAreaElement;
         expect(box.value).toBe('Load the pdf-forms skill, then tell me briefly what it lets you do.');
         expect(mocked.createSession).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ describe('trying a skill from the Skills page', () => {
     });
 
     async function tryFromSkillsPage(skill: string) {
-        act(() => useChatStore.getState().setShowSkills(true));
+        act(() => useChatStore.getState().openSettings('skills'));
         await advance(0);
         const row = screen.getByText(skill).closest('li')!;
         fireEvent.click(within(row).getByRole('button', { name: /Try .* in a new chat/ }));

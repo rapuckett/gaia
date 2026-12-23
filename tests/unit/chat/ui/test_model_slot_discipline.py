@@ -9,7 +9,7 @@
 * A stopped turn's pre-flight does not go on to load a model.
 * An auto-title runs on the side slot under the same lease and lock as a turn,
   and never loads a model.
-* Settings → Load goes through the lease and the load lock, and asks first
+* Settings › Load goes through the lease and the load lock, and asks first
   while a chat is answering.
 """
 
@@ -329,7 +329,7 @@ def test_title_wait_cap_overrides_a_longer_env_limit(title_client, monkeypatch):
     assert limits == [30.0]
 
 
-# ── Settings → Load: through the lease, and asks while a chat answers ────────
+# ── Settings › Load: through the lease, and asks while a chat answers ────────
 
 
 @pytest.fixture

@@ -70,7 +70,7 @@ describe('a turn that failed on a model the server does not have', () => {
         expect(describeFailedTurn('Pick a smaller model in Settings › Agent & model.').sections).toEqual(['model']);
         expect(describeFailedTurn('Pick a smaller model in Settings > Model.').sections).toEqual(['model']);
         expect(describeFailedTurn('Pick a smaller model in Settings › Models › Model provider.').sections).toEqual(['model']);
-        expect(describeFailedTurn('Unpin it in Settings → General → Updates.').sections).toEqual(['general']);
+        expect(describeFailedTurn('Unpin it in Settings › General › Updates.').sections).toEqual(['general']);
     });
 
     it('lands on the setting the sentence names, with no way "back" to a Settings tab it never came from', () => {

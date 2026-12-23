@@ -31,7 +31,7 @@ function connector(id: string, configured: boolean): ConnectorRow {
     };
 }
 
-const GOOGLE_ERR = 'NOT_CONNECTED: google is not currently connected. Connect it in Settings → Connectors → Google.';
+const GOOGLE_ERR = 'NOT_CONNECTED: google is not currently connected. Connect it in Settings › Connectors › Google.';
 const MS_ERR = 'NOT_CONNECTED: microsoft is not currently connected.';
 const AMBIGUOUS_ERR = 'AUTH_REQUIRED: connect an email account to continue.';
 

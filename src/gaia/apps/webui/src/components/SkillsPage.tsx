@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Loader2, X } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import * as api from '../services/api';
 import type { MessageKey, Params } from '../i18n/registry';
 import { useT } from '../i18n/useT';
-import { useChatStore } from '../stores/chatStore';
-import { CLAIMS_ESCAPE, useEscapeToClose } from '../hooks/useEscapeToClose';
+import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { requestErrorText } from '../utils/requestErrors';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { AddSkillsFromLink } from './settings/AddSkillsFromLink';
@@ -34,11 +33,9 @@ function skipReason(why: string): MessageKey {
     return 'settings.skills.skipped.other';
 }
 
-/** The Skills page: the skills GAIA can load, with a way to start a chat that uses one. */
-/** The Skills page; `inSettings` shows it as Settings › Abilities › Skills, under the page's own title. */
-export function SkillsPage({ onUseSkill, inSettings = false }: { onUseSkill: (name: string) => void; inSettings?: boolean }) {
+/** Settings › Abilities › Skills: the skills GAIA can load, with a way to start a chat that uses one. */
+export function SkillsPage({ onUseSkill }: { onUseSkill: (name: string) => void }) {
     const t = useT();
-    const close = useChatStore((s) => s.setShowSkills);
     const [skills, setSkills] = useState<SkillInfo[] | null>(null);
     const [invalid, setInvalid] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
@@ -61,9 +58,6 @@ export function SkillsPage({ onUseSkill, inSettings = false }: { onUseSkill: (na
         window.addEventListener('focus', load);
         return () => { active.current = false; window.removeEventListener('focus', load); };
     }, [load]);
-
-    // The remove sheet and the search box register above this and take Escape first.
-    useEscapeToClose(!inSettings, () => close(false));
 
     const remove = async (name: string) => {
         setRemoving({ name, busy: true });
@@ -120,7 +114,7 @@ export function SkillsPage({ onUseSkill, inSettings = false }: { onUseSkill: (na
 
     const pane = (
         <div className="settings-pane skills-inner">
-            {inSettings && <h2 className="settings-pane-title">{t('settings.section.skills')}</h2>}
+            <h2 className="settings-pane-title">{t('settings.section.skills')}</h2>
             <p className="settings-pane-lede">{t('settings.skills.lede')}</p>
             <details className="settings-more">
                 <summary><ChevronDown size={13} className="settings-disclosure-chevron" aria-hidden="true" /> {t('settings.model.howItWorks')}</summary>
@@ -188,19 +182,5 @@ export function SkillsPage({ onUseSkill, inSettings = false }: { onUseSkill: (na
             )}
         </div>
     );
-    if (inSettings) return pane;
-
-    return (
-        <div className="skills-page">
-            <header className="skills-header">
-                <h1>{t('settings.section.skills')}</h1>
-                <button type="button" className="btn-icon-sm" onClick={() => close(false)} aria-label={t('skills.close')} title={t('skills.close')}>
-                    <X size={16} aria-hidden="true" />
-                </button>
-            </header>
-            <div className="skills-body">
-                {pane}
-            </div>
-        </div>
-    );
+    return pane;
 }

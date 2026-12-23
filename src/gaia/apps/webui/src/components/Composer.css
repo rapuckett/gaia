@@ -192,6 +192,12 @@
 
 .composer-status .composer-chip-label { flex-shrink: 0; max-width: 100%; }
 
+/* "Full-featured · Full": the agent's name, then how much of it runs. */
+.composer-chip-agent .composer-chip-detail::before {
+    content: '·';
+    margin-inline-end: 5px;
+}
+
 @container composer-status (max-width: 700px) {
     .run-mode-customize-word { display: none; }
 }

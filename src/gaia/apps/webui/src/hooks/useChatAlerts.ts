@@ -70,7 +70,7 @@ function showBanner(sessionId: string, title: string, body: string): void {
         return;
     }
     if (Notification.permission !== 'granted') {
-        log.system.warn(`Browser notifications are ${Notification.permission}; allow them in Settings → Notifications.`);
+        log.system.warn(`Browser notifications are ${Notification.permission}; allow them in Settings › Notifications.`);
         return;
     }
     const n = new Notification(title, { body, tag: `gaia-${sessionId}` });

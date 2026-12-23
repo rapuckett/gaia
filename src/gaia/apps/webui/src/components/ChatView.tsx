@@ -1519,6 +1519,13 @@ export function ChatView({ sessionId }: ChatViewProps) {
     }), [sessionId]);
     const openVoiceMode = useCallback(() => openVoice(sessionId, voiceHost, { phone }), [sessionId, voiceHost, phone]);
     useEffect(() => () => { if (useVoiceStore.getState().sessionId === sessionId) closeVoice(); }, [sessionId]);
+    // The new-chat box's voice button made this chat: open voice mode once, here.
+    const voiceRequested = useChatStore((s) => s.pendingVoice === sessionId);
+    useEffect(() => {
+        if (!voiceRequested) return;
+        useChatStore.getState().setPendingVoice(null);
+        if (!retiredAgent) openVoiceMode();
+    }, [voiceRequested, retiredAgent, openVoiceMode]);
     useEffect(() => { if (!isStreaming) chatIdle(); }, [isStreaming]);
 
     // Re-attach to a turn still running server-side (#1580), whenever this view

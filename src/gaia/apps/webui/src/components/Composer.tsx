@@ -23,7 +23,7 @@ import { browserPaneApi } from '../stores/browserPaneStore';
 import type { Attachment } from '../types';
 import { DictationNotice, MicButton } from './voice/MicButton';
 import { LevelMeter } from './voice/LevelMeter';
-import { AnimatedRows, Presence } from './motion';
+import { AnimatedRows, Presence, Swap } from './motion';
 import './Composer.css';
 
 function attachmentIcon(attachment: Attachment) {
@@ -468,7 +468,8 @@ export function Composer({
                             <span>{stopWord}</span>
                         </button>
                     )}
-                    {/* Same key in every state: the button stays put, and keeps its focus. */}
+                    {/* Same key in every state: the button stays put, and keeps its focus. Voice and the action word cross-fade as the box fills or empties. */}
+                    <Swap keyed={showVoice ? 'voice' : 'action'}>
                     {queues ? (
                         <button
                             key="main"
@@ -521,6 +522,7 @@ export function Composer({
                             <span className="composer-send-word">{preparing ? t('composer.sending') : t('composer.send')}</span>
                         </button>
                     )}
+                    </Swap>
                 </div>
             </div>
         </div>

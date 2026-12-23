@@ -703,7 +703,7 @@ def test_choosing_an_available_backend_persists(ui, config_file):
 
 @pytest.mark.allow_network
 def test_ui_load_model_sends_the_chosen_backend(monkeypatch, config_file):
-    """Settings → Load goes through LemonadeClient.load_model, chosen backend and all."""
+    """Settings › Load goes through LemonadeClient.load_model, chosen backend and all."""
     import time
 
     from gaia.ui.server import create_app

@@ -2124,7 +2124,7 @@ def reload_all_session_agents_mcp() -> int:
 
     Each `ChatAgent` instance owns its own per-instance `MCPClientManager`
     (see `MCPClientMixin.__init__`); there is no process-wide singleton.
-    When a user toggles a connector via Settings → Connectors, the active
+    When a user toggles a connector via Settings › Connectors, the active
     chat sessions need to pick up the new ``mcp_servers.json`` state on
     their next turn — otherwise tools materialize/disappear only after
     GAIA restart.

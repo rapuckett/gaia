@@ -73,7 +73,6 @@ import type { SetupCheck, StartCard } from './types';
 // Heavy, occasional screens load on first use.
 const MemoryDashboard = lazy(() => import('./components/MemoryDashboard').then((m) => ({ default: m.MemoryDashboard })));
 const UsageDashboard = lazy(() => import('./components/UsageDashboard').then((m) => ({ default: m.UsageDashboard })));
-const SkillsPage = lazy(() => import('./components/SkillsPage').then((m) => ({ default: m.SkillsPage })));
 const ScheduleManager = lazy(() => import('./components/ScheduleManager').then((m) => ({ default: m.ScheduleManager })));
 const DocumentLibrary = lazy(() => import('./components/DocumentLibrary').then((m) => ({ default: m.DocumentLibrary })));
 const FileBrowser = lazy(() => import('./components/FileBrowser').then((m) => ({ default: m.FileBrowser })));
@@ -166,7 +165,6 @@ function App() {
     const showMemoryDashboard = useChatStore((s) => s.showMemoryDashboard);
     const showUsageDashboard = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
-    const showSkills = useChatStore((s) => s.showSkills);
     const sidebarOpen = useChatStore((s) => s.sidebarOpen);
     const sidebarCollapsed = useChatStore((s) => s.sidebarCollapsed);
     const setSidebarOpen = useChatStore((s) => s.setSidebarOpen);
@@ -646,7 +644,7 @@ function App() {
     }, [currentSessionId]);
 
     // A new chat's first message: make the chat, then hand ChatView the text.
-    const startChat = useCallback(async (text: string) => {
+    const startChat = useCallback(async (text: string, { voice = false } = {}) => {
         setCreateError(null);
         setHeldForAgent(false);
         if (!(await ensureModel('chat'))) {
@@ -700,7 +698,7 @@ function App() {
         }
         // The message now belongs to the chat: sent below, or waiting in its box.
         clearSavedDraft(NEW_CHAT_DRAFT_KEY);
-        if (modeError && !session.private) writeSavedDraft(chatDraftKey(session.id), text);
+        if (modeError && !session.private && text) writeSavedDraft(chatDraftKey(session.id), text);
         addSession(session);
         // Before the switch, so main moves the screen's tabs instead of showing the chat empty.
         useBrowserPaneStore.getState().claimDraft(session.id);
@@ -715,9 +713,13 @@ function App() {
             return false;
         }
         store.resetDraftPermissionMode();
-        setPendingPrompt({ sessionId: session.id, text });
+        if (voice) useChatStore.getState().setPendingVoice(session.id);
+        else setPendingPrompt({ sessionId: session.id, text });
         return true;
     }, [addSession, setCurrentSession, setMessages, setPendingPrompt, loadAgents, loadDefaultPermissionMode]);
+
+    // The new-chat box's voice button: make the chat, and its view opens voice mode.
+    const startVoiceChat = useCallback(() => startChat('', { voice: true }), [startChat]);
 
     // A first message from outside the New chat box, refused for want of the agent:
     // it waits in that box under the same hint, so "send again" has something to send.
@@ -749,7 +751,6 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
-        store.setShowSkills(false);
         choseNewChatRef.current = true;
         setHeldForAgent(false);
         setCurrentSession(null);
@@ -774,7 +775,6 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
-        store.setShowSkills(false);
         setShowNotificationPanel(false);
         openChatFromTray(id);
     }, [openChatFromTray]);
@@ -1032,21 +1032,19 @@ function App() {
     }
 
     // Beside a chat or a new chat, in the desktop app only.
-    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules && !showSkills ? browserPaneApi() : undefined;
+    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules ? browserPaneApi() : undefined;
     const main = showMemoryDashboard ? (
         <Suspense fallback={<Loading />}><MemoryDashboard /></Suspense>
     ) : showUsageDashboard ? (
         <Suspense fallback={<Loading />}><UsageDashboard /></Suspense>
-    ) : showSkills ? (
-        <Suspense fallback={<Loading />}><SkillsPage onUseSkill={useSkill} /></Suspense>
     ) : currentSessionId ? (
         <ChatView key={currentSessionId} sessionId={currentSessionId} />
     ) : (
-        <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} initialText={draftText} focusRequest={newChatFocus} clearAttachmentsRequest={newChatAttachmentsReset} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
+        <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} onVoice={startVoiceChat} initialText={draftText} focusRequest={newChatFocus} clearAttachmentsRequest={newChatAttachmentsReset} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
     );
 
     // A page switch cross-fades; switching between chats (or to New chat) is the same page and keeps its own transition.
-    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : 'chat';
+    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : 'chat';
 
     return (
         <div className="app">
@@ -1131,7 +1129,7 @@ function App() {
                 </Presence>
                 {/* Leaving the crashed area, or New chat again, clears the crash. */}
                 <ErrorBoundary
-                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : (currentSessionId ?? `new-${newChatFocus}`)}
+                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : (currentSessionId ?? `new-${newChatFocus}`)}
                     area="main"
                 >
                     <Swap keyed={mainPage} className="main-swap">{main}</Swap>
@@ -1139,7 +1137,7 @@ function App() {
             </div>
             <UndoBar />
             {paneApi && <BrowserPane api={paneApi} />}
-            {!showMemoryDashboard && !showSchedules && !showSkills && <ArtifactPane />}
+            {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
 
             {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
             {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}

@@ -408,7 +408,7 @@ class McpServerHandler:
         if missing:
             raise ConnectorsError(
                 f"MCP server connector '{spec.id}' has missing keyring entries: "
-                f"{missing!r}. Reconfigure via Settings → Connectors or "
+                f"{missing!r}. Reconfigure via Settings › Connectors or "
                 f"`gaia connectors configure {spec.id}`."
             )
 
@@ -564,7 +564,7 @@ class McpServerHandler:
                 raise ConnectorsError(
                     f"set_enabled({connector_id!r}, enabled={enabled}): "
                     f"connector is not configured. Configure it first via "
-                    f"Settings → Connectors or `gaia connectors configure {connector_id}`."
+                    f"Settings › Connectors or `gaia connectors configure {connector_id}`."
                 )
             servers[connector_id]["disabled"] = not enabled
             return True

@@ -22,7 +22,7 @@ describe('MessageBubble connect prompt', () => {
         render(
             <MessageBubble
                 message={reply(
-                    'NOT_CONNECTED: google is not currently connected. Connect it in Settings → Connectors → Google.',
+                    'NOT_CONNECTED: google is not currently connected. Connect it in Settings › Connectors › Google.',
                 )}
             />,
         );

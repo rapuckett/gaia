@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Per-tile overflow menu for Settings → Connectors (#1004).
+ * Per-tile overflow menu for Settings › Connectors (#1004).
  *
  * Shows a small ⋯ button in the tile header. Clicking opens a dropdown
  * with quick actions:

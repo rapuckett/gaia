@@ -5287,7 +5287,7 @@ def _chosen_backend_hint(backend: Optional[str]) -> str:
         )
     return (
         f" GAIA asked for llama.cpp's {backend} backend, which GAIA hasn't "
-        "tested, as set in Settings → Advanced → Model server (llamacpp_backend "
+        "tested, as set in Settings › Advanced › Model server (llamacpp_backend "
         "in ~/.gaia/config.json). Choose Vulkan there, the GPU backend GAIA has "
         "tested."
     )
@@ -5309,7 +5309,7 @@ def _untested_engine_hint(
         return ""
     return (
         f" This model runs on Lemonade's {recipe} backend, which GAIA hasn't "
-        "tested (it is offered under Settings → Advanced → Model server → "
+        "tested (it is offered under Settings › Advanced › Model server → "
         "Experimental backends). Choose a model on llama.cpp or FastFlowLM, "
         "the backends GAIA has tested."
     )

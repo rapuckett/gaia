@@ -204,7 +204,7 @@ class BackendOption(BaseModel):
 
 
 class ModelServerInfo(BaseModel):
-    """Which Lemonade GAIA talks to and what it runs (Settings → Advanced)."""
+    """Which Lemonade GAIA talks to and what it runs (Settings › Advanced)."""
 
     reachable: bool = False
     # One plain sentence when Lemonade could not be read; None otherwise.

@@ -31,7 +31,7 @@ def format_connector_error(e: BaseException) -> str:
     """Translate a connectors exception into a one-line user-facing string.
 
     The two states the user can fix by clicking something in
-    Settings → Connectors (``AGENT_NOT_GRANTED`` and ``NOT_CONNECTED``)
+    Settings › Connectors (``AGENT_NOT_GRANTED`` and ``NOT_CONNECTED``)
     are surfaced explicitly so agents can tell the user where to go.
 
     """
@@ -54,7 +54,7 @@ def format_connector_error(e: BaseException) -> str:
             scopes = ", ".join(e.missing_scopes) or "(none reported)"
             return (
                 f"AGENT_NOT_GRANTED: this agent isn't granted these scopes "
-                f"on {e.provider}: {scopes}. Open Settings → Connectors → "
+                f"on {e.provider}: {scopes}. Open Settings › Connectors → "
                 f"{e.provider} → Per-agent grants and grant them."
             )
         if e.reason in (
@@ -63,7 +63,7 @@ def format_connector_error(e: BaseException) -> str:
         ):
             return (
                 f"NOT_CONNECTED: {e.provider} is not currently connected. "
-                f"Open Settings → Connectors → {e.provider} and click Connect."
+                f"Open Settings › Connectors › {e.provider} and click Connect."
             )
         return f"AUTH_REQUIRED: {e}"
     if isinstance(e, ConnectionBusyError):

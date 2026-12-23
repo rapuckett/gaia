@@ -9,7 +9,7 @@
  * ``AGENT_NOT_GRANTED:``, or ``AUTH_REQUIRED:`` from
  * ``gaia.connectors.formatting.format_connector_error``). The CTA triggers
  * the same OAuth flow the user would otherwise reach via
- * Settings → Connectors → (Google|Microsoft) → Connect — without forcing
+ * Settings › Connectors › (Google|Microsoft) › Connect — without forcing
  * them to navigate away from the chat.
  *
  * Detection lives in ``isAuthRequiredMessage`` so MessageBubble can
@@ -18,7 +18,7 @@
  * Provider detection: a message that names Microsoft or Outlook gets the
  * Microsoft button, one that names Google or Gmail gets the Google button, and
  * an ambiguous one gets both. Those are the two mailboxes GAIA reads; a work
- * Microsoft 365 account is connected from Settings → Connectors.
+ * Microsoft 365 account is connected from Settings › Connectors.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -39,7 +39,7 @@ import './EmailConnectCta.css';
  * #2117 — the agent this CTA grants when sign-in completes: GAIA, and only when
  * it declares ``connectorId``. Another installed agent that declares the same
  * connector is never granted here, since that would hand it mailbox scopes
- * with no consent surface; those are granted from Settings → Connectors.
+ * with no consent surface; those are granted from Settings › Connectors.
  * Returns ``[]`` (connect only) rather than over-grant.
  */
 export function mailGrantIds(
@@ -74,16 +74,16 @@ export function isAuthRequiredMessage(content: string): boolean {
     if (content.includes('AUTH_REQUIRED:')) return true;
     // Lowercased substring check so wording tweaks upstream don't silently
     // break the detection.
-    const lower = content.toLowerCase();
+    const lower = content.toLowerCase().replace(/→/g, '›');
     if (
-        lower.includes('connectors → google') ||
-        lower.includes('connections → google')
+        lower.includes('connectors › google') ||
+        lower.includes('connections › google')
     ) {
         return true;
     }
     if (
-        lower.includes('connectors → microsoft') ||
-        lower.includes('connections → microsoft') ||
+        lower.includes('connectors › microsoft') ||
+        lower.includes('connections › microsoft') ||
         lower.includes('microsoft is not currently connected')
     ) {
         return true;

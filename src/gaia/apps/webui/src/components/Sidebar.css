@@ -393,6 +393,7 @@
 /* One coloured word, then what it is about, quietly. */
 .sb-row-status {
     display: flex;
+    flex-shrink: 1;
     min-width: 0;
     font-size: var(--fs-label);
     line-height: 1.4;

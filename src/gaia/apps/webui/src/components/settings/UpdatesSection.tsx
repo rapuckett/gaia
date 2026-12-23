@@ -46,7 +46,7 @@ export function describeUpdateStatus(s: UpdateState, t: Translate): string {
 }
 
 /**
- * Settings → General → Updates. By default a found update downloads by itself
+ * Settings › General › Updates. By default a found update downloads by itself
  * and waits for the user to restart into it. An update skipped on the corner
  * chip is still offered here. "Install a specific version" pins the app to
  * that one. Shown only in the desktop app, which owns updating.

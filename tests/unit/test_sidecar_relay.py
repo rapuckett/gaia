@@ -810,7 +810,7 @@ class TestSidecarHTTPErrorDetail:
         handler = _FakeHandler()
         detail = (
             "Failed to start the agent for this query: No model downloaded "
-            "— download one in Settings → Models "
+            "— download one in Settings › Models "
             "before chatting."
         )
         proxy = _ScriptedProxy(

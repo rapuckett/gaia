@@ -6006,7 +6006,7 @@ async function openModelPage(page: Page, locale: string, { models = MODEL_LIST, 
 }
 
 const scrollPane = (page: Page, to: 'top' | 'bottom') =>
-    page.locator('.settings-scroll, .skills-body').first().evaluate((el, at) => { el.scrollTop = at === 'top' ? 0 : el.scrollHeight; }, to);
+    page.locator('.settings-scroll').first().evaluate((el, at) => { el.scrollTop = at === 'top' ? 0 : el.scrollHeight; }, to);
 
 const groups = (page: Page) => page.locator('.settings-card .settings-disclosure');
 

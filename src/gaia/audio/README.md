@@ -40,13 +40,13 @@ gaia test --test-type asr-microphone --recording-duration 20
 
 **Solutions:**
 1. **Check Windows Settings:**
-   - Open Sound Settings → Recording
+   - Open Sound Settings › Recording
    - Right-click your microphone → Properties → Levels
    - Set volume to 70-100%
    - Ensure "Microphone Boost" is enabled if available
 
 2. **Check Microphone Permissions:**
-   - Windows Settings → Privacy → Microphone
+   - Windows Settings › Privacy › Microphone
    - Ensure Python/Terminal has microphone access
 
 3. **Select Correct Device:**

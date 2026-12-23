@@ -1,6 +1,6 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Settings → Automations: list, pause, resume and remove what GAIA runs on its own.
+"""Settings › Automations: list, pause, resume and remove what GAIA runs on its own.
 
 Reads and writes the same store as ``gaia automation`` (``gaia.automations.
 store``), so the app, the terminal and chat always show the same list. A
