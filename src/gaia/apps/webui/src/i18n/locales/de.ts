@@ -6552,6 +6552,7 @@ const messages: Messages = {
     'mobileApp.yourPc.setup.blockedDisk': "Nicht genug freier Speicherplatz. Die Einrichtung braucht {need} auf {drive} auf deinem PC, frei sind nur {free}. Gib dort {freeUp} frei und prüfe dann erneut. Ein Cloud-Modell funktioniert trotzdem.",
     'mobileApp.yourPc.setup.check.heading': 'Dein PC wird geprüft',
     'mobileApp.yourPc.setup.check.headingDone': 'Dein PC ist geprüft',
+    'mobileApp.yourPc.setup.download.closeUnknown': 'Der Download läuft auf deinem PC, du kannst diese App also schließen. Wird GAIA auf deinem PC beendet, bleibt das Heruntergeladene erhalten.',
     'mobileApp.yourPc.setup.check.ledeAllOnPc': 'Deine Modelle sind bereits auf deinem PC.',
     'mobileApp.yourPc.setup.check.ledeOthersOnPc': 'Einige Modelle sind bereits auf deinem PC, aber keines davon ist schon in deinem Plan.',
     'mobileApp.yourPc.setup.check.ledeSomeOnPc': 'Einige deiner Modelle sind bereits auf deinem PC.',

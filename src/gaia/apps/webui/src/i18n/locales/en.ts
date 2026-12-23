@@ -6952,6 +6952,7 @@ export const enMessages = {
     'mobileApp.yourPc.setup.blockedDisk': "Not enough free disk space. Setup needs {need} on {drive} on your PC, and only {free} is free. Free up {freeUp} there, then check again. A cloud model still works.",
     'mobileApp.yourPc.setup.check.heading': 'Checking your PC',
     'mobileApp.yourPc.setup.check.headingDone': 'Your PC is checked',
+    'mobileApp.yourPc.setup.download.closeUnknown': 'The download runs on your PC, so you can close this app. If GAIA quits on your PC, what has downloaded is kept.',
     'mobileApp.yourPc.setup.check.ledeAllOnPc': "Your models are already on your PC.",
     'mobileApp.yourPc.setup.check.ledeOthersOnPc': "Some models are already on your PC, but none of them are in your plan yet.",
     'mobileApp.yourPc.setup.check.ledeSomeOnPc': "Some of your models are already on your PC.",
