@@ -11,6 +11,7 @@ import type { ProviderSummary } from '@webui/types/api.gen';
 import type { SetupRunOptions } from '@/api/client.types';
 import type { Translate } from '@/i18n/useT';
 
+import { isBlocked } from '../heads';
 import { tooBigText } from './modelsView';
 
 export interface PlanView {
@@ -50,7 +51,7 @@ export function planView(plan: SetupPlan, selection: Selection, preflight: Prefl
         onNpu: !!chat && isNpu(chat),
         gpuName: plan.gpu_name ?? preflight?.gpu_name ?? null,
         remote: !!plan.lemonade?.remote,
-        blocked: !!preflight && !preflight.compatible && blockers.length > 0,
+        blocked: isBlocked(preflight, chat?.id),
         blockers,
         diskShort: preflight?.disk_short ?? null,
         leftForAppsGb: plan.left_for_apps_gb ?? null,

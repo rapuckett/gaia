@@ -15,6 +15,7 @@ import { Check, Copy } from '@/ui/icons';
 
 import { GpuChange } from '../../settings/panes/model/GpuChange';
 import { FieldLine } from '../../states/FieldLine';
+import { SetupHead } from '../SetupHead';
 import { SetupFooter } from '../SetupFooter';
 import type { PlanScreen } from './planScreens';
 import { defaultTarget, maxSetting, modelNames, unlockNames } from './gpu';
@@ -81,7 +82,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
     if (!status) {
         return (
             <Stack gap="md">
-                <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.gpu.title')}</Text>
+                <SetupHead title={t('setup.gpu.title')} eyes={{ phase: 'wait' }} />
                 {read.error ? (
                     <Notice tone="danger" message={describeHttpFailure(read.error, t).text} detail={describeHttpFailure(read.error, t).detail} action={{ label: t('setup.tryAgain'), onPress: () => void read.refetch() }} />
                 ) : (
@@ -252,8 +253,9 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.gpu.title')}</Text>
-            <Text tone="secondary">{t('setup.gpu.lede')}</Text>
+            <SetupHead title={t('setup.gpu.title')} eyes={{ phase: 'wait' }}>
+                <Text tone="secondary">{t('setup.gpu.lede')}</Text>
+            </SetupHead>
             {body}
             <SetupFooter>
                 {back}

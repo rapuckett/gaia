@@ -54,7 +54,7 @@ const SHOWS: Record<string, RegExp> = {
     'download/admin-key': /refused GAIA's key/,
     'download/cloud-local-failed': /Chat works without this/,
     'download/extras-left': /Finish without the extras/,
-    'download/logs': /Having trouble\?/,
+    'download/logs': /Bringing GAIA to your PC|The download stopped/,
     'gpu/guided-linux': /Show me how/,
     'gpu/not-applied': /may not have applied/,
     'gpu/restart': /Restart your PC to use/,
@@ -101,7 +101,7 @@ describeNative('setup gallery scenes, batch B', () => {
 
     it('offers no Finish without extras on a run that stopped on a model setup needs, or while extras download', async () => {
         await mount('download/logs');
-        await screen.findByText(/Having trouble\?/);
+        await screen.findByText(/Bringing GAIA to your PC|The download stopped/);
         expect(screen.queryByTestId('download-finish-without-extras')).toBeNull();
     });
 

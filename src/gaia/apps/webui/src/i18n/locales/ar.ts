@@ -3153,6 +3153,8 @@ const messages: Messages = {
 
     // First-run setup: choosing models, the GPU share, downloads (#6226)
     'setup.rail.label': 'خطوات الإعداد',
+    'setup.rail.current': 'الحالية',
+    'setup.rail.step': '{label}: {state}',
     'setup.stopped': 'توقف الإعداد.',
     'setup.check.heading': 'جارٍ فحص هذا الجهاز',
     'setup.check.headingDone': 'تم فحص هذا الجهاز',
@@ -6957,6 +6959,7 @@ const messages: Messages = {
     'mobileApp.yourPc.setup.blockedDisk': "لا توجد مساحة خالية كافية على القرص. يحتاج الإعداد إلى {need} على {drive} في الكمبيوتر لديك، والمتاح {free} فقط. حرّر {freeUp} هناك، ثم تحقق مرة أخرى. ويظل النموذج السحابي يعمل.",
     'mobileApp.yourPc.setup.check.heading': 'جارٍ فحص الكمبيوتر لديك',
     'mobileApp.yourPc.setup.check.headingDone': 'تم فحص الكمبيوتر لديك',
+    'mobileApp.yourPc.setup.download.closeUnknown': 'يجري التنزيل على الكمبيوتر لديك، لذا يمكنك إغلاق هذا التطبيق. وإذا أُغلق GAIA على الكمبيوتر لديك، يُحتفظ بما تم تنزيله.',
     'mobileApp.yourPc.setup.check.ledeAllOnPc': 'نماذجك موجودة بالفعل على الكمبيوتر لديك.',
     'mobileApp.yourPc.setup.check.ledeOthersOnPc': 'بعض النماذج موجودة بالفعل على الكمبيوتر لديك، لكن لا شيء منها في خطتك بعد.',
     'mobileApp.yourPc.setup.check.ledeSomeOnPc': 'بعض نماذجك موجودة بالفعل على الكمبيوتر لديك.',
