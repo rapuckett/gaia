@@ -532,6 +532,24 @@ describe('ChatScreen', () => {
                 await act(async () => hold.open());
             });
 
+            it('is offered for changes to files beside an answer that covers one chat only, and sent with that answer alone', async () => {
+                const client = permissionClient({ ...REQUEST, always_scope: 'new files in /Users/Shared/notes', changes_scope: 'changes to files in /Users/Shared/notes' } as StreamEvent);
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-always');
+                expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+                await fireEvent.press(screen.getByText(t('prompt.files.more')));
+                await fireEvent.press(await screen.findByTestId('perm-everywhere'));
+                expect(screen.getByTestId('perm-always-changes')).toHaveTextContent(/in every chat/);
+                expect(screen.getByTestId('perm-always')).not.toHaveTextContent(/in every chat/);
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always-changes'));
+                await waitFor(() =>
+                    expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: true, everywhere: true, changes: true, confirm_id: 'c1' }]),
+                );
+                await act(async () => hold.open());
+            });
+
             it('never carries every chat on Allow once or Deny', async () => {
                 useAlwaysEverywhere.setState({ on: true });
                 const client = permissionClient(REQUEST);

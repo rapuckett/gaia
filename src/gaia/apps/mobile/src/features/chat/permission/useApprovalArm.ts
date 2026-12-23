@@ -79,9 +79,8 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         if (hold) {
             ready.current = false;
             clearTimeout(timer.current);
-            setShown(false);
-        } else start();
-    }, [hold, start]);
+        } else rearm();
+    }, [hold, rearm]);
     const seen = useRef(new Map<string, ButtonsBox>());
     const buttonsLaidOut = useCallback(
         (key: string, ref: { current: Measurable | null }) => {
@@ -114,5 +113,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown && !hold, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, hold, denyShown, fadeStyle]);
 }

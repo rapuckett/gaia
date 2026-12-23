@@ -44,8 +44,10 @@ import {
     calendarFacts,
     CALENDAR_WRITE_TOOLS,
     unseen,
+    unseenCode,
     unseenCommand,
     unseenStrict,
+    visibleCode,
     visibleCommand,
     visibleStrict,
     visibleText,
@@ -149,6 +151,7 @@ const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
+const shownCode = (text: string): string => countBlanks(visibleCode(text));
 // A note keeps its line breaks; everything else in it follows the rule for names.
 const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
 const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
@@ -652,7 +655,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         detailCoded ||
         automationHidden ||
         [relayed?.extras, exactText, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
-        [code, command, decoded].some(unseenCommand) ||
+        unseenCode(code) ||
+        [command, decoded].some(unseenCommand) ||
         [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
     const mail = exactText ? splitMailHeader(exactText) : null;
     const changeUnseen = change
@@ -766,7 +770,7 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
                     {pathLine(place, 'perm-grant-folder')}
                 </Stack>
             ))}
-            {!code ? null : sheet ? <CodeBox lines={linesOf(shownCommand(code)).map((text) => ({ text }))} /> : <Exact text={shownCommand(code)} code />}
+            {!code ? null : sheet ? <CodeBox lines={linesOf(shownCode(code)).map((text) => ({ text }))} /> : <Exact text={shownCode(code)} code />}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact text={shownProse(mail.before)} boxed={sheet} /> : null}
             {mail ? <MailFacts header={mail} /> : null}
@@ -978,7 +982,6 @@ export function PermissionPrompt({
             canAllowRef.current = null;
         };
     }, [canAllowRef, allowable, arm]);
-
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1121,7 +1124,7 @@ export function PermissionPrompt({
 
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
     const showMain = hasMain(facts);
-    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !!onEverywhere);
+    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !chatOnly && !!onEverywhere);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const roomBeside = (answersH: number) =>
         maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - (showMain ? 3 : 2) * space.md - fixedH.head - answersH - errorRoom;
@@ -1234,7 +1237,7 @@ export function PermissionPrompt({
                     <Notice tone="info" message={t('perm.autoPendingNote')} testID={whole ? undefined : 'perm-auto-pending'} />
                 </Presence>
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
-                {whole ? <CallMain facts={facts} sheet /> : null}
+                {whole ? <CallMain key={content} facts={facts} sheet /> : null}
                 <CallNotes facts={facts} question={question} autoReason={autoReason} />
                 <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
@@ -1278,9 +1281,9 @@ export function PermissionPrompt({
                 {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
             </Text>
         ) : null;
-    // Where Always allow reaches, as the desktop's checkbox; never for a call it can't always allow.
-    const everywhereChoice = (
-        <Presence show={!!scope && !!onEverywhere && !expired} kind="height">
+    // Where a lasting answer reaches, as the desktop's checkbox. An answer for this chat only has none; the one for changes to files, behind More choices, still does.
+    const everywhereBox = (show: boolean) => (
+        <Presence show={show && !!onEverywhere && !expired} kind="height">
             <Pressable
                 onPress={() => onEverywhere?.(!everywhere)}
                 disabled={busy}
@@ -1302,9 +1305,10 @@ export function PermissionPrompt({
             </Pressable>
         </Presence>
     );
+    const everywhereChoice = everywhereBox(!!scope && !chatOnly);
     // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
     const keptCue = (
-        <Presence show={shortWindow && everywhere && !!scope && !!onEverywhere && !expired} kind="height">
+        <Presence show={shortWindow && everywhere && !!scope && !chatOnly && !!onEverywhere && !expired} kind="height">
             <Row gap="sm" align="start" testID="perm-kept-cue">
                 <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                     <Icon icon={ShieldAlert} size="sm" tone="warning" />
@@ -1354,7 +1358,10 @@ export function PermissionPrompt({
                     {armingWait}
                     {changes && !typing ? (
                         <Disclosure title={t('prompt.files.more')} open={showMore} maxScale={CARD_MAX_SCALE} onToggle={() => setShowMore((v) => !v)} testID="perm-more">
-                            {answerButton('always_changes', { full: true, wrap: true })}
+                            <Stack gap="sm">
+                                {everywhereBox(!!chatOnly)}
+                                {answerButton('always_changes', { full: true, wrap: true })}
+                            </Stack>
                         </Disclosure>
                     ) : null}
                     {typing ? null : timer()}

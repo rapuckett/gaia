@@ -67,14 +67,16 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     }, [event, settled, sessionId, history, t]);
 
     if (!prompt) return null;
-    // The PC refuses "every chat" for a prompt it can't name and for an answer that only covers this chat, so neither is offered it.
-    const offerEverywhere = !everywhereRefused && !!prompt.confirmId && !chatOnlyScope(prompt.alwaysScope);
+    // The PC refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
+    const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
     const everywhere = savedOn && offerEverywhere;
 
     const onAnswer = (choice: PermissionChoice) => {
         const always = choice.startsWith('always');
+        // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
+        const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !chatOnlyScope(prompt.alwaysScope)));
         confirm.mutate(
-            { session_id: sessionId, approved: choice !== 'deny', always, ...(always && everywhere ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
+            { session_id: sessionId, approved: choice !== 'deny', always, ...(forEvery ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
             { onSuccess: () => recordAnsweredPrompt(sessionId, prompt, choice === 'deny' ? 'deny' : 'allow') },
         );
     };

@@ -1,8 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import * as React from 'react';
+import { act, fireEvent, render, screen, within as queriesWithin } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -248,6 +247,16 @@ describeNative('the approval card shows direction marks as codes', () => {
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
     });
 
+    it('in code, though an emoji keeps the marks it is drawn with', async () => {
+        const family = '\u{1F468}\u200d\u{1F469}\u{1F3FD}\u200d\u{1F467}';
+        await mount(prompt({ tool: 'execute_python_file', toolArgs: { code: `say("${family} \u2764\ufe0f")` } }), { maxHeight: 560 });
+        expect(screen.getByText(`say("${family} \u2764\ufe0f")`)).toBeTruthy();
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+        await screen.rerender(<Card p={prompt({ tool: 'execute_python_file', toolArgs: { code: 'o\u200ds = x\ufe0f' } })} maxHeight={560} />);
+        expect(screen.getByText('o[U+200D]s = x[U+FE0F]')).toBeTruthy();
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
     it.each(MARKS)('in a risk note: %j', async (char) => {
         await mount(shell('ls', { _risk_note: `Reads a${char} file.` }));
         expect(screen.getByTestId('perm-risk-note')).toHaveTextContent(`Reads a${codeOf(char)} file.`);
@@ -257,9 +266,6 @@ describeNative('the approval card shows direction marks as codes', () => {
 
 describeNative('Allow waits until every line is drawn', () => {
     const LONG = Array.from({ length: 500 }, (_, i) => `echo ${i + 1}`).join('\n');
-    // Holds the card at its first lines, where act() would otherwise draw the rest at once.
-    beforeEach(() => jest.spyOn(React, 'useDeferredValue').mockImplementation(((value: unknown, first?: unknown) => first ?? value) as never));
-    afterEach(() => jest.restoreAllMocks());
     beforeEach(() => noAnswer.mockClear());
 
     it('ignores a tap on Allow while lines are missing, says so, and keeps Deny live', async () => {
@@ -313,6 +319,21 @@ describeNative('a request whose content changes', () => {
         await still();
         await fireEvent.press(screen.getByTestId('perm-allow'));
         expect(noAnswer.mock.calls).toEqual([['once']]);
+    });
+
+    it('is drawn from its first line again in the open details sheet', async () => {
+        const lines = (n: number) => Array.from({ length: n }, (_, i) => `echo ${i + 1}`).join('\n');
+        await mount(shell(lines(300)), { maxHeight: 420 });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 230);
+        await previewHolds(600);
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        const chunks = () => queriesWithin(screen.getByTestId('perm-details-sheet')).getAllByTestId('perm-code-chunk');
+        for (let i = 0; i < 3; i++) await fireEvent(chunks().at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+        expect(queriesWithin(screen.getByTestId('perm-details-sheet')).getByText('echo 300')).toBeTruthy();
+        await screen.rerender(<Card p={shell(lines(500))} maxHeight={420} />);
+        // A part kept from before is laid out already, so nothing would ask for the one after it.
+        expect(chunks()).toHaveLength(1);
     });
 
     it('but not when only its text is drawn again', async () => {
@@ -405,7 +426,7 @@ describeNative('where a line of a command or code starts', () => {
         await layout('perm-answers', 230);
         await previewHolds(60);
         await fireEvent.press(screen.getByTestId('perm-show-details'));
-        const drawn = screen.getAllByText('x = 1 --1');
+        const drawn = screen.getAllByText('x = 1 --1', { includeHiddenElements: true });
         expect(drawn.length).toBeGreaterThan(1);
         for (const line of drawn) expect(StyleSheet.flatten(line.props.style).fontFamily).toBe(Platform.OS === 'ios' ? 'Menlo' : 'monospace');
     });
