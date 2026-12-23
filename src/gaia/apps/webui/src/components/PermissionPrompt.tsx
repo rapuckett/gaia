@@ -19,6 +19,7 @@ import {
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
+import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, IsolatedRuns, unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
@@ -277,6 +278,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? alwaysCommandScopeRef(markedScope, markLtr)
         ?? alwaysScopeRef(markedNotice)
         ?? scopeText;
+    // A site in GAIA Browser has its own whole sentences; the site stays left to right.
+    const browserSite = alwaysBrowserSite(notification);
+    const site = browserSite ? markLtr(visibleStrict(browserSite)) : '';
     const repeats = useNotificationStore((s) => repeatedAllowCount(s.notifications, notification));
     const suggestAlways = !!scope && repeats > 0;
     const [everywhereOn, setEverywhere] = useState(readEverywhere);
@@ -569,7 +573,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
                 <p className="perm-card-hint">
                     <MarkedText
-                        text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
+                        text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
+                            ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
+                            : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
                     />
                 </p>
             </Presence>
