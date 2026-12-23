@@ -77,6 +77,7 @@ _DAEMON_SECRET = (
     "from the environment the shells it starts inherit"
 )
 
+
 class TableError(RuntimeError):
     """The code and the catalog in this script disagree."""
 
