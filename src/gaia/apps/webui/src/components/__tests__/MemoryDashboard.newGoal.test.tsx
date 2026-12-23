@@ -43,12 +43,17 @@ async function openForm() {
 }
 
 describe('New Goal form', () => {
-    it('keeps Create off while the title is empty or blank', async () => {
+    it('answers Create with a missing or blank title by asking for one, and clears it when typed', async () => {
         await openForm();
         const create = screen.getByRole('button', { name: 'Create' });
-        expect(create).toBeDisabled();
+        expect(create).toBeEnabled();
         fireEvent.change(screen.getByPlaceholderText('Goal title'), { target: { value: '   ' } });
-        expect(create).toBeDisabled();
+        fireEvent.click(create);
+        expect(screen.getByRole('alert')).toHaveTextContent('Give the goal a title.');
+        expect(screen.getByPlaceholderText('Goal title')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByPlaceholderText('Goal title')).toHaveFocus();
+        fireEvent.change(screen.getByPlaceholderText('Goal title'), { target: { value: 'Learn' } });
+        await waitFor(() => expect(screen.queryByText('Give the goal a title.')).not.toBeInTheDocument());
     });
 
     it('turns Create on once there is a title', async () => {

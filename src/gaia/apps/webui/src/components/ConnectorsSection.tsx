@@ -1490,7 +1490,7 @@ function MCPServerConfigureBody({
                 {!(keyless && connector.configured) && !connector.custom && (
                     <button
                         className="btn-primary"
-                        disabled={busy || (!keyless && nothingTyped && connector.configured)}
+                        disabled={busy || (!keyless && nothingTyped && !!connector.configured)}
                         onClick={() => void handleSave()}
                     >
                         {busy ? (

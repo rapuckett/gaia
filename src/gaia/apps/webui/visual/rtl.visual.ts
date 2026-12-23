@@ -6405,6 +6405,28 @@ for (const locale of ['ar', 'en']) {
             expect(await audit(page)).toEqual([]);
         });
 
+        test('at phone width, tapping Check with an empty link says what to paste, under the field', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await openModelPage(page, locale);
+            const add = page.locator('.settings-disclosure', { has: page.locator('#custom-model-url') });
+            await add.locator('summary').click();
+            const input = page.locator('#custom-model-url');
+            await expect(add.locator('button[type="submit"]')).toBeEnabled();
+            await add.locator('button[type="submit"]').click();
+            const line = add.locator('#custom-model-url-need');
+            await expect(line).toBeVisible();
+            await expect(line).toHaveAttribute('role', 'alert');
+            await expect(input).toHaveAttribute('aria-invalid', 'true');
+            await expect(input).toBeFocused();
+            const [field, said] = await Promise.all([input.boundingBox(), line.boundingBox()]);
+            expect(said!.y, 'the line sits under the field').toBeGreaterThanOrEqual(field!.y + field!.height - 1);
+            expect(said!.x, 'the line starts inside the screen').toBeGreaterThanOrEqual(0);
+            expect(said!.x + said!.width, 'the line ends inside the screen').toBeLessThanOrEqual(390);
+            await line.scrollIntoViewIfNeeded();
+            await shot(page, `model-${locale}-empty-link-tap`);
+            expect(await audit(page)).toEqual([]);
+        });
+
         test('the cloud tab lists its models under the run modes, Local still in use', async ({ page }) => {
             await openModelPage(page, locale);
             await page.getByRole('radio', { name: /Fireworks AI/ }).click();

@@ -135,7 +135,9 @@ describe('SpendingLimit', () => {
     it('refuses a limit of $0', async () => {
         render(<SpendingLimit />);
         fireEvent.change(await screen.findByLabelText('Monthly limit in US dollars'), { target: { value: '0' } });
-        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Type an amount in dollars, like 20.');
+        expect(mockedApi.setSpendingLimit).not.toHaveBeenCalled();
     });
 
     it('warns near the limit', async () => {
@@ -162,7 +164,9 @@ describe('SpendingLimit', () => {
         expect(screen.queryByRole('button', { name: 'Remove limit' })).toBeNull();
         const input = screen.getByLabelText('Monthly limit in US dollars');
         fireEvent.change(input, { target: { value: '5' } });
-        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(screen.getByText('You can lower the limit here. To raise it, use GAIA on your PC.')).toBeInTheDocument();
+        expect(mockedApi.setSpendingLimit).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '0.5' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(mockedApi.setSpendingLimit).toHaveBeenLastCalledWith(0.5));
