@@ -6,10 +6,10 @@ import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Message } from '@/api/client.types';
-import { GaiaConfigError } from '@/api/errors';
+import { GaiaConfigError, GaiaError } from '@/api/errors';
 import { canRegenerate } from '@webui/utils/turnEnding.core';
 
-import { queryKeys, useGaiaClient } from '@/data';
+import { hasUnseenAfter, queryKeys, useGaiaClient } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Notice, Sheet, Stack, Text, type SheetAction } from '@/ui';
 import { Copy, Pencil, RefreshCw, Trash2 } from '@/ui/icons';
@@ -58,7 +58,7 @@ export function useMessageActions(
     const t = useT();
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    const { send, retry, busy, readOnly } = useMessageActionsContext();
+    const { send, retry, busy, readOnly, loading } = useMessageActionsContext();
     const [open, setOpen] = useState(false);
     const [copied, setCopied] = useState(false);
     const [failure, setFailure] = useState<{ text: string; detail?: string } | null>(null);
@@ -97,7 +97,12 @@ export function useMessageActions(
         try {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
             if (text === undefined) await client.deleteMessage(sessionId, message.id);
-            else await client.deleteMessagesFrom(sessionId, message.id);
+            else {
+                if (loading) throw new GaiaError('mobileApp.chat.stillLoading');
+                const { messages } = await client.getMessages(sessionId);
+                if (hasUnseenAfter(queryClient, sessionId, messages, message.id)) throw new GaiaError('chatError.resendStale');
+                await client.deleteMessagesFrom(sessionId, message.id);
+            }
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
             await queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) });
             if (text !== undefined) send(text);

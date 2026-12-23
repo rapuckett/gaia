@@ -1,0 +1,134 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import type { Message, Session } from '@/api/client.types';
+import { GaiaNetworkError } from '@/api/errors';
+import { createFakeClient } from '@/api/fake';
+import { GaiaClientProvider } from '@/data';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
+import { translator } from '@/i18n/useT';
+import { useChatStreamStore } from '@/state/chatStreams';
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+import { sheetStore } from '@/ui/overlays/sheetStore';
+
+import { ChatScreen } from './ChatScreen';
+
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
+jest.mock('./header', () => ({ ChatHeader: () => null }));
+
+const t = translator('en');
+const CHAT = 'chat-1';
+const QUESTION = 'What is in the report?';
+const ANSWER = 'It lists the costs.';
+
+const SESSION: Session = {
+    id: CHAT,
+    title: 'A chat',
+    created_at: '2026-11-14T00:00:00Z',
+    updated_at: '2026-11-14T00:00:00Z',
+    model: '',
+    system_prompt: null,
+    message_count: 2,
+    document_ids: [],
+};
+
+const message = (id: number, role: 'user' | 'assistant', content: string): Message => ({ id, session_id: CHAT, role, content, created_at: '2026-11-14T00:00:00Z', rag_sources: null });
+
+type Client = ReturnType<typeof createFakeClient>;
+
+async function mount(client: Client) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await render(
+        <QueryClientProvider client={queryClient}>
+            <GaiaClientProvider client={client}>
+                <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <ChatScreen sessionId={CHAT} />
+                        </SheetHost>
+                    </ThemeProvider>
+                </SafeAreaProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await screen.findByText(QUESTION);
+}
+
+const askAgain = {
+    'Try again': async () => {
+        await fireEvent.press(await screen.findByLabelText(t('msg.tryAgain')));
+    },
+    Resend: async () => {
+        await fireEvent(screen.getByText(QUESTION), 'longPress');
+        await fireEvent.press(await screen.findByLabelText(t('msg.resend')));
+    },
+};
+const ways = Object.keys(askAgain) as (keyof typeof askAgain)[];
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+describeNative('asking a question again', () => {
+    beforeEach(() => {
+        useChatStreamStore.setState({ turns: {}, resolved: {} });
+        useComposerQueueStore.setState({ byChat: {}, drafts: {} });
+    });
+    afterEach(() => act(() => sheetStore.reset()));
+
+    it.each(ways)('%s deletes nothing when the chat has a newer exchange this phone has not shown, and says so', async (way) => {
+        const messages = { [CHAT]: [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)] };
+        const client = createFakeClient({ sessions: [SESSION], messages });
+        // A copy, as over HTTP: the phone must not see a message before it reads the chat again.
+        client.getMessages = async () => ({ messages: [...messages[CHAT]!], total: messages[CHAT]!.length });
+        await mount(client);
+        await screen.findByLabelText(t('msg.tryAgain'));
+        messages[CHAT]!.push(message(3, 'user', 'Asked on the PC'), message(4, 'assistant', 'Answered on the PC'));
+        await askAgain[way]();
+        await act(async () => {});
+        expect(client.deleted).toEqual([]);
+        expect(client.sent).toEqual([]);
+        expect(await screen.findByText(t('chatError.resendStale'))).toBeTruthy();
+        expect(await screen.findByText('Answered on the PC')).toBeTruthy();
+    });
+
+    it.each(ways)('%s keeps the question in the queue when it cannot be sent', async (way) => {
+        const client = createFakeClient({
+            sessions: [SESSION],
+            messages: { [CHAT]: [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)] },
+            replies: async function* () {
+                throw new GaiaNetworkError('https://pc.local', new Error('connection refused'));
+            },
+        });
+        await mount(client);
+        await askAgain[way]();
+        await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([QUESTION]));
+        expect(client.deleted).toEqual([{ sessionId: CHAT, messageId: 1 }]);
+        await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
+        expect(await screen.findByText(QUESTION)).toBeTruthy();
+        // Sending it again from the queue and failing again must not lose it either.
+        await fireEvent.press(await screen.findByLabelText(t('queue.sendAgainAria', { text: QUESTION })));
+        await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([QUESTION, QUESTION]));
+        await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
+    });
+
+    it.each(ways)('%s waits, and says so, until the chat has loaded far enough to know its agent', async (way) => {
+        const client = createFakeClient({ sessions: [SESSION], messages: { [CHAT]: [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)] } });
+        let answer!: (session: Session) => void;
+        client.getSession = () => new Promise<Session>((resolve) => (answer = resolve));
+        await mount(client);
+        await askAgain[way]();
+        await act(async () => {});
+        expect(client.deleted).toEqual([]);
+        expect(client.sent).toEqual([]);
+        expect(await screen.findByText(t('mobileApp.chat.stillLoading'))).toBeTruthy();
+        await act(async () => answer({ ...SESSION, agent_type: 'retired-agent' }));
+        await waitFor(() => expect(screen.queryByLabelText(t('msg.tryAgain'))).toBeNull());
+        expect(client.deleted).toEqual([]);
+    });
+});

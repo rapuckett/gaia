@@ -8,7 +8,9 @@ import { Platform, View } from 'react-native';
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 
 import type { Message } from '@/api/client.types';
+import { GaiaError } from '@/api/errors';
 import { useChatActions, useMessages, useQueryFailure } from '@/data';
+import { queueUnsent } from '@/features/composer/composerQueue';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
@@ -192,20 +194,32 @@ export const MessageList = memo(function MessageList({
     sessionId,
     live,
     readOnly = false,
+    sessionLoading = false,
     fixShownBelowId = null,
     continueShownId = null,
 }: {
     sessionId: string;
     live?: ReactNode;
     readOnly?: boolean;
+    /** The chat's agent isn't known yet, so Try again, Resend and Edit say to wait. */
+    sessionLoading?: boolean;
     fixShownBelowId?: number | null;
     continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
     const { failed, error } = useQueryFailure(query);
-    const { send, retry } = useChatActions(sessionId);
+    const { resend, retry } = useChatActions(sessionId);
     const status = useChatStatus(sessionId);
-    const actions = useMemo(() => ({ send, retry, busy: status !== 'idle', readOnly }), [send, retry, status, readOnly]);
+    const actions = useMemo(() => {
+        const keep = (text: string, err?: GaiaError) => queueUnsent(sessionId, text, err);
+        return {
+            send: (text: string) => resend(text, keep),
+            retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
+            busy: status !== 'idle',
+            readOnly,
+            loading: sessionLoading,
+        };
+    }, [sessionId, resend, retry, status, readOnly, sessionLoading]);
     return (
         <MessageActionsContext.Provider value={actions}>
             <MessageListView

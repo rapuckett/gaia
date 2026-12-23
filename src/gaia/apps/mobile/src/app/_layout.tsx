@@ -3,7 +3,7 @@
 
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { createHttpClient } from '@/api/http';
 import { shouldRetryQuery } from '@/data/queryRetry';
@@ -18,6 +18,7 @@ import { AppNavigator } from '@/features/nav/AppNavigator';
 import { RoutingEffects } from '@/features/nav/RoutingEffects';
 import { useQuickActionItems } from '@/features/nav/quickActions';
 import { INITIAL_ROUTE } from '@/features/nav/navigation';
+import { sweepTempFiles } from '@/features/files/shareTemp';
 import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { LanguageSwitchHost } from '@/features/language/LanguageSwitchCover';
 import { useDirection, useLocaleCode } from '@/i18n/useT';
@@ -32,6 +33,15 @@ import { ScreenBannerProvider, UIProvider } from '@/ui';
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 preloadFonts();
+
+// Files a crash or a kill left in the cache, such as a shared image.
+if (Platform.OS !== 'web') {
+    try {
+        sweepTempFiles();
+    } catch (error) {
+        console.error('Clearing leftover temporary files failed', error);
+    }
+}
 
 // A chat opened cold (deep link, notification) has the home screen beneath it.
 export const unstable_settings = { anchor: INITIAL_ROUTE };

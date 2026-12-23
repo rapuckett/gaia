@@ -8,6 +8,7 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 
 import { useAnswerQuestion, useChatStream, useMessages, useQueryFailure, useSession } from '@/data';
 import { Composer, useComposerQueue } from '@/features/composer';
+import { queueUnsent } from '@/features/composer/composerQueue';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { describeError, describeErrorWith, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
@@ -45,6 +46,8 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
 
     // A chat made by a retired agent can be read but not continued.
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;
+    // Until the chat's agent is known, nothing in it may be deleted to be asked again.
+    const sessionLoading = !session.data;
 
     const tail = tailFor(saved, stream, retiredAgent);
 
@@ -102,8 +105,12 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
     useEffect(() => registerOpenChat((text) => void sendRef.current(text)), []);
 
     const tryAgain = (replyId: number | null) => {
+        if (sessionLoading) {
+            setActionError(t('mobileApp.chat.stillLoading'));
+            return;
+        }
         setActionError(null);
-        stream.retry(replyId).catch((err: unknown) => setActionError(err));
+        stream.retry(replyId, (text, error) => queueUnsent(sessionId, text, error)).catch((err: unknown) => setActionError(err));
     };
     const continueReply = () => {
         setActionError(null);
@@ -171,6 +178,7 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                     sessionId={sessionId}
                     fixShownBelowId={serverDownReplyId(tail)}
                     readOnly={!!retiredAgent}
+                    sessionLoading={sessionLoading}
                     continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                     live={
                         <LiveTail

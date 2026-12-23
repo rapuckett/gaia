@@ -5,10 +5,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
 
-import { enqueue, nextToSend, notStarted, promote, remove, returned, taken, type QueuedMessage } from '@webui/utils/messageQueue';
+import { enqueue, nextToSend, notStarted, promote, remove, returned, taken, type QueuedMessage, type QueueError, type QueueReason } from '@webui/utils/messageQueue';
 
 import type { StreamEvent } from '@/api/client.types';
-import { GaiaConfigError } from '@/api/errors';
+import { GaiaConfigError, GaiaError } from '@/api/errors';
 import { sendTurn, useGaiaClient } from '@/data';
 
 /** Where text typed before its chat exists waits. */
@@ -29,6 +29,20 @@ function change(chat: string, edit: (items: QueuedMessage[]) => QueuedMessage[])
 }
 
 const itemsOf = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? NONE;
+
+/** Why a message didn't go out: our own errors keep their catalog key, so the row reads in the language shown. */
+function reasonOf(err: unknown): QueueError {
+    if (err instanceof GaiaError) return { key: err.messageKey, params: err.params as QueueReason['params'] };
+    return err instanceof Error ? err.message : String(err);
+}
+
+/** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. */
+export function queueUnsent(chat: string, text: string, err?: GaiaError): void {
+    change(chat, (items) => {
+        const held = enqueue(items, text, 'starting');
+        return notStarted(held, held[held.length - 1].id, err && reasonOf(err));
+    });
+}
 
 export type SendHeld = (sessionId: string, text: string) => Promise<boolean | void>;
 
@@ -54,8 +68,7 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
                 return;
             }
         } catch (err) {
-            const error = err instanceof Error ? err.message : String(err);
-            change(sessionId, (items) => notStarted(items, id, error));
+            change(sessionId, (items) => notStarted(items, id, reasonOf(err)));
             return;
         }
         change(sessionId, (items) => remove(items, id));
@@ -117,8 +130,18 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     );
 
     const flush = useCallback(
-        (chat: string) => flushHeld(chat, deliver),
-        [deliver],
+        (chat: string) =>
+            flushHeld(chat, async (to, text) => {
+                if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
+                // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
+                return new Promise<boolean>((resolve, reject) => {
+                    const started = sendTurn({ client, queryClient }, to, text, {
+                        onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
+                    });
+                    if (!started) resolve(false);
+                });
+            }),
+        [client, queryClient],
     );
 
     const dropItem = useCallback((id: number) => change(key, (items) => remove(items, id)), [key]);
