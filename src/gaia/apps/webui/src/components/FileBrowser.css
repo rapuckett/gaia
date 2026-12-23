@@ -119,7 +119,7 @@
     inset-inline-end: 4px;
     inset-block: 4px;
     inline-size: 30px;
-    border-radius: var(--radius-sm, 6px);
+    border-radius: var(--radius-sm);
     border: none;
     background: transparent;
     color: var(--text-muted);
