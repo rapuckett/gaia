@@ -219,6 +219,9 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
 
     // The PC waits on an ask for its full timeout whichever phone or screen is streaming; it is gone once the PC says so (404/409 on the answer, an expired event) or the timeout has passed.
     const refused = confirm.error instanceof GaiaApiError && (confirm.error.status === 404 || confirm.error.status === 409);
+    useEffect(() => {
+        if (refused && !n.read) markNotificationRead(n.id);
+    }, [refused, n.read, n.id]);
     const gone = !waiting && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
     // iOS reads the row as one element and hides the buttons inside it, so each is also an action on the row.
     const canAnswer = approval && !answered && !gone;
@@ -286,7 +289,7 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                 {approval && answered ? (
                     <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
                 ) : null}
-                {approval && !answered && gone ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
+                {approval && !answered && gone ? <Text role="caption" tone="muted">{t(refused ? 'notifications.answerExpired' : 'prompt.expired')}</Text> : null}
                 {failed && !refused ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
             </Stack>
         </View>
