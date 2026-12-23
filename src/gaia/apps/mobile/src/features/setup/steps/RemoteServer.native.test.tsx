@@ -18,6 +18,7 @@ import { COMMON } from '../devScenes';
 import { SETUP_SCENES_B } from '../devScenesB';
 import { SetupFooterBar, SetupFooterProvider } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
+import * as setupScroll from '../setupScroll';
 import { SETUP_STEPS } from '.';
 import { SeedOtherServer } from './OtherServerForm';
 
@@ -71,8 +72,15 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         expect(screen.getByText(t('setup.offer.otherServerNote'))).toBeTruthy();
         // Empty, Connect still answers: it says what to type and opens no sheet.
         expect(screen.getByTestId('other-server-connect')).toBeEnabled();
+        const reveal = jest.spyOn(setupScroll, 'scrollNodeToTop');
         await fireEvent.press(screen.getByTestId('other-server-connect'));
-        expect(await screen.findByText(/^Type the model server.s address, like /)).toBeTruthy();
+        // The line under the field is scrolled above the keyboard, and its example is the placeholder's address.
+        const example = t.bare('setup.offer.addressExample');
+        expect(example).toMatch(/:13305$/);
+        expect(screen.getByTestId('other-server-url').props.placeholder).toBe(example);
+        expect((await screen.findByText(/^Type the model server.s address, like /)).props.children).toContain('13305');
+        await waitFor(() => expect(reveal).toHaveBeenCalled());
+        reveal.mockRestore();
         expect(screen.queryByTestId('own-server-confirm')).toBeNull();
 
         await fireEvent.changeText(screen.getByTestId('other-server-url'), 'http://192.168.1.50:8000');

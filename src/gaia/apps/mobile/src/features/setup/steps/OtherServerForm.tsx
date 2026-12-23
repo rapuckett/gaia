@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { View, type TextInput } from 'react-native';
+import { Keyboard, View, type TextInput } from 'react-native';
 
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
@@ -52,8 +52,21 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
     const [open, setOpen] = useState(seed != null);
     const [url, setUrl] = useState(seed?.url ?? '');
     const [key, setKey] = useState(seed?.key ?? '');
-    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: keepUrlTogether('http://192.168.1.20:13305') }));
+    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: keepUrlTogether(t.bare('setup.offer.addressExample')) }));
     const urlRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const urlBox = useRef<ComponentRef<typeof View>>(null);
+    const scroll = useContext(SetupScrollContext);
+    // Again once the keyboard is up, so the line under the field ends above it.
+    useEffect(() => {
+        if (!typeFirst.error) return;
+        const reveal = () => scrollNodeToTop(scroll, urlBox.current);
+        const frame = requestAnimationFrame(reveal);
+        const shown = Keyboard.addListener('keyboardDidShow', reveal);
+        return () => {
+            cancelAnimationFrame(frame);
+            shown.remove();
+        };
+    }, [typeFirst.error, scroll]);
     const [confirming, setConfirming] = useState(!!seed?.confirming);
     const [error, setError] = useState<unknown>(null);
     const busy = switcher.isPending;
@@ -82,24 +95,26 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                     <Text role="caption" tone="secondary">{t('setup.check.pcOnly')}</Text>
                 ) : (
                     <>
-                        <TextField
-                            value={url}
-                            onChangeText={(v) => {
-                                setUrl(v);
-                                setError(null);
-                            }}
-                            label={t('settings.server.address')}
-                            placeholder={t.bare('setup.offer.addressExample')}
-                            literal
-                            url
-                            error={typeFirst.error}
-                            errorTone={typeFirst.tone}
-                            inputRef={urlRef}
-                            returnKeyType="next"
-                            onSubmitEditing={() => keyRef.current?.focus()}
-                            disabled={busy}
-                            testID="other-server-url"
-                        />
+                        <View ref={urlBox}>
+                            <TextField
+                                value={url}
+                                onChangeText={(v) => {
+                                    setUrl(v);
+                                    setError(null);
+                                }}
+                                label={t('settings.server.address')}
+                                placeholder={t.bare('setup.offer.addressExample')}
+                                literal
+                                url
+                                error={typeFirst.error}
+                                errorTone={typeFirst.tone}
+                                inputRef={urlRef}
+                                returnKeyType="next"
+                                onSubmitEditing={() => keyRef.current?.focus()}
+                                disabled={busy}
+                                testID="other-server-url"
+                            />
+                        </View>
                         <TextField
                             value={key}
                             onChangeText={(v) => {

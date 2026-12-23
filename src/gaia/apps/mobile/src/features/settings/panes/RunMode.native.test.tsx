@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { RunModesView } from '@/api/client.types';
@@ -43,12 +43,12 @@ const PROVIDERS = {
 };
 const listed = (id: string, display_name: string) => ({ id, display_name, downloaded: true, available: true, context_length: null, labels: [], rank: null, note: null, evidence: null });
 
-async function mount(running = false) {
+async function mount(running = false, providers = PROVIDERS) {
     const { fetch, calls } = createRecordingFetch((call) => {
         const path = new URL(call.url).pathname;
         if (path === '/api/run-modes') return jsonResponse(MODES);
         if (path.startsWith('/api/run-modes/')) return jsonResponse({ ...MODES, active: 'cloud' });
-        if (path === '/api/providers/list') return jsonResponse(PROVIDERS);
+        if (path === '/api/providers/list') return jsonResponse(providers);
         if (path === '/api/providers/local/models') return jsonResponse({ provider: 'local', models: [listed('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] });
         if (path === '/api/providers/fireworks/models') return jsonResponse({ provider: 'fireworks', models: [listed('fireworks.qwen3p6', 'Qwen3.6'), listed('fireworks.kimi-k2', 'Kimi K2')] });
         if (path === '/api/providers/active') return jsonResponse({ provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true });
@@ -78,6 +78,20 @@ describeNative('Settings › Run mode', () => {
         await mount(true);
         expect(await screen.findByTestId('run-mode-turn-running')).toHaveTextContent('A reply is being written. You can change modes when it finishes.');
         await waitFor(() => expect(screen.getByTestId('run-mode-use-cloud')).toBeDisabled());
+    });
+
+    it('with Local only on, a tap on Use Cloud says why and switches nothing', async () => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        const writes = await mount(false, { ...PROVIDERS, providers: PROVIDERS.providers.map((p) => ({ ...p, blocked: p.remote })) });
+        const use = await screen.findByTestId('run-mode-use-cloud');
+        const reason = t('settings.privacy.localOnlyBlocked');
+        expect(use.props.accessibilityHint).toBe(reason);
+        await fireEvent.press(use);
+        expect(await screen.findByTestId('run-mode-use-cloud-reason')).toHaveTextContent(reason);
+        await fireEvent(use, 'accessibilityTap');
+        expect(announce).toHaveBeenCalledWith(reason);
+        expect(writes()).toEqual([]);
+        announce.mockRestore();
     });
 
     it('asks for the cloud consent before Use Cloud, then switches through the run-modes route', async () => {

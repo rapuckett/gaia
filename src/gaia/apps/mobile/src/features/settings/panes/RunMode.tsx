@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState, type ReactNode } from 'react';
+import { AccessibilityInfo } from 'react-native';
 
 import { PLACE_HUES, sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
@@ -15,7 +16,7 @@ import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
-import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence, useTheme } from '@/ui';
+import { Badge, Button, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence, useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { RotateCcw } from '@/ui/icons';
 
@@ -173,7 +174,17 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             {mode.active ? <Badge label={t('runMode.settings.inUse')} tone="accent" /> : null}
                         </Row>
                         <Row gap="xs" wrap>
-                            {!mode.active ? (
+                            {!mode.active && blocked ? (
+                                // Button, not SmallButton: it has the locked state, so a tap says why.
+                                <Button
+                                    variant="primary"
+                                    shrink={false}
+                                    label={t(`runMode.settings.use.${mode.id}`)}
+                                    locked={{ reason: t('settings.privacy.localOnlyBlocked') }}
+                                    onAccessibilityTap={() => AccessibilityInfo.announceForAccessibility(t('settings.privacy.localOnlyBlocked'))}
+                                    testID={`run-mode-use-${mode.id}`}
+                                />
+                            ) : !mode.active ? (
                                 <SmallButton
                                     variant="primary"
                                     label={t(`runMode.settings.use.${mode.id}`)}

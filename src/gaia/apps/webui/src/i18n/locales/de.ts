@@ -3506,7 +3506,7 @@ const messages: Messages = {
     'setup.offer.otherServer': 'Einen Modellserver auf einem anderen PC verwenden',
     'setup.offer.otherServerNote': 'Gib die Adresse deines Lemonade Servers mit Port ein und seinen API-Schlüssel, falls er einen braucht. Hat er einen separaten Admin-Schlüssel, gib diesen ein.',
     'setup.offer.connect': 'Verbinden',
-    'setup.offer.addressExample': 'http://192.168.1.20:8000',
+    'setup.offer.addressExample': 'http://192.168.1.20:13305',
     'setup.offer.looking': 'Suche nach einem Modellserver, den du bereits betreibst…',
     'setup.offer.usingYours': 'GAIA nutzt deinen Modellserver unter {url} und installiert keinen eigenen.',
     'setup.offer.usingOwn': 'GAIA installiert seinen eigenen Modellserver.',

@@ -3811,7 +3811,7 @@ export const enMessages = {
     'setup.modelsFolder.reset': "Go back to the usual folder",
     'setup.offer.otherServerNote': "Enter your Lemonade Server's address, with its port, and its API key if it needs one. If it has a separate admin key, enter that one.",
     'setup.offer.connect': "Connect",
-    'setup.offer.addressExample': 'http://192.168.1.20:8000',
+    'setup.offer.addressExample': 'http://192.168.1.20:13305',
     'setup.offer.looking': 'Looking for a model server you already run…',
     'setup.offer.usingYours': "GAIA will use your model server at {url} and won't install its own.",
     'setup.offer.usingOwn': 'GAIA will install its own model server.',

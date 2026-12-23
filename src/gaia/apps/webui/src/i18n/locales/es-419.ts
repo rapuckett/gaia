@@ -3438,7 +3438,7 @@ const messages: Messages = {
     'setup.modelsFolder.reset': "Volver a la carpeta habitual",
     'setup.offer.otherServerNote': "Ingresa la dirección de tu Lemonade Server, con su puerto, y su clave de API si la necesita. Si tiene una clave de administrador aparte, ingresa esa.",
     'setup.offer.connect': "Conectar",
-    'setup.offer.addressExample': 'http://192.168.1.20:8000',
+    'setup.offer.addressExample': 'http://192.168.1.20:13305',
     'setup.offer.looking': 'Buscando un servidor de modelos que ya ejecutes…',
     'setup.offer.usingYours': 'GAIA usará tu servidor de modelos en {url} y no instalará el suyo.',
     'setup.offer.usingOwn': 'GAIA instalará su propio servidor de modelos.',

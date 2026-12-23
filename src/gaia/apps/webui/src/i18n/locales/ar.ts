@@ -3809,7 +3809,7 @@ const messages: Messages = {
     'setup.modelsFolder.reset': "ارجع إلى المجلد المعتاد",
     'setup.offer.otherServerNote': "أدخل عنوان Lemonade Server مع المنفذ، ومفتاح API إن كان يحتاج إليه. إن كان له مفتاح مسؤول منفصل، فأدخل ذلك المفتاح.",
     'setup.offer.connect': "اتصال",
-    'setup.offer.addressExample': 'http://192.168.1.20:8000',
+    'setup.offer.addressExample': 'http://192.168.1.20:13305',
     'setup.offer.looking': 'جارٍ البحث عن خادم نماذج تشغّله…',
     'setup.offer.usingYours': 'سيستخدم GAIA خادم النماذج الخاص بك على {url} ولن يثبّت خادمه الخاص.',
     'setup.offer.usingOwn': 'سيثبّت GAIA خادم النماذج الخاص به.',
