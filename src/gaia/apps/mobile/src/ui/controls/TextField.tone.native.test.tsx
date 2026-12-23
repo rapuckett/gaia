@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,25 +16,22 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </SafeAreaProvider>
 );
 
-let colors: ReturnType<typeof useTheme>['colors'];
-const Probe = () => {
-    colors = useTheme().colors;
-    return null;
-};
+type Colors = ReturnType<typeof useTheme>['colors'];
 
 describeNative('TextField errorTone', () => {
     it.each([
-        { errorTone: 'warning' as const, line: () => colors.accentYellow },
-        { errorTone: undefined, line: () => colors.danger },
+        { errorTone: 'warning' as const, line: (c: Colors) => c.accentYellow },
+        { errorTone: undefined, line: (c: Colors) => c.danger },
     ])('draws the line in $errorTone and keeps the danger border', async ({ errorTone, line }) => {
+        const { result } = await renderHook(() => useTheme(), { wrapper: wrap });
+        const colors = result.current.colors;
         await render(
             <>
-                <Probe />
                 <TextField value="" onChangeText={jest.fn()} label="Name" error="Type a name first." errorTone={errorTone} testID="f" />
             </>,
             { wrapper: wrap },
         );
-        expect(StyleSheet.flatten(screen.getByText('Type a name first.').props.style).color).toBe(line());
+        expect(StyleSheet.flatten(screen.getByText('Type a name first.').props.style).color).toBe(line(colors));
         expect(StyleSheet.flatten(screen.getByTestId('f-box').props.style).borderColor).toBe(colors.danger);
     });
 });

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -37,18 +37,13 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </QueryClientProvider>
 );
 
-let colors: ReturnType<typeof useTheme>['colors'];
-const ThemeProbe = () => {
-    colors = useTheme().colors;
-    return null;
-};
-
 afterEach(() => act(() => sheetStore.reset()));
 
 describeNative('Create and Save with a field left empty', () => {
     it('Create schedule marks each empty field instead of staying disabled, and sends nothing', async () => {
         const client = createFakeClient();
         const create = jest.spyOn(client, 'createSchedule');
+        const theme = await renderHook(() => useTheme(), { wrapper: wrap });
         const withClient = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
@@ -102,7 +97,6 @@ describeNative('Add memory with nothing typed', () => {
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
                     <ThemeProvider>
-                        <ThemeProbe />
                         {children}
                     </ThemeProvider>
                 </GaiaClientProvider>
@@ -110,7 +104,7 @@ describeNative('Add memory with nothing typed', () => {
         );
         await render(<AddMemory notify={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByTestId('memory-about-add-submit'));
-        expect(StyleSheet.flatten((await screen.findByText(t('formNeed.aboutText'))).props.style).color).toBe(colors.accentYellow);
+        expect(StyleSheet.flatten((await screen.findByText(t('formNeed.aboutText'))).props.style).color).toBe(theme.result.current.colors.accentYellow);
         expect(add).not.toHaveBeenCalled();
         await fireEvent.changeText(screen.getByTestId('memory-about-add-text'), 'Likes tea');
         expect(screen.queryByText(t('formNeed.aboutText'))).toBeNull();
