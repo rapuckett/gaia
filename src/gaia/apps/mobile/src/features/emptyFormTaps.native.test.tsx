@@ -14,6 +14,7 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { AddMemory } from './memory/about/AddMemory';
 import { KnowledgeForm } from './memory/advanced/knowledge/KnowledgeForm';
 import { MemoryRow } from './memory/about/MemoryRow';
 import { NewGoalSheet } from './memory/goals/NewGoalSheet';
@@ -84,6 +85,28 @@ describeNative('Create and Save with a field left empty', () => {
         await fireEvent.changeText(await screen.findByTestId('memory-about-edit-m1'), '');
         await fireEvent.press(screen.getByTestId('memory-about-save-m1'));
         expect(await screen.findByText(t('mobileApp.mem.aboutNeeded'))).toBeTruthy();
+    });
+});
+
+describeNative('Add memory with nothing typed', () => {
+    it('Add says to type first and saves nothing; typed text saves', async () => {
+        const client = createFakeClient();
+        const add = jest.spyOn(client, 'addMemoryKnowledge');
+        const withClient = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>{children}</ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        await render(<AddMemory notify={() => undefined} />, { wrapper: withClient });
+        await fireEvent.press(await screen.findByTestId('memory-about-add-submit'));
+        expect(await screen.findByText(t('mobileApp.field.typeFirst'))).toBeTruthy();
+        expect(add).not.toHaveBeenCalled();
+        await fireEvent.changeText(screen.getByTestId('memory-about-add-text'), 'Likes tea');
+        expect(screen.queryByText(t('mobileApp.field.typeFirst'))).toBeNull();
+        await fireEvent.press(screen.getByTestId('memory-about-add-submit'));
+        expect(add).toHaveBeenCalledWith({ content: 'Likes tea', category: 'fact' });
     });
 });
 

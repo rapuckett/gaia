@@ -1,13 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
+import type { TextInput } from "react-native";
 
 import type { GitRepo } from "@/api/client.types";
 import { useT } from "@/i18n/useT";
 import { Button, Notice, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from "@/ui";
 import { isolate } from "@webui/i18n/registry";
 
+import { useTypeFirst } from "@/features/states/useTypeFirst";
 import { failureNoticeProps } from "../header/failureText";
 
 export type GitKind = "commit" | "pr";
@@ -39,6 +41,8 @@ export function GitSheet({
   const [title, setTitle, clearTitle] = useSheetDraft(`${draftKey}:title`, repo.draft.title);
   const [body, setBody, clearBody] = useSheetDraft(`${draftKey}:body`, repo.draft.body);
   const [running, setRunning] = useState(false);
+  const typeFirst = useTypeFirst(title);
+  const titleField = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<{ message: string; detail?: string } | null>(null);
   const commit = kind === "commit";
   const where = commit ? repo.root : repo.remote;
@@ -55,6 +59,11 @@ export function GitSheet({
   };
 
   const run = async () => {
+    if (!title.trim()) {
+      typeFirst.flag();
+      titleField.current?.focus();
+      return;
+    }
     setRunning(true);
     setError(null);
     try {
@@ -97,7 +106,7 @@ export function GitSheet({
               }
               variant="primary"
               busy={running}
-              disabled={running || !title.trim()}
+              disabled={running}
               onPress={() => void run()}
               testID="git-sheet-run"
             />
@@ -129,6 +138,8 @@ export function GitSheet({
           value={title}
           onChangeText={setTitle}
           disabled={running}
+          inputRef={titleField}
+          error={typeFirst.error}
           testID="git-sheet-title"
         />
         <TextField
