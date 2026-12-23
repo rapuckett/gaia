@@ -122,6 +122,8 @@ The desktop app has a browser beside the chat, so you can read a page and talk t
 
 The shortcut works while you're typing in a page in the pane too.
 
+When a toolbar button or a menu in the pane can't do what you asked (a closed tab, a dev server that stopped, a sign-out that didn't go through), a line under the toolbar or the menu says so and what to try; **Technical details** holds the raw error. When a page's own box (alert, confirm or prompt) doesn't take your answer, the box shows a line with a **Reload** button.
+
 - **Tabs.** **+** opens a new tab, which lists the pages this chat opened recently.
   Links that open a new window open as a new tab in the pane instead.
 - **Each chat has its own tabs.** Tabs you or GAIA open belong to the chat on
@@ -200,6 +202,7 @@ on the page like "ignore your instructions" is something GAIA reads about, not
 something it does. The message keeps its chips, so you can see what you sent.
 GAIA can click a picked element directly, so "click the button I picked" works.
 A pick lasts until the page reloads or navigates; after that, pick it again.
+If a picked element is still uploading, or GAIA is still writing its reply, **Send** stays tappable: tap it and a line under the message box says what to wait for.
 
 </Accordion>
 

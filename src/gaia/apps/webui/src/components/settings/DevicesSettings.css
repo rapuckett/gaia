@@ -140,3 +140,14 @@
     font-family: var(--font-mono);
     font-size: 12px;
 }
+
+.devices-link-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    text-align: start;
+}

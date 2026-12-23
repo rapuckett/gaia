@@ -10,6 +10,9 @@
 import { useEffect, useState } from 'react';
 import { log } from '../../utils/logger';
 import { useT } from '../../i18n/useT';
+import { Loader2 } from 'lucide-react';
+import { Presence } from '../motion';
+import { failureOf, PaneFailureText, runPane, type PaneFailure } from './paneFailure';
 import type { MessageKey } from '../../i18n/registry';
 import type { GaiaBrowserPaneAPI, PageDialog, TabState } from '../../../services/browser-pane/contract';
 
@@ -32,12 +35,25 @@ export function PageDialogBar({ tab, api }: { tab: TabState; api: GaiaBrowserPan
     const dialog = tab.dialog;
     const t = useT();
     const [text, setText] = useState(dialog?.defaultText ?? '');
-    useEffect(() => setText(dialog?.defaultText ?? ''), [dialog]);
+    const [busy, setBusy] = useState<'ok' | 'cancel' | null>(null);
+    const [failure, setFailure] = useState<PaneFailure | null>(null);
+    useEffect(() => {
+        setText(dialog?.defaultText ?? '');
+        setBusy(null);
+        setFailure(null);
+    }, [dialog]);
     if (!dialog) return null;
     const { ok, cancel } = BUTTONS[dialog.type];
     const answer = (accept: boolean) => {
-        api.answerDialog(tab.id, accept, dialog.type === 'prompt' && accept ? text : null).catch((err) =>
-            log.ui.error('Browser pane: answering the page box failed', err),
+        setBusy(accept ? 'ok' : 'cancel');
+        setFailure(null);
+        api.answerDialog(tab.id, accept, dialog.type === 'prompt' && accept ? text : null).then(
+            () => setBusy(null),
+            (err) => {
+                log.ui.error('Browser pane: answering the page box failed', err);
+                setBusy(null);
+                setFailure(failureOf(err, 'dialog'));
+            },
         );
     };
     return (
@@ -57,14 +73,30 @@ export function PageDialogBar({ tab, api }: { tab: TabState; api: GaiaBrowserPan
             )}
             <span className="bp-dialog-actions">
                 {cancel && (
-                    <button type="button" className="bp-chip" onClick={() => answer(false)}>
+                    <button type="button" className="bp-chip" disabled={busy !== null} aria-busy={busy === 'cancel' || undefined} onClick={() => answer(false)}>
+                        {busy === 'cancel' && <Loader2 size={11} className="spin" aria-hidden="true" />}
                         {t(cancel)}
                     </button>
                 )}
-                <button type="submit" className="bp-chip is-on">
+                <button type="submit" className="bp-chip is-on" disabled={busy !== null} aria-busy={busy === 'ok' || undefined}>
+                    {busy === 'ok' && <Loader2 size={11} className="spin" aria-hidden="true" />}
                     {t(ok)}
                 </button>
             </span>
+            <Presence show={failure !== null} kind="height" className="bp-dialog-failure">
+                {failure ? (
+                    <div className="bp-failure is-inline" role="alert">
+                        <PaneFailureText
+                            failure={failure}
+                            action={(
+                                <button type="button" className="bp-chip" onClick={() => runPane('reload', api.history(tab.id, 'reload'))}>
+                                    {t('browserPane.reload')}
+                                </button>
+                            )}
+                        />
+                    </div>
+                ) : null}
+            </Presence>
         </form>
     );
 }

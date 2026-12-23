@@ -380,3 +380,16 @@ describe('DevicesSettings', () => {
         expect(screen.queryByAltText('Pairing code for the GAIA app')).not.toBeInTheDocument();
     });
 });
+
+describe('DevicesSettings while the listener is off', () => {
+    it('says to turn on the switch first, and the link moves focus to it', async () => {
+        replies['GET /devices/status'] = { body: { ...STATUS, listening: false } };
+        render(<DevicesSettings />);
+        const pair = await screen.findByRole('button', { name: 'Pair a phone or tablet' });
+        expect(pair).toBeDisabled();
+        const leads = await screen.findAllByText(/To pair a phone, first turn on this switch:/);
+        expect(leads.length).toBeGreaterThan(0);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Allow paired devices to connect' })[0]);
+        expect(screen.getByRole('switch', { name: 'Allow paired devices to connect' })).toHaveFocus();
+    });
+});

@@ -103,8 +103,12 @@ describe('ChatView with picked elements', () => {
         act(() => usePickedElementsStore.getState().applyPick({ run: 1, elements: [{ ...SAVE, crop: btoa('png') }] }));
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'make this button blue' } });
         const send = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
-        expect(send.disabled).toBe(true);
-        expect(send.title).toBe('A picked element is still uploading');
+        expect(send.disabled).toBe(false);
+        expect(send.getAttribute('aria-disabled')).toBe('true');
+        expect(send.title).toBe('A picked element is still uploading. Send once it finishes.');
+        fireEvent.click(send);
+        expect(mockedApi.sendMessageStream).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert').textContent).toBe('A picked element is still uploading. Send once it finishes.');
     });
 
     it('a part toggled off is left out of what is sent', async () => {
