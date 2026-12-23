@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
-import { isolate } from '@webui/i18n/registry';
+import { isolate, keepUrlTogether } from '@webui/i18n/registry';
 
 import type { LemonadeTarget as Target } from '@/api/client.types';
 import { ENDPOINTS } from '@/api/constants';
@@ -39,7 +39,7 @@ function OwnServerForm({ target }: { target: Target }) {
     const sendSwitch = useSwitchToYourServer();
     const [url, setUrl] = useState(seed?.url ?? target.saved_base_url ?? target.base_url ?? '');
     const [key, setKey] = useState(seed?.key ?? '');
-    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: isolate('http://192.168.1.20:13305', 'ltr') }));
+    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: keepUrlTogether('http://192.168.1.20:13305') }));
     const urlField = useRef<ComponentRef<typeof TextInput>>(null);
     const [confirming, setConfirming] = useState(!!seed?.confirming);
     const [error, setError] = useState<unknown>(null);

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
-import { APPROVAL_ARM_MS, buttonsMoved, type ButtonsBox } from '@webui/utils/permissionPrompts.core';
+import { APPROVAL_ARM_MS, armDelay, buttonsMoved, type ButtonsBox } from '@webui/utils/permissionPrompts.core';
 
 const KEYBOARD_MOVES = ['keyboardWillShow', 'keyboardDidShow', 'keyboardWillHide', 'keyboardDidHide'] as const;
 
@@ -36,14 +36,19 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     const [shown, setShown] = useState(false);
     const opacity = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const firstPaint = useRef(Date.now());
+    const armedOnce = useRef(false);
     const start = useCallback(() => {
         ready.current = false;
-        opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
+        // Until first armed the wait is capped at APPROVAL_ARM_CAP_MS after first paint; after that every move waits in full.
+        const wait = armedOnce.current ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint.current);
+        opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: wait })));
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
             ready.current = true;
+            armedOnce.current = true;
             setShown(true);
-        }, APPROVAL_ARM_MS);
+        }, wait);
     }, [opacity]);
     const rearm = useCallback(() => {
         setShown(false);
@@ -69,6 +74,8 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     );
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     useEffect(() => {
+        firstPaint.current = Date.now();
+        armedOnce.current = false;
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {
