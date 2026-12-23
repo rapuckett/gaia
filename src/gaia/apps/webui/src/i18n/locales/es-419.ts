@@ -5823,6 +5823,7 @@ const messages: Messages = {
     'docPane.error.outside': 'Este archivo está fuera de las carpetas que muestra GAIA.',
     'docPane.error.locked': 'No se pudo guardar: otra app tiene este archivo abierto. Ciérralo ahí y vuelve a guardar.',
     'docPane.error.other': 'No se pudo abrir este documento: {error}',
+    'docPane.error.saveOther': 'No se pudo guardar este documento: {error}',
     'docPane.error.unreadable': 'GAIA no tiene permiso para leer este archivo, así que no se puede mostrar aquí.',
     'docPane.error.badPath': 'Este documento no tiene una ruta utilizable, así que no se puede abrir aquí.',
     'docPane.error.saveFailed': 'No se pudo guardar este documento. Inténtalo de nuevo.',
