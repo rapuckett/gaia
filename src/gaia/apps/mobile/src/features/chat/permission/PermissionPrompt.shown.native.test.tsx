@@ -1080,7 +1080,8 @@ describeNative('where a line of a command or code starts', () => {
     });
 
     // Jest lays out no text: these hold what sets the direction, and a phone shows the order.
-    const held = (text: string) => `\u200E\u2066${text}\u2069`;
+    const words = (text: string) => text.replace(/[\u0590-\u06FF\u{1E900}-\u{1E95F}]+/gu, (word) => `\u2068${word}\u2069`);
+    const held = (text: string) => `\u200E\u2066${words(text)}\u2069`;
     const inUi = (dir: 'ltr' | 'rtl', p: GaiaNotification, allowableRef?: Allowable) => (
         <DirectionOverride.Provider value={dir}>
             <Card p={p} maxHeight={560} allowableRef={allowableRef} />
@@ -1094,13 +1095,13 @@ describeNative('where a line of a command or code starts', () => {
 
         it.each(LINES)('for a line that would not by itself: %s', async (line) => {
             const allowableRef: Allowable = { current: null };
-            await render(inUi(dir, shell(`${line}\necho "\u0645\u0631\u062D\u0628\u0627"`), allowableRef));
+            await render(inUi(dir, shell(`${line}\necho "hi"`), allowableRef));
             const drawn = screen.getByText(held(line));
             expect(drawn.props.accessibilityLabel).toBe(line);
             expect(drawn.props.selectable).toBeFalsy();
             expect(pinned(drawn)).toBe(true);
-            // One that starts with a Latin letter is drawn as it is.
-            const plain = screen.getByText('echo "\u0645\u0631\u062D\u0628\u0627"');
+            // One with nothing to hold is drawn as it is.
+            const plain = screen.getByText('echo "hi"');
             expect(plain.props.selectable).toBe(true);
             expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
             await still();
@@ -1133,6 +1134,53 @@ describeNative('where a line of a command or code starts', () => {
             await render(inUi(dir, prompt({ tool: 'send_email', toolArgs: { _exact_text: `From: me@example.com\nTo: ${to}\nSubject: Hi\n\nHello` } })));
             expect(screen.getByText(held(to)).props.accessibilityLabel).toBe(to);
         });
+    });
+
+    it.each([
+        ['two words with symbols between them', '"\u05D0" && "\u05D1"'],
+        ['two words with a space between them', 'cp \u05D0 \u05D1'],
+        ['numbers after a word', 'x = \u0639 10 - 3'],
+        ['two runs of Arabic digits', 'x = \u0663 - \u0661'],
+        ['a word with its vowel signs', 'cp \u0645\u064E\u0631\u062D\u064E\u0628\u0627 b'],
+        ['letters outside the basic plane', 'cp \u{1E900}\u{1E943} \u{1E901}'],
+    ])('keeps %s in the order they are written', async (_, line) => {
+        await mount(shell(line), { maxHeight: 560 });
+        const drawn = screen.getByText(held(line));
+        expect(drawn.props.accessibilityLabel).toBe(line);
+        expect(drawn.props.selectable).toBeFalsy();
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+    });
+
+    it('keeps two Arabic folders in the order they are nested, each still a place to wrap', async () => {
+        const path = '/srv/\u0623\u0644\u0641/\u0628\u0627\u0621/a.md';
+        await mount(prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: [path] } }), { maxHeight: 560 });
+        const drawn = String(screen.getByLabelText(path).props.children);
+        expect(drawn.replace(/\u200b/g, '')).toBe(held(path));
+        expect(drawn.match(/\/\u200b/g)).toHaveLength(3);
+    });
+
+    it('takes a command of an automation, a diff and a file for code, and what an automation says for prose', async () => {
+        const pair = '\u05D0 \u05D1';
+        const phrase = `\u200F\u2068${pair}\u2069`;
+        await mount(prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: `cp ${pair}`, say: pair, prompt: pair } }), { maxHeight: 560 });
+        expect(screen.getByText(held(`cp ${pair}`))).toBeTruthy();
+        expect(screen.getAllByText(phrase)).toHaveLength(2);
+        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'edit_file', toolArgs: { file_path: '/srv/notes.md', old_content: pair, new_content: `${pair} b` } })} maxHeight={560} />);
+        expect(tree()).toContain(words(pair));
+        expect(tree()).not.toContain(`\u2068${pair}\u2069`);
+        await screen.rerender(<Card p={prompt({ id: 'p3', tool: 'write_file', toolArgs: { file_path: '/srv/notes.md', content: pair } })} maxHeight={560} />);
+        expect(tree()).toContain(words(pair));
+        expect(tree()).not.toContain(`\u2068${pair}\u2069`);
+    });
+
+    it('keeps a sentence in an email whole, and what follows it in its place', async () => {
+        const said = '\u0645\u0631\u062D\u0628\u0627\u060C \u0627\u0644\u0627\u062C\u062A\u0645\u0627\u0639 \u0628\u0639\u062F 10 \u062F\u0642\u0627\u0626\u0642';
+        await mount(prompt({ tool: 'send_email', toolArgs: { _exact_text: `From: me@example.com\nTo: ana@example.com\nSubject: ${said}\n\n${said}\nx = \u0639 10 - 3` } }), { maxHeight: 560 });
+        const [subject, body] = screen.getAllByLabelText(said);
+        expect(subject.props.children).toBe(`\u200F\u2068${said}\u2069`);
+        expect(StyleSheet.flatten(subject.props.style).writingDirection).toBe('rtl');
+        expect(body.props.children).toBe(`\u200E\u2066\u2068${said}\u2069\u2069`);
+        expect(screen.getByText(held('x = \u0639 10 - 3'))).toBeTruthy();
     });
 
     it.each(['\u2066', '\u2067', '\u2068', '\u2069', '\u200e', '\u200f', '\u061c', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e'])('holds a line together whatever it has in it: %j shows as a code', async (char) => {

@@ -72,7 +72,7 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
-import { heldLtr, LtrText } from './ltrText';
+import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
@@ -156,7 +156,7 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
-const mark = (text: string): string => isolate(text, 'ltr');
+const mark = (text: string): string => isolate(heldWords(text), 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
 const shownPath = (path: string): string => countBlanks(visibleStrict(path));
@@ -175,6 +175,8 @@ type CodeTone = 'primary' | 'secondary' | 'success' | 'danger';
 interface CodeLine {
     text: string;
     tone?: CodeTone;
+    /** Sentences rather than code, so a phrase reads as one. */
+    prose?: boolean;
 }
 
 // The gutter's mark is not part of the text: it is never copied or read out.
@@ -190,9 +192,9 @@ function LeftToRight({ children, testID }: { children: ReactNode; testID?: strin
 }
 
 /** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
-const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { gutter: boolean }) {
+const ShownLine = memo(function ShownLine({ text, tone, prose, gutter }: CodeLine & { gutter: boolean }) {
     const { space } = useTheme();
-    const line = <LtrText text={text} role="caption" mono unjoined align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE} />;
+    const line = <LtrText text={text} prose={prose} role="caption" mono unjoined align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE} />;
     if (!gutter) return line;
     return (
         <View style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
@@ -243,7 +245,7 @@ const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaid
     return (
         <View onLayout={() => onLaidOut(index)} testID="perm-code-chunk">
             {lines.slice(from, to).map((line, i) => (
-                <ShownLine key={i} text={line.text} tone={line.tone} gutter={gutter} />
+                <ShownLine key={i} text={line.text} tone={line.tone} prose={line.prose} gutter={gutter} />
             ))}
         </View>
     );
@@ -299,8 +301,8 @@ export function glossOnOwnLine(label: string): string {
 const linesOf = (text: string): string[] => text.replace(/^\n+|\n+$/g, '').split('\n');
 
 /** A command, code, an email or raw arguments: approved as it reads, so whole and wrapped; a box of its own in the sheet, none in the preview. `code` marks where each line starts, blank ones too. */
-function Exact({ text, boxed, code, testID }: { text: string; boxed?: boolean; code?: boolean; testID?: string }) {
-    const lines = useMemo(() => (code ? text.replace(/\n$/, '').split('\n') : linesOf(text)).map((line) => ({ text: line })), [text, code]);
+function Exact({ text, boxed, code, prose, testID }: { text: string; boxed?: boolean; code?: boolean; prose?: boolean; testID?: string }) {
+    const lines = useMemo(() => (code ? text.replace(/\n$/, '').split('\n') : linesOf(text)).map((line) => ({ text: line, prose })), [text, code, prose]);
     return boxed ? <CodeBox lines={lines} wrap gutter={code} testID={testID} /> : <WrappedCode lines={lines} gutter={code} testID={testID} />;
 }
 
@@ -406,9 +408,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {label}
             </Text>
-            <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                {when(value)}
-            </Text>
+            <ProseText text={when(value)} role="label" maxScale={NOTE_MAX_SCALE} />
         </Stack>
     );
     const told = (
@@ -488,9 +488,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
             ) : dir === 'ltr' ? (
                 <LtrText text={text} role="label" align="ltr" maxScale={NOTE_MAX_SCALE} />
             ) : (
-                <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                    {text}
-                </Text>
+                <ProseText text={text} role="label" maxScale={NOTE_MAX_SCALE} />
             )}
         </Stack>
     );
@@ -521,9 +519,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                         {MAIL_ADDRESS_FIELDS.has(label) ? (
                             <LtrText text={countBlanks(visibleStrict(value))} role="label" maxScale={NOTE_MAX_SCALE} />
                         ) : (
-                            <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                                {shownProse(value, false)}
-                            </Text>
+                            <ProseText text={shownProse(value, false)} role="label" maxScale={NOTE_MAX_SCALE} />
                         )}
                     </Stack>
                 );
@@ -892,7 +888,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
     );
     const inFolder = (path: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>
-            {t.bare('prompt.in')} <Text mono unjoined maxScale={NOTE_MAX_SCALE}>{breakPath(keepNames(markName(path)))}</Text>
+            {t.bare('prompt.in')} <Text mono unjoined maxScale={NOTE_MAX_SCALE}>{mark(breakPath(keepNames(shownPath(path))))}</Text>
         </Text>
     );
     // A re-run of a call the person declined: the PC's own question, said first, its blank lines kept to set the call apart.
@@ -926,9 +922,9 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             ))}
             {part('code', !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
-            {mail?.before ? <Exact text={shownProse(mail.before)} boxed={sheet} /> : null}
+            {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
-            {part('exact', exactText ? <Exact text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
+            {part('exact', exactText ? <Exact prose={!!mail} text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
             {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
             {decoded ? caption(t('prompt.decodedCommand')) : null}
             {decoded ? <Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /> : null}
@@ -936,7 +932,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {reading && reading !== command ? <Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /> : null}
             {relayed?.folder ? inFolder(relayed.folder) : null}
             {relayed?.extras ? caption(shownProse(relayed.extras, false)) : null}
-            {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact text={shownProse(summary)} boxed={sheet} /> : null)}
+            {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact prose text={shownProse(summary)} boxed={sheet} /> : null)}
             {part('automation', automationFacts ? <AutomationFacts tool={tool} args={args} /> : null)}
             {part('summary', !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? caption(shownProse(summary)) : null)}
             {part(

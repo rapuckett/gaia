@@ -215,7 +215,7 @@ const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'ask-huge': ask('a8', { tool: 'run_shell_command', args: { command: Array.from({ length: 6000 }, (_, i) => `echo ${i + 1}`).join('\n') } }),
     'ask-event': ASK_EVENT,
     'ask-files': ASK_FILES,
-    'ask-rtl': ask('a12', { tool: 'run_shell_command', args: { command: '"\u0645\u0631\u062D\u0628\u0627" && ls\n"\u05E9\u05DC\u05D5\u05DD" > notes.txt\n}\n1 > 2\necho "done"' } }),
+    'ask-rtl': ask('a12', { tool: 'run_shell_command', args: { command: '"\u0645\u0631\u062D\u0628\u0627" && ls\n"\u05E9\u05DC\u05D5\u05DD" > notes.txt\n}\n1 > 2\n"\u05D0" && "\u05D1"\ncp \u05D0 \u05D1\nx = \u0639 10 - 3\necho "done"' } }),
     'ask-command-keyboard': ASK_COMMAND,
     'ask-write-keyboard': ASK_WRITE,
 };
