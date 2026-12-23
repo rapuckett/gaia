@@ -108,6 +108,7 @@ export interface ApiSchemas {
   DevicePushStatus: DevicePushStatus;
   DeviceRemoved: DeviceRemoved;
   DeviceRoutes: DeviceRoutes;
+  DeviceTestPushResult: DeviceTestPushResult;
   DeviceUsage: DeviceUsage;
   DiscordConnectRequest: DiscordConnectRequest;
   DiscordConnectResponse: DiscordConnectResponse;
@@ -1705,6 +1706,14 @@ export interface DeviceRemoved {
  */
 export interface DeviceRoutes {
   origins: DeviceOrigin[];
+}
+/**
+ * What a test banner to this device came to: never the relay URL or a token.
+ */
+export interface DeviceTestPushResult {
+  reason: string;
+  reason_code?: "relay_rejected" | null;
+  status: "sent" | "not_set_up" | "relay_error";
 }
 export interface DeviceUsage {
   /**

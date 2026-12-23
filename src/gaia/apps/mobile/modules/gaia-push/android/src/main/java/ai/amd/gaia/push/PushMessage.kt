@@ -26,7 +26,7 @@ internal data class PushPayload(
   val ts: Long?,
 ) {
   companion object {
-    private val KINDS = setOf("approval", "finished", "failed", "needs_you", "badge")
+    private val KINDS = setOf("approval", "finished", "failed", "needs_you", "badge", "test")
     private const val ID = "[A-Za-z0-9_-]{1,128}"
     private val CHAT = Regex("^/chat/$ID$")
     private val APPROVAL = Regex("^/approvals/$ID$")
@@ -135,6 +135,8 @@ internal object PushText {
       p.kind == "finished" -> { title = say(p.outcome?.let { "chatAlert.$it" } ?: "chatAlert.finished"); tap = "read"; detail = p.summary?.let(::isolate) }
       p.kind == "failed" -> { title = say("chatAlert.failed"); tap = "problem"; detail = p.summary?.let(::isolate) }
       p.kind == "needs_you" -> { title = say("mobileApp.push.title.needsYou"); tap = "needsYou"; detail = p.label?.let(::isolate) }
+      // A test banner the phone asked its PC for: fixed words, no chat.
+      p.kind == "test" -> return say("mobileApp.push.generic.title") to say("mobileApp.push.body.test")
       else -> return null
     }
     val chat = p.chatTitle ?: return title to (detail ?: say("mobileApp.push.body.${tap}NoChat"))
