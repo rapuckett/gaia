@@ -16182,3 +16182,53 @@ test('the document pane fades in over several frames and out again instead of po
     expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
     await expect(page.locator('.document-pane')).toHaveCount(0);
 });
+
+for (const locale of ['en', 'ar']) {
+    for (const [control, label, key] of [
+        ['delete', locale === 'ar' ? 'حذف الرسالة' : 'Delete message', 'deleteWhileReplying'],
+        ['resend', locale === 'ar' ? 'إعادة إرسال الرسالة' : 'Resend message', 'resendWhileReplying'],
+    ] as const) {
+        test(`silent taps: ${control} during a reply shows its whole line with Stop, unclipped at 390 (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.addInitScript(streamThenWait, [{ type: 'status', status: 'working', message: 'Working' }]);
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await page.locator('textarea').first().fill('keep going');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.streaming-bubble')).toBeVisible();
+            const first = page.locator('.msg-user').first();
+            await first.hover();
+            await first.getByRole('button', { name: label }).click();
+            const line = first.locator('.msg-busy-hint');
+            await expect(line).toBeVisible();
+            await expect(line.locator('span')).toHaveText(
+                locale === 'ar'
+                    ? (key === 'deleteWhileReplying' ? /انتظر حتى تنتهي الإجابة.*ثم احذف/ : /انتظر حتى تنتهي الإجابة.*ثم أعد إرسال/)
+                    : (key === 'deleteWhileReplying' ? 'Wait for the reply to finish, or stop it, then delete.' : 'Wait for the reply to finish, or stop it, then send this again.'),
+            );
+            await expect(line.getByRole('button', { name: locale === 'ar' ? 'إيقاف' : 'Stop' })).toBeVisible();
+            // Outside the bubble, below the action row, with the row's own gap kept above whatever follows.
+            await expect(first.locator('.msg-inner .msg-busy-hint')).toHaveCount(0);
+            const settled = async () => {
+                const hint = await line.boundingBox();
+                const actions = await first.locator('.msg-actions').boundingBox();
+                const bubble = await first.locator('.msg-inner').boundingBox();
+                const after = await first.locator('xpath=ancestor::div[@data-message-id][1]/following-sibling::*[1]').boundingBox();
+                if (!hint || !actions || !bubble) return false;
+                const rtl = locale === 'ar';
+                const edgeOk = rtl ? Math.abs(hint.x + 0 - bubble.x) < 40 || hint.x <= bubble.x + 40 : hint.x + hint.width >= bubble.x + bubble.width - 40;
+                return hint.y >= actions.y + actions.height - 1
+                    && hint.y >= bubble.y + bubble.height
+                    && (!after || after.y >= hint.y + hint.height - 1)
+                    && edgeOk;
+            };
+            await expect.poll(settled).toBe(true);
+            // Whole on screen: inside the viewport, not cut by its own row.
+            await expect.poll(async () => {
+                const box = await line.boundingBox();
+                return !!box && box.x >= 0 && box.x + box.width <= 390 && box.height > 10;
+            }).toBe(true);
+            expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+            await shot(page, `silent-tap-${control}-replying-${locale}`);
+        });
+    }
+}
