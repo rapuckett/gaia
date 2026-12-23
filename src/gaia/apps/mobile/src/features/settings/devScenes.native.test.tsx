@@ -248,7 +248,7 @@ describeNative('/dev/settings', () => {
         mockState = scene;
         await mount();
         const row = await screen.findByTestId(control, { includeHiddenElements: true });
-        expect(row.props['aria-disabled']).toBe(true);
+        expect(row).toBeDisabled();
         await fireEvent.press(row);
         expect(await screen.findByTestId(`${control}-reason`)).toHaveTextContent(reason);
     });

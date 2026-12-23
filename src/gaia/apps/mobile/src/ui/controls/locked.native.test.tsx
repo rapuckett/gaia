@@ -10,6 +10,15 @@ import { Button, ChoiceList, PillTabs, Switch, ThemeProvider, useTheme } from '@
 
 import { LOCK_REASON_MS } from './locked';
 
+// jest.setup.js draws every icon as nothing; here the lock is a real host view, so its screen-reader props can be read.
+jest.mock('lucide-react-native', () => {
+    const { createElement } = jest.requireActual('react');
+    const { View } = jest.requireActual('react-native');
+    const LockGlyph = (props: object) => createElement(View, { ...props, testID: 'lock-glyph' });
+    const none = () => null;
+    return new Proxy({ __esModule: true }, { get: (target, name) => (name in target ? true : name === 'Lock' ? LockGlyph : none) });
+});
+
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const wrap = ({ children }: { children: ReactNode }) => (
@@ -22,7 +31,6 @@ const REASON = 'Controlled by GAIA_EXAMPLE.';
 const locked = { reason: REASON };
 
 const warningColor = async () => (await renderHook(() => useTheme(), { wrapper: wrap })).result.current.colors.accentYellow;
-
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -54,19 +62,22 @@ describeNative('locked controls', () => {
     it.each(controls)('$name: announces disabled with the reason as its hint, and the lock icon is hidden from the screen reader', async ({ id, mount }) => {
         await render(mount(jest.fn()), { wrapper: wrap });
         const control = screen.getByTestId(id);
-        expect(control.props['aria-disabled']).toBe(true);
+        expect(control).toBeDisabled();
         expect(control.props.accessibilityHint).toBe(REASON);
-        const hidden = control.queryAll((n) => n.props.importantForAccessibility === 'no-hide-descendants' && n.props.accessible === false);
-        expect(hidden.length).toBeGreaterThan(0);
+        const glyphs = control.queryAll((n) => n.props.testID === 'lock-glyph');
+        expect(glyphs).toHaveLength(1);
+        expect(glyphs[0]?.props).toMatchObject({ importantForAccessibility: 'no-hide-descendants', accessible: false });
     });
 
     it.each(controls)('$name: a tap shows the reason in the warning tone, does nothing else, and the line clears after 5 s', async ({ id, mount }) => {
         const press = jest.fn();
+        // Read first: renderHook repoints `screen` at its own tree.
+        const warning = await warningColor();
         await render(mount(press), { wrapper: wrap });
         expect(screen.queryByText(REASON)).toBeNull();
         await fireEvent.press(screen.getByTestId(id));
         const line = screen.getByText(REASON);
-        expect(StyleSheet.flatten(line.props.style).color).toBe(await warningColor());
+        expect(StyleSheet.flatten(line.props.style).color).toBe(warning);
         expect(press).not.toHaveBeenCalled();
         await act(async () => {
             jest.advanceTimersByTime(LOCK_REASON_MS - 1);
