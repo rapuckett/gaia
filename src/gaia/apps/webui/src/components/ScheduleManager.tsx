@@ -504,7 +504,7 @@ export function ScheduleManager() {
                                         autoFocus
                                         rows={2}
                                     />
-                                    <NeedLine id={scheduleFieldId} className="schedule-form-error" message={whenNeed} />
+                                    <NeedLine id={scheduleFieldId} message={whenNeed} />
                                     <div id={scheduleHintId} className="schedule-field-hint">{t('schedules.whenHint')}</div>
                                 </div>
 
@@ -573,7 +573,7 @@ export function ScheduleManager() {
                                             aria-describedby={nameTaken ? nameErrorId : nameNeed ? `${nameFieldId}-need` : editing ? nameHintId : undefined}
                                         />
                                     </div>
-                                    <NeedLine id={nameFieldId} className="schedule-form-error" message={nameNeed} />
+                                    <NeedLine id={nameFieldId} message={nameNeed} />
                                     {editing && <div id={nameHintId} className="schedule-field-hint">{t('schedules.nameLocked')}</div>}
                                     {nameTaken && <p id={nameErrorId} className="schedule-form-error" role="alert">{t('schedules.nameTaken')}</p>}
                                 </div>
@@ -588,7 +588,7 @@ export function ScheduleManager() {
                                         aria-invalid={!!promptNeed}
                                         aria-describedby={promptNeed ? `${promptFieldId}-need` : undefined}
                                     />
-                                    <NeedLine id={promptFieldId} className="schedule-form-error" message={promptNeed} />
+                                    <NeedLine id={promptFieldId} message={promptNeed} />
                                 </div>
 
                                 {formError && <p className="schedule-form-error"><bdi>{formError}</bdi></p>}

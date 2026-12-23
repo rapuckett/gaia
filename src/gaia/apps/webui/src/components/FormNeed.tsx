@@ -33,7 +33,7 @@ export function useFormNeeds(): FormNeeds {
 }
 
 /** The line under the field, fading in and out. `id` is the field's id; the line is `${id}-need`. */
-export function NeedLine({ id, message, className = 'settings-error' }: { id: string; message: string | null; className?: string }) {
+export function NeedLine({ id, message, className = 'form-need' }: { id: string; message: string | null; className?: string }) {
     return (
         <Presence show={!!message} kind="height">
             {message ? <p id={`${id}-need`} className={className} role="alert">{message}</p> : null}
