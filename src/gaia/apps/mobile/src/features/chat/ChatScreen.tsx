@@ -180,7 +180,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         return true;
     };
 
-    const keepUnsent = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+    const keepUnsent = (text: string, error?: GaiaError, replaceFrom?: number) => queueUnsent(sessionId, text, error, replaceFrom);
 
     const send = (message: string, info?: { dictated: boolean }): boolean | void => {
         setActionError(null);

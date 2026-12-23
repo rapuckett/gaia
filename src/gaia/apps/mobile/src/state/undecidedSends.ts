@@ -11,6 +11,8 @@ export interface UndecidedSend {
     /** The saved messages from before this send; null when none had been read. */
     readonly known: readonly number[] | null;
     readonly at: string;
+    /** The saved question it asks again. */
+    readonly replaceFrom?: number;
 }
 
 interface UndecidedState {
@@ -29,10 +31,10 @@ export const useUndecidedSends = (chat: string) => useUndecidedStore((s) => s.by
 
 let lastId = 0;
 
-export function noteUndecided(chat: string, text: string, known: readonly number[] | null): number {
+export function noteUndecided(chat: string, text: string, known: readonly number[] | null, replaceFrom?: number): number {
     // Two sends in one millisecond still get their own ids.
     lastId = Math.min(lastId - 1, -Date.now());
-    const send: UndecidedSend = { id: lastId, text, known, at: new Date().toISOString() };
+    const send: UndecidedSend = { id: lastId, text, known, at: new Date().toISOString(), ...(replaceFrom !== undefined && { replaceFrom }) };
     useUndecidedStore.setState(({ byChat }) => ({ byChat: { ...byChat, [chat]: [...(byChat[chat] ?? NONE), send] } }));
     return send.id;
 }

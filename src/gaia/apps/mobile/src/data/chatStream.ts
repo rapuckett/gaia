@@ -98,6 +98,8 @@ interface UnsureSend {
     /** The saved messages from before this send; null when none had been read. */
     readonly known: Set<number> | null;
     shownId?: number;
+    /** The question it asks again; see `SendTurnOptions`. */
+    readonly replaceFrom?: number;
     /** Why the send failed; absent when this phone only stopped following it. */
     error?: GaiaError;
     /** Its record in `undecidedSends`, kept until GAIA is known to have the message or not. */
@@ -193,7 +195,7 @@ function giveBack(sessionId: string, sent: UnsureSend, reason?: GaiaError): void
     // The kept row says why, so the chat drops this send's own error.
     if (!runs.has(sessionId) && error && (turn.error === error || turn.stopError === error)) writeTurn(sessionId, sent.before);
     // With no error at all the queue would send it again by itself.
-    sent.keep(sent.text, reason ?? error ?? new GaiaStreamError('queue.errorInterrupted'));
+    sent.keep(sent.text, reason ?? error ?? new GaiaStreamError('queue.errorInterrupted'), sent.replaceFrom);
 }
 
 /** Keeps the message unless the next successful transcript read holds it. */
@@ -612,12 +614,12 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     existing?.view.abort();
     const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
     const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : null;
-    const recordId = options.keep && noteUndecided(sessionId, message, known);
+    const recordId = options.keep && noteUndecided(sessionId, message, known, options.replaceFrom);
     const run: Run = {
         ...newRun('send'),
         tap: options.tap,
         queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
-        unsure: options.keep && recordId ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: known && new Set(known), recordId } : undefined,
+        unsure: options.keep && recordId ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: known && new Set(known), recordId, replaceFrom: options.replaceFrom } : undefined,
     };
     const { unsure } = run;
     runs.set(sessionId, run);
@@ -677,8 +679,8 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     if (run.aside) void refreshChat(run.aside.queryClient, sessionId);
 }
 
-/** Keeps a question that didn't go out; no error means another turn was in the way. */
-export type KeepUnsent = (text: string, error?: GaiaError) => void;
+/** Keeps a question that didn't go out; no error means another turn was in the way. `replaceFrom` is the question it asks again. */
+export type KeepUnsent = (text: string, error?: GaiaError, replaceFrom?: number) => void;
 
 /**
  * Asks a question again: unless GAIA takes it, `keep` gets the text. With `replaceFrom`, that saved
@@ -692,10 +694,10 @@ export function resendTurn(deps: ChatStreamDeps, sessionId: string, text: string
         waitWhenUndecided: true,
         replaceFrom,
         onQueuedOutcome: (outcome) => {
-            if (!outcome.taken) keep(text, outcome.error);
+            if (!outcome.taken) keep(text, outcome.error, replaceFrom);
         },
     });
-    if (!started) keep(text);
+    if (!started) keep(text, undefined, replaceFrom);
     return started;
 }
 
@@ -708,6 +710,19 @@ export function hasUnseenAfter(queryClient: QueryClient, sessionId: string, save
     if (!shown) return false;
     const ids = new Set(shown.map((m) => m.id));
     return inTurns(saved).some((m) => m.id > messageId && !ids.has(m.id));
+}
+
+/**
+ * `questionId` when a kept message may still replace that question: it is in the chat, nothing but
+ * tries at it follows, and this phone shows all of that. Rejects when the chat can't be read.
+ */
+export async function stillReplaces(deps: ChatStreamDeps, sessionId: string, questionId: number): Promise<number | undefined> {
+    const { messages } = await deps.client.getMessages(sessionId);
+    const shown = new Set(deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages.map((m) => m.id));
+    const from = inTurns(messages).filter((m) => m.id >= questionId);
+    const inPlace = from[0]?.id === questionId && from[0].role === 'user';
+    const goneOn = from.slice(1).some((m) => m.role === 'user' && m.retryOf !== questionId);
+    return inPlace && !goneOn && from.every((m) => shown.has(m.id)) ? questionId : undefined;
 }
 
 /** The message that started the chat's latest exchange, as GAIA saved it. */
@@ -778,8 +793,8 @@ export function resumeUndecided(deps: ChatStreamDeps, sessionId: string, keep: K
     const followed = new Set([runs.get(sessionId)?.unsure, ...[...(watches.get(sessionId) ?? [])].map((w) => w.sent)].map((s) => s?.recordId));
     const left = undecidedOf(sessionId).filter((s) => !followed.has(s.id));
     if (!left.length) return;
-    for (const { id, text, known } of left) {
-        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), shownId: id, recordId: id });
+    for (const { id, text, known, replaceFrom } of left) {
+        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), shownId: id, recordId: id, replaceFrom });
     }
     void deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false });
 }

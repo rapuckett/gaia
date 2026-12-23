@@ -38,10 +38,10 @@ export function useChatRecovery(sessionId: string, pcAnsweredAt: number): { refr
     }, [pcAnsweredAt]);
 
     useEffect(() => {
-        if (client) resumeUndecided({ client, queryClient }, sessionId, (text, error) => {
+        if (client) resumeUndecided({ client, queryClient }, sessionId, (text, error, replaceFrom) => {
             // Any other reason belongs to the earlier launch.
-            if (error?.messageKey === 'queue.errorSameText') queueUnsent(sessionId, text, error);
-            else queueNotSent(sessionId, text);
+            if (error?.messageKey === 'queue.errorSameText') queueUnsent(sessionId, text, error, replaceFrom);
+            else queueNotSent(sessionId, text, replaceFrom);
         });
     }, [client, queryClient, sessionId, undecided]);
 

@@ -245,7 +245,7 @@ export const MessageList = memo(function MessageList({
     // A chat that never loaded still shows what was sent to it, also while it is read again.
     const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {
-        const keep = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+        const keep = (text: string, error?: GaiaError, replaceFrom?: number) => queueUnsent(sessionId, text, error, replaceFrom);
         return {
             send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
             retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),

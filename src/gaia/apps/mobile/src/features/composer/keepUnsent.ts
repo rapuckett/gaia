@@ -27,9 +27,11 @@ function unsentNow(): UnsentMessages {
     return { undecided: keep(byChat, () => true), held: keep(useComposerQueueStore.getState().byChat, (m) => m.state !== 'starting') };
 }
 
+const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';
+
 function isUndecided(v: unknown): v is UndecidedSend {
     const s = v as Partial<UndecidedSend> | null;
-    return !!s && typeof s.id === 'number' && typeof s.text === 'string' && typeof s.at === 'string' && (s.known === null || Array.isArray(s.known));
+    return !!s && typeof s.id === 'number' && typeof s.text === 'string' && typeof s.at === 'string' && (s.known === null || Array.isArray(s.known)) && isReplaceFrom(s.replaceFrom);
 }
 
 function undecidedFrom(saved: Record<string, unknown>): ByChat<UndecidedSend> {
@@ -42,9 +44,10 @@ function heldFrom(saved: Record<string, unknown>): ByChat<HeldMessage> {
         Object.entries(restore(saved)).map(([chat, items]) => [
             chat,
             items.map((m: HeldMessage): HeldMessage => {
-                const { failure, ...rest } = m;
+                const { failure, replaceFrom, ...rest } = m;
+                const asks = replaceFrom !== undefined && isReplaceFrom(replaceFrom) ? { replaceFrom } : {};
                 const known = failure && isMessageKey(failure.messageKey) ? { failure } : {};
-                return m.state === 'queued' ? { id: m.id, text: m.text, state: 'failed' } : { ...rest, ...known, kept: true };
+                return m.state === 'queued' ? { id: m.id, text: m.text, state: 'failed', ...asks } : { ...rest, ...known, ...asks, kept: true };
             }),
         ]),
     );

@@ -21,12 +21,14 @@ jest.mock('./header', () => ({ ChatHeader: () => null }));
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const NEXT_STATUS_MS = 31_000;
+const EDITED = 'What does the first file cost?';
 
 const open = (client: FakeGaiaClient) => mountChat(client, <ChatScreen sessionId={CHAT} />);
 const sendAgain = (text = QUESTION) => screen.queryByLabelText(t('queue.sendAgainAria', { text }));
 const contents = (pc: FakePc) => pc.saved.map((m) => m.content);
+const replaced = (pc: FakePc) => pc.client.sent.map((s) => s.replaceFrom);
 
-async function fromSheet(action: 'msg.resend') {
+async function fromSheet(action: 'msg.resend' | 'msg.edit') {
     await fireEvent(screen.getAllByText(QUESTION)[0], 'longPress');
     await advance(1000);
     await fireEvent.press(screen.getByLabelText(t(action)));
@@ -54,6 +56,144 @@ describeNative('asking again when the try fails', () => {
         await act(async () => sheetStore.reset());
         await quit();
         jest.useRealTimers();
+    });
+
+    async function kept(way: keyof typeof askAgain, refusal: Error) {
+        const pc = fakePc();
+        await open(pc.client);
+        pc.refuseWith = refusal;
+        await askAgain[way]();
+        expect(replaced(pc)[0]).toBe(1);
+        return pc;
+    }
+
+    describe('the kept question still replaces the old one', () => {
+        it.each(ways)('when the queue sends it by itself after %s found the chat busy', async (way) => {
+            const pc = await kept(way, new GaiaApiError(409, 'Busy.'));
+            pc.refuseWith = null;
+            await advance(10_000);
+            expect(replaced(pc).at(-1)).toBe(1);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+            expect(screen.getAllByText(QUESTION)).toHaveLength(1);
+        });
+
+        it.each(ways)('with Send again after %s failed', async (way) => {
+            const pc = await kept(way, new GaiaApiError(500, 'No.'));
+            pc.refuseWith = null;
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, 1]);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+
+        it('after an edit', async () => {
+            const pc = fakePc();
+            await open(pc.client);
+            pc.refuseWith = new GaiaApiError(500, 'No.');
+            await fromSheet('msg.edit');
+            await fireEvent.changeText(screen.getByDisplayValue(QUESTION), EDITED);
+            await fireEvent.press(screen.getAllByLabelText(t('msg.editSend')).find((b) => b.props.testID !== 'composer-send')!);
+            await advance(3000);
+            pc.refuseWith = null;
+            await fireEvent.press(sendAgain(EDITED)!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, 1]);
+            expect(contents(pc)).toEqual([EDITED, 'The hours.']);
+        });
+
+        it('after quitting with it Not sent', async () => {
+            const pc = await kept('Try again', new GaiaApiError(500, 'No.'));
+            await quit();
+            pc.refuseWith = null;
+            await open(pc.client);
+            await advance(5000);
+            expect(pc.client.sent).toHaveLength(1);
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, 1]);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+
+        it('after quitting while it waits for a busy chat', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            await quit();
+            const before = pc.client.sent.length;
+            pc.refuseWith = null;
+            await open(pc.client);
+            await advance(5000);
+            expect(pc.client.sent).toHaveLength(before);
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(pc.client.sent).toHaveLength(before + 1);
+            expect(replaced(pc).at(-1)).toBe(1);
+        });
+
+        it('after quitting before the PC said whether it had it', async () => {
+            const pc = fakePc();
+            await open(pc.client);
+            const read = pc.client.getMessages;
+            pc.client.getMessages = async (...args) => {
+                const list = await read(...args);
+                pc.up = false;
+                return list;
+            };
+            await askAgain['Try again']();
+            expect(replaced(pc)).toEqual([1]);
+            await quit();
+            pc.client.getMessages = read;
+            pc.up = true;
+            await open(pc.client);
+            await advance(5000);
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, 1]);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+    });
+
+    describe('the kept question is sent as a new message', () => {
+        it('when the chat went on since', async () => {
+            const pc = await kept('Try again', new GaiaApiError(500, 'No.'));
+            pc.refuseWith = null;
+            pc.saved.push(message(11, 'user', 'Asked on the PC'), message(12, 'assistant', 'Answered on the PC'));
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, undefined]);
+            expect(contents(pc)).toEqual([QUESTION, ANSWER, 'Asked on the PC', 'Answered on the PC', QUESTION, 'The hours.']);
+        });
+
+        it('when its question has a new answer this phone has not shown', async () => {
+            const pc = await kept('Try again', new GaiaApiError(500, 'No.'));
+            pc.refuseWith = null;
+            pc.saved.splice(1, 1, message(12, 'assistant', 'Answered on the PC'));
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, undefined]);
+            expect(contents(pc)).toContain('Answered on the PC');
+        });
+
+        it('when its question was deleted', async () => {
+            const pc = await kept('Try again', new GaiaApiError(500, 'No.'));
+            pc.refuseWith = null;
+            pc.saved.splice(0, 2);
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc)).toEqual([1, undefined]);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+    });
+
+    it('sends nothing while the chat cannot be read, and still replaces the question after that', async () => {
+        const pc = await kept('Try again', new GaiaApiError(500, 'No.'));
+        pc.refuseWith = null;
+        pc.up = false;
+        await fireEvent.press(sendAgain()!);
+        await advance(5000);
+        expect(pc.client.sent).toHaveLength(1);
+        pc.up = true;
+        await fireEvent.press(sendAgain()!);
+        await advance(5000);
+        expect(replaced(pc)).toEqual([1, 1]);
     });
 
     it.each(ways)('%s that fails twice and then works leaves one exchange, and says each time the earlier answer is still there', async (way) => {
