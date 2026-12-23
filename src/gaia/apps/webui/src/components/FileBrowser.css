@@ -591,3 +591,35 @@
         min-width: 100%;
     }
 }
+
+/* The path bar, Go up, the hidden-files switch and Close are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .fb-pathbar {
+        flex-wrap: wrap;
+    }
+    .fb-pathbar .fb-breadcrumb {
+        flex: 1 0 100%;
+    }
+    .fb-crumb,
+    .fb-up-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .fb-hidden-toggle {
+        min-height: 44px;
+    }
+    .file-browser-modal .btn-icon {
+        width: 44px;
+        height: 44px;
+    }
+    /* The selection hint takes its own row instead of a sliver beside the buttons. */
+    .fb-actions {
+        flex-wrap: wrap;
+    }
+    .fb-selection-info {
+        flex: 1 0 100%;
+    }
+    .fb-action-btns {
+        flex: 1 1 100%;
+    }
+}

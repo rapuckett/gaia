@@ -585,7 +585,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             <input
                                 type="text"
                                 className="fb-search-input"
-                                placeholder={t('fileBrowser.searchPlaceholder')}
+                                placeholder={t.bare('fileBrowser.searchPlaceholder')}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyDown}
@@ -608,7 +608,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             aria-label={t('fileBrowser.typeFilter')}
                         >
                             {FILE_TYPE_FILTERS.map(f => (
-                                <option key={f.value} value={f.value}>{t(f.label)}</option>
+                                <option key={f.value} value={f.value}>{t.bare(f.label)}</option>
                             ))}
                         </select>
                         <button

@@ -17595,3 +17595,30 @@ for (const locale of ['ar', 'en'] as const) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+const C390_DEEP = 'C:\\Shared Projects\\quarterly-reports\\2026\\design-review-meeting-notes\\final-archive-2026-edition\\attachments-and-exports';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: the file browser six folders deep keeps the open folder's name whole and Go up in reach (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const parent = C390_DEEP.slice(0, C390_DEEP.lastIndexOf('\\'));
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: { current_path: C390_DEEP, parent_path: parent, quick_links: [], entries: [] },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        const last = page.locator('.fb-crumb').last();
+        await expect(last).toHaveText('attachments-and-exports');
+        // Whole: nothing of the open folder's name is cut by the bar's edge.
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+        expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
+        await expect(page.locator('.fb-up-btn')).toBeInViewport({ ratio: 1 });
+        expect(await c390Small(page, '.fb-crumb, .fb-up-btn, .fb-hidden-toggle, .file-browser-modal .btn-icon')).toEqual([]);
+        await shot(page, `cover390/files-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
