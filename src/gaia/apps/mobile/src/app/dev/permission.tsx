@@ -10,9 +10,15 @@ import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL } from '@webui/utils/permissionPro
 
 import { UndoScene } from '@/features/settings/panes/UndoScene';
 import { PermissionPrompt, type PermissionPromptProps } from '@/features/chat/permission/PermissionPrompt';
-import { Screen, Stack, Text, UIProvider } from '@/ui';
+import { Button, Screen, Stack, Text, UIProvider } from '@/ui';
 
 const NOW = 1_700_000_000_000;
+
+// gaiacpp's notes on a write outside the chat's folders, which the card matches to show its own wording.
+const OUTSIDE_NEW = "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.";
+const OUTSIDE_EXISTING = "This file is already there, outside this chat's folders. Allowing it once covers only this change.";
+const FILES_FOLDER = '/Users/Shared/Documents/reports';
+const reportFiles = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `${FILES_FOLDER}/note${i + 1}.md`, content: `text ${i + 1}` }));
 
 function prompt(id: string, fields: Partial<GaiaNotification>): GaiaNotification {
     return {
@@ -47,6 +53,11 @@ const WRITE = prompt('write', {
     risk: 'write',
 });
 const PATH = prompt('path', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/Team Docs', kind: 'folder' } });
+const WRITE_FILES = 'write_files';
+const filesCard = (id: string, fields: Partial<GaiaNotification>) =>
+    prompt(id, { tool: WRITE_FILES, toolArgs: { folder: FILES_FOLDER, files: reportFiles(1), _risk_note: OUTSIDE_NEW }, alwaysScope: `new files in ${FILES_FOLDER}`, ...fields });
+const outsideWrite = (id: string, note: string, more: Record<string, unknown> = {}) =>
+    prompt(id, { tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: `${FILES_FOLDER}/a.md`, content: 'hello', _risk_note: note, ...more }, alwaysScope: `changes to files in ${FILES_FOLDER}` });
 const CALENDAR = (id: string, tool: string, toolArgs: Record<string, unknown>) =>
     prompt(id, { tool: `calendar/${tool}`, toolLabel: 'changing your calendar', toolArgs, alwaysScope: `calendar/${tool}` });
 const ONE_LINE_COMMAND = `python3 -c "print('${'x'.repeat(2950)}')"`;
@@ -59,8 +70,7 @@ interface Fixture {
     props: Omit<PermissionPromptProps, 'onAnswer'>;
 }
 
-function useFixtures(): Fixture[] {
-    const [now] = useState(() => Date.now());
+function useFixtures(now: number): Fixture[] {
     return useMemo(
         () => [
             { id: 'shell', label: 'Shell command', props: { prompt: SHELL } },
@@ -273,6 +283,33 @@ function useFixtures(): Fixture[] {
                     }),
                 },
             },
+            { id: 'files-one', label: 'Files: one new file', props: { prompt: filesCard('files-one', { alwaysScope: undefined }) } },
+            {
+                id: 'files-many',
+                label: 'Files: eight new files, folded list',
+                props: { prompt: filesCard('files-many', { toolArgs: { folder: FILES_FOLDER, files: reportFiles(8), _risk_note: OUTSIDE_NEW }, summary: '8 new files', alwaysScope: undefined }) },
+            },
+            { id: 'files-replace', label: 'Files: replace a file', props: { prompt: outsideWrite('files-replace', OUTSIDE_EXISTING) } },
+            { id: 'files-add', label: 'Files: add to a file', props: { prompt: outsideWrite('files-add', OUTSIDE_EXISTING, { append: true }) } },
+            { id: 'files-outside', label: 'Files: a new file outside the chat folders, read-back line', props: { prompt: outsideWrite('files-outside', OUTSIDE_NEW) } },
+            { id: 'chat-only-new', label: 'Chat-only: allow new files in the folder', props: { prompt: filesCard('chat-only-new', {}), repeats: 1 } },
+            {
+                id: 'chat-only-existing',
+                label: 'Chat-only: allow reading files in the folder',
+                props: {
+                    prompt: prompt('chat-only-existing', {
+                        tool: PATH_ACCESS_TOOL,
+                        toolArgs: { kind: 'files', paths: reportFiles(4).map((f) => f.path) },
+                        alwaysScope: `reading files in ${FILES_FOLDER}`,
+                    }),
+                    repeats: 1,
+                },
+            },
+            {
+                id: 'changes',
+                label: 'Files: More choices, always allow changes',
+                props: { prompt: filesCard('changes', { changesScope: `changes to files in ${FILES_FOLDER}` }), repeats: 1 },
+            },
             { id: 'repeats', label: 'Repeats 2', props: { prompt: WRITE, repeats: 2 } },
             // PRM-33: "Keep for every chat" ticked: the button and the hint say every chat.
             { id: 'always-everywhere', label: 'Always allow in every chat, ticked', props: { prompt: { ...SHELL, id: 'everywhere' }, repeats: 1, everywhere: true } },
@@ -320,7 +357,11 @@ function useFixtures(): Fixture[] {
 
 export default function PermissionGalleryRoute() {
     const { only } = useLocalSearchParams<{ only?: string }>();
-    const fixtures = useFixtures();
+    // Bumping it remounts every card, so each one's arm wait starts over.
+    const [round, setRound] = useState(0);
+    // Read on mount and on each "Show it again", so the timed cards start their countdown then.
+    const [now, setNow] = useState(() => Date.now());
+    const fixtures = useFixtures(now);
     const [last, setLast] = useState('none');
     // Each card's "Keep for every chat", ticked where its fixture starts so.
     const [everywhere, setEverywhere] = useState<Record<string, boolean>>({});
@@ -332,10 +373,16 @@ export default function PermissionGalleryRoute() {
             <Screen scroll>
                 <Stack gap="xl" padding="lg">
                     <Text role="caption" tone="muted">{`Last answer: ${last}`}</Text>
+                    <Button label="Show it again" variant="secondary" onPress={() => {
+                            setNow(Date.now());
+                            setRound((n) => n + 1);
+                        }} />
+                    <Button label="Reset last answer" variant="secondary" onPress={() => setLast('none')} />
                     {shown.map((f) => (
                         <Stack key={f.id} gap="sm">
                             <Text role="caption" tone="muted">{f.label}</Text>
                             <PermissionPrompt
+                                key={round}
                                 {...f.props}
                                 everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}
                                 onEverywhere={(on) => setEverywhere((e) => ({ ...e, [f.id]: on }))}

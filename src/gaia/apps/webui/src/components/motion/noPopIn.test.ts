@@ -34,6 +34,8 @@ const CLASSES = [
     'notification-center-footer',
     'log-viewer-overlay',
 ];
+COMPONENTS.push('DocumentCard');
+CLASSES.push('dp-notice');
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
 const WATCHED = String.raw`(?:(${COMPONENTS.join('|')})\b|[a-z][\w-]*\b[^<>]*?\bclassName=(?:"[^"]*|\{\`[^\`]*|\{'[^']*)\b(${CLASSES.join('|')})\b)`;
 const AND = new RegExp(String.raw`&&\s*\(?\s*<${WATCHED}`, 'g');
