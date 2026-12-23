@@ -43,7 +43,6 @@ describeNative('Create and Save with a field left empty', () => {
     it('Create schedule marks each empty field instead of staying disabled, and sends nothing', async () => {
         const client = createFakeClient();
         const create = jest.spyOn(client, 'createSchedule');
-        const theme = await renderHook(() => useTheme(), { wrapper: wrap });
         const withClient = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
@@ -91,6 +90,7 @@ describeNative('Create and Save with a field left empty', () => {
 
 describeNative('Add memory with nothing typed', () => {
     it('Add says to type first and saves nothing; typed text saves', async () => {
+        const theme = await renderHook(() => useTheme(), { wrapper: wrap });
         const client = createFakeClient();
         const add = jest.spyOn(client, 'addMemoryKnowledge');
         const withClient = ({ children }: { children: ReactNode }) => (
