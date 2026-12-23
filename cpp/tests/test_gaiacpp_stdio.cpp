@@ -2524,13 +2524,34 @@ TEST_F(GaiacppStdio, AVoiceQueryAsksForASpokenLeadAndTheNextTypedOneDoesNot) {
     ASSERT_EQ(bodies.size(), 3u);
     const std::string voiceTurn = lastUserText(json::parse(bodies[0]));
     EXPECT_NE(voiceTurn.find(gaia::voiceTurnNote()), std::string::npos) << voiceTurn;
-    EXPECT_LT(voiceTurn.find("[Voice turn:"), voiceTurn.find("what time is it"));
+    EXPECT_GT(voiceTurn.find("[Voice turn:"), voiceTurn.find("what time is it")) << "after the user's words";
     for (size_t i : {1u, 2u}) {
         const std::string typed = lastUserText(json::parse(bodies[i]));
         EXPECT_EQ(typed.find("[Voice turn:"), std::string::npos) << typed;
     }
     EXPECT_EQ(json::parse(bodies[0])["messages"][0], json::parse(bodies[1])["messages"][0])
         << "a voice turn leaves the cached system prompt alone";
+    finish();
+}
+
+// A spoken query on a thinking model runs with thinking off; the next typed one thinks again.
+TEST_F(GaiacppStdio, AVoiceQueryOnAThinkingModelRunsWithThinkingOff) {
+    mock_.setModelsList(R"({"data":[{"id":"Qwen4-35B-A3B-GGUF","downloaded":true}]})");
+    mock_.pushResponse(answer("<spoken>It's noon.</spoken>"));
+    mock_.pushResponse(answer("Tuesday."));
+    Start s;
+    s.model = "Qwen4-35B-A3B-GGUF";
+    start(s);
+    ASSERT_TRUE(waitFor("status").is_object());
+    askRaw(json{{"gaia_query", "what time is it"}, {"reply_style", "voice"}}.dump());
+    ASSERT_EQ(waitTerminal(1)["type"], "final");
+    ask("and the date?");
+    ASSERT_EQ(waitTerminal(2)["type"], "final");
+
+    const auto bodies = mock_.receivedBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(json::parse(bodies[0])["chat_template_kwargs"], (json{{"enable_thinking", false}})) << bodies[0];
+    EXPECT_EQ(json::parse(bodies[1])["chat_template_kwargs"], (json{{"enable_thinking", true}})) << bodies[1];
     finish();
 }
 
