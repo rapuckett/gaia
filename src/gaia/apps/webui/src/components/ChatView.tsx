@@ -10,7 +10,7 @@ import { toolRowText } from './AgentActivity';
 import { agentEventToStep } from '../utils/streamSteps';
 import { latencyByMessage } from '../utils/answerStats.core';
 import { applyStatusEvent, selectToolStatus } from '../utils/statusEvents';
-import { carryMessageKeys, fromApiMessages, isEchoOfFailedTool, keepFailedReply, onlyFailureAfter, persistedQuestion, policyReceiptAnchor, stripStreamingEnvelope } from '../utils/chatStream';
+import { carryMessageKeys, fromApiMessages, isEchoOfFailedTool, keepFailedReply, lastTurnMessage, onlyFailureAfter, persistedQuestion, policyReceiptAnchor, stripStreamingEnvelope } from '../utils/chatStream';
 import { useChatStore } from '../stores/chatStore';
 import { endingMood } from '../utils/gaiaEyes';
 import { useBackendStore } from '../stores/backendStore';
@@ -193,6 +193,14 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const answeringId = useChatStore((s) => waitingQuestionId(s.liveQuestions, sessionId));
     // An unanswered prompt means GAIA is waiting on the user, whatever event arrived last.
     const hasOpenPrompt = useNotificationStore((s) => selectSessionPermissionPrompt(sessionId)(s) !== null);
+    const waitingOnUser = isStreaming && (awaitingUser || hasLiveQuestion || hasOpenPrompt);
+    /** How long this turn has waited for the user, which is no part of how long the job took. */
+    const waitedMsRef = useRef(0);
+    useEffect(() => {
+        if (!waitingOnUser) return;
+        const from = Date.now();
+        return () => { waitedMsRef.current += Date.now() - from; };
+    }, [waitingOnUser]);
 
     const session = sessions.find((s) => s.id === sessionId);
     const sessionKnown = session !== undefined;
@@ -812,6 +820,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             optimisticUser = userMsg;
             sentRef.current += 1;
             useChatStore.getState().setTurnStart(sessionId, Date.now());
+            waitedMsRef.current = 0;
         } else {
             log.chat.info(`Re-attaching to background run for session=${sessionId}${reconnect ? ` (reconnect ${reconnect})` : ''}`);
         }
@@ -1253,8 +1262,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 // `done` is the run's last event, so it is no longer running.
                 streamEndedAtRef.current = Date.now();
                 observedEndRef.current = true;
-                const store = useChatStore.getState();
-                store.setRunningSessions(store.runningSessionIds.filter((id) => id !== sessionId));
+                useChatStore.getState().endRun(sessionId);
 
                 const content = event.content || fullContent;
                 log.chat.timed(`Agent response complete: ${content.length} chars${stopState ? ` (${stopState})` : ''}`, streamStart);
@@ -1291,7 +1299,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                     if (!event.failed) {
                         const began = useChatStore.getState().turnStarts[sessionId];
                         // A stopped job was not finished, so it earns no thank-you.
-                        const tookMs = began && !stopState ? Date.now() - began : 0;
+                        const tookMs = began && !stopState ? Date.now() - began - waitedMsRef.current : 0;
                         useChatStore.getState().setGaiaMood(endingMood(cleanToolCallContent(content), tookMs));
                     }
                     addMessage(assistantMsg);
@@ -1341,7 +1349,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                             carryMessageKeys(prevMsgs, msgs, messageKeysRef.current);
                             setMessages(msgs);
                             lastMsgCountRef.current = msgs.length;
-                            if (reattach && !content && msgs[msgs.length - 1]?.role === 'user') {
+                            if (reattach && !content && lastTurnMessage(msgs)?.role === 'user') {
                                 addMessage({
                                     id: Date.now() + 2,
                                     session_id: sessionId,
@@ -1988,7 +1996,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     // Stale connector-reply cue (#2119): when the newest reply was a connector
     // auth-required error, offer to re-run once the account is connected.
-    const lastMessage = messages.length > 0 ? messages[messages.length - 1] : undefined;
+    const lastMessage = lastTurnMessage(messages);
     const lastConnectProviders = useMemo(() => connectCardProviders(lastMessage), [lastMessage]);
     const lastConnectAccounts = useMemo(() => connectCardAccounts(lastMessage), [lastMessage]);
     const lastIsConnectorError = !isStreaming
@@ -2132,7 +2140,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 busy={busy}
                                 readOnly={!!retiredAgent}
                                 unsent={unsent}
-                                isLast={idx === messages.length - 1}
+                                isLast={msg === lastMessage}
                                 comparing={!!comparison}
                                 comparison={comparison?.messageId === msg.id ? comparison : null}
                                 laterCount={msg.role === 'user' ? laterTurns(messages, idx) : 0}
@@ -2179,7 +2187,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 cards={isStreaming ? cards : NO_CARDS}
                                 liveStatus={isStreaming ? liveStatus : null}
                                 toolStatus={isStreaming ? toolStatus : null}
-                                awaitingUser={isStreaming && (awaitingUser || hasLiveQuestion || hasOpenPrompt)}
+                                awaitingUser={waitingOnUser}
                                 turnStartedAt={turnStartedAt}
                             />
                         </div>

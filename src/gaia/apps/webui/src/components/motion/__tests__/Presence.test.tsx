@@ -120,6 +120,13 @@ describe('Swap', () => {
         expect(screen.queryByText('first')).toBeNull();
         expect(screen.getByText('second')).toBeInTheDocument();
     });
+
+    it('leaves no empty wrapper behind when it had nothing to show', () => {
+        const { container, rerender } = render(<Swap keyed="">{null}</Swap>);
+        rerender(<Swap keyed="b"><p>second</p></Swap>);
+        expect(container.querySelectorAll('.presence')).toHaveLength(1);
+        expect(container.querySelector('.is-exiting')).toBeNull();
+    });
 });
 
 describe('AnimatedRows', () => {

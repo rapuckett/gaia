@@ -36,6 +36,7 @@ import { ApiError } from '../services/apiErrors';
 import { requestErrorParam } from '../utils/requestErrors';
 import { log } from '../utils/logger';
 import { plainAnswerText } from '../utils/plainText';
+import { calendarDaysAgo } from '../utils/format';
 import { AnswerStats } from './AnswerStats';
 import { dropErrorsEchoedInAnswer, isErrorContent, isModelFailure, namesAgentLog } from '../utils/answerErrors.core';
 import { SERVER_CANCELLED_TEXT, formatCutOffTools, splitCutOff, turnEnding } from '../utils/turnEnding.core';
@@ -60,6 +61,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useLogsStore } from '../stores/logsStore';
 import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { AutomationNote } from './AutomationNote';
 import { dropAnswerDrafts } from '../utils/answerDrafts';
 import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp, serverMessageText } from '../utils/failedTurn';
 import { localizeServerDownReply } from '../utils/serverDownReply';
@@ -80,6 +82,7 @@ import { dominantDirection } from '../i18n/textDirection.core';
 import './MessageBubble.css';
 import { visibleName, markStrayDirection } from './CalendarApproval';
 import { Presence } from './motion';
+import { pageLabel } from './settings/settingsGroups';
 
 interface MessageBubbleProps {
     message: Message;
@@ -228,8 +231,7 @@ export function formatShortTimestamp(iso: string, t: Translate, now: Date = new 
     const when = new Date(iso);
     const locale = dateLocale(t);
     const time = dateFormat(locale, SHORT_TIME).format(when);
-    const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const daysAgo = Math.round((dayStart(now) - dayStart(when)) / 86_400_000);
+    const daysAgo = calendarDaysAgo(when, now);
     if (daysAgo === 0) return time;
     if (daysAgo === 1) return t('msg.yesterdayAt', { time });
     return dateFormat(locale, when.getFullYear() === now.getFullYear() ? SHORT_DATE : SHORT_DATE_YEAR).format(when);
@@ -477,6 +479,44 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         return <div className="msg-run-divider" role="separator">{t('msg.scheduledRun', runMarker)}</div>;
     }
 
+    if (message.automation) {
+        return (
+            <div className="msg msg-automation" title={hoverTimestamp}>
+                <AutomationNote
+                    origin={message.automation}
+                    failed={message.failed}
+                    text={message.content}
+                    actions={(
+                        <div className="msg-actions">
+                            <button
+                                type="button"
+                                className={`msg-copy ${copyState === 'idle' ? '' : copyState}`}
+                                onClick={handleCopy}
+                                title={copyState === 'copied' ? t('msg.copied') : copyState === 'failed' ? t('msg.copyFailed') : t('msg.copy')}
+                                aria-label={copyState === 'copied' ? t('msg.copiedAria') : copyState === 'failed' ? t('msg.copyFailed') : t('msg.copy')}
+                            >
+                                {copyState === 'copied' ? <Check size={12} /> : copyState === 'failed' ? <AlertCircle size={12} /> : <Copy size={12} />}
+                            </button>
+                            {onDelete && (
+                                <button
+                                    type="button"
+                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    onClick={handleDelete}
+                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
+                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                >
+                                    <Trash2 size={12} />
+                                </button>
+                            )}
+                        </div>
+                    )}
+                >
+                    <RenderedContent content={message.content} sessionId={message.session_id} />
+                </AutomationNote>
+            </div>
+        );
+    }
+
     return (
         <div
             className={`msg msg-${message.role} ${isError ? 'msg-error' : ''}${latest ? ' msg-latest' : ''}`}
@@ -717,7 +757,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             }}
                         >
                             <Settings size={12} aria-hidden="true" />
-                            {t.compose((say) => say('failedTurn.openSettings', { tab: say(`settings.section.${section}`) }))}
+                            {t.compose((say) => say('failedTurn.openSettings', { tab: say(pageLabel(section)) }))}
                         </button>
                     ))}
                     {/* The agent itself stopped: its own log says why, not the model server's. */}
@@ -865,9 +905,11 @@ function inlineCodePath(children: React.ReactNode): string | null {
 const OUTSIDE_HOME_DETAIL = /under user home directory/i;
 
 function openPathError(err: unknown, path: string, t: Translate): string {
-    if (err instanceof ApiError && err.httpStatus === 403 && OUTSIDE_HOME_DETAIL.test(err.detail)) return t('msg.openPathOutsideHome', { path });
-    if (err instanceof ApiError && err.httpStatus === 404) return t('msg.openPathGone', { path });
-    return t('sp.couldntOpen', { name: path, error: requestErrorParam(err) });
+    // Beside the path itself, so its last name is enough.
+    const name = visibleName(path.split(/[\\/]/).filter(Boolean).pop() ?? path);
+    if (err instanceof ApiError && err.httpStatus === 403 && OUTSIDE_HOME_DETAIL.test(err.detail)) return t('msg.openPathOutsideHome', { path: name });
+    if (err instanceof ApiError && err.httpStatus === 404) return t('msg.openPathGone', { path: name });
+    return t('sp.couldntOpen', { name, error: requestErrorParam(err) });
 }
 
 /** The path with a line break allowed only after each folder; every name stays whole while it fits a line. */
@@ -893,6 +935,8 @@ function FilePathLink({ path, label }: { path: string; label?: string }) {
             dir="ltr"
             onClick={handleClick}
             title={t('msg.openInExplorer', { path: visibleName(path) })}
+            // The folder breaks would read as spaces in the accessible name.
+            aria-label={visibleName(label ?? path)}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(e as unknown as React.MouseEvent); } }}

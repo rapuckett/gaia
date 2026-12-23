@@ -687,7 +687,7 @@ def unlink_devices(device_ids: Optional[Collection[str]]) -> Optional[str]:
             raise PairingKept(
                 "The Discord bot that device connected stayed connected, because "
                 f"GAIA couldn't remove its token from the OS keyring: {e}. Unlock "
-                "the keyring, then open Settings › Messaging again."
+                "the keyring, then open Settings › Connectors › Messaging again."
             ) from e
         log.warning(
             "Discord disconnected: device %s that connected its bot is no longer "

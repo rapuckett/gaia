@@ -60,7 +60,7 @@ GPU_MEMORY_MAX_GB = 1024.0
 #: (``--downloaded`` overrides it). Device-check recipe for the phone's tight
 #: confirm sheet: GAIA_DEV_BACKEND_GPU_GB=48
 #: GAIA_DEV_BACKEND_DOWNLOADED=Qwen4-35B-A3B-GGUF gives a downloaded, tight
-#: Qwen4, so Settings > Agent & model > Use shows the sheet.
+#: Qwen4, so Settings › Models › Model provider shows the sheet.
 DOWNLOADED_ENV = "GAIA_DEV_BACKEND_DOWNLOADED"
 #: Set to 1/true/yes/on to answer ``/embeddings`` so documents finish indexing
 #: (``--fake-embeddings`` overrides it). Off, every indexed document ends failed.

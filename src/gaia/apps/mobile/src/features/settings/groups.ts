@@ -15,9 +15,9 @@ export interface PhoneSettingsGroup {
 /** The PC's eight groups, in its order and under its names; the phone's own sections sit where the PC's Settings › X paths put them. */
 export const PHONE_SETTINGS_GROUPS: PhoneSettingsGroup[] = [
     { id: 'general', label: 'settings.section.general', sections: ['general', 'about'] },
-    { id: 'models', label: 'settings.group.models', sections: ['model', 'mode', 'images', 'setup'] },
-    { id: 'abilities', label: 'settings.group.abilities', sections: ['features', 'skills', 'voice', 'automations'] },
-    { id: 'connections', label: 'settings.group.connections', sections: ['connectors', 'messaging'] },
+    { id: 'models', label: 'settings.group.models', sections: ['model', 'mode', 'images', 'voice', 'setup'] },
+    { id: 'abilities', label: 'settings.group.abilities', sections: ['features', 'skills', 'automations'] },
+    { id: 'connectors', label: 'settings.section.connectors', sections: ['connectors', 'messaging'] },
     { id: 'memory', label: 'settings.section.memory', sections: ['memory'] },
     { id: 'notifications', label: 'settings.section.notifications', sections: ['notifications'] },
     { id: 'safety', label: 'settings.group.safety', sections: ['permissions', 'privacy'] },

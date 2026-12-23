@@ -21,7 +21,7 @@
             "where": [
               "Settings › Models › Model provider"
             ],
-            "text_bytes": 757
+            "text_bytes": 752
           },
           {
             "app": "GAIA desktop app",
@@ -87,7 +87,7 @@
             "where": [
               "Settings › Models › Model provider"
             ],
-            "text_bytes": 757
+            "text_bytes": 752
           },
           {
             "app": "GAIA desktop app",
@@ -121,7 +121,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 237
+            "text_bytes": 375
           },
           {
             "app": "GAIA desktop app",
@@ -193,7 +193,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 237
+            "text_bytes": 375
           },
           {
             "app": "GAIA desktop app",
@@ -217,7 +217,7 @@
             "app": "GAIA desktop app",
             "title": "Settings and troubleshooting › Settings › Connectors",
             "where": [
-              "Settings › Connections › Connectors"
+              "Settings › Connectors"
             ],
             "text_bytes": 43
           },
@@ -225,9 +225,9 @@
             "app": "GAIA desktop app",
             "title": "Connect and extend › Connectors",
             "where": [
-              "Settings › Connections › Connectors"
+              "Settings › Connectors"
             ],
-            "text_bytes": 539
+            "text_bytes": 523
           },
           {
             "app": "GAIA desktop app",
@@ -244,7 +244,7 @@
             }
           ]
         },
-        "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. The user is in the desktop app and may have no terminal: give the way inside the app, never a command to type. GAIA is showing this in the chat, with your answer: a button that opens \"Settings › Connections › Connectors\". Tell the user it is right here in the chat and they can use it now, and name where it lives in the app too. You changed nothing and cannot change app settings yourself."
+        "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. The user is in the desktop app and may have no terminal: give the way inside the app, never a command to type. GAIA is showing this in the chat, with your answer: a button that opens \"Settings › Connectors\". Tell the user it is right here in the chat and they can use it now, and name where it lives in the app too. You changed nothing and cannot change app settings yourself."
       }
     },
     {
@@ -285,7 +285,7 @@
             "app": "GAIA desktop app",
             "title": "Settings and troubleshooting › Settings › Connectors",
             "where": [
-              "Settings › Connections › Connectors"
+              "Settings › Connectors"
             ],
             "text_bytes": 43
           },
@@ -293,9 +293,9 @@
             "app": "GAIA desktop app",
             "title": "Connect and extend › Connectors",
             "where": [
-              "Settings › Connections › Connectors"
+              "Settings › Connectors"
             ],
-            "text_bytes": 539
+            "text_bytes": 523
           },
           {
             "app": "GAIA terminal app",
@@ -535,7 +535,7 @@
             "app": "GAIA desktop app",
             "title": "Documents, files and history › Your chats › The sidebar",
             "where": [],
-            "text_bytes": 1475
+            "text_bytes": 1513
           },
           {
             "app": "GAIA desktop app",
@@ -585,15 +585,15 @@
         "sections": [
           {
             "app": "GAIA desktop app",
-            "title": "Documents, files and history › Your chats › The sidebar",
-            "where": [],
-            "text_bytes": 1475
-          },
-          {
-            "app": "GAIA desktop app",
             "title": "What you can do › The app itself › Updates on your terms",
             "where": [],
             "text_bytes": 136
+          },
+          {
+            "app": "GAIA desktop app",
+            "title": "Documents, files and history › Your chats › The sidebar",
+            "where": [],
+            "text_bytes": 1513
           },
           {
             "app": "GAIA desktop app",
@@ -847,7 +847,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › Installing",
             "where": [],
-            "text_bytes": 1274
+            "text_bytes": 1484
           },
           {
             "app": "GAIA terminal app",
@@ -913,7 +913,7 @@
             "app": "GAIA desktop app",
             "title": "Settings and troubleshooting › Settings",
             "where": [],
-            "text_bytes": 1490
+            "text_bytes": 1515
           },
           {
             "app": "GAIA desktop app",
@@ -943,9 +943,9 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Talking to GAIA",
             "where": [
-              "Settings › Abilities › Voice"
+              "Settings › Models › Read aloud"
             ],
-            "text_bytes": 673
+            "text_bytes": 689
           },
           {
             "app": "GAIA terminal app",
@@ -1005,7 +1005,7 @@
             "where": [
               "Settings › Safety and privacy › Privacy"
             ],
-            "text_bytes": 268
+            "text_bytes": 399
           },
           {
             "app": "GAIA desktop app",
@@ -1075,7 +1075,7 @@
             "where": [
               "Settings › Safety and privacy › Privacy"
             ],
-            "text_bytes": 268
+            "text_bytes": 399
           },
           {
             "app": "GAIA desktop app",

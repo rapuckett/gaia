@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { formatDuration, isAudioPayload, type AudioPayload } from '@webui/utils/renderCards.core';
+import { formatClock } from '@webui/components/render/guide/durations';
+import { isAudioPayload, type AudioPayload } from '@webui/utils/renderCards.core';
 
 import { GaiaApiError, GaiaConfigError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
@@ -101,7 +102,7 @@ function CardAudio({ src, caption, path, duration_seconds, saved_to, script_path
                     {phase === 'loading' ? <Spinner size="sm" /> : null}
                     {position || length !== undefined ? (
                         <Text role="caption" tone="secondary" mono>
-                            <Ltr>{position ? `${formatDuration(position.at)} / ${length !== undefined ? formatDuration(length) : '-:--'}` : formatDuration(length!)}</Ltr>
+                            <Ltr>{position ? `${clock(position.at)} / ${length !== undefined ? clock(length) : '-:--'}` : clock(length!)}</Ltr>
                         </Text>
                     ) : null}
                 </Row>
@@ -140,6 +141,9 @@ function CardAudio({ src, caption, path, duration_seconds, saved_to, script_path
         </Surface>
     );
 }
+
+/** Like the PC's audio card: whole seconds, as m:ss or h:mm:ss. */
+const clock = (seconds: number) => formatClock(Math.round(seconds));
 
 export function AudioCard({ data }: { data: unknown }) {
     if (!isAudioPayload(data)) return <UnsupportedCard variant="invalid" render="audio" data={data} />;

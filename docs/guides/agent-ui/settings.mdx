@@ -28,13 +28,13 @@ The groups are listed here in the app's order. Each section links to the page th
 | **Models** | **Agent** | The agent program, the model in use, context size and thinking level | [The model in use](/guides/agent-ui/control#the-model-in-use) |
 |  | **Model provider** | Where chat runs (Local, AMD LLM Gateway, Cloud), models on this PC, cloud providers and keys, this month's cloud spend | [Choose where GAIA runs](/guides/agent-ui/control#choose-where-gaia-runs), [Choose a model](/guides/agent-ui/control#choose-a-model) |
 |  | **Image creation** | The model, size and steps GAIA uses to make pictures | Below |
+|  | **Read aloud** | The voice, the speed, whether every reply is read, the microphone and speech recognizer, and voice mode | [Read aloud](/guides/agent-ui/chat#read-aloud), [Dictation and voice mode](/guides/agent-ui/chat#dictation-and-voice-mode) |
 |  | **Setup** | What setup chose, and **Run setup again** | [Setup in detail](/guides/agent-ui/getting-started#setup-in-detail) |
 | **Abilities** | **Features** | How much of GAIA runs: Automatic, Light, Balanced or Full | [Features](/guides/features) |
 |  | **Skills** | What GAIA can load and where each skill came from | [Skills](/guides/agent-ui/extend#skills) |
-|  | **Voice** | Read-aloud's voice and speed, the microphone and speech recognizer, and voice mode | [Read aloud](/guides/agent-ui/chat#read-aloud), [Dictation and voice mode](/guides/agent-ui/chat#dictation-and-voice-mode) |
 |  | **Automations** | Reminders, summaries, alerts and triggers | [Automations](/guides/agent-ui/extend#automations) |
 |  | **Browser** | Logins and history imported from your browser, and **Clear browsing data** | [Browser pane](/guides/agent-ui/desktop#browser-pane) |
-| **Connections** | **Connectors** | Your accounts and services | [Connectors](/guides/agent-ui/extend#connectors) |
+| **Connectors** | **Connectors** | Your accounts and services | [Connectors](/guides/agent-ui/extend#connectors) |
 |  | **Messaging** | Discord | [Discord](/guides/agent-ui/extend#discord) |
 |  | **Phones and tablets** | Phones paired with the [GAIA phone app](/guides/mobile); shown only when phone pairing is on | [Phone App](/guides/mobile) |
 | **Memory** | **Memory** | Turn memory on or off, and **Summarize long chats** | [Memory](/guides/agent-ui/extend#memory) |
@@ -68,7 +68,7 @@ right way round, and code always reads left to right.
 system** to follow your computer's setting. It is the dark mode switch; the
 palettes below change the colors within it.
 
-**Colors** uses Slate, a neutral gray, by default. Pick one of eight palettes
+**Colors** uses Slate, a soft, slightly warm gray, by default. Pick one of eight palettes
 instead (Stone and ink, Blue marble, Glacier, Forest floor, Sage and mist,
 Basalt and lichen, Graphite and gold, Dusk), or **Custom** to choose your own
 accent and background tint. Each works in light and dark, and with custom
@@ -98,7 +98,7 @@ At the top, one card per mode: **Local** (on this PC), **AMD LLM Gateway** (AMD'
 
 The agent program, the model in use, its context size and thinking level. Pick the model itself under **Model provider**.
 
-**Agent**, at the top, picks the program that runs GAIA, each shown with its download size: **Fast and light** (the default where this PC has a gaiacpp build), or **Full-featured**, which has every tool and feature. Each row names its program after it in small type, `gaiapy` or `gaiacpp`, as the CLI and these docs call them. **Compare the two** opens their strengths and lists what changes on Fast and light: file changes can't be undone from the chat, document search matches words and not meaning, it can't transcribe audio, turn a document into speech, make music, read your mail or use pages in the browser pane, and the context meter shows how full the conversation is only on a Lemonade Server that counts each request. A gaiacpp that isn't on this PC has a **Download** button on its row; its row can't be picked until then. Download shows a progress bar in the card and switches to gaiacpp when it's in; a failed download says so in the card with **Retry**, and the agent stays as it was. A switch applies from the next message in every chat; GAIA restarts the agent for it. Where this release offers no gaiacpp, its row says **Not installed** and the reason is shown under it. A custom build of GAIA, run from source, never downloads one: a gaiacpp built from its `cpp/` is used and tagged **Built from this checkout**. While GAIA is answering in a chat, a switch waits: finish or stop the answer first.
+**Agent**, at the top, picks the program that runs GAIA, each shown with its download size: **Fast and light** (the default where this PC has a gaiacpp build), or **Full-featured**, which has every tool and feature. Each row names its program after it in small type, `gaiapy` or `gaiacpp`, as the CLI and these docs call them. **Compare the two** opens their strengths and lists what changes on Fast and light: file changes can't be undone from the chat, document search matches words and not meaning, it can't transcribe audio, turn a document into speech, make music, read your mail or use pages in the browser pane, and with a local model the context meter shows how full the conversation is only on a Lemonade Server that counts each request. A gaiacpp that isn't on this PC has a **Download** button on its row; its row can't be picked until then. Download shows a progress bar in the card and switches to gaiacpp when it's in; a failed download says so in the card with **Retry**, and the agent stays as it was. A switch applies from the next message in every chat; GAIA restarts the agent for it. Where this release offers no gaiacpp, its row says **Not installed** and the reason is shown under it. A custom build of GAIA, run from source, never downloads one: a gaiacpp built from its `cpp/` is used and tagged **Built from this checkout**. While GAIA is answering in a chat, a switch waits: finish or stop the answer first.
 
 A gaiacpp from another GAIA release than this one, such as a copy an older installer left on the PC, is tagged **Out of date**, with both versions under its row and an **Update** button that downloads this release's copy into `~/.gaia/bin`. It still runs and can still be picked; updating never switches the agent in use. A development build of GAIA has no release to compare with, so it flags nothing, and a build named by `GAIA_GAIACPP_PATH` is never flagged.
 
@@ -196,7 +196,7 @@ Read-aloud's voice and speed (**Speaking**); the microphone, the language you sp
 
 <Accordion title="Privacy">
 
-local only, where your data is kept, the **Troubleshooting report** (what GAIA saw when a model failed, saved on this PC and never sent anywhere until you attach it), **Undo history**, **Delete all chats** and **Delete chats older than** a number of days. See [Privacy](/guides/agent-ui/control#privacy).
+local only, where your data is kept, the **Troubleshooting report** (what GAIA saw when a model failed, saved on this PC and never sent anywhere until you attach it), **Undo history**, **Delete all chats** and **Delete chats older than** a number of days. The two limits, on undo copies and on old chats, change only when you press **Save**, since saving can delete old ones right away. See [Privacy](/guides/agent-ui/control#privacy).
 
 </Accordion>
 
@@ -368,7 +368,7 @@ Open them from:
 
 - **Settings › Advanced › Logs**, with **View logs** and **Save all logs**;
 - the **Model server log** button in the sidebar's model popover (click
-  *Local · model* at the bottom of the sidebar), or in **Settings → Advanced →
+  *Local · model* at the bottom of the sidebar), or in **Settings › Advanced ›
   Model server**;
 - under a reply that failed on a local model.
 

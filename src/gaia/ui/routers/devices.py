@@ -135,8 +135,8 @@ _PC_OR_DEVICE = [Depends(require_pc_or_allowed_device)]
 
 #: What a device sees in place of a PC-side failure, which can name PC paths.
 DEVICE_ACCESS_ERROR = (
-    "Something on the PC is stopping paired devices. Open Settings › Phones "
-    "and tablets on the PC to see what."
+    "Something on the PC is stopping paired devices. Open Settings › Connectors › "
+    "Phones and tablets on the PC to see what."
 )
 
 
@@ -152,7 +152,11 @@ _DISCORD_KEPT = (PairingKept, BridgeStateError)
 def _discord_kept(request: Request, e: Exception, end_device: str = "") -> JSONResponse:
     """A 500 saying so; *end_device*'s other requests end once it is sent."""
     logger.error("A removed device's Discord pairing was kept: %s", e)
-    reason = str(e) if is_local_pc(request) else "Open Settings › Messaging on the PC."
+    reason = (
+        str(e)
+        if is_local_pc(request)
+        else "Open Settings › Connectors › Messaging on the PC."
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -545,7 +549,7 @@ def device_changes(
         raise HTTPException(
             status_code=403,
             detail="A paired device can see only its own changes. See every "
-            "device's on the PC, in Settings > Phones and tablets.",
+            "device's on the PC, in Settings › Connectors › Phones and tablets.",
         )
     access = _access(request)
     with _folder_checked(request):

@@ -32,8 +32,12 @@ import {
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
     PROMPT_CODE_PREVIEW_LINES,
+    SCOPE_COMMAND_CHARS,
     SCRIPT_UNREADABLE,
+    chatOnlyScope,
+    exactCommandRef,
     formatCountdown,
+    offeredScope,
     shortCommand,
     shortPath,
     shortScope,
@@ -49,6 +53,8 @@ import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
 import { ChangePreview, fileChange } from './PermissionChangePreview';
+import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
+import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
 import { Presence } from './motion';
 import './PermissionPrompt.css';
@@ -229,6 +235,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [showArgs, setShowArgs] = useState(false);
+    const [showMore, setShowMore] = useState(false);
     const hasTimeout = notification.timeoutSeconds != null && notification.timeoutSeconds > 0;
     // A deadline, not a tick count: background tabs throttle timers, and the
     // backend denies at its own deadline regardless of how often we ticked.
@@ -239,22 +246,28 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     const freshConsent = requiresFreshConsent(notification.tool);
-    const scope = freshConsent ? undefined : notification.alwaysScope;
+    const scope = offeredScope(notification);
+    // Opens a folder outside the chat's own, so it ends with the chat: "Keep for every chat" isn't offered on it.
+    const chatOnly = chatOnlyScope(scope);
+    const changesFolder = notification.changesScope && alwaysScopeRef({ ...notification, alwaysScope: visibleStrict(notification.changesScope) }, shortPath);
     // Shell scopes are already the command itself, so only file and skill grants carry a label.
     // It names a file or skill the model chose, so its hidden characters show as codes.
     const markedScope = notification.alwaysScope && visibleStrict(notification.alwaysScope);
     const markedNotice = { ...notification, alwaysScope: markedScope };
     const scopeText = alwaysScopeText(markedNotice, t)
         ?? visibleStrict(notification.alwaysLabel ?? scope ?? '');
-    // The button is one line, so a shell command's line breaks read as "↵" there; the card above shows them whole.
+    // A multi-line grant that isn't the command shown is spelled out, its line breaks as "↵".
     const buttonScope = notification.alwaysScope && /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope)
         ? visibleStrict(notification.alwaysScope.replace(/\r?\n/g, ' ↵ '))
         : markedScope;
-    const alwaysButtonScope = alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
+    const thisCommand = exactCommandRef(notification);
+    const alwaysButtonScope = thisCommand
+        ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
         ?? alwaysScopeRef(markedNotice, shortPath)
         // A command grant is the command: no path in it is shortened.
         ?? (COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
-    const alwaysHintScope = alwaysCommandScopeRef(markedScope, markLtr)
+    const alwaysHintScope = thisCommand
+        ?? alwaysCommandScopeRef(markedScope, markLtr)
         ?? alwaysScopeRef(markedNotice)
         ?? scopeText;
     const repeats = useNotificationStore((s) => repeatedAllowCount(s.notifications, notification));
@@ -271,12 +284,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const args = notification.toolArgs ?? {};
     const hasArgs = Object.keys(args).length > 0;
     const showAutomationFacts = automation && hasAutomationFacts(args);
-    const field = automation ? { key: '', text: '' } : summarizeField(notification);
+    const asked = askedFiles(notification);
+    const paths = askedPaths(args);
+    const field = automation || asked ? { key: '', text: '' } : summarizeField(notification);
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
     // show that text unwrapped, the folder it runs in, and its risk note.
     // Hidden characters are marked before translation adds its own bidi isolates; a forwarding note's two addresses stay LTR.
-    const rawNote = typeof args._risk_note === 'string' ? args._risk_note : '';
+    // A files card says its own note in the user's language.
+    const rawNote = typeof args._risk_note === 'string' && !asked ? args._risk_note : '';
     const forwarded = isForwardedNote(rawNote);
     const riskNote = !rawNote ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
@@ -394,6 +410,18 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     };
 
     const expired = remaining !== null && remaining <= 0;
+    const everywhereBox = (
+        <label className="perm-card-everywhere">
+            <input
+                type="checkbox"
+                checked={everywhere}
+                onChange={(e) => onEverywhere(e.target.checked)}
+                disabled={busy}
+                data-testid="perm-everywhere"
+            />
+            <span>{t('prompt.everywhere')}</span>
+        </label>
+    );
     return (
         <section
             ref={cardRef}
@@ -465,14 +493,20 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-                    {!detail && !code && !exactText && !calendar && !showAutomationFacts && notification.summary && !relayed && <p className="perm-card-detail"><bdi>{visibleText(notification.summary, true)}</bdi></p>}
+                    {!detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && notification.summary && !relayed && <p className="perm-card-detail"><bdi>{visibleText(notification.summary, true)}</bdi></p>}
                     {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
-                    <ChangePreview args={args} />
+                    {paths.length > 0 && <PathList paths={paths} />}
+                    {asked ? (
+                        <FilesApproval asked={asked}>
+                            <ChangePreview args={args} />
+                        </FilesApproval>
+                    ) : <ChangePreview args={args} />}
                 </div>
                 {remaining !== null && !expired && (
                     <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
                 )}
             </div>
+            {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
                 <div className="perm-card-args">
                     <button
@@ -482,48 +516,64 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         aria-expanded={showArgs}
                     >
                         <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
-                        {t(fileChange(args) ? 'prompt.technicalDetails' : 'prompt.details')}
+                        {t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
                     {showArgs && <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleText(argsText(detailArgs), true)} /></pre>}
                 </div>
             )}
-            <Presence show={suggestAlways && !expired} kind="height">
+            <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
                 <p className="perm-card-hint">
                     <MarkedText
                         text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
                     />
                 </p>
             </Presence>
-            <Presence show={offerEverywhere && !expired} kind="height">
-                <label className="perm-card-everywhere">
-                    <input
-                        type="checkbox"
-                        checked={everywhere}
-                        onChange={(e) => onEverywhere(e.target.checked)}
-                        disabled={busy}
-                        data-testid="perm-everywhere"
-                    />
-                    <span>{t('prompt.everywhere')}</span>
-                </label>
+            <Presence show={offerEverywhere && !chatOnly && !expired} kind="height">
+                {everywhereBox}
+            </Presence>
+            <Presence show={!!changesFolder && !expired} kind="height">
+                <div className="perm-card-more">
+                    <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+                        <ChevronRight size={13} className={showMore ? 'is-open' : ''} aria-hidden="true" />
+                        {t('prompt.files.more')}
+                    </button>
+                    <Presence show={showMore} kind="height">
+                        {offerEverywhere && everywhereBox}
+                        <button
+                            type="button"
+                            className="perm-btn is-lasting"
+                            onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
+                            disabled={busy}
+                            title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                            data-testid="perm-always-changes"
+                        >
+                            <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' })} /></span>
+                        </button>
+                    </Presence>
+                </div>
             </Presence>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
                 <div className="perm-card-actions">
-                    <button type="button" className="perm-btn is-primary" onClick={clicked('allow')} disabled={busy}>
+                    <button type="button" className="perm-btn is-primary" onClick={clicked('allow')} disabled={busy} title={asked ? t('prompt.allowOnce') : undefined}>
                         {/* Granting a path lasts for the chat, as the question says. */}
-                        {t(allowButtonKey(notification.tool))}
+                        {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                     </button>
                     {scope && (
                         <button
                             type="button"
                             className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}`}
-                            onClick={clicked(everywhere ? 'always_everywhere' : 'always')}
+                            onClick={clicked(everywhere && !chatOnly ? 'always_everywhere' : 'always')}
                             disabled={busy}
                             title={scopeText}
                             data-testid="perm-always"
                         >
-                            <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })} /></span>
+                            <span className="perm-btn-label"><MarkedText
+                                text={chatOnly
+                                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
+                                    : t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                            /></span>
                         </button>
                     )}
                     <button type="button" className="perm-btn" onClick={clicked('deny')} disabled={busy}>

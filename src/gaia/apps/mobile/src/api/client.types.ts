@@ -833,7 +833,7 @@ export interface GaiaClient {
     /** The chats with a turn in flight, those queued, and those paused on the user. */
     getActiveRuns(options?: RequestOptions): Promise<ActiveRuns>;
     listSchedules(options?: RequestOptions): Promise<ScheduleList>;
-    /** What GAIA runs on its own, and whether Discord delivers it (null when the PC couldn't check). */
+    /** What GAIA runs on its own. */
     listAutomations(options?: RequestOptions): Promise<AutomationList>;
     /** Pauses or resumes one automation by id; 404 when none matches. */
     automationAction(ref: string, action: AutomationAction, options?: RequestOptions): Promise<Automation>;

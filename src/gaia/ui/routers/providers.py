@@ -287,7 +287,7 @@ def _cloud_error(
         if not install and isinstance(message, str) and "is not installed" in message:
             return ProviderError(
                 f"Lemonade has no cloud provider registered for {name}, so it "
-                "cannot accept a key yet. Open Settings > Model provider and connect it "
+                "cannot accept a key yet. Open Settings > Models > Model provider and connect it "
                 "again, then try again.",
                 409,
             )
@@ -2113,7 +2113,7 @@ def _undo_registration(
         )
         raise ProviderError(
             f"{failure} GAIA also could not remove the registration it just "
-            f"made: {e} Open Settings › Model and disconnect {_name(provider)} "
+            f"made: {e} Open Settings › Models › Model provider and disconnect {_name(provider)} "
             "to clear it.",
             502,
         ) from e
@@ -2141,7 +2141,7 @@ def _restore_key(
         _restore_gateway(
             before,
             failed=f"{_NAMES[AMD]} didn't accept the new key, and GAIA couldn't "
-            "restore the old one. Enter a working key in Settings › Model.",
+            "restore the old one. Enter a working key in Settings › Models › Model provider.",
         )
         return
     reason = None
@@ -2183,7 +2183,7 @@ def _restore_key(
     # Raised outside the handler, so a paired device sees this text, not the cause's.
     raise ProviderError(
         f"{_name(provider)} didn't accept the new key, and GAIA couldn't restore "
-        "the old one. Enter a working key in Settings › Model.",
+        "the old one. Enter a working key in Settings › Models › Model provider.",
         502,
     )
 
@@ -2242,7 +2242,7 @@ def _back_to_known_models(provider: str, failure: ProviderError) -> NoReturn:
     name = _name(provider)
     raise ProviderError(
         f"{name} couldn't be set up, and GAIA couldn't restore the models it was "
-        f"using. {failure} Connect {name} again in Settings › Model.",
+        f"using. {failure} Connect {name} again in Settings › Models › Model provider.",
         502,
     ) from failure
 
@@ -2336,7 +2336,7 @@ _DEVICE_GATEWAY_PUBLIC = (
 #: A move whose restore failed too; the gateway may be left without a key.
 GATEWAY_RESTORE_FAILED_DETAIL = (
     f"{_NAMES[AMD]} didn't accept the new address, and GAIA couldn't restore the "
-    "old one. Enter a working address and key in Settings › Model."
+    "old one. Enter a working address and key in Settings › Models › Model provider."
 )
 
 #: Held while the gateway moves or takes a key; every GAIA process's replays
@@ -3377,7 +3377,7 @@ def _undo_add(provider: str, consented: bool = False) -> Optional[str]:
         return None
     return (
         f"GAIA could not remove {', '.join(left)}; remove the provider under "
-        "Settings > Model provider."
+        "Settings > Models > Model provider."
     )
 
 
