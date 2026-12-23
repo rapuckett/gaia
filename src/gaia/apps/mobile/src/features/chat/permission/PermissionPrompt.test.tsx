@@ -417,6 +417,16 @@ describe('PermissionPrompt shows what will really run', () => {
         expect(p.alwaysScope).toBe('gi\u200dt status');
     });
 
+    it('names a multi-line exact command in Always allow and still answers through the guard', async () => {
+        const command = 'echo a\necho b';
+        const { onAnswer } = await mount(prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: `bash_execute:exact:${command}`, toolArgs: { command } }));
+        settle();
+        const always = Object.keys(buttons).find((label) => label.replace(ISOLATES, '').startsWith('Always allow'))!;
+        expect(always.replace(ISOLATES, '')).toBe('Always allow running this exact command in this chat');
+        act(() => buttons[always].onPress());
+        expect(onAnswer).toHaveBeenLastCalledWith('always');
+    });
+
     it('asks again for a file the user removed, by its base name', async () => {
         const { shown } = await mount(prompt({ tool: 'allow_path_access', toolArgs: { path: '/x/docs/budget.xlsx', kind: 'file', removed: true } }));
         expect(shown()).toContain('You removed');
