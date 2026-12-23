@@ -10779,14 +10779,14 @@ for (const locale of ['en', 'ar'] as const) {
 for (const locale of ['en', 'ar'] as const) {
     test(`an answered approval card collapses over several frames, not in one step (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
-        // Presence removes an exit on a timer as well as on animationend, so slowing the CSS needs the timer slowed too.
-        await page.addInitScript(() => {
-            const real = window.setTimeout.bind(window);
-            window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
-                real(fn, ms !== undefined && ms >= 100 && ms <= 500 ? ms * 6 : ms, ...args)) as typeof window.setTimeout;
-        });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
+            // After the page clock, which would otherwise replace the wrapped timer.
+            await p.addInitScript(() => {
+                const real = window.setTimeout.bind(window);
+                window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+                    real(fn, ms !== undefined && ms >= 100 && ms <= 500 ? ms * 6 : ms, ...args)) as typeof window.setTimeout;
+            });
         }, 'dark');
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.locator('textarea').first().fill('count the characters in my notes');
@@ -10802,7 +10802,7 @@ for (const locale of ['en', 'ar'] as const) {
             document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!.click();
             const start = performance.now();
             const frame = () => {
-                seen.push([...read(), Math.round(performance.now() - start), getComputedStyle(document.querySelector('.perm-slot') ?? document.body).animationDuration.length]);
+                seen.push(read());
                 if (performance.now() - start < 4500) requestAnimationFrame(frame);
                 else resolve(seen);
             };
@@ -10810,7 +10810,6 @@ for (const locale of ['en', 'ar'] as const) {
         }));
         await expect(card).toHaveCount(0);
         const moved = edges.map((e, i) => (i ? Math.max(Math.abs(e[0] - edges[i - 1][0]), Math.abs(e[1] - edges[i - 1][1])) : 0));
-        console.log('EDGES', JSON.stringify(edges.slice(0, 40).map((e) => e.map(Math.round))));
         const total = Math.abs(edges[edges.length - 1][0] - edges[0][0]) + Math.abs(edges[edges.length - 1][1] - edges[0][1]);
         expect(total, 'answering the card changes the layout').toBeGreaterThan(40);
         expect(moved.filter((d) => d > 0.5).length, 'frames in which the layout moved').toBeGreaterThanOrEqual(3);
