@@ -25,6 +25,8 @@ export interface ListRowProps {
     detailTone?: Tone;
     leading?: ReactNode;
     trailing?: ReactNode;
+    /** A mark on the title's line, at its end, inside the row's press target. */
+    accessory?: ReactNode;
     onPress?: () => void;
     onLongPress?: () => void;
     selected?: boolean;
@@ -67,6 +69,7 @@ export function ListRow({
     detailTone = 'muted',
     leading,
     trailing,
+    accessory,
     onPress,
     onLongPress,
     selected,
@@ -123,6 +126,7 @@ export function ListRow({
                     </Text>
                 ) : null}
             </View>
+            {accessory ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{accessory}</FirstLine></View> : null}
             {trailing && !split ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{trailing}</FirstLine></View> : null}
         </Row>
     );
