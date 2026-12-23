@@ -129,15 +129,13 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const question = stream.pendingQuestion && !stream.pendingQuestion.sensitive ? stream.pendingQuestion : null;
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
-    // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
-    const { flush, restore, returning } = queue;
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
     const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
-    const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const starting = isStarting(systemStatus);
-    const [notReady, setNotReady] = useState(false);
-    if (!starting && notReady) setNotReady(false);
+    // Messages typed while GAIA starts or a reply runs go out one by one after it; after Stop they return to the box.
+    const sendable = !starting && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const { flush, restore, returning } = queue;
+    const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
         if (hold) return;
@@ -189,21 +187,13 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             return false;
         }
         if (question) return answerQuestion(message, question);
-        if (hold) queue.hold(message);
+        if (starting) queue.holdForStart(message);
+        else if (hold) queue.hold(message);
         else {
             markTurn(sessionId, info?.dictated === true);
             // `false` keeps the text in the box.
             if (stream.send(message, keepUnsent) === false) return false;
         }
-    };
-    // The box keeps the text when GAIA is still starting; `false` tells it not to clear.
-    const sendFromBox = (message: string, info?: { dictated: boolean }): boolean | void => {
-        if (starting && !retiredAgent && !question) {
-            setNotReady(true);
-            return false;
-        }
-        setNotReady(false);
-        return send(message, info);
     };
     const sendRef = useRef(send);
     useEffect(() => {
@@ -318,6 +308,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                     <QueuedMessages
                         items={queue.held}
                         replying={busy}
+                        starting={starting}
                         busyRetry={queue.busyRetry}
                         onRemove={queue.remove}
                         onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
@@ -330,8 +321,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                     <Composer
                         value={queue.draft}
                         onChange={queue.setDraft}
-                        onSend={sendFromBox}
-                        notReady={notReady}
+                        onSend={send}
+                        starting={starting}
                         onStop={stop}
                         running={busy}
                         attachments={attachments}
@@ -389,6 +380,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                         fixShownBelowId={serverDownReplyId(tail)}
                         continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                         live={live}
+                        waiting={starting && queue.held.length > 0}
                     />
                 )}
             </View>

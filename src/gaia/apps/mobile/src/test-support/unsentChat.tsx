@@ -42,18 +42,23 @@ export interface FakePc {
     fails: boolean;
     /** Go away as the next turn ends, before the phone can read the chat again. */
     leavesAfterTurn: boolean;
+    /** What the PC says of itself. */
+    status: SystemStatus;
 }
+
+const STATUS = { lemonade_running: true, model_loaded: 'Qwen4-35B-A3B-GGUF', initialized: true, init_state: 'ready' } as SystemStatus;
+export const READY = STATUS;
+export const STARTING = { ...STATUS, init_state: 'initializing', init_tasks: [{ name: 'Loading the model', status: 'running' }] } as SystemStatus;
 
 /** A PC with one answered exchange that can go away: every read, send and attach then fails as an unreachable PC does. */
 export function fakePc(): FakePc {
     const session: Session = { id: CHAT, title: 'A chat', created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 2, document_ids: [] };
     const saved = [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)];
     const gone = () => new GaiaNetworkError('https://pc.local', new Error('connection refused'));
-    const pc = { saved, up: true, refuseWith: null, takesSilently: false, fails: false, leavesAfterTurn: false } as unknown as FakePc;
+    const pc = { saved, up: true, refuseWith: null, takesSilently: false, fails: false, leavesAfterTurn: false, status: STATUS } as unknown as FakePc;
     const client = createFakeClient({
         sessions: [session],
         messages: { [CHAT]: saved },
-        status: { lemonade_running: true, model_loaded: 'Qwen4-35B-A3B-GGUF', initialized: true, init_state: 'ready' } as SystemStatus,
     });
     let nextId = 3;
     // As the PC's `replace_from`: what is asked again is set aside, and comes back, less its own empty tries, unless the new turn is answered.
@@ -79,7 +84,7 @@ export function fakePc(): FakePc {
         return call(...args);
     };
     client.getSession = whileUp(client.getSession.bind(client));
-    client.getSystemStatus = whileUp(client.getSystemStatus.bind(client));
+    client.getSystemStatus = whileUp(async () => pc.status);
     // A copy, as over HTTP.
     client.getMessages = whileUp(async () => ({ messages: [...saved], total: saved.length }));
     const attach = client.attachToRun.bind(client);

@@ -27,19 +27,22 @@ export interface QueuedMessagesProps {
     onSteer?(id: number): void;
     /** A reply is running in this chat, so queued messages wait for it. */
     replying: boolean;
+    /** GAIA is still starting, so queued messages wait for it. */
+    starting?: boolean;
     /** The chat refused the last try as busy, so the queue waits and tries again. */
     busyRetry?: boolean;
     /** Developer gallery: removes this message once on mount, so the Undo bar shows without a tap. */
     seedRemove?: number;
 }
 
-function stateLine(item: HeldMessage, replying: boolean, busyRetry: boolean, t: Translate): string {
+function stateLine(item: HeldMessage, { replying, starting, busyRetry }: Pick<QueuedMessagesProps, 'replying' | 'starting' | 'busyRetry'>, t: Translate): string {
     switch (item.state) {
         case 'failed':
             return t('queue.notSentBare');
         case 'queued':
             if (item.note) return t('queue.steerRefused');
             if (replying) return t('queue.queued');
+            if (starting) return t('queue.starting');
             return t(busyRetry ? 'queue.busy' : 'queue.next');
         case 'sending':
             return t('queue.sending');
@@ -58,7 +61,7 @@ function failureLines(item: HeldMessage, t: Translate): { text?: string; detail?
     }
     const error = f.status === undefined ? new GaiaError(f.messageKey, f.params) : new GaiaApiError(f.status, f.detail ?? '', f.messageKey, f.params);
     const { text, detail } = describeHttpFailure(error, t);
-    return { text, detail };
+    return { text, detail: detail ?? f.detail };
 }
 
 function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
@@ -80,7 +83,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, busyRetry = false, seedRemove }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, starting, busyRetry = false, seedRemove }: QueuedMessagesProps) {
     const t = useT();
     const noop = useCallback(() => Promise.resolve(), []);
     const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
@@ -101,7 +104,7 @@ export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, on
     }, []);
     return (
         <>
-            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} busyRetry={busyRetry} />
+            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} starting={starting} busyRetry={busyRetry} />
             <UndoBar undo={undo} testID="queued-undo-bar" />
         </>
     );
@@ -111,7 +114,7 @@ interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRest
     onRemove(item: HeldMessage): void;
 }
 
-function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, busyRetry = false }: QueuedListProps) {
+function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, starting, busyRetry = false }: QueuedListProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     // A message going out right now already shows in the chat.
@@ -208,7 +211,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, busyR
                             ) : null}
                         </Row>
                         <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
-                            {stateLine(item, replying, busyRetry, t)}
+                            {stateLine(item, { replying, starting, busyRetry }, t)}
                         </Text>
                         {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>

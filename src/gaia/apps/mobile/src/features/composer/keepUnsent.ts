@@ -14,17 +14,17 @@ import { useComposerQueueStore, type HeldMessage } from './composerQueue';
 
 type ByChat<T> = Record<string, readonly T[]>;
 
-/** The entries worth keeping: a message `starting` is kept as undecided, and one typed before its chat exists goes back to the new-chat box. */
+/** The entries worth keeping: a message `starting` in a chat is kept as undecided; the new-chat line (`''`) keeps its own. */
 function unsentNow(): UnsentMessages {
     const { byChat, gone } = useUndecidedStore.getState();
-    const keep = <T>(all: ByChat<T>, wanted: (item: T) => boolean) =>
+    const keep = <T>(all: ByChat<T>, wanted: (item: T, chat: string) => boolean) =>
         Object.fromEntries(
             Object.entries(all)
-                .filter(([chat]) => chat && !gone.includes(chat))
-                .map(([chat, items]) => [chat, items.filter(wanted)] as const)
+                .filter(([chat]) => !gone.includes(chat))
+                .map(([chat, items]) => [chat, items.filter((item) => wanted(item, chat))] as const)
                 .filter(([, items]) => items.length > 0),
         );
-    return { undecided: keep(byChat, () => true), held: keep(useComposerQueueStore.getState().byChat, (m) => m.state !== 'starting') };
+    return { undecided: keep(byChat, () => true), held: keep(useComposerQueueStore.getState().byChat, (m, chat) => !chat || m.state !== 'starting') };
 }
 
 const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';

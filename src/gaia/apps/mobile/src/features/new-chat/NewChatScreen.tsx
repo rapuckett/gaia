@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { nextToSend } from '@webui/utils/messageQueue';
 import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
@@ -8,12 +9,13 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { AccessibilityInfo, findNodeHandle, Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
-import { useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
+import { isStarting, useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
 import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
+import { adoptWaiting, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -30,9 +32,8 @@ import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { Disclosure, IconButton, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
+import { Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
-import { X } from '@/ui/icons';
 
 import { AgentFallbackLine } from './AgentFallbackLine';
 import { downloadableAgent, fallbackAgent } from './agentFallback';
@@ -42,7 +43,7 @@ import { LibraryDocuments } from './LibraryDocuments';
 import { greetingKey } from './greeting';
 import { setupError } from './setupFailed';
 import { StartEyes } from './StartEyes';
-import { showWarmUp, startingReason } from './starting';
+import { showWarmUp } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
 import { usePcWarmUp } from './usePcWarmUp';
@@ -61,8 +62,6 @@ export interface NewChatScreenProps {
     initialText?: string;
     // A skill's prompt goes in the box under any unsent draft; a new `id` adds it again.
     prompt?: { id: string; text: string };
-    /** Starts with this opening message held until GAIA has started (developer gallery). */
-    initialHeld?: string;
     /** Starts with the folder picker open (developer gallery). */
     initialPicking?: boolean;
     /** Starts with the Internet chip off (developer gallery). */
@@ -71,7 +70,7 @@ export interface NewChatScreenProps {
     initialAskedToPair?: boolean;
 }
 
-export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
     const status = useSystemStatus().data;
     const createSession = useCreateSession();
@@ -135,7 +134,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const holdDocuments = useNextChatDocs((s) => s.add);
     const dropDocument = useNextChatDocs((s) => s.remove);
     const queue = useComposerQueue(null);
-    const { state, setText, submit } = useFirstSend(
+    const { hold, holdForStart } = queue;
+    const { state, setText, submit, sendWaiting } = useFirstSend(
         {
             createSession: async () => {
                 const folder = useNextChatFolder.getState().path;
@@ -151,7 +151,16 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 useResearchStore.getState().adoptDraft(sessionId, text);
                 return queue.deliver(sessionId, text);
             },
-            flush: queue.flush,
+            flush: (sessionId) => {
+                adoptWaiting(sessionId);
+                return queue.flush(sessionId);
+            },
+            carryDraft: (sessionId, text) => {
+                // Text with files attached stays with its files.
+                if (attachments.items.length > 0) return false;
+                useComposerQueueStore.setState((s) => ({ drafts: { ...s.drafts, [sessionId]: text } }));
+                return true;
+            },
             queueHeld: queue.queueHeld,
             takeHeld: () => queue.takeHeld().map((item) => item.text),
         },
@@ -162,11 +171,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const dismissRouteNotice = useRouteNoticeStore((s) => s.dismiss);
     const [detailsOpen, setDetailsOpen] = useState(false);
 
-    // A message sent while GAIA is still starting waits here, then goes out on its own.
-    const starting = startingReason(status, t) !== null;
-    const [held, setHeld] = useState<{ text: string } | null>(initialHeld ? { text: initialHeld } : null);
-    const sentHeld = useRef<{ text: string } | null>(null);
-    const heldOpening = starting ? (held?.text ?? null) : null;
+    // Messages sent while GAIA is still starting wait in line, then go out on their own.
+    const starting = isStarting(status);
     // While the chosen agent can't start a send would only fail: the text stays in the box, and nothing is held or queued.
     // The PC runs one agent program for every chat, so using the available one is saved only when the person taps Use Full-featured.
     const chosenProblem = assistant.agentProblem;
@@ -247,10 +253,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 return;
             }
             useNextChatPlace.getState().clear();
-            if (starting) setHeld({ text: message });
-            else void submit(message, queue.hold);
+            if (starting) holdForStart(message);
+            else void submit(message, hold);
         },
-        [agentProblem, fallback, handled, showCard, starting, submit, queue.hold, phoneModel, router, setText],
+        [agentProblem, fallback, handled, showCard, starting, submit, hold, holdForStart, phoneModel, router, setText],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -258,18 +264,17 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         const node = useButton.current ? findNodeHandle(useButton.current) : null;
         if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }, [heldForSwitch]);
+    const waiting = nextToSend(queue.held) !== undefined;
     useEffect(() => {
         if (!doneNote) return undefined;
         const timer = setTimeout(() => setDoneNote(null), DONE_NOTE_MS);
         return () => clearTimeout(timer);
     }, [doneNote]);
     useEffect(() => {
-        // Status unknown is not "started": a held message waits for GAIA's answer.
-        if (starting || !status || held === null || sentHeld.current === held) return;
-        sentHeld.current = held;
-        // Forgotten once sent, so a later restart of GAIA doesn't show it waiting again.
-        void submit(held.text, queue.hold).then(() => setHeld((now) => (now === held ? null : now)));
-    }, [starting, status, held, submit, queue.hold]);
+        // Status unknown is not "started": a waiting message waits for GAIA's answer.
+        if (starting || !status || state.sending || !waiting) return;
+        void sendWaiting(takeFirst);
+    }, [starting, status, state.sending, waiting, sendWaiting]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -381,32 +386,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             header={<ScreenHeader />}
             footer={
                 <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    {heldOpening !== null && (
-                        <Stack paddingX="lg" testID="held-opening" accessibilityRole="list">
-                            <Surface tone="secondary" radius="md" padding="sm" border>
-                                <Stack gap="xs">
-                                    <Row gap="sm" align="center">
-                                        <Stack flex={1}>
-                                            <Text role="ui" numberOfLines={2} dir="auto">
-                                                {heldOpening}
-                                            </Text>
-                                        </Stack>
-                                        <IconButton
-                                            icon={X}
-                                            size="sm"
-                                            label={t('queue.removeAria', { text: heldOpening })}
-                                            onPress={() => setHeld(null)}
-                                            testID="held-opening-remove"
-                                        />
-                                    </Row>
-                                    <Text role="caption" tone="secondary" accessibilityLabel={t('composer.heldLabel')}>
-                                        {t('composer.heldUntilStarted')}
-                                    </Text>
-                                </Stack>
-                            </Surface>
-                        </Stack>
-                    )}
-                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onEdit={(id) => { queue.edit(id); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
@@ -419,15 +399,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        // One message can wait for GAIA to start; the box opens again once it is sent or removed.
-                        disabledReason={onPhone ? undefined : heldOpening !== null ? (startingReason(status, t) ?? undefined) : agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined}
-                        onDisabledPress={!onPhone && heldOpening === null && agentProblem !== null ? attendToCard : undefined}
+                        starting={starting && !onPhone && agentProblem === null}
+                        disabledReason={onPhone ? undefined : agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined}
+                        onDisabledPress={!onPhone && agentProblem !== null ? attendToCard : undefined}
                         attachments={pcMissing || onPhone ? undefined : attachments}
                         pairFirst={pcMissing && !onPhone}
                         initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
-                        placeholder={!onPhone && starting ? (startingReason(status, t) ?? undefined) : fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
+                        placeholder={fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
                         options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, private: privateOption, runsOn: runsOn.option }}
                         leftControls={
                             onPhone ? (
@@ -509,7 +489,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         action={{ label: t('banner.dismiss'), onPress: dismissRouteNotice }}
                     />
                 )}
-                {state.sending && state.opening !== null && (
+                <Presence show={state.sending && state.opening !== null} kind="slideUp">
                     <Stack self="end" maxWidth="85%" testID="opening-message">
                         <Surface tone="userMsg" radius="lg" padding="md">
                             <Text role="body" dir="auto">
@@ -517,9 +497,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Text>
                         </Surface>
                     </Stack>
-                )}
+                </Presence>
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
-                {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
+                {!state.sending && !pcMissing && !starting && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
                 {fallback !== null && !handled && !state.sending && !onPhone ? (
                     <Presence show kind="height">
                         <AgentFallbackLine

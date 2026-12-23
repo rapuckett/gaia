@@ -180,9 +180,10 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         expect(await screen.findByText(/Gemma 4 E4B/, opts)).toBeTruthy();
     });
 
-    it('new-chat-send-error puts the opening message back in the box', async () => {
+    it('new-chat-send-error keeps both waiting messages with the reason', async () => {
         await open('composer', { state: 'new-chat-send-error' });
-        expect(await screen.findByDisplayValue('Summarize the board notes for me', opts)).toBeTruthy();
+        expect(await screen.findByText('database is locked', opts)).toBeTruthy();
+        expect(screen.getAllByText(t('queue.notSentBare'), opts)).toHaveLength(2);
     });
 
     it('new-chat-assistant shows the notice with Try again', async () => {

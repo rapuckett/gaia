@@ -3,6 +3,8 @@
 
 import * as messageQueue from '@webui/utils/messageQueue';
 
+import { GaiaError } from '@/api/errors';
+import type { WaitingFirst } from '@/features/composer/composerQueue';
 import type { ChatTurn } from '@/state/chatStreams';
 
 export interface FirstSendDeps {
@@ -14,6 +16,8 @@ export interface FirstSendDeps {
     // Moves the held texts into the chat's queue and sends them in order.
     flush: (sessionId: string) => Promise<void>;
     queueHeld: (sessionId: string, items: messageQueue.QueuedMessage[]) => void;
+    // Takes what was typed since into the chat's box; false leaves it here.
+    carryDraft?: (sessionId: string, text: string) => boolean;
     describeError: (err: unknown) => string;
     // The PC's own words for the failure, kept off the sentence `describeError` gives.
     describeDetail?: (err: unknown) => string | undefined;
@@ -39,6 +43,8 @@ export interface FirstSend {
     subscribe: (listener: () => void) => () => void;
     setText: (text: string | ((current: string) => string)) => void;
     submit: (message: string, hold: (text: string) => void) => Promise<void>;
+    // Makes the chat for messages already waiting in line; on failure they stay there, and the box is never touched.
+    sendWaiting: (take: () => WaitingFirst | undefined) => Promise<void>;
     // Feed the chat's turn once it exists: opens the chat, or puts the message back on failure.
     observe: (turn: ChatTurn | undefined) => void;
     setDeps: (deps: FirstSendDeps) => void;
@@ -59,6 +65,12 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
     const putBack = (message: string, error: string, errorDetail?: string) => {
         // Nothing was sent, so every message goes back in the box.
         set({ text: [message, ...deps.takeHeld()].join('\n\n'), error, errorDetail, sending: false, opening: null, waiting: null });
+    };
+
+    const opened = (id: string) => {
+        void deps.flush(id);
+        const carried = state.text.trim() !== '' && deps.carryDraft?.(id, state.text) === true;
+        set({ sending: false, open: id, waiting: null, ...(carried && { text: '' }) });
     };
 
     return {
@@ -96,6 +108,21 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
                 putBack(message, deps.describeError(err), deps.describeDetail?.(err));
             }
         },
+        sendWaiting: async (take) => {
+            const first = state.sending ? undefined : take();
+            if (!first) return;
+            set({ sending: true, opening: first.text, error: null, errorDetail: undefined });
+            try {
+                const session = await deps.createSession();
+                if ((await deps.deliver(session.id, first.text)) === false) throw new GaiaError('newChat.firstNotSent');
+                // GAIA took it, so whatever happens next shows in the chat and it never goes out again.
+                first.sent();
+                opened(session.id);
+            } catch (err) {
+                first.failed(err);
+                set({ sending: false, opening: null });
+            }
+        },
         observe: (turn) => {
             if (!pending || turn?.status === 'connecting') return;
             const { id, message } = pending;
@@ -104,8 +131,7 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
                 putBack(message, deps.describeError(turn.error), deps.describeDetail?.(turn.error));
                 return;
             }
-            void deps.flush(id);
-            set({ sending: false, open: id, waiting: null });
+            opened(id);
         },
     };
 }

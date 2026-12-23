@@ -1,0 +1,193 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Platform } from 'react-native';
+
+import type { Session } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
+import { ChatScreen } from '@/features/chat/ChatScreen';
+import { translator } from '@/i18n/useT';
+import { useConnectionStore } from '@/state/connection';
+import { advance, CHAT, fakePc, mountChat, quit, READY, STARTING, type, type FakePc } from '@/test-support/unsentChat';
+
+import { NewChatScreen } from './NewChatScreen';
+
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
+jest.mock('@/features/chat/header', () => ({ ChatHeader: () => null }));
+jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
+
+const t = translator('en');
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const NEXT_STATUS_MS = 31_000;
+const waits = () => screen.queryAllByText(t('queue.starting'));
+const sent = (pc: FakePc) => pc.client.sent.map((s) => s.message);
+const box = () => screen.getByTestId('composer-input').props.value;
+const rowAction = (key: 'queue.editAria' | 'queue.removeAria' | 'queue.sendAgainAria', text: string) => screen.getByLabelText(t(key, { text }));
+
+/** As the app does: the chat takes the screen once it opens. */
+function Screens({ onOpen }: { onOpen(id: string): void }) {
+    const [chat, setChat] = useState<string | null>(null);
+    if (chat) return <ChatScreen sessionId={chat} />;
+    return <NewChatScreen onOpen={(id) => { onOpen(id); setChat(id); }} onChooseDocuments={jest.fn()} />;
+}
+
+describeNative('messages for a new chat while GAIA is starting', () => {
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        await AsyncStorage.clear();
+        useConnectionStore.getState().setConnection({ baseUrl: 'https://pc-a.local:4243', pcId: 'pc-a' });
+    });
+    afterEach(async () => {
+        await quit();
+        jest.useRealTimers();
+    });
+
+    /** `made` counts the chats created; `refuse` fails the next ones. */
+    async function open() {
+        const pc = Object.assign(fakePc(), { made: 0, refuse: null as Error | null });
+        pc.status = STARTING;
+        pc.client.createSession = async () => {
+            if (pc.refuse) throw pc.refuse;
+            pc.made += 1;
+            return { id: CHAT, title: 'A chat', document_ids: [] } as unknown as Session;
+        };
+        const opened = jest.fn();
+        const show = () => mountChat(pc.client, <Screens onOpen={opened} />);
+        await show();
+        return { pc, opened, show };
+    }
+
+    it('wait in one line and make one chat, the first message first, once each', async () => {
+        const { pc, opened } = await open();
+        await type('First');
+        await type('Second');
+        expect(box()).toBe('');
+        expect(waits()).toHaveLength(2);
+        expect(pc.made).toBe(0);
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        expect(pc.made).toBe(1);
+        expect(opened).toHaveBeenCalledWith(CHAT);
+        expect(sent(pc)).toEqual(['First', 'Second']);
+        await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toHaveLength(2);
+    });
+
+    it('can be edited and removed, and the box stays open', async () => {
+        const { pc } = await open();
+        await type('First');
+        await type('Second');
+        await fireEvent.press(rowAction('queue.removeAria', 'First'));
+        await fireEvent.press(rowAction('queue.editAria', 'Second'));
+        await advance(10);
+        expect(box()).toBe('Second');
+        expect(waits()).toHaveLength(0);
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        expect(pc.made).toBe(0);
+    });
+
+    it('all stay in order with the reason when the chat cannot be made, and Send again sends each once', async () => {
+        const { pc } = await open();
+        await type('First');
+        await type('Second');
+        await fireEvent.changeText(screen.getByTestId('composer-input'), 'Still typing');
+        pc.refuse = new GaiaApiError(500, 'database is locked');
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toEqual([]);
+        expect(screen.getAllByText(/^(First|Second)$/).map((row) => row.props.children)).toEqual(['First', 'Second']);
+        expect(screen.getAllByText('database is locked')).toHaveLength(1);
+        expect(screen.getAllByText(t('queue.notSentBare'))).toHaveLength(2);
+        expect(screen.getByText(t('newChat.firstNotSent'))).toBeTruthy();
+        expect(box()).toBe('Still typing');
+        pc.refuse = null;
+        await fireEvent.press(rowAction('queue.sendAgainAria', 'First'));
+        await advance(5000);
+        expect(pc.made).toBe(1);
+        expect(sent(pc)).toEqual(['First', 'Second']);
+        expect(box()).toBe('Still typing');
+    });
+
+    it('stay when the first turn is refused, and none has gone out twice', async () => {
+        const { pc } = await open();
+        await type('First');
+        await type('Second');
+        pc.refuseWith = new GaiaApiError(503, 'The model server did not start.');
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toEqual(['First']);
+        expect(screen.getByText('The model server did not start.')).toBeTruthy();
+        expect(screen.getAllByText(/^(First|Second)$/)).toHaveLength(2);
+    });
+
+    it('come back as Not sent after quitting, and go out only when asked', async () => {
+        const { pc, show } = await open();
+        await type('First');
+        await type('Second');
+        await quit();
+        pc.status = READY;
+        await show();
+        await advance(NEXT_STATUS_MS);
+        expect(pc.made).toBe(0);
+        expect(screen.getAllByText(t('queue.notSentBare'))).toHaveLength(2);
+        await fireEvent.press(rowAction('queue.sendAgainAria', 'First'));
+        await advance(5000);
+        expect(sent(pc)[0]).toBe('First');
+        expect(pc.made).toBe(1);
+    });
+
+    it('sent while the chat is being made follow the first, and text still in the box goes along', async () => {
+        const { pc } = await open();
+        const make = pc.client.createSession;
+        let release = () => {};
+        pc.client.createSession = async (...args) => {
+            await new Promise<void>((done) => (release = done));
+            return make(...args);
+        };
+        await type('First');
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        await type('Second');
+        await fireEvent.changeText(screen.getByTestId('composer-input'), 'Still typing');
+        expect(sent(pc)).toEqual([]);
+        release();
+        await advance(5000);
+        expect(pc.made).toBe(1);
+        expect(sent(pc)).toEqual(['First', 'Second']);
+        expect(box()).toBe('Still typing');
+    });
+
+    it('come back when the app closes while the chat is being made', async () => {
+        const { pc, show } = await open();
+        pc.client.createSession = () => new Promise<Session>(() => {});
+        await type('First');
+        await type('Second');
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        await quit();
+        await show();
+        await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toEqual([]);
+        expect(screen.getAllByText(/^(First|Second)$/).map((row) => row.props.children)).toEqual(['First', 'Second']);
+        expect(screen.getAllByText(t('queue.notSentBare'))).toHaveLength(2);
+    });
+
+    it('do not go to another chat that is opened meanwhile', async () => {
+        const { pc } = await open();
+        await type('First');
+        await screen.unmount();
+        pc.status = READY;
+        await mountChat(pc.client, <ChatScreen sessionId={CHAT} />);
+        await type('For this chat');
+        await type('And this');
+        await advance(NEXT_STATUS_MS);
+        expect(sent(pc)).toEqual(['For this chat', 'And this']);
+    });
+});

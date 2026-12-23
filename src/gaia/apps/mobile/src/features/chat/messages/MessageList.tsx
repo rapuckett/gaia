@@ -217,6 +217,7 @@ export const MessageList = memo(function MessageList({
     sessionLoading = false,
     fixShownBelowId = null,
     continueShownId = null,
+    waiting = false,
 }: {
     sessionId: string;
     live?: ReactNode;
@@ -225,6 +226,8 @@ export const MessageList = memo(function MessageList({
     sessionLoading?: boolean;
     fixShownBelowId?: number | null;
     continueShownId?: number | null;
+    /** Messages wait for GAIA to start, so the chat doesn't call itself empty. */
+    waiting?: boolean;
 }) {
     const query = useMessages(sessionId);
     const { resend, retry } = useChatActions(sessionId);
@@ -265,7 +268,7 @@ export const MessageList = memo(function MessageList({
                 sessionId={sessionId}
                 fixShownBelowId={fixShownBelowId}
                 continueShownId={continueShownId}
-                idle={status === 'idle' && !comparing}
+                idle={status === 'idle' && !comparing && !waiting}
                 readOnly={readOnly}
             />
         </MessageActionsContext.Provider>

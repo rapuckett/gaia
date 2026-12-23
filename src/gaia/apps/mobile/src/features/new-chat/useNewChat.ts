@@ -17,7 +17,7 @@ import { createFirstSend, type FirstSendDeps } from './firstSend';
 // How often the start screen is asked for again while the assistant is unavailable.
 export const START_RETRY_MS = 15_000;
 
-export type NewChatDeps = Pick<FirstSendDeps, 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
+export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
 
 export function useFirstSend(deps: NewChatDeps, initialText: string) {
     const t = useT();
@@ -38,7 +38,7 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
     useEffect(() => {
         if (waiting) send.observe(turn);
     }, [waiting, turn, send]);
-    return { state, setText: send.setText, submit: send.submit };
+    return { state, setText: send.setText, submit: send.submit, sendWaiting: send.sendWaiting };
 }
 
 // Why the assistant is unavailable, or null: a failed read, else the reason the agent reported.

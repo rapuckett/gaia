@@ -15,7 +15,7 @@ import { setupError } from './setupFailed';
 import { withStarter as withExample } from '@webui/components/tryChips.core';
 import { createFirstSend } from './firstSend';
 import { greetingKey } from './greeting';
-import { startingReason } from './starting';
+import { isStarting } from '@/data';
 import { agentProblem, assistantProblem } from './useNewChat';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
@@ -138,16 +138,14 @@ describe('warm-up line', () => {
     });
 });
 
-describe('starting lock', () => {
+describe('GAIA starting', () => {
     const status = (patch: Partial<SystemStatus>) => patch as SystemStatus;
 
-    it('disables the composer only while boot tasks are pending', () => {
-        expect(startingReason(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'running' }] }), t)).toBe(
-            'GAIA is starting…',
-        );
-        expect(startingReason(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'done' }] }), t)).toBeNull();
-        expect(startingReason(status({ init_state: 'ready' }), t)).toBeNull();
-        expect(startingReason(undefined, t)).toBeNull();
+    it('holds only while boot tasks are pending', () => {
+        expect(isStarting(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'running' }] }))).toBe(true);
+        expect(isStarting(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'done' }] }))).toBe(false);
+        expect(isStarting(status({ init_state: 'ready' }))).toBe(false);
+        expect(isStarting(undefined)).toBe(false);
     });
 });
 

@@ -40,6 +40,13 @@ describeNative('queued message cards', () => {
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
     });
 
+    it('says a waiting message goes out when GAIA is ready, with Edit and Remove', async () => {
+        await render(<QueuedMessages items={items.slice(0, 1)} replying={false} starting onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByTestId('queued-status-1')).toHaveTextContent(t('queue.starting'));
+        expect(screen.getByTestId('queued-edit-1')).toBeTruthy();
+        expect(screen.getByTestId('queued-remove-1')).toBeTruthy();
+    });
+
     it('a removed card leaves the list at once, so it exits through its animated row, and Undo brings it back', async () => {
         function Harness() {
             const [held, setHeld] = useState<HeldMessage[]>(items);

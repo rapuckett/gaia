@@ -7,7 +7,7 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
 import type { GaiaClient } from '@/api/client.types';
 
-import { RESTORE_SETTLE_MS, draftWithEdited, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore, type HeldMessage } from './composerQueue';
+import { adoptWaiting, RESTORE_SETTLE_MS, draftWithEdited, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore, type HeldMessage } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -26,15 +26,24 @@ describe('flushHeld', () => {
         hold(NEW_CHAT, 'first');
         hold(NEW_CHAT, 'second');
         const sent: string[] = [];
+        adoptWaiting('chat-1');
         await flushHeld('chat-1', async (_id, text) => void sent.push(text), never);
         expect(sent).toEqual(['first', 'second']);
         expect(queue('chat-1')).toEqual([]);
         expect(queue(NEW_CHAT)).toEqual([]);
     });
 
-    it('keeps a message whose send failed, and holds back the ones behind it', async () => {
+    it('leaves the new-chat line alone when another chat sends', async () => {
         hold(NEW_CHAT, 'first');
-        hold(NEW_CHAT, 'second');
+        const send = jest.fn();
+        await flushHeld('chat-1', send, never);
+        expect(send).not.toHaveBeenCalled();
+        expect(queue(NEW_CHAT)).toHaveLength(1);
+    });
+
+    it('keeps a message whose send failed, and holds back the ones behind it', async () => {
+        hold('chat-1', 'first');
+        hold('chat-1', 'second');
         const send = jest.fn().mockRejectedValue(new Error('no connection'));
         await flushHeld('chat-1', send, never);
         expect(send).toHaveBeenCalledTimes(1);
@@ -45,7 +54,7 @@ describe('flushHeld', () => {
     });
 
     it('keeps a failed send as translatable data, not the error message text', async () => {
-        hold(NEW_CHAT, 'first');
+        hold('chat-1', 'first');
         await flushHeld('chat-1', jest.fn().mockRejectedValue(new GaiaNetworkError('http://pc:4200', new Error('refused'))), never);
         const [failed] = queue('chat-1');
         expect(failed.state).toBe('failed');
