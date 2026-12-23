@@ -28,11 +28,7 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </QueryClientProvider>
 );
 
-beforeEach(() => jest.useFakeTimers({ advanceTimers: true }));
-afterEach(() => {
-    jest.useRealTimers();
-    jest.restoreAllMocks();
-});
+afterEach(() => jest.restoreAllMocks());
 
 describeNative('the drawer at AX5', () => {
     it('caps its navigation labels and the search field at 2x', async () => {
@@ -80,37 +76,26 @@ async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>
 }
 
 describeNative('the drawer footer and header', () => {
-    it('puts Settings, Notifications and a truncated Model in one row of buttons', async () => {
-        await mountList();
-        const footer = screen.getByTestId('drawer-footer');
-        expect(within(footer).getByLabelText('Settings')).toBeTruthy();
-        expect(within(footer).getByLabelText('Notifications')).toBeTruthy();
-        const model = within(footer).getByTestId('model-status-pill');
-        expect(model).toBeTruthy();
-        expect(within(model).getAllByText(/./).some((n) => n.props.numberOfLines === 1)).toBe(true);
-    });
-
-    it('shows the Notifications badge', async () => {
+    // One mount: a second drawer mounted in the same file never loads its chats under this harness.
+    it('is one row of buttons under a scrolling header whose chips jump to the first chat in a state', async () => {
+        const scroll = jest.spyOn(RNSectionList.prototype, 'scrollToLocation').mockImplementation(() => undefined);
         useNotificationStore.setState({ items: [{ id: 'n1', read: false }] } as never);
         await mountList();
-        expect(screen.getByLabelText(/Notifications, 1 unread/)).toBeTruthy();
         useNotificationStore.setState({ items: [] } as never);
-    });
 
-    it('keeps Documents, Skills and the summary in the scrolling list header', async () => {
-        await mountList();
+        const footer = screen.getByTestId('drawer-footer');
+        expect(within(footer).getByLabelText('Settings')).toBeTruthy();
+        expect(within(footer).getByLabelText(/Notifications, 1 unread/)).toBeTruthy();
+        const model = within(footer).getByTestId('model-status-pill');
+        expect(within(model).getAllByText(/./).some((n) => n.props.numberOfLines === 1)).toBe(true);
+
         const list = screen.getByLabelText('Recent');
         expect(within(list).getByTestId('drawer-nav-documents')).toBeTruthy();
         expect(within(list).getByTestId('drawer-nav-skills')).toBeTruthy();
         expect(within(list).getByTestId('drawer-runs')).toBeTruthy();
-        expect(within(screen.getByTestId('drawer-footer')).queryByTestId('drawer-nav-documents')).toBeNull();
-    });
+        expect(within(footer).queryByTestId('drawer-nav-documents')).toBeNull();
 
-    it('scrolls to the first chat in a state and marks that row when its chip is tapped', async () => {
-        const scroll = jest.spyOn(RNSectionList.prototype, 'scrollToLocation').mockImplementation(() => undefined);
-        await mountList();
-        const chip = screen.getByLabelText('2 chats working');
-        await fireEvent.press(chip);
+        await fireEvent.press(screen.getByLabelText('2 chats working'));
         expect(scroll).toHaveBeenCalledTimes(1);
         const args = scroll.mock.calls[0][0];
         expect(args.itemIndex).toBeGreaterThanOrEqual(0);
