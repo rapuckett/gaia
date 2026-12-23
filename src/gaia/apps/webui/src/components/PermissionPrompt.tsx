@@ -23,7 +23,7 @@ import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, IsolatedRuns, unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -59,6 +59,7 @@ import { pluralKey, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
+import { IsolatedRuns, LtrValue } from './IsolatedRuns';
 import { ChangePreview, fileChange } from './PermissionChangePreview';
 import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
@@ -91,8 +92,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     const rows: Array<[string, ReactNode]> = [];
     const pushText = (labelKey: MessageKey, raw: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
         if (!raw) return;
-        const shown = dir === 'ltr' ? visibleStrict(raw) : visibleText(raw, multiline);
-        rows.push([t(labelKey), <bdi dir={dir}>{shown}</bdi>]);
+        rows.push([t(labelKey), dir === 'ltr' ? <LtrValue text={visibleStrict(raw)} /> : <bdi dir={dir}>{visibleText(raw, multiline)}</bdi>]);
     };
 
     if (tool === 'edit_automation') {
@@ -116,7 +116,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     }
     const check = str('check');
     if (check) {
-        rows.push([t('permission.automation.check'), <code dir="ltr">{visibleCommand(check)}</code>]);
+        rows.push([t('permission.automation.check'), <code dir="ltr"><IsolatedRuns text={visibleCommand(check)} /></code>]);
     }
     pushText('permission.automation.say', str('say'), 'auto', true);
     pushText('permission.automation.prompt', str('prompt'), 'auto', true);
@@ -143,7 +143,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                 <Fragment key={i}>
                     <dt>{t(key.get(label)!)}</dt>
                     <dd className={label === 'From' ? 'perm-mail-from' : undefined}>
-                        <bdi dir={MAIL_ADDRESS_FIELDS.has(label) ? 'ltr' : 'auto'}>{value}</bdi>
+                        {MAIL_ADDRESS_FIELDS.has(label) ? <LtrValue text={value} /> : <bdi dir="auto">{value}</bdi>}
                     </dd>
                 </Fragment>
             ))}
@@ -236,10 +236,9 @@ function useMoreBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): bool
  * What a call runs, never collapsed: every line in a box that scrolls, each real line
  * marked so a wrapped one can't pass for a new one, and a count of the lines still below.
  */
-export function RunnableText({ text, testId, isolateRuns = false, className = '', cut = false }: {
+export function RunnableText({ text, testId, className = '', cut = false }: {
     text: string;
     testId?: string;
-    isolateRuns?: boolean;
     className?: string;
     /** The PC cut this text: its last line may be the PC's own note of how much, not part of the call. */
     cut?: boolean;
@@ -280,7 +279,7 @@ export function RunnableText({ text, testId, isolateRuns = false, className = ''
                     const own = mark ? line.slice(0, mark.index) : line;
                     return (
                         <span key={i} className={`perm-run-line${mark && !own ? ' is-cut-mark' : ''}`}>
-                            {isolateRuns ? <IsolatedRuns text={own} /> : own}
+                            <IsolatedRuns text={own} />
                             {mark && <span className="perm-run-cut" data-testid="perm-cut-mark">{mark[0]}</span>}
                             {i < lines.length - 1 ? '\n' : ''}
                         </span>
@@ -622,11 +621,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </p>
                     )}
                     {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
-                    {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact">{shownDetail}</pre>}
-                    {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command">{shownDetail}</code></p>}
+                    {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
+                    {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
                     {runOnly.map(([key, value]) => (
                         <Fragment key={key}>
-                            <p className="perm-card-detail"><bdi dir="ltr">{key}</bdi></p>
+                            <p className="perm-card-detail"><LtrValue text={key} /></p>
                             <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
                         </Fragment>
                     ))}
@@ -634,19 +633,19 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <dl className="perm-card-facts" data-testid="perm-recipients">
                             {recipients.map(([key, value]) => (
                                 <Fragment key={key}>
-                                    <dt><bdi dir="ltr">{key}</bdi></dt>
-                                    <dd><bdi dir="ltr">{visibleStrict(value)}</bdi></dd>
+                                    <dt><LtrValue text={key} /></dt>
+                                    <dd><LtrValue text={visibleStrict(value)} /></dd>
                                 </Fragment>
                             ))}
                         </dl>
                     )}
-                    {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr">{visibleStrict(folder)}</code></p>}
+                    {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
                             <bdi>{forwarded ? <MarkedText text={riskNote} /> : riskNote}</bdi>
                         </p>
                     )}
-                    {code && <RunnableText text={visibleText(code, true)} testId="perm-code" isolateRuns className="perm-card-code" cut={cut} />}
+                    {code && <RunnableText text={visibleText(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
                     {script?.text != null && !script.text.trim() && (
                         <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
                     )}
@@ -660,7 +659,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
                     {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
                     {hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>}
-                    {relayed?.folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr">{visibleStrict(relayed.folder)}</code></p>}
+                    {relayed?.folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
                     {relayed?.extras && <p className="perm-card-detail"><bdi>{visibleText(relayed.extras, false)}</bdi></p>}
                     {relayed?.note && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>}
                     {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}

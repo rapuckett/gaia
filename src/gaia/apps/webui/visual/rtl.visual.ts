@@ -11652,9 +11652,9 @@ const BIDI_ORDER_PROMPTS: Record<string, { content: string; order: string[] }> =
     'arabic-indic-digits': { content: 'x = ١٠ - ٣\n', order: ['x', '١٠', '٣'] },
     'hebrew-then-european': { content: 'x = ע 10 - 3\n', order: ['ע', '10', '3'] },
     'arabic-with-arabic-indic': { content: 'ع١٠ - 3\n', order: ['ع', '١٠', '3'] },
-    // An Arabic sentence reads right to left as one phrase, number inside it.
-    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['دولار', '10', 'السعر'] },
-    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['دولار', '١٠', 'السعر'] },
+    // File content is drawn like code: every word where it was written, left to right.
+    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['السعر', '10', 'دولار'] },
+    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['السعر', '١٠', 'دولار'] },
 };
 
 for (const locale of ['ar', 'en'] as const) {
@@ -17226,6 +17226,26 @@ for (const locale of ['en', 'ar'] as const) {
             });
         }
     }
+
+    test(`each right-to-left word of a command sits in its own isolate, in written order (${locale})`, async ({ page }) => {
+        const words = ['\u05D0', '\u05D1', '\u0645\u0633\u062A\u0646\u062F\u0627\u062A', '\u062A\u0642\u0627\u0631\u064A\u0631'];
+        const command = `cp ${words[0]} ${words[1]} && ls /home/you/${words[2]}/${words[3]}/q1.csv`;
+        await page.addInitScript(streamThenWait, commandRequest(command));
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('copy it');
+        await page.keyboard.press('Enter');
+        const box = page.getByTestId('perm-command');
+        await expect(box).toBeVisible();
+        const runs = await box.evaluate((el) => [...el.querySelectorAll('bdi')].map((run) => ({
+            text: run.textContent, dir: run.getAttribute('dir'), left: run.getBoundingClientRect().left,
+        })));
+        expect(runs.map((run) => [run.text, run.dir])).toEqual(words.map((word) => [word, 'rtl']));
+        for (let i = 1; i < runs.length; i++) expect(runs[i].left, runs[i].text ?? '').toBeGreaterThan(runs[i - 1].left);
+        expect(await drawnLeft(page, '[data-testid="perm-command"]', 'cp')).toBeLessThan(runs[0].left);
+        expect(await drawnLeft(page, '[data-testid="perm-command"]', 'q1.csv')).toBeGreaterThan(runs[3].left);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `permission-command-rtl-words-${locale}`);
+    });
 
     test(`a command request in the notification panel offers Open chat, never Allow (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, commandRequest('rm -rf ~/build && make release'));

@@ -1,0 +1,30 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { bidiRuns, type RunStyle } from '../utils/bidiRuns.core';
+
+/**
+ * `text` with each right-to-left run in its own `<bdi>`, cut by `bidiRuns`:
+ * by default every RTL word of a command, path or code alone, so the words keep
+ * their written order; `prose` keeps a sentence's words together.
+ */
+export function IsolatedRuns({ text, style = 'code' }: { text: string; style?: RunStyle }) {
+    let at = 0;
+    return (
+        <>
+            {bidiRuns(text, style).map((run) => {
+                const key = at;
+                at += run.text.length;
+                if (run.kind === 'plain') return run.text;
+                return run.kind === 'rtl'
+                    ? <bdi key={key} dir="rtl" data-run="rtl">{run.text}</bdi>
+                    : <bdi key={key} data-run="digits">{run.text}</bdi>;
+            })}
+        </>
+    );
+}
+
+/** A command, path or other value that reads left to right in any language, its RTL words isolated. */
+export function LtrValue({ text }: { text: string }) {
+    return <bdi dir="ltr"><IsolatedRuns text={text} /></bdi>;
+}

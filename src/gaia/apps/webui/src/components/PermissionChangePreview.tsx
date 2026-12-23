@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useT } from '../i18n/useT';
 import { CodeBlock } from './PermissionPrompt';
 import { CHANGE_PREVIEW_LINES, editLines, fileChange, fileText, fileUnseen } from '../utils/permissionChange.core';
-import { IsolatedRuns } from './CalendarApproval';
+import { IsolatedRuns } from './IsolatedRuns';
 import { lineClass } from './render/primitiveShared';
 import './render/render.css';
 import './PermissionChangePreview.css';
