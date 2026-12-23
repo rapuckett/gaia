@@ -46,8 +46,14 @@ export const answerTotal = (report: UsageReport): number => report.totals.local.
 export const percent = (part: number, whole: number): number => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /** The rate card the person picked, else the first (the lowest listed). */
+/** No dollars until some work was paid for, or the person asks for a price. */
+export function showsMoney(report: UsageReport, card: RateCard | null): boolean {
+    return !!card || report.totals.cloud.usd > 0 || report.totals.cloud.unpriced > 0;
+}
+
+/** The chosen price, or null for "Don't price local work" (also while nothing is chosen). */
 export function pickCard(report: UsageReport, model: string | null): RateCard | null {
-    return report.rate_cards.find((c) => c.model === model) ?? report.rate_cards[0] ?? null;
+    return report.rate_cards.find((c) => c.model === model) ?? null;
 }
 
 export function dayLabel(iso: string, t: Translate): string {

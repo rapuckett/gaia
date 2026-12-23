@@ -15,6 +15,7 @@ import { pushAvailable, pushBuildConfig } from './pushConfig';
 import { newPushKey } from './pushCrypto';
 import { sweepStale, syncAll, unregisterAll, unregisterPc, type PushDeps } from './pushRegistration';
 import { usePushStore, type PushPermission } from './pushStore';
+import { presentation } from './testBanner';
 import { createRelayClient } from './relayClient';
 
 // The relay is a cloud service: a call it hasn't answered in this long counts as unreachable, and is tried again later.
@@ -144,7 +145,7 @@ export function installPush(): void {
     installed = true;
     // The app's own banners cover a chat in the foreground; a push that arrives then only goes to Notification Center.
     Notifications.setNotificationHandler({
-        handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true }),
+        handleNotification: async (notification) => presentation(notification),
     });
     // Queued behind any registration in flight, so it can't save again after the unpair. Unregistering deletes the
     // handle at the relay now, whatever the permission, and an offline delete is retried on every start (sweepStale).

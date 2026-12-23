@@ -1583,10 +1583,6 @@
     .mem-filters {
         flex-direction: column;
     }
-    .mem-toast-container {
-        inset-inline: 12px;
-        bottom: 12px;
-    }
 }
 
 /* ── Goals Tab ──────────────────────────────────────────────────────────── */

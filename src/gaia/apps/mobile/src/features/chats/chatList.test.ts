@@ -7,7 +7,7 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import type { Session } from '@/api/client.types';
 
-import { buildChatSections, chatListState, copyRowText, deleteConfirmLabel, msUntilNextMidnight, NO_LIVE_RUNS, rowFailure, rowText, searchedSessions, type ChatRow } from './chatList';
+import { buildChatSections, chatListState, copyRowText, deleteConfirmLabel, msUntilNextMidnight, NO_LIVE_RUNS, rowFailure, rowText, runCounts, runsLabel, searchedSessions, type ChatRow, type ChatSection } from './chatList';
 
 const t = translator('en');
 
@@ -89,7 +89,7 @@ describe('buildChatSections', () => {
                 .map((r) => [r.id, r]),
         );
         expect(rows.run).toMatchObject({ word: 'row.status.running', icon: 'code', iconHue: 'violet' });
-        expect(rows.wait.word).toBeNull();
+        expect(rows.wait.word).toBe('row.status.inLine');
         expect(rows.ask.word).toBe('row.status.question');
         expect(rows.ok.word).toBe('row.status.waiting');
         expect(rows.quiet).toMatchObject({ dot: null, word: null, icon: undefined });
@@ -132,12 +132,22 @@ describe('copyRowText', () => {
     });
 });
 
+describe('runsLabel', () => {
+    it('counts the chats that need you, work and wait, and says nothing when none does', () => {
+        const row = (id: string, dot: ChatRow['dot']): ChatRow => ({ id, title: id, active: false, unread: false, dot, place: 0, private: false, pinned: false, unsent: 0, failed: 0, word: null });
+        const sections = [{ key: 'today', titleKey: 'sidebar.group.today', data: [row('a', 'running'), row('b', 'running'), row('c', 'waiting'), row('d', 'queued'), row('e', null)] }] as unknown as ChatSection[];
+        expect(runsLabel(runCounts(sections), t)).toBe('1 chat needs you, 2 chats working, 1 chat waiting for the GPU');
+        expect(runsLabel(runCounts([]), t)).toBeNull();
+    });
+});
+
 describe('rowText', () => {
     const base: ChatRow = { id: 'a', title: 'Taxes', active: false, unread: false, dot: null, place: 0, private: false, pinned: false, unsent: 0, failed: 0, word: null };
 
     it('joins title, status, note and unread into the aria label', () => {
         const text = rowText({ ...base, dot: 'queued', place: 2, unsent: 3, unread: true }, t);
         expect(text.status).toBe('Waiting for the GPU, 2nd in line');
+        expect(rowText({ ...base, dot: 'queued', place: 1 }, t).note).toBe('Next in line');
         expect(text.note).toBe('2nd in line · 3 to send');
         expect(text.noteFailed).toBe(false);
         expect(text.aria).toBe('Taxes, Waiting for the GPU, 2nd in line, 3 to send, unread');

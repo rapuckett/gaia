@@ -11,7 +11,7 @@ import { Bot, Clock, Pause, Play, Trash2 } from '@/ui/icons';
 import { everyPhrase } from '@/features/settings/panes/automationText';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
-import { formatNextRun, formatTime } from '@webui/utils/scheduleText.core';
+import { formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
 
 /** The store's epoch seconds as the ISO string the schedule formatters read; null for never. */
 function epochIso(seconds: number): string | null {
@@ -86,7 +86,7 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                     </Text>
                     <Text role="label" tone="muted">
                         {when((say, locale) =>
-                            say('schedules.card.next', { when: item.paused ? say('schedules.status.paused') : formatNextRun(epochIso(item.next_at), now, say, locale) }),
+                            item.paused ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(epochIso(item.next_at), now, say, locale),
                         )}
                     </Text>
                 </Row>

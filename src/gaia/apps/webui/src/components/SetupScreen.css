@@ -685,7 +685,6 @@ button.setup-rail-step:hover,
 .setup-eyes.step-glyph {
     inline-size: 48px;
     block-size: 30px;
-    margin-inline-start: -8px;
 }
 
 .setup-eyes .gaia-eyes {

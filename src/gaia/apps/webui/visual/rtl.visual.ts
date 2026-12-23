@@ -10581,6 +10581,39 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
     });
 }
 
+interface CardLayout { allow: number[]; card: number[] }
+interface EarlyTap { before: CardLayout; after: CardLayout; lineShown: boolean; pressed: boolean }
+/** Taps Allow just after it appears, inside the arm wait; reports the layout (transforms aside) before and a frame after. */
+async function tapAllowAtOnce(page: Page): Promise<EarlyTap> {
+    return page.evaluate(() => new Promise<EarlyTap>((resolve) => {
+        const layout = (): CardLayout => {
+            const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!;
+            const b = document.querySelector('.perm-card')!.getBoundingClientRect();
+            return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) };
+        };
+        const frames = (n: number, then: () => void) => (n ? requestAnimationFrame(() => frames(n - 1, then)) : then());
+        const tap = () => {
+            const allow = document.querySelector('.perm-card .perm-btn.is-primary');
+            if (!allow) return false;
+            // The tap lands the moment the card exists, well inside the 400 ms wait even on a loaded machine.
+            frames(0, () => {
+                const before = layout();
+                allow.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+                frames(1, () => resolve({
+                    before,
+                    after: layout(),
+                    lineShown: !!document.querySelector('.perm-card-wait.is-shown'),
+                    pressed: allow.classList.contains('is-pressed'),
+                }));
+            });
+            return true;
+        };
+        if (tap()) return;
+        const watch = new MutationObserver(() => { if (tap()) watch.disconnect(); });
+        watch.observe(document.body, { childList: true, subtree: true });
+    }));
+}
+
 for (const locale of ['en', 'ar'] as const) {
     test(`an early tap on an approval card says to read first and is never answered later (${locale})`, async ({ page }) => {
         const answers: string[] = [];
@@ -10596,15 +10629,12 @@ for (const locale of ['en', 'ar'] as const) {
         await page.keyboard.press('Enter');
         const card = page.locator('.perm-card');
         const allow = card.locator('.perm-btn.is-primary');
-        await expect(allow).toBeVisible();
-        await card.evaluate((el) => el.removeAttribute('data-armed'));
-        // A real mouse press inside the wait.
-        const box = (await allow.boundingBox())!;
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        // A click the moment the card appears, inside the wait.
+        const tapped = await tapAllowAtOnce(page);
         const line = card.locator('.perm-card-wait');
         await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
-        await expect(line).toBeVisible();
-        await expect(allow).toHaveClass(/is-pressed/);
+        expect(tapped.lineShown).toBe(true);
+        expect(tapped.pressed).toBe(true);
         await settled(card);
         await shot(page, `approval-early-tap-${locale}`);
         await expect(card).toHaveAttribute('data-armed', 'true');
@@ -10612,6 +10642,27 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(allow).not.toHaveClass(/is-pressed/);
         await page.waitForTimeout(500);
         expect(answers, 'the early tap must never be answered later').toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`an early tap leaves the approval card's buttons where they were, and it still arms in time (${locale}, 390px)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        const { before, after, lineShown } = await tapAllowAtOnce(page);
+        expect(lineShown).toBe(true);
+        expect(after, 'the early tap moved nothing').toEqual(before);
+        // Armed at about the arm delay, and the card never moved on the way.
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await expect(card.locator('.perm-card-wait')).toHaveCSS('opacity', '0');
+        await settled(card);
+        const end = await page.evaluate(() => { const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!; const b = document.querySelector('.perm-card')!.getBoundingClientRect(); return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) }; });
+        expect(end, 'arming moved nothing').toEqual(after);
     });
 }
 
@@ -13031,6 +13082,117 @@ for (const locale of ['ar', 'en'] as const) {
     }
 }
 
+/** Every control a floating toast sits over, as "toast covers control" labels; none means the toasts cover nothing. */
+async function controlsUnderToasts(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+        const toastSel = '.toast, .mem-toast, .vs-toast';
+        const style = document.createElement('style');
+        style.textContent = `${toastSel} { pointer-events: auto !important; }`;
+        document.head.append(style);
+        const hits: string[] = [];
+        const label = (el: Element) => `${String(el.className || el.tagName).split(' ')[0]}[${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 20)}]`;
+        for (const toast of document.querySelectorAll(toastSel)) {
+            const t = toast.getBoundingClientRect();
+            if (!t.width || !t.height) continue;
+            for (const c of document.querySelectorAll('button, a[href], input, textarea, select, [role="button"], [role="tab"]')) {
+                if (toast.contains(c) || c.closest(toastSel)) continue;
+                const r = c.getBoundingClientRect();
+                const left = Math.max(r.left, t.left), right = Math.min(r.right, t.right);
+                const top = Math.max(r.top, t.top), bottom = Math.min(r.bottom, t.bottom);
+                if (right - left < 1 || bottom - top < 1) continue;
+                // Hit testing honors clipping: a control scrolled out of its list's box isn't under the toast.
+                const stack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
+                const at = stack.findIndex((e) => e === c || c.contains(e));
+                const over = stack.findIndex((e) => toast.contains(e));
+                if (at >= 0 && over >= 0 && over < at) hits.push(`${label(toast)} covers ${label(c)}`);
+            }
+        }
+        style.remove();
+        return hits;
+    });
+}
+
+async function raiseCreateErrorToast(page: Page, locale: string): Promise<void> {
+    await open(page, '', locale, async (p) => {
+        await p.route((u) => u.pathname === '/api/sessions', async (route) => {
+            if (route.request().method() === 'POST') return route.fulfill({ json: SESSIONS[0] });
+            return route.fallback();
+        });
+        await p.route(`**/api/chat/permissions/${SESSIONS[0].id}`, async (route) => {
+            if (route.request().method() === 'GET') return route.fallback();
+            return route.fulfill({ status: 500, json: { detail: 'The permission service did not answer' } });
+        });
+    }, 'dark');
+    await page.locator('textarea').first().fill('hello');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.toast-dismissible')).toBeVisible();
+}
+
+// Design: a toast never covers a control, so on a phone every one goes just above the composer.
+for (const locale of ['ar', 'en'] as const) {
+    const kinds: Record<string, (page: Page) => Promise<string>> = {
+        'chat-create error': async (page) => { await raiseCreateErrorToast(page, locale); return '.toast-dismissible'; },
+        'policy block': async (page) => {
+            await page.addInitScript(dropStreamAfterPolicyBlock);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            const box = page.getByRole('textbox').first();
+            await box.fill('Summarize the minutes');
+            await box.press('Enter');
+            return '.policy-alert-toast';
+        },
+        'model restored': async (page) => {
+            await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) => route.fulfill({ json: {
+                provider: 'local', model: 'Gemma-4-E4B-it-GGUF', label: 'Gemma-4-E4B-it-GGUF · local', remote: false, is_default: true,
+                restore: { status: 'restored', message: 'Restored your last model.' },
+            } })), 'dark');
+            return '.app-restore-toast';
+        },
+        'memory action': async (page) => {
+            await openMemory(page, locale, {}, 'dark');
+            await page.locator('.mem-tab-btn').nth(3).click();
+            // The row's actions show on hover; a click needs no hover.
+            await page.locator('.mem-knowledge-table tbody tr').first().locator('.mem-row-action-btn').nth(2).dispatchEvent('click');
+            return '.mem-toast';
+        },
+    };
+    for (const [kind, raise] of Object.entries(kinds)) {
+        test(`on a phone the ${kind} toast sits at the foot of the screen and covers no control (${locale}, 390px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            const selector = await raise(page);
+            const toast = page.locator(selector).first();
+            await expect(toast).toBeVisible();
+            await settled(toast);
+            expect((await toast.boundingBox())!.y, 'not at the top of the screen').toBeGreaterThan(844 / 2);
+            expect(await controlsUnderToasts(page)).toEqual([]);
+            await shot(page, `toast-${kind.replace(/\W+/g, '-')}-${locale}-390`);
+        });
+    }
+
+    test(`on a phone several toasts stack upward without touching (${locale}, 390px, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await raiseCreateErrorToast(page, locale);
+        await page.evaluate(() => {
+            const extra = document.createElement('div');
+            extra.className = 'toast';
+            extra.textContent = 'A second toast';
+            document.querySelector('.toast-dismissible')!.parentElement!.append(extra);
+        });
+        const boxes = await page.locator('.toast').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
+        expect(boxes).toHaveLength(2);
+        const [a, b] = boxes.sort((x, y) => x[0] - y[0]);
+        expect(a[1], 'the toasts do not overlap').toBeLessThanOrEqual(b[0]);
+        expect(await controlsUnderToasts(page)).toEqual([]);
+        await shot(page, `toast-stack-${locale}-390`);
+    });
+}
+
+test('on a desktop window the create-error toast keeps its place at the top (en, 1400px, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await raiseCreateErrorToast(page, 'en');
+    expect((await page.locator('.toast-dismissible').boundingBox())!.y).toBeLessThan(100);
+    await shot(page, 'toast-create-error-en-1400');
+});
+
 // Pins the audit's icon rule both ways, so a change that under- or over-reports fails here.
 test('the icon-touches-label audit flags real overlaps and ignores clipped text', async ({ page }) => {
     const row = (dir: string, label: string) =>
@@ -13045,6 +13207,44 @@ test('the icon-touches-label audit flags real overlaps and ignores clipped text'
     expect(await flagged(row('ltr', `<span>${text}</span>`))).toBe(true);
     expect(await flagged(row('rtl', `<span style="display:block;width:60px;overflow:hidden;white-space:nowrap">${text}</span>`))).toBe(true);
     expect(await flagged(row('ltr', `<span style="display:block;width:80px;margin-inline-start:5px;text-indent:-5px;overflow:hidden;white-space:nowrap">${text}</span>`))).toBe(false);
+});
+
+test('the setup Logs and report panel grows open over several frames instead of popping in', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const hardware = {
+        os: 'Windows 11', detected_platform: 'windows', ram_gb: 96, disk_free_gb: 400, npu_detected: true, gpu_name: 'AMD Radeon 8060S', gpu_vram_gb: 32,
+        lemonade_running: true, lemonade_error: null, tier: 'full', recommended_profile: 'standard', recommended_model: 'Qwen3.6-35B-A3B-GGUF',
+        required_disk_gb: 30, required_memory_gb: 32, compatible: true, blockers: [], warnings: [],
+    };
+    await open(page, '', 'en', async (p) => {
+        await p.route('**/api/setup/check*', (route) => route.fulfill({ json: { ready: false, stage: 'server', initialized: false, steps: [] } }));
+        await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: hardware }));
+        await p.route('**/api/lemonade/detect', (route) => route.fulfill({ json: { found: { url: 'http://localhost:13305', version: '10.2.1', status: 'ok', message: null }, unchecked: [] } }));
+        await p.route('**/api/setup/plan*', (route) => route.fulfill({ status: 500, json: { detail: 'Lemonade answered but could not list its models: 500' } }));
+    });
+    // The failed plan opens the panel by itself; close it, then open it again and watch it grow.
+    await expect(page.getByRole('alert')).toBeVisible();
+    const trouble = page.locator('.setup-help-toggle');
+    await expect(trouble).toBeVisible();
+    await expect(page.locator('.setup-logs')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await trouble.click();
+    await expect(page.locator('.setup-logs')).toHaveCount(0);
+    const heights = await trouble.evaluate((btn) =>
+        new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            (btn as HTMLElement).click();
+            const timer = setInterval(() => {
+                seen.push(document.querySelector('.setup-logs')?.closest('.reveal')?.getBoundingClientRect().height ?? 0);
+                if (seen.length >= 60) {
+                    clearInterval(timer);
+                    done(seen);
+                }
+            }, 5);
+        }));
+    const full = heights[heights.length - 1];
+    const between = heights.filter((h) => h > 1 && h < full - 1);
+    expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(1);
 });
 
 test('the setup Checks log reads each line in its own direction, with no glossed separators', async ({ page }, info) => {

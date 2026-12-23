@@ -125,10 +125,13 @@ describe('PermissionPrompt arm wait', () => {
     it('says to read first on an early tap, keeps the button pressed, and never answers later', () => {
         raise();
         render(<PermissionPrompt sessionId="s" />);
-        expect(screen.queryByText('Read it first. The buttons work in a moment.')).toBeNull();
+        // The slot is there from the start, hidden, so the early tap changes no height.
+        const line = screen.getByText('Read it first. The buttons work in a moment.', { selector: 'p', ignore: '' });
+        expect(line.getAttribute('aria-hidden')).toBe('true');
+        expect(line.className).not.toContain('is-shown');
         const allow = screen.getByRole('button', { name: 'Allow once' });
         tap(allow);
-        const line = screen.getByText('Read it first. The buttons work in a moment.');
+        expect(line.className).toContain('is-shown');
         expect(line.closest('[aria-live="polite"]')).not.toBeNull();
         expect(line.closest('[aria-hidden="true"]')).toBeNull();
         expect(allow.className).toContain('is-pressed');
