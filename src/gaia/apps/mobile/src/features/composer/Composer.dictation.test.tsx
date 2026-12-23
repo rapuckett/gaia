@@ -54,7 +54,7 @@ jest.mock('@/features/voice/SpeechUnavailable', () => {
 jest.mock('@/ui', () => {
     const { createElement: el } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => el(type, props, props.children as ReactNode);
-    return { Pressable: host('Pressable'), Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }) };
+    return { Pressable: host('Pressable'), Button: host('Button'), IconButton: host('IconButton'), ActionButton: host('ActionButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }) };
 });
 
 type Root = ReturnType<typeof createRoot>;
@@ -134,7 +134,8 @@ describe('Composer dictation', () => {
             const { r } = await run(onSend);
             await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS));
             expect(find(r, 'SendCountdown')!.props.active).toBe(true);
-            expect(r.container.queryAll((i) => i.props.testID === 'composer-send')[0]!.props.label).toBe('mobileApp.dictation.sending');
+            expect(r.container.queryAll((i) => i.props.testID === 'composer-send')[0]!.props.accessibilityLabel).toBe('mobileApp.dictation.sending');
+            expect(r.container.queryAll((i) => i.props.testID === 'composer-send')[0]!.props.label).toBe('composer.send');
             expect(onSend).not.toHaveBeenCalled();
             await act(async () => jest.advanceTimersByTime(AUTO_SEND_MS));
             expect(onSend).toHaveBeenCalledWith('Note: buy milk now', { dictated: true });

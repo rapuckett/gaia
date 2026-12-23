@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, Pressable as RNPressable, Platform, View, type TextInput, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Pressable as RNPressable, Platform, useWindowDimensions, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
@@ -21,7 +21,7 @@ import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { voiceStep } from '@/features/voice/voiceSteps';
 import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
-import { Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
+import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -32,6 +32,7 @@ import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
 import type { ComposerOptions } from './composerOptions';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
+import { actionKind, actionWordKey } from './actionWord';
 import { hasOptionChips, OptionChips } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
@@ -397,8 +398,13 @@ export function Composer({
         sendAfterDictation.current = false;
         send();
     });
-    const showSend = !running || hasContent || !!answering;
-    const showVoice = !!onVoice && !dictating && showSend && !running && !hasContent && !answering && !disabledReason && !starting;
+    const kind = actionKind({ running, hasContent, answering: !!answering });
+    // A reply that is running with text to queue or a question to answer keeps a small Stop beside the word.
+    const showStopToo = running && kind !== 'stop';
+    const showVoice = !!onVoice && !dictating && !running && !hasContent && !answering && !disabledReason && !starting;
+    const word = actionWordKey({ running, hasContent, answering: !!answering, stopping });
+    // At 320 pt the word shrinks, never clips.
+    const narrow = useWindowDimensions().width < 360;
     const sendLabel = dictation.state.sending ? t('mobileApp.dictation.sending') : answering ? t('composer.sendAnswer') : running && message ? t('composer.queue') : t('composer.send');
     const spoken = disabledReason ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
     // A placeholder can't draw the muted English half, so it shows the Arabic alone; screen readers get both.
@@ -535,7 +541,7 @@ export function Composer({
                             </ScrollFade>
                         </View>
                         <View style={FIXED} testID="composer-actions">
-                            {running ? (
+                            {showStopToo ? (
                                 <IconButton
                                     variant="danger"
                                     icon={Square}
@@ -547,19 +553,31 @@ export function Composer({
                             ) : null}
                             {showVoice ? (
                                 <IconButton variant="primary" icon={AudioLines} label={t('voice.open')} onPress={onVoice} testID="composer-voice" />
-                            ) : showSend ? (
+                            ) : kind === 'stop' ? (
+                                <ActionButton
+                                    variant="danger"
+                                    icon={Square}
+                                    label={t.bare(word)}
+                                    accessibilityLabel={stopping ? t('composer.stopping') : t('composer.stop')}
+                                    onPress={stop}
+                                    disabled={stopping}
+                                    dense={narrow}
+                                    testID="composer-stop"
+                                />
+                            ) : (
                                 <SendCountdown active={dictation.state.sending} hold={dictationHold}>
-                                    <IconButton
-                                        variant="primary"
+                                    <ActionButton
                                         icon={ArrowUp}
-                                        label={sendLabel}
+                                        label={t.bare(word)}
+                                        accessibilityLabel={sendLabel}
                                         onPress={send}
                                         busy={starting}
                                         disabled={!canSend && !dictating}
+                                        dense={narrow}
                                         testID="composer-send"
                                     />
                                 </SendCountdown>
-                            ) : null}
+                            )}
                         </View>
                     </Row>
                 </Stack>

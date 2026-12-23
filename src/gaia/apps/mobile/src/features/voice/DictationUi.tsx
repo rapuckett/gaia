@@ -228,18 +228,28 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
     return null;
 }
 
-/** A ring tracing Send's shape just outside it, filling over the pause countdown; it fades in and out. Under Reduce Motion Send dims instead. */
+/** Before the first layout: the button's own height, with a Send-sized width. */
+const FIRST_BUTTON = { width: 60, height: 44 };
+
+/** A ring tracing the action button's own rounded rect just outside it, at whatever width it has, filling over the pause countdown; it fades in and out. Under Reduce Motion the button dims instead. */
 export function SendCountdown({ active, children, hold }: { active: boolean; children: ReactNode; hold?: { fraction: number; reduced: boolean } }) {
     const { colors, radius } = useTheme();
     const system = useReducedMotion();
+    const [size, setSize] = useState<{ width: number; height: number } | null>(null);
     // A held scene shows exactly the version it names, whatever the device's animation setting.
     const reduced = hold ? hold.reduced : system;
     return (
-        <View style={{ opacity: active && reduced ? 0.6 : 1 }}>
+        <View
+            style={{ opacity: active && reduced ? 0.6 : 1, alignSelf: 'flex-start' }}
+            onLayout={(e) => {
+                const { width, height } = e.nativeEvent.layout;
+                setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
+            }}
+        >
             {children}
             <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <MotionPresence show={active && !reduced} kind="fade">
-                    <RingFill color={colors.actionFill} track={colors.border} buttonRadius={radius.md} fraction={hold?.fraction} />
+                    <RingFill color={colors.actionFill} track={colors.border} button={size ?? FIRST_BUTTON} buttonRadius={radius.md} fraction={hold?.fraction} />
                 </MotionPresence>
             </View>
         </View>

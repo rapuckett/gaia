@@ -16,7 +16,7 @@ jest.mock('@/platform/pinnedFetch', () => ({ notifyNetworkFailure: jest.fn() }))
 jest.mock('../../../modules/gaia-speech', () => ({ GaiaSpeech: {}, speechAvailable: false, isSpeechUnavailable: () => false }));
 jest.mock('@/platform/hardwareKeyboard', () => ({ hardwareKeyboardInUse: () => false }));
 jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => jest.requireActual('@webui/i18n/translator').translator(mockLocale) }));
-jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' } }));
+jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }) }));
 jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', Square: 'Square', ChevronDown: 'ChevronDown', Eye: 'Eye', EyeOff: 'EyeOff', Check: 'Check' }));
 jest.mock('./MicModal', () => ({ MicModal: 'MicModal' }));
 jest.mock('@/features/voice/SendRing', () => ({ RingFill: 'RingFill' }));
@@ -28,7 +28,7 @@ jest.mock('@/ui', () => {
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
     return {
         Button: host('Button'),
-        IconButton: host('IconButton'),
+        IconButton: host('IconButton'), ActionButton: host('ActionButton'),
         Notice: host('Notice'),
         TextField: host('TextField'),
         Row: host('Row'),
