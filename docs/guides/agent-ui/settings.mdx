@@ -5,7 +5,7 @@ description: "Every Settings page and where each option is explained, plus logs 
 icon: "gear"
 ---
 
-Open Settings from the gear at the bottom of the sidebar, or with `Ctrl+,` (`⌘,` on macOS). To find a setting by name, type in **Search settings** above the menu: it also knows other names ("dark mode" finds Appearance) and forgives a typo. If something goes wrong, start with the logs: **Settings → Advanced → Logs → View logs**.
+Open Settings from the gear at the bottom of the sidebar, or with `Ctrl+,` (`⌘,` on macOS). To find a setting by name, type in **Search settings** above the menu: it also knows other names ("dark mode" finds Appearance) and forgives a typo. If something goes wrong, start with the logs: **Settings › Advanced › Logs › View logs**.
 
 <Frame>
   <img src="/images/agent-ui/settings.png" alt="Settings, open on General, with the eight groups listed on the left" />
@@ -78,7 +78,7 @@ colors the text shades adjust on their own so everything stays readable.
 
 <Accordion title="Setup">
 
-**Settings → Models → Setup** lists everything setup chose, each with a link to where
+**Settings › Models › Setup** lists everything setup chose, each with a link to where
 you change it, and **Run setup again** goes through it once more. Your
 models, keys and chats stay. **Models on this PC** counts the same chat models
 as the **Downloaded** group in **Model provider**, and **Other downloads** names
@@ -138,7 +138,7 @@ When the chosen model isn't downloaded yet, the section says so and offers
 **Download now**, showing the progress; if the download fails it shows why and
 offers **Download again**.
 On a chat model too small to be offered image creation (Gemma 4 E4B), the
-section says so and links to **Settings → Models → Model provider**. A created image shows in the
+section says so and links to **Settings › Models › Model provider**. A created image shows in the
 chat, and the activity line reads "Created an image". The
 [terminal app](/guides/tui) uses the same settings.
 
@@ -226,7 +226,7 @@ the version, with **Copy version**, and links to **What's new**, **Documentation
 
 ## The model server
 
-GAIA installs, starts and stops its own model server (Lemonade), so most people never open this section. To see what is running, or to point GAIA at a server you run yourself, go to **Settings → Advanced → Model server settings**.
+GAIA installs, starts and stops its own model server (Lemonade), so most people never open this section. To see what is running, or to point GAIA at a server you run yourself, go to **Settings › Advanced › Model server settings**.
 
 ### When GAIA's model server runs
 
@@ -299,11 +299,11 @@ with `LEMONADE_BASE_URL`: GAIA never unloads its models or stops it.
 
 ### Which server and which GPU backend
 
-**Settings → Advanced** shows which server is running and what each loaded model runs on, and switches to a model server you already run.
+**Settings › Advanced** shows which server is running and what each loaded model runs on, and switches to a model server you already run.
 
 <Accordion title="Which server and which GPU backend, in full">
 
-**Settings → Advanced → Model server** shows what is actually running:
+**Settings › Advanced › Model server** shows what is actually running:
 
 - **Server**: GAIA's own Lemonade or yours (another Lemonade on this PC, or one
   on another machine), with its version.
@@ -339,10 +339,10 @@ gaia config set llamacpp_backend vulkan
 gaia config set experimental_backends true  # then rocm, metal and cpu are accepted too
 ```
 
-**Change model** opens Settings → Models → Model provider. To use a different server, enter its
-address under **Settings → Advanced → Model server** (see [Use a Lemonade you already run](/guides/install#use-a-lemonade-you-already-run)).
+**Change model** opens Settings › Models › Model provider. To use a different server, enter its
+address under **Settings › Advanced › Model server** (see [Use a Lemonade you already run](/guides/install#use-a-lemonade-you-already-run)).
 
-**Settings → Advanced → Model server** switches between GAIA's own Lemonade
+**Settings › Advanced › Model server** switches between GAIA's own Lemonade
 Server and one you already run: enter its address (and its API key, if it needs
 one) and choose **Use this server**. Chats already open move to it with their
 next message. The setup screen offers a Lemonade it finds
@@ -358,7 +358,7 @@ installed; `gaia init --gaia-lemonade` installs it and switches. See
 
 ## Logs
 
-Every log GAIA keeps is readable in the app, so you can see what went wrong and share it without a terminal. Press **View logs** under **Settings → Advanced → Logs**, or **Model server log** under a reply that failed on a local model. **Save all logs** writes one file to attach to a bug report.
+Every log GAIA keeps is readable in the app, so you can see what went wrong and share it without a terminal. Press **View logs** under **Settings › Advanced › Logs**, or **Model server log** under a reply that failed on a local model. **Save all logs** writes one file to attach to a bug report.
 
 <AccordionGroup>
 
@@ -366,7 +366,7 @@ Every log GAIA keeps is readable in the app, so you can see what went wrong and 
 
 Open them from:
 
-- **Settings → Advanced → Logs**, with **View logs** and **Save all logs**;
+- **Settings › Advanced › Logs**, with **View logs** and **Save all logs**;
 - the **Model server log** button in the sidebar's model popover (click
   *Local · model* at the bottom of the sidebar), or in **Settings → Advanced →
   Model server**;
@@ -415,7 +415,7 @@ available over mobile access.
 
 ## Troubleshooting
 
-Start with the logs: open **Settings → Advanced → Logs → View logs**, turn on **Warnings and errors only**, and read the last lines. Pick the entry below that matches what you see.
+Start with the logs: open **Settings › Advanced › Logs › View logs**, turn on **Warnings and errors only**, and read the last lines. Pick the entry below that matches what you see.
 
 <AccordionGroup>
 
@@ -437,7 +437,7 @@ If you also use a terminal, close GAIA and run `gaia repair chats`, `gaia repair
 
 <Accordion title="Lemonade Server not running">
 
-You shouldn't have to start the model server yourself: GAIA's background service starts and supervises it. When it isn't answering, **Settings → Advanced** shows **Model server** as **Not answering** and chats wait until it is back. It normally starts on its own, so this often clears in a moment.
+You shouldn't have to start the model server yourself: GAIA's background service starts and supervises it. When it isn't answering, **Settings › Advanced** shows **Model server** as **Not answering** and chats wait until it is back. It normally starts on its own, so this often clears in a moment.
 
 If the status says **Not Installed**, or the app says "Models on this PC aren't set up yet", GAIA isn't set up yet. Press **Set up local models** and setup installs it. If it stays down, open the **Background service** tab in the [logs](#logs) to see why.
 
@@ -471,7 +471,7 @@ Copy the token from [your ngrok dashboard](https://dashboard.ngrok.com/get-start
 
 <Accordion title="No model loaded">
 
-When you send a message and no chat model is on this PC, GAIA shows **Chatting needs a model**. Press **Download and continue**: your message waits and is sent when the download finishes. To pick a different model first, open **Settings → Models → Model provider**.
+When you send a message and no chat model is on this PC, GAIA shows **Chatting needs a model**. Press **Download and continue**: your message waits and is sent when the download finishes. To pick a different model first, open **Settings › Models › Model provider**.
 
 If you also use a terminal:
 

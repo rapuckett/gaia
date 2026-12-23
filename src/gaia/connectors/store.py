@@ -362,7 +362,7 @@ def _refuse(error: Exception) -> KeyringRefused:
     message = (
         "The OS credential store is locked: its unlock prompt was closed "
         f"({error}). GAIA won't ask again for {minutes} minutes; to unlock it "
-        "now, choose Try again under Settings → Model provider, or connect or test a "
+        "now, choose Try again under Settings › Model provider, or connect or test a "
         "connector."
     )
     with _refusal_lock:
@@ -663,7 +663,7 @@ def load_connection(
         delete_connection(provider, slot=slot)
         raise ConnectorsError(
             f"Stored connection blob for provider={provider!r} is not valid "
-            "JSON. Cleared the entry; reconnect via Settings → Connectors "
+            "JSON. Cleared the entry; reconnect via Settings › Connectors "
             f"or `gaia connectors connect {provider}`."
         ) from e
 
@@ -819,7 +819,7 @@ def recover_forward_recovery(provider: str) -> bool:
     except (json.JSONDecodeError, AttributeError, ValueError) as exc:
         raise ConnectorsError(
             f"The recovery record for the {provider} connection is corrupt. "
-            "Reconnect from Settings → Connectors before using it again."
+            "Reconnect from Settings › Connectors before using it again."
         ) from exc
     restore_connection_slots(slots)
     _kr_delete(username)

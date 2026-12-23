@@ -107,7 +107,7 @@ icon: "bug"
     GAIA runs its own private Lemonade Server unless you tell it to use yours, so a
     PC that already runs Lemonade can end up with two servers and two copies of each
     model. Point GAIA at yours with `gaia lemonade connect http://localhost:13305`, or
-    in the Agent UI under **Settings → Advanced → Model server**. Switching stops
+    in the Agent UI under **Settings › Advanced › Model server**. Switching stops
     GAIA's own server. See
     [Use a Lemonade you already run](/guides/install#use-a-lemonade-you-already-run).
   </Accordion>
@@ -115,7 +115,7 @@ icon: "bug"
   <Accordion title="A cloud model or provider is refused: 'Local only is on'" icon="lock">
     `network_policy` is set to `local_ai_only`, so GAIA refuses every cloud AI model
     and won't hand Lemonade a cloud key. In the Agent UI, check or change it with
-    **Settings → Safety and privacy → Privacy → Local only**. From the terminal, check it with `gaia config get
+    **Settings › Safety and privacy › Privacy → Local only**. From the terminal, check it with `gaia config get
     network_policy`, and allow cloud models again with `gaia config set
     network_policy cloud_allowed`. If you never set it, look at `~/.gaia/policy.json`:
     a file GAIA can't read counts as Local only. See [Local only](/reference/cli#local-only).
@@ -145,7 +145,7 @@ icon: "bug"
     asks before letting GAIA read it. Look for the system dialog (it can open behind
     other windows) and click **Always Allow**. The model list updates once you
     answer. If you click **Deny**, GAIA can't use the saved key; paste it again under
-    **Settings → Models → Model provider**.
+    **Settings › Models › Model provider**.
 
     You only need to answer this once for each saved key. On a Mac, the GAIA daemon
     reads the keychain for the agent, so updating the agent doesn't ask again. The
@@ -160,7 +160,7 @@ icon: "bug"
     "Unlock keyring" or "Choose password for new keyring"), so GAIA can't read a
     saved key. GAIA waits five minutes before asking again, so the prompt doesn't
     keep coming back. To use a saved key sooner, choose **Try again** in the
-    model list or under **Settings → Models → Model provider**, then unlock or create the keyring
+    model list or under **Settings › Models › Model provider**, then unlock or create the keyring
     in the prompt that opens. Connecting or testing a connector asks again too.
     Until then a connector reads as unavailable and the new-chat inbox card stays
     hidden.
@@ -218,7 +218,7 @@ icon: "bug"
 
     In the Agent UI, this log and every other GAIA log are one click away:
     **Model server log** in the sidebar's model popover or under a reply that failed on a
-    local model, and **Settings → Advanced → Logs**. The model server tab shows llama.cpp's
+    local model, and **Settings › Advanced › Logs**. The model server tab shows llama.cpp's
     and FastFlowLM's output too, and works for a Lemonade you run yourself. See
     [Logs](/guides/agent-ui/settings#logs).
   </Accordion>
@@ -738,7 +738,7 @@ error. To run the chat model in the cloud instead, see
   <Accordion title="GPU stuck at 100% on ROCm with two models loaded" icon="microchip">
     With llama.cpp's ROCm backend, the chat model and the embedding model both resident on the GPU can hold it at 100% even while idle. It is an amdgpu kernel driver issue, reported fixed in Linux kernel 7.4.
 
-    GAIA avoids it by loading the embedding model on the CPU whenever llama.cpp uses ROCm, either as Lemonade's default backend or as one saved before GAIA offered only Vulkan in **Settings → Advanced → Model server**. That panel then reads:
+    GAIA avoids it by loading the embedding model on the CPU whenever llama.cpp uses ROCm, either as Lemonade's default backend or as one saved before GAIA offered only Vulkan in **Settings › Advanced › Model server**. That panel then reads:
 
     ```
     Embedding model runs on the CPU with ROCm to avoid a known GPU driver issue.
@@ -859,7 +859,7 @@ error. To run the chat model in the cloud instead, see
     version, so it needs an internet connection, then restarts into it. Your
     chats, memory and settings stay as they are. Updates pause so the broken
     version isn't reinstalled; the newer version stays available, and **Unpin**
-    in **Settings → General → Updates** offers it again once a fix ships. The
+    in **Settings › General › Updates** offers it again once a fix ships. The
     older version lacks every fix released since, security fixes included, as
     the offer says. Go forward again as soon as a fixed version is out.
 
@@ -1109,7 +1109,7 @@ error. To run the chat model in the cloud instead, see
       chat content). State and system info are still included.
 
     API keys, tokens and similar secrets are removed from the logs in the
-    bundle. In the Agent UI, **Settings → Advanced → Logs → Save all logs**
+    bundle. In the Agent UI, **Settings › Advanced › Logs › Save all logs**
     writes the same bundle.
 
     Attach the resulting `.tgz` to your GitHub issue.
@@ -1146,7 +1146,7 @@ error. To run the chat model in the cloud instead, see
     only a Lemonade on this PC; a remote server is named but not contacted.
 
     To share one, select **Save a troubleshooting report** under the failed
-    answer, or in **Settings → Safety and privacy → Privacy**. The bundle holds these reports,
+    answer, or in **Settings › Safety and privacy › Privacy**. The bundle holds these reports,
     GAIA's logs and this PC's details. Look it over, then attach it to your
     GitHub issue along with the report name from the answer.
   </Accordion>

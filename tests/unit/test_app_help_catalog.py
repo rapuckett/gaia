@@ -226,13 +226,13 @@ def test_settings_groups_match_the_app():
 @pytest.mark.parametrize(
     "text, tabs",
     [
-        ("**Settings → Models → Model provider** picks it", ("settings.model",)),
+        ("**Settings › Models › Model provider** picks it", ("settings.model",)),
         ("Settings › Model provider, by its older path", ("settings.model",)),
         ("Settings › Models", ("settings.agent",)),
-        ("Settings → General → Updates", ("settings.general",)),
-        ("Settings → Safety and privacy → Privacy", ("settings.privacy",)),
+        ("Settings › General › Updates", ("settings.general",)),
+        ("Settings › Safety and privacy › Privacy", ("settings.privacy",)),
         ("Settings › Advanced › Custom model ID", ("settings.advanced",)),
-        ("Settings → Apps → Installed apps", ()),
+        ("Settings › Apps › Installed apps", ()),
     ],
 )
 def test_a_path_in_the_guide_names_its_tab(text, tabs):

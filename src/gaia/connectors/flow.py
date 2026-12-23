@@ -1214,7 +1214,7 @@ async def _commit_grants_for_provider(
                 agent_id,
                 reason=(
                     f"{e}. The connection was saved; grant the agent manually "
-                    f"from Settings → Connectors, or via `gaia connectors "
+                    f"from Settings › Connectors, or via `gaia connectors "
                     f"grants grant {provider_id} {agent_id} --scopes "
                     f"{' '.join(effective_scopes)}`"
                 ),

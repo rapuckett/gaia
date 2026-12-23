@@ -613,15 +613,15 @@
         "sections": [
           {
             "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Permissions › Ask before acting, Full access and Settings → Safety and privacy → Permissions",
+            "title": "Models, control and privacy › Permissions › Ask before acting, Full access and Settings › Safety and privacy › Permissions",
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],
-            "text_bytes": 757
+            "text_bytes": 841
           },
           {
             "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Permissions › Settings and saved choices › Settings → Safety and privacy → Permissions in full",
+            "title": "Models, control and privacy › Permissions › Settings and saved choices › Settings › Safety and privacy › Permissions in full",
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],
@@ -669,7 +669,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › When the agent asks first › Permission modes",
             "where": [],
-            "text_bytes": 1469
+            "text_bytes": 1524
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -683,15 +683,15 @@
         "sections": [
           {
             "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Permissions › Ask before acting, Full access and Settings → Safety and privacy → Permissions",
+            "title": "Models, control and privacy › Permissions › Ask before acting, Full access and Settings › Safety and privacy › Permissions",
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],
-            "text_bytes": 757
+            "text_bytes": 841
           },
           {
             "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Permissions › Settings and saved choices › Settings → Safety and privacy → Permissions in full",
+            "title": "Models, control and privacy › Permissions › Settings and saved choices › Settings › Safety and privacy › Permissions in full",
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],

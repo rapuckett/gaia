@@ -76,7 +76,7 @@ gaia connectors activations activate mcp-discord installed:gaia
 (In the UI, the tile's **GAIA can use Discord in chat** switch does both.)
 
 The tools take Discord IDs, not names. Turn on **Developer Mode** in Discord
-(User Settings → Advanced), right-click your server, and choose **Copy Server
+(User Settings › Advanced), right-click your server, and choose **Copy Server
 ID**. Then give the agent that ID, for example *"In Discord server
 123456789012345678, what was discussed in #general today?"* The agent calls
 `discord_get_server_info` to look up the channel IDs, then
@@ -101,7 +101,7 @@ is on your `PATH`.
 
 ## Revoking access
 
-- **From GAIA:** Settings → Connections → Connectors → Discord → **Disconnect** (or
+- **From GAIA:** Settings › Connections › Connectors › Discord → **Disconnect** (or
   `gaia connectors disconnect mcp-discord`). This deletes the token from the
   keyring, removes the entry from `mcp_servers.json`, and clears every
   per-agent grant.

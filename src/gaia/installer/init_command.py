@@ -3048,7 +3048,7 @@ class InitCommand:
                     f"llama.cpp's '{saved}' backend, saved as llamacpp_backend in "
                     "~/.gaia/config.json, isn't one Lemonade can run on this PC. Run "
                     "`gaia config set llamacpp_backend auto` to let Lemonade pick, or "
-                    "choose another in Settings → Advanced → Model server, then run "
+                    "choose another in Settings › Advanced › Model server, then run "
                     "`gaia init` again."
                 )
                 return False

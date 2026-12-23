@@ -98,7 +98,7 @@ PC too. FastFlowLM's NPU build, `embed-gemma-300m-FLM`, ranks text no better tha
 FastFlowLM 1.0.7, so search with it would return unrelated passages. Lemonade keeps one model of
 each kind loaded, so the GPU embedder and the NPU chat model stay loaded side by side. Every chat
 uses the same embedder, including a chat switched to a GPU model, so memory keeps one set of
-vectors. **Settings → Memory** in the Agent UI shows where it runs; the NPU is listed there but
+vectors. **Settings › Memory** in the Agent UI shows where it runs; the NPU is listed there but
 can't be chosen until a FastFlowLM release passes GAIA's search check.
 
 ## Which NPU model
@@ -123,7 +123,7 @@ agent, the image tool asks for a PNG or JPEG copy of a GIF or BMP.
 GAIA sizes its context window to your PC: the smaller of the model's 128K maximum and what
 your free RAM holds, starting from 64K and dropping to 32K when memory is short. A larger
 window takes about 1.5 GB more RAM per 64K. To set it yourself, choose a size for the model
-in **Settings → Models → Agent**, or set `GAIA_CTX_SIZE`.
+in **Settings › Models › Agent**, or set `GAIA_CTX_SIZE`.
 
 Measured on a Ryzen AI MAX+ 395 (FLM v1.0.7, Lemonade 2026.43.3), a 31K-token prompt
 processes at 472 tokens/s and generates at 7 tokens/s, with a first answer in 67 s. In
@@ -143,7 +143,7 @@ minutes each.
 NPU. It needs Lemonade 2026.51.5 or later (FastFlowLM 1.0.15) with its NPU backend
 installed, which `gaia init` does on a PC with an NPU. GAIA's agent evals have not run
 on it yet, so the model lists show it as **Qwen4 35B A3B NPU** only once you turn on
-**Experimental backends** (Settings → Advanced → Model server, or
+**Experimental backends** (Settings › Advanced › Model server, or
 `gaia config set experimental_backends true`), tagged **Untested backend**, and
 `gaia init --profile npu` never picks it. Turning the switch off hides it again; if it
 is already your chat model, it keeps working. It is a 45 GB download that sees images and

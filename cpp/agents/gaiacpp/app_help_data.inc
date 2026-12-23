@@ -514,7 +514,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Getting started \342\200\272 Setup in detail \342\200\272 Change your choices later",
-     "**Settings \342\206\222 Models \342\206\222 Setup** lists everything setup chose, and **Run setup again** goes through it once more. Your models, keys and chats stay.",
+     "**Settings \342\200\272 Models \342\200\272 Setup** lists everything setup chose, and **Run setup again** goes through it once more. Your models, keys and chats stay.",
      "",
      "settings.setup"},
     {"agent_ui",
@@ -523,7 +523,7 @@ constexpr SectionEntry kSections[] = {
          "how big it is and where it comes from, and offers **Download and\n"
          "continue**. Your message waits until it's ready.\n"
          "\n"
-         "**Settings \342\206\222 Models \342\206\222 Setup** lists everything setup chose, each with a link to where\n"
+         "**Settings \342\200\272 Models \342\200\272 Setup** lists everything setup chose, each with a link to where\n"
          "you change it, and **Run setup again** goes through it once more. Your\n"
          "models, keys and chats stay. Its **Models on this PC** count is the\n"
          "**Downloaded** group of the model list it opens. **Other downloads** names the\n"
@@ -531,7 +531,7 @@ constexpr SectionEntry kSections[] = {
          "and any chat model this PC can't run); models setup doesn't know about aren't\n"
          "listed there.\n"
          "\n"
-         "Every choice can be changed later in **Settings \342\206\222 Models \342\206\222 Model provider**: the default chat\n"
+         "Every choice can be changed later in **Settings \342\200\272 Models \342\200\272 Model provider**: the default chat\n"
          "model and the models on this PC under **Manage downloads and disk space**\n"
          "(tick a skipped model and **Apply** to download it; **Remove** deletes one\n"
          "only after you confirm), **GPU memory** on integrated-GPU PCs, and the\n"
@@ -805,7 +805,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "What you can do \342\200\272 Stay in control \342\200\272 Watch your hardware",
-     "A strip shows CPU, memory, GPU, NPU, network, power and temperature live, with the model's writing speed. Turn it on in **Settings \342\206\222 General**.\n"
+     "A strip shows CPU, memory, GPU, NPU, network, power and temperature live, with the model's writing speed. Turn it on in **Settings \342\200\272 General**.\n"
          "\n"
          "**Good for:** seeing your GPU or NPU actually doing the work. \302\267 Watch your PC's resources",
      "",
@@ -819,7 +819,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "What you can do \342\200\272 Stay in control \342\200\272 Choose how much of GAIA runs",
-     "**Settings \342\206\222 Abilities \342\206\222 Features** offers **Light**, **Balanced** and **Full**, or lets GAIA choose for this PC. Long chats are summarized rather than cut off, so they keep going. Lighter uses less memory and starts faster, with fewer abilities.\n"
+     "**Settings \342\200\272 Abilities \342\200\272 Features** offers **Light**, **Balanced** and **Full**, or lets GAIA choose for this PC. Long chats are summarized rather than cut off, so they keep going. Lighter uses less memory and starts faster, with fewer abilities.\n"
          "\n"
          "**Good for:** PCs with less memory. \302\267 Settings",
      "",
@@ -1215,18 +1215,18 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Read aloud",
-     "Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings \342\206\222 Abilities \342\206\222 Voice**. The speaker button isn't shown on macOS.",
+     "Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings \342\200\272 Abilities \342\200\272 Voice**. The speaker button isn't shown on macOS.",
      "",
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Read aloud \342\200\272 Platforms, voices and the first-use download",
      "Read aloud works on Windows and Linux. On macOS the speaker button isn't shown\n"
-         "and Settings \342\206\222 Abilities \342\206\222 Voice says why: GAIA hasn't verified the voice there yet\n"
+         "and Settings \342\200\272 Abilities \342\200\272 Voice says why: GAIA hasn't verified the voice there yet\n"
          "(#8831).\n"
          "\n"
          "The speaker button on a reply reads it in a voice that runs on\n"
          "this PC through Lemonade; press it again to stop. Code blocks and links are\n"
-         "skipped, so you hear the words. **Settings \342\206\222 Abilities \342\206\222 Voice \342\206\222 Speaking** picks the voice\n"
+         "skipped, so you hear the words. **Settings \342\200\272 Abilities \342\200\272 Voice \342\200\272 Speaking** picks the voice\n"
          "(American or British English, female or male, with **Preview**), the speed\n"
          "(0.5\303\227 to 2\303\227), and whether every reply is read when it finishes. The voices\n"
          "speak English, so a reply in another language is read with an English accent.\n"
@@ -1274,7 +1274,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "  word off in the voice screen's settings menu or in **Settings \342\206\222 Abilities \342\206\222 Voice**.\n"
+     "  word off in the voice screen's settings menu or in **Settings \342\200\272 Abilities \342\200\272 Voice**.\n"
          "- **Talking over GAIA.** A sound only lowers her voice; about a third of a\n"
          "  second of real speech stops it and she listens. Typing, a cough or a door\n"
          "  never becomes a turn. While she is working, \"stop\", \"wait\" or \"actually\342\200\246\"\n"
@@ -1290,7 +1290,7 @@ constexpr SectionEntry kSections[] = {
          "  captions, the \"heard you\" tone and the wake word herself. For any other\n"
          "  setting she tells you\n"
          "  where it is. With the Fast and light agent (`gaiacpp`) she can't change\n"
-         "  these herself yet, and points you to **Settings \342\206\222 Abilities \342\206\222 Voice** instead.\n"
+         "  these herself yet, and points you to **Settings \342\200\272 Abilities \342\200\272 Voice** instead.\n"
          "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
          "- **The first time**, voice mode offers to download the speech models it needs,\n"
          "  with their size. Nothing downloads until you click **Download**.\n"
@@ -1300,7 +1300,7 @@ constexpr SectionEntry kSections[] = {
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "**Settings \342\206\222 Abilities \342\206\222 Voice** holds read-aloud's voice and speed (**Speaking**), the\n"
+     "**Settings \342\200\272 Abilities \342\200\272 Voice** holds read-aloud's voice and speed (**Speaking**), the\n"
          "microphone, the language you speak and the speech recognizer (**Listening**), and\n"
          "for voice mode: **Hands-free** or **Push to talk** (hold the button or Space), how\n"
          "long a pause ends your turn (300\342\200\2231200 ms), whether GAIA says what it is doing\n"
@@ -1816,7 +1816,7 @@ constexpr SectionEntry kSections[] = {
          "  document bar instead, which also takes it out of the chat's search.\n"
          "- **Permissions:** Ask, Auto, Workspace or Full access, the same setting as\n"
          "  the shield in the message box. It covers this chat only; new chats follow\n"
-         "  **Settings \342\206\222 Safety and privacy \342\206\222 Permissions**. Workspace\n"
+         "  **Settings \342\200\272 Safety and privacy \342\200\272 Permissions**. Workspace\n"
          "  covers the folders listed above, and says here when commands still ask\n"
          "  because this PC has no sandbox for them.\n"
          "- **Internet:** this is a filter, not a firewall. Turn it off and GAIA\n"
@@ -2034,7 +2034,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Undo a turn \342\200\272 How long copies are kept",
-     "**Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Undo history** sets how long copies are kept (7 days by\n"
+     "**Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Undo history** sets how long copies are kept (7 days by\n"
          "default) and how much space they may use (500 MB, oldest first), and shows how\n"
          "much they use now.",
      "",
@@ -2085,7 +2085,7 @@ constexpr SectionEntry kSections[] = {
          "- To change one, right-click the chat (on a phone, tap **\342\213\257**) and choose **Change icon**,\n"
          "  then pick an icon and a color. GAIA never replaces an icon you picked; **Let GAIA pick**\n"
          "  hands it back. Renaming a chat changes its icon only when the new name clearly fits another.\n"
-         "- To turn them off, switch off **Chat icons** in **Settings \342\206\222 General**. Only the icons you\n"
+         "- To turn them off, switch off **Chat icons** in **Settings \342\200\272 General**. Only the icons you\n"
          "  picked yourself still show.",
      "",
      "settings.general"},
@@ -2128,7 +2128,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Your chats \342\200\272 Delete a chat \342\200\272 What stays in Memory",
-     "Deleting a chat, one at a time or with **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Delete all chats**,\n"
+     "Deleting a chat, one at a time or with **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Delete all chats**,\n"
          "also removes its conversation and tool calls from Memory. What GAIA learned about\n"
          "you from it stays under **About you** in Memory. The chat menus and the\n"
          "**Delete all chats** dialog say so.",
@@ -2184,7 +2184,7 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Choose where GAIA runs \342\200\272 How switching behaves",
      "- **Each mode remembers its own chat model**, the gateway and Cloud included: going from one to the other and back reopens each on its model. Open a mode in the menu (the arrow beside it) to pick from its models; picking one under another mode switches to that mode too.\n"
          "- **Type in the menu's search box** to filter every mode by model or provider name. Matching modes open on their own, and the search also finds Fireworks models the short list hides.\n"
-         "- **New cloud models show up on Refresh.** Click the refresh icon beside a connected cloud provider in the menu, or **Refresh** under **Settings \342\206\222 Models \342\206\222 Model provider**, to pull newly released models without restarting GAIA.\n"
+         "- **New cloud models show up on Refresh.** Click the refresh icon beside a connected cloud provider in the menu, or **Refresh** under **Settings \342\200\272 Models \342\200\272 Model provider**, to pull newly released models without restarting GAIA.\n"
          "- **A key that found no models gets a retry.** If a provider's model list doesn't arrive, the menu says the key may be wrong or the provider didn't answer, since GAIA can't tell which. Click the refresh icon beside the provider to ask again; if it still finds nothing, check the key under **Check your key**.\n"
          "- **A switch that can't work is refused, and you stay where you were.** Cloud needs a working key, the gateway needs connecting, and Local needs its model downloaded. The menu says which, and what to do.\n"
          "- **GAIA never changes mode on its own.** If a cloud reply fails, it says so; it doesn't answer from a local model instead.\n"
@@ -2193,14 +2193,14 @@ constexpr SectionEntry kSections[] = {
      "settings.model"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose where GAIA runs \342\200\272 Run mode settings and the terminal UI",
-     "The top of **Settings \342\206\222 Models \342\206\222 Model provider** (the sliders button beside the chip, or **Customize\342\200\246** in the menu) shows the modes side by side: the chat model each uses, what serves every other capability, and **Reset to defaults**. Reset puts Local back on the model setup chose for this PC, the gateway back on its first recommended model, and Cloud back on GAIA's first recommended Fireworks model.\n"
+     "The top of **Settings \342\200\272 Models \342\200\272 Model provider** (the sliders button beside the chip, or **Customize\342\200\246** in the menu) shows the modes side by side: the chat model each uses, what serves every other capability, and **Reset to defaults**. Reset puts Local back on the model setup chose for this PC, the gateway back on its first recommended model, and Cloud back on GAIA's first recommended Fireworks model.\n"
          "\n"
-         "The mode follows the model. If you pick a gateway or cloud model under **Settings \342\206\222 Models \342\206\222 Model provider** or in the terminal UI, the chip names it the next time you look. The terminal UI has two modes, `/mode local` and `/mode cloud`, and counts the gateway as cloud; see the TUI guide. Local only blocks the gateway and Cloud entirely.",
+         "The mode follows the model. If you pick a gateway or cloud model under **Settings \342\200\272 Models \342\200\272 Model provider** or in the terminal UI, the chip names it the next time you look. The terminal UI has two modes, `/mode local` and `/mode cloud`, and counts the gateway as cloud; see the TUI guide. Local only blocks the gateway and Cloud entirely.",
      "",
      "settings.model"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model",
-     "Open **Settings \342\206\222 Models \342\206\222 Model provider** to pick the model and provider. Local models run on your graphics chip (GPU) or, on a Ryzen AI PC, on the AI chip (NPU); GAIA picks the right one for each model.\n"
+     "Open **Settings \342\200\272 Models \342\200\272 Model provider** to pick the model and provider. Local models run on your graphics chip (GPU) or, on a Ryzen AI PC, on the AI chip (NPU); GAIA picks the right one for each model.\n"
          "\n"
          "| Provider | What it needs | Where your chat goes |\n"
          "|---|---|---|\n"
@@ -2228,18 +2228,18 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "Qwen3.5 2B is the smallest: it mixes up tools more often than the others, so check its answers about your documents.\n"
          "\n"
-         "Some features also depend on the agent program. The **Fast and light** agent (gaiacpp) doesn't transcribe recordings, save speech to a file, make music, read your mail or use pages in the browser pane on any model, and it can't find and install skills from the skill library for you (add them yourself in **Settings \342\206\222 Abilities \342\206\222 Skills**); see Agent.",
+         "Some features also depend on the agent program. The **Fast and light** agent (gaiacpp) doesn't transcribe recordings, save speech to a file, make music, read your mail or use pages in the browser pane on any model, and it can't find and install skills from the skill library for you (add them yourself in **Settings \342\200\272 Abilities \342\200\272 Skills**); see Agent.",
      "",
      "settings.skills"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 The model in use",
-     "**Settings \342\206\222 Models \342\206\222 Agent** shows the model in use: what it runs on, and **Context size**. Pick another model in the composer's menu or under **Settings \342\206\222 Models \342\206\222 Model provider**.",
+     "**Settings \342\200\272 Models \342\200\272 Agent** shows the model in use: what it runs on, and **Context size**. Pick another model in the composer's menu or under **Settings \342\200\272 Models \342\200\272 Model provider**.",
      "",
      "settings.agent|settings.model"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 The model in use \342\200\272 The model in use, in full",
-     "**Settings \342\206\222 Models \342\206\222 Agent** has the **Model in use** card: the model, what it runs\n"
-         "on, and **Context size**. Under **Settings \342\206\222 Models \342\206\222 Model provider**, a provider's\n"
+     "**Settings \342\200\272 Models \342\200\272 Agent** has the **Model in use** card: the model, what it runs\n"
+         "on, and **Context size**. Under **Settings \342\200\272 Models \342\200\272 Model provider**, a provider's\n"
          "models sit in groups you can open and close: **Downloaded**, **Available to\n"
          "download** and **Not available on this PC**, with the reason. A search opens\n"
          "every group it matches. Models GAIA has verified come first, in the order\n"
@@ -2278,7 +2278,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 Switching models",
-     "Pick another model from the run-mode chip or **Settings \342\206\222 Models \342\206\222 Model provider**. On most PCs a local model starts loading right away, and you can type while it loads.",
+     "Pick another model from the run-mode chip or **Settings \342\200\272 Models \342\200\272 Model provider**. On most PCs a local model starts loading right away, and you can type while it loads.",
      "",
      "settings.model"},
     {"agent_ui",
@@ -2304,7 +2304,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 Cloud providers and keys",
-     "Add a provider's key in **Settings \342\206\222 Models \342\206\222 Model provider** and its models join the list. Keys are masked and kept in your PC's credential store. Choose an AI provider explains the providers.",
+     "Add a provider's key in **Settings \342\200\272 Models \342\200\272 Model provider** and its models join the list. Keys are masked and kept in your PC's credential store. Choose an AI provider explains the providers.",
      "",
      "settings.model"},
     {"agent_ui",
@@ -2316,7 +2316,7 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 Cloud providers and keys \342\200\272 Cloud providers and keys, in full",
      "- With Local only on, connecting Fireworks AI or the gateway\n"
          "  and selecting a cloud model are refused, with the providers shown as blocked. Turn it\n"
-         "  on or off in **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Local only**; the CLI equivalent is\n"
+         "  on or off in **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Local only**; the CLI equivalent is\n"
          "  `gaia config set network_policy local_ai_only` (or `cloud_allowed`). A saved cloud\n"
          "  model isn't restored.\n"
          "- Keys are masked, go only to GAIA's local model server and your OS credential\n"
@@ -2330,7 +2330,7 @@ constexpr SectionEntry kSections[] = {
          "  the list fills in on its own.\n"
          "- If you close the OS key store's unlock or \"new keyring\" prompt without\n"
          "  unlocking it, GAIA doesn't ask again for five minutes. The model list and\n"
-         "  **Settings \342\206\222 Models \342\206\222 Model provider** say the key store is locked and offer **Try again**,\n"
+         "  **Settings \342\200\272 Models \342\200\272 Model provider** say the key store is locked and offer **Try again**,\n"
          "  which asks the OS once more.\n"
          "  Connecting a provider, picking a cloud model, or connecting or testing a\n"
          "  connector also asks again.\n"
@@ -2340,14 +2340,14 @@ constexpr SectionEntry kSections[] = {
      "settings.privacy|settings.model"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 Cloud providers and keys \342\200\272 Cloud providers and keys, in full",
-     "  menus and **Settings \342\206\222 Models \342\206\222 Model provider**, even if you connected it before.\n"
+     "  menus and **Settings \342\200\272 Models \342\200\272 Model provider**, even if you connected it before.\n"
          "  Connect to AMD's network or VPN and open the menu or Settings again to see it.\n"
          "  While chat already runs on the gateway it stays listed, and its page reads\n"
          "  \"No network available \342\200\224 can't reach llm-api.amd.com (needs AMD's network or\n"
          "  VPN)\" with **Check again**. When Lemonade runs on another machine, or a proxy\n"
          "  carries this PC's traffic, GAIA cannot check the network, so a gateway you\n"
          "  already connected stays listed.\n"
-         "- In **Settings \342\206\222 Models \342\206\222 Model provider**, a provider's recommended models appear first. Choose\n"
+         "- In **Settings \342\200\272 Models \342\200\272 Model provider**, a provider's recommended models appear first. Choose\n"
          "  **Show all models** to reveal the rest; searching also finds unranked models.\n"
          "  Each recommendation includes the benchmark result behind the pick.\n"
          "- The model you choose is remembered across restarts (shared with the TUI). If\n"
@@ -2358,7 +2358,7 @@ constexpr SectionEntry kSections[] = {
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 Cloud providers and keys \342\200\272 No local model server yet",
      "If you chose a cloud provider during setup and this PC has no model server yet,\n"
-         "the banner, **Settings \342\206\222 Models \342\206\222 Model provider** and **Settings \342\206\222 Advanced** offer **Set up local\n"
+         "the banner, **Settings \342\200\272 Models \342\200\272 Model provider** and **Settings \342\200\272 Advanced** offer **Set up local\n"
          "models**. It reopens setup on **On this PC**, and **Back to GAIA** leaves it with\n"
          "nothing changed. Finishing it switches GAIA to the model it installed.",
      "",
@@ -2390,18 +2390,18 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Cloud cost and limits",
-     "Cloud models show their price before you pick them, and **Settings \342\206\222 Models \342\206\222 Model provider** shows this month's cost. Set a **Monthly limit ($)** there: once it is reached, the app stops sending chats to the cloud and tells you how to go on.",
+     "Cloud models show their price before you pick them, and **Settings \342\200\272 Models \342\200\272 Model provider** shows this month's cost. Set a **Monthly limit ($)** there: once it is reached, the app stops sending chats to the cloud and tells you how to go on.",
      "",
      "settings.model"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Cloud cost and limits \342\200\272 Prices, the monthly total and the limit",
-     "Before you pick a cloud model, setup and **Settings \342\206\222 Models \342\206\222 Model provider** show what it\n"
+     "Before you pick a cloud model, setup and **Settings \342\200\272 Models \342\200\272 Model provider** show what it\n"
          "costs per million tokens at the provider's list price; a model with no\n"
          "published price shows none (the gateway's prices are set by whoever runs it). In setup the listed models are a\n"
          "choice: the provider's top pick is marked **Default** and picked, and the\n"
          "model you pick is the one chat uses. Once the key works, setup says so and\n"
          "names that model. The AMD LLM Gateway is listed only on a network that can\n"
-         "reach it, unless you picked it before. **Settings \342\206\222 Models \342\206\222 Model provider** also shows what\n"
+         "reach it, unless you picked it before. **Settings \342\200\272 Models \342\200\272 Model provider** also shows what\n"
          "this month's cloud chats (background goal runs included) have cost and lets\n"
          "you set a monthly limit; once it is reached, goals wait instead of running. GAIA warns\n"
          "when you're close, and once you reach it, it stops before sending a chat to the\n"
@@ -2567,7 +2567,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions",
-     "GAIA asks before it changes files, runs commands or uses tools that act for you. Answer with **Allow once**, **Always allow** or **Deny**. To be asked less, pick a mode from the shield under the message box: **Ask before acting** (the default), **Auto**, **Workspace** or **Full access**. In **Ask before acting**, GAIA refuses a delete and tells you what to run yourself.",
+     "GAIA asks before it changes files, runs commands or uses tools that act for you. Answer with **Allow once**, **Always allow** or **Deny**. To be asked less, pick a mode from the shield under the message box: **Ask before acting** (the default), **Auto**, **Workspace** or **Full access**. In **Ask before acting**, the Full-featured agent refuses a delete and tells you what to run yourself; Fast and light shows an approval card for it.",
      "",
      ""},
     {"agent_ui",
@@ -2618,13 +2618,14 @@ constexpr SectionEntry kSections[] = {
      "",
      ""},
     {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 Ask before acting, Full access and Settings \342\206\222 Safety and privacy \342\206\222 Permissions",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 Ask before acting, Full access and Settings \342\200\272 Safety and privacy \342\200\272 Permissions",
      "Pick **Full access** from the shield to stop these questions in a chat\n"
          "(you confirm once). It opens the shell too: `run_shell_command` runs any\n"
          "command, a delete or `git add` included, without asking, and Python code runs\n"
-         "as written. With **Ask before acting**, the default, a delete is not asked about but refused (the\n"
-         "agent tells you the command to run yourself), so to have GAIA delete something,\n"
-         "switch the chat to Full access first. A calendar change and an outgoing email\n"
+         "as written. With **Ask before acting**, the default, the Full-featured agent doesn't ask about a\n"
+         "delete but refuses it (the agent tells you the command to run yourself), so to have it\n"
+         "delete something, switch the chat to Full access first. Fast and light shows an\n"
+         "approval card for a delete instead. A calendar change and an outgoing email\n"
          "still ask. Opening a step that ran without asking shows a small shield note\n"
          "inside it (\"Full access: ran without asking\"), instead of adding a separate\n"
          "line under each step. Older chats that listed a \"didn't ask first\" line under\n"
@@ -2686,7 +2687,7 @@ constexpr SectionEntry kSections[] = {
          "you as you add or remove them.\n"
          "\n"
          "Workspace needs the **Full-featured** agent. With **Fast and light** in use it\n"
-         "isn't listed; switch agents in **Settings \342\206\222 Models \342\206\222 Agent** to use it.\n"
+         "isn't listed; switch agents in **Settings \342\200\272 Models \342\200\272 Agent** to use it.\n"
          "\n"
          "Workspace and Auto stop different questions. Auto asks the chat's model about\n"
          "each action, wherever it reaches, and stops before risky ones. Workspace asks\n"
@@ -2742,17 +2743,17 @@ constexpr SectionEntry kSections[] = {
          "first command of a reply is already covered, and a folder you add while a\n"
          "reply is running reaches it from its next tool. An older agent, and the native\n"
          "(C++) agent, don't have Workspace yet: the shield refuses it and says how to\n"
-         "get it (update GAIA, or switch to the Python agent in **Settings \342\206\222 Models \342\206\222 Agent**).",
+         "get it (update GAIA, or switch to the Python agent in **Settings \342\200\272 Models \342\200\272 Agent**).",
      "",
      "settings.agent"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Settings and saved choices",
-     "**Settings \342\206\222 Safety and privacy \342\206\222 Permissions** lists every chat in Auto, Workspace or Full access, the answers kept for every chat, and **New chats start in**: Ask, Auto or Full access.",
+     "**Settings \342\200\272 Safety and privacy \342\200\272 Permissions** lists every chat in Auto, Workspace or Full access, the answers kept for every chat, and **New chats start in**: Ask, Auto or Full access.",
      "",
      "settings.permissions"},
     {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 Settings and saved choices \342\200\272 Settings \342\206\222 Safety and privacy \342\206\222 Permissions in full",
-     "**Settings \342\206\222 Safety and privacy \342\206\222 Permissions** lists every chat in Auto, Workspace or Full access\n"
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 Settings and saved choices \342\200\272 Settings \342\200\272 Safety and privacy \342\200\272 Permissions in full",
+     "**Settings \342\200\272 Safety and privacy \342\200\272 Permissions** lists every chat in Auto, Workspace or Full access\n"
          "or with \"always allow\" answers, and lets you turn them off or revoke them; those end\n"
          "when GAIA restarts. Its **Allowed in every chat** list holds the answers kept\n"
          "for every chat, with **Remove** and **Remove all**. A removal applies to the\n"
@@ -2797,7 +2798,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Notifications",
-     "**Settings \342\206\222 Notifications** picks, for each event (needs your approval, has a question, finished), a **Banner**, a **Badge** only, or **Off**.",
+     "**Settings \342\200\272 Notifications** picks, for each event (needs your approval, has a question, finished), a **Banner**, a **Badge** only, or **Off**.",
      "",
      "settings.notifications"},
     {"agent_ui",
@@ -2829,17 +2830,17 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Privacy",
-     "Turn on **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Local only** and no chat can leave this PC. Your chats, documents and memory are stored on this PC.",
+     "Turn on **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Local only** and no chat can leave this PC. Your chats, documents and memory are stored on this PC.",
      "",
      "settings.privacy"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Privacy \342\200\272 Privacy settings in detail",
-     "- **Local only.** **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Local only** refuses every cloud provider, so no chat can leave this PC. See Cloud providers and keys.\n"
-         "- **Where your data is kept.** **Settings \342\206\222 Safety and privacy \342\206\222 Privacy** shows the folder, with **Open folder**. Chats, documents, memory and settings live under `~/.gaia` on this PC; see Where things live.\n"
+     "- **Local only.** **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Local only** refuses every cloud provider, so no chat can leave this PC. See Cloud providers and keys.\n"
+         "- **Where your data is kept.** **Settings \342\200\272 Safety and privacy \342\200\272 Privacy** shows the folder, with **Open folder**. Chats, documents, memory and settings live under `~/.gaia` on this PC; see Where things live.\n"
          "- **Private chats** aren't saved to memory; see Private chat.\n"
-         "- **Deleting chats.** **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Delete all chats** removes every chat; see Delete a chat for what goes with them.\n"
-         "- **Deleting old chats.** **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Delete chats older than** deletes chats with no activity in that many days (1\342\200\2233650), now and every six hours after. It is off by default, so chats are kept until you delete them. Pinned chats and a chat with a turn running are kept; memory and undo copies go with each chat, as with **Delete**, and the TUI's sessions and the messaging adapters' transcripts follow the same setting. Deleted text is overwritten on disk. The CLI equivalent is `gaia config set chat_retention_days 30` (`0` keeps everything).\n"
-         "- **Undo history.** **Settings \342\206\222 Safety and privacy \342\206\222 Privacy \342\206\222 Undo history** sets how long the copies behind Undo are kept.\n"
+         "- **Deleting chats.** **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Delete all chats** removes every chat; see Delete a chat for what goes with them.\n"
+         "- **Deleting old chats.** **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Delete chats older than** deletes chats with no activity in that many days (1\342\200\2233650), now and every six hours after. It is off by default, so chats are kept until you delete them. Pinned chats and a chat with a turn running are kept; memory and undo copies go with each chat, as with **Delete**, and the TUI's sessions and the messaging adapters' transcripts follow the same setting. Deleted text is overwritten on disk. The CLI equivalent is `gaia config set chat_retention_days 30` (`0` keeps everything).\n"
+         "- **Undo history.** **Settings \342\200\272 Safety and privacy \342\200\272 Privacy \342\206\222 Undo history** sets how long the copies behind Undo are kept.\n"
          "- **Logs you share.** Secrets are removed from saved logs, but a log can quote your chats; see Logs.",
      "",
      "settings.privacy"},
@@ -2850,14 +2851,14 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Connect and extend \342\200\272 Skills",
-     "A skill is a set of instructions GAIA picks up when a request needs it. Open **Skills** in the sidebar (**Settings \342\206\222 Abilities \342\206\222 Skills**) to see them, or type `/name` in a chat to run one. **Try it** tries a skill, **Add skills** adds them from a link, and **Remove** deletes one you added.",
+     "A skill is a set of instructions GAIA picks up when a request needs it. Open **Skills** in the sidebar (**Settings \342\200\272 Abilities \342\200\272 Skills**) to see them, or type `/name` in a chat to run one. **Try it** tries a skill, **Add skills** adds them from a link, and **Remove** deletes one you added.",
      "",
      "settings.skills"},
     {"agent_ui",
      "Connect and extend \342\200\272 Skills \342\200\272 Where skills come from, plugins and changes to open chats",
      "You don't turn a skill on. GAIA loads one when it fits, and the chat shows a highlighted line when it does. Skills cover summarizing, coding, working with files and more.\n"
          "\n"
-         "**Settings \342\206\222 Abilities \342\206\222 Skills** lists what GAIA can load, grouped by where each came from: built into GAIA, your `~/.gaia/skills` folder, the `.claude/skills` folder of the project GAIA is working in (chat uses those only once you trust the folder), or your other Claude Code skill folders and enabled Claude Code plugins. Type `/` anywhere in a message to run any of them; a plugin's skill is `/<plugin>:<skill>`, as in Claude Code. **Remove** deletes a skill you added to `~/.gaia/skills`. A skill added or removed reaches chats already open with their next message.\n"
+         "**Settings \342\200\272 Abilities \342\200\272 Skills** lists what GAIA can load, grouped by where each came from: built into GAIA, your `~/.gaia/skills` folder, the `.claude/skills` folder of the project GAIA is working in (chat uses those only once you trust the folder), or your other Claude Code skill folders and enabled Claude Code plugins. Type `/` anywhere in a message to run any of them; a plugin's skill is `/<plugin>:<skill>`, as in Claude Code. **Remove** deletes a skill you added to `~/.gaia/skills`. A skill added or removed reaches chats already open with their next message.\n"
          "\n"
          "A skill that needs a feature the model or agent program doesn't have won't load, and GAIA says what's missing instead of trying the task another way: image-gen on a smaller model, for example, or transcribe-meeting on the Fast and light agent. See What each model can do.\n"
          "\n"
@@ -2866,7 +2867,7 @@ constexpr SectionEntry kSections[] = {
      "settings.skills"},
     {"agent_ui",
      "Connect and extend \342\200\272 Connectors",
-     "A connector gives GAIA access to an account or service: Google or Microsoft for mail, calendar and files, GitHub, web search and more. Open **Connectors** in the sidebar (**Settings \342\206\222 Connections \342\206\222 Connectors**) to set one up. GAIA still asks before it acts for you.\n"
+     "A connector gives GAIA access to an account or service: Google or Microsoft for mail, calendar and files, GitHub, web search and more. Open **Connectors** in the sidebar (**Settings \342\200\272 Connections \342\200\272 Connectors**) to set one up. GAIA still asks before it acts for you.\n"
          "\n"
          "Mail and calendar tools need a model that offers them. The smaller models GAIA picks for most PCs (Gemma 4 E4B and Qwen3.5) don't, so on those GAIA can't read your mail or calendar until you pick the large model or a cloud model.\n"
          "\n"
@@ -2900,12 +2901,12 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Connect and extend \342\200\272 Memory",
-     "GAIA remembers facts, preferences and decisions across chats. It is on by default (beta). Open **Memory** in the sidebar to search, edit or forget what it remembers, and turn it off in **Settings \342\206\222 Memory**. See the Agent Memory guide.",
+     "GAIA remembers facts, preferences and decisions across chats. It is on by default (beta). Open **Memory** in the sidebar to search, edit or forget what it remembers, and turn it off in **Settings \342\200\272 Memory**. See the Agent Memory guide.",
      "",
      "settings.memory"},
     {"agent_ui",
      "Connect and extend \342\200\272 Memory \342\200\272 The embedding model and its device",
-     "**Settings \342\206\222 Memory** also shows the embedding model, which turns documents and memories into vectors for search, and the device it runs on. It runs on the GPU, on a PC with an NPU too, and every chat uses the same one. The NPU is listed but can't be chosen yet: its embedder's search results aren't reliable. A device this PC can't use is shown but can't be chosen either. Changing it waits for a running reply, and stored memory is re-embedded with the new model.",
+     "**Settings \342\200\272 Memory** also shows the embedding model, which turns documents and memories into vectors for search, and the device it runs on. It runs on the GPU, on a PC with an NPU too, and every chat uses the same one. The NPU is listed but can't be chosen yet: its embedder's search results aren't reliable. A device this PC can't use is shown but can't be chosen either. Changing it waits for a running reply, and stored memory is re-embedded with the new model.",
      "",
      "settings.memory"},
     {"agent_ui",
@@ -2964,12 +2965,12 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Connect and extend \342\200\272 Automations",
-     "Automations are reminders, summaries, alerts and triggers that GAIA runs on its own and sends to your Discord DM. Ask GAIA in chat to add one or change it, and manage them in **Settings \342\206\222 Abilities \342\206\222 Automations**. They need Discord connected first. See Automations.",
+     "Automations are reminders, summaries, alerts and triggers that GAIA runs on its own and sends to your Discord DM. Ask GAIA in chat to add one or change it, and manage them in **Settings \342\200\272 Abilities \342\200\272 Automations**. They need Discord connected first. See Automations.",
      "",
      "settings.automations"},
     {"agent_ui",
      "Connect and extend \342\200\272 Discord",
-     "Message GAIA from Discord on your phone, and it answers from this PC. Set it up in **Settings \342\206\222 Connections \342\206\222 Messaging**; see Discord for the steps.",
+     "Message GAIA from Discord on your phone, and it answers from this PC. Set it up in **Settings \342\200\272 Connections \342\200\272 Messaging**; see Discord for the steps.",
      "",
      "settings.messaging"},
     {"agent_ui",
@@ -3005,7 +3006,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "The desktop app \342\200\272 The tray icon",
-     "GAIA keeps an icon in the system tray (the menu bar on macOS) that shows what it is doing. Hover over it for a short status, or click it to open the menu: jump to a chat that needs you, start a **New chat**, or choose **Quit GAIA**. Three switches under **Settings \342\206\222 General \342\206\222 Desktop app** control whether GAIA keeps running when you close the window and starts when you sign in.",
+     "GAIA keeps an icon in the system tray (the menu bar on macOS) that shows what it is doing. Hover over it for a short status, or click it to open the menu: jump to a chat that needs you, start a **New chat**, or choose **Quit GAIA**. Three switches under **Settings \342\200\272 General \342\200\272 Desktop app** control whether GAIA keeps running when you close the window and starts when you sign in.",
      "",
      "settings.general"},
     {"agent_ui",
@@ -3056,7 +3057,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "The desktop app \342\200\272 The tray icon \342\200\272 The three desktop switches",
-     "**Settings \342\206\222 General \342\206\222 Desktop app** has three switches, each applied as soon\n"
+     "**Settings \342\200\272 General \342\200\272 Desktop app** has three switches, each applied as soon\n"
          "as you flip it:\n"
          "\n"
          "- **Keep running when the window closes**: close hides the window instead of\n"
@@ -3429,7 +3430,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "The desktop app \342\200\272 Updates and installing a specific version",
-     "GAIA downloads each new release in the background, then asks you to restart into it. Nothing installs until you say so, unless you choose **Install it automatically**. Everything lives in **Settings \342\206\222 General \342\206\222 Updates** (desktop installer only). To step back from a version that causes problems, use **Go back to GAIA vX** or **Install a specific version\342\200\246** in the same place.",
+     "GAIA downloads each new release in the background, then asks you to restart into it. Nothing installs until you say so, unless you choose **Install it automatically**. Everything lives in **Settings \342\200\272 General \342\200\272 Updates** (desktop installer only). To step back from a version that causes problems, use **Go back to GAIA vX** or **Install a specific version\342\200\246** in the same place.",
      "",
      "settings.general"},
     {"agent_ui",
@@ -3573,7 +3574,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting",
-     "Open Settings from the gear at the bottom of the sidebar, or with `Ctrl+,` (`\342\214\230,` on macOS). To find a setting by name, type in **Search settings** above the menu: it also knows other names (\"dark mode\" finds Appearance) and forgives a typo. If something goes wrong, start with the logs: **Settings \342\206\222 Advanced \342\206\222 Logs \342\206\222 View logs**.\n"
+     "Open Settings from the gear at the bottom of the sidebar, or with `Ctrl+,` (`\342\214\230,` on macOS). To find a setting by name, type in **Search settings** above the menu: it also knows other names (\"dark mode\" finds Appearance) and forgives a typo. If something goes wrong, start with the logs: **Settings \342\200\272 Advanced \342\200\272 Logs \342\200\272 View logs**.\n"
          "\n"
          "The menu has eight groups. A group's page shows its main settings, and rows below them open the rest, one click away: **Models \342\206\222 Model provider**, for example. **Back to Models** returns to the row you came from.\n"
          "\n"
@@ -3651,7 +3652,7 @@ constexpr SectionEntry kSections[] = {
      "settings.general"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Settings \342\200\272 Setup",
-     "**Settings \342\206\222 Models \342\206\222 Setup** lists everything setup chose, each with a link to where\n"
+     "**Settings \342\200\272 Models \342\200\272 Setup** lists everything setup chose, each with a link to where\n"
          "you change it, and **Run setup again** goes through it once more. Your\n"
          "models, keys and chats stay. **Models on this PC** counts the same chat models\n"
          "as the **Downloaded** group in **Model provider**, and **Other downloads** names\n"
@@ -3713,7 +3714,7 @@ constexpr SectionEntry kSections[] = {
          "**Download now**, showing the progress; if the download fails it shows why and\n"
          "offers **Download again**.\n"
          "On a chat model too small to be offered image creation (Gemma 4 E4B), the\n"
-         "section says so and links to **Settings \342\206\222 Models \342\206\222 Model provider**. A created image shows in the\n"
+         "section says so and links to **Settings \342\200\272 Models \342\200\272 Model provider**. A created image shows in the\n"
          "chat, and the activity line reads \"Created an image\". The\n"
          "terminal app uses the same settings.",
      "settings.images",
@@ -3786,7 +3787,7 @@ constexpr SectionEntry kSections[] = {
      "settings.about"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 The model server",
-     "GAIA installs, starts and stops its own model server (Lemonade), so most people never open this section. To see what is running, or to point GAIA at a server you run yourself, go to **Settings \342\206\222 Advanced \342\206\222 Model server settings**.",
+     "GAIA installs, starts and stops its own model server (Lemonade), so most people never open this section. To see what is running, or to point GAIA at a server you run yourself, go to **Settings \342\200\272 Advanced \342\200\272 Model server settings**.",
      "",
      "settings.advanced"},
     {"agent_ui",
@@ -3866,12 +3867,12 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 The model server \342\200\272 Which server and which GPU backend",
-     "**Settings \342\206\222 Advanced** shows which server is running and what each loaded model runs on, and switches to a model server you already run.",
+     "**Settings \342\200\272 Advanced** shows which server is running and what each loaded model runs on, and switches to a model server you already run.",
      "",
      "settings.advanced"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 The model server \342\200\272 Which server and which GPU backend \342\200\272 Which server and which GPU backend, in full",
-     "**Settings \342\206\222 Advanced \342\206\222 Model server** shows what is actually running:\n"
+     "**Settings \342\200\272 Advanced \342\200\272 Model server** shows what is actually running:\n"
          "\n"
          "- **Server**: GAIA's own Lemonade or yours (another Lemonade on this PC, or one\n"
          "  on another machine), with its version.\n"
@@ -3910,13 +3911,13 @@ constexpr SectionEntry kSections[] = {
          "gaia config set experimental_backends true  # then rocm, metal and cpu are accepted too\n"
          "```\n"
          "\n"
-         "**Change model** opens Settings \342\206\222 Models \342\206\222 Model provider. To use a different server, enter its\n"
-         "address under **Settings \342\206\222 Advanced \342\206\222 Model server** (see Use a Lemonade you already run).",
+         "**Change model** opens Settings \342\200\272 Models \342\200\272 Model provider. To use a different server, enter its\n"
+         "address under **Settings \342\200\272 Advanced \342\200\272 Model server** (see Use a Lemonade you already run).",
      "",
      "settings.model|settings.advanced"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 The model server \342\200\272 Which server and which GPU backend \342\200\272 Which server and which GPU backend, in full",
-     "**Settings \342\206\222 Advanced \342\206\222 Model server** switches between GAIA's own Lemonade\n"
+     "**Settings \342\200\272 Advanced \342\200\272 Model server** switches between GAIA's own Lemonade\n"
          "Server and one you already run: enter its address (and its API key, if it needs\n"
          "one) and choose **Use this server**. Chats already open move to it with their\n"
          "next message. The setup screen offers a Lemonade it finds\n"
@@ -3931,14 +3932,14 @@ constexpr SectionEntry kSections[] = {
      "settings.advanced"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Logs",
-     "Every log GAIA keeps is readable in the app, so you can see what went wrong and share it without a terminal. Press **View logs** under **Settings \342\206\222 Advanced \342\206\222 Logs**, or **Model server log** under a reply that failed on a local model. **Save all logs** writes one file to attach to a bug report.",
+     "Every log GAIA keeps is readable in the app, so you can see what went wrong and share it without a terminal. Press **View logs** under **Settings \342\200\272 Advanced \342\200\272 Logs**, or **Model server log** under a reply that failed on a local model. **Save all logs** writes one file to attach to a bug report.",
      "",
      "settings.advanced"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Logs \342\200\272 Where to open the logs, and the tabs in the viewer",
      "Open them from:\n"
          "\n"
-         "- **Settings \342\206\222 Advanced \342\206\222 Logs**, with **View logs** and **Save all logs**;\n"
+         "- **Settings \342\200\272 Advanced \342\200\272 Logs**, with **View logs** and **Save all logs**;\n"
          "- the **Model server log** button in the sidebar's model popover (click\n"
          "  *Local \302\267 model* at the bottom of the sidebar), or in **Settings \342\206\222 Advanced \342\206\222\n"
          "  Model server**;\n"
@@ -3982,7 +3983,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Troubleshooting",
-     "Start with the logs: open **Settings \342\206\222 Advanced \342\206\222 Logs \342\206\222 View logs**, turn on **Warnings and errors only**, and read the last lines. Pick the entry below that matches what you see.",
+     "Start with the logs: open **Settings \342\200\272 Advanced \342\200\272 Logs \342\200\272 View logs**, turn on **Warnings and errors only**, and read the last lines. Pick the entry below that matches what you see.",
      "",
      "settings.advanced"},
     {"agent_ui",
@@ -4005,7 +4006,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Troubleshooting \342\200\272 Lemonade Server not running",
-     "You shouldn't have to start the model server yourself: GAIA's background service starts and supervises it. When it isn't answering, **Settings \342\206\222 Advanced** shows **Model server** as **Not answering** and chats wait until it is back. It normally starts on its own, so this often clears in a moment.\n"
+     "You shouldn't have to start the model server yourself: GAIA's background service starts and supervises it. When it isn't answering, **Settings \342\200\272 Advanced** shows **Model server** as **Not answering** and chats wait until it is back. It normally starts on its own, so this often clears in a moment.\n"
          "\n"
          "If the status says **Not Installed**, or the app says \"Models on this PC aren't set up yet\", GAIA isn't set up yet. Press **Set up local models** and setup installs it. If it stays down, open the **Background service** tab in the logs to see why.\n"
          "\n"
@@ -4036,7 +4037,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Troubleshooting \342\200\272 No model loaded",
-     "When you send a message and no chat model is on this PC, GAIA shows **Chatting needs a model**. Press **Download and continue**: your message waits and is sent when the download finishes. To pick a different model first, open **Settings \342\206\222 Models \342\206\222 Model provider**.\n"
+     "When you send a message and no chat model is on this PC, GAIA shows **Chatting needs a model**. Press **Download and continue**: your message waits and is sent when the download finishes. To pick a different model first, open **Settings \342\200\272 Models \342\200\272 Model provider**.\n"
          "\n"
          "If you also use a terminal:\n"
          "\n"
@@ -5385,7 +5386,7 @@ constexpr SectionEntry kSections[] = {
          "| `ask` (default) | Every shell command except plain reads inside the allowed folders, every Python run and file write |\n"
          "| `accept edits` | Shell commands and Python still ask. File edits inside the folder you started GAIA in run without asking. Hidden files and folders (`.git/`, `.bashrc`, `.github/`), folders on your `PATH`, and a file that would stand in for a real program on Windows (`git.bat`) still ask. So do `.py` files and pytest config files while a loaded skill lets GAIA run `python` or `pytest` unasked, unless your message names the file. Started from your home folder or a drive root, nothing is auto-accepted |\n"
          "| `workspace` | Edits as in `accept edits`, and shell commands that start in that folder, run without asking, the commands in a sandbox \342\200\224 see Workspace mode. Everything else asks as in `ask` |\n"
-         "| `full access` | Nothing \342\200\224 see below. Deletes run only here: in the other modes they are refused, not asked |\n"
+         "| `full access` | Nothing \342\200\224 see below. Deletes run without a card only here: in the other modes the Full-featured agent refuses them, and Fast and light asks first |\n"
          "\n"
          "Full access is never switched on by a stray keypress. The first time `Shift+Tab`\n"
          "reaches it in a session, GAIA explains what it does and stays in `ask`; type\n"
@@ -5433,7 +5434,7 @@ constexpr SectionEntry kSections[] = {
          "  the folder, installs into the system, pushes to a remote or reaches your local\n"
          "  network, one that starts outside the folder, one that needs the internet\n"
          "  (`pip install`, `npm install`, `git fetch`, `curl`), Python runs, and every\n"
-         "  other gated tool. Deletes stay refused. A prompt you decline, or one that times out,",
+         "  other gated tool. A delete stays refused on the Full-featured agent, and asks on Fast and light. A prompt you decline, or one that times out,",
      "",
      ""},
     {"tui",
