@@ -825,7 +825,9 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         inset-inline-end: calc(100vw - min(300px, 85vw) + 12px);
     }
     /* Full-screen Settings hides the composer, so toasts sit at the foot. */
-    body:has(.settings-dialog) .toast-dock {
+    :root body:has(.settings-dialog) .toast-dock {
+        inset-inline-end: 12px;
+        z-index: 200;
         bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     }
     :root .toast-dock > .toast-dismissible.is-exiting {

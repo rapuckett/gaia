@@ -15265,7 +15265,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             await expect(saved.locator('.link-btn').last()).toBeVisible();
             await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
             await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
