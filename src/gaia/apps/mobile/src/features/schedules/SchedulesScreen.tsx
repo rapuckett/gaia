@@ -195,7 +195,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>
             <NewScheduleSheet open={creating} onClose={() => setCreating(false)} initial={dev?.form} />
             {editing ? <NewScheduleSheet key={editing.id} open editing={editing} onClose={() => setEditingName(null)} /> : null}
-            <Stack paddingX="lg" paddingY="sm">
+            <Stack paddingX="lg" paddingY="sm" gap="sm">
+                <Text role="label" tone="secondary" testID="schedules-purpose">
+                    {t('schedules.purpose')}
+                </Text>
                 <Row gap="sm" wrap>
                     {hasRows ? (
                         <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />

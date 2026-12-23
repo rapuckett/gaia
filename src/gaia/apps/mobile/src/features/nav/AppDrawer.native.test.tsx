@@ -80,7 +80,7 @@ describe('AppDrawer row data', () => {
         const rows = buildChatSections({ sessions: ['q', 'f'].map(session), live: props.live, queues: props.queues, now }).flatMap((g) => g.data);
         const t = translator('en');
         expect(props.live?.running).toContain('r');
-        expect(rowText(rows.find((r) => r.id === 'q')!, t).note).toBe('1st in line · 2 to send');
+        expect(rowText(rows.find((r) => r.id === 'q')!, t).note).toBe('Next in line · 2 to send');
         expect(rowText(rows.find((r) => r.id === 'f')!, t)).toMatchObject({ note: '1 not sent', noteFailed: true });
         useComposerQueueStore.setState({ byChat: {}, drafts: {} });
     });
