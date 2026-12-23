@@ -13273,6 +13273,44 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread recipe with walnuts and brown butter', ar: 'ملخص اجتماع التخطيط الربع سنوي مع فريق المبيعات والتسويق في الرياض', en: 'Quarterly planning meeting summary with the sales and marketing teams in Riyadh' } as const;
+
+for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
+    for (const width of [320, 390]) {
+        test(`a long chat title fades out at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 700 });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route('**/api/sessions?*', async (route) => {
+                    const body = await (await route.fetch().catch(() => null))?.json().catch(() => null) ?? { sessions: SESSIONS, total: SESSIONS.length };
+                    await route.fulfill({ json: { ...body, sessions: SESSIONS.map((s) => ({ ...s, title: HEADER_TITLES[script] })) } });
+                });
+            }, 'dark');
+            const title = page.locator('.task-title > span');
+            await expect(title).toContainText(HEADER_TITLES[script].slice(0, 12));
+            await nextFrames(page);
+            const seen = await title.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                const header = el.closest('.task-header')!.getBoundingClientRect();
+                return {
+                    cut: el.scrollWidth > el.clientWidth + 1,
+                    mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
+                    dir: style.direction,
+                    insideHeader: box.left >= header.left - 1 && box.right <= header.right + 1,
+                };
+            });
+            expect(seen.cut, 'the fixture title must overflow').toBe(true);
+            expect(seen.insideHeader, 'the title runs past the header').toBe(true);
+            expect(seen.mask, 'a cut title fades').not.toBe('none');
+            expect(seen.mask, 'the fade is at the end the text is cut').toMatch(seen.dir === 'rtl' ? /to left|270deg/ : /to right|90deg/);
+            // As long as the drawer rows' fade (2.5em), so the last visible letters are clearly dimmed.
+            const fade = Number(/calc\(100% - ([\d.]+)px\)/.exec(seen.mask)?.[1] ?? 0);
+            expect(fade, `the fade is ${fade}px, a hard-looking cut`).toBeGreaterThanOrEqual(32);
+            await shot(page, `chat-title-${locale}-${script}-${width}`);
+        });
+    }
+}
+
 /** Rows of a settings card that draw a box of their own inside it. */
 const boxesInBoxes = (page: Page, rows: string): Promise<string[]> =>
     page.locator(rows).evaluateAll((els) => els.filter((el) => {

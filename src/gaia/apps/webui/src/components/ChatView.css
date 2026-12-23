@@ -105,23 +105,18 @@
     font-weight: 500;
 }
 
-/* A long title fades out rather than ending in an ellipsis, so it reads as
- * continuing instead of cut. The fade covers 24px of padding that only
- * overflowing text reaches, so a short title is never dimmed. */
+/* A long title fades out at its end like the drawer rows, only when it is cut; the fade follows the title's own
+ * direction, so it lands where the text runs out. */
 .task-title span {
     overflow: hidden;
     white-space: nowrap;
-    padding-inline-end: 24px;
-    -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-}
-.task-title span {
+    text-overflow: clip;
     unicode-bidi: plaintext;
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
 }
 .task-title span:dir(rtl) {
     text-align: right;
-    -webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
 }
 
 .task-title-edit {
