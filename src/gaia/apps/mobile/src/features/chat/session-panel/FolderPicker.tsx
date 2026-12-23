@@ -71,6 +71,7 @@ export function FolderPicker({ sessionId, onPick, onClose, error, busy, inSheet 
                         onChangeText={setTyped}
                         placeholder={t.bare('pick.path')}
                         accessibilityLabel={t('pick.path')}
+                        literal
                         onSubmitEditing={go}
                         returnKeyType="go"
                     />

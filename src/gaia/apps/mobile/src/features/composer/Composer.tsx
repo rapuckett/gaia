@@ -33,7 +33,7 @@ import { ChipFitContext } from './ChipFitContext';
 import type { ComposerOptions } from './composerOptions';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
 import { actionKind, actionWordKey } from './actionWord';
-import { hasOptionChips, OptionChips } from './OptionChips';
+import { hasOptionChips, OptionChips, TARGET_PAD } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
 import { SkillMenu } from './SkillMenu';
@@ -521,7 +521,7 @@ export function Composer({
                     )}
                     </Swap>
                     {hasOptionChips(options) && options ? (
-                        <Presence show kind="height">
+                        <Presence show kind="height" style={{ marginVertical: -TARGET_PAD }}>
                             <OptionChips options={options} />
                         </Presence>
                     ) : null}

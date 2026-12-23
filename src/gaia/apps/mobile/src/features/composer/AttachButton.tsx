@@ -6,7 +6,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 
 import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
-import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
+import { Button, Divider, FirstLine, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
 import type { ComposerOptions } from './composerOptions';
@@ -203,12 +203,16 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                                 }}
                                 testID="composer-menu-runs-on"
                             >
-                                <Row gap="md" align="center">
-                                    <Icon icon={Monitor} size="md" tone="secondary" />
+                                <Row gap="md" align="start">
+                                    <FirstLine>
+                                        <Icon icon={Monitor} size="md" tone="secondary" />
+                                    </FirstLine>
                                     <Stack flex={1}>
                                         <Text role="body">{t('mobileApp.composer.runsOn', { place: runsOn.place })}</Text>
                                     </Stack>
-                                    <Icon icon={ChevronRight} size="sm" tone="muted" />
+                                    <FirstLine>
+                                        <Icon icon={ChevronRight} size="sm" tone="muted" />
+                                    </FirstLine>
                                 </Row>
                             </Pressable>
                         </>

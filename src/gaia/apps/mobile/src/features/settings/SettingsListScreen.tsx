@@ -3,10 +3,11 @@
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { View, type ScrollView } from 'react-native';
+import { BackHandler, View, type ScrollView } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 
+import { leaveSettings } from '@/features/nav/settingsReturn';
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
 import { Icon, IconButton, ListRow, Screen, SearchField, SectionHeader, Stack, Text } from '@/ui';
@@ -66,9 +67,18 @@ function reveal(scroller: Scroller | null, row: RowView | undefined) {
 export function SettingsListScreen({ initialSection, initialQuery = '' }: { initialSection?: SectionId; initialQuery?: string } = {}) {
     const t = useT();
     const router = useRouter();
-    const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+    const close = () => leaveSettings(router);
     const keyboard = useHardwareKeyboard();
     const focused = useIsFocused();
+    // Android's system back leaves Settings the same way as Close.
+    useEffect(() => {
+        if (!focused) return;
+        const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+            leaveSettings(router);
+            return true;
+        });
+        return () => sub.remove();
+    }, [focused, router]);
     const [selected, setSelected] = useState<SectionId>(() => initialSection ?? current ?? SECTION_ORDER[0]);
     const [outlined, setOutlined] = useState<SectionId | null>(null);
     const [query, setQuery] = useState(initialQuery);
@@ -156,7 +166,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
             ) : null}
             {searching ? null : PHONE_SETTINGS_GROUPS.map((group) => (
                 <View key={group.id}>
-                    {group.sections.length > 1 ? <SectionHeader title={t.bare(group.label)} /> : null}
+                    {/* A one-row group gets a gap, not a heading repeating its name. */}
+                    {group.sections.length > 1 ? <SectionHeader title={t.bare(group.label)} /> : <Stack paddingY="sm" />}
                     {group.sections.map((id) => {
                         const { titleKey, icon } = SETTINGS_SECTIONS[id];
                         return (
