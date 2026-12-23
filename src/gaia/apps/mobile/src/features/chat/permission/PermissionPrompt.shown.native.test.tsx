@@ -11,11 +11,12 @@ import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
-import { ThemeProvider } from '@/ui';
+import { Text, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { KeyboardUpOverride } from '../header/useKeyboardUp';
 import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
+import { PreviewBox } from './PreviewBox';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -436,6 +437,63 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         }
     });
 
+    it('and are laid out at all, without asking for a scroll meanwhile', async () => {
+        const hold = globalThis as { holdPreviewLayout?: boolean };
+        hold.holdPreviewLayout = true;
+        try {
+            const allowableRef: Allowable = { current: null };
+            await mount(shell(COMMAND), { maxHeight: 560, allowableRef });
+            const closed = async () => {
+                await still();
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-allow'));
+                expect(noAnswer).not.toHaveBeenCalled();
+                expect(allowableRef.current?.()).toBeNull();
+                expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
+            };
+            await closed();
+            // The box and its content alone don't say where the command is.
+            await at('perm-preview-content', 0, 620);
+            await at('perm-preview-scroll', 0, 80);
+            await previewHolds(620);
+            await closed();
+            await at('perm-lead-part', 0, 600);
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(noAnswer).not.toHaveBeenCalled();
+            expect(await allow()).toBe(true);
+            expect(allowableRef.current?.()).not.toBeNull();
+        } finally {
+            hold.holdPreviewLayout = false;
+        }
+    });
+
+    it('or the top of the box, when nothing in it is marked as what runs', async () => {
+        const hold = globalThis as { holdPreviewLayout?: boolean };
+        hold.holdPreviewLayout = true;
+        try {
+            const views: (string | null)[] = [];
+            const view = await render(
+                <ThemeProvider>
+                    <PreviewBox maxHeight={100} line={20} maxScale={1} onLeadView={(v) => views.push(v)}>
+                        <Text>note</Text>
+                    </PreviewBox>
+                </ThemeProvider>,
+            );
+            expect(views).toEqual(['measuring']);
+            await at('perm-preview-scroll', 0, 60);
+            await at('perm-preview-content', 0, 400);
+            expect(views).toEqual(['measuring']);
+            await previewHolds(400);
+            expect(views.at(-1)).toBe('scroll');
+            await scrollTo(20);
+            expect(views.at(-1)).toBe('seen');
+            await view.unmount();
+            expect(views.at(-1)).toBeNull();
+        } finally {
+            hold.holdPreviewLayout = false;
+        }
+    });
+
     it('but not when they already are, however much is below', async () => {
         await mount(shell(COMMAND), { maxHeight: 560 });
         await at('perm-lead-part', 0, 600);
@@ -486,12 +544,16 @@ describeNative('a request whose content changes', () => {
 describeNative('what a spoken yes may allow', () => {
     it('is the request in view: nothing before its wait, nor while its details cover it', async () => {
         const allowableRef: Allowable = { current: null };
-        await mount(shell(COMMAND), { maxHeight: 420, allowableRef });
+        // Room for the short preview with the details behind their button; any less opens the full-screen page, which waits again.
+        await mount(shell(COMMAND), { maxHeight: 440, allowableRef });
         await layout('perm-head', 24);
         await layout('perm-answers', 230);
+        await layout('perm-lead-part', 40);
+        await layout('perm-preview-scroll', 60);
         await previewHolds(60);
         expect(allowableRef.current?.()).toBeNull();
         await still();
+        expect(screen.queryByTestId('perm-modal')).toBeNull();
         const seen = allowableRef.current?.();
         expect(seen).toContain('step 30');
         await fireEvent.press(screen.getByTestId('perm-show-details'));
@@ -501,7 +563,7 @@ describeNative('what a spoken yes may allow', () => {
         expect(allowableRef.current?.()).toBeNull();
         await still();
         expect(allowableRef.current?.()).toBe(seen);
-        await screen.rerender(<Card p={shell('ls')} maxHeight={420} allowableRef={allowableRef} />);
+        await screen.rerender(<Card p={shell('ls')} maxHeight={440} allowableRef={allowableRef} />);
         await still();
         expect(allowableRef.current?.()).not.toBe(seen);
     });

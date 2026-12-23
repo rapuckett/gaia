@@ -69,7 +69,7 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { alwaysSentence } from './alwaysSentence';
 import { countBlanks } from './blankRuns';
-import { Lead, PreviewBox, usePreviewSizes } from './PreviewBox';
+import { Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -387,7 +387,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
         v.kind === 'text' ? countBlanks(v.text) : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
     // Whoever is told about it, being emailed; with nobody, a change leads with what changes, under the event it is about.
     const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
-    const changed = people.length ? undefined : rows.find((r) => news.has(r.label));
+    const leadRow = people.length ? undefined : (rows.find((r) => news.has(r.label)) ?? rows[0]);
     const row = ({ label, value }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -412,7 +412,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     );
     return (
         <Stack gap="xs" testID="perm-calendar">
-            {rows.map((r) => (r === changed ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+            {rows.map((r) => (r === leadRow ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
             {people.length ? <Lead row>{told}</Lead> : told}
         </Stack>
     );
@@ -465,7 +465,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     // What it will do each time, under its name and schedule.
     const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
     // An edit that changes none of those leads with its first change, under the automation's name.
-    const leadRow = runs ? rows.find((r) => r.key === runs) : tool === 'edit_automation' ? rows.find((r) => r.key !== 'permission.automation.target') : undefined;
+    const leadRow = runs ? rows.find((r) => r.key === runs) : tool === 'edit_automation' ? (rows.find((r) => r.key !== 'permission.automation.target') ?? rows[0]) : rows[0];
     const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -953,6 +953,12 @@ function ApprovalPage({
     );
 }
 
+/** Opens the details sheet. */
+function DetailsButton(look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' | 'accessibilityActions' | 'onAccessibilityAction'>) {
+    const t = useT();
+    return <Button label={t('mobileApp.permission.showDetails')} iconEnd={ChevronRight} full maxScale={CARD_MAX_SCALE} {...look} testID="perm-show-details" />;
+}
+
 /**
  * GAIA's permission question, inline above the composer. It is not dismissible and the
  * back gesture never answers it: only a button here does, and `busy` disables all of them.
@@ -1004,15 +1010,18 @@ export function PermissionPrompt({
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const { undrawn, report: reportDrawing } = useDrawing();
     const loading = undrawn.pending;
-    // Whether the first lines of what runs are in view; the preview says.
-    const [leadInView, setLeadSeen] = useState(true);
+    const facts = describeCall(prompt, t, windowsPc);
+    const showMain = hasMain(facts);
+    // Whether the first lines of what runs are in view; the preview says, and until it does they aren't.
+    const [leadView, setLeadView] = useState<LeadView | null>(null);
+    const lead = leadView ?? (showMain ? 'measuring' : 'seen');
     // A screen reader reads the box without scrolling it.
     const screenReader = useScreenReader(false);
-    const leadSeen = leadInView || screenReader;
-    const arm = useApprovalArm({ keyboard: true, hold: loading || !leadSeen });
+    const mustScroll = lead === 'scroll' && !screenReader;
+    const arm = useApprovalArm({ keyboard: true, hold: loading || lead === 'measuring' || mustScroll });
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
-    if (loading ? !wasLoading : wasLoading && (arm.ready || !leadSeen)) setWasLoading(loading);
+    if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
     // An early tap: that button looks pressed and the "read first" line shows until the card arms. The tap itself is never kept.
     const [early, setEarly] = useState<{ choice?: PermissionChoice; loading: boolean } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
@@ -1050,7 +1059,6 @@ export function PermissionPrompt({
     }, [prompt.id]);
 
     const { heading, question } = permissionPromptText(prompt, t, markName);
-    const facts = describeCall(prompt, t, windowsPc);
     const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
     // Coded before it goes into the sentence, whose own direction marks would otherwise show as codes.
     const autoReason = autoKey ? t(autoKey, { detail: shownProse(prompt.autoReasonDetail ?? '', false) }) : prompt.autoReason && shownProse(prompt.autoReason, false);
@@ -1100,7 +1108,7 @@ export function PermissionPrompt({
                 AccessibilityInfo.announceForAccessibility(loadingText);
                 return;
             }
-            if (allows && !leadSeen) {
+            if (allows && mustScroll) {
                 AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
                 return;
             }
@@ -1176,7 +1184,6 @@ export function PermissionPrompt({
     );
 
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
-    const showMain = hasMain(facts);
     const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !chatOnly && !!onEverywhere);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const roomBeside = (answersH: number) =>
@@ -1282,7 +1289,7 @@ export function PermissionPrompt({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadSeen={setLeadSeen}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadView={setLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>
@@ -1322,7 +1329,7 @@ export function PermissionPrompt({
                 </Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={early !== null && !early.loading && !wasLoading && leadSeen} kind="fade">
+                <Presence show={early !== null && !early.loading && !wasLoading && !mustScroll} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
                         {t('prompt.armingWait')}
                     </Text>
@@ -1336,7 +1343,7 @@ export function PermissionPrompt({
                 </Presence>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={!leadSeen && !wasLoading && !facts.cut} kind="fade">
+                <Presence show={mustScroll && !wasLoading && !facts.cut} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-scroll-first">
                         {t('mobileApp.approval.scrollFirst')}
                     </Text>
@@ -1445,9 +1452,6 @@ export function PermissionPrompt({
         rearm();
     }, [rearm, typing, oneRow, inSheet, answersHidden, page, detailsUp]);
 
-    const showDetails = (look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' | 'accessibilityActions' | 'onAccessibilityAction'>) => (
-        <Button label={t('mobileApp.permission.showDetails')} iconEnd={ChevronRight} full maxScale={CARD_MAX_SCALE} {...look} testID="perm-show-details" />
-    );
     // The sheet needs the keyboard's room; a draft in the box stays there.
     const openDetails = () => {
         Keyboard.dismiss();
@@ -1525,7 +1529,7 @@ export function PermissionPrompt({
                                 }
                             >
                                 <Stack gap="md">
-                                    {showDetails(guarded(() => setSheetOpen(true)))}
+                                    <DetailsButton {...guarded(() => setSheetOpen(true))} />
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
                                     <View ref={pageButtonsRef}>
@@ -1573,7 +1577,7 @@ export function PermissionPrompt({
                                     </ScrollBox>
                                 ) : inSheet ? (
                                     rowFits ? (
-                                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>{showDetails({ onPress: openDetails })}</View>
+                                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}><DetailsButton onPress={openDetails} /></View>
                                     ) : null
                                 ) : (
                                     <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">

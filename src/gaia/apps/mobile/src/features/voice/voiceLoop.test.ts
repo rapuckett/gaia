@@ -129,8 +129,12 @@ const done = (extra: Partial<StreamEvent> = {}): StreamEvent => ({ type: 'done',
 let current: Rig | null = null;
 const make = (...args: Parameters<typeof rig>) => (current = rig(...args));
 
+// Each test starts later than the last one ended, as real time does: when the app last made a sound outlives a test.
+let clock = Date.UTC(2026, 0, 1);
+
 beforeEach(() => {
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    clock += 60 * 60_000;
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'], now: clock });
     useVoiceStore.setState({ ...VOICE_START });
 });
 afterEach(() => {

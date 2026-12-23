@@ -304,7 +304,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     }
 
     /** GAIA is talking, is about to, or was a moment ago; or the app played anything else. */
-    const voiceInRoom = () => queued.length > ended || Date.now() - quietSince < ECHO_TAIL_MS || soundSince(Date.now() - ECHO_TAIL_MS);
+    const voiceInRoom = () => queued.length > ended || Date.now() - quietSince < ECHO_TAIL_MS || soundSince(Date.now() - ECHO_TAIL_MS + 1);
 
     /** The user's words start here. Hands-free, words that start under GAIA's voice may be its own. */
     function begin(): void {

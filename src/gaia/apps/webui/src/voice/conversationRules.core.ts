@@ -4,7 +4,7 @@
 /** The voice loop's text rules: wake word, quiet, stop words, yes/no and backchannels. No DOM, no stores. */
 
 const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
-const YES = /\b(?:yes|yeah|yep|yup|sure(?: thing)?|of course|all ?right|ok|o k|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
+const YES = /\b(?:yes|yeah|yep|yup|sure(?: thing)?|of course|al(?:l ?)?right|ok|o k|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
 /** What may come with a yes and change nothing: a filler, a courtesy, GAIA's name. */
 const BESIDE_YES = /\b(?:u+m+|u+h+|er+m*|hey|please|thanks|thank you|gaia|gaya|gaea|gaiya|gaija|kaia|kaya|guya|gyah?)\b/gi;
 
