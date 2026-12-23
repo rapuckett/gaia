@@ -7129,7 +7129,7 @@ const messages: Messages = {
     'fileKind.archive': 'Archiv',
     'fileKind.file': 'Datei',
     'fileCard.actions': 'Aktionen für {name}',
-    'fileCard.onPcOnly': 'Öffne diese Datei auf dem PC, auf dem GAIA läuft.',
+    'fileCard.onPcOnly': 'Öffne diese Datei auf deinem PC.',
     'docGroup.images.one': '{n} Bild',
     'docGroup.images.other': '{n} Bilder',
     'docGroup.files.one': '{n} Datei',

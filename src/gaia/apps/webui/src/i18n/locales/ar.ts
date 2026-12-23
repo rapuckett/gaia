@@ -7334,7 +7334,7 @@ const messages: Messages = {
     'fileKind.archive': 'ملف مضغوط',
     'fileKind.file': 'ملف',
     'fileCard.actions': 'إجراءات {name}',
-    'fileCard.onPcOnly': 'افتح هذا الملف على الكمبيوتر الذي يعمل عليه GAIA.',
+    'fileCard.onPcOnly': 'افتح هذا الملف على جهاز الكمبيوتر الخاص بك.',
     'docGroup.images.one': 'صورة واحدة',
     'docGroup.images.other': 'الصور: {n}',
     'docGroup.files.one': 'ملف واحد',

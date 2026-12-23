@@ -210,7 +210,7 @@ describe('selecting a file', () => {
         render(<DocumentCards files={[path('a.xlsx')]} message={2} />);
         await ready();
         fireEvent.click(card('a.xlsx'));
-        await waitFor(() => expect(screen.queryByText('Open this file on the PC running GAIA.')).toBeTruthy());
+        await waitFor(() => expect(screen.queryByText('Open this file on your PC.')).toBeTruthy());
         expect(screen.queryAllByRole('menuitem')).toEqual([]);
         expect(api.openFileOrFolder).not.toHaveBeenCalled();
     });

@@ -7340,7 +7340,7 @@ export const enMessages = {
     'fileKind.archive': 'Archive',
     'fileKind.file': 'File',
     'fileCard.actions': 'Actions for {name}',
-    'fileCard.onPcOnly': 'Open this file on the PC running GAIA.',
+    'fileCard.onPcOnly': 'Open this file on your PC.',
     'docGroup.images.one': '{n} image',
     'docGroup.images.other': '{n} images',
     'docGroup.files.one': '{n} file',
