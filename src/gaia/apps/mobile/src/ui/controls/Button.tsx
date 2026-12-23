@@ -7,6 +7,7 @@ import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } fro
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
 import { Icon } from './Icon';
+import { LockMark, LockReason, useLockReason, type Locked } from './locked';
 import { Pressable, RIPPLE } from './Pressable';
 import { Spinner } from './Spinner';
 import { Row } from '../layout/layout';
@@ -24,6 +25,8 @@ export interface ButtonProps {
     iconEnd?: LucideIcon;
     busy?: boolean;
     disabled?: boolean;
+    /** A setting holds it fixed: a lock before the label, announced disabled, and a tap shows `reason` for 5 s without calling `onPress`. */
+    locked?: Locked;
     /** Looks disabled but still takes a tap, for a caller that answers it itself (an approval still arming). */
     held?: boolean;
     /** Shows the pressed state without a touch. */
@@ -59,6 +62,7 @@ export function Button({
     iconEnd,
     busy,
     disabled,
+    locked,
     held,
     pressed,
     full,
@@ -73,6 +77,7 @@ export function Button({
     testID,
 }: ButtonProps) {
     const { colors, radius } = useTheme();
+    const lock = useLockReason(!!locked);
     const largeText = useLargeText();
     const motion = useMotion();
     // A held button dims like a disabled one but still takes taps; going live fades back instead of snapping.
@@ -89,7 +94,7 @@ export function Button({
     };
     const pressedBg = { primary: colors.actionFillHover, secondary: colors.bgActive, ghost: colors.bgTertiary, danger: colors.dangerDim };
     const v = look[variant];
-    return (
+    const button = (
         <Animated.View
             style={[
                 heldStyle,
@@ -99,9 +104,11 @@ export function Button({
             ]}
         >
             <Pressable
-                onPress={busy ? undefined : onPress}
+                onPress={busy ? undefined : locked ? () => lock.show('self', locked.reason) : onPress}
                 disabled={disabled}
-                dimmed={disabled}
+                locked={!!locked}
+                dimmed={disabled || !!locked}
+                accessibilityHint={locked?.reason}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}
@@ -126,6 +133,7 @@ export function Button({
                     }}
                 >
                     <Row gap="sm" justify="center">
+                        {locked ? <LockMark /> : null}
                         {busy ? (
                             <Spinner size="sm" tone={v.tone} />
                         ) : icon ? (
@@ -142,6 +150,13 @@ export function Button({
                 )}
             </Pressable>
         </Animated.View>
+    );
+    if (!locked) return button;
+    return (
+        <View style={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%' }}>
+            {button}
+            <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
+        </View>
     );
 }
 
