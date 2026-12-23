@@ -512,7 +512,7 @@ const messages: Messages = {
     'composer.agentFastTitle': 'وكيلك هو «سريع وخفيف». انقر لتغييره.',
     'composer.agentFullTitle': 'وكيلك هو «كامل الميزات». انقر لتغييره.',
     'composer.memoryOff': 'التذكر عبر المحادثات: متوقف',
-    'composer.memoryUnknown': 'التذكر عبر المحادثات: غير معروف',
+    'composer.memoryUnknown': 'التذكر عبر المحادثات',
     'composer.memoryOffTitle': 'التذكر عبر المحادثات متوقف في الإعدادات، لذا لا تُحفظ أي محادثة في الذاكرة',
     'composer.memoryUnknownTitle': 'تعذّرت قراءة إعداد الذاكرة. اختر «محادثة خاصة» لإبقاء هذه المحادثة خارج الذاكرة في كل الأحوال.',
     'composer.memoryChipAria': 'الذاكرة لهذه المحادثة: {state}',

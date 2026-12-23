@@ -488,7 +488,7 @@ const messages: Messages = {
     'composer.agentFastTitle': '„Schnell und schlank“ ist dein Agent. Klicke, um ihn zu wechseln.',
     'composer.agentFullTitle': '„Voll ausgestattet“ ist dein Agent. Klicke, um ihn zu wechseln.',
     'composer.memoryOff': 'Chatübergreifend merken: aus',
-    'composer.memoryUnknown': 'Chatübergreifend merken: unbekannt',
+    'composer.memoryUnknown': 'Chatübergreifend merken',
     'composer.memoryOffTitle': 'Chatübergreifend merken ist in den Einstellungen aus, daher wird kein Chat im Gedächtnis gespeichert',
     'composer.memoryUnknownTitle': 'Die Gedächtnis-Einstellung konnte nicht gelesen werden. Wähle „Privater Chat“, um diesen Chat in jedem Fall aus dem Gedächtnis herauszuhalten.',
     'composer.memoryChipAria': 'Gedächtnis für diesen Chat: {state}',

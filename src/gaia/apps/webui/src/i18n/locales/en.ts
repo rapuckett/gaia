@@ -513,7 +513,7 @@ export const enMessages = {
     'composer.agentFastTitle': 'Fast and light is your agent. Click to change it.',
     'composer.agentFullTitle': 'Full\u2011featured is your agent. Click to change it.',
     'composer.memoryOff': 'Remember across chats: off',
-    'composer.memoryUnknown': 'Remember across chats: unknown',
+    'composer.memoryUnknown': 'Remember across chats',
     'composer.memoryOffTitle': 'Remember across chats is off in Settings, so no chat is saved to memory',
     'composer.memoryUnknownTitle': "Couldn't read the memory setting. Choose Private chat to keep this chat out of memory either way.",
     'composer.memoryChipAria': 'Memory for this chat: {state}',

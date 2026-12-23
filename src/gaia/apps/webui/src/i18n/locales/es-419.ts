@@ -455,7 +455,7 @@ const messages: Messages = {
     'composer.agentFastTitle': 'Rápido y ligero es tu agente. Haz clic para cambiarlo.',
     'composer.agentFullTitle': '“Con todas las funciones” es tu agente. Haz clic para cambiarlo.',
     'composer.memoryOff': 'Memoria: desactivada',
-    'composer.memoryUnknown': 'Memoria: desconocida',
+    'composer.memoryUnknown': 'Memoria',
     'composer.memoryOffTitle': 'Recordar entre chats está desactivado en Configuración, así que ningún chat se guarda en la memoria',
     'composer.memoryUnknownTitle': 'No se pudo leer la configuración de memoria. Elige Chat privado para mantener este chat fuera de la memoria de todos modos.',
     'composer.memoryChipAria': 'Memoria para este chat: {state}',
