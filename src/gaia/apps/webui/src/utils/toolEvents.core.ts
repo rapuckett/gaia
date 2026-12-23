@@ -67,6 +67,7 @@ export function permissionRequestNotification(
         autoReasonDetail: typeof event.auto_reason_detail === 'string' && event.auto_reason_detail.trim() ? event.auto_reason_detail.trim() : undefined,
         // A relayed agent sends a summary of the call instead of its args.
         summary: typeof event.summary === 'string' && event.summary ? event.summary : undefined,
+        argsTruncated: event.args_truncated === true || undefined,
         pathFollowUp: followUp || undefined,
         // No timeout from the backend means it waits; don't invent one.
         timeoutSeconds: event.timeout_seconds,

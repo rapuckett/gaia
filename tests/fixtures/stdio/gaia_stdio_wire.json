@@ -43,6 +43,7 @@
       "phase_extension": ["phase", "words", "chars"],
       "command_output_extension": ["lines"],
       "warning_extension": ["level"],
+      "keyed_warning_extension": ["key", "params"],
       "history_cut_extension": ["history_cut"],
       "plan_extension": ["plan"],
       "retracts_answer_extension": ["retracts_answer"],
@@ -54,7 +55,7 @@
     "tool_result": { "fields": ["tool", "render", "data", "preview"], "not_sent_over_stdio": ["render"] },
     "needs_confirmation": {
       "fields": ["run_id", "action", "summary", "confirm_id", "always_scope", "always_label", "risk", "confirm_url", "rerun_question", "needs_person"],
-      "stdio_extension": ["full_summary"],
+      "stdio_extension": ["full_summary", "args_truncated"],
       "not_sent_over_stdio": ["confirm_url", "always_label"]
     },
     "needs_input": {
@@ -111,6 +112,15 @@
     "statuses": ["running", "waiting", "done", "failed"],
     "meta_fields": ["version", "id", "title", "kind", "status", "created_at", "updated_at", "pid", "turns"],
     "transcript_fields": ["user", "answer", "error"]
+  },
+  "samples": {
+    "keyed_warning": {
+      "type": "status",
+      "message": "MCP servers that could not start: notes (it did not answer). Check notes in Settings > Connectors.",
+      "level": "warning",
+      "key": "chat.mcpFailedConnectors",
+      "params": { "reasons": "notes (it did not answer)", "connectors": "notes" }
+    }
   },
   "lemonade_status_values": ["ok", "bad-address", "unauthorized", "server-error", "not-running", "unresponsive", "unreachable"]
 }

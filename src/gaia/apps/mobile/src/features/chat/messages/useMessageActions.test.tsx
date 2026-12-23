@@ -33,8 +33,8 @@ const question: Message = {
 
 async function setup(laterTurns: number, readOnly = false) {
     const client = createFakeClient({ messages: { s: [question] } });
-    const send = (text: string) => {
-        void client.sendMessage('s', text)[Symbol.asyncIterator]().next();
+    const send = (text: string, replaceFrom?: number) => {
+        void client.sendMessage('s', text, { replaceFrom })[Symbol.asyncIterator]().next();
         return true;
     };
     await render(
@@ -68,14 +68,14 @@ describe('message actions', () => {
         expect(client.deleted).toEqual([]);
     });
 
-    it("Edit's Send deletes from the message down, then sends the edited text", async () => {
+    it("Edit's Send asks the edited text in the message's place, deleting nothing first", async () => {
         const client = await setup(0);
         await fireEvent(screen.getByText(question.content), 'longPress');
         await fireEvent.press(screen.getByLabelText(t('msg.edit')));
         await fireEvent.changeText(await screen.findByLabelText(t('msg.editLabel')), 'What did the job copy?');
         await fireEvent.press(screen.getByLabelText(t('msg.editSend')));
-        await waitFor(() => expect(client.sent).toEqual([{ sessionId: 's', message: 'What did the job copy?' }]));
-        expect(client.deleted).toEqual([{ sessionId: 's', messageId: 7 }]);
+        await waitFor(() => expect(client.sent).toEqual([{ sessionId: 's', message: 'What did the job copy?', replaceFrom: 7 }]));
+        expect(client.deleted).toEqual([]);
         await act(async () => {});
     });
 

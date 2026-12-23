@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 
 import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Settings, StartScreen, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
@@ -18,14 +18,14 @@ import { ChatScreen } from './ChatScreen';
 import { MeterSceneData, SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
 import { useResourceChoices } from './header/resourceChoices';
 import { RESOURCE_SCENES, sceneChoices } from './header/resourceScenes';
-import { KeyboardUpOverride } from './header/useKeyboardUp';
+import { KeyboardUpOverride, useKeyboardUp } from './header/useKeyboardUp';
 import { FIXTURES } from './messages/__fixtures__/messages';
 
 /**
  * Developer gallery (`/dev/chat?state=`): the chat screen with a turn running on the PC.
  * `question` (RC-08, CMP-10): a question card waits and the box says Send answer. `approval` (RC-07): the approval-needed card after the run.
  * `question-answered`, `question-answer-failed` (CMP-10): the same question with "Downloads" typed in the box; tap Send answer, and the answer goes through (the card resolves) or the PC refuses it (the error shows and the text returns to the box).
- * `permission-scrolled`: a tool approval card is pinned and the transcript is scrolled up, so the jump button rides above the card. `permission-room`: a short card with room above it, so the button shows. `permission-tall`: a card so tall the list is too short for the button, which hides. `permission-tall-mid` / `-end`: the tall card's details box scrolled to the middle or the end (web only).
+ * `permission-scrolled`: a tool approval card is pinned and the transcript is scrolled up, so the jump button rides above the card. `permission-room`: a short card with room above it, so the button shows. `permission-tall`: a card so tall the list is too short for the button, which hides. `permission-tall-mid` / `-end`: the tall card's preview box scrolled to the middle or the end (web only).
  * `queue` (CMP-12, CMP-13): a queued text with Add to this reply, a failed one with Send again.
  * `env-offline` (SP-17): the chat's internet is off and the session panel is closed, so the offline notice shows above the composer.
  * `agent-fast`, `agent-recovery` (CMP-32): gaiacpp is the agent, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
@@ -34,18 +34,19 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
  * `empty`, `empty-retired` (CV-70): a chat with no messages, and one a retired agent made.
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
- * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, where the buttons go compact. The pinned notices and strip are eligible and hide while the card waits.
+ * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, which opens full screen. The pinned notices and strip are eligible and hide while the card waits.
  * `code-card-ax`: the script, with Always allow, where its heading, warnings and answers can't fit above the composer, as at the largest accessibility text sizes: it opens full screen, Deny and the timer fixed at the bottom (`#scroll=perm-modal-scroll:<px>`, `#tap=perm-show-details`). The web has no text size, so its scene is short instead.
+ * `ask-command`, `ask-command-short`, `ask-write`, `ask-folder`, `ask-blanks`: what runs, shown above the answers: a long command, a short one, a file being written, a folder grant, a command with long runs of blanks; `ask-cleared`: an edit that clears an automation's quiet hours and days; `ask-cut`: a request too long to show, which can only be denied; `ask-huge`: a command of 6,000 lines, also only denied; `ask-longest`, `ask-longest-wrapped`: the longest that can be allowed, 500 short lines and 500 that wrap to 1,000 rows, drawn in parts while Allow waits; `ask-event`: a calendar event with a long description, two guests and several notes, which opens full screen at the largest text on a small phone (web: `&fontScale=2#vp=320x568`), its guests past the page's edge; `ask-files`: twelve new files, one with a long path; `ask-rtl`: lines that begin in Arabic and Hebrew, or have no letters, each shown as written. `-keyboard` shows the first and the write above the keyboard, whose height follows the screen's (`#vp=`).
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
  * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter', 'long-title'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
-/** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
-const KEYBOARD_VIEWPORT = 508;
+/** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
+const keyboardHeight = (window: number) => (window >= 700 ? 336 : window >= 500 ? 260 : 200);
 /** Too short for the code card's details beside its answers, as at the largest text sizes or in landscape; tiny is too short even for its Show details row. */
 const SHORT_VIEWPORT = 630;
 const TINY_VIEWPORT = 560;
@@ -151,6 +152,49 @@ const DIFF_PERMISSION = {
     always_scope: 'edit_file on edit-me.txt',
     timeout_seconds: 600,
 } as StreamEvent;
+const ask = (id: string, fields: Record<string, unknown>) => ({ type: 'permission_request', confirm_id: id, timeout_seconds: 600, ...fields }) as StreamEvent;
+const LONG_COMMAND = [
+    'rsync -a --delete --exclude node_modules --exclude .venv /Users/Shared/gaia-demo/projects/demo-app/ /Volumes/Backup/demo-app/',
+    ...Array.from({ length: 14 }, (_, i) => `tar -czf "/Volumes/Backup/part-${String(i + 1).padStart(2, '0')}.tar.gz" "/Users/Shared/gaia-demo/data/set-${i + 1}"`),
+    'echo "backup finished"',
+].join('\n');
+const ASK_COMMAND = ask('a1', { tool: 'run_shell_command', args: { command: LONG_COMMAND, working_directory: '/Users/Shared/gaia-demo' }, always_scope: `bash_execute:exact:${LONG_COMMAND}` });
+const ASK_WRITE = ask('a2', {
+    tool: 'write_file',
+    tool_label: 'writing file',
+    args: { file_path: '/Users/Shared/gaia-demo/notes/summary.md', content: Array.from({ length: 28 }, (_, i) => `- point ${i + 1} of the summary`).join('\n') },
+    always_scope: 'write_file on summary.md',
+});
+const DEEP_FOLDER = '/Users/Shared/gaia-demo/Documents/Team reports/2026/quarterly-summaries';
+const ASK_FOLDER = ask('a3', {
+    tool: 'edit_file',
+    tool_label: 'editing file',
+    args: { file_path: `${DEEP_FOLDER}/q3.md`, old_content: 'Draft', new_content: 'Final' },
+    always_scope: `changes to files in ${DEEP_FOLDER}`,
+});
+const ASK_FILES = ask('a11', {
+    tool: 'write_files',
+    tool_label: 'writing files',
+    args: {
+        folder: DEEP_FOLDER,
+        files: ['q1.md', 'q2.md', 'q3.md', 'q4.md', 'summary of the whole year for the garden club members.md', 'budget.csv', 'members.csv', 'plants.csv', 'minutes.md', 'events.md', 'photos.md', 'readme.md'].map((name) => ({ path: `${DEEP_FOLDER}/${name}`, content: `# ${name}\n` })),
+    },
+});
+const ASK_EVENT = ask('a9', {
+    tool: 'calendar/create_calendar_event',
+    tool_label: 'changing your calendar',
+    args: {
+        title: 'Garden club picnic',
+        start: '2027-05-15T11:00:00-07:00',
+        end: '2027-05-15T14:00:00-07:00',
+        calendar_account: 'avery@example.com',
+        location: 'Riverside Park, north lawn',
+        description: 'Bring a blanket, a hat and something to share. We meet at the north gate, walk to the lawn together and eat at noon. If it rains, we move to the hall behind the library.',
+        notify_attendees: ['ada@example.com', 'grace@example.com'],
+        _risk_note: ['Another event is on your calendar at that time.', 'Two people get an email about it.', 'The place is outside your usual area.'].join('\n'),
+    },
+    always_scope: 'calendar/create_calendar_event',
+});
 const AX_PERMISSION = { ...CODE_PERMISSION, confirm_id: 'p5', always_scope: 'run_python' } as StreamEvent;
 const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'code-card': CODE_PERMISSION,
@@ -159,6 +203,21 @@ const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'code-card-tiny': CODE_PERMISSION,
     'code-card-ax': AX_PERMISSION,
     'diff-card': DIFF_PERMISSION,
+    'ask-command': ASK_COMMAND,
+    'ask-command-short': ask('a4', { tool: 'run_shell_command', args: { command: 'git status --short' }, always_scope: 'bash_execute:cmd:git status' }),
+    'ask-write': ASK_WRITE,
+    'ask-folder': ASK_FOLDER,
+    'ask-blanks': ask('a5', { tool: 'run_shell_command', args: { command: `echo "start"${' '.repeat(120)}&& echo "next"${'\n'.repeat(25)}echo "end"` } }),
+    'ask-cleared': ask('a6', { tool: 'edit_automation', args: { ref: 'Morning summary', every: '1d', quiet: '', days: '' } }),
+    'ask-cut': ask('a7', { tool: 'run_shell_command', args: { command: `${LONG_COMMAND}\u2026 [+81,204 more characters not shown]` }, args_truncated: true, always_scope: 'bash_execute:cmd:rsync' }),
+    'ask-longest': ask('a9', { tool: 'run_shell_command', args: { command: Array.from({ length: 500 }, (_, i) => `echo ${i + 1}`).join('\n') } }),
+    'ask-longest-wrapped': ask('a10', { tool: 'run_shell_command', args: { command: Array.from({ length: 500 }, (_, i) => `echo ${i + 1} `.padEnd(80, 'word ')).join('\n') } }),
+    'ask-huge': ask('a8', { tool: 'run_shell_command', args: { command: Array.from({ length: 6000 }, (_, i) => `echo ${i + 1}`).join('\n') } }),
+    'ask-event': ASK_EVENT,
+    'ask-files': ASK_FILES,
+    'ask-rtl': ask('a12', { tool: 'run_shell_command', args: { command: '"\u0645\u0631\u062D\u0628\u0627" && ls\n"\u05E9\u05DC\u05D5\u05DD" > notes.txt\n}\n1 > 2\n"\u05D0" && "\u05D1"\ncp \u05D0 \u05D1\nx = \u0639 10 - 3\necho "done"' } }),
+    'ask-command-keyboard': ASK_COMMAND,
+    'ask-write-keyboard': ASK_WRITE,
 };
 const MANY_MESSAGES = FIXTURES.many.messages;
 const FAST_SETTINGS = {
@@ -231,6 +290,11 @@ const sceneDelay = (ms: number) =>
     });
 
 export function ChatGallery({ state, model }: { state: ChatGalleryState; model?: 'none' }) {
+    // Once a real keyboard has been up, the scene follows it.
+    const keyboardUp = useKeyboardUp();
+    const [keyboardSeen, setKeyboardSeen] = useState(false);
+    if (keyboardUp && !keyboardSeen) setKeyboardSeen(true);
+    const { height: windowHeight } = useWindowDimensions();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => {
         const base = createFakeClient({
@@ -320,7 +384,7 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
     useEffect(() => {
         if (!seeded || Platform.OS !== 'web' || !/^permission-tall-(mid|end)$/.test(state)) return undefined;
         const timer = setInterval(() => {
-            const box = document.querySelector<HTMLElement>('[data-testid="perm-details-scroll-scroll"]');
+            const box = document.querySelector<HTMLElement>('[data-testid="perm-preview-scroll"]');
             if (!box || box.scrollHeight <= box.clientHeight) return;
             const room = box.scrollHeight - box.clientHeight;
             box.scrollTop = state.endsWith('end') ? room : Math.round(room / 2);
@@ -336,8 +400,8 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
                   {/* In the app (the web gallery) the outer UIProvider hosts sheets under the app's client; keep this scene's sheets on its own. */}
                   <SheetScope>
                     <ScreenBannerProvider banner={null}>
-                      <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
-                        <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
+                      <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? (keyboardSeen ? null : true) : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
+                        <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: windowHeight - keyboardHeight(windowHeight) } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" />
                         </View>
                       </KeyboardUpOverride.Provider>

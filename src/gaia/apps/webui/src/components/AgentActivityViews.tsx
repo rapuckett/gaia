@@ -213,6 +213,18 @@ export function ChunksView({ chunks }: { chunks: RetrievalChunk[] }) {
 
 // ── Command Output View (Terminal Style) ──────────────────────────────────
 
+/** Marks a block with `data-more` while text is hidden past its end, so its edge fade shows only then. */
+function fadeWhileMore(el: HTMLElement | null) {
+    if (!el) return;
+    const update = () => el.toggleAttribute('data-more', Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 1);
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    // jsdom has no ResizeObserver; a real browser always does.
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    watch?.observe(el);
+    return () => { el.removeEventListener('scroll', update); watch?.disconnect(); };
+}
+
 export function CommandOutputView({ output }: { output: CommandOutput }) {
     const t = useT();
     const [copyState, copy] = useCopyFeedback();
@@ -234,10 +246,10 @@ export function CommandOutputView({ output }: { output: CommandOutput }) {
             )}
             {/* Output reads left to right even inside an Arabic answer. */}
             <Presence show={!!output.stdout} kind="height" appear={false}>
-                <pre className="cmd-stdout" dir="ltr">{markStrayDirection(output.stdout ?? '')}</pre>
+                <pre className="cmd-stdout" dir="ltr" ref={fadeWhileMore}>{markStrayDirection(output.stdout ?? '')}</pre>
             </Presence>
             <Presence show={!!output.stderr} kind="height" appear={false}>
-                <pre className="cmd-stderr" dir="ltr">{markStrayDirection(output.stderr ?? '')}</pre>
+                <pre className="cmd-stderr" dir="ltr" ref={fadeWhileMore}>{markStrayDirection(output.stderr ?? '')}</pre>
             </Presence>
             {output.truncated && <div className="cmd-truncated">{t('activity.truncated')}</div>}
             {!hasOutput && <div className="cmd-empty">{t('activity.noOutput')}</div>}

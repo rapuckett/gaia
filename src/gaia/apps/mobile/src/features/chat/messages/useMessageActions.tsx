@@ -117,21 +117,21 @@ export function useMessageActions(
     const saved = message.id > 0;
     const sessionId = message.session_id;
 
-    // Removes this message (and, to send it again, everything after it), then sends `text` when given.
+    // Deletes this message, or, given `text`, asks it again: this message and what follows stay until the new answer is in.
     const removeFrom = async (text?: string): Promise<boolean> => {
         setFailure(null);
         try {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
-            if (text === undefined) await client.deleteMessage(sessionId, message.id);
-            else {
-                if (loading) throw new GaiaError('mobileApp.chat.stillLoading');
-                const { messages } = await client.getMessages(sessionId);
-                if (hasUnseenAfter(queryClient, sessionId, messages, message.id)) throw new GaiaError('chatError.resendStale');
-                await client.deleteMessagesFrom(sessionId, message.id);
+            if (text === undefined) {
+                await client.deleteMessage(sessionId, message.id);
+                void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+                await queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) });
+                return true;
             }
-            void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-            await queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) });
-            if (text !== undefined) send(text);
+            if (loading) throw new GaiaError('mobileApp.chat.stillLoading');
+            const { messages } = await client.getMessages(sessionId);
+            if (hasUnseenAfter(queryClient, sessionId, messages, message.id)) throw new GaiaError('chatError.resendStale');
+            send(text, message.id);
             return true;
         } catch (error) {
             setFailure(describeHttpFailure(error, t));

@@ -155,7 +155,7 @@ describe('PermissionPrompt', () => {
         expect(screen.queryByTestId('perm-code-risk')).not.toBeInTheDocument();
     });
 
-    it('collapses long code and shows every line on "Show all"', () => {
+    it('shows long code whole, never behind "Show all"', () => {
         const code = Array.from({ length: 30 }, (_, i) => `line_${i + 1} = ${i + 1}`).join('\n');
         useNotificationStore.getState().addNotification(request({
             tool: 'run_python', toolArgs: { code },
@@ -164,13 +164,10 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         const block = screen.getByTestId('perm-code');
-        expect(block.textContent).toContain('line_12 = 12');
-        expect(block.textContent).not.toContain('line_13 = 13');
+        expect(block.textContent).toBe(code);
         // The code block replaces the shortened summary rather than repeating it.
-        expect(screen.getByRole('alertdialog')).not.toHaveTextContent('more lines');
-        fireEvent.click(screen.getByRole('button', { name: 'Show all 30 lines' }));
-        expect(screen.getByTestId('perm-code').textContent).toBe(code);
-        expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent('more lines]');
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
     });
 
     it('splits a relayed command summary with no args into the command and its risk note', () => {
@@ -251,7 +248,7 @@ describe('PermissionPrompt', () => {
         render(<PermissionPrompt sessionId="chat-1" />);
         const dialog = screen.getByRole('alertdialog');
         expect(screen.getByRole('heading')).toHaveTextContent('Allow writing a file?');
-        expect(screen.getByRole('button', { name: 'Always allow writing a file named prompt-test.txt in this chat' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Always allow writing prompt-test.txt in this chat' })).toBeInTheDocument();
         expect(dialog).not.toHaveTextContent('write_file on');
     });
 
@@ -574,9 +571,9 @@ describe('PermissionPrompt heading and question in the UI language', () => {
     });
 
     it.each([
-        ['file', 'write_file on notes.txt', 'السماح دائمًا بـ كتابة ملف notes.txt في هذه المحادثة'],
+        ['file', 'write_file on notes.txt', 'السماح دائمًا بالكتابة في notes.txt في هذه المحادثة'],
         ['folder', 'write_file on files in /private/tmp/plans', 'السماح دائمًا بـ كتابة ملف في plans في هذه المحادثة'],
-        ['changes', 'changes to files in /private/tmp/plans', 'السماح دائمًا بـ تغيير الملفات في plans في هذه المحادثة'],
+        ['changes', 'changes to files in /private/tmp/plans', 'السماح دائمًا بتغيير الملفات في plans في هذه المحادثة'],
     ])('words the file-write question and its always button in Arabic with no English (%s)', (_kind, alwaysScope, button) => {
         useChatStore.setState({ locale: 'ar' });
         useNotificationStore.getState().addNotification(request({
@@ -617,7 +614,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
 
         const alwaysBtn = screen.getAllByRole('button').find((b) => b.textContent?.includes('السماح دائمًا'));
         const alwaysGloss = stripIsolates(alwaysBtn?.querySelector('small')?.textContent ?? '').trim();
-        expect(alwaysGloss).toBe('(Always allow editing a file named notes.txt in this chat)');
+        expect(alwaysGloss).toBe('(Always allow editing notes.txt in this chat)');
         expect(alwaysGloss).not.toMatch(/[\u0600-\u06FF]/);
     });
 
@@ -636,7 +633,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
             'O GAIA precisa da sua autorização antes de gravar um arquivo.',
         );
         const alwaysBtn = screen.getAllByRole('button').find((b) => b.textContent?.includes('Sempre permitir'));
-        expect(alwaysBtn).toHaveTextContent('Sempre permitir gravar um arquivo chamado notes.txt nesta conversa');
+        expect(alwaysBtn).toHaveTextContent('Sempre permitir gravar em notes.txt nesta conversa');
         expect(translator('pt-BR').bare('tool.write_file.active')).toBe('Gravando arquivo');
     });
 

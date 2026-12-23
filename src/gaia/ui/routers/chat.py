@@ -43,6 +43,7 @@ from ..dependencies import get_db
 from ..devices import push
 from ..devices.changes import name_label, record_device_change
 from ..models import ChatRequest, ChatResponse, WireModel
+from ..replaced_turns import forget_replaced_turns
 from ..restart_recovery import CANCELLED_TURN_NOTICE
 from ..run_manager import run_manager
 from ..security import (
@@ -141,6 +142,14 @@ async def send_message(
     )
     if not request.stream:
         refuse_unstreamed_sidecar_chat(request.agent_type)
+    if request.replace_from is not None:
+        replaced = db.get_message_record(request.session_id, request.replace_from)
+        if replaced is None or replaced["role"] != "user":
+            raise HTTPException(
+                status_code=404,
+                detail="The question to ask again is no longer in this chat. "
+                "Reopen the chat, then try again.",
+            )
 
     # ── Per-session lock ─────────────────────────────────────────────
     # setdefault is atomic: safe under concurrent requests for the same session
@@ -201,13 +210,23 @@ async def send_message(
     question_id = None
     if not request.stream:
         try:
-            question_id = db.begin_turn(sid, request.message, picked)
+            question_id = db.begin_turn(
+                sid, request.message, picked, request.replace_from
+            )
             _set_provisional_title(db, sid, request.message)
             if takes_line:
                 await turn_queue.acquire(sid)
                 holds_turn = True
         except TurnCancelled:
-            db.add_message(sid, "assistant", "Cancelled.", ends_turn=True, stopped=True)
+            db.add_message(
+                sid,
+                "assistant",
+                "Cancelled.",
+                ends_turn=True,
+                stopped=True,
+                answered=False,
+                no_answer=True,
+            )
             session_lock.release()
             raise HTTPException(
                 status_code=409,
@@ -216,7 +235,14 @@ async def send_message(
             )
         except asyncio.CancelledError:
             # The client left while waiting: close the turn it saved.
-            db.add_message(sid, "assistant", "Cancelled.", ends_turn=True)
+            db.add_message(
+                sid,
+                "assistant",
+                "Cancelled.",
+                ends_turn=True,
+                answered=False,
+                no_answer=True,
+            )
             session_lock.release()
             raise
         except BaseException:
@@ -256,7 +282,12 @@ async def send_message(
 
             async def _stream():
                 try:
-                    db.begin_turn(request.session_id, request.message, picked)
+                    db.begin_turn(
+                        request.session_id,
+                        request.message,
+                        picked,
+                        request.replace_from,
+                    )
                     _set_provisional_title(db, request.session_id, request.message)
                     # The detached lifecycle owns producer + persistence;
                     # this subscriber only relays buffered and live events.
@@ -308,6 +339,7 @@ async def send_message(
                         index_failures=turn_box.get("index_failures") or None,
                         ends_turn=True,
                         failed=bool(turn_box.get("failed")),
+                        answered=bool(response_text and turn_box.get("answered")),
                     )
                     if "recording" in turn_box:
                         turn_box["recording"].link_message(msg_id)
@@ -351,6 +383,8 @@ async def send_message(
                 )
             finally:
                 _record_run_outcome(db, request.session_id, run_status)
+                if request.replace_from is not None:
+                    _spawn_background(asyncio.to_thread(forget_replaced_turns, db))
                 session_lock.release()
     finally:
         if holds_turn:
@@ -450,6 +484,24 @@ async def confirm_tool(request: ToolConfirmRequest, http_request: Request):
     return answer
 
 
+#: An allow that names no prompt could land on whichever one is live by then.
+APPROVAL_NEEDS_ID = {
+    "code": "approval_needs_id",
+    "message": (
+        "An approval must name the request it answers. Open the chat and answer "
+        "the request shown there."
+    ),
+}
+#: The prompt shows only part of what it would run, so it is never allowed.
+REQUEST_CUT_SHORT = {
+    "code": "request_cut_short",
+    "message": (
+        "This request was too long to show in full, so it can only be denied. "
+        "Deny it and ask GAIA to do it in smaller steps."
+    ),
+}
+
+
 async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request):
     from .._chat_helpers import _active_sse_handlers
 
@@ -463,14 +515,13 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
     if request.everywhere and request.always and request.approved:
         # A rule for every chat outlives this chat: the PC or an allowed device only.
         require_pc_or_allowed_device(http_request)
-        if not request.confirm_id:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Allowing a call in every chat needs the prompt's confirm_id, "
-                    "so a late click can't allow a newer prompt."
-                ),
-            )
+    if request.approved and not request.confirm_id:
+        raise HTTPException(status_code=422, detail=APPROVAL_NEEDS_ID)
+    if request.approved and (
+        handler.relay_deny_only(request.confirm_id)
+        or handler.confirm_deny_only(request.confirm_id)
+    ):
+        raise HTTPException(status_code=409, detail=REQUEST_CUT_SHORT)
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale, http_request)
     if request.changes:

@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { Presence, Swap } from './components/motion';
@@ -45,9 +45,9 @@ import { useWindowTitle } from './hooks/useWindowTitle';
 import { isModalOpen } from './hooks/useEscapeToClose';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { startActiveRunsPoll } from './services/activeRuns';
-import { startQueueDispatcher } from './services/queueDispatch';
+import { applyStatusOutcome, startQueueDispatcher } from './services/queueDispatch';
 import * as api from './services/api';
-import { createStatusPoller, modelServerHealth, type StatusOutcome } from './services/statusPoll';
+import { createStatusPoller, mayBeStarting, modelServerHealth, type StatusOutcome } from './services/statusPoll';
 import { log, logBanner } from './utils/logger';
 import { announceMobileAccess, useMobileAccessRequests } from './utils/mobileAccessEvents';
 import { getSessionHash } from './utils/format';
@@ -63,6 +63,7 @@ import { FLAGSHIP_AGENT_ID, FlagshipMissing, hasFlagshipAgent, isFlagshipMissing
 import { runWhileVisible } from './utils/visibleInterval';
 import { RETRY_INITIAL_MS, retryUntilOk, type Retrier } from './utils/retry';
 import { shouldShowStartupScreen } from './utils/startupGate';
+import { lazyPage, warmPages } from './utils/lazyPage';
 import { DamagedFileScreen } from './components/DamagedFileScreen';
 import { StartupFailed, StartupWaiting } from './components/StartupScreen';
 import { getT, useT } from './i18n/useT';
@@ -71,13 +72,13 @@ import { MOBILE_MAX_PX } from './utils/constants';
 import { startAgentTerminal } from './terminal/terminalActions';
 import type { SetupCheck, StartCard } from './types';
 
-// Heavy, occasional screens load on first use.
-const MemoryDashboard = lazy(() => import('./components/MemoryDashboard').then((m) => ({ default: m.MemoryDashboard })));
-const UsageDashboard = lazy(() => import('./components/UsageDashboard').then((m) => ({ default: m.UsageDashboard })));
-const ScheduleManager = lazy(() => import('./components/ScheduleManager').then((m) => ({ default: m.ScheduleManager })));
-const DocumentLibrary = lazy(() => import('./components/DocumentLibrary').then((m) => ({ default: m.DocumentLibrary })));
-const FileBrowser = lazy(() => import('./components/FileBrowser').then((m) => ({ default: m.FileBrowser })));
-const MobileAccessModal = lazy(() => import('./components/MobileAccessModal').then((m) => ({ default: m.MobileAccessModal })));
+// Heavy, occasional screens stay out of the startup bundle and are fetched once the app is up.
+const MemoryDashboard = lazyPage(() => import('./components/MemoryDashboard').then((m) => m.MemoryDashboard));
+const UsageDashboard = lazyPage(() => import('./components/UsageDashboard').then((m) => m.UsageDashboard));
+const ScheduleManager = lazyPage(() => import('./components/ScheduleManager').then((m) => m.ScheduleManager));
+const DocumentLibrary = lazyPage(() => import('./components/DocumentLibrary').then((m) => m.DocumentLibrary));
+const FileBrowser = lazyPage(() => import('./components/FileBrowser').then((m) => m.FileBrowser));
+const MobileAccessModal = lazyPage(() => import('./components/MobileAccessModal').then((m) => m.MobileAccessModal));
 
 /** `checking` waits for readiness; `upgrading` blocks while an embedded server is replaced;
  * `needed` is the actual first-run flow. */
@@ -458,7 +459,6 @@ function App() {
         setBackendSlow(false);
         setBackendError(null);
         useChatStore.getState().setBackendStalled(false);
-        setBackendConnected(true);
         // One slow health probe under load is not an outage.
         failCount.current = status.lemonade_running ? 0 : failCount.current + 1;
         const prev = useChatStore.getState().systemStatus;
@@ -467,10 +467,12 @@ function App() {
         } else {
             setSystemStatus({ ...prev, download_progress: status.download_progress });
         }
+        // After the status, or a waiting message would go to a backend that is still starting.
+        setBackendConnected(true);
     }, [setBackendConnected, setSystemStatus]);
     const applyStatusRef = useRef(applyStatus);
     applyStatusRef.current = applyStatus;
-    const [statusPoller] = useState(() => createStatusPoller((outcome) => applyStatusRef.current(outcome)));
+    const [statusPoller] = useState(() => createStatusPoller((outcome) => applyStatusOutcome(outcome, applyStatusRef.current)));
     const checkSystemStatus = statusPoller.check;
     refreshStatus.current = checkSystemStatus;
 
@@ -648,7 +650,8 @@ function App() {
     const startChat = useCallback(async (text: string, { voice = false } = {}) => {
         setCreateError(null);
         setHeldForAgent(false);
-        if (!(await ensureModel('chat'))) {
+        // While GAIA starts the message waits in the chat's queue, which checks the model when it sends.
+        if (!mayBeStarting(useChatStore.getState()) && !(await ensureModel('chat'))) {
             setDraftText(text);
             return false;
         }
@@ -963,7 +966,9 @@ function App() {
         initialized,
         mainUiShownRef.current,
     );
-    if (!showStartup && setup.state !== 'needed' && setup.state !== 'backendDown') mainUiShownRef.current = true;
+    const mainUiUp = !showStartup && setup.state !== 'needed' && setup.state !== 'backendDown';
+    if (mainUiUp) mainUiShownRef.current = true;
+    useEffect(() => { if (mainUiUp) void warmPages(); }, [mainUiUp]);
 
     // Nothing answers until it is repaired, whatever else was on screen.
     if (damagedFile) {
@@ -1143,7 +1148,7 @@ function App() {
 
             <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
             <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
-            <Presence show={showFileBrowser} className="presence--exit-only"><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
+            <Presence show={showFileBrowser} className="presence--exit-only" z={100}><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
             <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
                 <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
             </Presence>

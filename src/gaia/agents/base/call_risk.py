@@ -56,6 +56,16 @@ EXACT_TEXT_ARG = "_exact_text"
 #: read when the prompt is built: ``{"text", "hidden_lines"}`` or ``{"unreadable"}``.
 SCRIPT_ARG = "_script"
 
+
+def script_cut(args: Any) -> bool:
+    """Whether the prompt shows only part of the script a call runs, or none of it."""
+    script = args.get(SCRIPT_ARG) if isinstance(args, dict) else None
+    if not isinstance(script, dict):
+        return False
+    hidden = script.get("hidden_lines")
+    return "unreadable" in script or (isinstance(hidden, int) and hidden > 0)
+
+
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})
 
 _FILE_WRITE_TOOLS = frozenset(

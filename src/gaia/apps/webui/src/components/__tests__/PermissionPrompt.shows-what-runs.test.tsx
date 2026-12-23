@@ -65,7 +65,7 @@ describe('a permission card shows what will run', () => {
 
     it('shows every line of a multi-line command', () => {
         const card = show({ toolArgs: { command: 'echo ok > n1.txt\r\ndel plain.txt' } });
-        const shown = card.querySelector('.perm-card-exact, .perm-card-detail code')?.textContent ?? '';
+        const shown = card.querySelector('[data-testid="perm-command"]')?.textContent ?? '';
         expect(shown).toContain('echo ok > n1.txt');
         expect(shown).toContain('del plain.txt');
     });

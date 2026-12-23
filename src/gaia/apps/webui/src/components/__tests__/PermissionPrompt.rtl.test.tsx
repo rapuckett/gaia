@@ -108,11 +108,13 @@ describe('permission prompt in Arabic', () => {
         expect(screen.getByRole('button', { name: /Allow for this chat/ })).toHaveTextContent('السماح في هذه المحادثة');
     });
 
-    it('labels a long code block\'s toggle in Arabic', () => {
+    it('shows long code whole and left to right in Arabic, with no toggle', () => {
         const long = Array.from({ length: 20 }, (_, i) => `print(${i})`).join('\n');
         prompt({ tool: 'run_python', toolLabel: 'running python', toolArgs: { code: long } });
-        fireEvent.click(screen.getByRole('button', { name: /Show all 20 lines/ }));
-        expect(screen.getByRole('button', { name: /Show less/ })).toHaveTextContent('عرض أقل');
+        const block = screen.getByTestId('perm-code');
+        expect(block).toHaveAttribute('dir', 'ltr');
+        expect(block.textContent).toBe(long);
+        expect(screen.queryByRole('button', { name: /عرض|Show all/ })).toBeNull();
     });
 
     it('keeps a relayed command left to right', () => {
@@ -143,7 +145,7 @@ describe('permission prompt in Arabic', () => {
         const arabicOnly = always.cloneNode(true) as HTMLElement;
         arabicOnly.querySelectorAll('small').forEach((g) => g.remove());
         expect(stripIsolates(arabicOnly.textContent ?? '').trim()).toBe(
-            `السماح دائمًا بـ تشغيل ${command} في هذه المحادثة`,
+            `السماح دائمًا بتشغيل ${command} في هذه المحادثة`,
         );
         expect(always.textContent).not.toContain('`');
         expect(arabicOnly.textContent).not.toContain('Run');
@@ -167,7 +169,7 @@ describe('permission prompt in Arabic', () => {
         const arabicOnly = always.cloneNode(true) as HTMLElement;
         arabicOnly.querySelectorAll('small').forEach((g) => g.remove());
         expect(stripIsolates(arabicOnly.textContent ?? '').trim()).toBe(
-            'السماح دائمًا بـ تشغيل أوامر git في هذه المحادثة',
+            'السماح دائمًا بتشغيل أوامر git في هذه المحادثة',
         );
         expect(arabicOnly.textContent).not.toContain('Run');
         const ltr = [...always.querySelectorAll('bdi[dir="ltr"]')].map((el) => el.textContent);

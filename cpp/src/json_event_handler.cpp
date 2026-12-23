@@ -164,10 +164,13 @@ struct JsonEventOutputHandler::State {
                       {"summary", approvalSummary(tool, args, note) + notes},
                       {"confirm_id", id}};
         // The summary cuts long text; the terminal UI shows this copy and asks for it to be read to the end.
-        const std::string uncut = approvalFullSummary(tool, args);
+        bool cut = false;
+        const std::string uncut = approvalFullSummary(tool, args, &cut);
         if (!uncut.empty()) {
             event["full_summary"] = uncut + (note.empty() ? "" : "\n\n" + visible(note, Shown::Line)) + notes;
         }
+        // Too long to show even in full: the card can only be denied, as the Python agent's.
+        if (cut) event["args_truncated"] = true;
         if (tool != kPathAccessPrompt) event["risk"] = toolRisk(tool);
         if (!key.empty()) event["always_scope"] = grantLabel(key);
 
@@ -206,6 +209,13 @@ struct JsonEventOutputHandler::State {
             const bool stopped = stop();
             lock.lock();
             if (stopped) return ToolConfirmResult::UNATTENDED;
+        }
+        if (cut && (decision == "allow" || decision == "always")) {
+            lock.unlock();
+            write({{"type", "status"},
+                   {"message", "Refused to allow " + visible(tool, Shown::Name) +
+                                   ": part of this request is too long to show, so it can't be allowed."}});
+            return ToolConfirmResult::DENY;
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;
         // Without a grant key "always" was not offered: it allows this one call.
@@ -705,6 +715,13 @@ void JsonEventOutputHandler::printWarning(const std::string& message) {
     emit({{"type", "status"},
           {"status", "warning"},
           {"message", message}});
+}
+
+void JsonEventOutputHandler::printKeyedWarning(const std::string& message, const std::string& key,
+                                               const json& params) {
+    if (!stdio()) return printWarning(message);
+    flushTokens();
+    emit({{"type", "status"}, {"message", message}, {"level", "warning"}, {"key", key}, {"params", params}});
 }
 
 void JsonEventOutputHandler::printInfo(const std::string& message) {

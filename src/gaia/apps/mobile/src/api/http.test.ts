@@ -199,6 +199,12 @@ describe('createHttpClient requests', () => {
         expect(JSON.parse(calls[1]!.body!)).toEqual({ session_id: 'sid', message: 'hi', stream: true });
     });
 
+    it('sendMessage: replaceFrom asks the saved question again as replace_from', async () => {
+        const { fetch, calls } = createRecordingFetch(() => streamResponse(['data: {"type":"done"}\n\n']));
+        await collect(createHttpClient({ baseUrl: BASE, fetch }).sendMessage('sid', 'hi', { replaceFrom: 7 }));
+        expect(JSON.parse(calls[0]!.body!)).toEqual({ session_id: 'sid', message: 'hi', stream: true, replace_from: 7 });
+    });
+
     const JSON_HEADERS = { ...UI_HEADERS, 'Content-Type': 'application/json' };
     it.each<[string, (c: GaiaClient) => Promise<unknown>, string, string, Record<string, string>, unknown]>([
         ['getSession', (c) => c.getSession('a b'), 'GET', '/api/sessions/a%20b', UI_HEADERS, undefined],
@@ -235,6 +241,14 @@ describe('createHttpClient requests', () => {
             '/api/chat/confirm-tool',
             JSON_HEADERS,
             { session_id: 's1', approved: true, always: true, everywhere: true, confirm_id: 'c1' },
+        ],
+        [
+            'confirmTool, always allow changes',
+            (c) => c.confirmTool({ session_id: 's1', approved: true, always: true, changes: true, confirm_id: 'c1' }),
+            'POST',
+            '/api/chat/confirm-tool',
+            JSON_HEADERS,
+            { session_id: 's1', approved: true, always: true, changes: true, confirm_id: 'c1' },
         ],
         [
             'confirmTool, a deny never carries every chat',

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionPrompt, shortScope } from '../PermissionPrompt';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { translator } from '../../i18n/translator';
+import { useChatStore } from '../../stores/chatStore';
 import type { GaiaNotification } from '../../types/agent';
 
 const originalRespond = useNotificationStore.getState().respondToPermission;
@@ -25,8 +26,37 @@ beforeEach(() => {
     useNotificationStore.setState({ notifications: [], respondToPermission: vi.fn().mockResolvedValue(undefined) });
 });
 afterEach(() => {
+    useChatStore.setState({ locale: 'en' });
     localStorage.clear();
     useNotificationStore.setState({ notifications: [], respondToPermission: originalRespond });
+});
+
+describe('the Always button is one sentence', () => {
+    const scope = { tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: '/x/notes.txt', content: 'x' }, alwaysScope: 'write_file on notes.txt', alwaysLabel: 'writing notes.txt' };
+
+    it.each([
+        ['en', 'Always allow writing notes.txt in this chat'],
+        ['de', 'Schreiben in notes.txt in diesem Chat immer erlauben'],
+    ])('says it in %s', (locale, sentence) => {
+        useChatStore.setState({ locale });
+        show(scope);
+
+        expect(screen.getByTestId('perm-always').textContent).toContain(sentence);
+    });
+
+    it('says the every-chat sentence the phone says', () => {
+        useChatStore.setState({ locale: 'de' });
+        show({ ...scope, confirmId: 'c-1' });
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        expect(screen.getByTestId('perm-always').textContent).toContain('Schreiben in notes.txt in jedem Chat immer erlauben');
+    });
+
+    it('words a code change as one sentence too', () => {
+        show({ tool: 'replace_function', toolLabel: 'changing code in a file', toolArgs: { file_path: '/x/app.py' }, alwaysScope: 'replace_function on app.py' });
+
+        expect(screen.getByTestId('perm-always').textContent).toContain('Always allow changing code in app.py in this chat');
+    });
 });
 
 describe('plain permission wording', () => {

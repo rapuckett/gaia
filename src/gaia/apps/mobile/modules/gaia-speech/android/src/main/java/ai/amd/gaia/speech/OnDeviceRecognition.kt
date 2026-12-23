@@ -128,7 +128,9 @@ internal class OnDeviceListening(
       voiceStep("listen", "ready")
     }
 
-    override fun onBeginningOfSpeech() {}
+    override fun onBeginningOfSpeech() {
+      send(id, "speechStart", emptyMap())
+    }
 
     // rmsdB runs about -2 to 10; the UI wants a 0..1 meter.
     override fun onRmsChanged(rmsdB: Float) {
