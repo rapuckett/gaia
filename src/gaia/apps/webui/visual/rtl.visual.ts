@@ -6035,6 +6035,33 @@ const smallTargets = (page: Page, selector: string): Promise<string[]> =>
         .filter(({ box }) => box.width > 0 && (box.width < 43.5 || box.height < 43.5))
         .map(({ box, name }) => `${name.trim()} ${Math.round(box.width)}x${Math.round(box.height)}`));
 
+for (const locale of ['en', 'ar']) {
+    test(`a phone sidebar row's menu shows in full and takes the tap (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.locator('.sidebar-toggle').click();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await expect(row).toBeVisible();
+        await row.locator('.sb-row-more').click();
+        const menu = page.locator('.popover[role="dialog"]');
+        await expect(menu).toBeVisible();
+        await shot(page, `sidebar-row-menu-phone-${locale}`);
+        const box = (await menu.boundingBox())!;
+        expect(box.height, 'the row menu collapsed').toBeGreaterThan(3 * 44);
+        const first = await menu.locator('.popover-item').first().evaluate((el) => {
+            const b = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            return hit === el || el.contains(hit);
+        });
+        expect(first, 'the first item is covered by something else').toBe(true);
+        const drawer = (await page.locator('.sb').boundingBox())!;
+        const id = (await menu.locator('.sb-row-menu-id').boundingBox())!;
+        expect(box.x, 'the menu starts outside the drawer').toBeGreaterThanOrEqual(drawer.x);
+        expect(box.x + box.width, 'the menu ends outside the drawer').toBeLessThanOrEqual(drawer.x + drawer.width);
+        expect(id.x + id.width, 'the session ID runs past the menu').toBeLessThanOrEqual(box.x + box.width);
+    });
+}
+
 for (const locale of ['en', 'de', 'ar']) {
     for (const theme of ['light', 'dark'] as const) {
         test(`the Settings menu never sits above a section at phone width (${locale}, ${theme})`, async ({ page }) => {
@@ -15740,6 +15767,7 @@ for (const [theme, palette, locale] of [['light', 'default', 'en'], ['dark', 'de
         await box.press('Enter');
         await expect(page.locator('.flow-live-row')).toContainText('weather.gov');
         await expect(page.locator('.sb .status-ring.is-needs')).toHaveCount(1);
+        await page.waitForTimeout(400);
         await shot(page, `status-${theme}-${palette}-${locale}`);
         expect(await audit(page)).toEqual([]);
         expect(await faint(page, ['.sb', '.session-panel', '.agent-activity', '.composer'])).toEqual([]);
