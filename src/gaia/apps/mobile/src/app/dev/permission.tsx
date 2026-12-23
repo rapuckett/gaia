@@ -70,8 +70,7 @@ interface Fixture {
     props: Omit<PermissionPromptProps, 'onAnswer'>;
 }
 
-function useFixtures(): Fixture[] {
-    const [now] = useState(() => Date.now());
+function useFixtures(now: number): Fixture[] {
     return useMemo(
         () => [
             { id: 'shell', label: 'Shell command', props: { prompt: SHELL } },
@@ -358,10 +357,12 @@ function useFixtures(): Fixture[] {
 
 export default function PermissionGalleryRoute() {
     const { only } = useLocalSearchParams<{ only?: string }>();
-    const fixtures = useFixtures();
-    const [last, setLast] = useState('none');
     // Bumping it remounts every card, so each one's arm wait starts over.
     const [round, setRound] = useState(0);
+    // Read on mount and on each "Show it again", so the timed cards start their countdown then.
+    const [now, setNow] = useState(() => Date.now());
+    const fixtures = useFixtures(now);
+    const [last, setLast] = useState('none');
     // Each card's "Keep for every chat", ticked where its fixture starts so.
     const [everywhere, setEverywhere] = useState<Record<string, boolean>>({});
     if (!devGalleryEnabled()) return <Redirect href="/" />;
@@ -372,7 +373,10 @@ export default function PermissionGalleryRoute() {
             <Screen scroll>
                 <Stack gap="xl" padding="lg">
                     <Text role="caption" tone="muted">{`Last answer: ${last}`}</Text>
-                    <Button label="Show it again" variant="secondary" onPress={() => setRound((n) => n + 1)} />
+                    <Button label="Show it again" variant="secondary" onPress={() => {
+                            setNow(Date.now());
+                            setRound((n) => n + 1);
+                        }} />
                     <Button label="Reset last answer" variant="secondary" onPress={() => setLast('none')} />
                     {shown.map((f) => (
                         <Stack key={f.id} gap="sm">

@@ -69,4 +69,20 @@ describeNative('/dev/permission scenes', () => {
         fireEvent.press(allow());
         expect(screen.getByText(new RegExp(`Last answer: ${id}: once`))).toBeTruthy();
     });
+
+    it('ten: the 10-second card is not expired right after mount, nor after Show it again', async () => {
+        mockOnly = 'ten';
+        mount();
+        const expired = () => screen.queryByText(t('prompt.expired'), opts);
+        expect(expired()).toBeNull();
+        await act(async () => {
+            jest.advanceTimersByTime(5000);
+        });
+        fireEvent.press(screen.getByText('Show it again'));
+        expect(expired()).toBeNull();
+        await act(async () => {
+            jest.advanceTimersByTime(9000);
+        });
+        expect(expired()).toBeNull();
+    });
 });
