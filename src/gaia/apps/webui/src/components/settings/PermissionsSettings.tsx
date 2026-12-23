@@ -11,6 +11,7 @@ import type { DefaultPermissionMode, PermissionMode, SessionPermissions } from '
 import type { SavedGrant } from '../../services/chatTurnApi';
 import { announcePermissionMode } from '../../utils/permissionModeEvents';
 import { RadioGroup } from '../RadioGroup';
+import { InToastDock } from '../ToastDock';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import { visibleStrict } from '../CalendarApproval';
 import type { MessageKey } from '../../i18n/registry';
@@ -217,7 +218,7 @@ export function PermissionsSettings() {
                 ))}
                 </SettingsDisclosure>
             )}
-            {revokedAll && <div className="toast app-restore-toast">{t('settings.permissions.revokedAll')}</div>}
+            {revokedAll && <InToastDock><div className="toast app-restore-toast">{t('settings.permissions.revokedAll')}</div></InToastDock>}
         </div>
     );
 }

@@ -79,6 +79,7 @@ const NOT_OVER_THE_PANE: Record<string, string> = {
     'components/SkillMention.tsx': 'its hover note sits on a /skill word in the composer or a sent message, in the chat column',
     'components/browser-pane/PageDialogBar.tsx': "a bar in the pane's own toolbar area, above the page, never over it",
     'components/settings/LocalModelsSections.tsx': 'portals its downloads list into a slot inside the settings dialog, which joins the registry',
+    'components/ToastDock.tsx': 'portals toasts into the bottom dock: not a dialog, and it takes no keys',
     'components/setup/SetupFooter.tsx': "portals its buttons into the setup screen's own footer row, inline",
 };
 

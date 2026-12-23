@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { pauseUndo, resumeUndo, undoNow, useUndoStore, type UndoHold } from '../stores/undoStore';
 import { Presence } from './motion';
+import { InToastDock } from './ToastDock';
 import './UndoBar.css';
 
 function UndoBarBody({ message, focus }: { message: UndoHold['message']; focus: boolean }) {
@@ -37,10 +38,12 @@ function UndoBarBody({ message, focus }: { message: UndoHold['message']; focus: 
 export function UndoBar() {
     const entry = useUndoStore((s) => s.entry);
     return (
-        <div className="undo-region" role="status" aria-live="polite" aria-atomic="true">
-            <Presence show={!!entry} kind="slideUp">
-                {entry ? <UndoBarBody key={entry.seq} message={entry.message} focus={entry.focus} /> : null}
-            </Presence>
-        </div>
+        <InToastDock>
+            <div className="undo-region" role="status" aria-live="polite" aria-atomic="true">
+                <Presence show={!!entry} kind="slideUp">
+                    {entry ? <UndoBarBody key={entry.seq} message={entry.message} focus={entry.focus} /> : null}
+                </Presence>
+            </div>
+        </InToastDock>
     );
 }
