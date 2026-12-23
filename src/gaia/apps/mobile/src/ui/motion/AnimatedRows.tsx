@@ -6,6 +6,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { EnterView } from './EnterView';
 import { enteringFrom, exitingFrom, movingFrom } from './layoutAnimations';
+import type { PresenceKind } from './spec';
 import { useMotion } from './useMotion';
 
 /** The `entering`, `exiting` and `layout` props for one list row; `entering` is undefined on Android, so prefer `AnimatedRow`, which fades in there too. */
@@ -23,11 +24,11 @@ export function useListLayout() {
     return useMemo(() => movingFrom(move), [move]);
 }
 
-/** A row that fades in when added, fades out when removed and slides when the rows around it change. */
-export function AnimatedRow({ style, children }: { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+/** A row that fades in when added (`kind="slideUp"` also rises a few points), fades out when removed and slides when the rows around it change. */
+export function AnimatedRow({ kind, style, children }: { kind?: PresenceKind; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
     const layout = useListLayout();
     return (
-        <EnterView layout={layout} style={style}>
+        <EnterView kind={kind} layout={layout} style={style}>
             {children}
         </EnterView>
     );

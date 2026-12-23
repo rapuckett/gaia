@@ -395,7 +395,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Surface>
                         </Stack>
                     )}
-                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onEdit={(id) => { queue.edit(id); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
