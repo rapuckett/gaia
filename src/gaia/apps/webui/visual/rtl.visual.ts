@@ -10802,7 +10802,7 @@ for (const locale of ['en', 'ar'] as const) {
             document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!.click();
             const start = performance.now();
             const frame = () => {
-                seen.push(read());
+                seen.push([...read(), Math.round(performance.now() - start), getComputedStyle(document.querySelector('.perm-slot') ?? document.body).animationDuration.length]);
                 if (performance.now() - start < 4500) requestAnimationFrame(frame);
                 else resolve(seen);
             };
@@ -10810,7 +10810,7 @@ for (const locale of ['en', 'ar'] as const) {
         }));
         await expect(card).toHaveCount(0);
         const moved = edges.map((e, i) => (i ? Math.max(Math.abs(e[0] - edges[i - 1][0]), Math.abs(e[1] - edges[i - 1][1])) : 0));
-        console.log('EDGES', JSON.stringify(edges.map((e) => e.map(Math.round))));
+        console.log('EDGES', JSON.stringify(edges.slice(0, 40).map((e) => e.map(Math.round))));
         const total = Math.abs(edges[edges.length - 1][0] - edges[0][0]) + Math.abs(edges[edges.length - 1][1] - edges[0][1]);
         expect(total, 'answering the card changes the layout').toBeGreaterThan(40);
         expect(moved.filter((d) => d > 0.5).length, 'frames in which the layout moved').toBeGreaterThanOrEqual(3);
