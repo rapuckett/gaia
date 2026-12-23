@@ -204,9 +204,9 @@ describe('DocumentsScreen', () => {
             const pcFolders = { '/Users/me/Contracts': { indexed: 1, failed: 0, skipped: 0, skipped_images: 0, documents: [{ ...doc('k1', 'msa.pdf', 'complete', 100), filepath: '/Users/me/Contracts/msa.pdf' }] as IndexFolderResponse['documents'], errors: [] } };
             const client = createFakeClient({ sessions: [chat], pcFolders });
             await mount(client, 'c1');
-            await openPathStep();
+            const field = await openPathStep();
             await fireEvent.press(screen.getByTestId('docs-path-subfolders'));
-            await fireEvent.changeText(await openPathStep(), '/Users/me/Contracts');
+            await fireEvent.changeText(field, '/Users/me/Contracts');
             await fireEvent.press(screen.getByTestId('docs-path-add'));
             expect(await screen.findByText(/^Added 1 file from "\u2066Contracts\u2069"\.$/)).toBeTruthy();
             expect(client.indexedFolders).toEqual([{ folderPath: '/Users/me/Contracts', recursive: true, sessionId: 'c1' }]);
