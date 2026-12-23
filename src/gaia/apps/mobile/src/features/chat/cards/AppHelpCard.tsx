@@ -12,20 +12,20 @@ import { useMemorySettings, useUpdateMemorySettings } from '@/data';
 import { openLibrary } from '@/features/nav/libraryEntry';
 import { SETTINGS_SECTIONS, type SectionId } from '@/features/settings/sections';
 import { openSettings } from '@/features/settings/openSettings';
+import { sectionPath } from '@/features/settings/sectionPath';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { pickLanguage } from '@/state/languageSwitch';
 import { Row, SegmentedControl, Select, SmallButton, Stack, Surface, Switch, Text, useAppearance } from '@/ui';
-import { Brain, Clock, FileText, Settings, Sparkles } from '@/ui/icons';
+import { Brain, Clock, FileText, Settings } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
 import { UnsupportedCard } from './UnsupportedCard';
 
-const PAGES: Record<AppPage | 'skills', { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | '/skills' | null }> = {
+const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | null }> = {
     memory: { label: 'appHelp.open.memory', icon: Brain, route: '/memory' },
     documents: { label: 'appHelp.open.documents', icon: FileText, route: null },
     schedules: { label: 'appHelp.open.schedules', icon: Clock, route: '/schedules' },
-    skills: { label: 'appHelp.open.skills', icon: Sparkles, route: '/skills' },
 };
 
 const SCHEMES: { value: 'light' | 'dark' | 'system'; label: MessageKey }[] = [
@@ -50,12 +50,10 @@ function usePlace(placeId: string): { label: string; icon: LucideIcon; go: () =>
         return { label: t(page.label), icon: page.icon, go: () => (page.route ? router.push(page.route) : openLibrary(router)) };
     }
     const { section, target, provider } = place;
-    // The PC's Settings › Abilities › Skills is the phone's own Skills screen.
-    if (section === 'skills') return { label: t(PAGES.skills.label), icon: PAGES.skills.icon, go: () => router.push('/skills') };
     if (!(section in SETTINGS_SECTIONS)) return null;
     const id = section as SectionId;
     return {
-        label: t.compose((say) => say('failedTurn.openSettings', { tab: say(`settings.section.${id}`) })),
+        label: t.compose((say) => say('failedTurn.openSettings', { tab: id === 'skills' ? sectionPath(id, say) : say(`settings.section.${id}`) })),
         icon: Settings,
         go: () => openSettings(id, anchorOf(target), undefined, undefined, provider),
     };
