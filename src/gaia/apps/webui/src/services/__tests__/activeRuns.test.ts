@@ -88,7 +88,7 @@ describe('a chat that waited on the user', () => {
     const trayNeedsYou = () => {
         const chatState = useChatStore.getState();
         return buildTrayActivity({
-            ...chatState, setupRunning: false, notifications: useNotificationStore.getState().notifications,
+            ...chatState, setupRunning: false, untitledChat: 'Untitled chat', notifications: useNotificationStore.getState().notifications,
         }).needsYou;
     };
     const poll = async (runs: ActiveRuns) => {

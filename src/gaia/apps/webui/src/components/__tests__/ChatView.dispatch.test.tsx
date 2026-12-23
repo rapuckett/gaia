@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatView } from '../ChatView';
 import { useChatStore } from '../../stores/chatStore';
@@ -155,7 +155,8 @@ describe('ChatView dispatch', () => {
             await new Promise((r) => setTimeout(r, 0));
         });
 
-        expect(screen.queryByLabelText('Messages waiting to send')).toBeNull();
+        // It leaves as queued rows do, so it is gone once its exit has run.
+        await waitFor(() => expect(screen.queryByLabelText('Messages waiting to send')).toBeNull());
     });
 
     it('sends the held opening message once, ahead of a queued one, across status flips (#6644)', async () => {
