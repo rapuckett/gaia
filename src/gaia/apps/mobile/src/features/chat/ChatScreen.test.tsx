@@ -608,11 +608,19 @@ describe('ChatScreen', () => {
                 act(async () => {
                     await new Promise((resolve) => setTimeout(resolve, FULL_SCREEN_SETTLE_MS + 100));
                 });
+            const COMPOSER = 200;
+            /** The room between the header and the composer, which the card and the transcript share. */
+            const roomIs = async (space: number) => {
+                await layout('screen-room', space + COMPOSER);
+                await layout('chat-footer-above', 0);
+                await layout('chat-footer-below', COMPOSER);
+            };
             async function showCard() {
                 const view = await mount(permissionClient(CODE));
                 await sendText('Tidy my project files.');
                 await screen.findByTestId('perm-card');
                 for (const id of ['perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                await roomIs(mockKeyboardUp ? 260 : SPACE);
                 return view;
             }
             /** The card arrives over the keyboard, compact, and the footer overflows; then the keyboard goes down. */
@@ -625,6 +633,60 @@ describe('ChatScreen', () => {
                 mockKeyboardUp = false;
                 await view.rerender(<ChatScreen sessionId={CHAT} />);
             }
+
+            describe('above the keyboard', () => {
+                const COMMAND = { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c4', args: { command: Array.from({ length: 16 }, (_, i) => `echo ${i}`).join('\n') }, timeout_seconds: 600 } as StreamEvent;
+                const WRITE = { type: 'permission_request', tool: 'write_file', confirm_id: 'c5', args: { file_path: '/Users/Shared/a.md', content: 'one\ntwo' }, timeout_seconds: 600 } as StreamEvent;
+                it.each(
+                    [COMMAND, WRITE].flatMap((asked) =>
+                        [700, 420, 340, 300].flatMap((space) => [['transcript', 'card'], ['card', 'transcript']].map((order) => [asked.tool, space, order.join(' then '), asked, order] as const)),
+                    ),
+                )('settles on one layout: %s, %i points of room, laid out %s', async (_tool, space, _order, asked, order) => {
+                    mockKeyboardUp = true;
+                    await mount(permissionClient(asked));
+                    await sendText('Go on');
+                    await screen.findByTestId('perm-card');
+                    await roomIs(space);
+                    const answers = 160;
+                    const text = 336;
+                    const hidden = () => screen.queryByTestId('perm-hide-keyboard') !== null;
+                    // As tall as what it shows: its heading and padding, then a button, or the preview with the answers under it.
+                    const cardHeight = () => (hidden() ? 130 : Math.min(space, 24 + 70 + 98 + 60 + answers));
+                    const switches: string[] = [];
+                    // Every redraw is laid out, and each layout reports its two heights one after the other, behind those still waiting.
+                    const reports: [string, number][] = [];
+                    const lay = () => {
+                        const card = cardHeight();
+                        const heights: Record<string, [string, number]> = { card: ['chat-approval', card], transcript: ['chat-transcript-area', Math.max(0, space - card)] };
+                        reports.push(...order.map((part) => heights[part]!));
+                    };
+                    const parts = async () => {
+                        await layout('perm-head', 24);
+                        await layout('perm-answers', answers);
+                        await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, text);
+                    };
+                    lay();
+                    await parts();
+                    let was = false;
+                    for (let n = 0; n < 60; n++) {
+                        if (hidden() !== was) {
+                            was = hidden();
+                            switches.push(was ? 'hidden' : 'shown');
+                            lay();
+                            if (!was) await parts();
+                        }
+                        const report = reports.shift();
+                        if (!report) break;
+                        await layout(...report);
+                    }
+                    if (hidden() !== was) switches.push(hidden() ? 'hidden' : 'shown');
+                    if (switches.length > 1) console.warn(`${switches.length} switches, ${reports.length} reports still waiting`);
+                    expect(switches.length).toBeLessThanOrEqual(1);
+                    expect(screen.queryByTestId('perm-allow') === null || screen.queryByTestId('perm-preview-box') !== null).toBe(true);
+                    if (space === 700) expect(hidden()).toBe(false);
+                    await act(async () => hold.open());
+                });
+            });
 
             it.each([
                 ['the transcript is measured after the card', ['card', 'transcript']],
@@ -647,6 +709,72 @@ describe('ChatScreen', () => {
                 await act(async () => hold.open());
             });
 
+            it('hides its answers at most once while the keyboard slides in, and shows them once as it slides out', async () => {
+                mockKeyboardUp = true;
+                await showCard();
+                await layout('perm-head', 24);
+                await layout('perm-answers', 160);
+                await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 336);
+                const hidden = () => screen.queryByTestId('perm-hide-keyboard') !== null;
+                const slide = async (rooms: number[]) => {
+                    const seen = [hidden()];
+                    for (const room of rooms) {
+                        await layout('screen-room', room + COMPOSER);
+                        const card = hidden() ? 130 : Math.min(room, 412);
+                        await layout('chat-transcript-area', Math.max(0, room - card));
+                        await layout('chat-approval', card);
+                        if (hidden() !== seen.at(-1)) seen.push(hidden());
+                    }
+                    return seen;
+                };
+                const down = Array.from({ length: 12 }, (_, i) => 700 - i * 36);
+                await slide([700]);
+                expect(await slide(down)).toEqual([false, true]);
+                expect(await slide([...down].reverse())).toEqual([true, false]);
+                await act(async () => hold.open());
+            });
+
+            it('takes less room when what is above or below it grows, and only once', async () => {
+                mockKeyboardUp = true;
+                await showCard();
+                await layout('perm-head', 24);
+                await layout('perm-answers', 160);
+                await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 336);
+                await roomIs(420);
+                expect(screen.queryByTestId('perm-hide-keyboard')).toBeNull();
+                // A queued message, a notice or more lines in the box.
+                await layout('chat-footer-below', COMPOSER + 100);
+                expect(screen.getByTestId('perm-hide-keyboard')).toBeTruthy();
+                await layout('chat-footer-below', COMPOSER);
+                expect(screen.queryByTestId('perm-hide-keyboard')).toBeNull();
+                await layout('chat-footer-above', 100);
+                expect(screen.getByTestId('perm-hide-keyboard')).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it.each([
+                ['opens the page when the card needs more', 400, true],
+                ['stays inline when it fits', 600, false],
+            ])('%s, whatever order its layouts arrive in', async (_, space, opens) => {
+                for (const order of [['chat-transcript-area', 'chat-approval'], ['chat-approval', 'chat-transcript-area']]) {
+                    hold = gate();
+                    const view = await showCard();
+                    await roomIs(space);
+                    await layout('perm-head', 24);
+                    await layout('perm-answers', 318);
+                    // The card grows as its parts are measured, with older reports still arriving.
+                    for (const card of [130, 450, 130, 450]) {
+                        for (const id of order) await layout(id, id === 'chat-approval' ? card : Math.max(1, space - card));
+                    }
+                    expect(screen.queryByTestId('perm-modal')).toBeNull();
+                    await settle();
+                    expect(screen.queryByTestId('perm-modal') !== null).toBe(opens);
+                    await act(async () => hold.open());
+                    await view.unmount();
+                    useChatStreamStore.setState({ turns: {}, resolved: {} });
+                }
+            });
+
             it('stays inline when it arrives over the keyboard and the screen relayouts late once the keyboard is down', async () => {
                 await keyboardGoesDown(24, 260);
                 // The card's parts lay out at full size before the screen has caught up with the keyboard going.
@@ -654,6 +782,7 @@ describe('ChatScreen', () => {
                 await settle();
                 await settle();
                 expect(screen.queryByTestId('perm-modal')).toBeNull();
+                await roomIs(SPACE);
                 await layout('chat-approval', 450);
                 await layout('chat-transcript-area', SPACE - 450);
                 await settle();
@@ -665,6 +794,7 @@ describe('ChatScreen', () => {
             it('opens the page at the largest text size after the keyboard goes down, with the transcript still at 0', async () => {
                 atFontScale(AX_FONT_SCALE);
                 await keyboardGoesDown(92, 700);
+                await roomIs(SPACE);
                 // The card grows to full size; the transcript stays at 0, so it reports no new layout.
                 await layout('perm-answers', 760);
                 await layout('chat-approval', 1000);

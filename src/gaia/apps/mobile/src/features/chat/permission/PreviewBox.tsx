@@ -152,7 +152,8 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
             // With the page moved too, only where it comes to rest counts.
             else if (now.dragged && shows === lastPart.current) setCovered((c) => join(c, both(shownIn(was, shows), shownIn(now, shows))));
             lastPart.current = shows;
-            onContent?.(now.content + 2);
+            // Not laid out yet is not a height of nothing.
+            if (now.content > 0) onContent?.(now.content + 2);
         },
         [onContent, page],
     );

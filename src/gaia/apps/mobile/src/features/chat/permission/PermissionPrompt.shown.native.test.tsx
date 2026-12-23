@@ -791,6 +791,24 @@ describeNative('what the full-screen page has shown', () => {
         expect(await tapped()).toBe(true);
     });
 
+    it('is read again after the box stops being pinned, and after it is pinned again', async () => {
+        await openPage();
+        const fits = { head: 24, region: 400, pinned: 220 };
+        const tooTall = { head: 24, region: 150, pinned: 220 };
+        const box = { view: 180, content: 600, command: 8 };
+        await lay(fits, box);
+        expect(await tapped()).toBe(true);
+        noAnswer.mockClear();
+        for (const page of [tooTall, fits]) {
+            await at('perm-modal-scroll', page.region);
+            expect(await tapped()).toBe(false);
+            await lay(page, box);
+            await scrollPage(40);
+            expect(await tapped()).toBe(true);
+            noAnswer.mockClear();
+        }
+    });
+
     it('lets a spoken yes wait until the preview is in the part of the page that shows', async () => {
         const allowed = await open(400);
         expect(allowed()).toBeNull();
