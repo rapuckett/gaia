@@ -1,0 +1,100 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Platform, StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { Button, ChoiceList, PillTabs, Switch, ThemeProvider, useTheme } from '@/ui';
+
+import { LOCK_REASON_MS } from './locked';
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+const wrap = ({ children }: { children: ReactNode }) => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <ThemeProvider>{children}</ThemeProvider>
+    </SafeAreaProvider>
+);
+
+const REASON = 'Controlled by GAIA_EXAMPLE.';
+const locked = { reason: REASON };
+
+let warning = '';
+function Probe() {
+    warning = useTheme().colors.accentYellow;
+    return null;
+}
+
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+describeNative('locked controls', () => {
+    const controls = [
+        {
+            name: 'Switch',
+            id: 'ctl',
+            mount: (press: jest.Mock) => <Switch value={false} onValueChange={press} label="Summarize" locked={locked} testID="ctl" />,
+        },
+        {
+            name: 'Button',
+            id: 'ctl',
+            mount: (press: jest.Mock) => <Button label="Save" onPress={press} locked={locked} testID="ctl" />,
+        },
+        {
+            name: 'ChoiceList',
+            id: 'ctl-option-a',
+            mount: (press: jest.Mock) => <ChoiceList options={[{ value: 'a', label: 'Alpha', locked }]} onChange={press} testID="ctl" />,
+        },
+        {
+            name: 'PillTabs',
+            id: 'ctl-a',
+            mount: (press: jest.Mock) => <PillTabs tabs={[{ value: 'a', label: 'Alpha', locked }, { value: 'b', label: 'Beta' }]} value="b" onChange={press} testID="ctl" />,
+        },
+    ];
+
+    it.each(controls)('$name: announces disabled with the reason as its hint, and the lock icon is hidden from the screen reader', async ({ id, mount }) => {
+        await render(<>{mount(jest.fn())}<Probe /></>, { wrapper: wrap });
+        const control = screen.getByTestId(id);
+        expect(control.props['aria-disabled']).toBe(true);
+        expect(control.props.accessibilityHint).toBe(REASON);
+        const hidden = control.findAll((n) => n.props.importantForAccessibility === 'no-hide-descendants' && n.props.accessible === false);
+        expect(hidden.length).toBeGreaterThan(0);
+    });
+
+    it.each(controls)('$name: a tap shows the reason in the warning tone, does nothing else, and the line clears after 5 s', async ({ id, mount }) => {
+        const press = jest.fn();
+        await render(<>{mount(press)}<Probe /></>, { wrapper: wrap });
+        expect(screen.queryByText(REASON)).toBeNull();
+        await fireEvent.press(screen.getByTestId(id));
+        const line = screen.getByText(REASON);
+        expect(StyleSheet.flatten(line.props.style).color).toBe(warning);
+        expect(press).not.toHaveBeenCalled();
+        await act(async () => {
+            jest.advanceTimersByTime(LOCK_REASON_MS - 1);
+        });
+        expect(screen.queryByText(REASON)).toBeTruthy();
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+        expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it('the reason clears at once when the lock lifts', async () => {
+        const view = await render(<Switch value={false} onValueChange={jest.fn()} label="Summarize" locked={locked} testID="ctl" />, { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId('ctl'));
+        expect(screen.queryByText(REASON)).toBeTruthy();
+        await view.rerender(<Switch value={false} onValueChange={jest.fn()} label="Summarize" testID="ctl" />);
+        expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it('without a lock the control still changes, with no lock line', async () => {
+        const change = jest.fn();
+        await render(<Switch value={false} onValueChange={change} label="Summarize" testID="ctl" />, { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId('ctl'));
+        expect(change).toHaveBeenCalledWith(true);
+        expect(screen.queryByTestId('ctl-reason')).toBeNull();
+    });
+});

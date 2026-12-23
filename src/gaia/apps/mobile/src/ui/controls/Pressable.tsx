@@ -29,6 +29,8 @@ export interface PressableProps {
     onPress?: () => void;
     onLongPress?: () => void;
     disabled?: boolean;
+    /** A setting holds it fixed: announced disabled and dimmed like `disabled`, but the tap still reaches `onPress` so the caller can say why. */
+    locked?: boolean;
     /** Dims the control; defaults to `disabled`. False keeps a disabled control at full strength, like the desktop's not-yet-downloaded agent row. */
     dimmed?: boolean;
     accessibilityLabel?: string;
@@ -71,7 +73,8 @@ export function Pressable({
     onPress,
     onLongPress,
     disabled,
-    dimmed = disabled,
+    locked,
+    dimmed = disabled || locked,
     accessibilityLabel,
     accessibilityHint,
     accessibilityValue,
@@ -121,7 +124,7 @@ export function Pressable({
             onAccessibilityTap={onAccessibilityTap}
             aria-busy={ariaBusy}
             aria-checked={ariaChecked}
-            aria-disabled={!!disabled}
+            aria-disabled={!!disabled || !!locked}
             aria-expanded={ariaExpanded}
             aria-haspopup={ariaHasPopup}
             aria-selected={ariaSelected}

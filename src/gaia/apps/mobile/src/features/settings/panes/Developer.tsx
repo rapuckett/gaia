@@ -88,7 +88,8 @@ function ModeCard({ settings }: { settings: Settings }) {
                     label={t('settings.developer.modeTitle')}
                     description={t('settings.developer.modeHint')}
                     descriptionBelow
-                    disabled
+                    disabled={!settings.developer_mode_locked}
+                    locked={settings.developer_mode_locked ? { reason: t('settings.developer.locked') } : undefined}
                     dimSwitchOnly
                     accessibilityHint={t('mobileApp.settings.developer.pcOnly')}
                     onValueChange={() => undefined}
@@ -210,7 +211,8 @@ function DynamicToolsCard() {
                     label={t('settings.advanced.dynamicTitle')}
                     description={t('settings.advanced.dynamicDesc')}
                     descriptionBelow
-                    disabled={!data || update.isPending || locked}
+                    disabled={!data || update.isPending}
+                    locked={locked ? { reason: t('settings.advanced.dynamicLocked') } : undefined}
                     onValueChange={(next) => update.mutate({ dynamic_tools: next })}
                     testID="developer-dynamic-switch"
                 />

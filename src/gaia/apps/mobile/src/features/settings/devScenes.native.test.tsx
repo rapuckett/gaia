@@ -235,6 +235,18 @@ describeNative('/dev/settings', () => {
     });
 
     it.each([
+        { scene: 'dev-dynamic-locked', control: 'developer-dynamic-switch', reason: /Controlled by GAIA_DYNAMIC_TOOLS/ },
+        { scene: 'dev-locked', control: 'developer-mode-switch', reason: /Controlled by GAIA_DEVELOPER_MODE/ },
+    ])('$scene: a tap on the locked switch shows its reason under it', async ({ scene, control, reason }) => {
+        mockState = scene;
+        await mount();
+        const row = await screen.findByTestId(control, { includeHiddenElements: true });
+        expect(row.props['aria-disabled']).toBe(true);
+        await fireEvent.press(row);
+        expect(await screen.findByTestId(`${control}-reason`)).toHaveTextContent(reason);
+    });
+
+    it.each([
         ['adv-details', 'Capabilities', /chat, vision, tool calling/],
         ['adv-details-warn', 'Device', /CPU/],
     ])('%s lists the detail rows once More details is opened', async (name, label, value) => {

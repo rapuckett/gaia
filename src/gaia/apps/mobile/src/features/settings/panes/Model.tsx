@@ -184,7 +184,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 icon: p.remote ? Cloud : Cpu,
                                 hue: PLACE_HUES[p.remote ? 'cloud' : 'local'],
                                 dot: p.remote && p.configured ? t('settings.key.connectedDot') : undefined,
-                                disabled: !!p.blocked,
+                                locked: p.blocked ? { reason: t('settings.privacy.localOnlyBlocked') } : undefined,
                             })),
                             { value: ADDING, label: t('settings.providers.add'), icon: Plus },
                         ]}

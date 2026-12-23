@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
+import { LockMark, LockReason, useLockReason, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Spinner } from '../controls/Spinner';
@@ -22,6 +23,8 @@ export interface ChoiceOption {
     reason?: string;
     /** A line under the description, which stays: a warning (why the row is disabled, with the real numbers) or a success (its state). */
     note?: { text: string; tone: 'warning' | 'success' };
+    /** A setting holds it fixed: a lock after the label, announced disabled, and a tap shows `reason` under the row for 5 s without choosing it. */
+    locked?: Locked;
     /** Its choice is being applied: a spinner after the label, and the row is announced busy. */
     busy?: boolean;
     /** A control of its own beside the row, outside the row's tap target so a screen reader reaches it separately. */
@@ -38,9 +41,12 @@ export type ChoiceListProps = { options: ChoiceOption[]; accessibilityLabel?: st
 export function ChoiceList(props: ChoiceListProps) {
     const { colors, radius, space } = useTheme();
     const { options, multiple } = props;
+    const lock = useLockReason(options.some((o) => o.locked));
     const picked = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
     const toggle = (v: string) => {
-        if (options.find((o) => o.value === v)?.disabled) return;
+        const option = options.find((o) => o.value === v);
+        if (option?.locked) return lock.show(v, option.locked.reason);
+        if (option?.disabled) return;
         if (props.multiple) props.onChange(props.value.includes(v) ? props.value.filter((x) => x !== v) : [...props.value, v]);
         else props.onChange(v);
     };
@@ -49,6 +55,7 @@ export function ChoiceList(props: ChoiceListProps) {
             {options.map((o) => {
                 const on = picked(o.value);
                 const off = !!o.disabled;
+                const held = !!o.locked;
                 const second = off && o.reason ? o.reason : o.description;
                 const spoken = [second, o.note?.text].filter(Boolean).join(' ');
                 const row = (
@@ -58,8 +65,9 @@ export function ChoiceList(props: ChoiceListProps) {
                         onPress={() => toggle(o.value)}
                         accessibilityRole={multiple ? 'checkbox' : 'radio'}
                         accessibilityLabel={spoken ? `${o.label}. ${spoken}` : o.label}
-                        accessibilityHint={o.accessibilityHint}
+                        accessibilityHint={o.locked ? o.locked.reason : o.accessibilityHint}
                         disabled={off}
+                        locked={held}
                         dimmed={false}
                         aria-checked={on}
                         aria-busy={o.busy}
@@ -73,7 +81,7 @@ export function ChoiceList(props: ChoiceListProps) {
                                         borderWidth: 2,
                                         borderRadius: multiple ? radius.sm : radius.full,
                                         borderColor: on ? colors.accentSolid : colors.border,
-                                        opacity: off ? 0.4 : 1,
+                                        opacity: off || held ? 0.4 : 1,
                                         backgroundColor: on && multiple ? colors.accentSolid : 'transparent',
                                         alignItems: 'center',
                                         justifyContent: 'center',
@@ -92,6 +100,15 @@ export function ChoiceList(props: ChoiceListProps) {
                                             </Text>
                                         </View>
                                         <Spinner size="sm" />
+                                    </Row>
+                                ) : held ? (
+                                    <Row gap="sm">
+                                        <View style={{ flexShrink: 1, minWidth: 0 }}>
+                                            <Text role="ui" tone="muted" weight={on ? 'semibold' : 'regular'}>
+                                                {o.label}
+                                            </Text>
+                                        </View>
+                                        <LockMark />
                                     </Row>
                                 ) : (
                                     <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
@@ -112,12 +129,26 @@ export function ChoiceList(props: ChoiceListProps) {
                         </Row>
                     </Pressable>
                 );
-                if (!o.accessory) return row;
+                const reason = lock.shown?.key === o.value ? (
+                    <LockReason reason={lock.shown.reason} testID={props.testID ? `${props.testID}-option-${o.value}-reason` : undefined} />
+                ) : null;
+                if (!o.accessory) {
+                    if (!held) return row;
+                    return (
+                        <View key={o.value}>
+                            {row}
+                            {reason}
+                        </View>
+                    );
+                }
                 return (
-                    <Row key={o.value} gap="sm" stack>
-                        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
-                        {o.accessory}
-                    </Row>
+                    <View key={o.value}>
+                        <Row gap="sm" stack>
+                            <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
+                            {o.accessory}
+                        </Row>
+                        {reason}
+                    </View>
                 );
             })}
         </View>
