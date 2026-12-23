@@ -205,16 +205,17 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
         </Row>
     );
 
-    const answer = (approved: boolean) => {
+    // Only Deny is answered from here: the chat's card shows the whole request, so that is where it can be allowed.
+    const deny = () => {
         if (!n.sessionId) return;
         confirm.mutate(
-            { session_id: n.sessionId, approved, always: false, confirm_id: n.confirmId },
-            { onSuccess: () => recordNotificationResponse(n.id, approved ? 'allow' : 'deny') },
+            { session_id: n.sessionId, approved: false, always: false, confirm_id: n.confirmId },
+            { onSuccess: () => recordNotificationResponse(n.id, 'deny') },
         );
     };
     const open = () => {
         markNotificationRead(n.id);
-        if (n.sessionId && !approval) onOpenChat(n.sessionId);
+        if (n.sessionId) onOpenChat(n.sessionId);
     };
 
     // The PC waits on an ask for its full timeout whichever phone or screen is streaming; it is gone once the PC says so (404/409 on the answer, an expired event) or the timeout has passed.
@@ -224,19 +225,19 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
     }, [refused, n.read, n.id]);
     const gone = !waiting && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
     // iOS reads the row as one element and hides the buttons inside it, so each is also an action on the row.
-    const canAnswer = approval && !answered && !gone;
+    const canAnswer = approval && !!n.sessionId && !answered && !gone;
     const actions = [
         { name: 'dismiss', label: t('notifications.dismiss') },
-        ...(canAnswer ? [{ name: 'approve', label: t('notifications.approve') }, { name: 'deny', label: t('notifications.deny') }] : []),
+        ...(canAnswer ? [{ name: 'openChat', label: t('notifications.devices.openChat') }, { name: 'deny', label: t('notifications.deny') }] : []),
     ];
     const onAction = (e: AccessibilityActionEvent) => {
         const name = e.nativeEvent.actionName;
         if (name === 'dismiss') dismissNotification(n.id);
-        else if (name === 'approve') answer(true);
-        else if (name === 'deny') answer(false);
+        else if (name === 'openChat') open();
+        else if (name === 'deny') deny();
     };
 
-    // A row arriving above, or this row's buttons appearing, moves Approve and Deny: their taps wait again.
+    // A row arriving above, or this row's buttons appearing, moves Deny: its taps wait again.
     return (
         <View
             testID={`ntf-${n.id}`}
@@ -275,16 +276,16 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                     </Stack>
                 </Pressable>
                 {canAnswer ? (
-                    <Animated.View style={arm.fadeStyle}>
                     <Row gap="sm" stack>
                         <Stack flex={1}>
-                            <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending || !arm.ready} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
+                            <Button label={t('notifications.devices.openChat')} full wrap onPress={open} testID="ntf-open-chat" />
                         </Stack>
                         <Stack flex={1}>
-                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending || !arm.denyReady} onPress={() => arm.denyArmed() && answer(false)} testID="ntf-deny" />
+                            <Animated.View style={arm.fadeStyle}>
+                                <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending || !arm.denyReady} onPress={() => arm.denyArmed() && deny()} testID="ntf-deny" />
+                            </Animated.View>
                         </Stack>
                     </Row>
-                    </Animated.View>
                 ) : null}
                 {approval && answered ? (
                     <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
