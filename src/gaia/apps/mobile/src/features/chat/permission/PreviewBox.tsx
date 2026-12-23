@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -20,16 +20,22 @@ const LEAD_LINES = 2;
 /** A row is a value under its label, set larger than the caption lines the box counts in; code is those lines. */
 const LEAD_LINE_ROOM = 1.25;
 
-/** A stretch of the content, in points from its top. */
+/** A stretch of the content, in points from its top: `from`-`to` clear of the faded edges, `top`-`bottom` with them. */
 interface Range {
     from: number;
     to: number;
+    top: number;
+    bottom: number;
 }
 const NO_WINDOW: ScrollWindow = { content: 0, view: 0, above: 0, below: 0, dragged: false };
-/** What can be read in the box: the points along an edge with more past it are faded. */
-const clear = (win: ScrollWindow): Range => ({ from: win.above > 0 ? win.above + SCROLL_FADE_WIDTH : 0, to: win.below > 0 ? win.above + win.view - SCROLL_FADE_WIDTH : Infinity });
-/** Two stretches that meet, but for the faded edge, are one; after a jump only where it landed counts. */
-const join = (was: Range | null, now: Range): Range => (was && now.from - SCROLL_FADE_WIDTH <= was.to && now.to >= was.from ? { from: Math.min(was.from, now.from), to: Math.max(was.to, now.to) } : now);
+/** What shows in the box: the points along an edge with more past it are faded. */
+function shownIn({ above, below, view }: ScrollWindow): Range {
+    const bottom = below > 0 ? above + view : Infinity;
+    return { from: above > 0 ? above + SCROLL_FADE_WIDTH : 0, to: bottom - (below > 0 ? SCROLL_FADE_WIDTH : 0), top: above, bottom };
+}
+const both = (a: Range, b: Range): Range => ({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+/** Steps that left nothing out between them add up; after a jump only where it landed counts. */
+const join = (was: Range | null, now: Range): Range => (was && now.top <= was.bottom && now.bottom >= was.top ? both(was, now) : now);
 
 /** `measuring`: not laid out yet, so nothing is known to be in view. `scroll`: the first lines of what runs still have to be scrolled to. */
 export type LeadView = 'measuring' | 'scroll' | 'seen';
@@ -39,6 +45,7 @@ interface LeadSpans {
     part?: Span | null;
     row?: Span | null;
 }
+const sameSpan = (a: Span | null | undefined, b: Span | null | undefined) => a === b || (!!a && !!b && a.y === b.y && a.height === b.height);
 const LeadContext = createContext<((which: keyof LeadSpans, at: Span | null | undefined) => void) | null>(null);
 
 /** Marks what runs, or is sent or saved, among the preview's notes. `row` marks it inside a part that is itself marked. */
@@ -94,22 +101,45 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
             setWin(now);
             // A new layout puts the text elsewhere.
             if (was.content !== now.content || was.view !== now.view) setCovered(null);
-            else if (now.dragged) setCovered((c) => join(c, { from: Math.min(clear(was).from, clear(now).from), to: Math.max(clear(was).to, clear(now).to) }));
+            else if (now.dragged) setCovered((c) => join(c, both(shownIn(was), shownIn(now))));
             onContent?.(now.content + 2);
         },
         [onContent],
     );
+    const leadAt = useRef<LeadSpans>({});
     const [lead, setLead] = useState<LeadSpans>({});
-    const onLead = useCallback((which: keyof LeadSpans, at: Span | null | undefined) => setLead((was) => (was[which] === at || (at && was[which]?.y === at.y && was[which]?.height === at.height) ? was : { ...was, [which]: at })), []);
+    const onLead = useCallback((which: keyof LeadSpans, at: Span | null | undefined) => {
+        if (sameSpan(leadAt.current[which], at)) return;
+        leadAt.current = { ...leadAt.current, [which]: at };
+        setLead(leadAt.current);
+        // What was read was read somewhere else.
+        setCovered(null);
+    }, []);
+    const bodyAt = useRef<Span | null>(null);
     const [body, setBody] = useState<Span | null>(null);
+    const onBody = useCallback((now: Span) => {
+        if (sameSpan(bodyAt.current, now)) return;
+        bodyAt.current = now;
+        setBody(now);
+        setCovered(null);
+    }, []);
+    // A turned phone or another text size moves everything in the box, before any of it says where to.
+    const { width, height, fontScale } = useWindowDimensions();
+    const sizes = [width, height, fontScale, line, maxScale].join();
+    const [sizedFor, setSizedFor] = useState(sizes);
+    if (sizedFor !== sizes) {
+        setSizedFor(sizes);
+        setCovered(null);
+    }
     // The scroller reports its content and its own height apart from the parts inside.
     const measured = body !== null && (win.content > 0 ? win.view > 0 : body.height <= 1);
-    const { from, to } = clear(win);
+    const now = useMemo(() => shownIn(win), [win]);
+    // Any layout that moves what runs starts the wait again.
     useEffect(() => {
         if (!measured) return undefined;
-        const timer = setTimeout(() => setCovered((c) => join(c, { from, to })), APPROVAL_ARM_MS);
+        const timer = setTimeout(() => setCovered((c) => join(c, now)), APPROVAL_ARM_MS);
         return () => clearTimeout(timer);
-    }, [measured, from, to, win.content, win.view]);
+    }, [measured, now, lead, body, sizes]);
     // Once read, scrolling on doesn't unread it.
     const [read, setRead] = useState(false);
     let view: LeadView = 'measuring';
@@ -118,8 +148,9 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
         const start = lead.part ? space.sm + lead.part.y + (lead.row?.y ?? 0) : 0;
         const end = lead.part ? start + Math.min((lead.row ?? lead.part).height, room) : Math.min(body.height, space.sm + room);
         const holds = (r: Range | null) => r !== null && r.from <= start + 1 && r.to >= end - 1;
-        if (!read && holds(covered)) setRead(true);
-        view = read || holds(covered) || holds({ from, to }) ? 'seen' : 'scroll';
+        const wasRead = sizedFor === sizes && holds(covered);
+        if (!read && wasRead) setRead(true);
+        view = read || wasRead || holds(now) ? 'seen' : 'scroll';
     }
     useLayoutEffect(() => {
         onLeadView?.(view);
@@ -133,7 +164,7 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
     return (
         <Surface tone="recessed" radius="sm" border testID="perm-preview-box">
             <VScrollFade maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onWindow={onWindow} scrollsToFocus={false} testID="perm-preview">
-                <Measured style={{ padding: space.sm }} onMeasured={setBody} testID="perm-preview-content">
+                <Measured style={{ padding: space.sm }} onMeasured={onBody} testID="perm-preview-content">
                     <LeadContext.Provider value={onLead}>{children}</LeadContext.Provider>
                 </Measured>
             </VScrollFade>

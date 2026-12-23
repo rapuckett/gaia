@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeRef,
     alwaysScopeWith,
+    APPROVAL_ARM_MS,
     argsText,
     chatOnlyScope,
     CODE_TOOLS,
@@ -901,6 +902,7 @@ function ApprovalPage({
     children,
     bar,
     onRelayout,
+    onPreviewShows,
     onEscape,
 }: {
     head: ReactNode;
@@ -909,12 +911,24 @@ function ApprovalPage({
     children: ReactNode;
     bar: ReactNode;
     onRelayout(): void;
+    /** Told whether the whole preview is in the part of the page that shows. */
+    onPreviewShows(shows: boolean): void;
     onEscape(): void;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
     const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
+    const place = (now: Partial<typeof at.current>) => {
+        Object.assign(at.current, now);
+        const { scrolled, region: shown, head: headHeight, pinned: pinnedHeight } = at.current;
+        if (shown === undefined || headHeight === undefined || pinnedHeight === undefined) return onPreviewShows(false);
+        // Once scrolled to, it stays pinned at the top edge. The gap under it may be cut.
+        const top = Math.max(space.lg + headHeight, scrolled);
+        onPreviewShows(top + pinnedHeight - space.md <= scrolled + shown + 1);
+    };
+    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => place({ scrolled: e.nativeEvent.contentOffset.y });
     // Android focuses the first text a person can select as the page opens, and would scroll the question away to reach it.
     const [opened, setOpened] = useState(false);
     useEffect(() => {
@@ -939,12 +953,33 @@ function ApprovalPage({
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned ? [1] : undefined}
-                onLayout={(e) => setRegion(Math.round(e.nativeEvent.layout.height))}
+                onLayout={(e) => {
+                    setRegion(Math.round(e.nativeEvent.layout.height));
+                    place({ region: e.nativeEvent.layout.height });
+                }}
+                scrollEventThrottle={16}
+                onScroll={onScrolled}
+                onScrollEndDrag={onScrolled}
+                onMomentumScrollEnd={onScrolled}
                 testID="perm-modal-scroll"
             >
-                <View onLayout={onRelayout}>{head}</View>
+                <View
+                    onLayout={(e) => {
+                        place({ head: e.nativeEvent.layout.height });
+                        onRelayout();
+                    }}
+                >
+                    {head}
+                </View>
                 {/* Never in view without what it answers: the answers scroll under it. */}
-                <View onLayout={onRelayout} style={{ paddingVertical: pinned ? space.md : space.sm, backgroundColor: colors.bgPrimary }} testID="perm-modal-pinned">
+                <View
+                    onLayout={(e) => {
+                        place({ pinned: e.nativeEvent.layout.height });
+                        onRelayout();
+                    }}
+                    style={{ paddingVertical: pinned ? space.md : space.sm, backgroundColor: colors.bgPrimary }}
+                    testID="perm-modal-pinned"
+                >
                     {pinned?.(region - answerRoom)}
                 </View>
                 <View onLayout={onRelayout}>{children}</View>
@@ -1227,13 +1262,35 @@ export function PermissionPrompt({
     }, [overflows]);
     const page = fullScreen && !expired;
     const detailsUp = sheetOpen && (page || inSheet);
+    // Whether the page has shown the preview for as long as an answer waits.
+    const previewShows = useRef(false);
+    const previewRead = useRef(false);
+    const readTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const waitToRead = useCallback(() => {
+        clearTimeout(readTimer.current);
+        previewRead.current = false;
+        if (previewShows.current) readTimer.current = setTimeout(() => (previewRead.current = true), APPROVAL_ARM_MS);
+    }, []);
+    const onPreviewShows = useCallback(
+        (shows: boolean) => {
+            if (previewShows.current === shows) return;
+            previewShows.current = shows;
+            waitToRead();
+        },
+        [waitToRead],
+    );
+    useLayoutEffect(() => {
+        waitToRead();
+        return () => clearTimeout(readTimer.current);
+    }, [waitToRead, content]);
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;
-        allowableRef.current = () => (allowable && !detailsUp && arm.armed() ? `${prompt.id} ${content}` : null);
+        // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view.
+        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id} ${content}` : null);
         return () => {
             allowableRef.current = null;
         };
-    }, [allowableRef, allowable, detailsUp, arm, prompt.id, content]);
+    }, [allowableRef, allowable, detailsUp, arm, page, prompt.id, content]);
 
     // Announced once, as the card or the page it turns out to be: the page's heading takes VoiceOver's focus as it opens.
     const announced = useRef(false);
@@ -1521,6 +1578,7 @@ export function PermissionPrompt({
                         <SheetScope>
                             <ApprovalPage
                                 onRelayout={() => arm.buttonsLaidOut('page', pageButtonsRef)}
+                                onPreviewShows={onPreviewShows}
                                 onEscape={focusDeny}
                                 bar={
                                     <Stack gap="xs">

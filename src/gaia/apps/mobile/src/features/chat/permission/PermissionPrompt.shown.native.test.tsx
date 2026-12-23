@@ -562,6 +562,56 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(await allow()).toBe(true);
     });
 
+    it('or a page at a time, in a box too small to show them clear of both fades', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        await at('perm-lead-part', 40, 200);
+        await at('perm-preview-scroll', 0, 72);
+        await previewHolds(400);
+        expect(await allow()).toBe(false);
+        await moveTo(72);
+        // The step rests first, then Allow has its own wait.
+        await still();
+        expect(await allow()).toBe(true);
+    });
+
+    it('but not when a step skips part of them', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        await at('perm-lead-part', 60, 200);
+        await at('perm-preview-scroll', 0, 72);
+        await previewHolds(400);
+        await still();
+        await moveTo(80);
+        await still();
+        expect(await allow()).toBe(false);
+    });
+
+    it.each(['the text first', 'the box first'])('and not by moving where the box used to reach, told of %s', async (order) => {
+        const allowableRef: Allowable = { current: null };
+        await mount(shell(COMMAND), { maxHeight: 560, allowableRef });
+        await at('perm-lead-part', 200, 200);
+        await at('perm-preview-scroll', 0, 200);
+        await previewHolds(800);
+        expect(await allow()).toBe(false);
+        // A rotation: the lines above wrap less, and the box is shorter.
+        const text = () => at('perm-lead-part', 120, 200);
+        const box = async () => {
+            await at('perm-preview-scroll', 0, 100);
+            await previewHolds(700);
+        };
+        if (order === 'the text first') {
+            await text();
+            await box();
+        } else {
+            await box();
+            await text();
+        }
+        expect(await allow()).toBe(false);
+        await still();
+        expect(allowableRef.current?.()).toBeNull();
+        await scrollTo(130);
+        expect(await allow()).toBe(true);
+    });
+
     it('and nothing scrolls the box to what takes focus in it', async () => {
         await mount(shell(COMMAND), { maxHeight: 560 });
         expect(screen.getByTestId('perm-preview-scroll').props.scrollsChildToFocus).toBe(false);
@@ -639,6 +689,44 @@ describeNative('what a spoken yes may allow', () => {
         await screen.rerender(<Card p={shell('ls')} maxHeight={440} allowableRef={allowableRef} />);
         await still();
         expect(allowableRef.current?.()).not.toBe(seen);
+    });
+});
+
+describeNative('a spoken yes on the full-screen page', () => {
+    const at = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
+    const scrollPage = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 342, height: 900 }, layoutMeasurement: { width: 342, height: 300 } } });
+    const open = async (above: number) => {
+        const allowableRef: Allowable = { current: null };
+        await mount(shell(COMMAND), { maxHeight: 300, allowableRef });
+        await at('perm-head', 24);
+        await at('perm-answers', 260);
+        await previewHolds(600);
+        await still();
+        expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        await at('perm-modal-scroll', 300);
+        await at('perm-page-heading', above);
+        await at('perm-modal-pinned', 150);
+        await at('perm-lead-part', 600);
+        await at('perm-preview-scroll', 80);
+        await previewHolds(600);
+        await still();
+        return () => allowableRef.current?.() ?? null;
+    };
+
+    it('waits until the preview is in the part of the page that shows', async () => {
+        const allowed = await open(400);
+        expect(allowed()).toBeNull();
+        await scrollPage(420);
+        expect(allowed()).toBeNull();
+        await still();
+        expect(allowed()).toContain('step 30');
+        await scrollPage(0);
+        expect(allowed()).toBeNull();
+    });
+
+    it('needs no scroll when the preview shows as the page opens', async () => {
+        const allowed = await open(60);
+        expect(allowed()).toContain('step 30');
     });
 });
 
