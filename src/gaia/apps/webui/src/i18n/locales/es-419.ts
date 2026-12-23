@@ -1815,7 +1815,6 @@ const messages: Messages = {
     'docs.failureHint.workbookTooLarge': 'Este libro es demasiado grande para indexarlo. Divídelo en libros más pequeños o guarda una copia solo con las hojas que necesitas y agrega esa.',
     'docs.drop': 'Suelta archivos aquí para agregarlos',
     'docs.dropHint': 'PDF, TXT, MD, archivos de código y más de 50 formatos',
-    'docs.pathAria': 'Ruta del archivo a agregar',
     'docs.addFile': 'Agregar un archivo',
     'docs.addPhotos': 'Agregar desde fotos',
     'docs.index': 'Agregar',
@@ -7314,15 +7313,6 @@ const messages: Messages = {
     'setup.where.localNote': 'Privado. Los modelos se ejecutan en tu hardware AMD; nada sale de esta computadora.',
     'usage.table.unpriced': 'precio desconocido',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
-    'docs.hint': 'Un chat solo busca en los documentos que se le agregaron.',
-    'docs.usage.here': 'En este chat',
-    'docs.usage.hereAndOthers.one': 'En este chat y {n} más',
-    'docs.usage.hereAndOthers.other': 'En este chat y {n} más',
-    'docs.usage.chats.one': 'En {n} chat',
-    'docs.usage.chats.other': 'En {n} chats',
-    'docs.usage.none': 'No está en ningún chat',
-    'docs.usage.next': 'Esperando tu próximo chat nuevo',
-    'docs.pathSubfolders': 'Una carpeta escrita aquí agrega solo los archivos que están directamente dentro de ella; las subcarpetas se omiten.',
     'settings.developer.coderModelHint': 'Solo se listan los modelos que pasaron las pruebas de corrección propias de GAIA.',
 };
 

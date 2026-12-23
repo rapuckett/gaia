@@ -7413,16 +7413,6 @@ export const enMessages = {
     'browserPane.chromeImport.alreadyInGaia': 'Already in GAIA',
     'browserPane.chromeImport.googleSessionWarning': 'Google may sign you out in your other browser later when both share the same session.',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
-    'docs.hint': 'A chat searches only the documents added to it.',
-    'docs.pathAria': 'File path to add',
-    'docs.usage.here': 'In this chat',
-    'docs.usage.hereAndOthers.one': 'In this chat and {n} other',
-    'docs.usage.hereAndOthers.other': 'In this chat and {n} others',
-    'docs.usage.chats.one': 'In {n} chat',
-    'docs.usage.chats.other': 'In {n} chats',
-    'docs.usage.none': 'Not in any chat',
-    'docs.usage.next': 'Waiting for your next new chat',
-    'docs.pathSubfolders': 'A folder typed here adds only the files directly inside it; subfolders are skipped.',
     'settings.developer.coderModelHint': "Only models that passed GAIA's own fix tests are listed.",
 } as const;
 

@@ -7,12 +7,13 @@ import { View } from 'react-native';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 
+import type { DocumentListResponse } from '@/api/client.types';
 import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, useLoadGate, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
 import { plainOr, useT } from '@/i18n/useT';
 import { LoadGateView } from '@/features/states/LoadGateView';
-import { Icon, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
+import { Icon, ListSkeleton, Notice, Row, Screen, SearchField, SectionHeader, SectionList, Stack, Text, useTheme } from '@/ui';
 import { FileText } from '@/ui/icons';
 
 import { AddButton, AddDocuments, type AddStart, type StartMessage } from './AddDocuments';
@@ -142,6 +143,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
         );
     };
     const attachedIds = targetChat ? targetChat.documentIds : nextIds;
+    const sections = documentGroups(shown, attachedIds, !!targetChat, t);
     const loadFailed = query.isError ? loadFailedText(t, query.error) : null;
     const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
     const empty = documents.length === 0;
@@ -163,7 +165,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                     <TargetChooser chatTitle={chat?.title ?? null} target={target} onChange={setTarget} />
                     {chat ? null : (
                         <Text role="caption" tone="muted" testID="docs-intro">
-                            {`${t('docs.nextChatOnly')} ${t('docs.hint')}`}
+                            {t('docs.nextChatOnly')}
                         </Text>
                     )}
                     {docsOff ? null : adder}
@@ -185,8 +187,10 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
 
     return (
         <Screen header={header}>
-            <List
-                data={shown}
+            <SectionList<(typeof shown)[number], DocSection>
+                sections={sections}
+                stickySectionHeadersEnabled={false}
+                renderSectionHeader={({ section }) => <SectionHeader title={section.title} />}
                 keyExtractor={(d) => d.id}
                 accessibilityLabel={t('docs.title')}
                 contentContainerStyle={{ paddingBottom: space.xl, flexGrow: empty ? 1 : undefined }}
@@ -259,8 +263,9 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         startedAt={view.startedAt[item.id]}
                         now={view.now}
                         retrying={reindex.isPending && reindex.variables === item.id}
-                        inChat={!!chat?.documentIds.includes(item.id)}
+                        inChat={!!targetChat?.documentIds.includes(item.id)}
                         inNextChat={nextIds.includes(item.id)}
+                        hasChat={!!targetChat}
                         // Until the chat loads it can't say which documents it holds, so nothing is offered that could be a duplicate.
                         attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
                         onPreview={chat && onPreview ? (docId, name) => onPreview(chat.id, docId, name) : undefined}
@@ -272,6 +277,22 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
             />
         </Screen>
     );
+}
+
+interface DocSection {
+    key: string;
+    title: string;
+    data: DocumentListResponse['documents'];
+}
+
+// What the target already holds first, then the rest of the library; an empty group has no header.
+export function documentGroups(docs: DocumentListResponse['documents'], attachedIds: readonly string[], hasChat: boolean, t: ReturnType<typeof useT>): DocSection[] {
+    const here = docs.filter((d) => attachedIds.includes(d.id));
+    const other = docs.filter((d) => !attachedIds.includes(d.id));
+    return [
+        { key: 'here', title: hasChat ? t('docs.group.here') : t('docs.group.next'), data: here },
+        { key: 'other', title: here.length > 0 ? t('docs.group.other') : t('docs.group.all'), data: other },
+    ].filter((g) => g.data.length > 0);
 }
 
 function nameOfStart(docs: readonly { id: string; filename: string }[] | undefined, id: string): string {

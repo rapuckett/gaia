@@ -7407,16 +7407,6 @@ const messages: Messages = {
     'browserPane.chromeImport.alreadyInGaia': 'موجود في GAIA',
     'browserPane.chromeImport.googleSessionWarning': 'قد يسجّل Google خروجك من متصفحك الآخر لاحقًا عندما يتشاركان الجلسة نفسها.',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
-    'docs.hint': 'لا تبحث المحادثة إلا في المستندات المضافة إليها.',
-    'docs.pathAria': 'مسار الملف المراد إضافته',
-    'docs.usage.here': 'في هذه المحادثة',
-    'docs.usage.hereAndOthers.one': 'في هذه المحادثة ومحادثات أخرى: {n}',
-    'docs.usage.hereAndOthers.other': 'في هذه المحادثة ومحادثات أخرى: {n}',
-    'docs.usage.chats.one': 'في محادثات: {n}',
-    'docs.usage.chats.other': 'في محادثات: {n}',
-    'docs.usage.none': 'ليس في أي محادثة',
-    'docs.usage.next': 'بانتظار محادثتك الجديدة التالية',
-    'docs.pathSubfolders': 'المجلد الذي تكتبه هنا يضيف الملفات الموجودة فيه مباشرة فقط، وتُتخطّى المجلدات الفرعية.',
     'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
 };
 

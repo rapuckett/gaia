@@ -43,7 +43,6 @@ export function TargetChooser({ chatTitle, target, onChange }: TargetChooserProp
                 open={open}
                 onClose={() => setOpen(false)}
                 title={t('docs.addTo')}
-                message={t('docs.hint')}
                 actions={[
                     { label: t.bare('docs.thisChat', { chat: quoted }), testID: 'docs-target-chat', onPress: () => onChange('chat') },
                     { label: t('docs.nextChat'), testID: 'docs-target-next', onPress: () => onChange('next') },
