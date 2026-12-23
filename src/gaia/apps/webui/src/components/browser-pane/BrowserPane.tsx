@@ -23,6 +23,7 @@ import { usePickedElementsStore } from '../../stores/pickedElementsStore';
 import { AgentStrip, BrowserToolbar, PickStrip, TOGGLE_SHORTCUT } from './BrowserToolbar';
 import { ChromeLoginImportModal } from './ChromeLoginImportModal';
 import { PageDialogBar } from './PageDialogBar';
+import { PaneStatusLine } from './paneFailure';
 import type { GaiaBrowserPaneAPI, PaneNotice, PaneState, TabState } from '../../../services/browser-pane/contract';
 import './BrowserPane.css';
 
@@ -217,6 +218,7 @@ function OpenPane({ api, pane, active }: { api: GaiaBrowserPaneAPI; pane: PaneSt
                 onOpenChromeImport={chromeImportSupported ? () => openChromeImport(false) : undefined}
                 importSupported={chromeImportSupported}
             />
+            <PaneStatusLine />
             {pane.picking ? <PickStrip api={api} /> : <AgentStrip tab={active} api={api} />}
             {active.dialog && <PageDialogBar tab={active} api={api} />}
             {active.notice && (

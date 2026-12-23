@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
-import { alwaysScopeText, alwaysScopeWith } from '../permissionPrompts.core';
+import {
+  alwaysScopeText, alwaysScopeWith, APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS, APPROVAL_MOVE_PX, armDelay, buttonsMoved,
+} from '../permissionPrompts.core';
 
 const grant = (alwaysScope: string) =>
   ({ type: 'permission_request', tool: 'write_file', alwaysScope }) as GaiaNotification;
@@ -27,5 +29,27 @@ describe('alwaysScopeWith and alwaysScopeText on folder grants', () => {
     const text = alwaysScopeWith(grant('reading files in /x'), (key, params) => t.bare(key, params), (name) => `<${name}>`);
     expect(text).not.toContain('reading files');
     expect(text).toContain('<');
+  });
+});
+
+describe('buttonsMoved and armDelay', () => {
+  const box = { top: 100, left: 10, width: 200, height: 32 };
+  it('ignores moves up to the threshold and counts larger ones, on any edge', () => {
+    expect(buttonsMoved(box, { ...box, top: box.top + APPROVAL_MOVE_PX })).toBe(false);
+    expect(buttonsMoved(box, { ...box, top: box.top - 3 })).toBe(false);
+    expect(buttonsMoved(box, { ...box, top: box.top + APPROVAL_MOVE_PX + 1 })).toBe(true);
+    expect(buttonsMoved(box, { ...box, left: box.left - 5 })).toBe(true);
+    expect(buttonsMoved(box, { ...box, width: box.width + 5 })).toBe(true);
+    expect(buttonsMoved(box, { ...box, height: box.height + 5 })).toBe(true);
+    expect(buttonsMoved(null, box)).toBe(true);
+  });
+  it('waits the full arm time, cut short only by the cap from first paint', () => {
+    expect(APPROVAL_MOVE_PX).toBe(4);
+    expect(APPROVAL_ARM_CAP_MS).toBe(1000);
+    expect(armDelay(0)).toBe(APPROVAL_ARM_MS);
+    expect(armDelay(APPROVAL_ARM_CAP_MS - APPROVAL_ARM_MS)).toBe(APPROVAL_ARM_MS);
+    expect(armDelay(APPROVAL_ARM_CAP_MS - 100)).toBe(100);
+    expect(armDelay(APPROVAL_ARM_CAP_MS)).toBe(0);
+    expect(armDelay(APPROVAL_ARM_CAP_MS + 500)).toBe(0);
   });
 });

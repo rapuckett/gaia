@@ -1,8 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { useState } from 'react';
 import { Download, Loader2, RotateCw, Settings } from 'lucide-react';
 import { useT } from '../../i18n/useT';
+import { Presence } from '../motion';
 import { TroubleshootingReport } from '../TroubleshootingReport';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { downloadModel, retryVoice } from '../../voice/controller';
@@ -10,11 +12,17 @@ import { VOICE_ERROR_TEXT } from '../../voice/errors';
 import { log } from '../../utils/logger';
 
 /** The OS microphone pane, in the desktop app; null in a browser. */
-export function micSettingsOpener(): (() => void) | null {
+export function micSettingsOpener(onFail: () => void = () => {}): (() => void) | null {
     const open = window.gaiaAPI?.system?.openMicSettings;
     if (!open) return null;
     return () => {
-        open().catch((err: unknown) => log.ui.error('Could not open the microphone settings', err));
+        open().then(
+            (opened) => { if (opened === false) onFail(); },
+            (err: unknown) => {
+                log.ui.error('Could not open the microphone settings', err);
+                onFail();
+            },
+        );
     };
 }
 
@@ -27,10 +35,11 @@ export function VoiceErrorCard() {
     const status = useVoiceStore((s) => s.status);
     const downloading = useVoiceStore((s) => s.downloading);
     const downloadError = useVoiceStore((s) => s.downloadError);
+    const [settingsFailed, setSettingsFailed] = useState(false);
     if (!error) return null;
     const text = VOICE_ERROR_TEXT[error.code];
     const missing = error.code === 'model_missing' ? (status?.models ?? []).filter((m) => !m.downloaded) : [];
-    const openSettings = error.code === 'mic_denied' ? micSettingsOpener() : null;
+    const openSettings = error.code === 'mic_denied' ? micSettingsOpener(() => setSettingsFailed(true)) : null;
     return (
         <div className={`vs-error is-${error.code}`} role="alert">
             <p className="vs-error-title">{t(text.title)}</p>
@@ -75,6 +84,9 @@ export function VoiceErrorCard() {
                     </button>
                 </div>
             )}
+            <Presence show={settingsFailed} kind="height">
+                {settingsFailed ? <p className="vs-error-detail" role="alert">{t('voice.openSettingsFailed')}</p> : null}
+            </Presence>
             {error.code === 'settings_invalid' && <TroubleshootingReport classes={REPORT_CLASSES} />}
         </div>
     );

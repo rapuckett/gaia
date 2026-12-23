@@ -1350,7 +1350,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
 
     return (
         <main className="setup" aria-labelledby="setup-title">
-            <SetupRail steps={railSteps} helpOpen={helpOpen} onHelp={toggleHelp} />
+            <SetupRail steps={railSteps} helpOpen={helpOpen} onHelp={toggleHelp} failed={stepFailed} />
             <SetupFooterSlot value={footerSlot}>
             <div className="setup-pane">
             {/* The whole pane scrolls, so the scrollbar sits at the window's edge. */}

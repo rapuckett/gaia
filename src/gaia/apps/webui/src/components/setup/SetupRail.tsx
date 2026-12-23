@@ -24,10 +24,12 @@ interface Props {
     /** Whether the logs and the report are open under the screen. */
     helpOpen: boolean;
     onHelp: () => void;
+    /** A step failed: the Logs control takes the danger tone. */
+    failed?: boolean;
 }
 
 /** The steps of setup and the way to its logs, always in view. */
-export function SetupRail({ steps, helpOpen, onHelp }: Props) {
+export function SetupRail({ steps, helpOpen, onHelp, failed = false }: Props) {
     const t = useT();
     return (
         <div className="setup-rail">
@@ -55,7 +57,7 @@ export function SetupRail({ steps, helpOpen, onHelp }: Props) {
             </nav>
             <div className="setup-rail-help">
                 <p className="setup-rail-group">{t('setup.logs.help')}</p>
-                <button type="button" className="setup-help-toggle" onClick={onHelp} aria-expanded={helpOpen} aria-controls="setup-help" aria-label={t('setup.logs.entry')} title={t('setup.logs.entry')}>
+                <button type="button" className={`setup-help-toggle${failed ? ' is-failed' : ''}`} onClick={onHelp} aria-expanded={helpOpen} aria-controls="setup-help" aria-label={t('setup.logs.entry')} title={t('setup.logs.entry')}>
                     <FileText size={18} className="duo" data-hue="coral" aria-hidden="true" />
                     <span className="setup-help-label">{t('setup.logs.entry')}</span>
                 </button>

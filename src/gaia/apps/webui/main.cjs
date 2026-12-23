@@ -923,6 +923,15 @@ function titleDownloadSaveDialogs() {
       title: "Save from GAIA",
       defaultPath: saveFolderFor(item.getFilename()),
     });
+    // The page learns where a save ended up (or that it was cancelled) so it can say so.
+    item.once("done", (_e, state) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      mainWindow.webContents.send("download:done", {
+        filename: item.getFilename(),
+        state,
+        path: state === "completed" ? item.getSavePath() : null,
+      });
+    });
   });
 }
 

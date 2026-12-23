@@ -168,7 +168,7 @@ Discord. See [Discord](/guides/agent-ui/extend#discord).
 
 <Accordion title="Phones and tablets">
 
-The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. See the [Phone App](/guides/mobile) guide.
+The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. While **Allow paired devices to connect** is off, **Pair a phone or tablet** and the Tailscale switch are dimmed and a line under them says to turn that switch on first; the line links to it. See the [Phone App](/guides/mobile) guide.
 
 </Accordion>
 
@@ -392,7 +392,10 @@ The viewer has a tab for each part of GAIA:
 Warnings are yellow and errors red; **Warnings and errors only** hides the
 rest. With **Follow new lines** on, new lines appear every two seconds and the
 view stays on the newest unless you scroll up. **Copy** and **Save to file**
-take the lines shown. **Save all logs** writes every log, with this PC's
+take the lines shown. After **Save to file**, GAIA says where the file went: in
+a browser, that it was downloaded; in the desktop app, the folder you chose
+(nothing appears if you cancel the save dialog), and if the save fails, a line
+says so and **Copy** is still there. **Save all logs** writes every log, with this PC's
 details, into one file to attach to a bug report (the same bundle as
 `gaia diagnostics`).
 

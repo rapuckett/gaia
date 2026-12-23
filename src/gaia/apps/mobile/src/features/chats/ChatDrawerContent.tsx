@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import * as Clipboard from 'expo-clipboard';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { Image, ScrollView, View, type ImageSourcePropType } from 'react-native';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, ScrollView, View, type ImageSourcePropType, type SectionList as RNSectionList } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
 import { runStepView, withoutGloss } from '@webui/utils/runStep';
@@ -44,9 +45,11 @@ import {
     ChatIcon,
     Swap,
     Text,
+    useMotion,
+    useTheme,
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
-import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
+import { CircleAlert, Ellipsis, EyeOff, Monitor, Settings, SquarePen, X } from '@/ui/icons';
 import { openChat } from '@/features/nav/navigation';
 import { useChatRunsStore } from '@/state/chatRuns';
 import { UndoBar, useUndo } from '@/features/undo';
@@ -65,12 +68,12 @@ import {
     copyRowText,
     rowFailure,
     rowText,
-    runCounts,
-    runsLabel,
+    runChips,
     searchedSessions,
     RING,
     type ChatRow,
     type ChatSection,
+    type RunChip,
     type CopyNotice,
     type LiveRuns,
     type QueuedMessage,
@@ -167,13 +170,31 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         () => buildChatSections({ sessions: shown, activeId, live, queues, now, showAutomated }),
         [shown, activeId, live, queues, now, showAutomated],
     );
-    const runs = runsLabel(runCounts(sections), t);
-    const runsLine = runs ? (
+    const chips = useMemo(() => runChips(sections, t), [sections, t]);
+    const listRef = useRef<RNSectionList<ChatRow, ChatSection>>(null);
+    const motion = useMotion();
+    const [flash, setFlash] = useState<string | null>(null);
+    const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+    const jumpTo = useCallback(
+        (chip: RunChip) => {
+            listRef.current?.scrollToLocation({ sectionIndex: chip.at.sectionIndex, itemIndex: chip.at.itemIndex, viewPosition: 0.05, animated: !motion.reduced });
+            setFlash(chip.at.id);
+            if (flashTimer.current) clearTimeout(flashTimer.current);
+            flashTimer.current = setTimeout(() => setFlash(null), 1200);
+        },
+        [motion.reduced],
+    );
+    const runsLine = chips.length ? (
         <Presence show kind="height">
-            <Stack paddingX="lg" paddingY="xs">
-                <Text role="caption" tone="secondary" testID="drawer-runs">
-                    {runs}
-                </Text>
+            <Stack paddingX="lg" paddingY="xs" testID="drawer-runs">
+                <Row gap="sm" wrap>
+                    {chips.map((c) => (
+                        <Presence key={c.dot} show>
+                            <Chip label={c.label} accessibilityLabel={c.label} onPress={() => jumpTo(c)} testID={`drawer-runs-${c.dot}`} />
+                        </Presence>
+                    ))}
+                </Row>
             </Stack>
         </Presence>
     ) : null;
@@ -221,9 +242,11 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     onSelect={select}
                 />
             ) : (
-                <ChatListRow row={item} onSelect={select} onMore={openMenu} />
+                <Flash on={flash === item.id}>
+                    <ChatListRow row={item} onSelect={select} onMore={openMenu} />
+                </Flash>
             ),
-        [q, hits, select, openMenu],
+        [q, hits, select, openMenu, flash],
     );
     const outcome = (kind: RowErrorKind) => ({
         onSuccess: () => setFailure(null),
@@ -262,17 +285,30 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             ))}
         </>
     );
+    const settingsEntry = entries.find((e) => e.footer);
     const footerRows = (
         <View style={{ flexShrink: 0 }}>
             {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             <DownloadChipRow onPress={() => { close(); openSettings('model'); }} />
-            {entries.filter((e) => e.footer).map((e) => (
-                <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
-            ))}
-            <View style={{ flexShrink: 0 }}>
-                <NotificationsEntry active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
-            </View>
-            {pcMissing ? null : <ModelStatusPill />}
+            <Stack paddingX="lg" paddingY="sm" testID="drawer-footer">
+                <Row gap="sm">
+                    {settingsEntry ? (
+                        <IconButton
+                            icon={Settings}
+                            variant={activeRoute === settingsEntry.route ? 'filled' : 'outlined'}
+                            label={t(settingsEntry.labelKey)}
+                            onPress={() => open(settingsEntry.route)}
+                            testID={`drawer-nav-${settingsEntry.key}`}
+                        />
+                    ) : null}
+                    <NotificationsEntry compact active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
+                    {pcMissing ? <Spacer /> : (
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                            <ModelStatusPill compact />
+                        </View>
+                    )}
+                </Row>
+            </Stack>
         </View>
     );
     const notices = (
@@ -324,6 +360,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const list =
         state === 'list' ? (
             <SectionList<ChatRow, ChatSection>
+                listRef={listRef}
                 sections={sections}
                 automaticallyAdjustKeyboardInsets
                 keyboardShouldPersistTaps="handled"
@@ -374,6 +411,39 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             />
         </Screen>
         </EyesGateContext.Provider>
+    );
+}
+
+/** Fades a row's background in, holds it while `on`, then fades it out and unmounts; Reduce Motion uses a short cross-fade. */
+function Flash({ on, children }: { on: boolean; children: ReactNode }) {
+    const { colors } = useTheme();
+    const motion = useMotion();
+    const opacity = useSharedValue(0);
+    const [mounted, setMounted] = useState(on);
+    if (on && !mounted) setMounted(true);
+    const inMs = motion.reduced ? motion.duration.fast : motion.duration.standard;
+    const outMs = motion.reduced ? motion.duration.fast : motion.duration.slow;
+    useEffect(() => {
+        if (on) {
+            opacity.value = withTiming(1, { duration: inMs });
+            return;
+        }
+        opacity.value = withTiming(0, { duration: outMs });
+        const gone = setTimeout(() => setMounted(false), outMs + 50);
+        return () => clearTimeout(gone);
+    }, [on, inMs, outMs, opacity]);
+    const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+    return (
+        <View>
+            {mounted ? (
+                <Animated.View
+                    pointerEvents="none"
+                    testID="row-highlight"
+                    style={[{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, backgroundColor: colors.accentDim }, style]}
+                />
+            ) : null}
+            {children}
+        </View>
     );
 }
 
