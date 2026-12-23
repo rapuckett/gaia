@@ -27,6 +27,12 @@ const WHY: Record<string, MessageKey> = {
     refused: 'setup.test.why.refused',
 };
 
+/** Narrower than the kind: the server, not the file, failed, so the remedy is memory. */
+const CAUSE: Record<string, MessageKey> = {
+    graphics_memory: 'setup.test.why.graphicsMemory',
+    server_crashed: 'setup.test.why.serverCrashed',
+};
+
 /** The jobs this run should end up testing, so the bar has a true total: the server, each model's role, the assistant. */
 export function expectedTests(run: SetupRunStatus): Job[] {
     const roles = new Set<string>((run.models ?? []).flatMap((m) => m.roles));
@@ -38,7 +44,7 @@ export function expectedTests(run: SetupRunStatus): Job[] {
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 export function whyKey(row: SetupTest, canRedownload: boolean): MessageKey {
     if (row.kind === 'broken' && !canRedownload) return 'setup.test.why.brokenYours';
-    return WHY[row.kind ?? ''] ?? 'setup.test.why.other';
+    return CAUSE[row.cause ?? ''] ?? WHY[row.kind ?? ''] ?? 'setup.test.why.other';
 }
 
 export interface TestView {
@@ -87,7 +93,9 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
             ? 'setup.test.failedNative'
             : required.some((r) => r.kind === 'memory_in_use')
               ? 'setup.test.failedMemoryInUse'
-              : required.some((r) => r.kind === 'memory')
+              : required.some((r) => r.cause && CAUSE[r.cause])
+                ? 'setup.test.failedGraphicsMemory'
+                : required.some((r) => r.kind === 'memory')
                 ? 'setup.test.failedMemory'
                 : 'setup.test.failedHelp';
     return {

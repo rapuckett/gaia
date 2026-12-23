@@ -839,11 +839,50 @@ TEST_F(GaiacppSidecar, AVoiceTurnAsksForASpokenLeadAndATypedTurnAfterItDoesNot) 
     EXPECT_NE(spoken.find("Begin your final answer with <spoken>"), std::string::npos) << spoken;
     EXPECT_NE(spoken.find("Before each tool call, write one short sentence"), std::string::npos) << spoken;
     EXPECT_NE(spoken.find("what time is it"), std::string::npos) << spoken;
-    EXPECT_LT(spoken.find("[Voice turn:"), spoken.find("what time is it")) << "the note is in the turn's context";
+    EXPECT_GT(spoken.find("[Voice turn:"), spoken.find("what time is it"))
+        << "the note is in the turn's context, after the user's words";
     for (size_t i : {1u, 2u}) {
         EXPECT_EQ(lastUserText(sent[i]).find("[Voice turn:"), std::string::npos) << lastUserText(sent[i]);
     }
     EXPECT_EQ(sent[0]["messages"][0], sent[1]["messages"][0]) << "the system prompt is the same for both";
+}
+
+// A spoken turn on a thinking model answers with thinking off and no stage check first; a typed one keeps both.
+TEST_F(GaiacppSidecar, AVoiceTurnOnAThinkingModelAnswersWithThinkingOff) {
+    for (int i = 0; i < 5; ++i) mock().pushResponse(answerReply("<spoken>Everest.</spoken>"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json qwen = {{"session_id", "chat-quick"}, {"model", "Qwen4-35B-A3B-GGUF"}, {"reasoning_effort", "high"}};
+    json spokenExtra = qwen;
+    spokenExtra["reply_style"] = "voice";
+    Turn voice(port_, queryBody("run-quick-voice", "what is the tallest mountain on earth", spokenExtra));
+    ASSERT_TRUE(voice.waitDone()) << voice.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(voice.events(), "final")) << voice.describe();
+    Turn typed(port_, queryBody("run-quick-typed", "what is the deepest lake on earth", qwen));
+    ASSERT_TRUE(typed.waitDone()) << typed.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(typed.events(), "final")) << typed.describe();
+    Turn gemma(port_, queryBody("run-quick-gemma", "what is the longest river on earth",
+                                {{"session_id", "chat-gemma"}, {"model", "Gemma-4-E4B-it-GGUF"},
+                                 {"reply_style", "voice"}}));
+    ASSERT_TRUE(gemma.waitDone()) << gemma.describe();
+
+    const auto sent = modelRequests();
+    ASSERT_GE(sent.size(), 3u);
+    const json& spoken = sent[0];
+    EXPECT_NE(lastUserText(spoken).find("tallest mountain"), std::string::npos)
+        << "the reply is the voice turn's first call, with no stage check before it: " << spoken.dump();
+    EXPECT_FALSE(spoken.contains("response_format")) << spoken.dump();
+    EXPECT_EQ(spoken["chat_template_kwargs"], (json{{"enable_thinking", false}})) << spoken.dump();
+    EXPECT_FALSE(spoken.contains("reasoning_effort")) << "Qwen4's template refuses the switch beside an effort";
+    const json* typedReply = nullptr;
+    for (const auto& r : sent) {
+        if (!r.contains("response_format") && lastUserText(r).find("deepest lake") != std::string::npos) typedReply = &r;
+    }
+    ASSERT_NE(typedReply, nullptr);
+    EXPECT_EQ((*typedReply)["chat_template_kwargs"], (json{{"enable_thinking", true}})) << typedReply->dump();
+    EXPECT_EQ(typedReply->value("reasoning_effort", ""), "high") << typedReply->dump();
+    const json& gemmaReply = sent.back();
+    EXPECT_NE(lastUserText(gemmaReply).find("longest river"), std::string::npos) << gemmaReply.dump();
+    EXPECT_FALSE(gemmaReply.contains("chat_template_kwargs")) << "a model with no thinking switch is sent none";
 }
 
 TEST_F(GaiacppSidecar, AReplyStyleOtherThanTextOrVoiceIsRefused) {
