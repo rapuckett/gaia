@@ -41,6 +41,8 @@ export interface TextProps {
     underline?: boolean;
     /** Equal-width digits, so numbers in a column line up. */
     tabular?: boolean;
+    /** Draws every character on its own: the mono font joins pairs such as `--` or `!=` into one glyph, which can also hang out of its line where it wraps. */
+    unjoined?: boolean;
     /** A taller line than the role's, in points before the person's text size applies: room for a tall inline formula. */
     minLineHeight?: number;
     /** Inline views (a formula) may draw past the text's box; native Text clips them by default. */
@@ -182,6 +184,7 @@ export function Text({
     strike,
     underline,
     tabular,
+    unjoined,
     minLineHeight,
     overflowVisible,
     code,
@@ -238,7 +241,7 @@ export function Text({
     if (!nested || tone) style.color = toneColor(colors, tone ?? 'primary');
     if (overflowVisible) style.overflow = 'visible';
     if (italic) style.fontStyle = 'italic';
-    if (tabular) style.fontVariant = ['tabular-nums'];
+    if (tabular || unjoined) style.fontVariant = [...(tabular ? (['tabular-nums'] as const) : []), ...(unjoined ? (['no-contextual', 'no-common-ligatures'] as const) : [])];
     if (code) {
         style.backgroundColor = colors.bgCode;
         style.color = colors.textCode;

@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Dimensions, Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -247,6 +247,11 @@ describeNative('where a line of a command or code starts', () => {
         await screen.rerender(<Card p={prompt({ tool: 'execute_python_file', toolArgs: { code: `three${char}four` } })} maxHeight={560} />);
         expect(marks()).toBe(1);
         expect(screen.getByText(`three${code}four`)).toBeTruthy();
+    });
+
+    it('keeps every character its own glyph, so none hangs into the gutter where the line wraps', async () => {
+        await mount(shell('run --all'), { maxHeight: 560 });
+        expect(StyleSheet.flatten(screen.getByText('run --all').props.style).fontVariant).toContain('no-contextual');
     });
 
     it('is not marked in a file being saved', async () => {

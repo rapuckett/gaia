@@ -164,7 +164,7 @@ const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { g
     const rtl = useDirection() === 'rtl';
     const { space } = useTheme();
     const line = (
-        <Text role="caption" mono dir="ltr" align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE}>
+        <Text role="caption" mono unjoined dir="ltr" align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE}>
             {text}
         </Text>
     );
@@ -668,13 +668,13 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
         </Text>
     );
     const pathLine = (path: string, testID?: string) => (
-        <Text key={path} role="caption" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={countBlanks(visibleStrict(path))}>
+        <Text key={path} role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={countBlanks(visibleStrict(path))}>
             {keepNames(countBlanks(visibleStrict(path)))}
         </Text>
     );
     const inFolder = (path: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>
-            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{breakPath(keepNames(markName(path)))}</Text>
+            {t.bare('prompt.in')} <Text mono unjoined maxScale={NOTE_MAX_SCALE}>{breakPath(keepNames(markName(path)))}</Text>
         </Text>
     );
     // A re-run of a call the person declined: the PC's own question, said first, its blank lines kept to set the call apart.
