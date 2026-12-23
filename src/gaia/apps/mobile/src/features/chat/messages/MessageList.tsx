@@ -75,7 +75,7 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
 
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
-    const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>();
+    const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const [areaHeight, setAreaHeight] = useState(0);

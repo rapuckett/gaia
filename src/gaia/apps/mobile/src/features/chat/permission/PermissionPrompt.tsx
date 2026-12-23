@@ -56,12 +56,13 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
-import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
+import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
 import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
+import { alwaysSentence } from './alwaysSentence';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -378,7 +379,7 @@ function FilesDetails({ asked, args, whole, newIn }: { asked: AskedFiles; args: 
     const many = asked.files.length > 1;
     return (
         <Stack gap="sm" testID="perm-files">
-            <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+            <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} path>
                 {t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: mark(asked.folder) })}
             </Text>
             {asked.exists ? (
@@ -400,7 +401,7 @@ function FilesDetails({ asked, args, whole, newIn }: { asked: AskedFiles; args: 
     );
 }
 
-type CallWarning = { key: string; testID?: string; text: string; pc?: boolean };
+type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
 
 /** What a call is, worked out once: the body shows it and the card pins its warnings above the buttons. */
 function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean) {
@@ -440,6 +441,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { shown, coded: detailCoded } = shownField(field.key, detail);
     const shownDetail = shown;
+    const detailIsPath = field.key === 'file_path' || field.key === 'path';
     const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
@@ -466,7 +468,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (riskNote) {
-        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }) } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === riskNote });
+        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === riskNote });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -488,7 +490,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
     return {
         tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
-        shownDetail, command, decoded, reading, mail, warnings, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
+        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
@@ -499,13 +501,14 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
     if (!warnings.length) return null;
     return (
         <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
-            {warnings.map(({ key, testID, text, pc }) => (
+            {warnings.map(({ key, testID, text, pc, path }) => (
                 <Text
                     key={key}
                     role="caption"
                     tone="warning"
                     testID={testID && sheet ? `${testID}-sheet` : testID}
                     accessibilityRole={key === 'risk' ? 'text' : undefined}
+                    path={path}
                     maxScale={NOTE_MAX_SCALE}
                     {...(pc ? { dir: 'ltr' as const, align: 'ltr' as const } : null)}
                 >
@@ -519,11 +522,11 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
 /** What the call does, in the order the web card shows it; `whole` shows every line of code and change, for the details sheet. */
 function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts; question: string; whole?: boolean; autoReason?: string }) {
     const t = useT();
-    const { tool, args, asked, paths, chatOnly, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
+    const { tool, args, asked, paths, chatOnly, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary } = facts;
     const [showArgs, setShowArgs] = useState(false);
     const inFolder = (path: string) => (
-        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{markName(path)}</Text>
+        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>
+            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{breakPath(markName(path))}</Text>
         </Text>
     );
 
@@ -544,7 +547,7 @@ function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts;
             {shownDetail && riskNote ? <Collapsible text={shownDetail} whole /> : null}
             {shownDetail && !riskNote ? (
                 <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
-                    <Text role="label" tone="secondary" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
+                    <Text role="label" tone="secondary" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path={detailIsPath}>
                         {shownDetail}
                     </Text>
                 </View>
@@ -595,7 +598,7 @@ function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts;
                 <FoldedList
                     items={paths}
                     row={(path) => (
-                        <Text key={path} role="caption" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
+                        <Text key={path} role="caption" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path>
                             {visibleStrict(path)}
                         </Text>
                     )}
@@ -748,10 +751,13 @@ export function PermissionPrompt({
     const shownScope = { ...prompt, alwaysScope: prompt.alwaysScope && visibleStrict(prompt.alwaysScope) };
     // Isolate the file or folder name so an LTR name can't reorder the Arabic around it.
     const shellScope = /^bash_execute:(?:exact|cmd):/.test(prompt.alwaysScope ?? '');
+    const shortName = (name: string) => mark(shortScope(` ${name}`).trim());
+    const shortCmd = (cmd: string) => mark(shortCommand(cmd));
     // The button is one line, so a shell command's line breaks read as a return arrow there; the card shows them whole.
+    const buttonScope = shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope;
     const scopeIn = (say: Say, button = false) =>
         alwaysScopeWith(
-            button && shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope,
+            button ? buttonScope : shownScope,
             say,
             shellScope
                 ? (cmd) => `\u2066${button ? shortCommand(cmd) : cmd}\u2069`
@@ -807,9 +813,21 @@ export function PermissionPrompt({
             ? ''
             : chatOnly
               ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: mark(shortScope(` ${chatOnly.folder}`).trim()) })
-              : glossOnOwnLine(t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: thisCommand ?? (shellScope ? scopeIn(say, true) : shortScope(scopeIn(say))) }))),
+              : glossOnOwnLine(
+                    t.compose(
+                        (say) =>
+                            alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : shortName, say) ??
+                            say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }),
+                    ),
+                ),
         always_changes: changes
-            ? glossOnOwnLine(t.compose((say) => say('prompt.alwaysAllow', { scope: shortScope(alwaysScopeWith(changes, say, (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`) ?? visibleStrict(changes.alwaysScope ?? '')) })))
+            ? glossOnOwnLine(
+                  t.compose(
+                      (say) =>
+                          alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, shortName, say) ??
+                          say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: visibleStrict(changes.alwaysScope) }),
+                  ),
+              )
             : '',
         deny: t('prompt.deny'),
     };

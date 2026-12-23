@@ -101,9 +101,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
         <Button size="sm" variant="secondary" icon={Square} label={t('docs.cancel')} accessibilityLabel={t('docs.cancelIndexingAria', { name: doc.filename })} onPress={() => onCancel(doc.id)} />
     ) : (
         <Row gap="xs" wrap={largeText} testID="doc-actions">
-            {status === 'failed' ? (
-                retryButton
-            ) : null}
+            {status === 'failed' && largeText ? retryButton : null}
             {attach && status === 'complete' ? (
                 <IconButton
                     icon={Link2}
@@ -137,7 +135,11 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             />
             {badge ? (
                 <Stack paddingX="lg" paddingY="xs">
-                    {badge}
+                    <Row gap="sm" align="center" wrap>
+                        <Stack>{badge}</Stack>
+                        {/* Not beside the name, where it leaves too little room for a file name to stay on one line. */}
+                        {status === 'failed' && !largeText ? retryButton : null}
+                    </Row>
                 </Stack>
             ) : null}
             {largeText ? (

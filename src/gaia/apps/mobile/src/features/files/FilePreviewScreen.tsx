@@ -50,7 +50,7 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
             }
         >
             <Stack gap="md" paddingX="lg" paddingY="sm">
-                {target.kind === 'path' ? <Ltr>{target.path}</Ltr> : null}
+                {target.kind === 'path' ? <Ltr path>{target.path}</Ltr> : null}
                 {meta.length > 0 ? (
                     <Row gap="sm" wrap>
                         {meta.map((m) => (

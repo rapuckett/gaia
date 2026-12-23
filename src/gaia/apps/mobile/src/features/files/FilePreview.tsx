@@ -179,7 +179,7 @@ function OpenPreview({ target, onClose }: { target: PreviewTarget; onClose: () =
             footer={cached ? <Button label={t('cards.share')} onPress={share} full /> : undefined}
         >
             <Stack gap="md">
-                {target.kind === 'path' ? <Ltr>{target.path}</Ltr> : null}
+                {target.kind === 'path' ? <Ltr path>{target.path}</Ltr> : null}
                 <Body target={target} state={state} />
                 {shareError ? <Notice tone="danger" message={t('mobileApp.error.shareFailed')} detail={technicalDetail(shareError)} /> : null}
             </Stack>

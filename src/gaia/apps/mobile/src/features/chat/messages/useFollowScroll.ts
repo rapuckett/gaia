@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
@@ -14,11 +14,26 @@ export const JUMP_PX = 200;
 /**
  * For an inverted list, whose offset is the distance from the newest message.
  * Follows while the reader is at the bottom and lets go once they scroll up.
+ * One list serves every chat, so another `chatId` starts again at its newest message. It isn't remounted for that:
+ * a removed list stays on screen while its rows' exit animations run.
  */
-export function useFollowScroll<T>() {
+export function useFollowScroll<T>(chatId?: string) {
     const listRef = useRef<FlatList<T>>(null);
     const [following, setFollowing] = useState(true);
     const [showJump, setShowJump] = useState(false);
+    const [chat, setChat] = useState(chatId);
+    if (chat !== chatId) {
+        setChat(chatId);
+        setFollowing(true);
+        setShowJump(false);
+    }
+
+    const scrolledFor = useRef(chatId);
+    useLayoutEffect(() => {
+        if (scrolledFor.current === chatId) return;
+        scrolledFor.current = chatId;
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }, [chatId]);
 
     const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
         const distance = event.nativeEvent.contentOffset.y;

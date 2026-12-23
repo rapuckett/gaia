@@ -276,6 +276,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 onChangeText={setPath}
                                 placeholder={pathExample}
                                 accessibilityLabel={t('docs.pathLabel')}
+                                literal
                                 url
                                 returnKeyType="go"
                                 onSubmitEditing={() => void submitPath()}
