@@ -44,7 +44,7 @@ const REASON_KEYS: ReadonlySet<string> = new Set(LIBRARY_REASON_KEYS);
 
 /** A notice this build can't say: tests fail on it, a running app logs it and shows the raw key. */
 function unknownNotice(problem: string, shown: string): string {
-    const message = `${problem} Add it to LIBRARY_NOTICE_KEYS / LIBRARY_REASON_KEYS and every locale.`;
+    const message = `${problem} Add it to LIBRARY_NOTICE_KEYS / LIBRARY_REASON_KEYS and every locale.`; // english: developer error, never shown to users
     const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV;
     if (env === 'test') throw new Error(message);
     console.error(message);
@@ -57,7 +57,7 @@ function unknownNotice(problem: string, shown: string): string {
  */
 export function libraryNoticeText(t: Translate, notice: LibraryNotice, mark: (text: string) => string = (text) => text): string {
     if (typeof notice === 'string') return notice;
-    if (!NOTICE_KEYS.has(notice.key)) return unknownNotice(`Unknown library notice key "${notice.key}".`, notice.key);
+    if (!NOTICE_KEYS.has(notice.key)) return unknownNotice(`Unknown library notice key "${notice.key}".`, notice.key); // english: developer error, never shown to users
     const params: Record<string, Params[string]> = {};
     for (const [name, value] of Object.entries(notice.params ?? {})) {
         if (value === undefined) continue;
@@ -65,7 +65,7 @@ export function libraryNoticeText(t: Translate, notice: LibraryNotice, mark: (te
             params[name] = mark(value);
             continue;
         }
-        if (!REASON_KEYS.has(value.ref)) return unknownNotice(`Unknown library notice reason "${value.ref}".`, value.ref);
+        if (!REASON_KEYS.has(value.ref)) return unknownNotice(`Unknown library notice reason "${value.ref}".`, value.ref); // english: developer error, never shown to users
         const reasonParams: Record<string, string> = {};
         for (const [k, v] of Object.entries(value.params ?? {})) if (v !== undefined) reasonParams[k] = mark(v);
         params[name] = ref(value.ref as MessageKey, reasonParams);
