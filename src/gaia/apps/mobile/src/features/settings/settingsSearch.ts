@@ -4,7 +4,6 @@
 import { searchSettings, type SearchEntry } from '@webui/components/settings/settingsSearch';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 
-import { isMovedSection, type MovedSectionId } from './movedSections';
 import { isSectionId, type SectionId } from './sections';
 
 /** The phone's anchor for each PC setting it shows (see `SettingsAnchor`); `{}` opens the section. A setting missing here is left out of the results. */
@@ -68,7 +67,7 @@ const ON_PHONE: Partial<Record<MessageKey, { target?: string }>> = {
 export interface SettingsHit {
     label: MessageKey;
     params?: Params;
-    section: SectionId | MovedSectionId;
+    section: SectionId;
     /** Set when the hit is a setting, not a section: the section's name is shown beside it. */
     setting: boolean;
     target?: string;
@@ -79,9 +78,8 @@ function toHit(entry: SearchEntry): SettingsHit | null {
     // The PC's Agent section and Run mode setting live in the phone's Model and Run mode sections.
     if (entry.label === 'settings.section.agent') return null;
     if (entry.label === 'runMode.settings.title') return { label: 'settings.section.mode', section: 'mode', setting: false };
-    // A PC page of its own (Skills) is a moved section on the phone.
     const section = entry.section === 'agent' ? 'model' : entry.section;
-    if (!isSectionId(section) && !isMovedSection(section)) return null;
+    if (!isSectionId(section)) return null;
     if (entry.label === `settings.section.${section}`) return { label: entry.label, section, setting: false };
     const phone = ON_PHONE[entry.label];
     if (!phone) return null;
