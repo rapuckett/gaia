@@ -18,7 +18,6 @@ import type {
     CloudPriceList,
     ConnectorListEntry,
     ConnectorAccount,
-    ConnectorRow,
     ChatCompacted,
     ContextChoice,
     ContextFit,

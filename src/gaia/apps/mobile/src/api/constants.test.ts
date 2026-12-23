@@ -268,7 +268,6 @@ describe('endpoints', () => {
         connectorAccount: ['DELETE', 'PATCH'],
         connectorActivation: ['DELETE', 'PUT'],
         connectorActivations: ['GET'],
-        connectorAuthorize: ['POST'],
         connectorAuthorizeDevice: ['POST'],
         connectorConfigure: ['POST'],
         connectorDisable: ['POST'],
@@ -320,7 +319,7 @@ describe('endpoints', () => {
     });
 });
 
-describe('log refusal', () => {
+describe('PC-only refusal', () => {
     it("is the PC's refusal in ui/security.py", () => {
         const security = readFileSync(join(UI_DIR, 'security.py'), 'utf-8').replace(/"\s*\n\s*"/g, '');
         expect(security).toContain(PC_ONLY_REFUSAL);

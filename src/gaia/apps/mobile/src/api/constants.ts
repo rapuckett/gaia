@@ -181,7 +181,6 @@ export const ENDPOINTS = {
     connectorAccount: '/api/connectors/{connector_id}/accounts/{account_id}',
     connectorActivation: '/api/connectors/{connector_id}/activations/{agent_id:path}',
     connectorActivations: '/api/connectors/{connector_id}/activations',
-    connectorAuthorize: '/api/connectors/{connector_id}/authorize',
     connectorAuthorizeDevice: '/api/connectors/{connector_id}/authorize-device',
     connectorConfigure: '/api/connectors/{connector_id}/configure',
     connectorDisable: '/api/connectors/{connector_id}/disable',
@@ -245,10 +244,6 @@ export function connectorActivationPath(connectorId: string, agentId: string): s
 
 export function connectorActivationsPath(connectorId: string): string {
     return ENDPOINTS.connectorActivations.replace('{connector_id}', encodeURIComponent(connectorId));
-}
-
-export function connectorAuthorizePath(connectorId: string): string {
-    return ENDPOINTS.connectorAuthorize.replace('{connector_id}', encodeURIComponent(connectorId));
 }
 
 export function connectorFlowPath(flowId: string): string {
@@ -620,7 +615,7 @@ export const DOWNLOAD_MISS_LIMIT = 5;
 export const CONNECT_RETRY_MS = 2_000;
 /** The longest the model-needed check may take before the job goes ahead without it. */
 export const MODEL_NEED_CHECK_LIMIT_MS = 8_000;
-/** What the PC answers a log request from a phone; the model server log opens only on the PC (security.py). */
+/** What the PC answers a phone that asks for a PC-only action (security.py). */
 export const PC_ONLY_REFUSAL =
     "Do this on the PC running GAIA. It isn't allowed over mobile access, from a paired device or from another computer.";
 /** How long a screen's first read of a list may stay unanswered before the screen says it failed. */
@@ -678,12 +673,3 @@ export function documentUploadPathPath(sessionId: string): string {
 export function documentIndexFolderPath(sessionId: string): string {
     return `${ENDPOINTS.documentIndexFolder}?session_id=${encodeURIComponent(sessionId)}`;
 }
-
-/** How often the log viewer asks the PC for new lines while Follow is on. */
-export const LOG_FOLLOW_MS = 2_000;
-/** Lines one fresh read or one "Show earlier lines" press asks the PC for. */
-export const LOG_PAGE_LINES = 500;
-/** Lines the log viewer keeps; older ones scroll off. */
-export const LOG_KEEP_LINES = 5_000;
-/** How long a log's text stays in memory after its screen closes. */
-export const LOG_GC_MS = 5_000;
