@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PLACE_HUES } from '@webui/components/modelMeta';
+
 import type { ActiveModel } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
@@ -16,7 +18,7 @@ import { ThemeProvider, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { RunModeChip } from './RunModeChip';
-import { PLACE_HUE, RUN_MODES } from './runModes';
+import { RUN_MODES } from './runModes';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
@@ -72,7 +74,7 @@ describeNative('RunModeChip', () => {
             return null;
         }
         await render(<ThemeProvider><Probe /></ThemeProvider>);
-        const hues = RUN_MODES.map((mode) => hueColor(colors, PLACE_HUE[mode]));
+        const hues = RUN_MODES.map((mode) => hueColor(colors, PLACE_HUES[mode]));
         expect(new Set(hues).size).toBe(3);
         for (const hue of hues) expect(hue).toMatch(/^#/);
     });

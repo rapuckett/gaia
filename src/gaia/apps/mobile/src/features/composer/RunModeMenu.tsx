@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { View } from 'react-native';
 
-import { isDownloading, modelState, sameListedModel } from '@webui/components/modelMeta';
+import { isDownloading, modelState, PLACE_HUES, sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
@@ -23,7 +23,7 @@ import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } f
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
 import { modelDetails } from './modelDetails';
-import { activeRunMode, MODE_ICONS, modeShown, PLACE_HUE, RUN_MODES, shownInPhoneMenus } from './runModes';
+import { activeRunMode, MODE_ICONS, modeShown, RUN_MODES, shownInPhoneMenus } from './runModes';
 
 /** The id without its provider prefix or catalogue path, when the PC gave no friendly name. */
 export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): string {
@@ -539,7 +539,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                             <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
                                 {change.isPending && change.variables?.mode === mode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : null}
                             </View>
-                            <Icon icon={MODE_ICONS[mode]} size="sm" color={hueColor(colors, PLACE_HUE[mode])} />
+                            <Icon icon={MODE_ICONS[mode]} size="sm" color={hueColor(colors, PLACE_HUES[mode])} />
                         </Row>
                     }
                     // The chevron rides in the row, so the selected fill runs under it too.
