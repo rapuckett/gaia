@@ -92,6 +92,7 @@ export function offlineHost(): VoiceHost {
         // The offline engine runs no tools, so it never asks.
         answerPermission: () => false,
         allowable: () => null,
+        screenReader: () => false,
         notAllowed: () => false,
     };
 }
@@ -254,6 +255,19 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         if (was && !on) rearmRef.current?.();
     }, []);
     const onSheet = useCallback((open: boolean) => cover('sheet', open), [cover]);
+    // Taken as running until the phone says otherwise.
+    const screenReader = useRef(true);
+    useEffect(() => {
+        const sub = AccessibilityInfo.addEventListener('screenReaderChanged', (on) => {
+            screenReader.current = on;
+        });
+        AccessibilityInfo.isScreenReaderEnabled()
+            .then((on) => {
+                screenReader.current = on;
+            })
+            .catch((err: unknown) => console.warn("[voice] couldn't tell whether a screen reader is running", err));
+        return () => sub.remove();
+    }, []);
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const offlinePhase = useOfflineStore((s) => s.phase);
@@ -302,7 +316,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),
-            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'prompt.cutShort' : 'voice.needsYou'),
+            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'voice.needsYou'),
+            screenReader: () => screenReader.current,
         };
         const onPc = target === 'pc' && client;
         return createVoiceLoop({

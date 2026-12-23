@@ -40,13 +40,14 @@ interface Rig {
     awake: boolean[];
     haptics: number;
     announced: string[];
+    screenReader: boolean;
     feed(...events: StreamEvent[]): void;
 }
 
 function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoopDeps>; busy?: boolean; speech?: FakeSpeech } = {}): Rig {
     const speech = over.speech ?? new FakeSpeech();
     speech.holdSpeech = true;
-    const r = { speech, taps: [], sent: [], answers: [], stops: 0, awake: [], haptics: 0, announced: [] } as unknown as Rig;
+    const r = { speech, taps: [], sent: [], answers: [], stops: 0, awake: [], haptics: 0, announced: [], screenReader: false } as unknown as Rig;
     let permissionOpen = false;
     const deps: VoiceLoopDeps = {
         speech,
@@ -69,6 +70,7 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
                 return true;
             },
             allowable: () => (permissionOpen ? 'c1' : null),
+            screenReader: () => r.screenReader,
             notAllowed: () => (permissionOpen ? 'voice.needsYou' : false),
         },
         readSettings: jest.fn(async () => ({ ...SETTINGS, ...over.settings }) as VoiceSettings),
@@ -497,7 +499,7 @@ describe('the voice loop on the phone', () => {
             });
 
             it('its own lines, coming back as speech, neither allow nor set it talking to itself', async () => {
-                for (const key of ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain'] as const) {
+                for (const key of ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong'] as const) {
                     const r = await asking();
                     const said = spoken(r).length;
                     await hear(r, line(key));
@@ -515,6 +517,41 @@ describe('the voice loop on the phone', () => {
             r.speech.emitFinal('yes');
             await settle();
             expect(r.answers).toEqual([true]);
+        });
+
+        it('with a screen reader running, hands-free takes a no but no yes, and push to talk takes both', async () => {
+            const r = await asking();
+            r.screenReader = true;
+            await quiet(r);
+            await hear(r, 'yes');
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerOnScreen'));
+            await quiet(r);
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
+            r.loop.close();
+
+            const p = make({ settings: { turn_taking: 'push_to_talk' } });
+            p.screenReader = true;
+            await started(p);
+            const hold = async (text: string) => {
+                p.loop.holdStart();
+                await settle();
+                p.speech.emitPartial(text);
+                p.loop.holdEnd();
+                await settle();
+            };
+            await hold('delete the old logs');
+            p.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await hold('yes');
+            expect(p.answers).toEqual([true]);
+        });
+
+        it('a no over its voice is still taken, so GAIA can be interrupted', async () => {
+            const r = await asking();
+            expect(r.speech.isSpeaking).toBe(true);
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
         });
 
         it('a yes whose start was never heard is not taken, and GAIA says why', async () => {

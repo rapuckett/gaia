@@ -94,6 +94,13 @@ describeNative('the approval card shows what will run beside its answers', () =>
         expect(screen.getByTestId('perm-allow')).toBeTruthy();
     };
 
+    it('and is read out before them', async () => {
+        await mount(shell('git status', { working_directory: '/Users/Shared' }), { maxHeight: 560 });
+        const json = tree();
+        expect(json.indexOf('git status')).toBeGreaterThan(-1);
+        for (const id of ['perm-allow', 'perm-deny']) expect(json.indexOf('git status')).toBeLessThan(json.indexOf(`"testID":"${id}"`));
+    });
+
     it('above the keyboard', async () => {
         await mount(shell(COMMAND), { maxHeight: 420, keyboard: true });
         await layout('perm-head', 24);

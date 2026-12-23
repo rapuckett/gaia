@@ -17,20 +17,34 @@ describe('yesOrNo', () => {
     });
 });
 
+describe('a yes is the whole answer', () => {
+    it.each(['yes', 'Yes.', 'yes please', 'please, go ahead', 'ok go ahead', 'GAIA, yes', 'um, okay, thanks', 'sure, do it', 'approve it'])('%s', (text) => {
+        expect(yesOrNo(text)).toBe(true);
+    });
+    it.each([
+        'show me that first please', 'please', 'thanks', 'GAIA', 'ok wait', 'okay, hold on', 'yes but not that folder', 'not yet', 'ok not yet', 'sure, what does it do?', 'is that okay',
+        'yes to the first one', 'don\u2019t allow it', 'okay 2', '',
+    ])('not %s', (text) => {
+        expect(yesOrNo(text)).not.toBe(true);
+    });
+    it('and a no is still heard inside a longer answer', () => {
+        expect(yesOrNo('yes, no, stop')).toBe(false);
+        expect(yesOrNo('okay, never mind')).toBe(false);
+    });
+});
+
 describe("GAIA's own lines about an approval, heard back by the microphone", () => {
     const locales = { en, de, 'es-419': es419, 'pt-BR': ptBR, ar };
-    const ASKING = ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain'] as const;
-    const cases = Object.entries(locales).flatMap(([language, locale]) => [...ASKING, 'prompt.cutShort' as const].map((key) => [language, key, locale.messages[key]] as const));
+    const SPOKEN = ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong'] as const;
+    const cases = Object.entries(locales).flatMap(([language, locale]) => SPOKEN.map((key) => [language, key, locale.messages[key]] as const));
 
-    it.each(cases)('%s %s is no yes, whole or cut off at any word', (_, key, text) => {
+    it.each(cases)('%s %s is no answer, whole or cut at any word', (_language, _key, text) => {
         const words = text.split(/\s+/);
         expect(words.length).toBeGreaterThan(3);
         for (let end = 1; end <= words.length; end++) {
-            // The line for a request that can only be denied tells the person what to do, so only its start is read.
-            const starts = key === 'prompt.cutShort' ? [0] : Array.from({ length: end }, (_x, i) => i);
-            for (const start of starts) {
+            for (let start = 0; start < end; start++) {
                 const heard = words.slice(start, end).join(' ');
-                expect(yesOrNo(heard), heard).not.toBe(true);
+                expect(yesOrNo(heard), heard).toBeNull();
             }
         }
     });

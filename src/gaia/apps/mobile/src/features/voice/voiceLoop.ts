@@ -61,6 +61,8 @@ export interface VoiceHost {
     answerPermission(allow: boolean): boolean;
     /** The open prompt while its card is in view with Allow live, named by its id and content; null otherwise. */
     allowable(): string | null;
+    /** A screen reader is running: hands-free, its voice reading the card could pass for a yes. */
+    screenReader(): boolean;
     /** What to say when a spoken yes can't be taken for the open prompt; false when there is none. */
     notAllowed(): MessageKey | false;
 }
@@ -578,10 +580,13 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (status?.chime) deps.haptic();
     }
 
+    const readAloud = () => !pushToTalk() && host.screenReader();
+
     /** Why a spoken yes wasn't taken: the request itself, or, when it could be allowed now, how the yes was heard. */
     function whyNot(): MessageKey | false {
-        const unheard = overVoice || !begun;
-        return unheard && host.allowable() !== null ? 'mobileApp.voice.answerAgain' : host.notAllowed();
+        if (host.allowable() === null) return host.notAllowed();
+        if (readAloud()) return 'mobileApp.voice.answerOnScreen';
+        return overVoice || !begun ? 'mobileApp.voice.answerAgain' : host.notAllowed();
     }
 
     function onFinal(raw: string): void {
@@ -596,7 +601,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             addRow({ kind: 'user', text });
             const answer = yesOrNo(text);
             // A yes answers only what was in view, ready to allow, from its first word to its last.
-            const seen = answer !== true || (begunOn !== null && begunOn === host.allowable());
+            const seen = answer !== true || (!readAloud() && begunOn !== null && begunOn === host.allowable());
             // Neither, over GAIA's own voice: most likely that voice, and asking again would answer itself.
             if (answer === null && overVoice && !pushToTalk()) return;
             const taken = answer === null ? 'voice.yesOrNo' : seen ? host.answerPermission(answer) : whyNot();

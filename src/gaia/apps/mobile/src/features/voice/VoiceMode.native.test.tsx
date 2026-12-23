@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus, Platform } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -225,7 +225,7 @@ describeNative('voice mode on the phone', () => {
     });
 
     it.each([
-        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'prompt.cutShort' as const, 'c-3'],
+        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'mobileApp.voice.tooLong' as const, 'c-3'],
         ['is still being drawn', request('c-5', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'voice.needsYou' as const, 'c-5'],
     ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line, id) => {
         const reply = scriptedReplies([ask], [event({ type: 'done' })]);
@@ -348,6 +348,25 @@ describeNative('voice mode on the phone', () => {
             await say(speech, 'yes');
             expect(approvals(m)).toEqual([['y-6', true]]);
             await step();
+        });
+
+        it('not one said hands-free while a screen reader runs', async () => {
+            const enabled = AccessibilityInfo.isScreenReaderEnabled as jest.Mock;
+            const before = enabled.getMockImplementation();
+            enabled.mockImplementation(async () => true);
+            try {
+                const { m, speech, step } = await asked('y-8');
+                await step();
+                await still();
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                expect(spokenLines(speech)).toContain(translator('en').bare('mobileApp.voice.answerOnScreen'));
+                await say(speech, 'no');
+                expect(approvals(m)).toEqual([['y-8', false]]);
+                await step();
+            } finally {
+                enabled.mockImplementation(before);
+            }
         });
 
         it('not one said while the app is out of view', async () => {

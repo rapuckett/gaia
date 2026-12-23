@@ -6842,6 +6842,8 @@ export const enMessages = {
     'mobileApp.voice.error.session_lost': "Lost the connection to your PC",
     'mobileApp.voice.holdHint': "Touch and hold while you talk, then let go.",
     'mobileApp.voice.answerAgain': "I was talking, or missed how you began. Answer again when I'm quiet, or on screen.",
+    'mobileApp.voice.answerOnScreen': 'A screen reader is on. Answer on screen, or use push to talk.',
+    'mobileApp.voice.tooLong': 'Part of this request is too long to show. Answer on screen.',
     'mobileApp.voice.needsPairedPc': "Voice needs a paired PC",
     'mobileApp.voice.needsPairedPc.body': "Voice works only over this phone's paired connection to your PC. Pair it with your PC, then try again.",
     'mobileApp.voice.pairPc': "Pair with your PC",
