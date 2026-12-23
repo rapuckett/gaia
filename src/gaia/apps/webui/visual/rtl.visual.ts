@@ -14113,7 +14113,7 @@ for (const locale of ['ar', 'en'] as const) {
         if (locale === 'ar') expect(doc!.x + doc!.width).toBeLessThanOrEqual(chat!.x + 1);
         else expect(chat!.x + chat!.width).toBeLessThanOrEqual(doc!.x + 1);
         // The file name reads left to right in either language.
-        await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+        await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
         expect(await pane.locator('.dp-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await shot(page, `document-pane-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -14427,7 +14427,7 @@ test('an Arabic document reads right to left inside the English app', async ({ p
     const heading = pane.locator('.dp-page').getByRole('heading').first();
     await expect(heading).toBeVisible();
     expect(await heading.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
-    await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+    await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
     expect(await pane.locator('.md-table').evaluate((t) => getComputedStyle(t).direction)).toBe('rtl');
     expect(await pane.locator('.dp-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await shot(page, 'document-arabic-in-english');
@@ -14464,11 +14464,11 @@ for (const locale of ['en', 'ar'] as const) {
         });
         const pane = page.locator('.document-pane.is-docked');
         await expect(pane.locator('.dp-tab')).toHaveCount(MANY_DOCUMENTS.length);
-        await expect(pane.locator('.dp-tab.active .dp-tab-name span')).toHaveText('meeting-notes-sep-25-draft.md');
+        await expect(pane.locator('.dp-tab.active .dp-tab-name > span')).toHaveText('meeting-notes-sep-25-draft.md');
         await nextFrames(page);
         const layout = await pane.locator('.dp-tabs').evaluate((row) => {
             const tabs = [...row.querySelectorAll<HTMLElement>('.dp-tab')].map((tab) => {
-                const name = tab.querySelector<HTMLElement>('.dp-tab-name span')!;
+                const name = tab.querySelector<HTMLElement>('.dp-tab-name > span')!;
                 return { name: name.textContent, width: tab.getBoundingClientRect().width, whole: name.scrollWidth <= name.clientWidth + 1 };
             });
             return { scrolls: row.scrollWidth > row.clientWidth + 1, tabs };
@@ -17485,4 +17485,325 @@ for (const locale of ['en', 'ar'] as const) {
             await shot(page, `permission-390-${name}-${locale}`);
         });
     }
+}
+
+// ── Phone width (390 px), dark: coverage for where content was lost off screen ──
+
+const C390_LONG_LINE = `build-output-${'x'.repeat(186)}END`;
+const C390_TABLE = [
+    'NAME                 NAMESPACE      READY   STATUS      RESTARTS   AGE     IP               NODE',
+    'billing-api-7d9f8    production     2/2     Running     0          14d     10.42.17.203     worker-node-eu-central-1a',
+    'billing-worker-5c6b  production     1/1     Running     3          14d     10.42.17.204     worker-node-eu-central-1b',
+].join('\n');
+
+/** Tap targets in the matched elements that are under 44 px, as readable lines. */
+/** The audit with the closed phone drawer hidden: it parks its rows off screen by design. */
+const c390Audit = async (page: Page): Promise<string[]> => {
+    await page.addStyleTag({ content: '.sb { display: none !important; }' });
+    return audit(page);
+};
+
+const c390Small = (page: Page, selector: string): Promise<string[]> => smallTargets(page, selector);
+
+const c390Shell = (stdout: string, stderr = '') => ({
+    messages: [MESSAGES.messages[0], {
+        ...MESSAGES.messages[1],
+        agent_steps: [{
+            id: 1, type: 'tool', label: 'Using tool', tool: 'run_shell', detail: 'kubectl get pods -o wide', result: 'Ran command', active: false, success: true, latencyMs: 210,
+            commandOutput: { command: 'kubectl get pods -o wide', stdout, stderr, returnCode: 0, cwd: '/home/you/projects/demo', durationSeconds: 0.2 },
+        }],
+    }],
+    total: 2,
+});
+
+for (const locale of ['en', 'ar']) {
+    for (const [name, stdout] of [['long-line', C390_LONG_LINE], ['wide-table', C390_TABLE]] as const) {
+        test(`390 px: a terminal box with a ${name} stays inside the screen and keeps Copy reachable (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: c390Shell(stdout) })), 'dark');
+            const answer = page.locator('.msg-assistant').last();
+            const header = answer.locator('.flow-tool-header');
+            await expect(header).toBeVisible();
+            expect(await c390Small(page, '.msg-assistant .flow-tool-header')).toEqual([]);
+            await header.click();
+            const box = answer.locator('.cmd-output');
+            await expect(box).toBeVisible();
+            // The block holds its text itself: wrapped inside it, or scrolled inside it, never pushing the page.
+            const fits = await box.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const pre = el.querySelector('.cmd-stdout')!.getBoundingClientRect();
+                return { inside: r.left >= -1 && r.right <= innerWidth + 1, preInside: pre.left >= -1 && pre.right <= r.right + 1, page: document.documentElement.scrollWidth <= innerWidth };
+            });
+            expect(fits, 'the box or its text leaves the screen').toEqual({ inside: true, preInside: true, page: true });
+            const copy = box.locator('.cmd-copy');
+            await copy.scrollIntoViewIfNeeded();
+            await expect(copy).toBeInViewport({ ratio: 1 });
+            expect(await copy.evaluate((el) => {
+                const b = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                return hit === el || el.contains(hit);
+            }), 'Copy is covered by something else').toBe(true);
+            // Its corner never sits on the output's first characters.
+            const [pre, button] = await Promise.all([box.locator('.cmd-stdout').boundingBox(), copy.boundingBox()]);
+            expect(button!.x >= pre!.x + pre!.width - 1 || button!.x + button!.width <= pre!.x + 1, 'Copy sits on the output').toBe(true);
+            expect(await c390Small(page, '.cmd-copy')).toEqual([]);
+            // A line that runs past the edge fades at its end while more is hidden, and not once the end is in view.
+            const out = box.locator('.cmd-stdout');
+            const mask = () => out.evaluate((el) => ({ more: el.hasAttribute('data-more'), mask: getComputedStyle(el).maskImage, over: el.scrollWidth > el.clientWidth + 1 }));
+            const before = await mask();
+            if (before.over) {
+                expect(before.more && before.mask !== 'none', 'no edge fade while more is hidden').toBe(true);
+                expect(before.mask, 'the fade is not at the end edge').toContain('to right');
+                await out.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+                await expect.poll(async () => (await mask()).more, { message: 'the fade stays at the end of the line' }).toBe(false);
+                expect((await mask()).mask).toBe('none');
+                await out.evaluate((el) => { el.scrollLeft = 0; });
+            } else {
+                expect(before.more, 'a fade on text that fits').toBe(false);
+            }
+            await shot(page, `cover390/terminal-${name}-${locale}`);
+            expect(await c390Audit(page)).toEqual([]);
+        });
+    }
+}
+
+const C390_PATH = '/home/you/projects/quarterly-reports/2026/design-review-meeting-notes/final-archive-2026-edition/action-items-draft.md';
+const C390_STAGES = ['Find the draft', 'Read the notes', 'Check the dates', 'Compare with last year', 'List the owners', 'Draft the summary', 'Review the wording', 'Write the final version'];
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a step with a long path and a failed step with its error fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withTurn([
+            turnStep(1, { type: 'tool', label: 'Using read_file', tool: 'read_file', narration: 'Reading file', detail: `file_path: ${C390_PATH}`, success: true, result: 'ok' }),
+            turnStep(2, {
+                type: 'tool', label: 'Using write_file', tool: 'write_file', narration: 'Writing file', detail: `file_path: ${C390_PATH}`, success: false,
+                result: `Error: could not write ${C390_PATH}: permission denied (the folder is read-only). Choose another folder.`,
+            }),
+        ], 'I could read the draft but not save it.'), 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await answer.locator('.flow-steps-summary').first().click();
+        const rows = answer.locator('.flow-tool-header');
+        await expect(rows).toHaveCount(2);
+        expect(await c390Small(page, '.msg-assistant .flow-tool-header')).toEqual([]);
+        await rows.nth(0).click();
+        await rows.nth(1).click();
+        await expect(answer.locator('.flow-io-in').first()).toBeVisible();
+        await answer.locator('.flow-io-in').first().scrollIntoViewIfNeeded();
+        // A long path breaks after a "/" first: each folder name stays whole on one line.
+        const parts = answer.locator('.flow-io-in .file-path-part');
+        expect(await parts.count(), 'the path is not split at its folders').toBeGreaterThan(4);
+        expect(await parts.evaluateAll((els) => els.filter((el) => el.getClientRects().length > 1).map((el) => el.textContent)), 'a folder name broke across lines').toEqual([]);
+        // The path reads left to right and is whole in the box, wrapped or scrolled inside it.
+        for (const el of await answer.locator('.arg-value, .flow-io-in').all()) {
+            if ((await el.textContent())?.includes('action-items-draft.md')) {
+                await expect(el).toHaveCSS('direction', 'ltr');
+                expect(await el.evaluate((n) => n.getBoundingClientRect().right <= innerWidth + 1 && n.getBoundingClientRect().left >= -1)).toBe(true);
+            }
+        }
+        const reason = answer.getByText('permission denied').first();
+        await expect(reason).toBeVisible();
+        await reason.scrollIntoViewIfNeeded();
+        if (locale === 'ar') {
+            // An English error reads left to right inside the Arabic UI: its first line starts at the box's left edge.
+            const gap = await reason.evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getClientRects()[0].left - el.getBoundingClientRect().left;
+            });
+            expect(gap, 'the English error starts away from the left edge').toBeLessThan(24);
+        }
+        await shot(page, `cover390/steps-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a stage checklist of eight stages shows five and offers the rest (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withTurn([
+            stageList(1, ['completed', 'completed', 'completed', 'in_progress', 'pending', 'pending', 'pending', 'pending'], C390_STAGES),
+            pageRead(2, 'example.com/reports/2026/quarterly-financial-summary'),
+        ], 'Done.'), 'dark');
+        await page.locator('.msg-assistant .flow-steps-summary').first().click();
+        await expect(page.locator('.flow-stage:not(.more)')).toHaveCount(5);
+        expect(await c390Small(page, '.flow-stage button, .msg-assistant .flow-steps-summary, .flow-stage.more button')).toEqual([]);
+        while (await page.locator('.flow-stage.more button').count()) await page.locator('.flow-stage.more button').first().click();
+        await expect(page.locator('.flow-stage:not(.more)')).toHaveCount(8);
+        await shot(page, `cover390/stages-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+const C390_SERVER_ERROR = [
+    "Failed to start the query run: Failed to preload Lemonade model 'no-such-model-xyz-123' with ctx_size=65536 on idle server at http://localhost:64679/api/v1",
+    "Failed to auto-download 'no-such-model-xyz-123': Download failed",
+    'When registering a new model, the model name must include the `user` namespace. Received: no-such-model-xyz-123',
+].join('\n');
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a failed turn with a three-line server error keeps Settings and Try again whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) =>
+                route.fulfill({
+                    json: {
+                        messages: [
+                            { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Say hello.', created_at: NOW.toISOString(), rag_sources: null },
+                            {
+                                id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: C390_SERVER_ERROR, created_at: NOW.toISOString(), rag_sources: null,
+                                agent_steps: [{ id: 1, type: 'error', label: 'Error', detail: C390_SERVER_ERROR, active: false, success: false }],
+                            },
+                        ],
+                        total: 2,
+                    },
+                }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply.locator('.msg-failed-lead')).toBeVisible();
+        const buttons = reply.locator('.msg-try-again');
+        expect(await buttons.count(), 'Settings and Try again').toBeGreaterThanOrEqual(2);
+        expect(await c390Small(page, '.msg-error .msg-try-again, .msg-error .msg-failed-details summary')).toEqual([]);
+        await reply.locator('.msg-failed-details summary').click();
+        const body = reply.locator('.msg-failed-details .md-content');
+        await expect(body).toBeVisible();
+        await expect(body).toContainText('user` namespace'.replace('`', ''));
+        // Every button sits inside the screen and inside its own box, wrapped onto a second line where it must.
+        expect(await buttons.evaluateAll((els) => els.map((el) => {
+            const b = el.getBoundingClientRect();
+            return b.left >= -1 && b.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+        }))).not.toContain(false);
+        await reply.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/failed-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+const C390_DOC_NAME = 'quarterly-neighborhood-trail-crew-action-items-2026-draft.md';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: the document pane with a 60-character name, a conflict and a save error together (${locale}, dark)`, async ({ page }) => {
+        expect(C390_DOC_NAME.length).toBe(60);
+        await page.setViewportSize({ width: 390, height: 844 });
+        let doc!: Awaited<ReturnType<typeof withDocument>>;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            doc = await withDocument(p, { path: `C:\\Users\\me\\Documents\\${C390_DOC_NAME}`, changedText: DOCUMENT_TEXT.replace('# Action items from Aug 28', '# Action items, rewritten by GAIA') });
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/artifacts/content`, (route) =>
+                (route.request().method() === 'PUT' && !doc.saved.length
+                    ? route.fulfill({ status: 500, json: { detail: 'No space left on the disk' } })
+                    : route.fallback()));
+        }, 'dark');
+        await page.locator('.doc-card').click();
+        const pane = page.locator('.document-pane.is-overlay');
+        await expect(pane).toBeVisible();
+        await pane.getByRole('button', { name: DOC_WORDS[locale].edit }).click();
+        const editor = pane.locator('.dp-editor');
+        await editor.press('ControlOrMeta+Home');
+        await editor.press('End');
+        await editor.pressSequentially(' (draft)');
+        await expect(pane.getByRole('alert')).toHaveCount(1, { timeout: 8000 });
+        await doc.changeOnDisk();
+        await expect(pane.getByRole('alert')).toHaveCount(2);
+        await expect(pane.getByRole('alert').first()).toContainText(DOC_WORDS[locale].conflict);
+        // A failed save says it could not save, not that it could not open.
+        await expect(pane.getByRole('alert').last()).toContainText(locale === 'ar' ? 'تعذّر حفظ هذا المستند' : "Couldn't save this document");
+        // The name reads left to right, whole or cut with a fade, and every control is inside the screen and 44 px.
+        await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
+        // A long name is cut in the middle with "…", keeps its extension, and carries its full name for readers and hovers.
+        const tab = pane.locator('.dp-tab-name');
+        await expect(tab).toHaveAttribute('aria-label', C390_DOC_NAME);
+        await expect(tab).toHaveAttribute('title', /quarterly-neighborhood/);
+        await expect(tab.locator('.doc-card-name-tail')).toHaveText(/\.md$/);
+        expect(await tab.locator('.doc-card-name-head').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+        const inside = await pane.evaluate((el) => {
+            const edge = el.getBoundingClientRect();
+            return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility())
+                .filter((b) => { const r = b.getBoundingClientRect(); return r.left < edge.left - 1 || r.right > edge.right + 1 || r.right > innerWidth + 1; })
+                .map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim());
+        });
+        expect(inside, 'controls outside the pane').toEqual([]);
+        // The floating sidebar button must not sit over the pane's tab or its close button.
+        const toggle = (await page.locator('.sidebar-toggle').boundingBox())!;
+        const header = (await pane.locator('.dp-header').boundingBox())!;
+        for (const control of await pane.locator('.dp-header button, .dp-header .dp-tab').all()) {
+            const b = (await control.boundingBox())!;
+            expect(b.x + b.width <= toggle.x + 1 || b.x >= toggle.x + toggle.width - 1 || b.y >= toggle.y + toggle.height, 'the sidebar button covers the pane header').toBe(true);
+        }
+        expect(header.width).toBeGreaterThan(300);
+        expect(await c390Small(page, '.document-pane .dp-notice-btn, .document-pane .btn-icon-sm, .document-pane .dp-view, .document-pane .dp-tab-close')).toEqual([]);
+        await shot(page, `cover390/pane-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['ar', 'en'] as const) {
+    test(`390 px: the context meter's breakdown keeps its units in <bdi> and its columns in order (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withMeasuredContext, 'dark');
+        const meter = page.locator('button.context-meter');
+        await expect(meter).toBeVisible();
+        expect(await c390Small(page, 'button.context-meter, .context-warning button')).toEqual([]);
+        await meter.click();
+        const panel = page.locator('.context-meter-panel');
+        await expect(panel).toBeVisible();
+        await settled(panel);
+        const box = (await panel.boundingBox())!;
+        expect(box.x, 'the panel leaves the screen').toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width, 'the panel leaves the screen').toBeLessThanOrEqual(391);
+        const rows = panel.locator('.context-meter-row');
+        expect(await rows.count()).toBeGreaterThan(4);
+        for (const row of await rows.all()) {
+            const value = row.locator('dd');
+            await expect(value.locator('bdi[dir="ltr"]'), 'a figure with its unit is not isolated').toHaveCount(1);
+            const [label, figure] = await Promise.all([row.locator('dt').boundingBox(), value.boundingBox()]);
+            // The name reads from the start edge and the figure sits at the end: in Arabic the name is on the right.
+            if (locale === 'ar') expect(label!.x, 'the columns swapped').toBeGreaterThan(figure!.x);
+            else expect(label!.x, 'the columns swapped').toBeLessThan(figure!.x);
+        }
+        await shot(page, `cover390/context-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+const C390_DEEP = 'C:\\Shared Projects\\quarterly-reports\\2026\\design-review-meeting-notes\\final-archive-2026-edition\\attachments-and-exports';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: the file browser six folders deep keeps the open folder's name whole and Go up in reach (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const parent = C390_DEEP.slice(0, C390_DEEP.lastIndexOf('\\'));
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: { current_path: C390_DEEP, parent_path: parent, quick_links: [], entries: [] },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        const last = page.locator('.fb-crumb').last();
+        await expect(last).toHaveText('attachments-and-exports');
+        // A path reads left to right in every language: the current folder is last in reading order, whole, with nothing past it.
+        const crumbs = await page.locator('.fb-breadcrumb').evaluate((bar) => {
+            const edge = bar.getBoundingClientRect();
+            const boxes = [...bar.querySelectorAll('.fb-crumb')].map((el) => ({ text: el.textContent ?? '', ...el.getBoundingClientRect().toJSON() }));
+            const chevrons = [...bar.querySelectorAll('.fb-crumb-sep')].map((el) => getComputedStyle(el).transform);
+            return { dir: getComputedStyle(bar).direction, edge: { left: edge.left, right: edge.right }, boxes, chevrons, atEnd: bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 1 };
+        });
+        expect(crumbs.dir, 'the path runs right to left').toBe('ltr');
+        expect(crumbs.atEnd, 'the bar did not open scrolled to the open folder').toBe(true);
+        expect(crumbs.boxes.map((b) => b.left), 'crumbs are out of reading order').toEqual([...crumbs.boxes.map((b) => b.left)].sort((x, y) => x - y));
+        expect(crumbs.boxes.at(-1)!.text).toBe('attachments-and-exports');
+        expect(crumbs.boxes.at(-1)!.right, 'the open folder is clipped').toBeLessThanOrEqual(crumbs.edge.right + 1);
+        expect(crumbs.boxes.at(-1)!.left, 'the open folder is clipped').toBeGreaterThanOrEqual(crumbs.edge.left - 1);
+        expect(crumbs.chevrons.every((t) => t === 'none'), 'a separator is mirrored').toBe(true);
+        // Whole: nothing of the open folder's name is cut by the bar's edge.
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+        expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
+        await expect(page.locator('.fb-up-btn')).toBeInViewport({ ratio: 1 });
+        expect(await c390Small(page, '.fb-crumb, .fb-up-btn, .fb-hidden-toggle, .file-browser-modal .btn-icon')).toEqual([]);
+        // Search is a button of its own, on its own full-width row, not a faint word under the filter.
+        const search = (await page.locator('.fb-search-btn').boundingBox())!;
+        const bar = (await page.locator('.fb-search-bar').boundingBox())!;
+        expect(search.width, 'the Search button is not a full-width row').toBeGreaterThan(bar.width - 2);
+        expect(search.height).toBeGreaterThanOrEqual(43.5);
+        await shot(page, `cover390/files-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
 }

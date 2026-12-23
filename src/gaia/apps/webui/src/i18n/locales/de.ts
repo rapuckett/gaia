@@ -6948,6 +6948,7 @@ const messages: Messages = {
     'docPane.error.badPath': 'Dieses Dokument hat keinen verwendbaren Pfad, daher kann es hier nicht geöffnet werden.',
     'docPane.error.saveFailed': 'Dieses Dokument konnte nicht gespeichert werden. Versuch es erneut.',
     'docPane.error.other': 'Dieses Dokument konnte nicht geöffnet werden: {error}',
+    'docPane.error.saveOther': 'Dieses Dokument konnte nicht gespeichert werden: {error}',
     'docPane.announce.writing': 'GAIA schreibt {name}',
     'docPane.announce.ready': '{name} ist fertig',
     'docPane.card.open': '{name} öffnen',
