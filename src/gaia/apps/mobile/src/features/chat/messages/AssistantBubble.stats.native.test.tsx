@@ -10,7 +10,7 @@ import type { Message } from '@/api/client.types';
 import { GaiaClientProvider } from '@/data';
 import { FileScopeContext } from '@/features/files/scopeContext';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider, useAppearance } from '@/ui';
+import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AssistantBubble } from './AssistantBubble';

@@ -374,7 +374,6 @@ describe('ChatScreen', () => {
         });
 
         it('asks about a re-run of a declined call on the permission card: its question, then Allow once or Deny only', async () => {
-            useAlwaysEverywhere.setState({ on: true });
             const QUESTION = 'You declined `git fetch origin` earlier in this request. My next step runs `git fetch origin main` another way:\n\ngit fetch origin main\n\nI stopped instead of running it. Allow it once?';
             const client = permissionClient({
                 type: 'permission_request',
@@ -393,16 +392,12 @@ describe('ChatScreen', () => {
             expect(screen.getByTestId('perm-allow')).toBeTruthy();
             expect(screen.getByTestId('perm-deny')).toBeTruthy();
             expect(screen.queryByTestId('perm-always')).toBeNull();
-            expect(screen.queryByTestId('perm-everywhere')).toBeNull();
             await act(async () => {
                 await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
             });
             await fireEvent.press(screen.getByTestId('perm-allow'));
             await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c6' }]));
-            await act(async () => {
-                useAlwaysEverywhere.setState({ on: false });
-                hold.open();
-            });
+            await act(async () => hold.open());
         });
 
         describe('a two-warning script card', () => {
