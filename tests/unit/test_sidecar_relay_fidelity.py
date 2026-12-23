@@ -366,6 +366,7 @@ def test_a_gaiacpp_prompt_marked_cut_reaches_the_ui_marked_cut():
     assert prompt["args_truncated"] is True
     # The prompt is the live one the PC answers, so its refusal rules apply to it.
     assert handler._relay_confirm_id == "c-cut"
+    assert handler.relay_deny_only("c-cut")
 
 
 def test_a_gaiacpp_prompt_not_marked_cut_carries_no_cut_flag():
