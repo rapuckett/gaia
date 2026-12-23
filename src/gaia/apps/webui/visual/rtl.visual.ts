@@ -7265,6 +7265,15 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
     });
 
+    for (const width of [390, 1400]) {
+        test(`settings run mode names EmbeddingGemma 300M (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
+            await openRunModes(page, locale, RUN_MODE_STATES[0].before, 'dark');
+            await expect(page.locator('.run-mode-card').first()).toContainText('EmbeddingGemma 300M');
+            await shot(page, `run-mode-settings-names-${locale}-${width}`);
+        });
+    }
+
     test(`settings run mode fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
         await openRunModes(page, locale, RUN_MODE_STATES[0].before);
@@ -7286,15 +7295,6 @@ for (const locale of ['en', 'ar']) {
         await open(page, '', locale, (p) => withModelPage(p, [...MODEL_LIST, verified], null));
         await modeChip(page).click();
         const menu = page.getByRole('dialog');
-    for (const width of [390, 1400]) {
-        test(`settings run mode names EmbeddingGemma 300M (${locale}, ${width}px, dark)`, async ({ page }) => {
-            await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
-            await openRunModes(page, locale, RUN_MODE_STATES[0].before, 'dark');
-            await expect(page.locator('.run-mode-card').first()).toContainText('EmbeddingGemma 300M');
-            await shot(page, `run-mode-settings-names-${locale}-${width}`);
-        });
-    }
-
         // Both modes' model lists open, the longest the menu gets.
         await menu.locator('.run-mode-expand').first().click();
         await menu.locator('.run-mode-expand').nth(1).click();
@@ -11098,6 +11098,32 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const width of [390, 1400]) {
+    test(`the panel answers a file request as the chat card does, and says a block once (${width}px, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.addInitScript(streamThenWait, PANEL_EVENTS);
+        await open(page, `#${ANSWER_SESSION}`, 'en', undefined, 'dark');
+        await page.locator('textarea').first().fill('summarize my sales data');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toBeVisible();
+        if (width === 390) await page.getByRole('button', { name: /Open sidebar/ }).click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        await expect(panel.locator('.notification-item')).toHaveCount(3);
+        const path = panel.locator('.notification-item.notif-type-permission').first();
+        await expect(path.getByRole('button', { name: 'Allow for this chat' })).toBeVisible();
+        await expect(path.getByRole('button', { name: 'Deny' })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+        const fill = (name: string) => path.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(await fill('Allow for this chat')).not.toBe(await fill('Deny'));
+        // The block's body is its reason: the panel says it once.
+        const blocked = panel.locator('.notification-item.notif-type-policy, .notification-item:has(.notification-policy-details)').first();
+        const body = ((await blocked.locator('.notification-message').textContent()) ?? '').trim();
+        for (const reason of await blocked.locator('.notification-policy-reason bdi').allTextContents()) expect(reason.trim()).not.toBe(body);
+        await shot(page, `notification-panel-card-pair-${width}`);
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     test(`the notification panel opens at the bell, with tabs that fit (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, PANEL_EVENTS);
@@ -11128,32 +11154,6 @@ for (const locale of ['ar', 'en']) {
         for (const tab of await panel.getByRole('tab').all()) {
             const box = (await tab.boundingBox())!;
             expect(box.x >= bar.x - 1 && box.x + box.width <= bar.x + bar.width + 1).toBe(true);
-for (const width of [390, 1400]) {
-    test(`the panel answers a file request as the chat card does, and says a block once (${width}px, dark)`, async ({ page }) => {
-        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-        await page.addInitScript(streamThenWait, PANEL_EVENTS);
-        await open(page, `#${ANSWER_SESSION}`, 'en', undefined, 'dark');
-        await page.locator('textarea').first().fill('summarize my sales data');
-        await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card-title')).toBeVisible();
-        if (width === 390) await page.getByRole('button', { name: /Open sidebar/ }).click();
-        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
-        const panel = page.locator('.notification-center');
-        await expect(panel.locator('.notification-item')).toHaveCount(3);
-        const path = panel.locator('.notification-item.notif-type-permission').first();
-        await expect(path.getByRole('button', { name: 'Allow for this chat' })).toBeVisible();
-        await expect(path.getByRole('button', { name: 'Deny' })).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-        const fill = (name: string) => path.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(await fill('Allow for this chat')).not.toBe(await fill('Deny'));
-        // The block's body is its reason: the panel says it once.
-        const blocked = panel.locator('.notification-item.notif-type-policy, .notification-item:has(.notification-policy-details)').first();
-        const body = ((await blocked.locator('.notification-message').textContent()) ?? '').trim();
-        for (const reason of await blocked.locator('.notification-policy-reason bdi').allTextContents()) expect(reason.trim()).not.toBe(body);
-        await shot(page, `notification-panel-card-pair-${width}`);
-    });
-}
-
         }
         await shot(page, `notification-panel-anchored-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -12566,6 +12566,27 @@ for (const locale of ['ar', 'en'] as const) {
     });
 }
 
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [390, 1400]) {
+        test(`a policy toast stacks above the composer, never over it or its chips (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(dropStreamAfterPolicyBlock);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            const box = page.getByRole('textbox').first();
+            await box.fill('Summarize the minutes');
+            await box.press('Enter');
+            const toast = page.locator('.policy-alert-toast');
+            await expect(toast).toBeVisible();
+            await expect.poll(async () => {
+                const t = (await toast.boundingBox())!;
+                const area = (await page.locator('.input-area').boundingBox())!;
+                return Math.round(area.y - (t.y + t.height));
+            }, 'the toast bottom sits at or above the composer top').toBeGreaterThanOrEqual(0);
+            await shot(page, `toast-above-composer-${locale}-${width}`);
+        });
+    }
+}
+
 // Pins the audit's icon rule both ways, so a change that under- or over-reports fails here.
 test('the icon-touches-label audit flags real overlaps and ignores clipped text', async ({ page }) => {
     const row = (dir: string, label: string) =>
@@ -12622,27 +12643,6 @@ async function withQueuedChatAndUnsent(page: Page): Promise<void> {
         route.fulfill({ json: { session_ids: [QUEUED_CHAT], queued: [QUEUED_CHAT], awaiting_user: {} } }));
     await page.addInitScript((id) => window.localStorage.setItem('gaia-chat-message-queues', JSON.stringify({
         [id]: [{ id: 1, text: 'one more thing', state: 'queued' }, { id: 2, text: 'and another', state: 'queued' }],
-for (const locale of ['ar', 'en'] as const) {
-    for (const width of [390, 1400]) {
-        test(`a policy toast stacks above the composer, never over it or its chips (${locale}, ${width}px, dark)`, async ({ page }) => {
-            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-            await page.addInitScript(dropStreamAfterPolicyBlock);
-            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
-            const box = page.getByRole('textbox').first();
-            await box.fill('Summarize the minutes');
-            await box.press('Enter');
-            const toast = page.locator('.policy-alert-toast');
-            await expect(toast).toBeVisible();
-            await expect.poll(async () => {
-                const t = (await toast.boundingBox())!;
-                const area = (await page.locator('.input-area').boundingBox())!;
-                return Math.round(area.y - (t.y + t.height));
-            }, 'the toast bottom sits at or above the composer top').toBeGreaterThanOrEqual(0);
-            await shot(page, `toast-above-composer-${locale}-${width}`);
-        });
-    }
-}
-
     })), QUEUED_CHAT);
 }
 
