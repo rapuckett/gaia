@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -21,11 +21,7 @@ const wrap = ({ children }: { children: ReactNode }) => (
 const REASON = 'Controlled by GAIA_EXAMPLE.';
 const locked = { reason: REASON };
 
-let warning = '';
-function Probe() {
-    warning = useTheme().colors.accentYellow;
-    return null;
-}
+const warningColor = async () => (await renderHook(() => useTheme(), { wrapper: wrap })).result.current.colors.accentYellow;
 
 
 beforeEach(() => jest.useFakeTimers());
@@ -56,7 +52,7 @@ describeNative('locked controls', () => {
     ];
 
     it.each(controls)('$name: announces disabled with the reason as its hint, and the lock icon is hidden from the screen reader', async ({ id, mount }) => {
-        await render(<>{mount(jest.fn())}<Probe /></>, { wrapper: wrap });
+        await render(mount(jest.fn()), { wrapper: wrap });
         const control = screen.getByTestId(id);
         expect(control.props['aria-disabled']).toBe(true);
         expect(control.props.accessibilityHint).toBe(REASON);
@@ -66,11 +62,11 @@ describeNative('locked controls', () => {
 
     it.each(controls)('$name: a tap shows the reason in the warning tone, does nothing else, and the line clears after 5 s', async ({ id, mount }) => {
         const press = jest.fn();
-        await render(<>{mount(press)}<Probe /></>, { wrapper: wrap });
+        await render(mount(press), { wrapper: wrap });
         expect(screen.queryByText(REASON)).toBeNull();
         await fireEvent.press(screen.getByTestId(id));
         const line = screen.getByText(REASON);
-        expect(StyleSheet.flatten(line.props.style).color).toBe(warning);
+        expect(StyleSheet.flatten(line.props.style).color).toBe(await warningColor());
         expect(press).not.toHaveBeenCalled();
         await act(async () => {
             jest.advanceTimersByTime(LOCK_REASON_MS - 1);

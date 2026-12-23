@@ -40,10 +40,13 @@ export function useLockReason(anyLocked: boolean) {
         [stop],
     );
     useEffect(() => stop, [stop]);
+    const [wasLocked, setWasLocked] = useState(anyLocked);
+    if (wasLocked !== anyLocked) {
+        setWasLocked(anyLocked);
+        if (!anyLocked) setShown(null);
+    }
     useEffect(() => {
-        if (anyLocked) return;
-        stop();
-        setShown(null);
+        if (!anyLocked) stop();
     }, [anyLocked, stop]);
     return { shown: anyLocked ? shown : null, show };
 }
