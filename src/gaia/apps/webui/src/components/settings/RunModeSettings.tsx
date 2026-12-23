@@ -9,7 +9,7 @@ import { requestErrorText } from '../../utils/requestErrors';
 import { useActiveAgentStore } from '../../stores/activeAgentStore';
 import { useChatStore } from '../../stores/chatStore';
 import { cloudProviderName, displayModelName, syncModelAfterSettingChange, useModelStore } from '../../stores/modelStore';
-import { MODE_ICONS, sameListedModel } from '../modelMeta';
+import { MODE_ICONS, PLACE_HUES, sameListedModel } from '../modelMeta';
 import { useT } from '../../i18n/useT';
 import { GATEWAY_PROVIDER, providerName, runModeOfProvider, shownInModelMenus } from '../../utils/providerText';
 import type { ProviderInfo, ProviderModel, RunMode, RunModeId, RunModesView } from '../../types';
@@ -138,7 +138,7 @@ export function RunModeSettings() {
             >
                 <div className="run-mode-card-head">
                     <h3 className="run-mode-card-title" id={`run-mode-${mode.id}`}>
-                        <Icon size={15} aria-hidden="true" /> {modeName}
+                        <Icon size={15} className="duo" data-hue={PLACE_HUES[mode.id]} aria-hidden="true" /> {modeName}
                         {mode.active && <span className="run-mode-badge">{t('runMode.settings.inUse')}</span>}
                     </h3>
                     <div className="run-mode-card-actions">

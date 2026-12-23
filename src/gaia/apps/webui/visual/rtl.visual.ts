@@ -7184,6 +7184,27 @@ async function openRunModes(page: Page, locale: string, before: (page: Page) => 
     await expect(page.locator('.run-mode-card')).toHaveCount(2, { timeout: 20_000 });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    for (const width of [390, 1400]) {
+        test(`the provider tabs' Local and Cloud icons take the place hues (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await openModelPage(page, locale, { theme: 'dark' });
+            const color = (hue: string) => page.evaluate((h) => {
+                const probe = document.createElement('i');
+                probe.style.color = `var(--hue-${h})`;
+                document.body.append(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            }, hue);
+            const tabIcon = async (remote: boolean) => page.locator('.provider-tab').filter({ has: page.locator(remote ? '.lucide-cloud' : '.lucide-cpu') }).first().locator('svg').evaluate((el) => getComputedStyle(el).color);
+            expect(await tabIcon(false)).toBe(await color('teal'));
+            expect(await tabIcon(true)).toBe(await color('violet'));
+            await shot(page, `provider-tabs-hues-${locale}-${width}`);
+        });
+    }
+}
+
 const RUN_MODE_STATES: Array<{ name: string; before: (page: Page) => Promise<void>; shows: (page: Page) => Promise<void> }> = [
     {
         // Local in use; Cloud moved off its default, so its Reset is live.
