@@ -3,6 +3,7 @@
 
 /** Events streamed over SSE during a chat turn. */
 
+import type { LibraryNotice, StructuredLibraryNotice } from '../utils/libraryNotices.core';
 import type { AutoApprovalMode, StageStatus, Document, IndexFailure, InferenceStats, MCPServerStatus, McpOutput, TurnSummary } from './index';
 
 /** Extended SSE event types for agent communication. */
@@ -71,7 +72,7 @@ export interface StreamEvent {
     /** On a structured `status` warning: the locale key to render instead of `message` (#7116). */
     key?: string;
     /** Interpolation params for `key`, as the backend sent them. */
-    params?: Record<string, string>;
+    params?: StructuredLibraryNotice['params'];
     /** Model phase on a status event: reading, loading_tools, loading_model, reasoning, tool_call, … */
     phase?: string;
     /** On a `confirm_timeout` phase: how long the approval was waited on, in seconds. */
@@ -143,7 +144,7 @@ export interface StreamEvent {
     /** Library documents the agent indexed and attached to the chat (done events). */
     documents_added?: Document[];
     /** Notices explaining files that were kept or could not be added (done events). */
-    library_notices?: string[];
+    library_notices?: LibraryNotice[];
     /** Attached documents the turn couldn't index; a paired device gets no `error` (done events). */
     index_failures?: IndexFailure[];
     /** MCP server statuses (for mcp_status events). */

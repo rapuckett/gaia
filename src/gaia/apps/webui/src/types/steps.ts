@@ -3,6 +3,8 @@
 
 /** Agent activity and step types shared across the GAIA Agent UI frontend. */
 
+import type { StructuredLibraryNotice } from '../utils/libraryNotices.core';
+
 /** Structured command output for shell command results. */
 export interface CommandOutput {
     command: string;
@@ -41,8 +43,8 @@ export interface AgentStep {
     label: string;
     /** Localized warning message key (for type='warning'). */
     key?: string;
-    /** Interpolation params for `key` (for type='warning'). */
-    params?: Record<string, string>;
+    /** Interpolation params for `key` (for type='warning'); a library notice's reason is a message reference. */
+    params?: StructuredLibraryNotice['params'];
     /** Detailed content shown when expanded. */
     detail?: string;
     /** Tool name (for type='tool'). */

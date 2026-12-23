@@ -3,6 +3,7 @@
 
 import { getT } from '../i18n/useT';
 import type { StreamEvent, AgentStep } from '../types';
+import type { StructuredLibraryNotice } from './libraryNotices.core';
 import { agentEventToStep as buildStep, statusText as buildStatusText, warningText as warningTextFor } from './streamSteps.core';
 
 export { isProgressTick } from './streamSteps.core';
@@ -10,7 +11,7 @@ export { isProgressTick } from './streamSteps.core';
 /** A structured warning's text in the chosen language; see streamSteps.core. */
 export function warningText(
     key: string | undefined,
-    params: Record<string, string> | undefined,
+    params: StructuredLibraryNotice['params'],
     fallback: string,
 ): string {
     return warningTextFor(key, params, fallback, getT());

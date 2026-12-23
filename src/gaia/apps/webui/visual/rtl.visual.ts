@@ -16900,7 +16900,7 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-for (const locale of ['en']) {
+for (const locale of ['en', 'ar']) {
     test(`Save all logs: the Saved-to line takes the row's full width (${locale})`, async ({ page }) => {
         const where = 'C:\\Users\\you\\Documents\\GAIA support reports\\a-long-folder-name\\gaia-report-2026-12-23.zip';
         await open(page, '', locale, async (p) => {
@@ -16925,13 +16925,27 @@ for (const locale of ['en']) {
         await dialog.getByRole('button', { name: 'Save all logs' }).click();
         // The app starts listening once the report is fetched.
         await expect.poll(() => page.evaluate((w) => (window as unknown as { gaiaAPI: { finishDownload: (f: string, p: string) => boolean } }).gaiaAPI.finishDownload('gaia-report.zip', w), where)).toBe(true);
-        const saved = dialog.locator('.log-viewer-save-all').getByText(/Saved to/);
+        const saved = dialog.locator('.log-viewer-save-all p[role="status"]');
         await expect(saved).toBeVisible();
         const [row, line] = await Promise.all([dialog.locator('.log-viewer-save-all').boundingBox(), saved.boundingBox()]);
         expect(line!.width).toBeGreaterThanOrEqual(row!.width * 0.9);
         const split = await saved.locator('.file-path-part').evaluateAll((parts) => parts.filter((p) => p.getClientRects().length !== 1).length);
         expect(split).toBe(0);
-        await expect(saved.locator('bdi')).toHaveAttribute('dir', 'ltr');
+        const path = saved.locator('bdi').first();
+        await expect(path).toHaveAttribute('dir', 'ltr');
+        await expect(path).toHaveText(where);
+        // The sentence's own half, in text order: the path is its own island and the full stop follows it.
+        const own = await saved.evaluate((p) => {
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            let text = '';
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (n.parentElement?.closest('.i18n-gloss')) continue;
+                text += n.parentElement?.closest('bdi') ? '\u0001' : n.textContent;
+            }
+            return text.replace(/[\u2066-\u2069]/g, '').replace(/\u0001+/g, '\u0001');
+        });
+        expect(own).toMatch(/\u0001\.\s*$/);
+        if (locale === 'ar') expect(own.replace('\u0001', ''), own).not.toMatch(/[A-Za-z]/);
         await shot(page, `log-viewer-${locale}-save-all-saved`);
     });
 }
@@ -16969,5 +16983,51 @@ for (const locale of ['en', 'ar']) {
         expect(a && n).toBeTruthy();
         expect(n!.y).toBeGreaterThanOrEqual(a!.y + a!.height + 8 - 0.5);
         await shot(page, `library-notice-gap-${locale}`);
+    });
+}
+
+/** What the PC sends now: keys and names, never English sentences. */
+const KEYED_LIBRARY_NOTICES = [
+    { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
+    { key: 'library.notAdded', params: { name: 'run.exe', reason: { ref: 'library.reason.unsupportedType', params: { ext: '.exe' } } } },
+    { key: 'library.sameContent', params: { name: 'budget.xlsx', existing: 'budget-2026.xlsx' } },
+];
+
+for (const locale of ['en', 'ar']) {
+    test(`a documents-library notice is said in the interface language, only its names left to right, at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Add these to my documents.', created_at: OLD_FILE.at, rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: 'Two went in; one needs a look.',
+                            created_at: OLD_FILE.at, rag_sources: null, library_notices: KEYED_LIBRARY_NOTICES,
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const notices = page.locator('.library-notices > div');
+        await expect(notices).toHaveCount(KEYED_LIBRARY_NOTICES.length);
+        const report = await notices.evaluateAll((rows) => rows.map((row) => {
+            const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+            let own = '';
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (!n.parentElement?.closest('bdi, .i18n-gloss')) own += n.textContent;
+            }
+            return { own, names: [...row.querySelectorAll(':scope bdi[dir="ltr"]')].filter((b) => !b.closest('.i18n-gloss')).map((b) => b.textContent ?? '') };
+        }));
+        for (const { own, names } of report) {
+            // A Latin word outside the names is English the reader can't read.
+            if (locale === 'ar') expect(own, own).not.toMatch(/[A-Za-z]/);
+            for (const name of names) expect(name).toMatch(/^[\w./ -]+$/);
+        }
+        expect(report.flatMap((r) => r.names)).toEqual(expect.arrayContaining(['schedule-fall.xlsx', '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx', 'run.exe', '.exe', 'budget.xlsx', 'budget-2026.xlsx']));
+        // A long path breaks between folders, never inside one.
+        await expect(page.locator('.library-notices .file-path-part', { hasText: 'volunteers/' }).first()).toBeVisible();
+        await shot(page, `library-notices-keyed-${locale}`);
     });
 }

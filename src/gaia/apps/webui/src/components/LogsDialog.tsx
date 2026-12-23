@@ -7,7 +7,7 @@ import { Archive, Check, Copy, FileDown, Loader2, RotateCw, X } from 'lucide-rea
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { useT } from '../i18n/useT';
+import { useT, type Translate } from '../i18n/useT';
 import { isolate, type MessageKey } from '../i18n/registry';
 import * as api from '../services/api';
 import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
@@ -15,6 +15,7 @@ import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen
 import { useSaveReport } from './TroubleshootingReport';
 import { watchDownload } from '../utils/watchDownload';
 import { breakableAtFolders } from '../utils/breakableAtFolders';
+import { MarkedText, markLtr } from './MarkedText';
 import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
@@ -269,13 +270,9 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
     );
 }
 
-const PATH_SLOT = '\uE000';
-const BIDI_MARKS = /[\u2066-\u2069\u200E\u200F]/g;
-
-/** The saved-to sentence with the path as selectable left-to-right text that breaks only between folders. */
-function savedSentence(sentence: string, path: string) {
-    const [before, after = ''] = sentence.replace(BIDI_MARKS, '').split(PATH_SLOT);
-    return <>{before}<bdi dir="ltr">{breakableAtFolders(path)}</bdi>{after}</>;
+/** The saved-to sentence with the path as selectable left-to-right text that breaks only between folders; a bracketed language keeps its English as the gloss. */
+function savedSentence(t: Translate, path: string) {
+    return <MarkedText text={t('logs.savedTo', { path: markLtr(path) })} piece={breakableAtFolders} />;
 }
 
 /** "Save all logs": every GAIA log, redacted, with this PC's details, as one file to attach. */
@@ -292,7 +289,7 @@ export function SaveAllLogs() {
             <span className="log-viewer-hint">{t('setup.logs.reportNote')}</span>
             {notice && (
                 <p className={notice.ok ? 'log-viewer-hint' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>
-                    {notice.path ? savedSentence(t('logs.savedTo', { path: PATH_SLOT }), notice.path) : notice.text}
+                    {notice.path ? savedSentence(t, notice.path) : notice.text}
                 </p>
             )}
             {error && <p className="log-viewer-warning" role="alert">{error}</p>}
