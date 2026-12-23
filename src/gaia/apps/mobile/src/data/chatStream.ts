@@ -5,6 +5,7 @@ import { hashKey, notifyManager, useQueryClient, type QueryClient } from '@tanst
 import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 
+import { resendStart } from '@webui/utils/chatStream';
 import { MAX_STREAM_RECONNECTS, RECONNECT_DELAYS_MS } from '@webui/utils/streamErrors.core';
 import { STOP_GRACE_MS } from '@webui/utils/turnEnding.core';
 
@@ -692,7 +693,7 @@ export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, rep
             await refreshChat(deps.queryClient, sessionId);
             throw new GaiaStreamError('chatError.resendStale');
         }
-        return resendTurn(deps, sessionId, question.content, keep, question.id);
+        return resendTurn(deps, sessionId, question.content, keep, resendStart(messages, question).id);
     } finally {
         retrying.delete(sessionId);
     }

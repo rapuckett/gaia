@@ -8,8 +8,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { keptAfterFailedResend } from '@webui/utils/chatStream';
+
 import type { Message, Session, StreamEvent, SystemStatus } from '@/api/client.types';
-import { GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, type FakeGaiaClient } from '@/api/fake';
 import { dropAllTurns, GaiaClientProvider } from '@/data';
 import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
@@ -21,8 +23,11 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 
 export const CHAT = 'chat-1';
 export const TEXT = 'And the second file?';
+/** The exchange the chat starts with. */
+export const QUESTION = 'What is in the first file?';
+export const ANSWER = 'The costs.';
 
-const message = (id: number, role: Message['role'], content: string): Message => ({ id, session_id: CHAT, role, content, created_at: '2026-11-14T00:00:00Z', rag_sources: null });
+export const message = (id: number, role: Message['role'], content: string): Message => ({ id, session_id: CHAT, role, content, created_at: '2026-11-14T00:00:00Z', rag_sources: null });
 
 export interface FakePc {
     client: FakeGaiaClient;
@@ -33,27 +38,42 @@ export interface FakePc {
     refuseWith: Error | null;
     /** Save the message although the phone never hears back. */
     takesSilently: boolean;
+    /** Take the next sends and save each as a try that got no answer. */
+    fails: boolean;
+    /** Go away as the next turn ends, before the phone can read the chat again. */
+    leavesAfterTurn: boolean;
 }
 
 /** A PC with one answered exchange that can go away: every read, send and attach then fails as an unreachable PC does. */
 export function fakePc(): FakePc {
     const session: Session = { id: CHAT, title: 'A chat', created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 2, document_ids: [] };
-    const saved = [message(1, 'user', 'What is in the first file?'), message(2, 'assistant', 'The costs.')];
+    const saved = [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)];
     const gone = () => new GaiaNetworkError('https://pc.local', new Error('connection refused'));
-    const pc = { saved, up: true, refuseWith: null, takesSilently: false } as unknown as FakePc;
+    const pc = { saved, up: true, refuseWith: null, takesSilently: false, fails: false, leavesAfterTurn: false } as unknown as FakePc;
     const client = createFakeClient({
         sessions: [session],
         messages: { [CHAT]: saved },
         status: { lemonade_running: true, model_loaded: 'Qwen4-35B-A3B-GGUF', initialized: true, init_state: 'ready' } as SystemStatus,
-        replies: async function* (text: string): AsyncGenerator<StreamEvent> {
-            if (pc.takesSilently) saved.push(message(saved.length + 1, 'user', text), message(saved.length + 2, 'assistant', 'The hours.'));
-            if (!pc.up) throw gone();
-            if (pc.refuseWith) throw pc.refuseWith;
-            saved.push(message(saved.length + 1, 'user', text), message(saved.length + 2, 'assistant', 'The hours.'));
-            yield { type: 'chunk', content: 'The hours.' };
-            yield { type: 'done', message_id: saved.length, content: 'The hours.' };
-        },
     });
+    let nextId = 3;
+    // As the PC's `replace_from`: what is asked again is set aside, and comes back, less its own empty tries, unless the new turn is answered.
+    client.sendMessage = async function* (_chat, text, options): AsyncGenerator<StreamEvent> {
+        const from = options?.replaceFrom;
+        client.sent.push({ sessionId: CHAT, message: text, ...(from != null ? { replaceFrom: from } : {}) });
+        if (!pc.up && !pc.takesSilently) throw gone();
+        if (pc.refuseWith) throw pc.refuseWith;
+        const at = saved.findIndex((m) => m.id === from && m.role === 'user');
+        if (from != null && at < 0) throw new GaiaApiError(404, 'The question to ask again is no longer in this chat.');
+        const aside = at < 0 ? [] : saved.splice(at);
+        const back = pc.fails ? keptAfterFailedResend(aside, text) : [];
+        const asked = { ...message(nextId++, 'user', text), ...(back.some((m) => m.id === from) ? { retryOf: from } : {}) };
+        const reply = { ...message(nextId++, 'assistant', pc.fails ? 'The monthly limit was reached.' : 'The hours.'), ...(pc.fails ? { failed: true, noAnswer: true } : {}) };
+        saved.push(...back, asked, reply);
+        if (!pc.up) throw gone();
+        if (!pc.fails) yield { type: 'chunk', content: reply.content };
+        if (pc.leavesAfterTurn) pc.up = false;
+        yield { type: 'done', message_id: reply.id, content: reply.content, ...(pc.fails ? { failed: true, no_answer: true } : {}) } as StreamEvent;
+    };
     const whileUp = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
         if (!pc.up) throw gone();
         return call(...args);
