@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect } from 'react';
+import { useEffect } from 'react';
 import { BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native';
 
 import { getLocale, ref, type MessageKey } from '@webui/i18n/registry';
@@ -17,9 +17,6 @@ const LANGUAGE_NAME: Record<string, MessageKey> = {
     ar: 'mobileApp.settings.languageSwitch.language.ar',
     en: 'mobileApp.settings.languageSwitch.language.en',
 };
-
-/** Dev scenes only: shows the cover for this language on this platform, whatever the device is. */
-export const SeedLanguageSwitch = createContext<{ target: string; platform: CoverPlatform; system?: boolean } | null>(null);
 
 interface CoverProps {
     target: string;
@@ -93,20 +90,18 @@ function AndroidBack({ onCancel }: { onCancel?: () => void }) {
     return null;
 }
 
-/** At the root, above navigation. Shows the cover for a pending direction-changing pick, or a dev scene's seed. */
+/** At the root, above navigation. Shows the cover for a pending direction-changing pick. */
 export function LanguageSwitchHost() {
-    const seed = useContext(SeedLanguageSwitch);
     const target = useLanguageSwitch((s) => s.target);
     const cancel = useLanguageSwitch((s) => s.cancel);
     const systemTarget = useSystemSwitch((s) => s.target);
-    const shown = seed?.target ?? target ?? systemTarget;
+    const shown = target ?? systemTarget;
     if (!shown) return null;
-    const platform = seed?.platform ?? (Platform.OS === 'android' ? 'android' : 'ios');
-    const systemChange = seed ? seed.system === true : target === null;
-    const onCancel = systemChange ? undefined : cancel;
+    const platform = Platform.OS === 'android' ? 'android' : 'ios';
+    const onCancel = target === null ? undefined : cancel;
     return (
         <>
-            {platform === 'android' && !seed ? <AndroidBack onCancel={onCancel} /> : null}
+            {platform === 'android' ? <AndroidBack onCancel={onCancel} /> : null}
             <LanguageSwitchCover target={shown} platform={platform} onCancel={onCancel} />
         </>
     );

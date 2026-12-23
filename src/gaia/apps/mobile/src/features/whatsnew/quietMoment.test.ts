@@ -36,8 +36,8 @@ describe('isQuietNow', () => {
         ['a reply streaming', { turnsBusy: anyBusyTurn({ abc: { ...IDLE_TURN, status: 'streaming' } }) }],
         ['a waiting approval', { turnsBusy: anyBusyTurn({ abc: { ...IDLE_TURN, pendingPermission: {} as never } }) }],
         ['opened from a notification', { openedFromOutside: true }],
-        ['setup', { pathname: '/dev/setup' }],
-        ['the voice screen', { pathname: '/dev/voice' }],
+        ['pairing', { pathname: '/pair' }],
+        ['settings', { pathname: '/settings' }],
     ])('is not quiet with %s', (_name, patch) => expect(isQuietNow({ ...QUIET, ...patch })).toBe(false));
 });
 

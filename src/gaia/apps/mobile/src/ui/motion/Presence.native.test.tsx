@@ -13,7 +13,7 @@ import { enterFor, exitFor } from './spec';
 type Anim = (values: Record<string, number>) => { initialValues: Record<string, unknown>; animations: Record<string, unknown> };
 const anim = (fn: unknown) => fn as Anim;
 
-// The web renderer can't mount react-native-web's DOM in these tests (see jest.config.js); the web build is checked in the gallery.
+// The web renderer can't mount react-native-web's DOM in these tests (see jest.config.js).
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 // Android has no layout-animation entering (ENTERING_ENABLED); its own block below checks its animated-style fade.
 const itEnter = Platform.OS === 'android' ? it.skip : it;

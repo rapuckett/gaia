@@ -3,7 +3,7 @@
 
 import { useIsFocused } from 'expo-router';
 
-/** Whether this screen is the one showing; true outside a route tree (dev scenes, tests), where nothing can cover it. */
+/** Whether this screen is the one showing; true outside a route tree (tests), where nothing can cover it. */
 export function useScreenFocused(): boolean {
     try {
         return useIsFocused();

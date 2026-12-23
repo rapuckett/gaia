@@ -33,7 +33,7 @@ export function Sheet({ open, onClose, title, children, footer, dismissible = tr
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);
-    // Outside a navigator (gallery, tests) there is no context and nothing to follow.
+    // Outside a navigator (tests) there is no context and nothing to follow.
     const navigation = useContext(NavigationContext);
     const latest = useRef({ open, onClose });
     useEffect(() => {

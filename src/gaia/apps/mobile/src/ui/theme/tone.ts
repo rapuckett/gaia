@@ -4,7 +4,7 @@
 import type { Theme } from './ThemeProvider';
 
 export type Tone =
-    'primary' | 'secondary' | 'muted' | 'inverse' | 'accent' | 'danger' | 'success' | 'warning' | 'info' | 'onAccent' | 'onAction';
+    'primary' | 'secondary' | 'muted' | 'inverse' | 'accent' | 'danger' | 'success' | 'warning' | 'info' | 'onAccent';
 
 export function toneColor(colors: Theme['colors'], tone: Tone): string {
     switch (tone) {
@@ -27,8 +27,6 @@ export function toneColor(colors: Theme['colors'], tone: Tone): string {
         case 'warning':
             return colors.accentYellow;
         case 'onAccent':
-            return colors.accentFillText;
-        case 'onAction':
             return colors.accentFillText;
     }
 }

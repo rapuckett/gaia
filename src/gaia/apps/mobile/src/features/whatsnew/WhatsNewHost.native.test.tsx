@@ -101,7 +101,7 @@ describeNative('WhatsNewHost', () => {
     });
 
     it('waits on screens that are not a chat', async () => {
-        mockPath = '/dev/voice';
+        mockPath = '/settings';
         const client = createFakeClient({ whatsNew: DUE });
         await mount(client);
         await flush();

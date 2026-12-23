@@ -3,7 +3,7 @@
 
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 
 import { createHttpClient } from '@/api/http';
 import { shouldRetryQuery } from '@/data/queryRetry';

@@ -44,7 +44,7 @@ function stillWaits(result: PairingStatus | RedeemResult): result is Extract<Pai
 
 export interface PairingFlowProps {
     initialStep?: PairingStep;
-    /** A pasted code, checked on first render for the error a refused one shows (the dev scenes' wrong and expired codes). */
+    /** A pasted code, checked on first render for the error a refused one shows. */
     initialText?: string;
     /** Called once a PC has allowed this phone, after the connection is set. */
     onPaired?: () => void;

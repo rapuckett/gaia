@@ -29,7 +29,7 @@ export function SmallButton({ label, accessibilityLabel, icon, variant = 'defaul
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
     const accent = variant === 'accent' || variant === 'plain' || variant === 'primary';
-    const tone: Tone = variant === 'default' || variant === 'plain' ? 'primary' : variant === 'primary' ? 'onAction' : 'accent';
+    const tone: Tone = variant === 'default' || variant === 'plain' ? 'primary' : variant === 'primary' ? 'onAccent' : 'accent';
     return (
         // Never wider than its row: a long label wraps inside the button instead of running off the screen.
         <View style={{ maxWidth: '100%' }}>

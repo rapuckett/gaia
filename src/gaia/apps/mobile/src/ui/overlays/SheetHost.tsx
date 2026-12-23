@@ -47,7 +47,7 @@ export function useSheetScope() {
     return useContext(SheetScopeContext);
 }
 
-/** Hosts the sheets of everything inside it, so they render under this subtree's providers (a developer-gallery scene whose client differs from the app's). */
+/** Hosts the sheets of everything inside it, so they render under this subtree's providers (a subtree whose client differs from the app's). */
 export function SheetScope({ children }: { children: ReactNode }) {
     const scope = useId();
     return (

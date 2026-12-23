@@ -33,7 +33,7 @@ export interface ActionButtonProps {
 /** The composer's action: an icon and one word in a 44 pt tall rounded rect, as wide as its word needs. The word cross-fades when it changes. */
 export function ActionButton({ label, accessibilityLabel, icon, variant = 'primary', busy, disabled, dense, onPress, testID }: ActionButtonProps) {
     const { colors, radius } = useTheme();
-    const tone: Tone = variant === 'danger' ? 'danger' : 'onAction';
+    const tone: Tone = variant === 'danger' ? 'danger' : 'onAccent';
     const { reduced, duration, easing } = useMotion();
     const pad = dense ? 10 : 14;
     // The width follows the word: measured from the new content, then eased; none before the first measure.

@@ -20,8 +20,6 @@ const PAIRS: [ColorRole, ColorRole, number][] = [
     ['textSecondary', 'bgCard', BODY],
     ['textMuted', 'bgPrimary', BODY],
     ['textMuted', 'bgSidebar', BODY],
-    ['textInverse', 'accentFill', BODY],
-    ['accentFillText', 'accentFill', BODY],
     ['accentFillText', 'accentFill', BODY],
     ['accent', 'bgPrimary', BODY],
     ['danger', 'bgPrimary', BODY],

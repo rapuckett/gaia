@@ -112,7 +112,7 @@ export function WhatsNewHost() {
     return list ? <WhatsNewSheet list={list} onClose={() => setList(null)} /> : null;
 }
 
-/** The sheet itself; the dev gallery mounts it directly. */
+/** The sheet itself, without the host's timing. */
 export function WhatsNewSheet({ list, onClose }: { list: WhatsNewNote; onClose: () => void }) {
     const t = useT();
     const notEnglish = t.locale !== 'en';

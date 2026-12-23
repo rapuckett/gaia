@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { IDLE_TURN, beginTurn, type ChatTurn } from '@/state/chatStreams';
+import { beginTurn } from '@/state/chatStreams';
 
 import {
     activeChatId,
