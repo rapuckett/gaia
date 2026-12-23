@@ -7432,7 +7432,6 @@ export const enMessages = {
     'docs.usage.next': 'Waiting for your next new chat',
     'docs.pathSubfolders': 'A folder typed here adds only the files directly inside it; subfolders are skipped.',
     'settings.developer.coderModelHint': "Only models that passed GAIA's own fix tests are listed.",
-    'images.settings.downloadHint': "It downloads the first time you ask for a picture, or you can download it now.",
     'resources.hint': 'Live stats appear here when there\'s activity. Close any you don\'t want.',
     'resources.gotIt': 'Got it',
     'resources.turnOff': 'Turn off',

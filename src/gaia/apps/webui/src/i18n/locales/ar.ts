@@ -7426,7 +7426,6 @@ const messages: Messages = {
     'docs.usage.next': 'بانتظار محادثتك الجديدة التالية',
     'docs.pathSubfolders': 'المجلد الذي تكتبه هنا يضيف الملفات الموجودة فيه مباشرة فقط، وتُتخطّى المجلدات الفرعية.',
     'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
-    'images.settings.downloadHint': "يُنزَّل أول مرة تطلب فيها صورة، أو يمكنك تنزيله الآن.",
     'resources.hint': 'تظهر الإحصاءات الحية هنا عند وجود نشاط. أغلق ما لا تريده.',
     'resources.gotIt': 'حسنًا',
     'resources.turnOff': 'إيقاف',

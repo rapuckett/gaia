@@ -7330,7 +7330,6 @@ const messages: Messages = {
     'docs.usage.next': 'Esperando tu próximo chat nuevo',
     'docs.pathSubfolders': 'Una carpeta escrita aquí agrega solo los archivos que están directamente dentro de ella; las subcarpetas se omiten.',
     'settings.developer.coderModelHint': 'Solo se listan los modelos que pasaron las pruebas de corrección propias de GAIA.',
-    'images.settings.downloadHint': "Se descarga la primera vez que pides una imagen, o puedes descargarlo ahora.",
     'resources.hint': 'Aquí aparecen datos en vivo cuando hay actividad. Cierra los que no quieras.',
     'resources.gotIt': 'Entendido',
     'resources.turnOff': 'Desactivar',

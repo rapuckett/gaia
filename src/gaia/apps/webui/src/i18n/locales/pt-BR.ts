@@ -7330,7 +7330,6 @@ const messages: Messages = {
     'docs.usage.next': 'Aguardando sua próxima nova conversa',
     'docs.pathSubfolders': 'Uma pasta digitada aqui adiciona apenas os arquivos diretamente dentro dela; subpastas são ignoradas.',
     'settings.developer.coderModelHint': 'Só aparecem os modelos que passaram nos testes de correção do próprio GAIA.',
-    'images.settings.downloadHint': "Ele é baixado na primeira vez que você pede uma imagem, ou você pode baixá-lo agora.",
     'resources.hint': 'Dados ao vivo aparecem aqui quando há atividade. Feche os que não quiser.',
     'resources.gotIt': 'Entendi',
     'resources.turnOff': 'Desativar',

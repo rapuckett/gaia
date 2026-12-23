@@ -7338,7 +7338,6 @@ const messages: Messages = {
     'resources.hint': 'Live-Werte erscheinen hier, wenn es Aktivität gibt. Schließe alle, die du nicht willst.',
     'resources.gotIt': 'Verstanden',
     'resources.turnOff': 'Ausschalten',
-    'images.settings.downloadHint': 'Es wird heruntergeladen, sobald du das erste Mal ein Bild anforderst, oder du kannst es jetzt herunterladen.',
 };
 
 export const de: Locale = {
