@@ -288,7 +288,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                           {t('activity.policy.tool')}: <code dir="ltr">{n.tool}</code>
                         </span>
                       )}
-                      {n.reason && (
+                      {n.reason && n.reason.trim() !== n.message.trim() && (
                         <span className="notification-policy-reason">
                           <span className="notification-policy-reason-label">{t('notifications.reason')}:</span>
                           <bdi dir="ltr">{n.reason}</bdi>
