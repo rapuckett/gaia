@@ -331,6 +331,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         return () => loop.close();
     }, [loop, target]);
 
+    // Android's `blur` can't help here: this modal's own window already has the focus it reports on.
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {
             cover('away', state !== 'active');

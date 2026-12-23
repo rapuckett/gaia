@@ -21,6 +21,7 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
+import { ECHO_TAIL_MS } from './voiceLoop';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
 import { STEP_TIMEOUT_MS } from './voiceSteps';
@@ -100,8 +101,9 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
     await flush();
 }
 
+/** Long enough for the card's wait, and for GAIA's voice to have left the room. */
 const still = async () => {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ECHO_TAIL_MS) + 50)); });
 };
 
 const say = async (speech: FakeSpeech, text: string) => {
@@ -243,6 +245,7 @@ describeNative('voice mode on the phone', () => {
 
     describe('a spoken yes counts only for the request on screen since it was begun', () => {
         const onScreen = translator('en').bare('voice.needsYou');
+        const again = translator('en').bare('mobileApp.voice.answerAgain');
         const spokenLines = (speech: FakeSpeech) => speech.spoken.map((s) => s.text);
         const end = async (speech: FakeSpeech, text: string) => {
             await act(async () => speech.emitFinal(text));
@@ -272,7 +275,8 @@ describeNative('voice mode on the phone', () => {
             await still();
             await end(speech, 'yes');
             expect(approvals(m)).toEqual([]);
-            expect(spokenLines(speech)).toContain(onScreen);
+            expect(spokenLines(speech)).toContain(again);
+            await still();
             await say(speech, 'yes');
             expect(approvals(m)).toEqual([['y-1', true]]);
             await step();
@@ -288,7 +292,8 @@ describeNative('voice mode on the phone', () => {
             await still();
             await end(speech, 'yes');
             expect(approvals(m)).toEqual([]);
-            expect(spokenLines(speech)).toContain(onScreen);
+            expect(spokenLines(speech)).toContain(again);
+            await still();
             await say(speech, 'yes');
             expect(approvals(m)).toEqual([['y-3', true]]);
             await step();
@@ -300,7 +305,7 @@ describeNative('voice mode on the phone', () => {
             await still();
             await end(speech, 'yes');
             expect(approvals(m)).toEqual([]);
-            expect(spokenLines(speech)).toContain(onScreen);
+            expect(spokenLines(speech)).toContain(again);
             await step();
         });
 
@@ -347,10 +352,13 @@ describeNative('voice mode on the phone', () => {
 
         it('not one said while the app is out of view', async () => {
             const listeners: ((state: AppStateStatus) => void)[] = [];
-            const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, listener: (state: AppStateStatus) => void) => {
+            // Already jest's own mock, whose behavior mockRestore would drop for the tests after this one.
+            const spy = AppState.addEventListener as jest.Mock;
+            const before = spy.getMockImplementation();
+            spy.mockImplementation((_: string, listener: (state: AppStateStatus) => void) => {
                 listeners.push(listener);
                 return { remove: () => undefined };
-            }) as typeof AppState.addEventListener);
+            });
             try {
                 const { m, speech, step } = await asked('y-7');
                 await step();
@@ -366,7 +374,7 @@ describeNative('voice mode on the phone', () => {
                 expect(approvals(m)).toEqual([['y-7', true]]);
                 await step();
             } finally {
-                spy.mockRestore();
+                spy.mockImplementation(before);
             }
         });
     });
