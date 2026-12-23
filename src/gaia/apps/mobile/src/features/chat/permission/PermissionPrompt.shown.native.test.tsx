@@ -1,0 +1,332 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Dimensions, Keyboard, Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import type { GaiaNotification } from '@webui/types/agent';
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+
+import { KeyboardUpOverride } from '../header/useKeyboardUp';
+import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+jest.mock('react-native/Libraries/Modal/Modal', () => ({
+    __esModule: true,
+    default: ({ children }: { children?: ReactNode }) => children ?? null,
+}));
+
+type Node = ReturnType<typeof screen.getByTestId>;
+
+const prompt = (fields: Partial<GaiaNotification>): GaiaNotification => ({
+    id: 'p1',
+    type: 'permission_request',
+    agentId: 'gaia',
+    agentName: 'GAIA',
+    title: '',
+    message: '',
+    timestamp: 0,
+    read: false,
+    dismissed: false,
+    priority: 'high',
+    timeoutSeconds: 600,
+    ...fields,
+});
+const shell = (command: string, more: Record<string, unknown> = {}) => prompt({ tool: 'run_shell_command', toolArgs: { command, ...more } });
+const COMMAND = Array.from({ length: 30 }, (_, i) => `echo "step ${i + 1}"`).join('\n');
+
+function Card({ p, maxHeight, keyboard = false }: { p: GaiaNotification; maxHeight?: number; keyboard?: boolean }) {
+    return (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider>
+                <KeyboardUpOverride.Provider value={keyboard}>
+                    <SheetHost>
+                        <PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} onAnswer={noAnswer} />
+                    </SheetHost>
+                </KeyboardUpOverride.Provider>
+            </ThemeProvider>
+        </SafeAreaProvider>
+    );
+}
+const noAnswer = jest.fn();
+const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean } = {}) => render(<Card p={p} {...options} />);
+
+const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
+
+const previewHolds = (height: number) => fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, height);
+
+const inside = (node: Node, test: (props: Record<string, unknown>) => boolean) => {
+    for (let up = node.parent; up; up = up.parent) if (test(up.props)) return true;
+    return false;
+};
+const within = (node: Node, testID: string) => inside(node, (p) => p.testID === testID);
+/** What the screen holds, without the marks that only help a path wrap. */
+const tree = () => JSON.stringify(screen.toJSON()).replace(/\u200b/g, '');
+const spokenLabel = (id: string) => String(screen.getByTestId(id).props.accessibilityLabel).replace(/[\u2066-\u2069]/g, '');
+
+let saved: ReturnType<typeof Dimensions.get>;
+beforeAll(() => {
+    saved = Dimensions.get('window');
+    Dimensions.set({ window: { ...saved, width: 390, height: 844, fontScale: 1 } });
+});
+afterAll(() => Dimensions.set({ window: saved }));
+
+describeNative('the approval card shows what will run beside its answers', () => {
+    const expectWhole = () => {
+        for (const step of [/echo "step 1"/, /echo "step 15"/, /echo "step 30"/]) expect(screen.getByText(step)).toBeTruthy();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+    };
+
+    it('above the keyboard', async () => {
+        await mount(shell(COMMAND), { maxHeight: 420, keyboard: true });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 72);
+        await previewHolds(600);
+        expectWhole();
+        expect(screen.getByTestId('perm-show-details')).toBeTruthy();
+    });
+
+    it('on a window too short for the details', async () => {
+        await mount(shell(COMMAND), { maxHeight: 490 });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 230);
+        await previewHolds(600);
+        expect(screen.getByTestId('perm-show-details')).toBeTruthy();
+        expectWhole();
+    });
+
+    it('on the full-screen page', async () => {
+        jest.useFakeTimers();
+        try {
+            await mount(shell(COMMAND), { maxHeight: 300 });
+            await layout('perm-head', 24);
+            await layout('perm-answers', 260);
+            await previewHolds(600);
+            await act(async () => {
+                jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
+            });
+            expect(screen.getByTestId('perm-modal')).toBeTruthy();
+            expectWhole();
+            const json = tree();
+            expect(json.indexOf('echo \\"step 30')).toBeLessThan(json.indexOf('"testID":"perm-allow"'));
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('or offers no answer until the keyboard is away, when there is no room for both', async () => {
+        const dismiss = jest.spyOn(Keyboard, 'dismiss');
+        await mount(shell(COMMAND), { maxHeight: 150, keyboard: true });
+        await layout('perm-head', 24);
+        await previewHolds(600);
+        await layout('perm-answers', 72);
+        for (const id of ['perm-allow', 'perm-always', 'perm-deny']) expect(screen.queryByTestId(id)).toBeNull();
+        dismiss.mockClear();
+        await fireEvent.press(screen.getByTestId('perm-hide-keyboard'));
+        expect(dismiss).toHaveBeenCalledTimes(1);
+        dismiss.mockRestore();
+        // With the keyboard gone the card has its room back: the preview shows from its first line, beside the answers.
+        await screen.rerender(<Card p={shell(COMMAND)} maxHeight={600} />);
+        expect(screen.queryByTestId('perm-hide-keyboard')).toBeNull();
+        expectWhole();
+        expect(screen.queryByTestId('perm-preview-fade-start')).toBeNull();
+    });
+
+    it('and counts the lines below the edge as laid out, down to none at the end', async () => {
+        await mount(shell('x'.repeat(3000)), { maxHeight: 560 });
+        const scroll = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 180 } } });
+        await fireEvent(scroll, 'contentSizeChange', 342, 1200);
+        const lines = () => Number(/(\d+) more line/.exec(tree().replace(/","/g, ''))?.[1] ?? 0);
+        const first = lines();
+        expect(first).toBeGreaterThan(40);
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 600 } } });
+        expect(lines()).toBeGreaterThan(0);
+        expect(lines()).toBeLessThan(first);
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 1020 } } });
+        expect(lines()).toBe(0);
+    });
+
+    it('and shows the arguments no other part of the card names', async () => {
+        await mount(prompt({ tool: 'mcp_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
+        const shown = screen.getByText(/make clean/);
+        expect(within(shown, 'perm-preview')).toBe(true);
+        expect(screen.getByText(/"depth": 3/)).toBeTruthy();
+    });
+
+    it('and keeps both ends of a long file, with the count left out, and the whole of it a tap away', async () => {
+        const content = Array.from({ length: 40 }, (_, i) => `row ${i + 1}.`).join('\n');
+        await mount(prompt({ tool: 'write_file', toolArgs: { file_path: '/Users/Shared/a.txt', content } }), { maxHeight: 560 });
+        expect(screen.getByText('row 1.')).toBeTruthy();
+        expect(screen.getByText('row 40.')).toBeTruthy();
+        expect(screen.queryByText('row 20.')).toBeNull();
+        expect(tree()).toContain('30 lines not shown');
+        await fireEvent.press(screen.getByTestId('perm-show-all-lines'));
+        expect(screen.getByText('row 20.')).toBeTruthy();
+    });
+});
+
+describeNative('the approval card keeps long text in view', () => {
+    const sideways = (node: Node) => inside(node, (p) => p.horizontal === true);
+
+    it.each([
+        ['a risk-noted command', shell('run --end-of-it', { _risk_note: 'Writes outside the chat.' })],
+        ['a relayed command', prompt({ tool: 'run_shell_command', summary: 'run --end-of-it\nin /Users/Shared\nWrites a file.' })],
+        ['an email body', prompt({ tool: 'send_now', toolArgs: { _exact_text: 'To: ada@example.com\nSubject: Lunch\n\nrun --end-of-it' } })],
+    ])('wraps %s', async (_, p) => {
+        await mount(p);
+        const found = screen.getAllByText(/run --end-of-it/);
+        expect(found.length).toBeGreaterThan(0);
+        for (const node of found) expect(sideways(node)).toBe(false);
+    });
+
+    it('counts a long run of blanks and of blank lines', async () => {
+        await mount(shell(`echo a${' '.repeat(200)}b${'\n'.repeat(31)}echo c`));
+        expect(tree()).toContain('echo a[\u2423 \u00d7200]b');
+        expect(tree()).toContain('[\u21b5 \u00d730]');
+        expect(screen.getByTestId('perm-blanks-note')).toBeTruthy();
+    });
+
+    it('leaves ordinary spacing and indents alone', async () => {
+        await mount(shell('if true; then\n        echo  a\n\nfi'));
+        expect(tree()).toContain('        echo  a');
+        expect(screen.queryByTestId('perm-blanks-note')).toBeNull();
+    });
+});
+
+describeNative('the approval card marks characters that do not show', () => {
+    const NOTE = "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.";
+    const FOLDER = '/Users/Shared/re\u202eports';
+    const file = (name: string) => ({ path: `${FOLDER}/${name}`, content: 'x' });
+    const none = () => expect(tree()).not.toMatch(/\u202e/);
+
+    it('in the folder and file names of a file approval, and on its folder button', async () => {
+        await mount(prompt({ tool: 'write_files', toolArgs: { folder: FOLDER, files: [file('a\u202eb.md'), file('c.md')], _risk_note: NOTE }, alwaysScope: `new files in ${FOLDER}` }));
+        expect(tree()).toContain('/Users/Shared/re[U+202E]ports');
+        expect(tree()).toContain('a[U+202E]b.md');
+        expect(spokenLabel('perm-always')).toContain('re[U+202E]ports');
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+        none();
+    });
+
+    it.each([
+        ['a risk note', shell('ls', { _risk_note: 'Reads a\u202efile.' })],
+        ['a relayed note', prompt({ tool: 'run_shell_command', summary: 'ls\nin /Users/Shared\nReads a\u202efile.' })],
+        ['a mail header and body', prompt({ tool: 'send_now', toolArgs: { _exact_text: 'To: a\u202e@example.com\nSubject: Lu\u202ench\n\nat no\u202eon' } })],
+        ['a relayed calendar summary', prompt({ tool: 'calendar/create_calendar_event', summary: 'Lunch\u202e at noon' })],
+    ])('in %s', async (_, p) => {
+        await mount(p);
+        expect(tree()).toContain('[U+202E]');
+        none();
+    });
+});
+
+describeNative('where a line of a command or code starts', () => {
+    const marks = () => screen.queryAllByTestId('perm-line-mark', { includeHiddenElements: true }).length;
+
+    it('is marked beside the text, blank lines too, and the mark is never part of it', async () => {
+        await mount(shell('first \u203A one\n\nlast'), { maxHeight: 560 });
+        expect(marks()).toBe(3);
+        expect(screen.getByText('first \u203A one')).toBeTruthy();
+        const mark = screen.getAllByTestId('perm-line-mark', { includeHiddenElements: true })[0];
+        expect(mark.props.accessibilityElementsHidden).toBe(true);
+        expect(mark.props.importantForAccessibility).toBe('no-hide-descendants');
+    });
+
+    it.each(['\r', '\u000b', '\u000c', '\u0085', '\u2028', '\u2029'])('is only a line break: %j shows as a code in the line', async (char) => {
+        const code = `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
+        await mount(shell(`one${char}two`), { maxHeight: 560 });
+        expect(marks()).toBe(1);
+        expect(screen.getByText(`one${code}two`)).toBeTruthy();
+        await screen.rerender(<Card p={prompt({ tool: 'execute_python_file', toolArgs: { code: `three${char}four` } })} maxHeight={560} />);
+        expect(marks()).toBe(1);
+        expect(screen.getByText(`three${code}four`)).toBeTruthy();
+    });
+
+    it('is not marked in a file being saved', async () => {
+        await mount(prompt({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: '/Users/Shared/a.md', content: 'one\ntwo' } }), { maxHeight: 560 });
+        expect(marks()).toBe(0);
+    });
+
+    it('shows every line of a command of hundreds', async () => {
+        await mount(shell(Array.from({ length: 600 }, (_, i) => `echo ${i + 1}`).join('\n')), { maxHeight: 560 });
+        expect(marks()).toBe(600);
+        expect(screen.getByText('echo 600')).toBeTruthy();
+    });
+});
+
+describeNative('the full-screen page', () => {
+    it('keeps the preview at the top while the answers scroll under it', async () => {
+        jest.useFakeTimers();
+        try {
+            await mount(shell(COMMAND), { maxHeight: 200 });
+            await layout('perm-head', 24);
+            await layout('perm-answers', 230);
+            await previewHolds(600);
+            await act(async () => {
+                jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
+            });
+            expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toEqual([1]);
+            expect(within(screen.getByTestId('perm-preview'), 'perm-modal-pinned')).toBe(true);
+            expect(within(screen.getByTestId('perm-allow'), 'perm-modal-pinned')).toBe(false);
+            // A shorter page takes the room from the preview, not from the answer under it.
+            const tall = screen.getByTestId('perm-preview').props.style[0].maxHeight as number;
+            await layout('perm-modal-scroll', 260);
+            expect(screen.getByTestId('perm-preview').props.style[0].maxHeight).toBeLessThan(tall);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});
+
+describeNative('a folder grant', () => {
+    const FOLDER = '/Users/Shared/Documents/Team Docs/reports';
+
+    it.each([
+        ['changes', prompt({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: `${FOLDER}/a.md`, content: 'x' }, alwaysScope: `changes to files in ${FOLDER}` })],
+        ['reading', prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: [`${FOLDER}/a.md`] }, alwaysScope: `reading files in ${FOLDER}` })],
+    ])('shows the whole folder in the card and says it on the button: %s', async (_, p) => {
+        await mount(p);
+        const line = screen.getByTestId('perm-grant-folder');
+        expect(within(line, 'perm-preview')).toBe(true);
+        // It can wrap between folders, never inside a name.
+        expect(JSON.stringify(line.props.children)).toContain('Team\u00a0Docs/\u200breports');
+        expect(line.props.accessibilityLabel).toBe(FOLDER);
+        expect(spokenLabel('perm-always')).toContain(FOLDER);
+    });
+});
+
+describeNative('the wait before an answer counts', () => {
+    it('starts over for Allow at every move, and still lets Deny through', async () => {
+        jest.useFakeTimers();
+        try {
+            const rearmRef: { current: (() => void) | null } = { current: null };
+            const onAnswer = jest.fn();
+            await render(
+                <ThemeProvider>
+                    <SheetHost>
+                        <PermissionPrompt prompt={shell('ls')} rearmRef={rearmRef} onAnswer={onAnswer} />
+                    </SheetHost>
+                </ThemeProvider>,
+            );
+            for (let i = 0; i < 6; i++) {
+                await act(async () => {
+                    jest.advanceTimersByTime(APPROVAL_ARM_MS / 2);
+                    rearmRef.current?.();
+                });
+            }
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(onAnswer).not.toHaveBeenCalled();
+            await fireEvent.press(screen.getByTestId('perm-deny'));
+            expect(onAnswer.mock.calls).toEqual([['deny']]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});

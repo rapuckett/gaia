@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
+    alwaysScopeRef,
     alwaysScopeWith,
     argsText,
     chatOnlyScope,
@@ -27,6 +28,7 @@ import {
     outsideFolderPath,
     allowButtonKey,
     permissionPromptText,
+    PATH_ACCESS_TOOL,
     PROMPT_CODE_PREVIEW_LINES,
     requiresFreshConsent,
     SCRIPT_UNREADABLE,
@@ -48,12 +50,12 @@ import {
     visibleStrict,
     visibleText,
 } from '@webui/utils/calendarApproval.core';
-import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
+import { fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, FILES_SHOWN, type AskedFile, type AskedFiles } from '@webui/utils/permissionFiles.core';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
-import { useT } from '@/i18n/useT';
+import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
@@ -63,6 +65,8 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { alwaysSentence } from './alwaysSentence';
+import { countBlanks } from './blankRuns';
+import { PreviewBox, usePreviewSizes } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -87,7 +91,7 @@ export interface PermissionPromptProps {
     everywhere?: boolean;
     /** Offers "Keep for every chat" beside Always allow; unset, the choice isn't shown. */
     onEverywhere?(on: boolean): void;
-    /** The PC runs Windows, so a command's cmd `^` escapes are read out; cmd isn't what runs it anywhere else. */
+    /** False only when the PC is known not to run Windows; otherwise a command's cmd `^` escapes are read out. */
     windowsPc?: boolean;
     /** The mode just chosen starts from the next step: the question already waiting still needs an answer. */
     fullAccessPending?: boolean;
@@ -110,8 +114,12 @@ const TALKBACK_ACTIVATE = [{ name: 'activate' }] as const;
 // Width where the buttons may sit side by side.
 const SIDE_BY_SIDE_MIN_WIDTH = 600;
 
-// The body scrolls inside this share of the window, so Allow, Deny and the composer stay on screen.
+// A card with no maxHeight scrolls what it says inside this share of the window, so Allow, Deny and the composer stay on screen.
 const BODY_HEIGHT_SHARE = 0.35;
+/** The most of the window the preview of what runs takes; the rest of a longer text scrolls inside it. */
+const PREVIEW_HEIGHT_SHARE = 0.4;
+/** The Show details row, until it is measured. */
+const DETAILS_ROW_HEIGHT = 48;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
 
@@ -137,44 +145,99 @@ const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', alway
 
 const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
-const markName = (text: string): string => mark(visibleStrict(text));
+const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
+const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
+const shownProse = (text: string, multiline = true): string => countBlanks(visibleText(text, multiline));
 
 type CodeTone = 'primary' | 'secondary' | 'success' | 'danger';
 
-/** Code, a path or a diff: left to right and left-aligned in any UI language; a long line scrolls sideways inside the box. */
-function CodeBox({ lines, testID }: { lines: { text: string; tone?: CodeTone }[]; testID?: string }) {
+interface CodeLine {
+    text: string;
+    tone?: CodeTone;
+}
+
+// The gutter's mark is not part of the text: it is never copied or read out.
+const UNSELECTABLE = (Platform.OS === 'web' ? { userSelect: 'none' } : null) as object | null;
+
+/** One line of shown text. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
+const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { gutter: boolean }) {
+    const rtl = useDirection() === 'rtl';
+    const { space } = useTheme();
+    const line = (
+        <Text role="caption" mono dir="ltr" align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE}>
+            {text}
+        </Text>
+    );
+    if (!gutter) return line;
+    return (
+        // The gutter stays on the left in a right-to-left UI, as the text does.
+        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space.xs }} testID="perm-code-line">
+            <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
+                <Text role="caption" mono tone="muted" maxScale={NOTE_MAX_SCALE}>
+                    {'\u203A'}
+                </Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>{line}</View>
+        </View>
+    );
+});
+
+/** Lines drawn at once; the rest of a longer text follows without holding up the card. */
+const FIRST_LINES = 80;
+
+/** Text that wraps, left to right in any UI language, with every line of it in view. */
+function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gutter?: boolean; testID?: string }) {
+    const drawn = useDeferredValue(lines.length, Math.min(lines.length, FIRST_LINES));
+    return (
+        <View testID={testID}>
+            {lines.slice(0, drawn).map((line, i) => (
+                <ShownLine key={i} text={line.text} tone={line.tone} gutter={gutter} />
+            ))}
+        </View>
+    );
+}
+
+/** Code or a diff: left to right and left-aligned in any UI language; a long line scrolls sideways inside the box, or wraps with `wrap`. */
+function CodeBox({ lines, wrap, gutter, testID }: { lines: CodeLine[]; wrap?: boolean; gutter?: boolean; testID?: string }) {
     const { colors } = useTheme();
     return (
         <Surface tone="recessed" radius="sm" padding="sm" border>
-            <HScroll dir="ltr" hint hintBackground={colors.bgRecessed} testID={testID}>
-                <View style={{ minWidth: '100%', direction: 'ltr' }} {...dirProp('ltr')}>
-                    {lines.map((line, i) => (
-                        <Text key={i} role="caption" mono dir="ltr" align="ltr" selectable tone={line.tone} maxScale={NOTE_MAX_SCALE}>
-                            {line.text}
-                        </Text>
-                    ))}
-                </View>
-            </HScroll>
+            {wrap ? (
+                <WrappedCode lines={lines} gutter={gutter} testID={testID} />
+            ) : (
+                <HScroll dir="ltr" hint hintBackground={colors.bgRecessed} testID={testID}>
+                    <View style={{ minWidth: '100%', direction: 'ltr' }} {...dirProp('ltr')}>
+                        <WrappedCode lines={lines} />
+                    </View>
+                </HScroll>
+            )}
         </Surface>
     );
 }
 
-/** Code or JSON, collapsed past the web's line count; `whole` shows every line, for text the person approves as it reads. */
 /** A long Always label's English half starts its own line, so it never begins mid-line after the last Arabic word. */
 export function glossOnOwnLine(label: string): string {
     const [own, gloss] = bracketParts(label);
     return gloss === undefined ? label : `${own}\n${gloss}`;
 }
 
-function Collapsible({ text, limit = PROMPT_CODE_PREVIEW_LINES, whole, testID }: { text: string; limit?: number; whole?: boolean; testID?: string }) {
+const linesOf = (text: string): string[] => text.replace(/^\n+|\n+$/g, '').split('\n');
+
+/** A command, code, an email or raw arguments: approved as it reads, so whole and wrapped; a box of its own in the sheet, none in the preview. `code` marks where each line starts, blank ones too. */
+function Exact({ text, boxed, code, testID }: { text: string; boxed?: boolean; code?: boolean; testID?: string }) {
+    const lines = (code ? text.replace(/\n$/, '').split('\n') : linesOf(text)).map((line) => ({ text: line }));
+    return boxed ? <CodeBox lines={lines} wrap gutter={code} testID={testID} /> : <WrappedCode lines={lines} gutter={code} testID={testID} />;
+}
+
+/** The raw arguments, collapsed past the web's line count. */
+function Collapsible({ text }: { text: string }) {
     const t = useT();
     const [expanded, setExpanded] = useState(false);
-    const lines = text.replace(/^\n+|\n+$/g, '').split('\n');
-    const long = !whole && lines.length > limit;
-    const shown = long && !expanded ? lines.slice(0, limit) : lines;
+    const lines = linesOf(text);
+    const long = lines.length > PROMPT_CODE_PREVIEW_LINES;
     return (
         <Stack gap="xs">
-            <CodeBox lines={shown.map((text) => ({ text }))} testID={testID} />
+            <Exact text={(long && !expanded ? lines.slice(0, PROMPT_CODE_PREVIEW_LINES) : lines).join('\n')} boxed code />
             {long ? (
                 <Pressable
                     onPress={() => setExpanded((v) => !v)}
@@ -190,35 +253,58 @@ function Collapsible({ text, limit = PROMPT_CODE_PREVIEW_LINES, whole, testID }:
     );
 }
 
-/** The lines an edit changes, or the text a write saves, as they will land; `whole` shows every line. */
+/** Lines of saved text the preview keeps at each end. */
+const EXCERPT_HEAD = 6;
+const EXCERPT_TAIL = 4;
+
+/** Text being saved: both its ends in the preview, with the count left out and all of it a tap away; whole in the sheet. */
+function Written({ lines, whole, testID }: { lines: CodeLine[]; whole?: boolean; testID?: string }) {
+    const t = useT();
+    const [all, setAll] = useState(false);
+    if (whole) return <CodeBox lines={lines} testID={testID} />;
+    // One line more is no longer than saying it is missing.
+    const left = lines.length - EXCERPT_HEAD - EXCERPT_TAIL;
+    if (left <= 1) return <WrappedCode lines={lines} testID={testID} />;
+    const toggle = (
+        <Button variant="secondary" size="sm" maxScale={CARD_MAX_SCALE} label={all ? t('prompt.showLess') : t('prompt.showAllLines', { n: lines.length })} onPress={() => setAll((v) => !v)} testID="perm-show-all-lines" />
+    );
+    return (
+        <Stack gap="xs">
+            <WrappedCode lines={all ? lines : lines.slice(0, EXCERPT_HEAD)} testID={testID} />
+            {all ? null : (
+                <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE} testID="perm-lines-left-out">
+                    {t('mobileApp.approval.linesLeftOut', { n: left })}
+                </Text>
+            )}
+            {all ? null : <WrappedCode lines={lines.slice(-EXCERPT_TAIL)} />}
+            {toggle}
+        </Stack>
+    );
+}
+
+const writtenLines = (text: string): CodeLine[] => linesOf(countBlanks(fileText(text, true))).map((line) => ({ text: line }));
+
+/** The lines an edit changes, or the text a write saves, as they will land. */
 function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
-    const [expanded, setExpanded] = useState(false);
     const change = fileChange(args);
     if (!change) return null;
-    const long = !whole && change.kind === 'edit' && change.lines.length > CHANGE_PREVIEW_LINES;
-    const lines = change.kind === 'edit' ? (long && !expanded ? change.lines.slice(0, CHANGE_PREVIEW_LINES) : change.lines) : [];
-    const more = t('prompt.showAllLines', { n: change.kind === 'edit' ? change.lines.length : 0 });
     return (
         <Stack gap="xs" testID="perm-change">
             <Text role="label" weight="medium" maxScale={NOTE_MAX_SCALE}>
                 {t(change.kind === 'edit' ? 'prompt.willChange' : change.kind === 'append' ? 'prompt.willAppend' : 'prompt.willWrite')}
             </Text>
             {change.kind === 'edit' ? (
-                <Stack gap="xs">
-                    <CodeBox
-                        testID="perm-change-scroll"
-                        lines={lines.map((line) => ({
-                            text: fileText(line, true),
-                            tone: line.startsWith('+') ? 'success' : line.startsWith('-') ? 'danger' : 'secondary',
-                        }))}
-                    />
-                    {long ? (
-                        <Button variant="secondary" size="sm" maxScale={CARD_MAX_SCALE} label={expanded ? t('prompt.showLess') : more} onPress={() => setExpanded((v) => !v)} />
-                    ) : null}
-                </Stack>
+                <Written
+                    testID="perm-change-scroll"
+                    whole={whole}
+                    lines={change.lines.map((line) => ({
+                        text: countBlanks(fileText(line, true), true),
+                        tone: line.startsWith('+') ? 'success' : line.startsWith('-') ? 'danger' : 'secondary',
+                    }))}
+                />
             ) : change.text ? (
-                <Collapsible text={fileText(change.text, true)} limit={CHANGE_PREVIEW_LINES} whole={whole} />
+                <Written lines={writtenLines(change.text)} whole={whole} />
             ) : (
                 <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.emptyFile')}
@@ -233,7 +319,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     const t = useT();
     const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     const when = (v: (typeof rows)[number]['value']) =>
-        v.kind === 'text' ? v.text : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
+        v.kind === 'text' ? countBlanks(v.text) : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
     return (
         <Stack gap="xs" testID="perm-calendar">
             {rows.map(({ label, value }) => (
@@ -251,7 +337,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
             </Text>
             {people.map((person) => (
                 <Text key={person} role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                    {person}
+                    {countBlanks(person)}
                 </Text>
             ))}
         </Stack>
@@ -272,7 +358,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     const t = useT();
     const rows: { label: string; text: string; dir: 'auto' | 'ltr'; mono?: boolean }[] = [];
     const push = (labelKey: MessageKey, text: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
-        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? visibleStrict(text) : visibleText(text, multiline), dir });
+        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownProse(text, multiline), dir });
     };
     if (tool === 'edit_automation') {
         push('permission.automation.target', argText(args, 'ref'));
@@ -292,7 +378,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     push('permission.automation.quiet', argText(args, 'quiet'), 'ltr');
     if (args.alert === true) rows.push({ label: t('permission.automation.mode'), text: t('permission.automation.alertOnly'), dir: 'auto' });
     const check = argText(args, 'check');
-    if (check) rows.push({ label: t('permission.automation.check'), text: visibleCommand(check), dir: 'ltr', mono: true });
+    if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', mono: true });
     push('permission.automation.say', argText(args, 'say'), 'auto', true);
     push('permission.automation.prompt', argText(args, 'prompt'), 'auto', true);
     if (!rows.length) return null;
@@ -312,7 +398,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
 }
 
-/** An email's header lines under translated labels; every value stays exactly as it will be sent. */
+/** An email's header lines under translated labels; every value reads as it will be sent, with what doesn't show marked. */
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const labels = new Map(MAIL_FIELDS);
@@ -328,7 +414,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                             </Text>
                         ) : null}
                         <Text role="label" dir={MAIL_ADDRESS_FIELDS.has(label) ? 'ltr' : 'auto'} maxScale={NOTE_MAX_SCALE}>
-                            {value}
+                            {MAIL_ADDRESS_FIELDS.has(label) ? countBlanks(visibleStrict(value)) : shownProse(value, false)}
                         </Text>
                     </Stack>
                 );
@@ -342,14 +428,14 @@ function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     return (
-        <Disclosure title={mark(file.name)} open={open} maxScale={CARD_MAX_SCALE} onToggle={() => setOpen((v) => !v)} testID="perm-file">
+        <Disclosure title={markName(file.name)} open={open} maxScale={CARD_MAX_SCALE} onToggle={() => setOpen((v) => !v)} testID="perm-file">
             {file.append ? (
                 <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.files.added')}
                 </Text>
             ) : null}
             {file.content ? (
-                <Collapsible text={fileText(file.content, true)} limit={CHANGE_PREVIEW_LINES} whole={whole} />
+                <Written lines={writtenLines(file.content)} whole={whole} />
             ) : (
                 <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.emptyFile')}
@@ -373,14 +459,14 @@ function FoldedList<T>({ items, row, testID }: { items: T[]; row: (item: T, i: n
     );
 }
 
-/** Where the files go, what they hold, and exactly what saving them covers. */
-function FilesDetails({ asked, args, whole, newIn }: { asked: AskedFiles; args: Record<string, unknown>; whole?: boolean; newIn?: string }) {
+/** Where the files go and what they hold. */
+function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
         <Stack gap="sm" testID="perm-files">
             <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} path>
-                {t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: mark(asked.folder) })}
+                {t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markName(asked.folder) })}
             </Text>
             {asked.exists ? (
                 <Text role="caption" tone="warning" testID="perm-files-exists" maxScale={NOTE_MAX_SCALE}>
@@ -392,16 +478,39 @@ function FilesDetails({ asked, args, whole, newIn }: { asked: AskedFiles; args: 
             ) : (
                 <ChangePreview args={args} whole={whole} />
             )}
-            <Text role="caption" tone="secondary" testID="perm-files-covers" maxScale={NOTE_MAX_SCALE}>
-                {t.plural('prompt.files.covers', asked.files.length)}
-                {asked.outside && !asked.exists ? ` ${t('prompt.files.readBack')}` : ''}
-                {newIn ? ` ${t('prompt.files.folderCovers', { folder: mark(newIn) })}` : ''}
-            </Text>
         </Stack>
     );
 }
 
+/** Exactly what saving the files covers. */
+function FilesCover({ asked, newIn }: { asked: AskedFiles; newIn?: string }) {
+    const t = useT();
+    return (
+        <Text role="caption" tone="secondary" testID="perm-files-covers" maxScale={NOTE_MAX_SCALE}>
+            {t.plural('prompt.files.covers', asked.files.length)}
+            {asked.outside && !asked.exists ? ` ${t('prompt.files.readBack')}` : ''}
+            {newIn ? ` ${t('prompt.files.folderCovers', { folder: markName(newIn) })}` : ''}
+        </Text>
+    );
+}
+
+/** The whole path of the folder a lasting answer covers, or null when it covers something else. */
+function grantFolder(prompt: GaiaNotification, scope: string | undefined): string | null {
+    const folder = scope && (alwaysScopeRef({ ...prompt, alwaysScope: scope })?.params as { folder?: unknown } | undefined)?.folder;
+    return typeof folder === 'string' && folder ? folder : null;
+}
+
+/** The arguments the card shows nowhere else, so an unknown tool's are never left behind Show details. */
+function unshownArgs(args: Record<string, unknown>, shown: ReadonlySet<string>): Record<string, unknown> | null {
+    const left = Object.entries(args).filter(([key, value]) => !shown.has(key) && value !== undefined && value !== null);
+    return left.length ? Object.fromEntries(left) : null;
+}
+
 type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
+
+/** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
+const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
+    forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
 
 /** What a call is, worked out once: the body shows it and the card pins its warnings above the buttons. */
 function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean) {
@@ -418,10 +527,11 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Fast and light words an unchecked command's note in English; the common ones read in the UI language.
     // A forwarding note's two addresses stay LTR, with their hidden characters shown as codes.
     const forwarded = isForwardedNote(riskNote);
-    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(riskNote, t);
+    const markedNote = shownProse(riskNote);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(markedNote, t);
     const outsidePath = outsideFolderPath(riskNote);
     // A web read runs in no folder, so its card names none.
-    const folder = riskNote && tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
+    const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
     const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
@@ -440,12 +550,29 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(tool) ? splitCommandSummary(prompt.summary ?? '') : null;
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { shown, coded: detailCoded } = shownField(field.key, detail);
-    const shownDetail = shown;
+    const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
     const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
+    const change = fileChange(args);
+    const lasting = lastingScope(prompt, forwarded);
+    const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
+    const known = new Set([
+        field.key,
+        '_risk_note',
+        ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
+        ...(script ? ['_script'] : []),
+        ...(command ? ['command'] : []),
+        ...(typeof args.code === 'string' ? ['code'] : []),
+        ...(folder || tool === 'fetch_page' ? ['working_directory'] : []),
+        ...(change ? (change.kind === 'edit' ? ['old_content', 'new_content'] : ['content', 'append']) : []),
+        ...(automationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
+        ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
+    ]);
+    const others = asked || exactText || calendar ? null : unshownArgs(args, known);
+    const othersText = others ? shownProse(argsText(others)) : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen) ||
@@ -454,11 +581,10 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const hidden =
         detailCoded ||
         automationHidden ||
-        [code, relayed?.extras].some(unseen) ||
+        [code, relayed?.extras, exactText, riskNote, relayed?.note, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
         [command, decoded].some(unseenCommand) ||
-        [args.path, folder, relayed?.folder].some(unseenStrict);
+        [args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
     const mail = exactText ? splitMailHeader(exactText) : null;
-    const change = fileChange(args);
     const changeUnseen = change
         ? change.kind === 'edit'
             ? fileUnseen(args.old_content) || fileUnseen(args.new_content)
@@ -468,7 +594,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (riskNote) {
-        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === riskNote });
+        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === markedNote });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -482,14 +608,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) warnings.push({ key: 'relayed', text: relayed.note });
+    if (relayed?.note) warnings.push({ key: 'relayed', text: shownProse(relayed.note) });
     if (calendarUnseen) warnings.push({ key: 'calendar-unseen', testID: 'perm-calendar-unseen', text: calendarUnseen });
     if (changeUnseen || (asked && asked.files.length > 1 && askedFilesUnseen(asked))) {
         warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
     }
 
     return {
-        tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
+        tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
         shownDetail, detailIsPath, command, decoded, reading, mail, warnings, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -519,74 +645,97 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
     );
 }
 
-/** What the call does, in the order the web card shows it; `whole` shows every line of code and change, for the details sheet. */
-function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts; question: string; whole?: boolean; autoReason?: string }) {
+/** A shown path with its names' spaces unbreakable, so it wraps only between folders. */
+const keepNames = (path: string): string => path.replace(/ /g, '\u00A0');
+
+/** Whether the call holds a run of blanks the card counts instead of drawing. */
+function countsBlanks(value: unknown): boolean {
+    if (typeof value === 'string') return countBlanks(value.replace(/\r\n/g, '\n')) !== value.replace(/\r\n/g, '\n');
+    if (Array.isArray(value)) return value.some(countsBlanks);
+    return typeof value === 'object' && value !== null && Object.values(value).some(countsBlanks);
+}
+
+/** Whether the call has anything `CallMain` would show. */
+const hasMain = (facts: CallFacts): boolean => facts.hasArgs || !!(facts.summary || facts.rerunQuestion?.trim() || facts.grants.length);
+
+/** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
+function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, chatOnly, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary } = facts;
-    const [showArgs, setShowArgs] = useState(false);
-    const inFolder = (path: string) => (
-        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>
-            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{breakPath(markName(path))}</Text>
+    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary, grants, othersText } = facts;
+    const caption = (text: string, testID?: string) => (
+        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
+            {text}
         </Text>
     );
-
+    const pathLine = (path: string, testID?: string) => (
+        <Text key={path} role="caption" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={countBlanks(visibleStrict(path))}>
+            {keepNames(countBlanks(visibleStrict(path)))}
+        </Text>
+    );
+    const inFolder = (path: string) => (
+        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>
+            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{breakPath(keepNames(markName(path)))}</Text>
+        </Text>
+    );
     // A re-run of a call the person declined: the PC's own question, said first, its blank lines kept to set the call apart.
     const rerunQuestion = (facts.rerunQuestion ?? '').trim();
     return (
         <Stack gap="sm">
+            {countsBlanks([args, summary, rerunQuestion]) ? caption(t('mobileApp.approval.blanksCounted'), sheet ? undefined : 'perm-blanks-note') : null}
             {rerunQuestion ? (
                 <Text role="label" dir="auto" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE}>
-                    {visibleText(rerunQuestion, true)}
+                    {shownProse(rerunQuestion)}
                 </Text>
             ) : null}
+            {!shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />}
+            {folder ? inFolder(folder) : null}
+            {grants.map((place) => (
+                <Stack key={place} gap="xs">
+                    {caption(t('mobileApp.approval.grantFolder'))}
+                    {pathLine(place, 'perm-grant-folder')}
+                </Stack>
+            ))}
+            {!code ? null : sheet ? <CodeBox lines={linesOf(shownProse(code)).map((text) => ({ text }))} /> : <Exact text={shownProse(code)} code />}
+            {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
+            {mail?.before ? <Exact text={shownProse(mail.before)} boxed={sheet} /> : null}
+            {mail ? <MailFacts header={mail} /> : null}
+            {exactText ? <Exact text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null}
+            {relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null}
+            {decoded ? caption(t('prompt.decodedCommand')) : null}
+            {decoded ? <Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /> : null}
+            {reading && reading !== command ? caption(t('prompt.cmdReading')) : null}
+            {reading && reading !== command ? <Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /> : null}
+            {relayed?.folder ? inFolder(relayed.folder) : null}
+            {relayed?.extras ? caption(shownProse(relayed.extras, false)) : null}
+            {calendar && hasArgs ? <CalendarDetails tool={tool} args={args} /> : null}
+            {calendar && !hasArgs && summary ? <Exact text={shownProse(summary)} boxed={sheet} /> : null}
+            {automationFacts ? <AutomationFacts tool={tool} args={args} /> : null}
+            {!detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? caption(shownProse(summary)) : null}
+            {paths.length ? (
+                <Stack gap="xs" testID="perm-paths">
+                    {paths.map((path) => pathLine(path))}
+                </Stack>
+            ) : null}
+            {asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : <ChangePreview args={args} whole={sheet} />}
+            {othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null}
+        </Stack>
+    );
+}
+
+/** Whether `CallNotes` shows anything. */
+const hasNotes = (facts: CallFacts, question: string, autoReason?: string): boolean =>
+    !!autoReason || (requiresFreshConsent(facts.tool) && !!question) || facts.chatOnly?.kind === 'reading' || !!facts.asked || (facts.hasArgs && !facts.exactText);
+
+/** What there is to know about the call beyond what it does: why it asks, what an answer covers, the raw arguments. */
+function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question: string; autoReason?: string }) {
+    const t = useT();
+    const { tool, args, asked, chatOnly, detailArgs, exactText, hasArgs } = facts;
+    const [showArgs, setShowArgs] = useState(false);
+    return (
+        <Stack gap="sm">
             {autoReason ? (
                 <Text role="caption" tone="secondary" testID="perm-auto-reason" accessibilityRole="text" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.autoReason')} <Text dir="auto">{visibleText(autoReason, false)}</Text>
-                </Text>
-            ) : null}
-            {shownDetail && riskNote ? <Collapsible text={shownDetail} whole /> : null}
-            {shownDetail && !riskNote ? (
-                <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
-                    <Text role="label" tone="secondary" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path={detailIsPath}>
-                        {shownDetail}
-                    </Text>
-                </View>
-            ) : null}
-            {folder ? inFolder(folder) : null}
-            {code ? <Collapsible text={visibleText(code, true)} whole={whole} /> : null}
-            {script?.text != null && !script.text.trim() ? (
-                <Text role="caption" tone="secondary" testID="perm-script-empty" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.scriptEmpty')}
-                </Text>
-            ) : null}
-            {mail?.before ? <Collapsible text={mail.before} whole /> : null}
-            {mail ? <MailFacts header={mail} /> : null}
-            {exactText ? <Collapsible text={mail ? mail.body : exactText} whole testID="perm-exact-text" /> : null}
-            {relayed ? <Collapsible text={visibleCommand(relayed.command)} whole /> : null}
-            {decoded ? (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.decodedCommand')}
-                </Text>
-            ) : null}
-            {decoded ? <Collapsible text={visibleCommand(decoded)} whole testID="perm-decoded" /> : null}
-            {reading && reading !== command ? (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.cmdReading')}
-                </Text>
-            ) : null}
-            {reading && reading !== command ? <Collapsible text={visibleCommand(reading)} whole testID="perm-cmd-reading" /> : null}
-            {relayed?.folder ? inFolder(relayed.folder) : null}
-            {relayed?.extras ? (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {visibleText(relayed.extras, false)}
-                </Text>
-            ) : null}
-            {calendar && hasArgs ? <CalendarDetails tool={tool} args={args} /> : null}
-            {calendar && !hasArgs && summary ? <Collapsible text={summary} whole /> : null}
-            {automationFacts ? <AutomationFacts tool={tool} args={args} /> : null}
-            {!detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {visibleText(summary, true)}
+                    {t('prompt.autoReason')} <Text dir="auto">{autoReason}</Text>
                 </Text>
             ) : null}
             {requiresFreshConsent(tool) && question ? (
@@ -594,27 +743,12 @@ function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts;
                     {question}
                 </Text>
             ) : null}
-            {paths.length ? (
-                <FoldedList
-                    items={paths}
-                    row={(path) => (
-                        <Text key={path} role="caption" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path>
-                            {visibleStrict(path)}
-                        </Text>
-                    )}
-                    testID="perm-paths"
-                />
-            ) : null}
             {chatOnly?.kind === 'reading' ? (
                 <Text role="caption" tone="secondary" testID="perm-files-covers" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.files.readingCovers', { folder: mark(shortScope(` ${chatOnly.folder}`).trim()) })}
+                    {t('prompt.files.readingCovers', { folder: markName(shortScope(` ${chatOnly.folder}`).trim()) })}
                 </Text>
             ) : null}
-            {asked ? (
-                <FilesDetails asked={asked} args={args} whole={whole} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} />
-            ) : (
-                <ChangePreview args={args} whole={whole} />
-            )}
+            {asked ? <FilesCover asked={asked} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} /> : null}
             {hasArgs && !exactText ? (
                 <Disclosure
                     title={t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
@@ -623,17 +757,35 @@ function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts;
                     onToggle={() => setShowArgs((v) => !v)}
                     testID="perm-details"
                 >
-                    <Collapsible text={visibleText(argsText(detailArgs), true)} />
+                    <Collapsible text={shownProse(argsText(detailArgs))} />
                 </Disclosure>
             ) : null}
         </Stack>
     );
 }
 
-/** The full-screen approval's frame: one scrolling page in reading order, and a bar fixed below it. */
-function ApprovalPage({ children, bar, onRelayout, onEscape }: { children: ReactNode; bar: ReactNode; onRelayout(): void; onEscape(): void }) {
+/** The full-screen approval's frame: one scrolling page in reading order, whose `pinned` part stays at the top once reached, and a bar fixed below it. */
+function ApprovalPage({
+    head,
+    pinned,
+    children,
+    bar,
+    onRelayout,
+    onEscape,
+}: {
+    head: ReactNode;
+    /** Given the most height it can take and still leave an answer in view under it. */
+    pinned: ((room: number) => ReactNode) | null;
+    children: ReactNode;
+    bar: ReactNode;
+    onRelayout(): void;
+    onEscape(): void;
+}) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
+    const { fontScale } = useWindowDimensions();
+    const [region, setRegion] = useState(Infinity);
+    const answerRoom = DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE) + 2 * space.md + space.lg;
     const sides = space.gutter + Math.max(insets.left, insets.right);
     return (
         <View
@@ -649,8 +801,15 @@ function ApprovalPage({ children, bar, onRelayout, onEscape }: { children: React
                 // Inset the scroll itself, so text scrolls behind the page's background, not under the clock.
                 style={{ flex: 1, marginTop: insets.top }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
+                stickyHeaderIndices={pinned ? [1] : undefined}
+                onLayout={(e) => setRegion(Math.round(e.nativeEvent.layout.height))}
                 testID="perm-modal-scroll"
             >
+                <View onLayout={onRelayout}>{head}</View>
+                {/* Never in view without what it answers: the answers scroll under it. */}
+                <View onLayout={onRelayout} style={{ paddingVertical: pinned ? space.md : space.sm, backgroundColor: colors.bgPrimary }} testID="perm-modal-pinned">
+                    {pinned?.(region - answerRoom)}
+                </View>
                 <View onLayout={onRelayout}>{children}</View>
             </ScrollView>
             <View
@@ -668,7 +827,7 @@ function ApprovalPage({ children, bar, onRelayout, onEscape }: { children: React
  * GAIA's permission question, inline above the composer. It is not dismissible and the
  * back gesture never answers it: only a button here does, and `busy` disables all of them.
  * A tap counts only once the card has sat still for APPROVAL_ARM_MS; a screen reader's activation counts at once.
- * When its heading, warnings and answers can't all fit above the composer, it opens as a full-screen page instead,
+ * When its heading, a few lines of what will run, the warnings and the answers can't all fit above the composer, it opens as a full-screen page instead,
  * which closes only by an answer or the timeout.
  * The caller keys it by `prompt.id`, because the deadline and the arm wait are fixed when it mounts.
  */
@@ -681,7 +840,7 @@ export function PermissionPrompt({
     errorPcOnly = false,
     everywhere = false,
     onEverywhere,
-    windowsPc = false,
+    windowsPc = true,
     fullAccessPending = false,
     autoPending = false,
     onAnswer,
@@ -695,10 +854,13 @@ export function PermissionPrompt({
     const { width, height, fontScale } = useWindowDimensions();
     const { space, colors } = useTheme();
     // `answers` is the full-size answers' height, kept while they're compact.
-    const [fixedH, setFixedH] = useState({ head: 0, answers: 0, error: 0, row: 0 });
+    const [fixedH, setFixedH] = useState({ head: 0, answers: 0, compact: 0, error: 0, row: 0 });
     const [answersWidth, setAnswersWidth] = useState(0);
     const [natural, setNatural] = useState<Partial<Record<PermissionChoice, number>>>({});
-    // While the person types a queued message, only the heading and its answers fit above the keyboard.
+    // How tall what the call does is, unscrolled.
+    const [previewH, setPreviewH] = useState(0);
+    const previewSizes = usePreviewSizes(NOTE_MAX_SCALE);
+    // While the person types a queued message, the answers go compact and the details behind their button.
     const typing = useKeyboardUp();
     const [sheetOpen, setSheetOpen] = useState(false);
     const [sheetFooterH, setSheetFooterH] = useState(0);
@@ -716,7 +878,7 @@ export function PermissionPrompt({
     const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
     const waitAnnounced = useRef(false);
-    if (arm.ready && early) setEarly(null);
+    if (early && (early.choice === 'deny' ? arm.denyReady : arm.ready)) setEarly(null);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -740,10 +902,10 @@ export function PermissionPrompt({
     const { heading, question } = permissionPromptText(prompt, t, markName);
     const facts = describeCall(prompt, t, windowsPc);
     const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
-    const autoReason = autoKey ? t(autoKey, { detail: prompt.autoReasonDetail ?? '' }) : prompt.autoReason;
+    // Coded before it goes into the sentence, whose own direction marks would otherwise show as codes.
+    const autoReason = autoKey ? t(autoKey, { detail: shownProse(prompt.autoReasonDetail ?? '', false) }) : prompt.autoReason && shownProse(prompt.autoReason, false);
 
-    // A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all.
-    const scope = facts.forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
+    const scope = lastingScope(prompt, facts.forwarded);
     const { asked, chatOnly } = facts;
     // A second standing answer, for the changes a step makes: offered behind More choices.
     const changes = scope && prompt.changesScope ? { ...prompt, alwaysScope: prompt.changesScope } : null;
@@ -751,33 +913,33 @@ export function PermissionPrompt({
     const shownScope = { ...prompt, alwaysScope: prompt.alwaysScope && visibleStrict(prompt.alwaysScope) };
     // Isolate the file or folder name so an LTR name can't reorder the Arabic around it.
     const shellScope = /^bash_execute:(?:exact|cmd):/.test(prompt.alwaysScope ?? '');
-    const shortName = (name: string) => mark(shortScope(` ${name}`).trim());
-    const shortCmd = (cmd: string) => mark(shortCommand(cmd));
+    const shortName = (name: string) => mark(shortScope(` ${countBlanks(name)}`).trim());
+    const wholeName = (name: string) => mark(countBlanks(name));
+    const shortCmd = (cmd: string) => mark(shortCommand(countBlanks(cmd)));
     // The button is one line, so a shell command's line breaks read as a return arrow there; the card shows them whole.
     const buttonScope = shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope;
-    const scopeIn = (say: Say, button = false) =>
+    const scopeIn = (say: Say, button = false, whole = false) =>
         alwaysScopeWith(
             button ? buttonScope : shownScope,
             say,
             shellScope
-                ? (cmd) => `\u2066${button ? shortCommand(cmd) : cmd}\u2069`
-                : (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`,
+                ? (cmd) => `\u2066${button ? shortCommand(countBlanks(cmd)) : countBlanks(cmd)}\u2069`
+                : (name) => `\u2068${whole ? countBlanks(name) : shortScope(` ${countBlanks(name)}`).trim()}\u2069`,
         ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
     // A multi-line command grant that is the card's own command reads "running this exact command".
     const thisCommand = exactCommandRef(prompt);
     const suggestAlways = !!scope && repeats > 0;
-    const allowLabel = asked ? askedFilesText(asked, t, mark).save : t(allowButtonKey(prompt.tool));
+    const allowLabel = asked ? askedFilesText(asked, t, markName).save : t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
     // Keeps the every-chat choice inside the details on an SE.
     const shortWindow = height < COMPACT_HEIGHT;
-    const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
 
     // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
     // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
     const guarded = (act: () => void, choice?: PermissionChoice) => ({
         onPress: () => {
-            if (arm.armed()) {
+            if (choice === 'deny' ? arm.denyArmed() : arm.armed()) {
                 act();
                 return;
             }
@@ -798,7 +960,7 @@ export function PermissionPrompt({
     });
     const answerBy = (choice: PermissionChoice) => ({
         disabled: busy,
-        held: !arm.ready,
+        held: choice === 'deny' ? !arm.denyReady : !arm.ready,
         pressed: early?.choice === choice,
         ...guarded(() => {
             if (!busy) onAnswer(choice);
@@ -807,34 +969,39 @@ export function PermissionPrompt({
 
     // Allow once, Always allow, Deny: the desktop's order.
     const choices: PermissionChoice[] = scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
+    // A button names a folder by its last part; `whole` words the same answer with the full path, for a screen reader.
+    const lastingLabel = (whole: boolean): string => {
+        if (!scope) return '';
+        if (chatOnly) {
+            const folder = visibleStrict(chatOnly.folder);
+            return t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: whole ? wholeName(folder) : shortName(folder) });
+        }
+        return t.compose(
+            (say) =>
+                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say) ??
+                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : shortScope(scopeIn(say)) }),
+        );
+    };
+    const changesLabel = (whole: boolean): string =>
+        changes
+            ? t.compose(
+                  (say) =>
+                      alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say) ??
+                      say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: visibleStrict(changes.alwaysScope) }),
+              )
+            : '';
     const labels: Record<PermissionChoice, string> = {
         once: allowLabel,
-        always: !scope
-            ? ''
-            : chatOnly
-              ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: mark(shortScope(` ${chatOnly.folder}`).trim()) })
-              : glossOnOwnLine(
-                    t.compose(
-                        (say) =>
-                            alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : shortName, say) ??
-                            say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }),
-                    ),
-                ),
-        always_changes: changes
-            ? glossOnOwnLine(
-                  t.compose(
-                      (say) =>
-                          alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, shortName, say) ??
-                          say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: visibleStrict(changes.alwaysScope) }),
-                  ),
-              )
-            : '',
+        always: chatOnly ? lastingLabel(false) : glossOnOwnLine(lastingLabel(false)),
+        always_changes: glossOnOwnLine(changesLabel(false)),
         deny: t('prompt.deny'),
     };
+    const spokenLabels: Partial<Record<PermissionChoice, string>> = { always: lastingLabel(true), always_changes: changesLabel(true) };
     const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
         <Button
             key={choice}
             label={labels[choice]}
+            accessibilityLabel={spokenLabels[choice]}
             // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
             variant={choice === 'once' ? 'primary' : 'secondary'}
             maxScale={CARD_MAX_SCALE}
@@ -844,21 +1011,37 @@ export function PermissionPrompt({
         />
     );
 
-    // In the footer only the details scroll, between the fixed heading and answers. They get what's left of maxHeight,
-    // less keepClear when that still leaves MIN_BODY_HEIGHT; with less than that they move to a sheet. Sized by the
-    // full-size answers, so the compact ones below can't flip the choice back.
+    // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
+    const showMain = hasMain(facts);
+    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !!onEverywhere);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
-    const room = maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - 2 * space.md - fixedH.head - fixedH.answers - errorRoom;
-    const inSheet = room < MIN_BODY_HEIGHT;
-    const detailsMax = Math.max(MIN_BODY_HEIGHT, room - keepClear);
-    // Too short even for the Show details row: the buttons go compact too, so none is pushed off the screen.
-    const squeezed = !typing && inSheet && room < fixedH.row;
-    const compact = typing || squeezed;
-    // The heading, warnings and answers alone, measured, don't fit (`room` counts a gap for the details they'd leave out),
-    // or the footer still overflows with the details already behind Show details. Above the keyboard the compact answers
-    // fit instead, and a cap that holds only mid-relayout opens nothing.
+    const roomBeside = (answersH: number) =>
+        maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - (showMain ? 3 : 2) * space.md - fixedH.head - answersH - errorRoom;
+    const room = roomBeside(typing ? fixedH.compact : fixedH.answers);
+    // With no details there is no row, nor the gap above it.
+    const rowH = showDetailsBody ? fixedH.row || DETAILS_ROW_HEIGHT : -space.md;
+    const previewCap = Math.round(height * PREVIEW_HEIGHT_SHARE);
+    const previewWant = showMain ? Math.min(previewCap, previewH) : 0;
+    // A few lines that still scroll are the least worth showing beside an answer.
+    const previewMin = Math.min(previewWant, previewSizes.min);
+    // The details show in the card when they get MIN_BODY_HEIGHT under a whole preview, else behind Show details.
+    const inSheet = typing || room - previewWant < MIN_BODY_HEIGHT;
+    const detailsMax = Math.max(MIN_BODY_HEIGHT, room - previewWant - keepClear);
+    // Above the keyboard the preview takes the Show details row's room before it gives up its last lines.
+    const rowFits = !typing || room - rowH >= previewMin;
+    const roomForPreview = inSheet && rowFits ? room - rowH : room + (inSheet ? space.md : 0);
+    const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
+    const previewMax =
+        maxHeight === undefined
+            ? Math.max(previewSizes.min, bodyMax - MIN_BODY_HEIGHT)
+            : Math.max(previewSizes.min, Math.min(previewCap, inSheet ? roomForPreview : previewCap));
+    const looseBodyMax = Math.max(MIN_BODY_HEIGHT, bodyMax - Math.min(previewMax, previewH));
+    // No answer shows without what it answers: with no room for both above the keyboard, a button puts the keyboard away instead.
+    const answersHidden = typing && showMain && !expired && fixedH.compact > 0 && roomForPreview < previewMin;
+    // With the keyboard away the card can't hold its heading, a few lines of the preview, the details' button and the
+    // answers, or the footer still overflows with the details behind that button. A cap that holds only mid-relayout opens nothing.
     const measured = fixedH.head > 0 && fixedH.answers > 0;
-    const overflows = measured && !typing && (fit === 'measured' ? room + space.md < 0 : fit === 'short' && inSheet);
+    const overflows = measured && !typing && (fit === 'measured' ? inSheet && room - rowH < previewMin : fit === 'short' && inSheet);
     useEffect(() => {
         if (!overflows) return undefined;
         const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
@@ -924,6 +1107,12 @@ export function PermissionPrompt({
         </View>
     );
 
+    const preview = (cap: number, onContent?: (h: number) => void) =>
+        showMain ? (
+            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} onContent={onContent}>
+                <CallMain facts={facts} />
+            </PreviewBox>
+        ) : null;
     const details = (whole?: boolean) => (
         // The sheet's footer overlaps the end of its body, so the body ends that far above it.
         <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'} style={whole ? { paddingBottom: sheetFooterH + space.lg } : undefined}>
@@ -935,7 +1124,8 @@ export function PermissionPrompt({
                     <Notice tone="info" message={t('perm.autoPendingNote')} testID={whole ? undefined : 'perm-auto-pending'} />
                 </Presence>
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
-                <CallDetails facts={facts} question={question} whole={whole} autoReason={autoReason} />
+                {whole ? <CallMain facts={facts} sheet /> : null}
+                <CallNotes facts={facts} question={question} autoReason={autoReason} />
                 <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
@@ -957,7 +1147,7 @@ export function PermissionPrompt({
                 </Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={early !== null && !arm.ready} kind="fade">
+                <Presence show={early !== null} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
                         {t('prompt.armingWait')}
                     </Text>
@@ -1031,10 +1221,10 @@ export function PermissionPrompt({
             ) : (
                 <Stack gap="sm">
                     <CallWarnings warnings={facts.warnings} />
-                    {compact || shortWindow ? null : everywhereChoice}
-                    {compact ? null : keptCue}
+                    {typing || shortWindow ? null : everywhereChoice}
+                    {typing ? null : keptCue}
                     <View ref={cardButtonsRef} onLayout={() => arm.buttonsLaidOut('card', cardButtonsRef)} testID="perm-answer-buttons">
-                        {compact ? (
+                        {typing ? (
                             compactButtons
                         ) : wide ? (
                             <Row gap="sm" wrap>
@@ -1060,11 +1250,16 @@ export function PermissionPrompt({
     const rearm = arm.rearm;
     useEffect(() => {
         rearm();
-    }, [rearm, typing, oneRow, inSheet, squeezed, page]);
+    }, [rearm, typing, oneRow, inSheet, answersHidden, page]);
 
     const showDetails = (look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' | 'accessibilityActions' | 'onAccessibilityAction'>) => (
         <Button label={t('mobileApp.permission.showDetails')} iconEnd={ChevronRight} full maxScale={CARD_MAX_SCALE} {...look} testID="perm-show-details" />
     );
+    // The sheet needs the keyboard's room; a draft in the box stays there.
+    const openDetails = () => {
+        Keyboard.dismiss();
+        setSheetOpen(true);
+    };
     const detailsSheet = (
         <Sheet
             open={sheetOpen}
@@ -1124,12 +1319,17 @@ export function PermissionPrompt({
                                         {timer(NOTE_MAX_SCALE)}
                                     </Stack>
                                 }
+                                pinned={showMain ? (room) => preview(Math.max(previewSizes.min, Math.min(previewCap, room))) : null}
+                                head={
+                                    <Stack gap="md">
+                                        <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
+                                            {headingRow(undefined, true)}
+                                        </View>
+                                        <CallWarnings warnings={facts.warnings} />
+                                    </Stack>
+                                }
                             >
                                 <Stack gap="md">
-                                    <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
-                                        {headingRow(undefined, true)}
-                                    </View>
-                                    <CallWarnings warnings={facts.warnings} />
                                     {showDetails(guarded(() => setSheetOpen(true)))}
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
@@ -1159,33 +1359,50 @@ export function PermissionPrompt({
                     <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
                         {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
                     </View>
-                    {typing ? null : maxHeight === undefined ? (
-                        <ScrollBox maxHeight={bodyMax} hint testID="perm-details-scroll">
-                            {details()}
-                        </ScrollBox>
-                    ) : inSheet ? (
-                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>
-                            {showDetails({ onPress: () => setSheetOpen(true) })}
-                        </View>
-                    ) : (
-                        <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
-                            {details()}
-                        </VScrollFade>
-                    )}
-                    <View
-                        onLayout={(e) => {
-                            const { width: w, height: h } = e.nativeEvent.layout;
-                            if (!compact) setFixedH((f) => (f.answers === Math.round(h) ? f : { ...f, answers: Math.round(h) }));
-                            setAnswersWidth(Math.floor(w));
-                        }}
-                        testID="perm-answers"
-                    >
-                        {answers}
-                    </View>
+                    <Swap keyed={answersHidden}>
+                        {answersHidden ? (
+                            <Button
+                                label={t('mobileApp.approval.hideKeyboard')}
+                                full
+                                wrap
+                                maxScale={CARD_MAX_SCALE}
+                                onPress={() => Keyboard.dismiss()}
+                                testID="perm-hide-keyboard"
+                            />
+                        ) : (
+                            <Stack gap="md">
+                                {expired && typing ? null : preview(previewMax, setPreviewH)}
+                                {!showDetailsBody || (expired && typing) ? null : maxHeight === undefined && !typing ? (
+                                    <ScrollBox maxHeight={looseBodyMax} hint testID="perm-details-scroll">
+                                        {details()}
+                                    </ScrollBox>
+                                ) : inSheet ? (
+                                    rowFits ? (
+                                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>{showDetails({ onPress: openDetails })}</View>
+                                    ) : null
+                                ) : (
+                                    <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
+                                        {details()}
+                                    </VScrollFade>
+                                )}
+                                <View
+                                    onLayout={(e) => {
+                                        const { width: w, height: h } = e.nativeEvent.layout;
+                                        const key = typing ? 'compact' : 'answers';
+                                        setFixedH((f) => (f[key] === Math.round(h) ? f : { ...f, [key]: Math.round(h) }));
+                                        setAnswersWidth(Math.floor(w));
+                                    }}
+                                    testID="perm-answers"
+                                >
+                                    {answers}
+                                </View>
+                            </Stack>
+                        )}
+                    </Swap>
                     {failure(true)}
                 </Stack>
             </Surface>
-            {inSheet && !typing ? detailsSheet : null}
+            {inSheet ? detailsSheet : null}
         </Card>
     );
 }

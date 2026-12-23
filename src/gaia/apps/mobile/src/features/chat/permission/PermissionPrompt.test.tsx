@@ -72,7 +72,8 @@ jest.mock('@/ui', () => {
         Surface: Pass,
         Swap: Pass,
         Text: RNText,
-        useTheme: () => ({ space: { xl: 24 }, colors: {} }),
+        VScrollFade: Pass,
+        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
     };
 });
 jest.mock('@/ui/icons', () => ({ ShieldQuestion: () => null }));
@@ -416,7 +417,8 @@ describe('PermissionPrompt shows what will really run', () => {
 
     it('folds CRLF in a command to LF and codes nothing for it', async () => {
         const { shown } = await mount(prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: undefined, toolArgs: { command: 'echo a\r\necho b' } }));
-        expect(shown()).toContain('echo a\\necho b');
+        expect(shown()).toContain('"echo a"');
+        expect(shown()).toContain('"echo b"');
         expect(shown()).not.toContain('[U+000D]');
         expect(shown()).not.toContain('\\r');
         expect(shown()).not.toContain('perm-hidden-note');

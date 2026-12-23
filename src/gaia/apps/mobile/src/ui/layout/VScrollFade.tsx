@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { SCROLL_FADE_WIDTH } from './ScrollFade';
@@ -20,6 +20,8 @@ export interface VScrollFadeProps {
     /** Outer box's testID; the scroller is `<testID>-scroll`, the fades `<testID>-fade-start` and `<testID>-fade`. */
     testID?: string;
     keyboardShouldPersistTaps?: 'never' | 'always' | 'handled';
+    /** Told the content's full height, and how much of it is below the edge, each time either changes. */
+    onHidden?(content: number, below: number): void;
     style?: ViewStyle;
 }
 
@@ -38,7 +40,7 @@ function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; 
  * A vertically capped scroll region with a 24 pt fade at each edge while more content is hidden that way. It draws no
  * frame: what scrolls inside keeps its own borders and fades out at the cut.
  */
-export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, style }: VScrollFadeProps) {
+export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, onHidden, style }: VScrollFadeProps) {
     const { colors } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
@@ -46,6 +48,8 @@ export function VScrollFade({ maxHeight, children, background, testID, keyboardS
     const overflowing = box.content > box.view + 1;
     const awayFromTop = overflowing && offset > 1;
     const more = overflowing && offset < box.content - box.view - 1;
+    const below = more ? box.content - box.view - offset : 0;
+    useEffect(() => onHidden?.(box.content, below), [onHidden, box.content, below]);
     return (
         <View
             testID={testID}
