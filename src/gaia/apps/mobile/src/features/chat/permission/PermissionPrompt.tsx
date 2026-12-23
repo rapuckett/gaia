@@ -18,6 +18,7 @@ import {
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
+    exactCommandRef,
     formatCountdown,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
@@ -750,6 +751,8 @@ export function PermissionPrompt({
                 ? (cmd) => `\u2066${button ? shortCommand(cmd) : cmd}\u2069`
                 : (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`,
         ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
+    // A multi-line command grant that is the card's own command reads "running this exact command".
+    const thisCommand = exactCommandRef(prompt);
     const suggestAlways = !!scope && repeats > 0;
     const allowLabel = asked ? askedFilesText(asked, t, mark).save : t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
@@ -798,7 +801,7 @@ export function PermissionPrompt({
             ? ''
             : chatOnly
               ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: mark(shortScope(` ${chatOnly.folder}`).trim()) })
-              : t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) })),
+              : t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: thisCommand ?? (shellScope ? scopeIn(say, true) : shortScope(scopeIn(say))) })),
         always_changes: changes
             ? t.compose((say) => say('prompt.alwaysAllow', { scope: shortScope(alwaysScopeWith(changes, say, (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`) ?? visibleStrict(changes.alwaysScope ?? '')) }))
             : '',
