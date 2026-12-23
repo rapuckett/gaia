@@ -485,6 +485,9 @@ type ConfirmationModel struct {
 	// denyOnly is set when the request was too long to show in full: only a
 	// deny is offered, and the agent refuses any other answer.
 	denyOnly bool
+	// notePressed is set when y or a was pressed on a deny-only prompt, so the
+	// note is drawn emphasized: the key visibly did something.
+	notePressed bool
 	// confirmURL is the resume-model seam (spec §5); deliverable is the
 	// live-channel one (the stdio control channel). Either makes the decision
 	// real; neither makes the modal a record of intent.
@@ -579,7 +582,7 @@ func (m ConfirmationModel) WithFullSummary(full string) ConfirmationModel {
 }
 
 // ArgsTruncatedNote is the line a deny-only prompt shows in place of the allow keys.
-const ArgsTruncatedNote = "This request was too long to show in full, so it can only be denied. Deny it and ask GAIA to do it in smaller steps."
+const ArgsTruncatedNote = "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps."
 
 // WithArgsTruncated makes the prompt deny-only: the call was cut even in its
 // full form, so approving it would approve text nobody saw. No "always" either.
@@ -722,6 +725,9 @@ func (m ConfirmationModel) windowWarning() string {
 func (m ConfirmationModel) windowLayout() (rows int, title, position bool) {
 	inner := m.innerWidth()
 	rows = m.maxRows - lipgloss.Height(WrapText(m.styledKeyHint(), inner))
+	if n := m.denyNote(inner); n != "" {
+		rows -= lipgloss.Height(n)
+	}
 	if w := m.windowWarning(); w != "" {
 		rows -= lipgloss.Height(w)
 	}
@@ -781,14 +787,21 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 		return m, nil
 	}
 	rows, _, _ := m.windowLayout()
+	m.notePressed = false
 	switch key.String() {
 	case "y", "Y":
-		if m.denyOnly || m.unread() {
+		if m.denyOnly {
+			m.notePressed = true
+			return m, nil
+		}
+		if m.unread() {
 			return m, nil
 		}
 		return m.decide(ConfirmationApproved, false)
 	case "a", "A":
-		if m.allowAlways() && !m.unread() {
+		if m.denyOnly {
+			m.notePressed = true
+		} else if m.allowAlways() && !m.unread() {
 			m.chosen = ConfirmationAlways
 		}
 	case "tab":
@@ -846,6 +859,24 @@ func (m ConfirmationModel) Chosen() bool { return m.chosen != ConfirmationPendin
 
 // ClearChoice drops the highlight, leaving the prompt unanswered.
 func (m *ConfirmationModel) ClearChoice() { m.chosen = ConfirmationPending }
+
+// DenyOnly reports whether this prompt can only be denied.
+func (m ConfirmationModel) DenyOnly() bool { return m.denyOnly }
+
+// denyNote is the reason a deny-only prompt offers no allow key, drawn under the
+// title so a long body can't push it off screen. Empty on any other prompt.
+func (m ConfirmationModel) denyNote(inner int) string {
+	if !m.denyOnly {
+		return ""
+	}
+	text := ArgsTruncatedNote
+	style := confirmationWarnStyle
+	if m.notePressed {
+		text = "▸ " + text
+		style = confirmationWarnStyle.Bold(true).Underline(true)
+	}
+	return style.Render(WrapText(text, inner))
+}
 
 // OffersAlways reports whether a/A does anything on this prompt right now.
 func (m ConfirmationModel) OffersAlways() bool { return m.allowAlways() && !m.unread() }
@@ -956,6 +987,9 @@ func (m ConfirmationModel) windowView() string {
 	if title {
 		lines = append(lines, WrapText(m.titleLine(), inner))
 	}
+	if n := m.denyNote(inner); n != "" {
+		lines = append(lines, n)
+	}
 	if rows > 0 {
 		end := m.scroll + rows
 		if end > len(text) {
@@ -1007,6 +1041,9 @@ func (m ConfirmationModel) fullView() string {
 	lines = append(lines, m.titleLine())
 	if m.calendarAccount != "" {
 		lines = append(lines, confirmationBodyStyle.Render(WrapText("Calendar: "+m.calendarAccount, inner)))
+	}
+	if n := m.denyNote(inner); n != "" {
+		lines = append(lines, "", n)
 	}
 	if said := m.rerunSaid(); said != "" {
 		// Said first: why this call is unusual, before what it would run.
@@ -1097,8 +1134,7 @@ func (m ConfirmationModel) resultOrHint(inner int) string {
 // empty scope hides the choice entirely.
 func (m ConfirmationModel) styledKeyHint() string {
 	if m.denyOnly {
-		return confirmationWarnStyle.Render(WrapText(ArgsTruncatedNote, m.innerWidth())) + "\n" +
-			m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
+		return m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
 	}
 	approve, ok := approveLabels[m.action]
 	if !ok {

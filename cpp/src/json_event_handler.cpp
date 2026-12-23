@@ -214,7 +214,7 @@ struct JsonEventOutputHandler::State {
             lock.unlock();
             write({{"type", "status"},
                    {"message", "Refused to allow " + visible(tool, Shown::Name) +
-                                   ": the request was too long to show in full, so it can only be denied."}});
+                                   ": part of this request is too long to show, so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;

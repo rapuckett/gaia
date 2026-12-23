@@ -25,7 +25,7 @@ func TestAFlaggedConfirmationEventRendersDenyOnly(t *testing.T) {
 			t.Fatal("no confirmation card")
 		}
 		view := ansi.Strip(m.confirmation.View())
-		if got := strings.Contains(view, "too long to show in full"); got != truncated {
+		if got := strings.Contains(view, "Part of this request is too long to show"); got != truncated {
 			t.Fatalf("truncated=%v note shown=%v:\n%s", truncated, got, view)
 		}
 		if got := strings.Contains(view, "once"); got == truncated {

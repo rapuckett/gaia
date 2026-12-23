@@ -1139,7 +1139,7 @@ TEST(JsonEventConfirm, ACutRequestIsFlaggedAndAnApprovalOfItIsRefusedWithoutRunn
         bool said = false;
         for (const auto& e : run.sink.events()) {
             said |= e.value("type", "") == "status" &&
-                    e.value("message", "").rfind("Refused to allow write: the request was too long", 0) == 0;
+                    e.value("message", "").rfind("Refused to allow write: part of this request is too long", 0) == 0;
         }
         EXPECT_TRUE(said) << decision << ": the refusal is not in the event stream";
         EXPECT_EQ(run.sink.count("final") + run.sink.count("error"), 1u) << decision;

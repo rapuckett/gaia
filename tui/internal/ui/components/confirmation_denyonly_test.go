@@ -21,12 +21,39 @@ func keyRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes
 
 func TestTruncatedRequestOffersDenyOnly(t *testing.T) {
 	view := ansi.Strip(denyOnlyModel(true).View())
-	if !strings.Contains(view, "too long to show in full") || !strings.Contains(view, "deny") {
+	if !strings.Contains(view, "Part of this request is too long to show") || !strings.Contains(view, "deny") {
 		t.Fatalf("missing note or deny key:\n%s", view)
 	}
 	for _, bad := range []string{"always", "once"} {
 		if strings.Contains(view, bad) {
 			t.Fatalf("deny-only prompt offers %q:\n%s", bad, view)
+		}
+	}
+}
+
+func TestTruncatedNoteSitsUnderTheTitleAboveTheBody(t *testing.T) {
+	m := NewConfirmationModel("r1", "run_shell", "THE-BODY-TEXT", "").
+		WithLiveChannel("c1", "rm").WithArgsTruncated(true)
+	view := ansi.Strip(m.View())
+	title, note, body := strings.Index(view, "Allow"), strings.Index(view, "Part of this request"), strings.Index(view, "THE-BODY-TEXT")
+	if !(title >= 0 && title < note && note < body) {
+		t.Fatalf("order title=%d note=%d body=%d:\n%s", title, note, body, view)
+	}
+}
+
+func TestAllowKeysOnADenyOnlyPromptVisiblyRespond(t *testing.T) {
+	for _, k := range []string{"y", "Y", "a", "A"} {
+		before := denyOnlyModel(true)
+		after, _ := before.Update(keyRunes(k))
+		if before.View() == after.View() {
+			t.Fatalf("%q changed nothing on screen", k)
+		}
+		if !strings.Contains(ansi.Strip(after.View()), "▸ Part of this request") {
+			t.Fatalf("%q did not flash the note:\n%s", k, ansi.Strip(after.View()))
+		}
+		again, _ := after.Update(tea.KeyMsg{Type: tea.KeyTab})
+		if strings.Contains(ansi.Strip(again.View()), "▸ Part of") {
+			t.Fatalf("flash did not clear on the next key")
 		}
 	}
 }
