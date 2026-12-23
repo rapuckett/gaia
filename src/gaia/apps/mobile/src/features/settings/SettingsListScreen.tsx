@@ -166,7 +166,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
             ) : null}
             {searching ? null : PHONE_SETTINGS_GROUPS.map((group) => (
                 <View key={group.id}>
-                    {group.sections.length > 1 ? <SectionHeader title={t.bare(group.label)} /> : null}
+                    {/* A one-row group gets a gap, not a heading repeating its name. */}
+                    {group.sections.length > 1 ? <SectionHeader title={t.bare(group.label)} /> : <Stack paddingY="sm" />}
                     {group.sections.map((id) => {
                         const { titleKey, icon } = SETTINGS_SECTIONS[id];
                         return (
