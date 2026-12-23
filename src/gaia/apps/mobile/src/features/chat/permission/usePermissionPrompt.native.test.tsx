@@ -1,0 +1,273 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { useLayoutEffect } from 'react';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
+import type { StreamEvent } from '@/api/client.types';
+import { createHttpClient } from '@/api/http';
+import { GaiaClientProvider } from '@/data';
+import { translator } from '@/i18n/useT';
+import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
+import { applyEvent, IDLE_TURN, readTurn, useChatStreamStore } from '@/state/chatStreams';
+import { createRecordingFetch, jsonResponse } from '@/test-support/fakeFetch';
+import { ThemeProvider } from '@/ui';
+
+import { PermissionPrompt } from './PermissionPrompt';
+import { usePermissionPrompt, type PermissionChoice, type PermissionPromptState } from './usePermissionPrompt';
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const t = translator('en');
+const CHAT = 's1';
+const ENDED = 'That permission prompt is no longer waiting for an answer.';
+
+const EDIT = {
+    type: 'permission_request', tool: 'edit_file', confirm_id: 'c1', timeout_seconds: 600,
+    args: { file_path: '/Users/Shared/notes/plan.md', old_content: 'Draft', new_content: 'Final' },
+    always_scope: 'edit_file on plan.md', changes_scope: 'changes to files in /Users/Shared/notes',
+} as unknown as StreamEvent;
+
+let state: PermissionPromptState | null = null;
+function Card() {
+    const now = usePermissionPrompt(CHAT);
+    useLayoutEffect(() => {
+        state = now;
+    });
+    return now ? <PermissionPrompt key={now.prompt.id} {...now} /> : null;
+}
+
+async function mount(answer: () => ReturnType<typeof jsonResponse> = () => jsonResponse({ status: 'ok', approved: true, granted: null }), asked: StreamEvent = EDIT) {
+    let reply = answer;
+    const { fetch, calls } = createRecordingFetch(({ url }) => (url.endsWith('/api/chat/confirm-tool') ? reply() : jsonResponse({})));
+    useChatStreamStore.setState({ turns: { [CHAT]: applyEvent({ ...IDLE_TURN, status: 'streaming' }, asked) }, resolved: {} });
+    await render(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createHttpClient({ baseUrl: 'http://192.168.1.20:4200', fetch })}>
+                    <ThemeProvider>
+                        <Card />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        </SafeAreaProvider>,
+    );
+    const bodies = () => calls.filter((c) => c.url.endsWith('/api/chat/confirm-tool')).map((c) => JSON.parse(c.body as string) as unknown);
+    return { bodies, answerWith: (next: typeof answer) => { reply = next; } };
+}
+
+const answer = async (choice: PermissionChoice) => {
+    let settled = false;
+    await act(async () => state!.onAnswer(choice, () => { settled = true; }));
+    await waitFor(() => expect(settled && !state?.busy).toBe(true));
+    // The query client tells its observers a tick later.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+};
+const armed = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+const shown = () => JSON.stringify(screen.toJSON());
+const pending = () => readTurn(CHAT).pendingPermission;
+
+afterEach(() => {
+    useAlwaysEverywhere.setState({ on: false });
+    useChatStreamStore.setState({ turns: {}, resolved: {} });
+});
+
+describeNative('what an answer sends to the PC', () => {
+    const base = { session_id: CHAT, confirm_id: 'c1' };
+    it.each<[PermissionChoice, boolean, object]>([
+        ['once', false, { ...base, approved: true, always: false }],
+        ['once', true, { ...base, approved: true, always: false }],
+        ['always', false, { ...base, approved: true, always: true }],
+        ['always', true, { ...base, approved: true, always: true, everywhere: true }],
+        ['always_changes', false, { ...base, approved: true, always: true, changes: true }],
+        ['always_changes', true, { ...base, approved: true, always: true, changes: true, everywhere: true }],
+        ['deny', false, { ...base, approved: false, always: false }],
+        ['deny', true, { ...base, approved: false, always: false }],
+    ])('%s, with every chat %s', async (choice, everywhere, body) => {
+        useAlwaysEverywhere.setState({ on: everywhere });
+        const { bodies } = await mount();
+        await answer(choice);
+        expect(bodies()).toEqual([body]);
+        expect(pending()).toBeNull();
+    });
+});
+
+describeNative('an answer the PC refuses', () => {
+    const PLAIN = 'This request was too long to show whole, so it can only be denied.';
+    it.each([
+        ['409, plain text', 409, PLAIN],
+        ['409, a code and a message', 409, { code: 'some_code', message: PLAIN }],
+        ['422, a code and a message', 422, { code: 'some_code', message: PLAIN }],
+        ['422, a list of fields', 422, [{ loc: ['body', 'confirm_id'], msg: PLAIN, type: 'missing' }]],
+    ])('leaves the card up with its message, and Deny still works: %s', async (_, status, detail) => {
+        const { bodies, answerWith } = await mount(() => jsonResponse({ detail }, status));
+        await answer('once');
+        expect(pending()).not.toBeNull();
+        expect(screen.getByText(PLAIN)).toBeTruthy();
+        expect(shown()).not.toMatch(/some_code|\[object|\{\\"/);
+        answerWith(() => jsonResponse({ status: 'ok', approved: false, granted: null }));
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(bodies().at(-1)).toMatchObject({ approved: false });
+    });
+
+    it('leaves only Deny, with its own words, once the PC calls the request cut short', async () => {
+        const said = 'This request was too long to show in full, so it can only be denied. Deny it and ask GAIA to do it in smaller steps.';
+        const { answerWith } = await mount(() => jsonResponse({ detail: { code: 'request_cut_short', message: said } }, 409));
+        let refusal: unknown;
+        await act(async () => state!.onAnswer('once', (r) => { refusal = r; }));
+        await waitFor(() => expect(screen.queryByTestId('perm-allow')).toBeNull());
+        expect(refusal).toEqual({ line: 'mobileApp.voice.tooLong', open: true });
+        const onlyDeny = () => {
+            expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(t('prompt.cutShort'));
+            expect(shown()).not.toMatch(/request_cut_short|in full/);
+            for (const id of ['perm-allow', 'perm-always', 'perm-always-changes']) expect(screen.queryByTestId(id)).toBeNull();
+        };
+        onlyDeny();
+        // From then on, whatever happens to the next answer.
+        answerWith(() => jsonResponse({ detail: 'busy' }, 503));
+        await answer('deny');
+        onlyDeny();
+        answerWith(() => jsonResponse({ status: 'ok', approved: false, granted: null }));
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+    });
+
+    it('shows why an answer needs the request it is for, and denies a request with no id', async () => {
+        const said = 'An approval must name the request it answers. Open the chat and answer the request shown there.';
+        const { bodies, answerWith } = await mount(() => jsonResponse({ detail: { code: 'approval_needs_id', message: said } }, 422), { ...EDIT, confirm_id: undefined } as unknown as StreamEvent);
+        await answer('once');
+        expect(screen.getByText(said)).toBeTruthy();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        answerWith(() => jsonResponse({ status: 'ok', approved: false, granted: null }));
+        await answer('deny');
+        expect(bodies().at(-1)).toEqual({ session_id: CHAT, approved: false, always: false });
+        expect(pending()).toBeNull();
+    });
+
+    it('does not say an answer may have gone through once the PC took none, for want of the request it is for', async () => {
+        const { answerWith } = await mount(() => jsonResponse({ detail: { code: 'approval_needs_id', message: 'Name it.' } }, 422), { ...EDIT, confirm_id: undefined } as unknown as StreamEvent);
+        await answer('once');
+        expect(screen.getByText('Name it.')).toBeTruthy();
+        expect(pending()).not.toBeNull();
+        answerWith(() => jsonResponse({ detail: ENDED }, 404));
+        const said: unknown[] = [];
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(said).toEqual([{ line: 'notifications.answerExpired', open: true }]));
+        await waitFor(() => expect(screen.getByText(ENDED)).toBeTruthy());
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+    });
+
+    it('shows no raw data when the reason has no message', async () => {
+        await mount(() => jsonResponse({ detail: { code: 'some_code' } }, 409));
+        await answer('once');
+        expect(screen.getByText(t('mobileApp.error.httpNoDetail'))).toBeTruthy();
+        expect(shown()).not.toMatch(/some_code|\[object/);
+    });
+
+    it.each([
+        ['an allow, then a deny', 'once', 409],
+        ['a deny, then a deny', 'deny', 409],
+        ['an allow, then a deny, once the turn is over', 'once', 404],
+    ] as const)('closes a request the PC has already ended: %s', async (_, first, status) => {
+        await mount(() => jsonResponse({ detail: ENDED }, status));
+        await answer(first);
+        // The first answer says so, since it may have been answered on the PC.
+        expect(pending()).not.toBeNull();
+        expect(screen.getByText(ENDED)).toBeTruthy();
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' });
+    });
+
+    it.each([409, 404])('does not close as if denied when an allow may have gone through: its reply lost, then %i', async (status) => {
+        const { answerWith } = await mount(() => {
+            throw new TypeError('Network request failed');
+        });
+        await answer('once');
+        expect(pending()).not.toBeNull();
+        answerWith(() => jsonResponse({ detail: ENDED }, status));
+        const said: unknown[] = [];
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(screen.getByText(ENDED)).toBeTruthy());
+        expect(said).toEqual([{ line: 'mobileApp.error.httpNoDetail', open: true }]);
+        expect(pending()).not.toBeNull();
+        // Told, the person can still close it, and the allow is not forgotten.
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(said.at(-1)).toEqual({ line: 'mobileApp.error.httpNoDetail', open: false });
+    });
+
+    it('keeps the card when the PC could not be reached, however often Deny is tapped', async () => {
+        await mount(() => jsonResponse({ detail: 'busy' }, 503));
+        await answer('deny');
+        await answer('deny');
+        expect(pending()).not.toBeNull();
+    });
+});
+
+describeNative('a request too long to draw', () => {
+    const lines = (count: number, length = 6) => Array.from({ length: count }, (_, i) => `${i}`.padEnd(length, 'x')).join('\n');
+    const shell = (args: object, tool = 'run_shell_command') => ({ type: 'permission_request', tool, confirm_id: 'c1', timeout_seconds: 600, args, always_scope: 'run_shell_command:x' }) as unknown as StreamEvent;
+    const encoded = (text: string) => Buffer.from(text, 'utf16le').toString('base64');
+
+    it.each([
+        ['a command of 501 lines', shell({ command: lines(501) })],
+        ['a command of 6,000 lines', shell({ command: lines(6000) })],
+        ['fewer lines that wrap to over 1,000 rows', shell({ command: lines(400, 120) })],
+        ['one line that wraps to over 1,000 rows', shell({ command: 'x'.repeat(40_001) })],
+        ['two texts that are too long together', shell({ command: `echo ${lines(300)}`, note: lines(300, 120) })],
+        ['an encoded command', shell({ command: `powershell -EncodedCommand ${encoded(lines(600))}` })],
+        ['code', shell({ code: lines(501) }, 'run_python')],
+        ...(['check', 'prompt', 'say'] as const).map((field): [string, StreamEvent] => [`an automation's ${field}`, shell({ name: 'Tidy', every: '1h', [field]: lines(501, 1) }, 'create_automation')]),
+        ["an event's description", shell({ title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', description: lines(501, 1) }, 'calendar/create_calendar_event')],
+        ['a list of files', shell({ folder: '/srv', files: Array.from({ length: 501 }, (_, i) => ({ path: `/srv/${i}.md`, content: 'x' })) }, 'write_files')],
+        ['files whose paths wrap to over 1,000 rows', shell({ folder: '/srv', files: Array.from({ length: 400 }, (_, i) => ({ path: `/srv/${'x'.repeat(110)}${i}.md`, content: 'x' })) }, 'write_files')],
+        ['the arguments of a tool the app does not know', shell({ rows: Array.from({ length: 501 }, (_, i) => i) }, 'mcp_board_update')],
+    ])('shows its beginning and offers only Deny, which works at once: %s', async (_, asked) => {
+        const { bodies } = await mount(undefined, asked);
+        expect(screen.getByTestId('perm-cut-short')).toBeTruthy();
+        expect(screen.queryByTestId('perm-allow')).toBeNull();
+        expect(screen.queryByTestId('perm-always')).toBeNull();
+        expect(screen.queryByTestId('perm-loading')).toBeNull();
+        expect(screen.queryAllByTestId('perm-code-line').length).toBeLessThanOrEqual(40);
+        // The lines of the beginning are not the lines left of the request.
+        const box = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(box, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+        await fireEvent(box, 'contentSizeChange', 342, 9000);
+        expect(screen.queryByTestId('perm-preview-more')).toBeNull();
+        expect(screen.queryByTestId('perm-allow')).toBeNull();
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(bodies()).toEqual([{ session_id: CHAT, confirm_id: 'c1', approved: false, always: false }]);
+    });
+
+    it.each([
+        ['500 lines', shell({ command: lines(500) })],
+        ['1,000 rows', shell({ command: lines(500, 80) })],
+    ])('keeps Allow for one at the limit, with all of it: %s', async (_, asked) => {
+        await mount(undefined, asked);
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        expect(state?.prompt.toolArgs).toEqual((asked as unknown as { args: object }).args);
+    });
+
+    it('takes a Deny while the rest is still being drawn', async () => {
+        const { bodies } = await mount(undefined, shell({ command: lines(500) }));
+        await armed();
+        expect(screen.getByTestId('perm-loading')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(bodies()).toHaveLength(1);
+    });
+});
