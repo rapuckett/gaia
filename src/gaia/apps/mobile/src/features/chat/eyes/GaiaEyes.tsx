@@ -60,6 +60,10 @@ export interface GaiaEyesProps {
     state: EyesState;
     /** Rest on the state's still frame instead of playing it. */
     still?: boolean;
+    /** Each sheet pixel is drawn this many points wide, crisp (vector rectangles on whole points, never a scaled bitmap). */
+    scale?: number;
+    /** `waiting` draws in the approval card's amber. */
+    tone?: 'idle' | 'waiting';
 }
 
 /**
@@ -67,7 +71,7 @@ export interface GaiaEyesProps {
  * UI thread. Decorative to screen readers. Reduce Motion, a backgrounded app and
  * `still` all hold the state's still frame.
  */
-export function GaiaEyes({ state, still = false }: GaiaEyesProps) {
+export function GaiaEyes({ state, still = false, scale = 1, tone = 'idle' }: GaiaEyesProps) {
     const { colors } = useTheme();
     const reduced = useReducedMotion();
     const appActive = useAppActive();
@@ -96,12 +100,12 @@ export function GaiaEyes({ state, still = false }: GaiaEyesProps) {
     const mirrored = rtl && !NEVER_MIRRORED.includes(state);
     return (
         <View
-            style={{ width: EYES_CELL, height: EYES_CELL, overflow: 'hidden', transform: mirrored ? [{ scaleX: -1 }] : undefined }}
+            style={{ width: EYES_CELL * scale, height: EYES_CELL * scale, overflow: 'hidden', transform: mirrored ? [{ scaleX: -1 }] : undefined }}
             {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}
             testID={`gaia-eyes-${state}`}
         >
-            <Svg width={EYES_CELL} height={EYES_CELL} viewBox={`0 0 ${EYES_CELL} ${EYES_CELL}`}>
-                <AnimatedPath animatedProps={drawn} fill={colors.accent} />
+            <Svg width={EYES_CELL * scale} height={EYES_CELL * scale} viewBox={`0 0 ${EYES_CELL} ${EYES_CELL}`}>
+                <AnimatedPath animatedProps={drawn} fill={tone === 'waiting' ? colors.accentLight : colors.accent} />
             </Svg>
         </View>
     );
