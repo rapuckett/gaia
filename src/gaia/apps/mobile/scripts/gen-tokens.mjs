@@ -75,6 +75,7 @@ const IGNORED = new Map([
     ['--hit-min', "the desktop's pointer target; phones keep the platforms' larger touch targets"],
     ['--toast-floor', "the web's toast dock offset; phone toasts use their own safe-area layout"],
     ['--toast-dock-h', "the web's toast dock height; phone toasts use their own safe-area layout"],
+    ['--drawer-floor', "the web's sidebar drawer footer height, which the toast dock sits over"],
     ['--toast-reserve', "the web's toast dock reserve; phone toasts use their own safe-area layout"],
     ...['paper', 'ink', 'ink-dim', 'accent', 'on-accent', 'panel', 'rule'].map(
         (n) => [`--slide-${n}`, "the desktop's slide-deck preview, which phones don't render"]),

@@ -48,4 +48,38 @@ describeNative('CustomModel', () => {
         await fireEvent.press(screen.getByTestId('advanced-custom-save'));
         expect(updateSettings).not.toHaveBeenCalled();
     });
+
+    const mount = (settings: Settings) => {
+        const client = createFakeClient({ settings });
+        const updateSettings = jest.spyOn(client, 'updateSettings');
+        const view = render(
+            <QueryClientProvider client={new QueryClient()}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <CustomModel settings={settings} />
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        return { updateSettings, view };
+    };
+
+    it('Save with the field empty says to type first and sends nothing', async () => {
+        const { updateSettings, view } = mount(SETTINGS);
+        await view;
+        await fireEvent.press(screen.getByTestId('advanced-custom-save'));
+        expect(await screen.findByText(t('mobileApp.field.typeFirst'))).toBeTruthy();
+        expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('Save with a new ID sends it, and stays disabled while the ID is unchanged', async () => {
+        const { updateSettings, view } = mount({ ...SETTINGS, custom_model: 'user.Saved' } as Settings);
+        await view;
+        expect(screen.getByTestId('advanced-custom-save')).toBeDisabled();
+        await fireEvent.changeText(screen.getByTestId('advanced-custom-model'), 'user.Other');
+        await fireEvent.press(screen.getByTestId('advanced-custom-save'));
+        expect(updateSettings).toHaveBeenCalledWith({ custom_model: 'user.Other' });
+    });
 });

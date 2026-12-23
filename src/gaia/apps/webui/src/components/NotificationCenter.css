@@ -140,7 +140,7 @@
 .notification-item:hover {
   background: var(--bg-hover);
 }
-.notification-item:last-child {
+.notification-rows > :last-child .notification-item {
   border-bottom: none;
 }
 

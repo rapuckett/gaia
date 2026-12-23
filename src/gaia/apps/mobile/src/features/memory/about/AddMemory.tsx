@@ -1,9 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { useAddMemory } from '@/data';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { plainFailureText, useT } from '@/i18n/useT';
 import { Button, Row, Select, Stack, TextField } from '@/ui';
 import { Plus } from '@/ui/icons';
@@ -29,9 +31,23 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
     const due = reminder ? parseWhen(when) : null;
     const whenWrong = reminder && when.trim() !== '' && due === null;
     const ready = text.trim() !== '' && (!reminder || due !== null);
+    const textFirst = useTypeFirst(text);
+    const whenFirst = useTypeFirst(when, t('mobileApp.mem.whenHint'));
+    const textField = useRef<ComponentRef<typeof TextInput>>(null);
+    const whenField = useRef<ComponentRef<typeof TextInput>>(null);
 
     const submit = () => {
-        if (!ready || add.isPending) return;
+        if (add.isPending) return;
+        if (!ready) {
+            if (text.trim() === '') {
+                textFirst.flag();
+                textField.current?.focus();
+            } else {
+                whenFirst.flag();
+                whenField.current?.focus();
+            }
+            return;
+        }
         add.mutate(
             { content: text.trim(), category, ...(due ? { due_at: due } : {}) },
             {
@@ -53,6 +69,8 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                 placeholder={t.bare('mem.about.addPlaceholder')}
                 accessibilityLabel={t('mem.about.addLabel')}
                 onSubmitEditing={submit}
+                inputRef={textField}
+                error={textFirst.error}
                 testID="memory-about-add-text"
             />
             <Row gap="sm" align="end">
@@ -71,7 +89,6 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                     accessibilityLabel={t('mem.about.add')}
                     icon={Plus}
                     variant="primary"
-                    disabled={!ready}
                     busy={add.isPending}
                     onPress={submit}
                     testID="memory-about-add-submit"
@@ -84,7 +101,8 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                     label={t('mem.about.when')}
                     placeholder="2026-11-20 09:00"
                     hint={t('mobileApp.mem.whenHint')}
-                    error={whenWrong ? t('mobileApp.mem.whenHint') : undefined}
+                    inputRef={whenField}
+                    error={whenWrong ? t('mobileApp.mem.whenHint') : whenFirst.error}
                     testID="memory-about-add-when"
                 />
             ) : null}

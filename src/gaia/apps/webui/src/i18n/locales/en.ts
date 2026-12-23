@@ -5953,6 +5953,7 @@ export const enMessages = {
     'mem.toast.sensitiveFailed': "Couldn't change the sensitive flag: {error}",
     'mem.toast.idCopied': 'ID copied to clipboard',
     'mem.toast.copyFailed': "Couldn't copy the ID: {error}",
+    'mem.toast.copyBlocked': "Couldn't copy the ID: the browser blocked the clipboard.",
     'mem.toast.consolidated': 'Consolidated {sessions} sessions, extracted {items} items',
     'mem.toast.consolidateFailed': "Couldn't consolidate sessions: {error}",
     'mem.toast.backfilled': 'Backfilled {n} embeddings',

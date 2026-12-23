@@ -66,7 +66,8 @@ async function openSection(dialog: Locator, section: SettingsSection): Promise<v
 }
 
 /** The heading of the page that is open: its group's, or its section's where it has a page to itself. */
-const PAGE_TITLE = '.settings-page-title, .settings-page.is-own .settings-pane-title';
+const LIVE_PAGE = '.settings-swap > .presence:not(.is-exiting)';
+const PAGE_TITLE = `${LIVE_PAGE} .settings-page-title, ${LIVE_PAGE} .settings-page.is-own .settings-pane-title`;
 
 let unhandled: string[] = [];
 
@@ -1153,6 +1154,94 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
         await page.locator('.undo-bar-action').click();
         await expect(row).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`on a phone the Undo bar spans the toast dock like every other toast (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        const bar = page.locator('.undo-bar');
+        await expect(bar).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(bar);
+        const box = await bar.boundingBox();
+        expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
+    });
+
+    test(`with the drawer open the Undo bar after a delete is fully visible and its button takes the tap (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect(page.locator('.sb.is-open')).toBeVisible();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        const action = page.locator('.undo-bar-action');
+        await expect(action).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        const hit = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const button = document.querySelector('.undo-bar-action')!;
+            const b = button.getBoundingClientRect();
+            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            const corner = document.elementFromPoint(bar.left + 2, bar.top + 2);
+            return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
+        });
+        expect(hit).toEqual({ onButton: true, cornerInBar: true });
+    });
+
+    test(`every toast in the dock sits at the same offset, whichever children are mounted (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(page.locator('.undo-bar'));
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        const gap = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            return Math.round(bar.top - toast.bottom);
+        });
+        expect(gap, 'the toast above the Undo bar leaves exactly the dock gap').toBe(8);
+        await page.evaluate(() => document.querySelector('.undo-bar-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        await expect(page.locator('.undo-bar')).toHaveCount(0);
+        await settled(page.locator('#probe-toast'));
+        const floor = await page.evaluate(() => {
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            const dock = document.getElementById('toast-dock')!.getBoundingClientRect();
+            return Math.round(dock.bottom - toast.bottom);
+        });
+        expect(floor, 'a lone toast sits on the dock floor, with no gap from empty siblings').toBe(0);
+    });
+
+    test(`closing Settings fades over several frames instead of vanishing (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        await page.locator('textarea').first().focus();
+        await page.keyboard.press('Control+,');
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        const frames = await page.evaluate(() => new Promise<number>((resolve) => {
+            let n = 0;
+            const tick = () => {
+                if (!document.querySelector('.settings-dialog') || n > 120) resolve(n);
+                else { n += 1; requestAnimationFrame(tick); }
+            };
+            tick();
+        }));
+        expect(frames).toBeGreaterThanOrEqual(3);
+        await expect(page.locator('.settings-dialog')).toHaveCount(0);
     });
 }
 
@@ -7188,7 +7277,7 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a Settings tab fades in when picked', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        await page.locator('.settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
+        await page.locator('[data-pane="skills"] .settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
         await openSection(page.getByRole('dialog'), 'privacy');
         // A new pane element, so its entry animation plays again, and that animation is the fade.
         const pane = page.locator('[data-pane="privacy"] .settings-pane');
@@ -10663,6 +10752,39 @@ for (const locale of ['en', 'ar'] as const) {
         await settled(card);
         const end = await page.evaluate(() => { const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!; const b = document.querySelector('.perm-card')!.getBoundingClientRect(); return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) }; });
         expect(end, 'arming moved nothing').toEqual(after);
+    });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`an answered approval card collapses over several frames, not in one step (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
+        }, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await settled(card);
+        const edges = await page.evaluate(() => new Promise<number[][]>((resolve) => {
+            const read = () => [document.querySelector('.composer-stack')!.getBoundingClientRect().top, document.querySelector('.messages-scroll')!.getBoundingClientRect().bottom];
+            const seen: number[][] = [read()];
+            document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!.click();
+            const start = performance.now();
+            const frame = () => {
+                seen.push(read());
+                if (performance.now() - start < 900) requestAnimationFrame(frame);
+                else resolve(seen);
+            };
+            requestAnimationFrame(frame);
+        }));
+        await expect(card).toHaveCount(0);
+        const moved = edges.map((e, i) => (i ? Math.max(Math.abs(e[0] - edges[i - 1][0]), Math.abs(e[1] - edges[i - 1][1])) : 0));
+        const total = Math.abs(edges[edges.length - 1][0] - edges[0][0]) + Math.abs(edges[edges.length - 1][1] - edges[0][1]);
+        expect(total, 'answering the card changes the layout').toBeGreaterThan(40);
+        expect(moved.filter((d) => d > 0.5).length, 'frames in which the layout moved').toBeGreaterThanOrEqual(3);
+        expect(Math.max(...moved), 'the largest one-frame jump').toBeLessThan(total * 0.7);
     });
 }
 
@@ -15241,6 +15363,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
             const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
             await expect(turnOff).toBeVisible();
+            await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
             await saved.scrollIntoViewIfNeeded();
             await shot(page, `settings-permissions-workspace-${label}-${locale}`);
             expect(await audit(page)).toEqual([]);
@@ -15463,6 +15586,7 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('[data-section="advanced"]').click();
+        await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
         const summaries = dialog.locator('.settings-disclosure > summary');
         await expect(summaries.first()).toBeVisible();
         await shot(page, `first-line-disclosure-${locale}`);
