@@ -344,9 +344,7 @@ export function Composer({
     // Send stays tappable during an upload so the tap can say to wait.
     const waitUpload = !!attachments?.uploading && !disabledReason && !starting && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
     const [uploadTapped, setUploadTapped] = useState(false);
-    useEffect(() => {
-        if (!attachments?.uploading) setUploadTapped(false);
-    }, [attachments?.uploading]);
+    if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
 
     // Clears without blurring, so the keyboard stays up for the next message.
     const deliver = (message: string) => {
