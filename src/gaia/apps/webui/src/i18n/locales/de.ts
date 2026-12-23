@@ -2575,7 +2575,7 @@ const messages: Messages = {
     'formNeed.connectorKey': 'Füge den Schlüssel oder das Token für {name} ein.',
     'formNeed.botToken': 'Füge das Token deines Bots aus dem Discord Developer Portal ein.',
     'formNeed.apiKey': 'Füge deinen {name}-API-Schlüssel ein.',
-    'formNeed.theProvider': 'Anbieter',
+    'formNeed.apiKeyAny': 'Füge den API-Schlüssel des Anbieters ein.',
     'formNeed.serverUrl': 'Gib die Adresse des Modellservers ein, zum Beispiel {example}.',
     'formNeed.modelLink': 'Füge einen Hugging-Face-Link zu einem GGUF-Modell ein.',
     'formNeed.skillsLink': 'Füge einen Link zu einem Skill oder einem Skill-Repository ein.',

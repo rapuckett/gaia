@@ -79,7 +79,7 @@ describe('Settings forms with an empty field', () => {
 
         expect(screen.getByText('Type a name for this provider.')).toBeInTheDocument();
         expect(screen.getByText(/Type the provider's API address, like/)).toBeInTheDocument();
-        expect(screen.getByText('Paste your provider API key.')).toBeInTheDocument();
+        expect(screen.getByText('Paste the provider\'s API key.')).toBeInTheDocument();
         expect(vi.mocked(providersApi).addProvider).not.toHaveBeenCalled();
         expect(document.getElementById('add-provider-name')).toHaveFocus();
         expect(document.getElementById('add-provider-name')).toHaveAttribute('aria-invalid', 'true');

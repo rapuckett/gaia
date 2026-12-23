@@ -56,7 +56,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
         const ok = needs.check([
             { id: 'add-provider-name', missing: noName, message: t('formNeed.providerName') },
             { id: 'add-provider-url', missing: noUrl, message: t('formNeed.providerUrl', { example: isolate('https://api.example.com/v1', 'ltr') }) },
-            { id: 'add-provider-key', missing: noKey, message: t('formNeed.apiKey', { name: name || t('formNeed.theProvider') }) },
+            { id: 'add-provider-key', missing: noKey, message: name ? t('formNeed.apiKey', { name }) : t('formNeed.apiKeyAny') },
         ]);
         if (ok) void add();
     };
