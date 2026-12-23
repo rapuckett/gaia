@@ -458,6 +458,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
         return;
     }
     expirePendingPrompts(sessionId);
+    // No turn and no event: GAIA may never have had this message, so read the chat for it.
+    if (run.unsure) run.unsure.error ??= new GaiaStreamError('queue.errorInterrupted');
     run.ending = true;
     const holds = (list: MessageList | undefined) => holdsReply(list, run.replyId);
     await endWithTranscript(deps.queryClient, sessionId, holds, (hasReply) => {

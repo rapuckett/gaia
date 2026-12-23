@@ -35,9 +35,8 @@ async function chat(failure: GaiaError, { saves = false, exchange = [message(1, 
         },
         async deleteMessagesFrom(_sessionId: string, id: number) {
             deleted.push(id);
-            return { deleted: 1 };
+            return { deleted: true as const, count: 1 };
         },
-        // eslint-disable-next-line require-yield
         async *sendMessage(_sessionId: string, text: string): AsyncGenerator<StreamEvent> {
             sent.push(text);
             if (saves) saved.push(message(3, 'user', text));
