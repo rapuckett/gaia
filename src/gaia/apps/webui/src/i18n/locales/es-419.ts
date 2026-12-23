@@ -2630,6 +2630,8 @@ const messages: Messages = {
     'formNeed.schedulePrompt': 'Escribe lo que GAIA debe hacer cada vez.',
     'formNeed.pickItem': 'Marca al menos un elemento para guardar.',
     'formNeed.spendAmount': 'Escribe un monto en dólares, como 20.',
+    'formNeed.adminKey': 'Pega la clave de administrador de tu servidor de modelos.',
+    'formNeed.pickGpu': 'Elige una tarjeta gráfica para usar.',
     'spend.raiseOnPc': 'Aquí puedes bajar el límite. Para subirlo, usa GAIA en tu PC.',
     'spend.titleExcluded': 'Al menos esto: una respuesta detenida no se cuenta, porque su costo es desconocido',
     'spend.excluded': 'No contado: {chat} respuesta(s) detenida(s) aquí, {today} hoy. Una respuesta detenida no envía el conteo de tokens, así que su costo es desconocido, pero el proveedor igual puede cobrarla. Los totales son un mínimo.',

@@ -126,7 +126,9 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         expect(await screen.findByText(t('setup.test.why.refused'))).toBeTruthy();
         expect(screen.queryByText(t('setup.test.downloadItAgain'))).toBeNull();
         expect(screen.getByTestId('setup-test-admin-key-field').props.secureTextEntry).toBe(true);
-        expect(screen.getByTestId('setup-test-admin-key-use')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));
+        expect(await screen.findByText(t('formNeed.adminKey'))).toBeTruthy();
+        expect(client.setupStarts).toHaveLength(0);
 
         await fireEvent.changeText(screen.getByTestId('setup-test-admin-key-field'), ` ${TYPED} `);
         await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));

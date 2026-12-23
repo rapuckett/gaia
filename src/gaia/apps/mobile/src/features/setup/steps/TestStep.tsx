@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import type { TextInput } from 'react-native';
 
 import { testHeading } from '@webui/components/setup/testHeading.core';
 import { isolate } from '@webui/i18n/registry';
@@ -10,6 +11,7 @@ import type { SetupTest } from '@webui/types';
 import { requireClient, useCancelSetup, useGaiaClient, useRedownloadSetupModel, useStartSetup } from '@/data';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField, Presence } from '@/ui';
@@ -79,9 +81,16 @@ function ResultRow({ state, label, subject, value, why, said, error }: {
 function AdminKeyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (key: string) => void }) {
     const t = useT();
     const [key, setKey] = useState('');
+    const typeFirst = useTypeFirst(key, t('formNeed.adminKey'));
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
     const send = () => {
         const typed = key.trim();
-        if (!typed) return;
+        if (!typed) {
+            if (busy) return;
+            typeFirst.flag();
+            keyField.current?.focus();
+            return;
+        }
         setKey('');
         onSubmit(typed);
     };
@@ -96,9 +105,12 @@ function AdminKeyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (key: strin
                 returnKeyType="go"
                 onSubmitEditing={send}
                 disabled={busy}
+                inputRef={keyField}
+                error={typeFirst.error}
+                errorTone={typeFirst.tone}
                 testID="setup-test-admin-key-field"
             />
-            <Button label={t('setup.test.useAdminKey')} variant="primary" busy={busy} disabled={busy || !key.trim()} wrap onPress={send} testID="setup-test-admin-key-use" />
+            <Button label={t('setup.test.useAdminKey')} variant="primary" busy={busy} disabled={busy} wrap onPress={send} testID="setup-test-admin-key-use" />
         </Stack>
     );
 }

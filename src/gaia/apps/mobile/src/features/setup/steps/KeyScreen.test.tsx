@@ -61,7 +61,8 @@ describe('KeyScreen', () => {
         // A secret field: masked with no reveal, and nothing offered to suggestions, autofill or password managers.
         expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false, autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no' });
         expect(screen.queryByLabelText('Show key')).toBeNull();
-        expect(screen.getByLabelText('Test and connect')).toBeDisabled();
+        await fireEvent.press(screen.getByLabelText('Test and connect'));
+        expect(await screen.findByText(/^Paste your .* API key\.$/)).toBeTruthy();
         expect(client.connects).toEqual([]);
 
         const connect = jest.spyOn(client, 'connectProvider');

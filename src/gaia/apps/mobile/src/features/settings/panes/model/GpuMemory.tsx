@@ -11,7 +11,7 @@ import { ChoiceList, Disclosure, Notice, Row, Stack, Text, Presence } from '@/ui
 
 import { defaultTarget } from '../../../setup/steps/gpu';
 import { SettingsAnchor } from '../../targets';
-import { GpuChange } from './GpuChange';
+import { GpuChange, PickGpuLine, useNeedPick } from './GpuChange';
 
 const KEEP = 'keep';
 
@@ -22,6 +22,7 @@ export function GpuMemory() {
     const read = useGpuMemory();
     const [picked, setPicked] = useState<boolean | null>(null);
     const [chosen, setChosen] = useState<number | null | undefined>(undefined);
+    const needPick = useNeedPick();
     const chatInCloud = !!useActiveModel().data?.remote;
     const status = read.data;
     const failed = read.error;
@@ -55,14 +56,21 @@ export function GpuMemory() {
                             {status.method === 'apply' || status.revert?.available ? (
                                 <>
                                     {status.method === 'apply' && presets.length > 0 && status.pending?.state !== 'restart_required' ? (
-                                        <ChoiceList
-                                            accessibilityLabel={t('gpu.presets.label')}
-                                            options={options}
-                                            value={target == null ? KEEP : String(target)}
-                                            onChange={(v) => setChosen(v === KEEP ? null : Number(v))}
-                                        />
+                                        <>
+                                            <PickGpuLine show={needPick.flagged} />
+                                            <ChoiceList
+                                                accessibilityLabel={t('gpu.presets.label')}
+                                                options={options}
+                                                value={target == null ? KEEP : String(target)}
+                                                firstRef={needPick.firstRef}
+                                                onChange={(v) => {
+                                                    needPick.clear();
+                                                    setChosen(v === KEEP ? null : Number(v));
+                                                }}
+                                            />
+                                        </>
                                     ) : null}
-                                    <GpuChange status={status} target={target} />
+                                    <GpuChange status={status} target={target} onNeedPick={needPick.flag} />
                                 </>
                             ) : (
                                 <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="gpu-memory-pc-only" />

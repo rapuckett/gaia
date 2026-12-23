@@ -1,11 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
+
+import { isolate } from '@webui/i18n/registry';
 
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useSetLemonadeTarget, useSwitchToYourServer } from '@/data';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { ActionError, SwitchError } from '@/features/settings/panes/advanced/errors';
 import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerConfirm';
 import { describeDetail, useT } from '@/i18n/useT';
@@ -63,6 +67,8 @@ function Choices({ found, needsKey }: { found: Found; needsKey: boolean }) {
     const [error, setError] = useState<unknown>(null);
     const busy = useOwn.isPending || useYours.isPending;
     const keyMissing = pick === 'external' && needsKey && !key.trim();
+    const typeFirst = useTypeFirst(key, t('formNeed.apiKey', { name: isolate('Lemonade', 'ltr') }));
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
 
     const choose = (mode: Mode) => {
         setPick(mode);
@@ -101,6 +107,9 @@ function Choices({ found, needsKey }: { found: Found; needsKey: boolean }) {
                         accessibilityHint={t('setup.offer.keyPlaceholder')}
                         secret
                         disabled={busy}
+                        inputRef={keyField}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="offer-key"
                     />
                 ) : null}
@@ -114,8 +123,16 @@ function Choices({ found, needsKey }: { found: Found; needsKey: boolean }) {
                         label={t('setup.continue')}
                         variant="primary"
                         busy={busy}
-                        disabled={busy || keyMissing}
-                        onPress={() => (pick === 'gaia' ? useOwn.mutate({ mode: 'gaia' }) : setConfirming(true))}
+                        disabled={busy}
+                        onPress={() => {
+                            if (keyMissing) {
+                                typeFirst.flag();
+                                keyField.current?.focus();
+                                return;
+                            }
+                            if (pick === 'gaia') useOwn.mutate({ mode: 'gaia' });
+                            else setConfirming(true);
+                        }}
                         testID="offer-continue"
                     />
                 </SetupFooter>
