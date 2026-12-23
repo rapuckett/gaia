@@ -15862,3 +15862,28 @@ test("GAIA's eyes turn amber while GAIA waits for an answer", async ({ page }) =
     await expect.poll(() => eyesOnScreen(page)).toEqual(['wait']);
     await shot(page, 'eyes-waiting');
 });
+
+test('the document pane fades in over several frames and out again instead of popping', async ({ page }) => {
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocument(p); });
+    await expect(page.locator('.doc-card')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const sample = (selector: string, act: string) =>
+        page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            (document.querySelector(action) as HTMLElement).click();
+            const timer = setInterval(() => {
+                const el = document.querySelector(sel);
+                seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
+                if (seen.length >= 60) {
+                    clearInterval(timer);
+                    done(seen);
+                }
+            }, 5);
+        }), [selector, act]);
+    const opening = await sample('.document-pane', '.doc-card');
+    expect(opening.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('.document-pane')).toBeVisible();
+    const closing = await sample('.document-pane', '.document-pane .dp-header > .btn-icon-sm');
+    expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.document-pane')).toHaveCount(0);
+});
