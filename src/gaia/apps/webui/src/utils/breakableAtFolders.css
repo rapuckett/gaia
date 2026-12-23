@@ -1,0 +1,8 @@
+/* One folder or file name: it moves to the next line whole, and breaks inside only when longer than the line. */
+.file-path-part {
+    display: inline-block;
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}

@@ -21,7 +21,8 @@ export default function MemorySummary() {
             <Switch
                 label={t('settings.memory.summarize')}
                 value={view?.history_compaction ?? false}
-                disabled={!view || view.history_compaction_locked || save.isPending}
+                disabled={!view || save.isPending}
+                locked={view?.history_compaction_locked ? { reason: t('settings.memory.summarizeLocked') } : undefined}
                 onValueChange={(on) => save.mutate(on)}
                 testID="memory-summarize"
             />

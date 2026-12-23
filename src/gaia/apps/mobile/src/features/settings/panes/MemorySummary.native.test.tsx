@@ -56,7 +56,9 @@ describeNative('Settings > Memory > Summarize long chats', () => {
         expect(await screen.findByTestId('memory-summarize-locked')).toBeTruthy();
         const row = screen.getByTestId('memory-summarize');
         expect(row.props.accessibilityState?.disabled ?? row.props['aria-disabled']).toBe(true);
+        expect(row.props.accessibilityHint).toBe(t('settings.memory.summarizeLocked'));
         await fireEvent.press(row);
+        expect(screen.getByTestId('memory-summarize-reason')).toHaveTextContent(t('settings.memory.summarizeLocked'));
         expect(puts(calls)).toEqual([]);
     });
 });

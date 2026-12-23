@@ -6,6 +6,8 @@ import { isolate } from '../i18n/registry';
 export interface DownloadNotice {
     ok: boolean;
     text: string;
+    /** Where the file went, when the notice names it. */
+    path?: string;
 }
 
 type Translate = (key: 'logs.downloaded' | 'logs.savedTo' | 'logs.saveFailed', params?: Record<string, string>) => string;
@@ -27,7 +29,7 @@ export function watchDownload(file: string, t: Translate, report: (notice: Downl
     const off = downloads.onDone((done) => {
         if (done.filename !== file) return;
         stop();
-        if (done.state === 'completed' && done.path) report({ ok: true, text: t('logs.savedTo', { path: isolate(done.path, 'ltr') }) });
+        if (done.state === 'completed' && done.path) report({ ok: true, text: t('logs.savedTo', { path: isolate(done.path, 'ltr') }), path: done.path });
         else if (done.state !== 'cancelled') report({ ok: false, text: t('logs.saveFailed') });
     });
     const giveUp = setTimeout(stop, 10 * 60_000);
