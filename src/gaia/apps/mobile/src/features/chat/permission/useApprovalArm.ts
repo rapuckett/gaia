@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
@@ -52,9 +52,13 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     const denyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // When Deny's present wait began: its first paint, or the move that disarmed it.
     const denyHeldSince = useRef(0);
+    // When that wait is over, by the clock: a busy app runs its timers late, and a tap made meanwhile still counts.
+    const denyDue = useRef(Infinity);
+    const denyOn = useCallback(() => denyReady.current || Date.now() >= denyDue.current, []);
     const start = useCallback(() => {
         // Live while Allow still waits means the cap let Deny through a card that keeps moving: it then stays live until the card settles.
-        const denyKept = denyReady.current && !ready.current;
+        const denyWasOn = denyOn();
+        const denyKept = denyWasOn && !ready.current;
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
@@ -66,14 +70,16 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         }
         if (denyKept) return;
         setDenyShown(false);
-        if (denyReady.current) denyHeldSince.current = Date.now();
+        if (denyWasOn) denyHeldSince.current = Date.now();
         denyReady.current = false;
         clearTimeout(denyTimer.current);
+        const wait = armDelay(Date.now() - denyHeldSince.current);
+        denyDue.current = Date.now() + wait;
         denyTimer.current = setTimeout(() => {
             denyReady.current = true;
             setDenyShown(true);
-        }, armDelay(Date.now() - denyHeldSince.current));
-    }, [opacity]);
+        }, wait);
+    }, [opacity, denyOn]);
     const rearm = useCallback(() => {
         setShown(false);
         start();
@@ -106,8 +112,10 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         [rearm],
     );
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-    useEffect(() => {
+    // At the commit, so the wait never starts later than the buttons show.
+    useLayoutEffect(() => {
         denyReady.current = false;
+        denyDue.current = Infinity;
         denyHeldSince.current = Date.now();
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
@@ -116,8 +124,9 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             clearTimeout(denyTimer.current);
             ready.current = false;
             denyReady.current = false;
+            denyDue.current = Infinity;
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, denyArmed: denyOn, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
 }

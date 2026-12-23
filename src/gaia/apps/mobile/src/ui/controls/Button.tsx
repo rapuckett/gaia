@@ -29,6 +29,8 @@ export interface ButtonProps {
     locked?: Locked;
     /** Looks disabled but still takes a tap, for a caller that answers it itself (an approval still arming). */
     held?: boolean;
+    /** Looks live but shows no press, for the moment before its tap counts. */
+    quiet?: boolean;
     /** Shows the pressed state without a touch. */
     pressed?: boolean;
     full?: boolean;
@@ -64,6 +66,7 @@ export function Button({
     disabled,
     locked,
     held,
+    quiet,
     pressed,
     full,
     shrink = true,
@@ -108,6 +111,7 @@ export function Button({
                 disabled={disabled}
                 locked={!!locked}
                 dimmed={disabled || !!locked}
+                quiet={quiet}
                 accessibilityHint={locked?.reason}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}

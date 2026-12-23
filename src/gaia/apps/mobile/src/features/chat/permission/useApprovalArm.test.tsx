@@ -49,6 +49,17 @@ describe('useApprovalArm buttonsLaidOut', () => {
 });
 
 describe('useApprovalArm cap', () => {
+    it('counts a Deny made after its wait though the busy app has not run its timers yet, and moves do not undo it', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe />));
+        expect(arm().denyArmed()).toBe(false);
+        jest.setSystemTime(Date.now() + APPROVAL_ARM_MS);
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
+        act(() => arm().rearm());
+        expect(arm().denyArmed()).toBe(true);
+    });
+
     it('gives Allow the full wait after the last move, and Deny the cap, while the card keeps moving', async () => {
         const r = createRoot();
         await act(async () => r.render(<Probe />));
