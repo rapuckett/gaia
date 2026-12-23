@@ -102,6 +102,9 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 error={mbInvalid ? t('settings.undo.mbError') : undefined}
                                 testID="undo-mb"
                             />
+                            <Text role="label" tone="muted" testID="undo-save-hint">
+                                {t('settings.undo.saveHint')}
+                            </Text>
                             <Button
                                 variant="primary"
                                 full

@@ -66,6 +66,7 @@ describeNative('Settings › Privacy › Delete old chats', () => {
         const calls = await mount(90);
         expect(await screen.findByDisplayValue('90')).toBeTruthy();
         expect(screen.getByTestId('retention-enabled')).toBeTruthy();
+        expect(screen.getByText(t('settings.retention.saveHint'))).toBeTruthy();
         expect(screen.getByText(t('settings.retention.hint'))).toBeTruthy();
         expect(screen.getByTestId('retention-save').props.accessibilityState?.disabled).toBe(true);
         expect(puts(calls)).toEqual([]);
