@@ -1009,3 +1009,24 @@
     font-weight: var(--fw-title);
     line-height: 1.5;
 }
+
+/* Under the message's actions: why Delete or Resend can't act while a reply runs. */
+.msg-busy-hint-slot { order: 2; }
+.msg-user .msg-busy-hint-slot { margin-block-start: 18px; }
+.msg-busy-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-block-start: 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.msg-busy-stop {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: 12px;
+}
+.msg-busy-stop:hover { background: var(--bg-hover); }

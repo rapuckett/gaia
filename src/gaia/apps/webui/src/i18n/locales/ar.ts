@@ -175,6 +175,9 @@ const messages: Messages = {
     'logs.copy': "نسخ",
     'logs.copied': "نُسخت الأسطر المعروضة.",
     'logs.copyFailed': "تعذّر نسخ السجلّ: {error}",
+    'logs.downloaded': "تم تنزيل {file}. حفظه المتصفح في المكان الذي يحفظ فيه التنزيلات.",
+    'logs.savedTo': "تم الحفظ في {path}.",
+    'logs.saveFailed': "تعذّر حفظ السجلات. حاول مرة أخرى أو انسخها بدلًا من ذلك.",
     'logs.save': "حفظ في ملف",
     'logs.loading': "جارٍ قراءة السجلّ…",
     'logs.empty': "لا يحتوي السجلّ على أسطر بعد.",
@@ -441,6 +444,7 @@ const messages: Messages = {
     'queue.editTitle': 'إخراجها من الانتظار وإعادتها إلى مربع الرسالة',
     'queue.removeAria': 'إزالة الرسالة المنتظرة: {text}',
     'composer.stop': 'إيقاف',
+    'composer.notReadyYet': "لا يزال GAIA قيد البدء. رسالتك محفوظة؛ أعد إرسالها بعد قليل.",
     'composer.stopping': 'جارٍ الإيقاف…',
 
     // قائمة اختصارات لوحة المفاتيح
@@ -593,6 +597,8 @@ const messages: Messages = {
     'msg.delete': 'حذف الرسالة',
     'msg.confirmDelete': 'انقر مرة أخرى للتأكيد',
     'msg.confirmDeleteAria': 'تأكيد حذف الرسالة',
+    'msg.deleteWhileReplying': "انتظر حتى تنتهي الإجابة، أو أوقفها، ثم احذف.",
+    'msg.resendWhileReplying': "انتظر حتى تنتهي الإجابة، أو أوقفها، ثم أعد إرسال هذه الرسالة.",
     'msg.error': 'حدث خطأ ما',
     'undo.chatDeleted': "تم حذف المحادثة",
     'undo.attachmentRemoved': "تمت إزالة {name}",

@@ -37,6 +37,9 @@ export interface TranscriptRowProps {
     editDraft: string | null;
     onDelete: (messageId: number) => void;
     onResend: (message: Message) => void;
+    /** Stops the running reply, when it can be stopped. */
+    onStopReply?: () => void;
+    resendState?: 'running' | 'locked';
     onEditStart: (messageId: number) => void;
     onEditDraft: (text: string) => void;
     onEdit: (message: Message, text: string) => void;
@@ -55,7 +58,7 @@ const AGENT_FAILED = 'agent_failed';
 /** One message in the transcript; memoised so a streaming reply redraws only itself. */
 export const TranscriptRow = memo(function TranscriptRow({
     message: msg, className, notice, busy, readOnly, unsent, isLast, comparing, comparison, laterCount, latencyMs, answeredBy,
-    editing, editDraft, onDelete, onResend, onEditStart, onEditDraft, onEdit, onEditCancel, onRegenerate, onRetryWith,
+    editing, editDraft, onDelete, onResend, onStopReply, resendState, onEditStart, onEditDraft, onEdit, onEditCancel, onRegenerate, onRetryWith,
     onTryAgain, onContinue, onKeepAnswer, onCloseComparison,
 }: TranscriptRowProps) {
     const cutOff = msg.role === 'assistant' && turnEnding(msg.content, msg.stopState) === 'interrupted';
@@ -69,6 +72,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     const canRetry = !canTryAgain && canRegenerate(msg, { latest: isLast, busy, comparing, retiredAgent: readOnly });
     const serverDown = msg.failure === 'model_server_down' && isLast && !busy;
     const canChange = !busy && !unsent && msg.role === 'user' && !readOnly;
+    const canResend = !unsent && msg.role === 'user' && !readOnly;
     const model = msg.stats?.model ?? answeredBy;
     // The model server or the model itself failed: switching agents wouldn't help.
     const agentsFault = isAgentsFault(msg);
@@ -87,8 +91,11 @@ export const TranscriptRow = memo(function TranscriptRow({
             {!replaced && <MessageBubble
                 message={msg}
                 agentSteps={msg.role === 'assistant' ? msg.agentSteps : undefined}
-                onDelete={!busy && !unsent ? onDelete : undefined}
-                onResend={canChange ? onResend : undefined}
+                onDelete={!unsent ? onDelete : undefined}
+                onResend={canResend ? onResend : undefined}
+                replying={busy}
+                onStopReply={onStopReply}
+                resendState={canResend ? resendState : undefined}
                 onEditStart={canChange ? () => onEditStart(msg.id) : undefined}
                 editing={editing}
                 editDraft={editDraft}

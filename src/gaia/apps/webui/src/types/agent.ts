@@ -185,6 +185,11 @@ export interface GaiaElectronAPI {
     /** The OS microphone privacy pane; resolves false on an OS with none to open. */
     openMicSettings?: () => Promise<boolean>;
   };
+  /** Optional: absent in an older shell. */
+  downloads?: {
+    /** A save started by the page finished; `state` is Electron's ('completed', 'cancelled' or 'interrupted'). Returns an unsubscribe. */
+    onDone: (cb: (e: { filename: string; state: string; path: string | null }) => void) => () => void;
+  };
   dialog: {
     /** The OS folder picker. Resolves the chosen absolute path, or null when cancelled. */
     pickFolder: (defaultPath?: string) => Promise<string | null>;

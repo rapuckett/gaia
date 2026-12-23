@@ -176,6 +176,9 @@ export const enMessages = {
     'logs.copy': "Copy",
     'logs.copied': "Copied the lines shown.",
     'logs.copyFailed': "Couldn't copy the log: {error}",
+    'logs.downloaded': "Downloaded {file}. Your browser saved it where it keeps downloads.",
+    'logs.savedTo': "Saved to {path}.",
+    'logs.saveFailed': "Couldn't save the logs. Try again, or copy them instead.",
     'logs.save': "Save to file",
     'logs.loading': "Reading the log…",
     'logs.empty': "The log has no lines yet.",
@@ -442,6 +445,7 @@ export const enMessages = {
     'queue.editTitle': 'Take it out of the line and back into the message box',
     'queue.removeAria': 'Remove queued message: {text}',
     'composer.stop': 'Stop',
+    'composer.notReadyYet': "GAIA is still starting. Your message is kept; send it again in a moment.",
     'composer.stopping': 'Stopping…',
 
     // Keyboard shortcuts sheet
@@ -594,6 +598,8 @@ export const enMessages = {
     'msg.delete': 'Delete message',
     'msg.confirmDelete': 'Click again to confirm',
     'msg.confirmDeleteAria': 'Confirm delete message',
+    'msg.deleteWhileReplying': "Wait for the reply to finish, or stop it, then delete.",
+    'msg.resendWhileReplying': "Wait for the reply to finish, or stop it, then send this again.",
     'msg.error': 'Something went wrong',
     'undo.chatDeleted': "Chat deleted",
     'undo.attachmentRemoved': "Removed {name}",
