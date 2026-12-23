@@ -483,6 +483,11 @@ class DeviceAccess:
         devices = self._read_devices()
         return None if devices is None else [d.id for d in devices]
 
+    def allowed_ids(self) -> Optional[List[str]]:
+        """The allowed devices' ids; None when the table can't be read."""
+        devices = self._read_devices()
+        return None if devices is None else [d.id for d in devices if d.allowed]
+
     def _read_devices(self) -> Optional[List[Device]]:
         try:
             store = self._existing_store()
