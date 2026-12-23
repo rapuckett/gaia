@@ -457,6 +457,37 @@ describe('the voice loop on the phone', () => {
             expect(r.sent).toEqual(['draw a dog', 'make it a cat', 'and make it orange']);
         });
 
+        it('shows a command as waiting for your OK, then words it as it ended', async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'delete the list');
+            const row = () => state().log.find((l) => l.kind === 'tool')!;
+            r.feed(
+                { type: 'tool_start', tool: 'run_shell_command' } as StreamEvent,
+                { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent,
+            );
+            expect(state().waiting).toBe(true);
+            r.feed({ type: 'permission_resolved' } as StreamEvent);
+            expect(state().waiting).toBe(false);
+            expect(row()).toMatchObject({ done: false, label: en('tool.run_shell_command.active') });
+            r.feed({ type: 'tool_end', success: true } as StreamEvent);
+            expect(row()).toMatchObject({ done: true, ok: true, label: en('tool.run_shell_command.done') });
+        });
+
+        it('never words a denied command as one that ran', async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'delete the list');
+            r.feed(
+                { type: 'tool_start', tool: 'run_shell_command' } as StreamEvent,
+                { type: 'tool_result', status: 'denied', success: false, summary: 'Denied' } as unknown as StreamEvent,
+            );
+            expect(state().log.find((l) => l.kind === 'tool')).toMatchObject({
+                ok: false,
+                label: en('tool.declined', { label: en('tool.run_shell_command.active') }),
+            });
+        });
+
         it('a turn that fails says so', async () => {
             const r = make();
             await started(r);

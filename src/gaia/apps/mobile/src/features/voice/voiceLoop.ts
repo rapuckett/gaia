@@ -15,6 +15,7 @@ import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackch
 import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
 import { classifyChatError } from '@webui/utils/streamErrors.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
+import { toolResultUpdates } from '@webui/utils/toolEvents.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
 import type { StreamEvent, VoiceSettings, VoiceSettingsUpdate } from '@/api/client.types';
@@ -421,7 +422,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         spokenSoFar = '';
         spokeThisTurn = false;
         answerRow = null;
-        set({ turnRunning: true, phase: 'thinking', caption: null });
+        set({ turnRunning: true, waiting: false, phase: 'thinking', caption: null });
         // A turn outlives the screen when voice mode closes mid-answer; it then writes nothing here.
         const own =
             <A extends unknown[]>(fn: (...args: A) => void) =>
@@ -457,24 +458,37 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     }
                 }),
                 toolStarted: own((step) => {
-                    addRow({ kind: 'tool', text: '', tool: step.tool, label: toolRowText(step, t), done: false });
-                    set((s) => ({ tools: s.tools + 1 }));
+                    addRow({ kind: 'tool', text: '', tool: step.tool, step, label: toolRowText(step, t), done: false });
                 }),
                 needsYou: own((kind) => {
                     // A permission can be answered out loud; a question card is answered on screen.
                     const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
                     if (kind === 'permission') setAsking(true);
+                    set({ waiting: true });
                     note(key);
                     sayLine(key);
                     deps.announce(t(key));
                 }),
-                toolFinished: own((result, ok) => {
+                resumed: own(() => set({ waiting: false })),
+                toolFinished: own((result, ok, event) => {
                     setAsking(false);
                     // A setting GAIA just changed is heard in this very reply.
                     if (ok) refreshSettings();
                     const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
                     const image = ok ? imageIn(result) : undefined;
-                    if (row) patchRow(row.id, { done: true, ok, ...(result ? { result } : {}), ...(image ? { image } : {}) });
+                    if (!row) return;
+                    // Worded from the finished step, so it reads as the chat's row does.
+                    const step = row.step && {
+                        ...row.step,
+                        ...(event.type === 'tool_result' ? toolResultUpdates(event) : { active: false, success: ok }),
+                    };
+                    patchRow(row.id, {
+                        done: true,
+                        ok,
+                        ...(step ? { step, label: toolRowText(step, t) } : {}),
+                        ...(result ? { result } : {}),
+                        ...(image ? { image } : {}),
+                    });
                 }),
                 detail: own((detail) => {
                     const text = detail.trim();
@@ -501,7 +515,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function endTurn(outcome: TurnOutcome): void {
         setAsking(false);
         refreshSettings();
-        set({ turnRunning: false });
+        set({ turnRunning: false, waiting: false });
         replyComplete = true;
         if (outcome.failed) {
             bargeIn();

@@ -102,7 +102,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const error = useVoiceStore((s) => s.error);
     const status = useVoiceStore((s) => s.status);
     const captions = useVoiceStore((s) => s.captions);
-    const tools = useVoiceStore((s) => s.tools);
+    const waiting = useVoiceStore((s) => s.waiting);
     const hasLog = useVoiceStore((s) => s.log.length > 0);
     const pushToTalk = useVoiceStore((s) => s.pushToTalk);
     const holding = useVoiceStore((s) => s.holding);
@@ -136,7 +136,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
 
     const failed = !!error;
     const shown: VoicePhase = failed ? 'paused' : phase;
-    const stateKey: MessageKey = `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
+    const onHold = waiting && shown === 'thinking';
+    const stateKey: MessageKey = onHold ? 'activity.waiting' : `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
     // No offline voice for the language: answers are captioned, not spoken.
     const unspoken = !!status && !status.speaks;
     const pressedAt = useRef(0);
@@ -184,7 +185,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
             </View>
 
             <Stack flex={1} align="center" justify="center" gap="md" paddingX="gutter">
-                <VoiceShape state={shapeState(phase, failed)} level={level} />
+                <VoiceShape state={onHold ? 'paused' : shapeState(phase, failed)} level={level} />
                 <Text role="title" weight="semibold" tone={shown === 'paused' ? 'secondary' : 'primary'} align="center" testID="voice-state">
                     {t.bare(stateKey)}
                 </Text>
@@ -222,11 +223,6 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                                 <Text role="ui" weight="medium">
                                     {t('voice.did')}
                                 </Text>
-                                <View style={{ minWidth: 22, minHeight: 22, paddingHorizontal: space.xs, borderRadius: 11, backgroundColor: colors.bgTertiary, alignItems: 'center', justifyContent: 'center' }}>
-                                    <Text role="caption" tone="secondary" dir="ltr">
-                                        {String(tools)}
-                                    </Text>
-                                </View>
                             </View>
                         </Pressable>
                     </Row>

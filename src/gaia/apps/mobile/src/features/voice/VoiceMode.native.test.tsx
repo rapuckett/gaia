@@ -361,6 +361,31 @@ describeNative('the voice screen on Android back', () => {
     });
 });
 
+describeNative('a tool call waiting for your OK', () => {
+    it('says so in the state word and the work sheet, with no running words', async () => {
+        useVoiceStore.setState({
+            ...VOICE_START,
+            phase: 'thinking',
+            waiting: true,
+            log: [{ id: 1, kind: 'tool', text: '', tool: 'run_shell_command', label: 'Running command', done: false }],
+        });
+        const actions = new Proxy({}, { get: (_t, name) => (name === 'onLevels' ? () => () => undefined : () => undefined) }) as VoiceScreenActions;
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetScope>
+                        <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} initialSheet="work" />
+                    </SheetScope>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        expect(screen.getByTestId('voice-state', { includeHiddenElements: true }).props.children).toBe('Waiting for you');
+        expect(screen.getAllByText('Waiting for you', { includeHiddenElements: true })).toHaveLength(2);
+        expect(screen.queryByText('Running command', { includeHiddenElements: true })).toBeNull();
+        await act(() => sheetStore.reset());
+    });
+});
+
 describeNative('the push-to-talk button', () => {
     const mount = async () => {
         useVoiceStore.setState({ pushToTalk: true, phase: 'ptt_idle' });

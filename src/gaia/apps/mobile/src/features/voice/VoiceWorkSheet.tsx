@@ -5,11 +5,14 @@ import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoiceLogRow } from '@/state/voice';
 import { FirstLine, Icon, Row, Sheet, Stack, Surface, Text } from '@/ui';
 import { space } from '@/ui/tokens/space';
-import { Check, Info, Mic, Volume2, Wrench, X } from '@/ui/icons';
+import { Check, Info, Mic, ShieldQuestion, Volume2, Wrench, X } from '@/ui/icons';
 
 import { Markdown } from '../chat/markdown/Markdown';
 
 function LogRow({ row }: { row: VoiceLogRow }) {
+    const t = useT();
+    const waiting = useVoiceStore((s) => s.waiting) && row.kind === 'tool' && !row.done;
+    const label = waiting ? t('activity.waiting') : row.label;
     if (row.kind === 'answer') {
         return (
             <Surface tone="card" radius="lg" padding="md">
@@ -28,13 +31,14 @@ function LogRow({ row }: { row: VoiceLogRow }) {
                     <Stack gap="xs">
                         <Row gap="xs" align="center">
                             {row.done ? <Icon icon={row.ok === false ? X : Check} size="sm" tone={row.ok === false ? 'danger' : 'success'} /> : null}
+                            {waiting ? <Icon icon={ShieldQuestion} size="sm" tone="muted" /> : null}
                             <Text role="ui" mono dir="ltr">
                                 {row.tool ?? ''}
                             </Text>
                         </Row>
-                        {row.label ? (
+                        {label ? (
                             <Text role="caption" tone="muted" dir="auto">
-                                {row.label}
+                                {label}
                             </Text>
                         ) : null}
                         {row.result ? (
