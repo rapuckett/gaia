@@ -24,6 +24,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
+import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
@@ -36,9 +37,11 @@ import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPromp
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
+import { RefreshFailedNotice } from './messages/RefreshFailedNotice';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { useSessionPanelStore } from './session-panel/panelStore';
+import { useChatRecovery } from './useChatRecovery';
 import { markReplyDone } from './eyes/replyDone';
 import { serverDownReplyId } from './tailState';
 import { DocumentViewHost } from './documents/DocumentView';
@@ -92,6 +95,9 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const hold = busy || comparing;
     const context = useContextUsage(sessionId, stream.events, busy);
     const saved = messages.data?.messages ?? NO_MESSAGES;
+    const undecided = useUndecidedSends(sessionId);
+    const hasChat = !!messages.data || undecided.length > 0;
+    const refreshError = hasChat ? (messages.error ?? session.error) : null;
     useChatReadAloud(sessionId, stream, saved);
     useTurnAnnouncer(stream, saved);
     const refreshChanges = useRefreshTurnChanges(sessionId);
@@ -124,10 +130,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
     // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = !queue.returning && !queue.busyRetry && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const sendable = !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const { flush, restore, returning } = queue;
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
     const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const starting = isStarting(systemStatus);
     const [notReady, setNotReady] = useState(false);
     if (!starting && notReady) setNotReady(false);
@@ -369,7 +376,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 }}
                 testID="chat-transcript-area"
             >
-                {session.isError ? (
+                <Presence show={!!refreshError} kind="height">
+                    {refreshError ? <RefreshFailedNotice error={refreshError} onRetry={refresh} /> : null}
+                </Presence>
+                {session.isError && !session.data && !hasChat ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (
                     <MessageList

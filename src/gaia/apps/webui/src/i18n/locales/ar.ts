@@ -6610,6 +6610,7 @@ const messages: Messages = {
     'mobileApp.mem.activityTapHint': 'اضغط على عمود لعرض ذلك اليوم.',
     'mobileApp.mem.admin.pcOnly': 'تشغيل هذا أو إعادة ضبط الذاكرة يقرأ تفاصيل نظام الكمبيوتر لديك، لذا نفّذه على الكمبيوتر الذي يشغّل GAIA.',
     'mobileApp.chat.refreshFailed': 'تعذّر تحديث هذه المحادثة. قد تكون بعض الرسائل ناقصة.',
+    'mobileApp.chat.sendUndecided': 'لا يمكن حتى الآن معرفة ما إذا كانت هذه الرسالة قد وصلت إلى الكمبيوتر. سيتحقق GAIA فور عودة الاتصال بالكمبيوتر.',
     'mobileApp.mem.goalTasksDone': 'اكتملت {done} من {total} مهام',
     'mobileApp.mem.metric': '{label}: {value}',
     'mobileApp.mem.sectionFailed': 'تعذّر تحميل هذا القسم.',

@@ -8,7 +8,7 @@ import { GaiaApiError, GaiaNetworkError, GaiaStreamDroppedError, type GaiaError 
 import { createFakeClient } from '@/api/fake';
 import { readTurn } from '@/state/chatStreams';
 
-import { dropAllTurns, retryLastTurn, sendTurn } from './chatStream';
+import { dropAllTurns, isSaved, retryLastTurn, sendTurn } from './chatStream';
 import { queryKeys } from './queries';
 
 const TEXT = 'And the second file?';
@@ -138,5 +138,17 @@ describe('a message GAIA did not save', () => {
         expect(c.kept).toEqual([]);
         expect(readTurn('c').error).toBe(failure);
         c.unmount();
+    });
+});
+
+describe('a message sent before this phone had read the chat', () => {
+    const before = [message(1, 'user', 'First?'), message(2, 'assistant', 'One.')];
+
+    it('counts as saved once GAIA has answered it, so it is never offered again', () => {
+        expect(isSaved({ known: null, text: TEXT }, [...before, message(3, 'user', TEXT), message(4, 'assistant', 'Two.')])).toBe(true);
+    });
+
+    it('counts as missing when the chat ends on another question', () => {
+        expect(isSaved({ known: null, text: TEXT }, before)).toBe(false);
     });
 });

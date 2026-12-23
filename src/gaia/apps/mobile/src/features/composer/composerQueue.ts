@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import {
     enqueue,
     failDelivered,
+    item as newItem,
     needsOutcome,
     nextToSend,
     notStarted,
@@ -25,6 +26,7 @@ import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaConfigError, GaiaError } from '@/api/errors';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 import { sendTurn, useGaiaClient } from '@/data';
+import { undecidedOf } from '@/state/undecidedSends';
 
 /** Where text typed before its chat exists waits. */
 const NEW_CHAT = '';
@@ -37,7 +39,8 @@ export interface QueueFailure {
     detail?: string;
 }
 
-export type HeldMessage = QueuedMessage & { failure?: QueueFailure };
+/** `kept`: brought back from an earlier launch, so it goes out only when the person asks. */
+export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean };
 
 const NONE: HeldMessage[] = [];
 
@@ -102,7 +105,8 @@ export function setReturning(chat: string, on: boolean): boolean {
 }
 
 function change(chat: string, edit: (items: HeldMessage[]) => HeldMessage[]): void {
-    useComposerQueueStore.setState((state) => ({ byChat: { ...state.byChat, [chat]: edit(state.byChat[chat] ?? NONE) } }));
+    const next = (items: HeldMessage[]) => edit(items).map((m): HeldMessage => (m.kept && m.state === 'queued' ? { id: m.id, text: m.text, state: 'failed' } : m));
+    useComposerQueueStore.setState((state) => ({ byChat: { ...state.byChat, [chat]: next(state.byChat[chat] ?? NONE) } }));
 }
 
 const itemsOf = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? NONE;
@@ -114,14 +118,25 @@ function dropGone(chat: string): void {
     setReturning(chat, false);
 }
 
+/** Before anything still waiting: it was sent first, and holds the rest back until the person decides. */
+function aheadOfWaiting(items: HeldMessage[], unsent: HeldMessage): HeldMessage[] {
+    const at = items.findIndex((m) => m.state !== 'failed');
+    return at < 0 ? [...items, unsent] : [...items.slice(0, at), unsent, ...items.slice(at)];
+}
+
+/** Shows a message from an earlier launch, which GAIA is known not to have, as Not sent. */
+export function queueNotSent(chat: string, text: string): void {
+    change(chat, (items) => aheadOfWaiting(items, { ...newItem(text, 'failed'), error: '' }));
+}
+
 /** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. */
 export function queueUnsent(chat: string, text: string, err?: GaiaError): void {
     const waits = err === undefined || isBusyRefusal(err);
     const { error, failure } = failureOf(err);
     change(chat, (items) => {
+        if (!waits) return aheadOfWaiting(items, { ...newItem(text, 'failed'), error, ...(failure && { failure }) });
         const held = enqueue(items, text, 'starting');
-        const { id } = held[held.length - 1];
-        return waits ? notStarted(held, id) : markFailure(notStarted(held, id, error), id, failure);
+        return notStarted(held, held[held.length - 1].id);
     });
     if (err !== undefined && waits) holdBusy(chat);
 }
@@ -140,7 +155,7 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
         change(NEW_CHAT, () => []);
         change(sessionId, (items) => [...items, ...early]);
     }
-    for (let next = nextToSend(itemsOf(sessionId)); next && !isReturning(sessionId) && !isBusy(sessionId); next = nextToSend(itemsOf(sessionId))) {
+    for (let next = nextToSend(itemsOf(sessionId)); next && !isReturning(sessionId) && !isBusy(sessionId) && !undecidedOf(sessionId).length; next = nextToSend(itemsOf(sessionId))) {
         const { id, text } = next;
         change(sessionId, (items) => promote(items, id, 'queued', 'starting'));
         try {
@@ -302,14 +317,15 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
 
     const queueHeld = useCallback((chat: string, items: HeldMessage[]) => change(chat, (list) => [...list, ...items]), []);
 
-    const deliver = useCallback(
-        async (chat: string, text: string) => {
+    const start = useCallback(
+        async (chat: string, text: string, waitWhenUndecided: boolean) => {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
             // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
             return new Promise<boolean>((resolve, reject) => {
                 const started = sendTurn({ client, queryClient }, chat, text, {
                     // Covers a send counted as taken on a dropped line that GAIA never saved.
                     keep: (unsent, error) => queueUnsent(chat, unsent, error),
+                    waitWhenUndecided,
                     onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
                 });
                 if (!started) resolve(false);
@@ -318,12 +334,15 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         [client, queryClient],
     );
 
+    // A first send that fails goes back to the new-chat box, so it is never left undecided.
+    const deliver = useCallback((chat: string, text: string) => start(chat, text, false), [start]);
+
     const flush = useCallback(
         async (chat: string) => {
             if (client) await settleOffered(client, chat);
-            await flushHeld(chat, deliver);
+            await flushHeld(chat, (id, text) => start(id, text, true));
         },
-        [client, deliver],
+        [client, start],
     );
 
     const dropItem = useCallback((id: number) => change(key, (items) => remove(items, id)), [key]);
@@ -334,7 +353,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         [key],
     );
 
-    const retry = useCallback((id: number) => change(key, (items) => promote(items, id, 'failed', 'queued')), [key]);
+    const retry = useCallback((id: number) => change(key, (items) => promote(items.map((m: HeldMessage) => (m.id === id ? { ...m, kept: undefined } : m)), id, 'failed', 'queued')), [key]);
 
     const setDraft = useCallback(
         (next: string | ((prev: string) => string)) =>

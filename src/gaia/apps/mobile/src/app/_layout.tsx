@@ -14,6 +14,7 @@ import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
+import { useKeepUnsent } from '@/features/composer/keepUnsent';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -138,5 +139,7 @@ export default function RootLayout() {
 /** Drops what one PC sent once the app talks to another, whatever changed it. */
 function PcDataReset() {
     useDropPcDataOnChange();
+    // After it: what that drop hands back still belongs to the old PC.
+    useKeepUnsent();
     return null;
 }

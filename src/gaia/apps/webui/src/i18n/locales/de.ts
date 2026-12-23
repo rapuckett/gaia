@@ -6216,6 +6216,7 @@ const messages: Messages = {
     'mobileApp.mem.activityTapHint': 'Tippe auf einen Balken, um diesen Tag zu sehen.',
     'mobileApp.mem.admin.pcOnly': 'Das Einschalten oder Zurücksetzen des Gedächtnisses liest die Systemdetails deines PCs, also mach es auf dem PC, auf dem GAIA läuft.',
     'mobileApp.chat.refreshFailed': 'Dieser Chat konnte nicht aktualisiert werden. Möglicherweise fehlen Nachrichten.',
+    'mobileApp.chat.sendUndecided': 'Es ist noch unklar, ob dein PC diese Nachricht erhalten hat. GAIA prüft das, sobald dein PC wieder erreichbar ist.',
     'mobileApp.mem.goalTasksDone': '{done} von {total} Aufgaben erledigt',
     'mobileApp.mem.metric': '{label}: {value}',
     'mobileApp.mem.sectionFailed': 'Dieser Abschnitt konnte nicht geladen werden.',

@@ -5732,6 +5732,7 @@ const messages: Messages = {
     'mobileApp.chat.notFound': 'Essa conversa não está mais no seu PC.',
     'mobileApp.chat.stillLoading': 'Esta conversa ainda está carregando, então nada foi alterado. Tente de novo em instantes.',
     'mobileApp.chat.refreshFailed': 'Não foi possível atualizar esta conversa. Pode haver mensagens faltando.',
+    'mobileApp.chat.sendUndecided': 'Ainda não dá para saber se o seu PC recebeu esta mensagem. O GAIA vai verificar assim que o seu PC voltar.',
     'mobileApp.about.links': 'Links',
     'mobileApp.about.whatsNew': 'Novidades',
     'mobileApp.about.docs': 'Documentação',

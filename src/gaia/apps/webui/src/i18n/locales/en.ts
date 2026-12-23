@@ -6616,6 +6616,7 @@ export const enMessages = {
     'mobileApp.mem.activityTapHint': 'Tap a bar to see that day.',
     'mobileApp.mem.admin.pcOnly': 'Turning this on or resetting memory reads your PC’s system details, so do it on the PC running GAIA.',
     'mobileApp.chat.refreshFailed': "Couldn't refresh this chat. Messages may be missing.",
+    'mobileApp.chat.sendUndecided': "Can't tell yet whether your PC got this message. GAIA checks as soon as your PC is back.",
     'mobileApp.mem.goalTasksDone': '{done} of {total} tasks done',
     'mobileApp.mem.metric': '{label}: {value}',
     'mobileApp.mem.sectionFailed': "Couldn't load this section.",
