@@ -20,7 +20,7 @@ let mockFocused = true;
 jest.mock('expo-router', () => ({
     useRouter: () => ({ replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
     useIsFocused: () => mockFocused,
-    router: { push: (href: unknown) => mockPush(href) },
+    router: { push: (...args: unknown[]) => mockPush(...args) },
 }));
 
 const row = (id: string) => screen.getByTestId(`settings-section-${id}`);
