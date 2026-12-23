@@ -4,7 +4,7 @@
 /** Permission-prompt wording and consent rules, with no store, so the phone app can import them. */
 
 import type { GaiaNotification } from '../types/agent';
-import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
+import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
 import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
@@ -144,6 +144,8 @@ const FILE_CHANGE_SCOPE = 'changes to files in ';
 /** A chat's grants that also open a folder outside its own (`is_chat_only_scope` in native_tools.py). */
 const NEW_FILES_SCOPE = 'new files in ';
 const READING_SCOPE = 'reading files in ';
+/** A site grant in GAIA Browser: gaiacpp's key for it, or its words in `grantLabel` (cpp/src/approval_text.cpp). */
+const BROWSER_SCOPE = /^(?:browser_site:site:|Use GAIA Browser on )(.+)$/;
 const BASH_EXACT_SCOPE = 'bash_execute:exact:';
 const BASH_CMD_SCOPE = 'bash_execute:cmd:';
 
@@ -197,6 +199,63 @@ export function alwaysScopeRef(
     action: ref(found.key),
     name: formatName(rest.startsWith('on ') ? rest.slice(3) : rest),
   });
+}
+
+type SentencePair = readonly [chat: MessageKey, every: MessageKey];
+
+const sentencePair = (name: string): SentencePair => {
+  const chat = `prompt.alwaysSentence.${name}`;
+  const every = `prompt.alwaysSentenceEvery.${name}`;
+  if (!isMessageKey(chat) || !isMessageKey(every)) throw new Error(`no Always sentence keys for ${name}`);
+  return [chat, every];
+};
+const WRITE = sentencePair('write');
+const EDIT = sentencePair('edit');
+const REPLACE = sentencePair('replace');
+
+/** Tools whose one-file grant has a whole-sentence Always button. */
+const SENTENCE_FILE_TOOLS: Partial<Record<string, SentencePair>> = {
+  write_file: WRITE,
+  file_write: WRITE,
+  write_python_file: WRITE,
+  write_markdown_file: WRITE,
+  edit_file: EDIT,
+  file_edit: EDIT,
+  edit_python_file: EDIT,
+  replace_function: REPLACE,
+  update_gaia_md: sentencePair('gaiaMd'),
+};
+
+const BROWSER = sentencePair('browser');
+
+const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
+  'prompt.always.changes': sentencePair('changes'),
+  'prompt.always.command': sentencePair('command'),
+  'prompt.always.commands': sentencePair('commands'),
+  'prompt.always.exactCommand': sentencePair('exactCommand'),
+};
+
+/**
+ * The Always button as one sentence for exactly what the grant covers; null when no sentence fits, and the caller
+ * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
+ */
+export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
+  const site = exact ? null : alwaysBrowserSite(n);
+  if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(visibleStrict(site)) });
+  const scope = exact ?? alwaysScopeRef(n, shown);
+  if (!scope) return null;
+  const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? ''] : SENTENCE_SCOPES[scope.ref];
+  if (!pair) return null;
+  const { action: _action, ...params } = (scope.params ?? {}) as Params;
+  return say(pair[everywhere ? 1 : 0], params);
+}
+
+/**
+ * The site of a GAIA Browser grant, else null. Its Always button and hint are whole sentences
+ * (`prompt.alwaysSentence.browser` and the others), never a phrase put into "Always allow {scope}".
+ */
+export function alwaysBrowserSite(n: Pick<GaiaNotification, 'alwaysScope'>): string | null {
+  return (n.alwaysScope && BROWSER_SCOPE.exec(n.alwaysScope)?.[1]) || null;
 }
 
 /**

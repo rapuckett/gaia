@@ -15,7 +15,7 @@ export { Stack, Row, Spacer, type StackProps, type RowProps } from './layout/lay
 export { Floating, type FloatingProps } from './layout/Floating';
 export { LabelValueRow, type LabelValueRowProps } from './layout/LabelValueRow';
 export { HScroll } from './layout/HScroll';
-export { ScrollFade, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadeProps } from './layout/ScrollFade';
+export { ScrollFade, ScrollLongPress, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadeProps } from './layout/ScrollFade';
 export { VScrollFade, type ScrollWindow, type VScrollFadeProps } from './layout/VScrollFade';
 export { Surface, Card, Divider, Rules, type SurfaceProps, type CardProps } from './layout/Surface';
 export { PRESSABLE_MIN_SIZE, Pressable, type PressableProps } from './controls/Pressable';

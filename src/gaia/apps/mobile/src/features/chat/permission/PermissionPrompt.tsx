@@ -15,6 +15,7 @@ import {
     alwaysScopeRef,
     alwaysScopeWith,
     APPROVAL_ARM_MS,
+    alwaysSentence,
     argsText,
     chatOnlyScope,
     CODE_TOOLS,
@@ -68,7 +69,6 @@ import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
-import { alwaysSentence } from './alwaysSentence';
 import { countBlanks } from './blankRuns';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';

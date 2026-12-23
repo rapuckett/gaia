@@ -996,7 +996,13 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         sendMessage(sessionId, message, options) {
-            const body = { session_id: sessionId, message, stream: true, ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}) };
+            const body = {
+                session_id: sessionId,
+                message,
+                stream: true,
+                ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}),
+                ...(options?.replaceFrom != null ? { replace_from: options.replaceFrom } : {}),
+            };
             return streamTurn('POST', ENDPOINTS.chatSend, body, 'send', SEND_HEADER_TIMEOUT_MS, options?.signal);
         },
 

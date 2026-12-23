@@ -19,6 +19,7 @@ import {
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
+import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, IsolatedRuns, unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
@@ -39,6 +40,7 @@ import {
     SCRIPT_UNREADABLE,
     chatOnlyScope,
     exactCommandRef,
+    alwaysSentence,
     formatCountdown,
     offeredScope,
     shortCommand,
@@ -276,12 +278,23 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? alwaysCommandScopeRef(markedScope, markLtr)
         ?? alwaysScopeRef(markedNotice)
         ?? scopeText;
+    // A site in GAIA Browser has its own whole sentences; the site stays left to right.
+    const browserSite = alwaysBrowserSite(notification);
+    const site = browserSite ? markLtr(visibleStrict(browserSite)) : '';
     const repeats = useNotificationStore((s) => repeatedAllowCount(s.notifications, notification));
     const suggestAlways = !!scope && repeats > 0;
     const [everywhereOn, setEverywhere] = useState(readEverywhere);
     // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !!scope && !!notification.confirmId;
     const everywhere = everywhereOn && offerEverywhere;
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
+    const alwaysSentenceText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+    ) ?? '') || null;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -560,7 +573,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
                 <p className="perm-card-hint">
                     <MarkedText
-                        text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
+                        text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
+                            ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
+                            : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
                     />
                 </p>
             </Presence>
@@ -609,7 +624,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <span className="perm-btn-label"><MarkedText
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                                    : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
                             /></span>
                         </button>
                     )}

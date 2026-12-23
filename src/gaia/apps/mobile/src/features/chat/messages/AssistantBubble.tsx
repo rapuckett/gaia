@@ -14,7 +14,7 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack, Text, useAppearance } from '@/ui';
+import { IconButton, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
 import { Check, Copy, Ellipsis, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -61,13 +61,15 @@ export interface AssistantBubbleProps {
     fixShownBelow?: boolean;
     /** Continue is offered under this reply, so its cut-off note can name the buttons. */
     continueShown?: boolean;
+    /** This reply is to a question asked again that got no answer, so the earlier answer is still above. */
+    earlierKept?: boolean;
 }
 
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
 // A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
-export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
+export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false, earlierKept = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
     // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
@@ -138,7 +140,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                             </Text>
                         </View>
                     ) : null}
-                    {body.trim() ? <Markdown text={activity.isError ? serverMessageText(t, body) : body} streaming={streaming} documents={documents} /> : null}
+                    {body.trim() ? (
+                        <ScrollLongPress.Provider value={actions.openSheet}>
+                            <Markdown text={activity.isError ? serverMessageText(t, body) : body} streaming={streaming} documents={documents} />
+                        </ScrollLongPress.Provider>
+                    ) : null}
                 </>
             ) : null}
         </Pressable>
@@ -169,6 +175,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
+            {!streaming && earlierKept ? (
+                <Text role="caption" tone="secondary" testID="earlier-kept">
+                    {t('msg.earlierKept')}
+                </Text>
+            ) : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}
             {!streaming && !cancelled && !isAgentNotGranted(spoken) && isAuthRequiredMessage(spoken) ? <EmailConnect content={spoken} /> : null}

@@ -81,7 +81,7 @@ describeNative('asking a question again', () => {
     });
     afterEach(() => act(() => sheetStore.reset()));
 
-    it.each(ways)('%s deletes nothing when the chat has a newer exchange this phone has not shown, and says so', async (way) => {
+    it.each(ways)('%s replaces nothing when the chat has a newer exchange this phone has not shown, and says so', async (way) => {
         const messages = { [CHAT]: [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)] };
         const client = createFakeClient({ sessions: [SESSION], messages });
         // A copy, as over HTTP: the phone must not see a message before it reads the chat again.
@@ -107,14 +107,36 @@ describeNative('asking a question again', () => {
         });
         await mount(client);
         await askAgain[way]();
-        await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([QUESTION]));
-        expect(client.deleted).toEqual([{ sessionId: CHAT, messageId: 1 }]);
+        await waitFor(() => expect(client.sent).toEqual([{ sessionId: CHAT, message: QUESTION, replaceFrom: 1 }]));
+        expect(client.deleted).toEqual([]);
         await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
-        expect(await screen.findByText(QUESTION)).toBeTruthy();
+        // The earlier exchange is back above the kept question.
+        expect(await screen.findByText(ANSWER)).toBeTruthy();
+        expect((await screen.findAllByText(QUESTION)).length).toBeGreaterThan(0);
         // Sending it again from the queue and failing again must not lose it either.
         await fireEvent.press(await screen.findByLabelText(t('queue.sendAgainAria', { text: QUESTION })));
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([QUESTION, QUESTION]));
         await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
+    });
+
+    it.each(ways)('%s keeps the earlier answer when GAIA refuses the new try, and says it is still above', async (way) => {
+        const messages: Record<string, Message[]> = { [CHAT]: [message(1, 'user', QUESTION), message(2, 'assistant', ANSWER)] };
+        const client = createFakeClient({
+            sessions: [SESSION],
+            messages,
+            replies: async function* () {
+                // As the PC: the refused try is saved below the earlier exchange, marked as asking it again.
+                messages[CHAT]!.push({ ...message(3, 'user', QUESTION), retryOf: 1 }, { ...message(4, 'assistant', 'The monthly limit was reached.'), failed: true, noAnswer: true });
+                yield { type: 'done', message_id: 4, failed: true, no_answer: true, content: 'The monthly limit was reached.' } as never;
+            },
+        });
+        await mount(client);
+        await askAgain[way]();
+        await waitFor(() => expect(client.sent).toEqual([{ sessionId: CHAT, message: QUESTION, replaceFrom: 1 }]));
+        expect(client.deleted).toEqual([]);
+        expect(await screen.findByText(ANSWER)).toBeTruthy();
+        expect(await screen.findByTestId('earlier-kept')).toBeTruthy();
+        expect(screen.getByText(t('msg.earlierKept'))).toBeTruthy();
     });
 
     it.each(ways)('%s waits, and says so, until the chat has loaded far enough to know its agent', async (way) => {
