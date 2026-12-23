@@ -184,9 +184,9 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const searchFailed = q !== '' && search.query === q && search.isError;
     const settled = search.settled || searchFailed;
     const [visible, setVisible] = useState<ReadonlySet<string> | null>(null);
-    const onViewable = useRef(({ viewableItems }: { viewableItems: { item: ChatRow | null }[] }) => {
+    const onViewable = useCallback(({ viewableItems }: { viewableItems: { item: ChatRow | null }[] }) => {
         setVisible(new Set(viewableItems.flatMap((v) => (v.item ? [v.item.id] : []))));
-    }).current;
+    }, []);
     const eyesGate = useMemo<EyesGate>(() => ({ awake, visible }), [awake, visible]);
     const rowCount = sections.reduce((n, s) => n + s.data.length, 0);
 

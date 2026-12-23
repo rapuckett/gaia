@@ -110,7 +110,7 @@ export const StatusEyes = memo(function StatusEyes({
     const tick = () => {
       const name = names[at.current.turn];
       const { start, frames, fps, loop } = EYES_ANIMATIONS[name];
-      const changes: readonly number[] = EYES_CHANGES[name];
+      const changes = (EYES_CHANGES as Readonly<Record<string, readonly number[]>>)[name]!;
       setCell(start + changes[at.current.step]);
       const until = changes[at.current.step + 1] ?? frames;
       timer = setTimeout(
