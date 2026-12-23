@@ -68,6 +68,8 @@ export interface GaiaSpeech {
     /** What would make an unasked reading intrude right now, or null. */
     talkBackBlocker(): Promise<TalkBackBlocker | null>;
     stopSpeaking(): Promise<void>;
+    /** Someone began to speak, before any words are known. Android only: iOS has no such event, and its first `partial` is the earliest sign. */
+    addListener(e: 'speechStart', cb: () => void): { remove(): void };
     addListener(e: 'partial', cb: (p: { text: string }) => void): { remove(): void };
     /** After `stopListening`, or when the recognizer ends on its own; '' when no speech was heard. */
     addListener(e: 'final', cb: (p: { text: string }) => void): { remove(): void };
@@ -78,6 +80,7 @@ export interface GaiaSpeech {
 }
 
 export type SpeechEvents = {
+    speechStart: Record<string, never>;
     partial: { text: string };
     final: { text: string };
     listenError: SpeechListenError;

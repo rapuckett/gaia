@@ -138,9 +138,9 @@ describeNative('the pinned area above the chat', () => {
         expect(screen.getByTestId('composer-controls')).toBeTruthy();
         const windowHeight = Dimensions.get('window').height;
         const cap = (id: string) => (StyleSheet.flatten(screen.getByTestId(id).props.style) as { maxHeight: number }).maxHeight;
-        // Before anything is measured the card starts at the first cap; once the transcript is, it may take the transcript's room.
+        // Before anything is measured the card starts at the first cap; once the screen is, it may take the transcript's room.
         expect(cap('perm-details-scroll')).toBeLessThanOrEqual(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
-        await fireEvent(screen.getByTestId('chat-transcript-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: windowHeight } } });
+        await fireEvent(screen.getByTestId('screen-room'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: windowHeight } } });
         expect(cap('perm-details-scroll')).toBeGreaterThan(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
         // Only the card's details scroll; the answers sit below them, outside the scroll region.
         let up = screen.getByTestId('perm-allow').parent;

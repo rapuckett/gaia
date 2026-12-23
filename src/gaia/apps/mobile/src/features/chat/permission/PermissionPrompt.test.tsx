@@ -20,7 +20,7 @@ interface ButtonSeen {
     onPress: () => void;
     disabled?: boolean;
     held?: boolean;
-    pressed?: boolean;
+    quiet?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
     accessibilityActions?: readonly { name: string }[];
@@ -72,7 +72,8 @@ jest.mock('@/ui', () => {
         Surface: Pass,
         Swap: Pass,
         Text: RNText,
-        useTheme: () => ({ space: { xl: 24 }, colors: {} }),
+        VScrollFade: Pass,
+        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
     };
 });
 jest.mock('@/ui/icons', () => ({ ShieldQuestion: () => null }));
@@ -167,16 +168,20 @@ describe('PermissionPrompt entrance', () => {
         expect(onAnswer.mock.calls).toEqual([['once']]);
     });
 
-    it('shows the answers held during the arm wait and live when it ends', async () => {
-        await mount(prompt({}));
-        for (const label of ['Allow once', 'Deny']) {
-            expect(buttons[label].held).toBe(true);
-            expect(buttons[label].disabled).toBe(false);
-        }
+    it('dims Allow during the arm wait, and never dims Deny or shows it pressed before its tap counts', async () => {
+        const { onAnswer } = await mount(prompt({}));
+        expect(buttons['Allow once'].held).toBe(true);
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(false);
+        act(() => buttons['Deny'].onPress());
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(buttons['Deny']).toMatchObject({ quiet: true });
+        expect(buttons['Deny'].held).toBeFalsy();
         settle();
+        expect(buttons['Allow once'].held).toBe(false);
+        expect(buttons['Deny'].quiet).toBe(false);
     });
 
-    it('answers an early tap with the pressed button and a line, announced once, and never approves it', async () => {
+    it('answers an early tap with a line, and no pressed look, announced each time, and never approves it', async () => {
         const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
         announce.mockClear();
         const { onAnswer, shown } = await mount(prompt({}));
@@ -189,20 +194,31 @@ describe('PermissionPrompt entrance', () => {
         // The slot is there before the tap, so the line adds no height: the buttons' box can't move.
         expect(shown()).toContain('perm-arming-slot');
         expect(buttonsMoved(box, { ...box })).toBe(false);
-        expect(buttons['Allow once'].pressed).toBe(true);
-        expect(buttons['Deny'].pressed).toBe(false);
-        expect(announce.mock.calls.filter(([m]) => m === enMessages['prompt.armingWait'])).toHaveLength(1);
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label]).toMatchObject({ quiet: true });
+        // The short line is seen; the full sentence is the one read out.
+        expect(enMessages['prompt.armingWait']).toBe('Read it first.');
+        expect(shown()).not.toContain('The buttons work in a moment.');
+        expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual(Array(3).fill(['Read it first. The buttons work in a moment.']));
         settle();
+        // Long enough to be read, though taps count by now.
+        expect(shown()).toContain('perm-arming-wait');
+        act(() => {
+            jest.advanceTimersByTime(1000);
+        });
         expect(shown()).not.toContain('perm-arming-wait');
-        expect(buttons['Allow once'].pressed).toBe(false);
+        expect(buttons['Allow once'].quiet).toBe(false);
         expect(onAnswer).not.toHaveBeenCalled();
         act(() => buttons['Allow once'].onPress());
         expect(onAnswer.mock.calls).toEqual([['once']]);
         announce.mockRestore();
     });
 
-    it('takes a screen reader activation at once, on every answer', async () => {
+    it('takes an activation by focus at once on Deny, and on an allow after the wait', async () => {
         const { onAnswer } = await mount(prompt({}));
+        for (const label of ['Allow once', alwaysLabel(), 'Deny']) activate(label);
+        expect(onAnswer.mock.calls).toEqual([['deny']]);
+        onAnswer.mockClear();
+        settle();
         for (const label of ['Allow once', alwaysLabel(), 'Deny']) {
             if (Platform.OS === 'ios') {
                 // No custom action: VoiceOver would list an untranslated "activate" under Actions.
@@ -416,7 +432,8 @@ describe('PermissionPrompt shows what will really run', () => {
 
     it('folds CRLF in a command to LF and codes nothing for it', async () => {
         const { shown } = await mount(prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: undefined, toolArgs: { command: 'echo a\r\necho b' } }));
-        expect(shown()).toContain('echo a\\necho b');
+        expect(shown()).toContain('"echo a"');
+        expect(shown()).toContain('"echo b"');
         expect(shown()).not.toContain('[U+000D]');
         expect(shown()).not.toContain('\\r');
         expect(shown()).not.toContain('perm-hidden-note');
@@ -650,6 +667,14 @@ describe('PermissionPrompt keeps an Always allow for every chat', () => {
         expect(shown()).toContain(KEEP);
         expect(alwaysLabel()).toMatch(/ in this chat$/);
         expect(shown()).toMatch(/stops asking about [^"]* in this chat\./);
+    });
+
+    it('names the whole site a lasting answer opens in GAIA Browser, on the button and in the hint', async () => {
+        const site = prompt({ tool: 'browser_click', alwaysScope: 'browser_site:site:https://shop.example.com', alwaysLabel: 'Use GAIA Browser on https://shop.example.com' });
+        const shown = await show(site, { everywhere: false, repeats: 1 });
+        expect(alwaysLabel()).toBe('Always allow using GAIA Browser on \u2066https://shop.example.com\u2069 in this chat');
+        expect(shown()).toContain('Always allow stops asking about using GAIA Browser on \u2066https://shop.example.com\u2069 in this chat.');
+        expect(shown()).not.toMatch(/browser_site|about Use/);
     });
 
     it.each<[string, Partial<GaiaNotification>]>([

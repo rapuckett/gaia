@@ -41,6 +41,8 @@ export interface TextProps {
     underline?: boolean;
     /** Equal-width digits, so numbers in a column line up. */
     tabular?: boolean;
+    /** Draws every character on its own: the mono font joins pairs such as `--` or `!=` into one glyph, which can also hang out of its line where it wraps. */
+    unjoined?: boolean;
     /** A taller line than the role's, in points before the person's text size applies: room for a tall inline formula. */
     minLineHeight?: number;
     /** Inline views (a formula) may draw past the text's box; native Text clips them by default. */
@@ -61,6 +63,9 @@ export interface TextProps {
     /** The text's native view, to move a screen reader's focus to it. */
     ref?: Ref<ComponentRef<typeof RNText>>;
 }
+
+// React Native drops the ligature variants, so native text needs a font that has none; the web keeps the app's own.
+const UNJOINED_MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: fontFamily({ weight: 'regular', mono: true, display: false }) });
 
 const InsideText = createContext(false);
 
@@ -182,6 +187,7 @@ export function Text({
     strike,
     underline,
     tabular,
+    unjoined,
     minLineHeight,
     overflowVisible,
     code,
@@ -214,7 +220,8 @@ export function Text({
     const glossy = hasGloss(children);
     const lines = capped !== undefined && !compact && glossy ? capped * 2 : capped;
     // Native: a no-break gloss wider than a line is broken anywhere; once seen cut, it moves to a block or wraps between words.
-    const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children) : null;
+    // Remembered without its numbers, so a countdown keeps its layout as it ticks.
+    const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children).replace(/\p{Nd}+/gu, '0') : null;
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
 
@@ -229,7 +236,7 @@ export function Text({
     if (!nested || role || weight || mono || code || tone) {
         const r: TypeRole = role ?? 'body';
         const w: Weight = weight ?? 'regular';
-        style.fontFamily = fontFamily({ weight: w, mono: !!mono || !!code, display });
+        style.fontFamily = unjoined && (mono || code) ? UNJOINED_MONO : fontFamily({ weight: w, mono: !!mono || !!code, display });
         if (!nested || role) {
             style.fontSize = type[r] * webScale;
             style.lineHeight = Math.max(lineHeightOf(type[r], r, rtl), minLineHeight ?? 0) * webScale;
@@ -238,7 +245,7 @@ export function Text({
     if (!nested || tone) style.color = toneColor(colors, tone ?? 'primary');
     if (overflowVisible) style.overflow = 'visible';
     if (italic) style.fontStyle = 'italic';
-    if (tabular) style.fontVariant = ['tabular-nums'];
+    if (tabular || unjoined) style.fontVariant = [...(tabular ? (['tabular-nums'] as const) : []), ...(unjoined ? (['no-contextual', 'no-common-ligatures'] as const) : [])];
     if (code) {
         style.backgroundColor = colors.bgCode;
         style.color = colors.textCode;
