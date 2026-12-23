@@ -12,7 +12,7 @@ import { memo, useMemo } from 'react';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack } from '@/ui';
+import { IconButton, Pressable, Row, ScrollLongPress, Stack } from '@/ui';
 import { Check, Copy, Ellipsis, RotateCcw } from '@/ui/icons';
 
 import { ActivityTimeline } from '../activity/ActivityTimeline';
@@ -88,7 +88,9 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             {...(cancelled ? {} : actions.a11y)}
         >
             {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? (
-                <Markdown text={activity.isError ? serverMessageText(t, text) : text} streaming={streaming} documents={documents} />
+                <ScrollLongPress.Provider value={actions.openSheet}>
+                    <Markdown text={activity.isError ? serverMessageText(t, text) : text} streaming={streaming} documents={documents} />
+                </ScrollLongPress.Provider>
             ) : null}
         </Pressable>
     );

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { createFakeClient } from '@/api/fake';
@@ -15,6 +15,7 @@ import * as Clipboard from 'expo-clipboard';
 import type { DocumentResponse, Message } from '@/api/client.types';
 import { ThemeProvider, useAppearance } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { SERVER_CANCELLED_TEXT } from '@webui/utils/turnEnding.core';
 
 import { AssistantBubble } from './AssistantBubble';
 
@@ -167,5 +168,28 @@ describeNative('AssistantBubble server-down reply', () => {
         );
         expect(await screen.findByText(/Der Modellserver antwortet nicht/)).toBeTruthy();
         expect(screen.queryByText(/isn't answering/)).toBeNull();
+    });
+});
+
+// Jest has no iOS touch system, so this can't prove a block scrolls; it guards the shape iOS needs.
+const describeIos = Platform.OS === 'ios' ? describe : describe.skip;
+
+describeIos('AssistantBubble wide blocks', () => {
+    const WIDE = '```\nconst wide = 1;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n$$x + y$$';
+    const sheetAction = translator('en')('msg.delete');
+
+    it('gives every sideways scroller in an answer its own long-press, which opens the message sheet once', async () => {
+        const view = await show(WIDE);
+        const scrollers = view.container.queryAll((node) => node.props.horizontal === true);
+        expect(scrollers).toHaveLength(3);
+        for (const scroller of scrollers) expect(within(scroller).getByTestId('scroll-long-press')).toBeTruthy();
+        expect(view.queryAllByText(sheetAction)).toHaveLength(0);
+        await fireEvent(within(view.getByTestId('code-block-scroll')).getByText(/const wide/), 'longPress');
+        expect(await view.findAllByText(sheetAction)).toHaveLength(1);
+    });
+
+    it('holds no long-press for a cancelled answer', async () => {
+        const view = await show(SERVER_CANCELLED_TEXT);
+        expect(view.queryByTestId('scroll-long-press')).toBeNull();
     });
 });
