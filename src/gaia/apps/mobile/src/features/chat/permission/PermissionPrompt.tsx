@@ -186,7 +186,8 @@ const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { g
         // The gutter stays on the left in a right-to-left UI, as the text does.
         <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space.xs }} testID="perm-code-line">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
-                <Text role="caption" mono unjoined tone="muted" maxScale={NOTE_MAX_SCALE}>
+                {/* Mirrored in right-to-left text, it would point away from the line it starts. */}
+                <Text role="caption" mono unjoined dir="ltr" tone="muted" maxScale={NOTE_MAX_SCALE}>
                     {'\u203A'}
                 </Text>
             </View>
