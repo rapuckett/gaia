@@ -14,7 +14,7 @@ const view = {
 describe('overridesFor', () => {
     it('diffs against the base, not the parts', () => {
         expect(overridesFor(view, { ...off, media: true, web: false })).toEqual({ media: true, web: false });
-        expect(overridesFor({ ...view, parts: { ...off, media: true } }, { ...off, media: true })).toEqual({});
+        expect(overridesFor({ ...view, base: { ...off, media: true } }, { ...off, media: true })).toEqual({});
     });
 });
 
