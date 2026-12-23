@@ -13506,7 +13506,7 @@ for (const locale of ['en', 'ar']) {
         await openFailedSetup(page, locale);
         const logs = page.locator('.setup-help-toggle');
         await expect(logs).toBeVisible();
-        const colors = await page.evaluate(() => {
+        const iconAndDanger = () => page.evaluate(() => {
             const probe = document.createElement('span');
             probe.style.color = 'var(--danger)';
             document.body.append(probe);
@@ -13514,7 +13514,8 @@ for (const locale of ['en', 'ar']) {
             probe.remove();
             return { danger, icon: getComputedStyle(document.querySelector('.setup-help-toggle svg')!).color };
         });
-        expect(colors.icon).toBe(colors.danger);
+        // The icon's color eases from its resting hue; read it once the change has settled.
+        await expect.poll(async () => (await iconAndDanger()).icon).toBe((await iconAndDanger()).danger);
         await shot(page, `setup-logs-failed-${locale}-390`);
     });
 }
