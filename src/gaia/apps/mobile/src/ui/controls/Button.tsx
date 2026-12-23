@@ -16,7 +16,7 @@ import type { Tone } from '../theme/tone';
 export interface ButtonProps {
     label: string;
     onPress?: () => void;
-    variant?: 'primary' | 'secondary' | 'ghost' | 'quiet' | 'danger';
+    variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     size?: 'md' | 'sm';
     icon?: LucideIcon;
     iconEnd?: LucideIcon;
@@ -70,10 +70,9 @@ export function Button({
         primary: { bg: colors.actionFill, border: colors.actionFill, tone: 'onAction' },
         secondary: { bg: colors.bgTertiary, border: size === 'sm' ? colors.border : colors.borderLight, tone: 'primary' },
         ghost: { bg: 'transparent', border: colors.border, tone: 'accent' },
-        quiet: { bg: 'transparent', border: 'transparent', tone: 'secondary' },
         danger: { bg: colors.dangerDim, border: 'transparent', tone: 'danger' },
     };
-    const pressedBg = { primary: colors.actionFillHover, secondary: colors.bgActive, ghost: colors.bgTertiary, quiet: colors.bgTertiary, danger: colors.dangerDim };
+    const pressedBg = { primary: colors.actionFillHover, secondary: colors.bgActive, ghost: colors.bgTertiary, danger: colors.dangerDim };
     const v = look[variant];
     return (
         <View
