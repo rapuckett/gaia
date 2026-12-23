@@ -707,7 +707,7 @@ func (m ConfirmationModel) mustReadWhole() bool {
 
 // windowWarning is the risk sentence a scrolling prompt keeps under its text.
 func (m ConfirmationModel) windowWarning() string {
-	if m.tier != RiskDestructive {
+	if m.tier != RiskDestructive || m.denyOnly {
 		return ""
 	}
 	inner := m.innerWidth()
@@ -872,7 +872,6 @@ func (m ConfirmationModel) denyNote(inner int) string {
 	text := ArgsTruncatedNote
 	style := confirmationWarnStyle
 	if m.notePressed {
-		text = "▸ " + text
 		style = confirmationWarnStyle.Bold(true).Underline(true)
 	}
 	return style.Render(WrapText(text, inner))
@@ -1015,11 +1014,14 @@ func (m ConfirmationModel) positionLine(rows, total int) string {
 		end = total
 	}
 	where := "lines " + strconv.Itoa(m.scroll+1) + "-" + strconv.Itoa(end) + " of " + strconv.Itoa(total)
-	if end < total || m.unread() {
+	if end < total || (!m.denyOnly && m.unread()) {
 		return where + " · ↓ to read the rest"
 	}
 	if !m.mustReadWhole() && m.scroll > 0 {
 		return where + " · ↑ to go back"
+	}
+	if m.denyOnly {
+		return where
 	}
 	return where + " · read to the end"
 }
@@ -1059,7 +1061,7 @@ func (m ConfirmationModel) fullView() string {
 		lines = append(lines, "", confirmationBodyStyle.Render(WrapText(summary, inner)))
 	}
 
-	if m.tier == RiskDestructive {
+	if m.tier == RiskDestructive && !m.denyOnly {
 		lines = append(lines, "", confirmationWarnStyle.Render(WrapText(
 			destructiveWarning(m.action, m.riskFromAgent), inner)))
 	}

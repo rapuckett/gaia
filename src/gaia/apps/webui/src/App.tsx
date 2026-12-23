@@ -1148,7 +1148,7 @@ function App() {
 
             <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
             <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
-            <Presence show={showFileBrowser} className="presence--exit-only"><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
+            <Presence show={showFileBrowser} className="presence--exit-only" z={100}><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
             <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
                 <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
             </Presence>

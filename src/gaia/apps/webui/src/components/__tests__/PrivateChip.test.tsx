@@ -162,9 +162,28 @@ describe('whether a new chat will be remembered, said without opening anything',
         getSettings.mockRejectedValue(new Error('backend down'));
         render(<Privacy />);
         expect(screen.queryByText(/Remember across chats/)).not.toBeInTheDocument();
-        await userEvent.click(await screen.findByRole('button', { name: 'Remember across chats: unknown' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Remember across chats' }));
         await userEvent.click(screen.getByRole('button', { name: /^Private chat/ }));
         expect(useChatStore.getState().draftPrivate).toBe(true);
         logged.mockRestore();
+    });
+});
+
+describe('the memory chip label', () => {
+    it('shows no value while the setting is unknown, and never the word unknown', () => {
+        render(<DraftMemoryChip memory="unknown" />);
+        const chip = screen.getByRole('button', { name: 'Remember across chats' });
+        expect(chip).toHaveTextContent(/^Remember across chats$/);
+        expect(screen.queryByText(/unknown|: on|: off/i)).not.toBeInTheDocument();
+    });
+
+    it('says on', () => {
+        render(<DraftMemoryChip memory="on" />);
+        expect(screen.getByRole('button', { name: 'Remember across chats: on' })).toBeInTheDocument();
+    });
+
+    it('says off', () => {
+        render(<DraftMemoryChip memory="off" />);
+        expect(screen.getByRole('button', { name: 'Remember across chats: off' })).toBeInTheDocument();
     });
 });
