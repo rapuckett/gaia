@@ -13,6 +13,7 @@ import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerCo
 import { useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
+import { isolate } from '@webui/i18n/registry';
 import { Button, Disclosure, Stack, Text, TextField } from '@/ui';
 
 import { SetupScrollContext, scrollNodeToTop } from '../setupScroll';
@@ -51,11 +52,19 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
     const [open, setOpen] = useState(seed != null);
     const [url, setUrl] = useState(seed?.url ?? '');
     const [key, setKey] = useState(seed?.key ?? '');
-    const typeFirst = useTypeFirst(url);
+    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: isolate('http://192.168.1.20:13305', 'ltr') }));
+    const urlRef = useRef<ComponentRef<typeof TextInput>>(null);
     const [confirming, setConfirming] = useState(!!seed?.confirming);
     const [error, setError] = useState<unknown>(null);
     const busy = switcher.isPending;
-    const canConnect = !busy && !!url.trim();
+    const askConfirm = () => {
+        if (!url.trim()) {
+            typeFirst.flag();
+            urlRef.current?.focus();
+            return;
+        }
+        setConfirming(true);
+    };
 
     const connect = () => {
         setConfirming(false);
@@ -84,6 +93,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             literal
                             url
                             error={typeFirst.error}
+                            inputRef={urlRef}
                             returnKeyType="next"
                             onSubmitEditing={() => keyRef.current?.focus()}
                             disabled={busy}
@@ -101,8 +111,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             secret
                             returnKeyType="go"
                             onSubmitEditing={() => {
-                                if (!url.trim()) typeFirst.flag();
-                                else if (canConnect) setConfirming(true);
+                                if (!busy) askConfirm();
                             }}
                             inputRef={keyRef}
                             disabled={busy}
@@ -112,8 +121,8 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             label={t('setup.offer.connect')}
                             variant="primary"
                             busy={busy}
-                            disabled={!canConnect}
-                            onPress={() => setConfirming(true)}
+                            disabled={busy}
+                            onPress={askConfirm}
                             testID="other-server-connect"
                         />
                         {error ? <ConnectError error={error} /> : null}
