@@ -2629,6 +2629,8 @@ const messages: Messages = {
     'formNeed.schedulePrompt': 'Digite o que o GAIA deve fazer a cada vez.',
     'formNeed.pickItem': 'Marque pelo menos um item para salvar.',
     'formNeed.spendAmount': 'Digite um valor em dólares, como 20.',
+    'formNeed.adminKey': 'Cole a chave de administrador do seu servidor de modelos.',
+    'formNeed.pickGpu': 'Escolha uma placa de vídeo para usar.',
     'spend.raiseOnPc': 'Você pode diminuir o limite aqui. Para aumentá-lo, use o GAIA no seu PC.',
     'spend.titleExcluded': 'Pelo menos isso: uma resposta interrompida não é contada, pois o custo dela é desconhecido',
     'spend.excluded': 'Não contabilizado: {chat} resposta(s) interrompida(s) aqui, {today} hoje. Uma resposta interrompida não envia a contagem de tokens, então o custo é desconhecido, mas o provedor ainda pode cobrá-la. Os totais são um mínimo.',

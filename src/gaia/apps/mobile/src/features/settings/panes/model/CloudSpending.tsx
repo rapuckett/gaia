@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { formatTotal } from '@webui/components/settings/cloudPrice';
 import { readLimitDraft } from '@webui/utils/spendingLimit.core';
@@ -23,6 +24,8 @@ export function CloudSpending() {
     const allow = useAllowSpendingMonth();
     const allowRefused = useDeviceRefused('POST', ENDPOINTS.spendingAllowMonth);
     const [draft, setDraft] = useState<string | null>(null);
+    const [needed, setNeeded] = useState(false);
+    const amountField = useRef<ComponentRef<typeof TextInput>>(null);
     const report = spending.data;
 
     if (!report) {
@@ -90,21 +93,32 @@ export function CloudSpending() {
             <TextField
                 label={t('settings.spend.limit')}
                 value={text}
-                onChangeText={setDraft}
+                onChangeText={(v) => {
+                    setNeeded(false);
+                    setDraft(v);
+                }}
                 placeholder={t.bare('settings.spend.noLimit')}
                 keyboardType="decimal-pad"
-                error={text.trim() !== '' && !valid ? t('mobileApp.spend.limitInvalid') : undefined}
+                error={needed ? t('formNeed.spendAmount') : text.trim() !== '' && !valid ? t('mobileApp.spend.limitInvalid') : undefined}
                 errorTone="warning"
                 disabled={busy}
+                inputRef={amountField}
                 testID="spend-limit-input"
             />
             <Button
                 variant="secondary"
                 full
                 label={t('settings.advanced.save')}
-                disabled={busy || !mayApply}
+                disabled={busy || (valid && !mayApply)}
                 busy={setLimit.isPending && setLimit.variables !== null}
-                onPress={() => save(parsed)}
+                onPress={() => {
+                    if (!valid) {
+                        setNeeded(true);
+                        amountField.current?.focus();
+                        return;
+                    }
+                    save(parsed);
+                }}
                 testID="spend-limit-save"
             />
             {mayRaise && limit != null ? (

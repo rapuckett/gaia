@@ -2833,6 +2833,8 @@ export const enMessages = {
     'formNeed.schedulePrompt': 'Type what GAIA should do each time.',
     'formNeed.pickItem': 'Tick at least one item to save.',
     'formNeed.spendAmount': 'Type an amount in dollars, like 20.',
+    'formNeed.adminKey': 'Paste your model server\'s admin key.',
+    'formNeed.pickGpu': 'Choose a graphics card to use.',
     'spend.raiseOnPc': 'You can lower the limit here. To raise it, use GAIA on your PC.',
     'spend.titleExcluded': 'At least this much: a stopped answer isn\'t counted, since its cost is unknown',
     'spend.excluded': 'Not counted: {chat} stopped answer(s) here, {today} today. A stopped answer sends no token count, so its cost is unknown, but the provider may still bill it. The totals are a floor.',
