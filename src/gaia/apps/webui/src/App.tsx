@@ -33,6 +33,7 @@ import { useChatStore } from './stores/chatStore';
 import { useUiAuthStore } from './stores/uiAuthStore';
 import { useModelStore } from './stores/modelStore';
 import { restoreFailedText } from './utils/restoreNotice';
+import { InToastDock } from './components/ToastDock';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
 import { useScheduleStore } from './stores/scheduleStore';
@@ -1112,7 +1113,7 @@ function App() {
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
-                    <div className="toast app-restore-toast">{t('model.restore.done')}</div>
+                    <InToastDock><div className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
                 )}
                 <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
                 {restoreNotice && !restoreNotice.ok ? (
@@ -1165,17 +1166,19 @@ function App() {
             {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
             <UpdateIndicator />
             {createError && (
-                <div className="toast toast-dismissible" role="alert">
-                    <span>{createError}</span>
-                    <button
-                        type="button"
-                        className="toast-dismiss"
-                        onClick={() => setCreateError(null)}
-                        aria-label={t('banner.dismiss')}
-                    >
-                        <X size={14} aria-hidden="true" />
-                    </button>
-                </div>
+                <InToastDock>
+                    <div className="toast toast-dismissible" role="alert">
+                        <span>{createError}</span>
+                        <button
+                            type="button"
+                            className="toast-dismiss"
+                            onClick={() => setCreateError(null)}
+                            aria-label={t('banner.dismiss')}
+                        >
+                            <X size={14} aria-hidden="true" />
+                        </button>
+                    </div>
+                </InToastDock>
             )}
         </div>
     );

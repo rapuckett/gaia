@@ -58,6 +58,8 @@ import type { QueuedMessage } from '../utils/messageQueue';
 import { SessionPanel, SessionPanelToggle } from './session-panel/SessionPanel';
 import { MoreMenu } from './MoreMenu';
 import { useHeaderFit } from '../hooks/useHeaderFit';
+import { useToastFloor } from '../hooks/useToastFloor';
+import { InToastDock, TOAST_DOCK_EVENT } from './ToastDock';
 import { PrivateChatButton } from './PrivateChatButton';
 import { PrivateChip } from './PrivateChip';
 import { useChatInternetItem } from './InternetChip';
@@ -215,22 +217,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const attach = useAttachments();
     const [deletingMsgId, setDeletingMsgId] = useState<number | null>(null);
     const { policyToast, showPolicyToast, dismissPolicyToast } = usePolicyToast();
-    // The toast stacks above the composer, however tall its chip row and notices make it.
-    const inputAreaRef = useRef<HTMLDivElement>(null);
-    const [toastBottom, setToastBottom] = useState<number | null>(null);
-    useLayoutEffect(() => {
-        const area = inputAreaRef.current;
-        if (!policyToast || !area) return;
-        const place = () => setToastBottom(Math.round(window.innerHeight - area.getBoundingClientRect().top + 8));
-        place();
-        window.addEventListener('resize', place);
-        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-        observer?.observe(area);
-        return () => {
-            window.removeEventListener('resize', place);
-            observer?.disconnect();
-        };
-    }, [policyToast]);
+    // Toasts stack above the composer, however tall its chip row and notices make it.
+    const inputAreaRef = useToastFloor();
     const [pendingReceiptScroll, setPendingReceiptScroll] = useState<string | null>(null);
     const { exportChat, exportError, clearExportError } = useChatExport(sessionId, session?.title);
     // Why the last rename, private toggle, drop or detach failed.
@@ -478,6 +466,16 @@ export function ChatView({ sessionId }: ChatViewProps) {
         });
         observer.observe(column);
         return () => observer.disconnect();
+    }, [userScrolling]);
+
+    // A toast taking or giving back room under the transcript keeps a reader at the end where they were.
+    useEffect(() => {
+        const keepEnd = () => {
+            const el = messagesScrollRef.current;
+            if (el && isNearBottomRef.current && !userScrolling()) el.scrollTop = el.scrollHeight;
+        };
+        window.addEventListener(TOAST_DOCK_EVENT, keepEnd);
+        return () => window.removeEventListener(TOAST_DOCK_EVENT, keepEnd);
     }, [userScrolling]);
 
     // Auto-scroll (throttled) — scrolls at most once per 100ms while
@@ -2219,26 +2217,28 @@ export function ChatView({ sessionId }: ChatViewProps) {
             )}
 
             {policyToast && (
-                <div className="toast policy-alert-toast" role="alert" style={toastBottom === null ? undefined : { bottom: toastBottom }}>
-                    <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
-                    {policyToast.receiptId ? (
-                        <button
-                            type="button"
-                            className="policy-alert-toast-link"
-                            onClick={() => {
-                                const receiptId = policyToast.receiptId;
-                                if (!receiptId) return;
-                                setNotificationTypeFilter('policy_alert');
-                                setNotificationPanelVisible(true);
-                                setPendingReceiptScroll(receiptId);
-                            }}
-                        >
-                            {t('chat.policyViewReceipt')}
-                        </button>
-                    ) : (
-                        <span className="policy-alert-toast-missing">{t('activity.policy.receiptUnavailable')}</span>
-                    )}
-                </div>
+                <InToastDock>
+                    <div className="toast policy-alert-toast" role="alert">
+                        <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
+                        {policyToast.receiptId ? (
+                            <button
+                                type="button"
+                                className="policy-alert-toast-link"
+                                onClick={() => {
+                                    const receiptId = policyToast.receiptId;
+                                    if (!receiptId) return;
+                                    setNotificationTypeFilter('policy_alert');
+                                    setNotificationPanelVisible(true);
+                                    setPendingReceiptScroll(receiptId);
+                                }}
+                            >
+                                {t('chat.policyViewReceipt')}
+                            </button>
+                        ) : (
+                            <span className="policy-alert-toast-missing">{t('activity.policy.receiptUnavailable')}</span>
+                        )}
+                    </div>
+                </InToastDock>
             )}
 
             {voiceOpen && <VoiceScreen phone={phone} prompt={<PermissionPrompt sessionId={sessionId} />} />}

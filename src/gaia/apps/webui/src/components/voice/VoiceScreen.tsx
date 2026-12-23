@@ -253,6 +253,12 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
                     </div>
                 </div>
                 <div className="vs-lower">
+                    {phone && phoneNotice && (
+                        <div className="vs-toast" role="status">
+                            <span>{t('voice.phoneNotice')}</span>
+                            <button type="button" onClick={dismissPhoneNotice}>{t('voice.gotIt')}</button>
+                        </div>
+                    )}
                     {englishOnly && !failed && <div className="vs-note" role="note">{t('voice.englishOnly')}</div>}
                     {prompt && <div className="vs-prompt">{prompt}</div>}
                     {failed ? <VoiceErrorCard /> : <Captions />}
@@ -286,12 +292,6 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
                 <aside className="vs-log" aria-label={t('voice.did')} hidden={!hasLog}>
                     <WorkLog sheet={false} />
                 </aside>
-            )}
-            {phone && phoneNotice && (
-                <div className="vs-toast" role="status">
-                    <span>{t('voice.phoneNotice')}</span>
-                    <button type="button" onClick={dismissPhoneNotice}>{t('voice.gotIt')}</button>
-                </div>
             )}
         </div>
     );
