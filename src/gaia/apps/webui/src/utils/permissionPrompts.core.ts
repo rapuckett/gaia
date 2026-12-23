@@ -210,6 +210,9 @@ const sentencePair = (name: string): SentencePair => {
 const WRITE = sentencePair('write');
 const EDIT = sentencePair('edit');
 const REPLACE = sentencePair('replace');
+const WRITE_FOLDER = sentencePair('writeFolder');
+const EDIT_FOLDER = sentencePair('editFolder');
+const REPLACE_FOLDER = sentencePair('replaceFolder');
 
 /** Tools whose one-file grant has a whole-sentence Always button. */
 const SENTENCE_FILE_TOOLS: Partial<Record<string, SentencePair>> = {
@@ -222,6 +225,18 @@ const SENTENCE_FILE_TOOLS: Partial<Record<string, SentencePair>> = {
   edit_python_file: EDIT,
   replace_function: REPLACE,
   update_gaia_md: sentencePair('gaiaMd'),
+};
+
+/** Tools whose per-folder grant has a whole-sentence Always button. */
+const SENTENCE_FOLDER_TOOLS: Partial<Record<string, SentencePair>> = {
+  write_file: WRITE_FOLDER,
+  file_write: WRITE_FOLDER,
+  write_python_file: WRITE_FOLDER,
+  write_markdown_file: WRITE_FOLDER,
+  edit_file: EDIT_FOLDER,
+  file_edit: EDIT_FOLDER,
+  edit_python_file: EDIT_FOLDER,
+  replace_function: REPLACE_FOLDER,
 };
 
 const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
@@ -238,7 +253,9 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
 export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
-  const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? ''] : SENTENCE_SCOPES[scope.ref];
+  const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? '']
+    : scope.ref === 'prompt.always.folder' ? SENTENCE_FOLDER_TOOLS[n.tool ?? '']
+    : SENTENCE_SCOPES[scope.ref];
   if (!pair) return null;
   const { action: _action, ...params } = (scope.params ?? {}) as Params;
   return say(pair[everywhere ? 1 : 0], params);
