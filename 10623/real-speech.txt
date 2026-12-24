@@ -68,3 +68,51 @@ The test script and the requests were changed after this run; the product wasn't
   permission-no try 2: FAIL
   permission-no try 3: FAIL
   fast-and-light: NOT RUN
+
+LATER RUN, at 8a6b84f05e, after two fixes
+
+Same setup. It repeats the two-sentence request that failed 3 of 3 in the first run, and the spoken yes. The other cases were not repeated at this commit.
+The chat model is again Gemma-4-E4B on the CPU, so the waits are long.
+"Turn ended" is when the test had read the whole reply, a few milliseconds after the page saw the end of it. So a send can be listed just before it.
+
+voice-tool-two-sentences: PASS (try 1, 283 s)
+  [ok] a typed Hello got an answer (the chat exists)
+  [ok] voice mode opened and listens
+  [ok] the recognizer returned two separate sentences: said "Please read the garden list file in my documents folder. What should I do first?" / heard "Please read the garden list file in my Documents folder." then "What should I do first?"
+  [ok] the second was heard while GAIA was working on the first: first sent at 145084 ms, second heard at 150469 ms, first turn ended at not yet ms
+  [ok] the second sentence was sent after that turn ended: sent "What should I do first?" at 233784 ms, turn ended at 233791 ms
+  [ok] GAIA answered it aloud: You should probably water those tomatoes first; they'll need that hydration right away!
+  [ok] it was sent only once: 3 chat requests: "Hello", "Please read the garden list file in my Documents folder.", "What should I do first?"
+  [ok] the answer names the first thing on the list: Thought for 23s You should probably water those tomatoes first; they'll need that hydration right away! Based on your list, here are your tasks: Water the tomatoes Rake the leaves Plant the tulip bulbs 4:42 PM Answered in 43 s on the CPU
+
+voice-tool-two-sentences: PASS (try 2, 468 s)
+  [ok] a typed Hello got an answer (the chat exists)
+  [ok] voice mode opened and listens
+  [ok] the recognizer returned two separate sentences: said "Please read the garden list file in my documents folder. What should I do first?" / heard "Please read the garden list file in my documents folder." then "What should I do first?"
+  [ok] the second was heard while GAIA was working on the first: first sent at 163699 ms, second heard at 168520 ms, first turn ended at not yet ms
+  [ok] the second sentence was sent after that turn ended: sent "What should I do first?" at 393673 ms, turn ended at 393689 ms
+  [ok] GAIA answered it aloud: If you want to get started right away, watering those tomatoes sounds like a good move! Otherwise, raking or planting tulips are also great next steps.
+  [ok] it was sent only once: 3 chat requests: "Hello", "Please read the garden list file in my documents folder.", "What should I do first?"
+  [ok] the answer names the first thing on the list: Thought for 28s If you want to get started right away, watering those tomatoes sounds like a good move! Otherwise, raking or planting tulips are also great next steps. Based on your list, here are the actions planned for your garden: Water the tomatoes Rake the leaves Plant the tulip bulbs 4:49 PM Answered in 1 min 6 s on the CPU
+
+voice-tool-two-sentences: PASS (try 3, 432 s)
+  [ok] a typed Hello got an answer (the chat exists)
+  [ok] voice mode opened and listens
+  [ok] the recognizer returned two separate sentences: said "Please read the garden list file in my documents folder. What should I do first?" / heard "Please read the garden list file in my documents folder." then "What should I do first?"
+  [ok] the second was heard while GAIA was working on the first: first sent at 152911 ms, second heard at 157100 ms, first turn ended at not yet ms
+  [ok] the second sentence was sent after that turn ended: sent "What should I do first?" at 358871 ms, turn ended at 358883 ms
+  [ok] GAIA answered it aloud: You should probably start by watering those tomatoes! It’s always best to take care of hydration before tackling yard work.
+  [ok] it was sent only once: 3 chat requests: "Hello", "Please read the garden list file in my documents folder.", "What should I do first?"
+  [ok] the answer names the first thing on the list: Thought for 25s You should probably start by watering those tomatoes! It’s always best to take care of hydration before tackling yard work. Based on your garden list, here is the order suggested: Water the tomatoes: This is generally the most urgent task for keeping plants healthy. Rake the leaves: A good follow-up task that keeps things tidy. Plant the tulip bulbs: This can likely wait until after you've handled the daily upkeep like watering and raking. 4:57 PM Answered in 1 min 10 s on the CPU
+
+permission-yes: PASS (try 1, 464 s)
+  [ok] a typed Hello got an answer (the chat exists)
+  [ok] voice mode opened and listens
+  [ok] the recognizer returned the request: said "Please create a text file called shopping that says buy new garden gloves." / heard "Please create a text file called shopping that says by new garden gloves"
+  [ok] the permission card appeared: Allow writing file? /demo/home/Documents/shopping What will be saved by new garden gloves 10:00 left Technical details Keep for every chat, even after GAIA restarts Allow once Always allow changing files in Documents in this chat Deny
+  [ok] GAIA asked aloud, to the end: Writing the shopping list now... | I need your OK for that. Yes or no?
+  [ok] nothing changed on disk while GAIA waited: garden-list.txt, old-leaves.txt
+  [ok] the recognizer returned the yes: said "Yes, go ahead." / heard "Yes, go ahead.", after_speech true
+  [ok] the spoken yes allowed it: {"approved":true,"always":false}
+  [ok] GAIA said how it went: Got it! Just dropped a file called 'shopping' into your documents with those notes.
+  [ok] one new file is on disk with the words asked for, and nothing else changed: before: garden-list.txt, old-leaves.txt / after: garden-list.txt, old-leaves.txt, shopping / new: shopping = "by new garden gloves"
