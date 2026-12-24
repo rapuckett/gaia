@@ -63,6 +63,7 @@ export function ModelSettings() {
     const [chosen, setChosenProvider] = useState<ProviderId>(requested ?? active?.provider ?? 'local');
     // The Add provider tab is open instead of a provider's card.
     const [adding, setAdding] = useState(false);
+    const [addingName, setAddingName] = useState<string>();
     const [confirmRemoveProvider, setConfirmRemoveProvider] = useState(false);
     // The question before GAIA sets the provider up on the user's own Lemonade Server.
     const [serverAsk, setServerAsk] = useState<string | null>(null);
@@ -181,8 +182,12 @@ export function ModelSettings() {
     const activeProvider = active?.provider;
     useEffect(() => { if (activeProvider && !requested) setChosen(activeProvider); }, [activeProvider, requested, setChosen]);
     // A link to the form for adding a provider opens it, since the form is on a tab of its own.
-    const jumpTarget = useChatStore((s) => (s.settingsJump?.section === 'model' ? s.settingsJump.target : null));
-    useEffect(() => { if (jumpTarget) setAdding(jumpTarget === ADD_PROVIDER_TARGET); }, [jumpTarget]);
+    const jump = useChatStore((s) => (s.settingsJump?.section === 'model' ? s.settingsJump : null));
+    useEffect(() => {
+        if (!jump) return;
+        setAdding(jump.target === ADD_PROVIDER_TARGET);
+        setAddingName(jump.addProvider);
+    }, [jump]);
     useEffect(() => {
         setKey('');
         setReplacingKey(false);
@@ -412,7 +417,7 @@ export function ModelSettings() {
                     role="radio"
                     aria-checked={adding}
                     className={`provider-tab provider-tab-add${adding ? ' is-active' : ''}`}
-                    onClick={() => { setAdding(true); setNotice(null); }}
+                    onClick={() => { if (!adding) setAddingName(undefined); setAdding(true); setNotice(null); }}
                 >
                     <Plus size={14} aria-hidden="true" />
                     <span>{t('settings.providers.add')}</span>
@@ -421,7 +426,7 @@ export function ModelSettings() {
 
             {adding && (
                 <section className="settings-card" aria-label={t('settings.providers.addTitle')}>
-                    <AddCloudProvider taken={(providers ?? []).map((p) => p.id)} onAdded={(id, name) => void providerAdded(id, name)} />
+                    <AddCloudProvider key={addingName ?? ''} startOn={addingName} taken={(providers ?? []).map((p) => p.id)} onAdded={(id, name) => void providerAdded(id, name)} />
                 </section>
             )}
 

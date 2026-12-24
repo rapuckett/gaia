@@ -23,6 +23,7 @@ import { isolate, keepTogether } from '../i18n/registry';
 import { keyStoreOf } from '../utils/keyStore';
 import { needsCloudConsent } from '../utils/cloudConsent.core';
 import { LOCAL_PROVIDER, providerName, providerNotice, runModeOfModelId, runModeOfProvider, shownInModelMenus } from '../utils/providerText';
+import { lostModelShort, lostModelText } from '../utils/lostModel';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { MarkedText, markLtr } from './MarkedText';
 import { log } from '../utils/logger';
@@ -557,7 +558,7 @@ export function RunModeChip() {
     const isExpanded = (mode: RunModeId) => searching || expanded[mode];
     const queuedGroup = queued ? groups?.find((g) => g.models.some((m) => sameModelId(queued, m.id))) : undefined;
     // The mode new messages run in: a queued pick already counts.
-    const activeMode: RunModeId | null = active?.model ? runModeOfProvider({ id: active.provider, remote: !!active.remote }) : null;
+    const activeMode: RunModeId | null = active?.model && !(active.lost && active.place === null) ? runModeOfProvider({ id: active.provider, remote: !!active.remote }) : null;
     const currentMode: RunModeId | null = queuedGroup ? modeOf(queuedGroup) : activeMode;
     // The gateway shows only where its menus would list it, or while it is the one in use.
     const shownModes = MODES.filter((mode) => mode !== 'gateway'
@@ -626,6 +627,7 @@ export function RunModeChip() {
 
     /** The line under a mode's name: its chat model, or what stands in the way of using it. */
     const modeState = (mode: RunModeId): { text: string; warning: boolean } | null => {
+        if (active?.lost && !queued && mode === currentMode) return { text: `${lostModelShort(t, active.lost)} · ${active.lost.name}`, warning: true };
         const inMode = groupsIn(mode);
         const target = chatOf(mode);
         const name = target ? displayModelName(target) : null;
@@ -655,7 +657,8 @@ export function RunModeChip() {
         return name ? { text: name, warning: false } : null;
     };
 
-    const chipMode: RunModeId | null = place ? (place.gateway ? 'gateway' : place.remote ? 'cloud' : 'local') : null;
+    const lost = !queued && chipModel === active?.model ? active?.lost : null;
+    const chipMode: RunModeId | null = lost ? (active?.place === 'cloud' ? 'cloud' : null) : place ? (place.gateway ? 'gateway' : place.remote ? 'cloud' : 'local') : null;
     const Icon = chipMode ? MODE_ICONS[chipMode] : HelpCircle;
     const name = chipModel ? displayModelName(chipModel) : t('runMode.noModel');
     const label = chipMode ? t(`runMode.${chipMode}`) : t('runMode.unknown');
@@ -673,6 +676,8 @@ export function RunModeChip() {
             ? t('modelChip.queuedTitle', { model: displayModelName(queued) })
             : active?.config_error
                 ? active.config_error
+                : lost
+                    ? lostModelText(t, lost)
                 : notDownloaded
                     ? t('modelChip.notDownloadedTitle', { name })
                     : !place
@@ -686,7 +691,7 @@ export function RunModeChip() {
             <button
                 ref={anchor}
                 type="button"
-                className={`composer-chip${notDownloaded || queueError || autoSwitchError ? ' is-warning' : ''}`}
+                className={`composer-chip${notDownloaded || lost || queueError || autoSwitchError ? ' is-warning' : ''}`}
                 onClick={() => setOpen((v) => !v)}
                 aria-haspopup="dialog"
                 aria-expanded={open}
@@ -706,6 +711,7 @@ export function RunModeChip() {
                     </span>
                 )}
                 {notDownloaded && <Download size={12} aria-label={t('modelChip.notDownloaded')} />}
+                {lost && !autoSwitchError && <AlertCircle size={12} aria-label={lostModelShort(t, lost)} />}
                 {autoSwitchError && <AlertCircle size={12} aria-label={t('modelChip.switchFailed')} />}
                 <ChevronDown size={12} aria-hidden="true" />
             </button>

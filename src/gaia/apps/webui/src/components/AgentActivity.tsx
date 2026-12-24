@@ -34,7 +34,7 @@ import {
     Clock,
     type LucideIcon,
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
+import { drawMarkdown } from './render/drawMarkdown';
 import remarkGfm from 'remark-gfm';
 import { SAFE_DISALLOWED_ELEMENTS, rehypeRemoteImageLinks, safeUrlTransform } from '../utils/markdown';
 import type { AgentStep } from '../types';
@@ -1314,6 +1314,13 @@ function FlowDone({ step }: { step: AgentStep }) {
 // ── Flow: a note the agent wrote between steps ────────────────────────────
 
 function FlowNote({ text, className = 'flow-note' }: { text: string; className?: string }) {
+    const note = useMemo(() => drawMarkdown({
+        remarkPlugins: [remarkGfm],
+        rehypePlugins: [rehypeRemoteImageLinks],
+        disallowedElements: [...SAFE_DISALLOWED_ELEMENTS],
+        urlTransform: safeUrlTransform,
+        children: text,
+    }), [text]);
     return (
         // An English note in the Arabic UI keeps its full stop at its own end.
         <div
@@ -1321,14 +1328,7 @@ function FlowNote({ text, className = 'flow-note' }: { text: string; className?:
             dir="auto"
             style={className === 'flow-note' ? undefined : { fontSize: '13px', color: 'var(--text-secondary)', padding: '2px 0' }}
         >
-            <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeRemoteImageLinks]}
-                disallowedElements={[...SAFE_DISALLOWED_ELEMENTS]}
-                urlTransform={safeUrlTransform}
-            >
-                {text}
-            </ReactMarkdown>
+            {note}
         </div>
     );
 }

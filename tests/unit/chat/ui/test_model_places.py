@@ -259,6 +259,17 @@ class TestHybrid:
     def test_an_unknown_classifier_is_not_local(self):
         self._save(classifier=CLOUD["id"])
         assert where("hybrid") is None
+        assert active("hybrid")["place"] is None
+
+    def test_a_cloud_classifier_never_runs_on_this_pc(self):
+        """The data-stays-here check counts the classifier, which reads the text too."""
+        from gaia.llm import local_model
+
+        self._save(classifier="fireworks.small")
+        assert local_model.cloud_provider_of("hybrid") == "fireworks"
+        assert local_model.runs_on_this_pc("hybrid") is False
+        assert chat._runs_on_this_pc("hybrid") is False
+        assert active("hybrid")["place"] == "cloud"
 
     def test_all_local_stays_local(self):
         self._save()

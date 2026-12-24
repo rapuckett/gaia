@@ -40,6 +40,10 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   and speech. Pictures and email are off in Light and Balanced.
 - **`gaiacpp --all-features`** leaves nothing out because of the chat model.
   `--no-pictures` turns pictures off.
+- **A saved `fireworks.deepseek-v4p1-flash` moves to `fireworks.deepseek-v4p1-flash-1214`.**
+  Fireworks removes the older model on January 19, 2027. The terminal UI and `gaiacpp`
+  use its replacement and the terminal UI says so once. A host that passes the old id
+  itself must change it. Developer mode now runs on the new id only.
 - **The terminal UI is 0.28.1, up from 0.25.0.** Each release of this package now
   pins the newest published terminal UI and `gaiacpp` instead of repeating the last
   pin.
