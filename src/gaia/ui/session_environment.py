@@ -475,10 +475,11 @@ def add_folder(db: ChatDatabase, session_id: str, path: str) -> None:
     grant_folder(db, session_id, path)
 
 
-def grant_folder(db: ChatDatabase, session_id: str, path: str) -> None:
+def grant_folder(db: ChatDatabase, session_id: str, path: str) -> str:
     """:func:`add_folder` for a chat whose agent is known to take folders.
 
     A new chat's agent was asked once, by :func:`check_new_chat_folders`.
+    Returns the resolved path that was granted.
     """
     target = check_folder(path)
     env = load(db, session_id)
@@ -511,6 +512,7 @@ def grant_folder(db: ChatDatabase, session_id: str, path: str) -> None:
     logger.info("Chat %s may now use %s", session_id, target)
     _update_workspace(session_id, folders)
     _widen_running_relay_workspace(session_id, folders)
+    return str(target)
 
 
 def remove_folder(db: ChatDatabase, session_id: str, path: str) -> None:
