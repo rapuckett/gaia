@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { Platform, View } from 'react-native';
+import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
@@ -17,7 +17,8 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
-import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
+import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme } from '@/ui';
+import { Fade } from '@/ui/layout/VScrollFade';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -100,6 +101,9 @@ function useOlderAbove() {
     const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
+    const { colors } = useTheme();
+    const { olderAbove, measure } = useOlderAbove();
+    const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y });
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation || parseScheduleRunMarker(m.content)).reverse(), [messages]);
@@ -215,7 +219,14 @@ function useOlderAbove() {
                 keyExtractor={(m) => String(m.id)}
                 renderItem={renderItem}
                 ListHeaderComponent={header}
-                onScroll={onScroll}
+                onScroll={(e) => {
+                    scrolled(e);
+                    onScroll(e);
+                }}
+                // Android can drop the last scroll event, which would leave the fade over the first message.
+                onScrollEndDrag={scrolled}
+                onMomentumScrollEnd={scrolled}
+                onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
                 windowSize={WINDOW_SIZE}
@@ -223,8 +234,15 @@ function useOlderAbove() {
                 maxToRenderPerBatch={BATCH_ROWS}
                 removeClippedSubviews={Platform.OS === 'android'}
                 onScrollToIndexFailed={onScrollToIndexFailed}
-                onContentSizeChange={onContentSizeChange}
+                onContentSizeChange={(width, height) => {
+                    measure({ content: height });
+                    onContentSizeChange(width, height);
+                }}
+                testID="transcript"
             />
+            <Presence show={olderAbove} style={TOP_EDGE}>
+                <Fade side="top" color={colors.bgPrimary} testID="transcript-fade" />
+            </Presence>
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>
     );
