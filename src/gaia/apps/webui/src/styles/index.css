@@ -1252,3 +1252,16 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* The startup failure screen's buttons and Details are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .startup-failed-actions :is(.btn-primary, .btn-secondary) {
+        height: auto;
+        min-height: 44px;
+    }
+    .startup-failed-details summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
