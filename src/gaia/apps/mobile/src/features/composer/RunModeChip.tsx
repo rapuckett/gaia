@@ -14,7 +14,7 @@ import { placeOfActive } from '@/features/cloud-consent/guard';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
-import { CircleHelp, Download, TriangleAlert } from '@/ui/icons';
+import { Bot, CircleHelp, Download, TriangleAlert } from '@/ui/icons';
 
 import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
@@ -110,11 +110,11 @@ export function RunModeChip(props: RunModeSheetOptions) {
     const active = useActiveModel({ poll: true }).data;
 
     const place = active ? placeOfActive(active) : null;
-    const picked = activeRunMode(active);
-    // A PC can answer from the cloud while its provider still says local, as a hybrid setup does.
-    const mode: RunModeId | null = picked === 'local' && place?.where === 'cloud' ? 'cloud' : picked;
-    const label = mode ? t(`runMode.${mode}`) : t('runMode.unknown');
+    const mode: RunModeId | null = activeRunMode(active);
+    // A model whose place the PC can't say is named alone, with no word about where.
+    const unplaced = !mode && !!active?.model;
     const name = active?.display_name || active?.model || t.bare('runMode.noModel');
+    const label = mode ? t(`runMode.${mode}`) : unplaced ? name : t('runMode.unknown');
     // A queued switch to the other mode is named by the mode; within a mode, by the model.
     const next = queued ? `${queued.mode !== mode ? t.bare(`runMode.${queued.mode}`) : isolate(queued.name, 'ltr')} ${t.bare('modelChip.next')}` : null;
     const notDownloaded = active?.downloaded === false;
@@ -124,16 +124,19 @@ export function RunModeChip(props: RunModeSheetOptions) {
           ? active.config_error
           : notDownloaded
             ? t('modelChip.notDownloadedTitle', { name })
-            : !mode
-              ? t('modelStatus.unknownPlace')
-              : `${isolate(name, 'ltr')} · ${place?.where === 'cloud' ? t('modelStatus.runsRemote', { name: place.name || t.bare('mobileApp.settings.privacy.cloudProvider') }) : t('modelStatus.runsHere')}`;
-    const spoken = t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
+            : unplaced
+              ? undefined
+              : !mode
+                ? t('modelStatus.unknownPlace')
+                : `${isolate(name, 'ltr')} · ${place?.where === 'cloud' ? t('modelStatus.runsRemote', { name: place.name || t.bare('mobileApp.settings.privacy.cloudProvider') }) : t('modelStatus.runsHere')}`;
+    const spoken = unplaced ? t('mobileApp.runMode.modelOnly', { name: isolate(name, 'ltr') }) : t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
     return (
         <>
             <ControlChip
                 label={label}
                 place={next}
-                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : CircleHelp}
+                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : unplaced ? Bot : CircleHelp}
+                value={unplaced ? 'ltr' : undefined}
                 warning={notDownloaded || !!switchError}
                 iconColor={mode ? hueColor(colors, PLACE_HUES[mode]) : undefined}
                 accessibilityHint={queued ? undefined : hint}

@@ -6552,6 +6552,7 @@ const messages: Messages = {
     'mobileApp.schedules.openChatHint': 'Abre su chat',
     'mobileApp.a11y.named': '{action}: {name}',
     'mobileApp.runMode.chipAria': 'Modelo: {name}, {place}',
+    'mobileApp.runMode.modelOnly': "Modelo: {name}",
     'mobileApp.resources.closeStrip': 'Cerrar la barra de uso de recursos',
     'mobileApp.schedules.emptyTitle': 'Aún no hay tareas programadas',
     'mobileApp.schedules.emptyHint': 'Crea una para que GAIA haga un trabajo por ti en un horario, como un resumen matutino.',

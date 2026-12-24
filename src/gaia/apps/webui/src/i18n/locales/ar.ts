@@ -5654,6 +5654,7 @@ const messages: Messages = {
     'mobileApp.schedules.openChatHint': 'يفتح محادثتها',
     'mobileApp.a11y.named': '{action}: {name}',
     'mobileApp.runMode.chipAria': 'النموذج: {name}، {place}',
+    'mobileApp.runMode.modelOnly': "النموذج: {name}",
     'mobileApp.resources.closeStrip': 'إغلاق شريط استخدام الموارد',
     'mobileApp.schedules.emptyTitle': 'لا توجد مهام مجدولة بعد',
     'mobileApp.schedules.emptyHint': 'أنشئ واحدة ليُنفّذ GAIA مهمة لك حسب جدول، مثل ملخص الصباح.',

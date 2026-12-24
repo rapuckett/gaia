@@ -5275,6 +5275,7 @@ const messages: Messages = {
     'mobileApp.schedules.openChatHint': 'Öffnet den zugehörigen Chat',
     'mobileApp.a11y.named': '{action}: {name}',
     'mobileApp.runMode.chipAria': 'Modell: {name}, {place}',
+    'mobileApp.runMode.modelOnly': "Modell: {name}",
     'mobileApp.resources.closeStrip': 'Ressourcennutzung-Leiste schließen',
     'mobileApp.schedules.emptyTitle': 'Noch keine geplanten Aufgaben',
     'mobileApp.schedules.emptyHint': 'Erstelle eine, damit GAIA einen Auftrag nach Zeitplan für dich ausführt, zum Beispiel eine Morgenzusammenfassung.',
