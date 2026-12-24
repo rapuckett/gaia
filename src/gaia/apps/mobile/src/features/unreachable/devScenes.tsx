@@ -34,6 +34,8 @@ export interface UnreachableScene {
     never?: boolean;
     /** The real start: "Starting GAIA…" over a PC that says nothing. */
     launch?: boolean;
+    /** A check goes unanswered, so "Checking…" stays its full 5 s. */
+    slowCheck?: boolean;
     /** The PC answers again this long after the scene opens. */
     backAfterMs?: number;
 }
@@ -45,6 +47,7 @@ export const UNREACHABLE_SCENES = {
     sheet: { screen: 'chat', sheet: true },
     'sheet-tailscale': { screen: 'chat', sheet: true, tailnet: true },
     'sheet-never-connected': { screen: 'chat', sheet: true, never: true },
+    'sheet-checking': { screen: 'chat', sheet: true, slowCheck: true },
     launch: { screen: 'chat', launch: true },
     back: { screen: 'chat', backAfterMs: 5_000 },
 } satisfies Record<string, UnreachableScene>;
@@ -68,7 +71,7 @@ function awayClient(scene: UnreachableScene, up: () => boolean): GaiaClient {
             if (typeof value !== 'function') return value;
             return (...args: unknown[]) => {
                 if (up()) return (value as (...a: unknown[]) => unknown).apply(target, args);
-                return scene.launch ? new Promise(() => undefined) : Promise.reject(new GaiaNetworkError(HOME.origin, new Error('Connection refused')));
+                return scene.launch || (scene.slowCheck && key === 'health') ? new Promise(() => undefined) : Promise.reject(new GaiaNetworkError(HOME.origin, new Error('Connection refused')));
             };
         },
     });
