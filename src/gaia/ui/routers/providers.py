@@ -87,6 +87,7 @@ from .spending import PriceCard
 
 if TYPE_CHECKING:
     from gaia.llm.gateway import GatewayKey
+    from gaia.llm.inference_location import InferenceLocation
 
 logger = get_logger(__name__)
 
@@ -1063,6 +1064,40 @@ def _learn_cloud_models(model_id: str) -> None:
         logger.info("Could not tell whether %s is a cloud model: %s", model_id, e)
 
 
+def _learn_places(model_id: str) -> None:
+    """Read Lemonade's list once when where *model_id* runs is still unknown.
+
+    Raises:
+        HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
+    """
+    from gaia.llm.hybrid import reading_models
+
+    from .._chat_helpers import model_place
+
+    unknown = next(
+        (m for m in reading_models(model_id) if model_place(m) is None), None
+    )
+    if unknown is None:
+        return
+    try:
+        _listed_as_cloud(unknown)
+    except ProviderError as e:
+        # Answered as unknown (null), never as local.
+        logger.info("Could not tell where %s runs: %s", unknown, e)
+
+
+def provider_network(provider: Optional[str]) -> Optional[str]:
+    """Where a provider the user added is, never its address; None for any other."""
+    from gaia.config import GaiaConfigError
+    from gaia.llm.cloud_providers import network_of
+
+    try:
+        return network_of(provider)
+    except GaiaConfigError as e:
+        logger.warning("Can't tell where provider %s is: %s", provider, e)
+        return None
+
+
 def _is_cloud(model_id: str) -> bool:
     """True when a cloud provider answers *model_id*, reading Lemonade's list if needed."""
     _learn_cloud_models(model_id)
@@ -1090,14 +1125,16 @@ def display_name(model_id: str) -> str:
 def _active_view(db: ChatDatabase) -> Dict[str, Any]:
     from gaia.config import GaiaConfigError
 
+    from .._chat_helpers import image_reading_location, model_place
     from ..database import resolved_default_model
 
     chosen = (db.get_setting("custom_model") or "").strip()
     try:
         # The model a new chat starts on, so the chip never names another.
         model = chosen or resolved_default_model()
-        _learn_cloud_models(model)
-        cloud = cloud_provider_name(model)
+        _learn_places(model)
+        place = model_place(model)
+        images = image_reading_location(model)
     except (GaiaConfigError, HybridConfigError) as e:
         # A new chat cannot start either; say why rather than name a model.
         return {
@@ -1110,17 +1147,34 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
             "is_default": True,
             "config_error": str(e),
         }
+    cloud = place is not None and place.remote
+    if place is None or (cloud and not place.provider):
+        label = display_name(model)
+    else:
+        label = model_label(model)
     return {
         # The provider tab; ``local`` for a cloud provider GAIA has no tab for.
         "provider": provider_of(model),
         "model": model,
         "display_name": display_name(model),
-        "label": model_label(model),
-        "remote": cloud is not None,
-        "provider_name": cloud,
+        "label": label,
+        "remote": cloud,
+        "provider_name": _name(place.provider) if cloud and place.provider else None,
         "is_default": not chosen,
         "config_error": None,
         **_new_chat_location(model, chosen or None),
+        **_place_fields("images", images),
+    }
+
+
+def _place_fields(kind: str, loc: Optional["InferenceLocation"]) -> Dict[str, Any]:
+    """*loc* as the ``<kind>_remote`` / ``<kind>_provider*`` fields, null when unknown."""
+    provider = (loc.provider or None) if loc else None
+    return {
+        f"{kind}_remote": loc.remote if loc else None,
+        f"{kind}_provider": provider,
+        f"{kind}_provider_name": loc.display if provider else None,
+        f"{kind}_provider_network": provider_network(provider),
     }
 
 
@@ -1135,11 +1189,11 @@ def _new_chat_location(model: str, custom_model: Optional[str]) -> Dict[str, Any
     loc = session_inference_location(
         {"agent_type": NEW_CHAT_AGENT, "model": model}, custom_model
     )
-    if loc is None:
-        return {"inference_remote": None, "inference_description": None}
     return {
-        "inference_remote": loc.remote,
-        "inference_description": loc.notice() if loc.model else None,
+        **_place_fields("inference", loc),
+        "inference_description": (
+            loc.notice() if loc and loc.model and loc.provider else None
+        ),
     }
 
 
@@ -1436,6 +1490,9 @@ class FeaturesChanged(WireModel):
     turned_off: List[str]
 
 
+ProviderNetworkPlace = Literal["this_pc", "local_network", "internet"]
+
+
 class ProviderActiveView(WireModel):
     """The model new turns run, and where a new chat would be answered."""
 
@@ -1447,8 +1504,20 @@ class ProviderActiveView(WireModel):
     provider_name: Optional[str]
     is_default: bool
     config_error: Optional[str]
+    #: The ``*_remote`` fields are null when GAIA can't tell; ``remote`` is then
+    #: false, so only they may be read as "stays on this PC".
     inference_remote: Optional[bool] = None
+    #: Null with ``inference_remote`` true: more than one provider may read it.
+    inference_provider: Optional[str] = None
+    inference_provider_name: Optional[str] = None
+    #: Where a provider the user added is; null for any other. Never its address.
+    inference_provider_network: Optional[ProviderNetworkPlace] = None
     inference_description: Optional[str] = None
+    #: Where images and scanned pages are read when a document is indexed.
+    images_remote: Optional[bool] = None
+    images_provider: Optional[str] = None
+    images_provider_name: Optional[str] = None
+    images_provider_network: Optional[ProviderNetworkPlace] = None
     #: Set by a switch that moved Settings › Abilities › Features.
     features_changed: Optional[FeaturesChanged] = None
 

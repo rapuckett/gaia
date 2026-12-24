@@ -112,6 +112,55 @@
           }
         ]
       },
+      "images_provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider"
+      },
+      "images_provider_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider Name"
+      },
+      "images_provider_network": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "local_network",
+              "internet"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider Network"
+      },
+      "images_remote": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Remote"
+      },
       "inference_description": {
         "anyOf": [
           {
@@ -122,6 +171,44 @@
           }
         ],
         "title": "Inference Description"
+      },
+      "inference_provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider"
+      },
+      "inference_provider_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider Name"
+      },
+      "inference_provider_network": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "local_network",
+              "internet"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider Network"
       },
       "inference_remote": {
         "anyOf": [
@@ -12965,6 +13052,55 @@
           }
         ]
       },
+      "images_provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider"
+      },
+      "images_provider_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider Name"
+      },
+      "images_provider_network": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "local_network",
+              "internet"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Provider Network"
+      },
+      "images_remote": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Remote"
+      },
       "inference_description": {
         "anyOf": [
           {
@@ -12975,6 +13111,44 @@
           }
         ],
         "title": "Inference Description"
+      },
+      "inference_provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider"
+      },
+      "inference_provider_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider Name"
+      },
+      "inference_provider_network": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "local_network",
+              "internet"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider Network"
       },
       "inference_remote": {
         "anyOf": [
@@ -15526,6 +15700,22 @@
           }
         ],
         "title": "Inference Provider Name"
+      },
+      "inference_provider_network": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "local_network",
+              "internet"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Inference Provider Network"
       },
       "inference_remote": {
         "anyOf": [

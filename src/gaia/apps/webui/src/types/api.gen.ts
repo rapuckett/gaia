@@ -489,7 +489,14 @@ export interface ActiveModelResponse {
   display_name: string | null;
   downloaded: boolean | null;
   features_changed?: FeaturesChanged | null;
+  images_provider?: string | null;
+  images_provider_name?: string | null;
+  images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
+  images_remote?: boolean | null;
   inference_description?: string | null;
+  inference_provider?: string | null;
+  inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   is_default: boolean;
   label: string | null;
@@ -3593,7 +3600,14 @@ export interface ProviderActiveView {
   config_error: string | null;
   display_name: string | null;
   features_changed?: FeaturesChanged | null;
+  images_provider?: string | null;
+  images_provider_name?: string | null;
+  images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
+  images_remote?: boolean | null;
   inference_description?: string | null;
+  inference_provider?: string | null;
+  inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   is_default: boolean;
   label: string | null;
@@ -4088,6 +4102,7 @@ export interface SessionResponse {
   inference_description?: string | null;
   inference_provider?: string | null;
   inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   kind?: string;
   last_run_status?: string | null;
