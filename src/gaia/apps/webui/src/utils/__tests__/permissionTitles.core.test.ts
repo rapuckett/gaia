@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { enMessages } from '../../i18n/locales/en';
 import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
-import { permissionPromptText, PLAIN_TITLES, plainTitleKey, TITLE_SERVER_CHARS } from '../permissionPrompts.core';
+import { mailBccOnly, mailFieldEmpty, permissionPromptText, PLAIN_TITLES, plainTitleKey, splitMailHeader, unlistedToolName } from '../permissionPrompts.core';
 
 const root = path.resolve(__dirname, '../../../../../../..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -88,11 +88,37 @@ describe('a connector tool asks with the server named', () => {
     expect(permissionPromptText({ type: 'permission_request', ...mcp } as GaiaNotification).question).toBe('GAIA needs your OK before Tide Tables runs tide height.');
   });
 
-  it('cuts a long server name in the middle in the title only', () => {
+  it('keeps a long server name whole in the title and the question', () => {
     const long = 'Harbour Authority Tide Tables And Marine Forecasts';
     const { heading, question } = permissionPromptText({ type: 'permission_request', ...mcp, mcpServerLabel: long } as GaiaNotification);
-    expect(heading).toContain('…');
-    expect(Array.from(heading.replace('Let GAIA use ', '').replace('?', '')).length).toBeLessThanOrEqual(TITLE_SERVER_CHARS);
+    expect(heading).toBe(`Let GAIA use ${long}?`);
     expect(question).toContain(long);
+  });
+});
+
+describe('the rows a card adds under its title', () => {
+  const named = (tool: string | undefined, over: Partial<GaiaNotification> = {}) => unlistedToolName({ type: 'permission_request', tool, ...over } as GaiaNotification);
+
+  it('names only a tool with no title of its own', () => {
+    expect(named('frob_widget')).toBe('frob_widget');
+    expect(named('frob_widget', { toolLabel: 'frobbing' })).toBe('frobbing');
+    for (const tool of ['run_shell_command', 'allow_path_access', 'trust_project_folder', 'mcp_tide_tide_height', undefined]) expect(named(tool), tool).toBeNull();
+    expect(named('write_files', { toolArgs: { folder: '/srv', files: [{ path: '/srv/a.md', content: 'x' }] } })).toBeNull();
+  });
+
+  it('calls a To or Cc empty only when nothing is in it', () => {
+    expect(['', '  '].every((value) => mailFieldEmpty('To', value) && mailFieldEmpty('Cc', value))).toBe(true);
+    expect(mailFieldEmpty('Bcc', '')).toBe(false);
+    expect(mailFieldEmpty('To', '\ufeff')).toBe(false);
+    expect(mailFieldEmpty('To', 'ana@example.com')).toBe(false);
+  });
+
+  it('knows a send that reaches people by Bcc alone', () => {
+    const bccOnly = (header: string) => mailBccOnly(splitMailHeader(`${header}\nSubject: Hi\n\nHello`)!);
+    expect(bccOnly('To: \nCc: \nBcc: cy@example.com')).toBe(true);
+    expect(bccOnly('To: \nBcc: cy@example.com')).toBe(true);
+    expect(bccOnly('To: ana@example.com\nBcc: cy@example.com')).toBe(false);
+    expect(bccOnly('To: \nCc: ben@example.com\nBcc: cy@example.com')).toBe(false);
+    expect(bccOnly('To: \nBcc: ')).toBe(false);
   });
 });

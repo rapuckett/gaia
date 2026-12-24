@@ -53,6 +53,7 @@
     font-size: 14px;
     font-weight: var(--fw-title);
     line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 .perm-card-detail {
@@ -382,6 +383,16 @@
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+}
+
+/* A fade over a whole row, so the last visible file name fades out instead of being cut through. */
+.perm-card-head.has-more:has(.perm-files) {
+    mask-image: linear-gradient(to bottom, black calc(100% - 44px), transparent);
+}
+
+/* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
+.perm-card:has([data-testid="perm-tool-rows"]) {
+    max-height: 75vh;
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */

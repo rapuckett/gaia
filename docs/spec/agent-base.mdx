@@ -353,7 +353,10 @@ under `tool_docs`, once per tool per turn.
 
 A failed model call's answer opens with who serves the model: the provider
 (`Fireworks AI`, `Anthropic Claude`, `Lemonade on this machine`), or the address
-of a model server the user configured.
+of a model server the user configured. `Lemonade on this machine` appears only for
+a model GAIA can prove runs here (one it declares, or one Lemonade lists with a
+local recipe); any other model reads `Lemonade`, and the system prompt says GAIA
+can't tell whether it runs on this PC or with a cloud provider.
 
 ### Helper Methods
 

@@ -57,10 +57,11 @@ describe('a connector card', () => {
         expect(screen.getByTestId('perm-row-from')).toHaveTextContent('Tide Tables');
     });
 
-    it('shows the whole server name in the From row though the title cuts it', () => {
+    it('shows the whole server name in the title and the From row, never cut', () => {
         const long = 'Harbour Authority Tide Tables And Marine Forecasts';
         show({ ...mcp, mcpServerLabel: long });
-        expect(screen.getByRole('heading')).toHaveTextContent('…');
+        expect(screen.getByRole('heading')).toHaveTextContent(long);
+        expect(screen.getByRole('heading')).not.toHaveTextContent('…');
         expect(screen.getByTestId('perm-row-from')).toHaveTextContent(long);
     });
 });
