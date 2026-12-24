@@ -125,7 +125,7 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
                             testID="unreachable-offline"
                         />
                     ) : null}
-                    <Button full variant="ghost" label={t('mobile.close')} onPress={onClose} testID="unreachable-close" />
+                    <Button full variant="secondary" label={t('mobile.close')} onPress={onClose} testID="unreachable-close" />
                 </Stack>
             }
         >
