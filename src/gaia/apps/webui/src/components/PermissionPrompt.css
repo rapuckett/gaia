@@ -332,6 +332,16 @@
     font-weight: var(--fw-text);
 }
 
+/* An empty To or Cc says so, quietly; a send that reaches people by Bcc alone is the unusual case, in the warning tone. */
+.perm-mail-header .perm-mail-none {
+    color: var(--text-secondary);
+}
+
+.perm-mail-header dt:has(+ .perm-mail-bcc-only),
+.perm-mail-header .perm-mail-bcc-only {
+    color: var(--warning);
+}
+
 /* What a call runs: never collapsed, never off the side. Long text scrolls down inside its box. */
 .perm-card-run {
     position: relative;

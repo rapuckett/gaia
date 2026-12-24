@@ -339,7 +339,7 @@ func TestNativeAgentUsesGaiasOwnServerAndAsksBeforeAnOutsideWrite(t *testing.T) 
 	// The turn's closing line, so the next message is typed into an idle chat.
 	tui.waitFor(map[string]any{"contains": "tokens"})
 	tui.say("write-outside please")
-	tui.waitFor(map[string]any{"contains": "Write this file?"})
+	tui.waitFor(map[string]any{"contains": "Save this file?"})
 	tui.waitFor(map[string]any{"contains": "outside this chat's folders"})
 	if _, err := os.Stat(outside); err == nil {
 		t.Fatalf("%s was written before the prompt was answered", outside)
