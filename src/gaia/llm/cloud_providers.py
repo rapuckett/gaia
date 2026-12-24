@@ -54,8 +54,11 @@ _ID_RE = re.compile(r"[a-z0-9][a-z0-9_]{0,31}", re.ASCII)
 #: An HTTP header name (RFC 9110 token).
 _HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}", re.ASCII)
 _MAX_NAME = 40
-#: Names that only ever resolve on the network the PC is on.
-_LOCAL_NAME_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal")
+#: The home or office network; link-local and 100.64/10 are not in it.
+_PRIVATE_RANGES = tuple(
+    ipaddress.ip_network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+)
 _MAX_PREFIX = 128
 
 DEFAULT_AUTH_HEADER_NAME = "Authorization"
@@ -197,10 +200,11 @@ def name_of(provider: str) -> Optional[str]:
 
 def network_of(provider: Optional[str]) -> Optional[str]:
     """Where an added provider's saved address is: ``this_pc``, ``local_network``
-    or ``internet``; None for a provider the user didn't add.
+    or ``internet``; None when its address doesn't settle it, or for a provider
+    the user didn't add.
 
-    Read from the address alone, with no name lookup: an ordinary domain name
-    counts as ``internet`` even when a private DNS points it somewhere nearer.
+    Never looks a name up, so every name but ``localhost`` is None, as are
+    link-local, carrier-grade NAT (Tailscale) and wildcard addresses.
     """
     entry = find(provider)
     if entry is None:
@@ -211,12 +215,13 @@ def network_of(provider: Optional[str]) -> Optional[str]:
     try:
         ip = ipaddress.ip_address(host.partition("%")[0])
     except ValueError:
-        near = "." not in host or host.endswith(_LOCAL_NAME_SUFFIXES)
-        return "local_network" if near else "internet"
+        return None
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    if ip.is_loopback or ip.is_unspecified:
+    if ip.is_loopback:
         return "this_pc"
-    return "internet" if ip.is_global else "local_network"
+    if any(ip in network for network in _PRIVATE_RANGES):
+        return "local_network"
+    return "internet" if ip.is_global and not ip.is_multicast else None
 
 
 def slug(name: str) -> str:
