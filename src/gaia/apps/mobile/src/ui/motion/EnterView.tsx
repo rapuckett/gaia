@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type EntryExitAnimationFunction, type SharedValue } from 'react-native-reanimated';
 import { ENTERING_ENABLED, enteringFrom, exitingFrom } from './layoutAnimations';
 import type { MotionSpec, PresenceKind } from './spec';
 import { useMotion } from './useMotion';
@@ -14,6 +14,24 @@ export const ENTER_FROM_OPACITY = 0.01;
 export const ENTER_SETTLE_MARGIN_MS = 150;
 /** The height limit once a height enter has finished: far above any row, so the content sizes itself again. */
 export const OPEN_HEIGHT = 100000;
+
+/** Reanimated ends every animation at once under Reduce Motion unless told otherwise; a fade that moves nothing is what our rule keeps there. */
+export function reduceMotionFor({ offset, height }: Pick<MotionSpec, 'offset' | 'height'>): ReduceMotion {
+    return offset === 0 && !height ? ReduceMotion.Never : ReduceMotion.System;
+}
+
+/** The enter or exit of a spec that only fades, which still runs under Reduce Motion. */
+function fadeOnly({ duration, easing }: MotionSpec, from: number, to: number): EntryExitAnimationFunction {
+    const reduceMotion = ReduceMotion.Never;
+    return () => {
+        'worklet';
+        const config = { duration, easing: Easing.bezier(easing[0], easing[1], easing[2], easing[3]), reduceMotion };
+        return { initialValues: { opacity: from }, animations: { opacity: withTiming(to, config) } };
+    };
+}
+
+const enteringOf = (spec: MotionSpec) => (spec.offset === 0 && !spec.height ? fadeOnly(spec, 0, 1) : enteringFrom(spec));
+const exitingOf = (spec: MotionSpec) => (spec.offset === 0 && !spec.height ? fadeOnly(spec, 1, 0) : exitingFrom(spec));
 
 export interface EnterFrame {
     opacity: number;
@@ -40,13 +58,13 @@ export function useEnterStyle(spec: MotionSpec): { style: ReturnType<typeof useA
     const measured = useSharedValue(0);
     const { offset, height, duration, easing } = spec;
     useEffect(() => {
-        progress.value = withTiming(1, { duration, easing: Easing.bezier(easing[0], easing[1], easing[2], easing[3]) });
+        progress.value = withTiming(1, { duration, easing: Easing.bezier(easing[0], easing[1], easing[2], easing[3]), reduceMotion: reduceMotionFor({ offset, height }) });
         const settle = setTimeout(() => {
             cancelAnimation(progress);
             progress.value = 1;
         }, duration + ENTER_SETTLE_MARGIN_MS);
         return () => clearTimeout(settle);
-    }, [progress, duration, easing]);
+    }, [progress, duration, easing, offset, height]);
     const style = useAnimatedStyle(() => enterFrame({ offset, height }, progress.value, measured.value));
     return { style, progress, measured };
 }
@@ -63,8 +81,8 @@ export interface EnterViewProps {
 /** iOS and web: reanimated's layout-animation `entering` and `exiting`. */
 function LayoutEnterView({ kind = 'fade', style, children, ...rest }: EnterViewProps) {
     const { enter, exit } = useMotion();
-    const entering = useMemo(() => enteringFrom(enter(kind)), [enter, kind]);
-    const exiting = useMemo(() => exitingFrom(exit(kind)), [exit, kind]);
+    const entering = useMemo(() => enteringOf(enter(kind)), [enter, kind]);
+    const exiting = useMemo(() => exitingOf(exit(kind)), [exit, kind]);
     // A collapsing height needs the overflow clipped; reanimated keeps the unmounted view on screen until its exit finishes.
     const clip = enter(kind).height ? CLIP : null;
     return (
@@ -78,7 +96,7 @@ function LayoutEnterView({ kind = 'fade', style, children, ...rest }: EnterViewP
 function StyleEnterView({ kind = 'fade', style, children, ...rest }: EnterViewProps) {
     const { enter, exit } = useMotion();
     const spec = useMemo(() => enter(kind), [enter, kind]);
-    const exiting = useMemo(() => exitingFrom(exit(kind)), [exit, kind]);
+    const exiting = useMemo(() => exitingOf(exit(kind)), [exit, kind]);
     const { style: enterStyle, measured } = useEnterStyle(spec);
     const onLayout = (e: LayoutChangeEvent) => {
         measured.set(e.nativeEvent.layout.height);
