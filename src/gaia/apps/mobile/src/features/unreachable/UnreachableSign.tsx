@@ -9,6 +9,7 @@ import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { IconButton, Icon, Presence, Pressable, Row, Stack, Text } from '@/ui';
 import { TriangleAlert } from '@/ui/icons';
 
+import { CollapsingLine } from './CollapsingLine';
 import { usePcName } from './usePcName';
 
 function onPress() {
@@ -55,8 +56,8 @@ function DrawerSign() {
 export function UnreachableDrawerLine() {
     const shown = useUnreachableSignStore((s) => s.shown);
     return (
-        <Presence show={shown} kind="height">
+        <CollapsingLine show={shown}>
             <DrawerSign />
-        </Presence>
+        </CollapsingLine>
     );
 }

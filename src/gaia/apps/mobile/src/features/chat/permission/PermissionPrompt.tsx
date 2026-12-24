@@ -47,12 +47,12 @@ import {
     calendarFacts,
     CALENDAR_WRITE_TOOLS,
     unseen,
-    unseenCode,
     unseenCommand,
+    unseenSourceCode,
     unseenStrict,
     unseenWith,
-    visibleCode,
     visibleCommand,
+    visibleSourceCode,
     visibleStrict,
     visibleText,
     visibleWith,
@@ -168,7 +168,7 @@ const shownPath = (path: string): string => countBlanks(visibleStrict(path));
 const keepNames = (path: string): string => path.replace(/ /g, '\u00A0');
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
 // Only Python keeps an emoji's joining marks; anything else may reach a shell, which reads them.
-const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleCode(text)) : shownCommand(text));
+const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleSourceCode(text)) : shownCommand(text));
 // A note keeps its line breaks; everything else in it follows the rule for names.
 const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
 const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
@@ -740,7 +740,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         // A name among them shows codes for more than the rest does.
         HAS_CODE.test(othersText) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
-        (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
+        (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
         [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
     const changeUnseen = change

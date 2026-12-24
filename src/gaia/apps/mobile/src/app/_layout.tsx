@@ -20,6 +20,7 @@ import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
 import { NotificationFeed } from '@/features/notifications';
+import { loadNewChatRoom } from '@/features/new-chat/newChatRoom';
 import { followOfflineDownloads, runOfflineSmokeIfAsked } from '@/features/offline';
 import { AppNavigator } from '@/features/nav/AppNavigator';
 import { RoutingEffects } from '@/features/nav/RoutingEffects';
@@ -47,6 +48,7 @@ import { ScreenBannerProvider, UIProvider } from '@/ui';
 installPinnedPairing();
 installPush();
 preloadFonts();
+void loadNewChatRoom();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
 if (Platform.OS !== 'web') {

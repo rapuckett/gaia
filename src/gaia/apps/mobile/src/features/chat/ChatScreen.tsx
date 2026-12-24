@@ -26,8 +26,9 @@ import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
+import { useReachToSend } from '@/features/setup/gateReach';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
-import { usePcReach } from '@/state/pcReach';
+import { useWaitsForPc } from '@/state/pcReach';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -116,8 +117,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // Until the chat's agent is known, nothing in it may be deleted to be asked again.
     const sessionLoading = !session.data;
     // Nothing of this chat is on the phone yet; it opens by itself once the PC answers.
-    const reach = usePcReach();
-    const waitsForPc = reach === 'unreachable' && undecided.length === 0 && (!session.data || !messages.data);
+    const pcAway = useWaitsForPc();
+    const waitsForPc = pcAway && undecided.length === 0 && (!session.data || !messages.data);
 
     const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
@@ -141,7 +142,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const { data: systemStatus, dataUpdatedAt: pcAnsweredAt, isPending: statusUnread } = useSystemStatus();
     const starting = isStarting(systemStatus);
     // Sending now could only fail, or arrive without the phone hearing of it.
-    const away = reach !== 'answered';
+    const away = useReachToSend() !== 'answered';
     const waits = starting || away;
     // Messages typed while GAIA starts, the PC can't be reached or a reply runs go out one by one after it; after Stop they return to the box.
     // Not yet read is not "started", so what waits stays; a failed read lets it try and say why it can't.

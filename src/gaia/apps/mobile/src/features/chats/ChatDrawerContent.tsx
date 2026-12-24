@@ -54,7 +54,7 @@ import {
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, Settings, SquarePen, X } from '@/ui/icons';
 import { openChat } from '@/features/nav/navigation';
-import { usePcReach } from '@/state/pcReach';
+import { usePcReach, useWaitsForPc } from '@/state/pcReach';
 import { useChatRunsStore } from '@/state/chatRuns';
 import { UndoBar, useUndo } from '@/features/undo';
 
@@ -270,9 +270,10 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const largeText = useLargeText();
     const pcMissing = useLookingAround();
     const reach = usePcReach();
+    const pcAway = useWaitsForPc();
     // No chats on the phone and no answer from the PC: loading until that is known, then one calm line.
     const unread = state === 'loading' || state === 'error';
-    const waitsForPc = unread && !pcMissing && reach === 'unreachable';
+    const waitsForPc = unread && !pcMissing && pcAway;
     const loading = unread && (reach === 'unknown' || (state === 'loading' && !timedOut)) && !waitsForPc;
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.

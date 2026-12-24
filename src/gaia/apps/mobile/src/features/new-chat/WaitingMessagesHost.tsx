@@ -11,11 +11,10 @@ import { useComposerQueue } from '@/features/composer';
 import { NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useNewChatLine } from '@/features/composer/newChatLine';
 import { activeChatId, liveTurnsKey, openChat } from '@/features/nav/navigation';
-import { useGateReach } from '@/features/setup/gateReach';
+import { useReachToSend } from '@/features/setup/gateReach';
 import { useComparisonStore } from '@/state/answerComparison';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
-import { usePcReach } from '@/state/pcReach';
 import { useUndecidedSends, useUndecidedStore } from '@/state/undecidedSends';
 
 import { useNewChatSender } from './useNewChatSender';
@@ -30,11 +29,10 @@ const onNewChatPage = (pathname: string) => pathname === '/' || pathname === '/n
 export function WaitingMessagesHost() {
     const client = useGaiaClient();
     const pathname = usePathname();
-    const gate = useGateReach();
-    const reach = usePcReach();
+    const reach = useReachToSend();
     const { data: status, dataUpdatedAt } = useSystemStatus();
     // Under the start screen nothing is known of the PC yet, whatever an earlier read said. A gallery scene's messages are made up.
-    const pcReady = !pathname.startsWith('/dev/') && client !== null && gate === null && reach === 'answered' && !!status && !isStarting(status);
+    const pcReady = !pathname.startsWith('/dev/') && client !== null && reach === 'answered' && !!status && !isStarting(status);
 
     const byChat = useComposerQueueStore((s) => s.byChat);
     const returning = useComposerQueueStore((s) => s.returning);

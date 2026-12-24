@@ -15,18 +15,21 @@ import { useWaitingScene } from '@/features/composer/queueScenes';
 import { NewChatScreen } from '@/features/new-chat';
 import { ConnectionOverride } from '@/features/pairing/routes';
 import { setPairingService } from '@/features/pairing/registry';
+import Features from '@/features/settings/panes/Features';
+import { SettingsHeader } from '@/features/settings/SettingsHeader';
 import { SettingsListScreen } from '@/features/settings/SettingsListScreen';
+import { useT } from '@/i18n/useT';
 import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
 import type { ConnectionConfig } from '@/state/connection';
 import { markPcReached, resetLastReachedThrottle } from '@/state/pcLastReached';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
-import { ScreenBannerProvider, UIProvider } from '@/ui';
+import { Screen, ScreenBannerProvider, Stack, UIProvider } from '@/ui';
 
 import { UnreachableHost } from './UnreachableHost';
 
 export interface UnreachableScene {
-    screen: 'chat' | 'drawer' | 'settings';
+    screen: 'chat' | 'drawer' | 'settings' | 'pane';
     /** The details sheet is up. */
     sheet?: boolean;
     /** The PC also has a Tailscale address. */
@@ -47,6 +50,7 @@ export const UNREACHABLE_SCENES = {
     chat: { screen: 'chat' },
     drawer: { screen: 'drawer' },
     settings: { screen: 'settings' },
+    pane: { screen: 'pane' },
     sheet: { screen: 'chat', sheet: true },
     'sheet-tailscale': { screen: 'chat', sheet: true, tailnet: true },
     'sheet-never-connected': { screen: 'chat', sheet: true, never: true },
@@ -84,8 +88,18 @@ function awayClient(scene: UnreachableScene, up: () => boolean): GaiaClient {
 
 function Body({ scene }: { scene: UnreachableScene }) {
     const { height } = useWindowDimensions();
+    const t = useT();
     if (scene.screen === 'settings') return <SettingsListScreen />;
     if (scene.screen === 'chat') return <NewChatScreen onOpen={noop} onChooseDocuments={noop} />;
+    if (scene.screen === 'pane') {
+        return (
+            <Screen scroll header={<SettingsHeader title={t('settings.section.features')} backLabel={t('setup.back')} onBack={noop} />}>
+                <Stack padding="lg">
+                    <Features />
+                </Stack>
+            </Screen>
+        );
+    }
     return (
         <View style={{ height }}>
             <ChatDrawerContent onSelect={noop} onClose={noop} onNewChat={noop} onPcs={noop} routeNames={NAV_ENTRIES.map((e) => e.route)} />
