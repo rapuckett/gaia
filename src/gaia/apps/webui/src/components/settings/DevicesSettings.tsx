@@ -504,7 +504,7 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
     const [offer, setOffer] = useState<DevicePairingOffer | null>(null);
     const [expired, setExpired] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [actionError, setActionError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<{ text: string; code: unknown } | null>(null);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
     const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
     // Pair turned "Allow paired devices to connect" on first; the pairing panel says so.
@@ -560,7 +560,7 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
             await run();
         } catch (err) {
             log.ui.error('Device action failed', err);
-            setActionError(errorText(err));
+            setActionError({ text: errorText(err), code: err instanceof ApiError ? err.body?.code : null });
         } finally {
             setBusy(false);
             await refresh();
@@ -618,6 +618,9 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
     const listenError = waiting ? null : status.error_code === 'port_in_use'
         ? t('settings.devices.portInUse', { port: markLtr(String(status.port)) })
         : status.error_code ? t('settings.devices.listenFailed', { detail: status.error_detail ?? status.error_code }) : null;
+    // A refusal that a switch above already explains isn't said twice.
+    const explained = actionError?.code && [listenError && status.error_code, tailnet?.error_code].includes(actionError.code as string);
+    const pageError = (explained ? null : actionError?.text) ?? loadError;
     const failed = status.failed_redemptions ?? [];
 
     return (
@@ -650,7 +653,7 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
                         </div>
                     </div>
                 )}
-                {listenError && <p className="settings-error" role="alert"><MarkedText text={listenError} /></p>}
+                {listenError && <p className="form-need" role="alert"><MarkedText text={listenError} /></p>}
                 {tailnet && (
                     <div>
                         <label className="setting-row">
@@ -680,7 +683,7 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
                                 : t('settings.devices.tailnetHint')}
                         </p>
                         {tailnet.error_code && (
-                            <p className="settings-error" role="alert">{mapped(ROUTE_ERROR_KEYS, tailnet.error_code, t, 'route error')}</p>
+                            <p className="form-need" role="alert">{mapped(ROUTE_ERROR_KEYS, tailnet.error_code, t, 'route error')}</p>
                         )}
                     </div>
                 )}
@@ -814,7 +817,7 @@ function DeviceControls({ status }: { status: DeviceAccessStatus }) {
                 <p className="settings-hint">{t('settings.devices.resetHint')}</p>
             </section>
 
-            {actionError && <p className="settings-error" role="alert">{actionError}</p>}
+            {pageError && <p className="settings-error" role="alert">{pageError}</p>}
             <p className="settings-note">{t('settings.devices.browserNote', { label: t('sidebar.mobileAccess') })}</p>
 
             {confirm?.kind === 'remove' && (

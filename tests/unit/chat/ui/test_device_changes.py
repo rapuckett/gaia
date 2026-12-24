@@ -968,3 +968,42 @@ def test_an_unpaired_device_still_gets_its_retention_clock(paired):
     assert app.state.devices._store.revoke(tablet)
     clients["pc"].get("/api/devices")
     assert _removed(app) == {phone: None, tablet: clock.now}
+
+
+def test_a_folder_granted_before_a_refused_one_is_audited_but_not_listed(
+    paired, monkeypatch
+):
+    from pathlib import Path
+
+    from gaia.ui import session_environment
+
+    monkeypatch.setattr(session_environment, "relayed", lambda _session: False)
+
+    _, _, clients, phone, _ = paired
+    first, second = Path.home() / "taxes", Path.home() / "photos"
+    (first / "old").mkdir(parents=True)
+    second.mkdir()
+    grant = session_environment.grant_folder
+
+    def refuse_second(db, session_id, path):
+        if path == str(second):
+            raise session_environment.EnvironmentChangeError("no")
+        return grant(db, session_id, path)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(session_environment, "grant_folder", refuse_second)
+        with _audited() as lines:
+            resp = clients["phone"].post(
+                "/api/sessions", json={"folders": [str(first), str(second)]}
+            )
+    assert resp.status_code == 400
+    assert [line for line in lines if str(first) in line]
+    assert not [line for line in lines if str(second) in line]
+    assert _kinds(clients, phone) == []
+
+    # A listed folder is named by where the path leads.
+    made = clients["phone"].post(
+        "/api/sessions", json={"folders": [str(first / "old" / "..")]}
+    )
+    assert made.status_code == 200, made.text
+    assert _kinds(clients, phone) == [("folderAdded", {"folder": "taxes"})]
