@@ -20,7 +20,7 @@ describeNative('Report this answer', () => {
         const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         const { result } = await renderHook(() => useReportAnswer('Two.', 'glm'));
-        await act(async () => result.current());
+        await act(async () => result.current.report());
         expect(open).toHaveBeenCalledWith(expect.stringMatching(/^mailto:support@extropolis\.ai\?subject=GAIA%20answer%20report&body=/));
         expect(alert).not.toHaveBeenCalled();
     });
@@ -30,11 +30,13 @@ describeNative('Report this answer', () => {
         jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no app'));
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         const { result } = await renderHook(() => useReportAnswer('Two.', 'glm'));
-        await act(async () => result.current());
+        await act(async () => result.current.report());
         const [title, , buttons] = alert.mock.calls[0]!;
         expect(title).toBe('No email app is set up.');
         expect(buttons!.map((b) => b.text)).toEqual(['Cancel', 'Copy the report']);
+        expect(result.current.copied).toBe(false);
         await act(async () => buttons![1]!.onPress!());
+        expect(result.current.copied).toBe(true);
         expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining('The answer:\nTwo.'));
     });
 });

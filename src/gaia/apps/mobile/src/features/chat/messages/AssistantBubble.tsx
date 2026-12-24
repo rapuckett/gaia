@@ -14,7 +14,7 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
+import { IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
 import { Check, Copy, Ellipsis, Flag, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -106,7 +106,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     useEffect(() => {
         if (statsOpen && statsLine) AccessibilityInfo.announceForAccessibility(statsLine);
     }, [statsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-    const report = useReportAnswer(text, message.stats?.model);
+    const { report, copied: reportCopied } = useReportAnswer(text, message.stats?.model);
     const actions = useMessageActions(
         message,
         cancelled ? stoppedNotes : text,
@@ -205,6 +205,9 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             ) : null}
             <ReadAloudErrorNotice messageId={speakId} />
             {actions.notice}
+            <Presence show={reportCopied}>
+                <Notice tone="success" role="status" message={t('msg.copiedAria')} testID="report-copied" />
+            </Presence>
             {actions.sheet}
             {compare.comparison?.messageId === message.id ? (
                 <AnswerComparison

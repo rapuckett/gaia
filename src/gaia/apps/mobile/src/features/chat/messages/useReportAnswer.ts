@@ -3,25 +3,43 @@
 
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
-import { useCallback } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, Linking, Platform } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 
 import { answerReport } from './reportAnswer';
 
-/** "Report this answer": a draft in the person's own mail app, or the report to copy when the phone has none. */
-export function useReportAnswer(answer: string, model: string | null | undefined): () => void {
+const COPIED_MS = 2000;
+
+/** "Report this answer": a draft in the person's own mail app, or the report to copy when the phone has none. `copied` is true for a moment after that copy. */
+export function useReportAnswer(answer: string, model: string | null | undefined): { report: () => void; copied: boolean } {
     const t = useT();
-    return useCallback(() => {
-        const report = answerReport(t, answer, model, Constants.expoConfig?.version);
+    const [copied, setCopied] = useState(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+        () => () => {
+            if (timer.current) clearTimeout(timer.current);
+        },
+        [],
+    );
+    const report = useCallback(() => {
+        const draft = answerReport(t, answer, model, Constants.expoConfig?.version);
         const copy = () => {
-            Clipboard.setStringAsync(report.text).catch((err: unknown) => {
-                console.error('Copying an answer report failed', err);
-                Alert.alert(t('mobileApp.answerReport.copyFailed'));
-            });
+            Clipboard.setStringAsync(draft.text).then(
+                () => {
+                    setCopied(true);
+                    AccessibilityInfo.announceForAccessibility(t('msg.copiedAria'));
+                    if (timer.current) clearTimeout(timer.current);
+                    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+                },
+                (err: unknown) => {
+                    console.error('Copying an answer report failed', err);
+                    Alert.alert(t('mobileApp.answerReport.copyFailed'));
+                },
+            );
         };
-        Linking.openURL(report.link).catch((err: unknown) => {
+        Linking.openURL(draft.link).catch((err: unknown) => {
             console.warn('No mail app took the report', err instanceof Error ? err.name : typeof err);
             // react-native-web's Alert shows nothing.
             if (Platform.OS === 'web') {
@@ -34,4 +52,5 @@ export function useReportAnswer(answer: string, model: string | null | undefined
             ]);
         });
     }, [t, answer, model]);
+    return { report, copied };
 }
