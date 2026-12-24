@@ -57,6 +57,10 @@ export interface ChatTurn {
     retryable?: boolean;
     /** The last tool call governance policy blocked; `seq` tells one alert from the next. */
     policyAlert?: { tool: string; receiptId?: string; seq: number };
+    /** The message this phone sent for the turn, and the newest one saved before it. */
+    asked?: { readonly text: string; readonly after: number };
+    /** The id GAIA saved the turn's reply under, once its `done` says. */
+    replyId?: number;
 }
 
 export const IDLE_TURN: ChatTurn = {
@@ -71,13 +75,13 @@ export const IDLE_TURN: ChatTurn = {
 };
 
 /** A message was just sent: nothing of the previous turn is kept. */
-export function beginTurn(): ChatTurn {
-    return { ...IDLE_TURN, status: 'connecting' };
+export function beginTurn(asked?: ChatTurn['asked']): ChatTurn {
+    return { ...IDLE_TURN, status: 'connecting', ...(asked && { asked }) };
 }
 
 /** The turn's first event arrived. A reattached turn replays from its start, so this starts clean. */
 export function openTurn(turn: ChatTurn): ChatTurn {
-    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming' };
+    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming', ...(turn.asked && { asked: turn.asked }) };
 }
 
 function withoutPrompts(turn: ChatTurn): ChatTurn {
@@ -146,6 +150,7 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
             return {
                 ...withoutPrompts(turn),
                 liveText: answer,
+                ...(typeof event.message_id === 'number' && { replyId: event.message_id }),
                 ...(stopState ? { stopState } : null),
                 ...(failed
                     ? {

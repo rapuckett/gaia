@@ -659,7 +659,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     const { unsure } = run;
     runs.set(sessionId, run);
     stopAwaitingReply(sessionId);
-    writeTurn(sessionId, beginTurn());
+    writeTurn(sessionId, beginTurn(known ? { text: message, after: Math.max(0, ...known) } : undefined));
     void (async () => {
         const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
         if (aside.length) {

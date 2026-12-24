@@ -14,6 +14,7 @@ import { findSaved, useChatActions, useMessages } from '@/data';
 import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
@@ -75,6 +76,26 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
 }
 
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
+/** The running turn's own reply, already saved: the turn still shows it, so the transcript leaves it out until the turn ends. */
+function withoutLiveReply(messages: Message[], asked: ChatTurn['asked'], replyId: number | undefined): Message[] {
+    const at = asked ? messages.findLastIndex((m) => m.role === 'user' && !m.automation && m.id > asked.after && m.content.trim() === asked.text) : -1;
+    const isLive = (m: Message, i: number) => m.role === 'assistant' && !m.automation && (m.id === replyId || (at >= 0 && i > at));
+    return messages.some(isLive) ? messages.filter((m, i) => !isLive(m, i)) : messages;
+}
+
+const TOP_EDGE = { position: 'absolute', top: 0, start: 0, end: 0, height: SCROLL_FADE_WIDTH, pointerEvents: 'none' } as const;
+
+/** Whether older messages are hidden above an inverted list's top edge. */
+function useOlderAbove() {
+    const box = useRef({ content: 0, view: 0, offset: 0 });
+    const [olderAbove, setOlderAbove] = useState(false);
+    const measure = useCallback((part: Partial<typeof box.current>) => {
+        const { content, view, offset } = Object.assign(box.current, part);
+        setOlderAbove(view > 0 && content - view - offset > 1);
+    }, []);
+    return { olderAbove, measure };
+}
+
     const t = useT();
     const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
@@ -236,7 +257,7 @@ export const MessageList = memo(function MessageList({
     const undecided = useUndecidedSends(sessionId);
     const saved = query.data?.messages;
     const messages = useMemo(() => {
-        const shown = saved ?? [];
+        const shown = status === 'idle' ? (saved ?? []) : withoutLiveReply(saved ?? [], asked, replyId);
         const missing = undecided.filter((s) => {
             const copy = findSaved({ text: s.text, known: s.known && new Set(s.known) }, shown);
             // While it is still being sent, a copy that may be its own isn't shown twice.
@@ -244,7 +265,7 @@ export const MessageList = memo(function MessageList({
         });
         if (!missing.length) return shown;
         return [...shown, ...missing.map((s): Message => ({ id: s.id, session_id: sessionId, role: 'user', content: s.text, created_at: s.at, rag_sources: null }))];
-    }, [saved, undecided, sessionId, status]);
+    }, [saved, undecided, sessionId, status, asked, replyId]);
     // A chat that never loaded still shows what was sent to it, also while it is read again.
     const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {
@@ -253,6 +274,8 @@ export const MessageList = memo(function MessageList({
             send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
             retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
             busy: status !== 'idle' || comparing,
+    const asked = useChatStreamStore((s) => s.turns[sessionId]?.asked);
+    const replyId = useChatStreamStore((s) => s.turns[sessionId]?.replyId);
             readOnly,
             loading: sessionLoading,
         };
