@@ -31,7 +31,7 @@ import {
     type ChatHue,
     type ChatIconName,
     type SheetAction,
-    type SheetCloseReason,
+    type SheetCloseReason, LockGroup
 } from '@/ui';
 import { Check, Copy, Hash, Pencil, Pin, PinOff, Trash2 } from '@/ui/icons';
 
@@ -126,18 +126,22 @@ function RenameSheet({ row, onClose, onSave }: { row: ChatRow; onClose: () => vo
     return (
         <Sheet open onClose={finish} title={t('row.rename')}>
             <Stack gap="md">
-                <TextField locked={pc}
-                    value={draft}
-                    onChangeText={(text) => setDraft(text.slice(0, MAX_SESSION_TITLE_CHARS))}
-                    accessibilityLabel={t('row.renameAria', { title: row.title })}
-                    returnKeyType="done"
-                    onSubmitEditing={save}
-                    autoFocus
-                />
-                <Row gap="sm" stack>
-                    <Button label={t('row.cancelRename')} variant="secondary" onPress={() => finish()} />
-                    <Button locked={pc} label={t('row.saveName')} onPress={save} />
-                </Row>
+                <LockGroup locked={pc}>
+                    <Stack gap="md">
+                        <TextField locked={pc}
+                            value={draft}
+                            onChangeText={(text) => setDraft(text.slice(0, MAX_SESSION_TITLE_CHARS))}
+                            accessibilityLabel={t('row.renameAria', { title: row.title })}
+                            returnKeyType="done"
+                            onSubmitEditing={save}
+                            autoFocus
+                        />
+                        <Row gap="sm" stack>
+                            <Button label={t('row.cancelRename')} variant="secondary" onPress={() => finish()} />
+                            <Button locked={pc} label={t('row.saveName')} onPress={save} />
+                        </Row>
+                    </Stack>
+                </LockGroup>
             </Stack>
         </Sheet>
     );

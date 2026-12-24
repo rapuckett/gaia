@@ -9,7 +9,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { isUsersServerAsk, useAddProvider } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence } from '@/ui';
+import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence, LockGroup } from '@/ui';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
@@ -169,89 +169,93 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         disabled={busy}
                         testID="add-provider-choice"
                     />
-                    {preset ? (
-                        <Stack gap="xs">
-                            <Text role="label" weight="medium" tone="secondary">{t('settings.providers.address')}</Text>
-                            <Text role="caption" tone="muted" selectable testID="add-provider-address">{isolate(preset.baseUrl)}</Text>
+                    <LockGroup locked={pc}>
+                        <Stack gap="sm">
+                            {preset ? (
+                                <Stack gap="xs">
+                                    <Text role="label" weight="medium" tone="secondary">{t('settings.providers.address')}</Text>
+                                    <Text role="caption" tone="muted" selectable testID="add-provider-address">{isolate(preset.baseUrl)}</Text>
+                                </Stack>
+                            ) : (
+                                <>
+                                    <TextField locked={pc}
+                                        value={name}
+                                        onChangeText={setName}
+                                        label={t('settings.providers.name')}
+                                        literal
+                                        disabled={busy}
+                                        returnKeyType="next"
+                                        inputRef={nameField}
+                                        error={nameFirst.error}
+                                        errorTone={nameFirst.tone}
+                                        testID="add-provider-name"
+                                    />
+                                    <TextField locked={pc}
+                                        value={baseUrl}
+                                        onChangeText={setBaseUrl}
+                                        label={t('settings.providers.baseUrl')}
+                                        placeholder={EXAMPLE_URL}
+                                        url
+                                        disabled={busy}
+                                        returnKeyType="next"
+                                        inputRef={urlField}
+                                        error={urlFirst.error}
+                                        errorTone={urlFirst.tone}
+                                        testID="add-provider-url"
+                                    />
+                                </>
+                            )}
+                            <TextField locked={pc}
+                                value={key}
+                                onChangeText={setKey}
+                                label={t('settings.providers.key')}
+                                placeholder={t.bare('settings.key.paste')}
+                                accessibilityHint={t('settings.key.paste')}
+                                secret
+                                disabled={busy}
+                                returnKeyType="done"
+                                onSubmitEditing={() => submit()}
+                                inputRef={keyField}
+                                error={keyFirst.error}
+                                errorTone={keyFirst.tone}
+                                testID="add-provider-key"
+                            />
+                            {!preset ? (
+                                <Disclosure title={t('settings.providers.advanced')} open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} headerTestID="add-provider-advanced">
+                                    <Stack gap="sm">
+                                        <Text role="caption" tone="muted">{t('settings.providers.advancedHint')}</Text>
+                                        <TextField locked={pc}
+                                            value={headerName}
+                                            onChangeText={setHeaderName}
+                                            label={t('settings.providers.headerName')}
+                                            placeholder={DEFAULT_HEADER}
+                                            literal
+                                            disabled={busy}
+                                            testID="add-provider-header-name"
+                                        />
+                                        <TextField locked={pc}
+                                            value={headerPrefix}
+                                            onChangeText={setHeaderPrefix}
+                                            label={t('settings.providers.headerPrefix')}
+                                            placeholder={DEFAULT_PREFIX}
+                                            literal
+                                            disabled={busy}
+                                            testID="add-provider-header-prefix"
+                                        />
+                                    </Stack>
+                                </Disclosure>
+                            ) : null}
+                            <Button locked={pc}
+                                variant="primary"
+                                full
+                                label={t('settings.providers.connect')}
+                                busy={busy}
+                                disabled={busy}
+                                onPress={() => submit()}
+                                testID="add-provider-connect"
+                            />
                         </Stack>
-                    ) : (
-                        <>
-                            <TextField locked={pc}
-                                value={name}
-                                onChangeText={setName}
-                                label={t('settings.providers.name')}
-                                literal
-                                disabled={busy}
-                                returnKeyType="next"
-                                inputRef={nameField}
-                                error={nameFirst.error}
-                                errorTone={nameFirst.tone}
-                                testID="add-provider-name"
-                            />
-                            <TextField locked={pc}
-                                value={baseUrl}
-                                onChangeText={setBaseUrl}
-                                label={t('settings.providers.baseUrl')}
-                                placeholder={EXAMPLE_URL}
-                                url
-                                disabled={busy}
-                                returnKeyType="next"
-                                inputRef={urlField}
-                                error={urlFirst.error}
-                                errorTone={urlFirst.tone}
-                                testID="add-provider-url"
-                            />
-                        </>
-                    )}
-                    <TextField locked={pc}
-                        value={key}
-                        onChangeText={setKey}
-                        label={t('settings.providers.key')}
-                        placeholder={t.bare('settings.key.paste')}
-                        accessibilityHint={t('settings.key.paste')}
-                        secret
-                        disabled={busy}
-                        returnKeyType="done"
-                        onSubmitEditing={() => submit()}
-                        inputRef={keyField}
-                        error={keyFirst.error}
-                        errorTone={keyFirst.tone}
-                        testID="add-provider-key"
-                    />
-                    {!preset ? (
-                        <Disclosure title={t('settings.providers.advanced')} open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} headerTestID="add-provider-advanced">
-                            <Stack gap="sm">
-                                <Text role="caption" tone="muted">{t('settings.providers.advancedHint')}</Text>
-                                <TextField locked={pc}
-                                    value={headerName}
-                                    onChangeText={setHeaderName}
-                                    label={t('settings.providers.headerName')}
-                                    placeholder={DEFAULT_HEADER}
-                                    literal
-                                    disabled={busy}
-                                    testID="add-provider-header-name"
-                                />
-                                <TextField locked={pc}
-                                    value={headerPrefix}
-                                    onChangeText={setHeaderPrefix}
-                                    label={t('settings.providers.headerPrefix')}
-                                    placeholder={DEFAULT_PREFIX}
-                                    literal
-                                    disabled={busy}
-                                    testID="add-provider-header-prefix"
-                                />
-                            </Stack>
-                        </Disclosure>
-                    ) : null}
-                    <Button locked={pc}
-                        variant="primary"
-                        full
-                        label={t('settings.providers.connect')}
-                        busy={busy}
-                        disabled={busy}
-                        onPress={() => submit()}
-                        testID="add-provider-connect"
-                    />
+                    </LockGroup>
                     {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}

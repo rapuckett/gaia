@@ -7,7 +7,7 @@ import type { TextInput } from 'react-native';
 import { useAddMemory } from '@/data';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { plainFailureText, useT } from '@/i18n/useT';
-import { Button, Row, Select, Stack, TextField } from '@/ui';
+import { Button, Row, Select, Stack, TextField, LockGroup } from '@/ui';
 import { Plus } from '@/ui/icons';
 
 import type { MemoryPaneProps } from '../tabs';
@@ -65,38 +65,42 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
 
     return (
         <Stack gap="md" testID="memory-about-add">
-            <TextField locked={pc}
-                value={text}
-                onChangeText={setText}
-                placeholder={t.bare('mem.about.addPlaceholder')}
-                accessibilityLabel={t('mem.about.addLabel')}
-                onSubmitEditing={submit}
-                inputRef={textField}
-                error={textFirst.error}
-                errorTone={textFirst.tone}
-                testID="memory-about-add-text"
-            />
-            <Row gap="sm" align="end">
-                <Stack flex={1}>
-                    <Select locked={pc}
-                        label={t('mem.about.kind')}
-                        hideLabel
-                        value={category}
-                        onChange={setCategory}
-                        options={KINDS.map((kind) => ({ value: kind.value, label: t.bare(kind.label) }))}
-                        testID="memory-about-add-kind"
+            <LockGroup locked={pc}>
+                <Stack gap="md">
+                    <TextField locked={pc}
+                        value={text}
+                        onChangeText={setText}
+                        placeholder={t.bare('mem.about.addPlaceholder')}
+                        accessibilityLabel={t('mem.about.addLabel')}
+                        onSubmitEditing={submit}
+                        inputRef={textField}
+                        error={textFirst.error}
+                        errorTone={textFirst.tone}
+                        testID="memory-about-add-text"
                     />
+                    <Row gap="sm" align="end">
+                        <Stack flex={1}>
+                            <Select locked={pc}
+                                label={t('mem.about.kind')}
+                                hideLabel
+                                value={category}
+                                onChange={setCategory}
+                                options={KINDS.map((kind) => ({ value: kind.value, label: t.bare(kind.label) }))}
+                                testID="memory-about-add-kind"
+                            />
+                        </Stack>
+                        <Button locked={pc}
+                            label={t.bare('mem.about.add')}
+                            accessibilityLabel={t('mem.about.add')}
+                            icon={Plus}
+                            variant="primary"
+                            busy={add.isPending}
+                            onPress={submit}
+                            testID="memory-about-add-submit"
+                        />
+                    </Row>
                 </Stack>
-                <Button locked={pc}
-                    label={t.bare('mem.about.add')}
-                    accessibilityLabel={t('mem.about.add')}
-                    icon={Plus}
-                    variant="primary"
-                    busy={add.isPending}
-                    onPress={submit}
-                    testID="memory-about-add-submit"
-                />
-            </Row>
+            </LockGroup>
             {reminder ? (
                 <TextField locked={pc}
                     value={when}

@@ -11,7 +11,7 @@ import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -271,25 +271,27 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 title={t('mobileApp.docs.add.path')}
             >
                 <Stack gap="sm">
-                    <Row gap="sm" align="center">
-                        <Stack flex={1}>
-                            <TextField locked={pc}
-                                value={path}
-                                onChangeText={setPath}
-                                placeholder={pathExample}
-                                accessibilityLabel={t('docs.pathLabel')}
-                                literal
-                                url
-                                returnKeyType="go"
-                                onSubmitEditing={() => void submitPath()}
-                                inputRef={pathField}
-                                error={typeFirst.error}
-                                errorTone={typeFirst.tone}
-                                testID="docs-path"
-                            />
-                        </Stack>
-                        <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
-                    </Row>
+                    <LockGroup locked={pc}>
+                        <Row gap="sm" align="center">
+                            <Stack flex={1}>
+                                <TextField locked={pc}
+                                    value={path}
+                                    onChangeText={setPath}
+                                    placeholder={pathExample}
+                                    accessibilityLabel={t('docs.pathLabel')}
+                                    literal
+                                    url
+                                    returnKeyType="go"
+                                    onSubmitEditing={() => void submitPath()}
+                                    inputRef={pathField}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
+                                    testID="docs-path"
+                                />
+                            </Stack>
+                            <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
+                        </Row>
+                    </LockGroup>
                     <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
             </Sheet>

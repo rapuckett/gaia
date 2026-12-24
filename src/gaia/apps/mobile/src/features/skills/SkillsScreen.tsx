@@ -30,7 +30,7 @@ import {
     Stack,
     Surface,
     Text,
-    TextField,
+    TextField, LockGroup
 } from '@/ui';
 
 import { ChipButton } from '../schedules/ChipButton';
@@ -146,24 +146,28 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError instanceof GaiaNetworkError ? undefined : technicalDetail(featuredError)} />
                             </Presence>
                         ) : null}
-                        <TextField locked={pc}
-                            value={link}
-                            onChangeText={setLink}
-                            url
-                            placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
-                                github: isolate('GitHub', 'ltr'),
-                                skills: isolate('skills.sh', 'ltr'),
-                                zip: isolate('.zip', 'ltr'),
-                            })}
-                            accessibilityLabel={t('settings.skills.link.aria')}
-                            returnKeyType="go"
-                            onSubmitEditing={() => readLink(link)}
-                            inputRef={linkField}
-                            error={typeFirst.error}
-                            errorTone={typeFirst.tone}
-                            testID="skills-link-field"
-                        />
-                        <Button locked={pc} label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
+                        <LockGroup locked={pc}>
+                            <Stack gap="sm">
+                                <TextField locked={pc}
+                                    value={link}
+                                    onChangeText={setLink}
+                                    url
+                                    placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
+                                        github: isolate('GitHub', 'ltr'),
+                                        skills: isolate('skills.sh', 'ltr'),
+                                        zip: isolate('.zip', 'ltr'),
+                                    })}
+                                    accessibilityLabel={t('settings.skills.link.aria')}
+                                    returnKeyType="go"
+                                    onSubmitEditing={() => readLink(link)}
+                                    inputRef={linkField}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
+                                    testID="skills-link-field"
+                                />
+                                <Button locked={pc} label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
+                            </Stack>
+                        </LockGroup>
                     </Stack>
                 </Surface>
                 <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>

@@ -15,7 +15,8 @@ import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { PAGE_SCENES } from '@/features/unreachable/pageScene';
 import { usePcReachStore } from '@/state/pcReach';
 import { walk } from '@/test-support/a11y';
-import { AWAY_OPACITY, Button, LockBox, SearchField, tapAway, ThemeProvider } from '@/ui';
+import { AWAY_OPACITY, Button, LOCK_REASON_MS, LockBox, SearchField, tapAway, ThemeProvider } from '@/ui';
+import { motion } from '@/ui/tokens/generated';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 jest.mock('expo-router', () => ({
@@ -250,6 +251,43 @@ describeNative('controls that need the PC', () => {
         expect(screen.getByText(REASON)).toBeTruthy();
         await touch(0, 0);
         expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it.each([['a tap elsewhere'], ['the 5 s timer']])('a reason closed by %s leaves with the same 120 ms fade', async (by) => {
+        await render(
+            <ThemeProvider>
+                <View {...tapAway} testID="root">
+                    <Button label="Run" locked={{ reason: REASON, away: true }} testID="run" />
+                </View>
+            </ThemeProvider>,
+        );
+        await fireEvent.press(screen.getByTestId('run'));
+        let node = screen.getByText(REASON).parent;
+        while (node && !node.props.exiting) node = node.parent;
+        const timing = jest.spyOn(Reanimated, 'withTiming');
+        (node!.props.exiting as (values: object) => unknown)({ currentHeight: 24 });
+        expect(timing.mock.calls.map(([to, config]) => [to, config?.duration])).toContainEqual([0, motion.duration.Fast]);
+        timing.mockRestore();
+        if (by === 'the 5 s timer') await act(async () => void (await jest.advanceTimersByTimeAsync(LOCK_REASON_MS)));
+        else {
+            await fireEvent(screen.getByTestId('root'), 'touchStart', { nativeEvent: { pageX: 0, pageY: 0 } });
+            await fireEvent(screen.getByTestId('root'), 'touchEnd', { nativeEvent: { pageX: 0, pageY: 0 } });
+        }
+        expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it.each([
+        ['skills-library', 'skills-link-field', 'skills-add'],
+        ['model', 'custom-model-url', 'custom-model-check'],
+    ])('%s: the keyboard key says why once, under the form’s held button', async (page, field, button) => {
+        const { queryClient, reach } = await open(page);
+        if (page === 'model') await fireEvent.press(screen.getByText('Add a model from Hugging Face'));
+        await reach(true);
+        await fireEvent(screen.getByTestId(field), 'submitEditing');
+        expect(screen.getAllByText(REASON)).toHaveLength(1);
+        const order = walk(screen.toJSON()).map((n) => (n.props.testID === button ? 'button' : (n.children as unknown[] | null)?.includes(REASON) ? 'reason' : null)).filter(Boolean);
+        expect(order).toEqual(['button', 'reason']);
+        queryClient.clear();
     });
 
     it('an open confirm sheet holds its confirming button when the PC drops, not Cancel, and not one for the phone alone', async () => {

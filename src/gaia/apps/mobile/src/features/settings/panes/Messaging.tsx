@@ -19,7 +19,7 @@ import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence } from '@/ui';
+import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence, LockGroup } from '@/ui';
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
 import { isPcRefusal } from '../PcOnlyNotice';
@@ -283,33 +283,35 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     const connecting = busy === 'connect';
     return (
         <Step n={2} title={t('settings.messaging.step2.title')}>
-            <Row gap="sm" align="center" stack>
-                <Stack flex={1}>
-                    <TextField locked={pc}
-                        value={token}
-                        onChangeText={setToken}
-                        placeholder={t.bare('settings.messaging.tokenPlaceholder')}
-                        accessibilityLabel={t('settings.messaging.tokenLabel')}
-                        accessibilityHint={t('settings.messaging.tokenPlaceholder')}
-                        secret
+            <LockGroup locked={pc}>
+                <Row gap="sm" align="center" stack>
+                    <Stack flex={1}>
+                        <TextField locked={pc}
+                            value={token}
+                            onChangeText={setToken}
+                            placeholder={t.bare('settings.messaging.tokenPlaceholder')}
+                            accessibilityLabel={t('settings.messaging.tokenLabel')}
+                            accessibilityHint={t('settings.messaging.tokenPlaceholder')}
+                            secret
+                            disabled={busy !== null}
+                            returnKeyType="done"
+                            onSubmitEditing={submit}
+                            inputRef={field}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
+                            testID="messaging-token"
+                        />
+                    </Stack>
+                    <Button locked={pc}
+                        variant="primary"
+                        label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
+                        busy={connecting}
                         disabled={busy !== null}
-                        returnKeyType="done"
-                        onSubmitEditing={submit}
-                        inputRef={field}
-                        error={typeFirst.error}
-                        errorTone={typeFirst.tone}
-                        testID="messaging-token"
+                        onPress={submit}
+                        testID="messaging-connect"
                     />
-                </Stack>
-                <Button locked={pc}
-                    variant="primary"
-                    label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
-                    busy={connecting}
-                    disabled={busy !== null}
-                    onPress={submit}
-                    testID="messaging-connect"
-                />
-            </Row>
+                </Row>
+            </LockGroup>
             {connecting ? <Hint>{t('settings.messaging.connectingHint')}</Hint> : null}
         </Step>
     );

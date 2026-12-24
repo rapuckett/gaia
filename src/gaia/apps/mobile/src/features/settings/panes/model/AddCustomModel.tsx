@@ -8,7 +8,7 @@ import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
 import { useT } from '@/i18n/useT';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
-import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
+import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence, LockGroup } from '@/ui';
 import { Check, TriangleAlert, X } from '@/ui/icons';
 
 import { errorText, isolate, refusedOnPhone } from './modelText';
@@ -114,28 +114,32 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
         <SettingsGroup title={t('settings.custom.title')} open={open} onToggle={onToggle}>
             <Stack gap="md" paddingY="sm">
                 <Text role="caption" tone="muted">{t('mobileApp.settings.custom.hint')}</Text>
-                <TextField locked={pc}
-                    value={url}
-                    onChangeText={(v) => { setUrl(v); setReport(null); setFile(''); setError(null); asked.current = ''; }}
-                    label={t('settings.custom.title')}
-                    placeholder={EXAMPLE_LINK}
-                    returnKeyType="go"
-                    onSubmitEditing={() => { if (!busy) checkLink(); }}
-                    inputRef={urlField}
-                    error={typeFirst.error}
-                    errorTone={typeFirst.tone}
-                    url
-                    disabled={busy}
-                    testID="custom-model-url"
-                />
-                <Button locked={pc}
-                    label={t.bare('settings.custom.check')}
-                    accessibilityLabel={t('settings.custom.check')}
-                    onPress={checkLink}
-                    busy={checking}
-                    disabled={busy}
-                    testID="custom-model-check"
-                />
+                <LockGroup locked={pc}>
+                    <Stack gap="md">
+                        <TextField locked={pc}
+                            value={url}
+                            onChangeText={(v) => { setUrl(v); setReport(null); setFile(''); setError(null); asked.current = ''; }}
+                            label={t('settings.custom.title')}
+                            placeholder={EXAMPLE_LINK}
+                            returnKeyType="go"
+                            onSubmitEditing={() => { if (!busy) checkLink(); }}
+                            inputRef={urlField}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
+                            url
+                            disabled={busy}
+                            testID="custom-model-url"
+                        />
+                        <Button locked={pc}
+                            label={t.bare('settings.custom.check')}
+                            accessibilityLabel={t('settings.custom.check')}
+                            onPress={checkLink}
+                            busy={checking}
+                            disabled={busy}
+                            testID="custom-model-check"
+                        />
+                    </Stack>
+                </LockGroup>
                 {report && report.ok ? (
                     <Disclosure title={t('settings.custom.allPassed', { n: report.checks.length })} open={passedOpen} onToggle={() => setPassedOpen((o) => !o)}>
                         {checks}

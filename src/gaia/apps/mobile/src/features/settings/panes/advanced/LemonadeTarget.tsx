@@ -15,7 +15,7 @@ import { reopenSetup } from '@/features/setup/SetupGate';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Notice, Stack, Text, TextField } from '@/ui';
+import { Button, Notice, Stack, Text, TextField, LockGroup } from '@/ui';
 
 import { PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, RawDetails, SwitchError } from './errors';
@@ -59,47 +59,51 @@ function OwnServerForm({ target }: { target: Target }) {
 
     return (
         <Stack gap="sm">
-            <TextField locked={pc}
-                value={url}
-                onChangeText={(v) => {
-                    setUrl(v);
-                    setError(null);
-                }}
-                label={t('settings.server.address')}
-                literal
-                url
-                disabled={busy}
-                inputRef={urlField}
-                error={typeFirst.error}
-                errorTone={typeFirst.tone}
-                testID="own-server-url"
-            />
-            <TextField locked={pc}
-                value={key}
-                onChangeText={setKey}
-                label={t('settings.server.key')}
-                placeholder={t.bare(keyPlaceholder)}
-                accessibilityHint={t(keyPlaceholder)}
-                secret
-                disabled={busy}
-                testID="own-server-key"
-            />
-            <Button locked={pc}
-                label={busy ? t('settings.server.checking') : t('settings.server.use')}
-                variant="primary"
-                full
-                busy={busy}
-                disabled={busy}
-                onPress={() => {
-                    if (!url.trim()) {
-                        typeFirst.flag();
-                        urlField.current?.focus();
-                        return;
-                    }
-                    setConfirming(true);
-                }}
-                testID="own-server-use"
-            />
+            <LockGroup locked={pc}>
+                <Stack gap="sm">
+                    <TextField locked={pc}
+                        value={url}
+                        onChangeText={(v) => {
+                            setUrl(v);
+                            setError(null);
+                        }}
+                        label={t('settings.server.address')}
+                        literal
+                        url
+                        disabled={busy}
+                        inputRef={urlField}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
+                        testID="own-server-url"
+                    />
+                    <TextField locked={pc}
+                        value={key}
+                        onChangeText={setKey}
+                        label={t('settings.server.key')}
+                        placeholder={t.bare(keyPlaceholder)}
+                        accessibilityHint={t(keyPlaceholder)}
+                        secret
+                        disabled={busy}
+                        testID="own-server-key"
+                    />
+                    <Button locked={pc}
+                        label={busy ? t('settings.server.checking') : t('settings.server.use')}
+                        variant="primary"
+                        full
+                        busy={busy}
+                        disabled={busy}
+                        onPress={() => {
+                            if (!url.trim()) {
+                                typeFirst.flag();
+                                urlField.current?.focus();
+                                return;
+                            }
+                            setConfirming(true);
+                        }}
+                        testID="own-server-use"
+                    />
+                </Stack>
+            </LockGroup>
             {error ? <SwitchError error={error} /> : null}
             <OwnServerConfirm url={url} open={confirming} onClose={() => setConfirming(false)} onConfirm={confirm} />
         </Stack>
