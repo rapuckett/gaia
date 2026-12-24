@@ -61,4 +61,4 @@ export { Select, type SelectProps } from './forms/Select';
 export { Slider, type SliderProps } from './forms/Slider';
 export { SearchField, type SearchFieldProps } from './forms/SearchField';
 export { ScrollBox, type ScrollBoxProps } from './layout/ScrollBox';
-export { useMotion, Presence, Swap, AnimatedRow, AnimatedRows, AnimatedCell, useRowMotion, useListLayout, enterFor, exitFor, type Motion, type PresenceKind, type PresenceProps, type SwapProps } from './motion';
+export { useMotion, Presence, Collapse, Swap, AnimatedRow, AnimatedRows, AnimatedCell, useRowMotion, useListLayout, enterFor, exitFor, type Motion, type PresenceKind, type PresenceProps, type CollapseProps, type SwapProps } from './motion';

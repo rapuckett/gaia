@@ -88,7 +88,7 @@ describe('drawer side', () => {
     });
 
     it('shows setup and the startup wait with no sidebar at any width', () => {
-        expect(FULL_SCREEN_ROUTES).toEqual(['dev/boot', 'dev/setup']);
+        expect(FULL_SCREEN_ROUTES).toEqual(['dev/boot', 'dev/setup', 'dev/unreachable']);
         expect(fullScreenOptions(false)).toEqual({ drawerType: 'front', swipeEnabled: false, drawerPosition: undefined });
         // At 1024 in web rtl the permanent side is 'left'; a closed front drawer there would widen the page.
         expect(opts(1024, true).drawerPosition).toBe('left');

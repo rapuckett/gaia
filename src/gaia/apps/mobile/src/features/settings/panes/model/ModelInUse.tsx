@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import type { ActiveModel, ProviderModel } from '@/api/client.types';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
-import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text, FirstLine, Presence } from '@/ui';
+import { Badge, Ltr, Notice, Row, Select, Stack, Surface, Text, Presence } from '@/ui';
 
 import { SettingsAnchor } from '../../targets';
 import { ContextCap } from './ContextCap';
@@ -61,14 +62,7 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                     ) : active || readFailed ? (
                         <Text role="label" tone="muted">{t('settings.model.noneInUse')}</Text>
                     ) : (
-                        <Row align="start" gap="sm">
-                            <FirstLine role="label">
-                                <Spinner />
-                            </FirstLine>
-                            <Text role="label" tone="muted">
-                                {waitingServer ? t('settings.model.waitingServer') : t('settings.loading')}
-                            </Text>
-                        </Row>
+                        <PcLoading label={waitingServer ? t('settings.model.waitingServer') : t('settings.loading')} />
                     )}
                     {active?.config_error ? <Presence show kind="height"><Notice tone="danger" message={active.config_error} /></Presence> : null}
                     {model && !remote && row?.available === false ? (

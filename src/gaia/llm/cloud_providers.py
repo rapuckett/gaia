@@ -17,6 +17,7 @@ credential store, like the built-in providers' keys (:mod:`gaia.llm.cloud_keys`)
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import threading
 import time
@@ -53,6 +54,11 @@ _ID_RE = re.compile(r"[a-z0-9][a-z0-9_]{0,31}", re.ASCII)
 #: An HTTP header name (RFC 9110 token).
 _HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}", re.ASCII)
 _MAX_NAME = 40
+#: The home or office network; link-local and 100.64/10 are not in it.
+_PRIVATE_RANGES = tuple(
+    ipaddress.ip_network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+)
 _MAX_PREFIX = 128
 
 DEFAULT_AUTH_HEADER_NAME = "Authorization"
@@ -190,6 +196,32 @@ def is_added(provider: Optional[str]) -> bool:
 def name_of(provider: str) -> Optional[str]:
     entry = find(provider)
     return entry["name"] if entry else None
+
+
+def network_of(provider: Optional[str]) -> Optional[str]:
+    """Where an added provider's saved address is: ``this_pc``, ``local_network``
+    or ``internet``; None when its address doesn't settle it, or for a provider
+    the user didn't add.
+
+    Never looks a name up, so every name but ``localhost`` is None, as are
+    link-local, carrier-grade NAT (Tailscale) and wildcard addresses.
+    """
+    entry = find(provider)
+    if entry is None:
+        return None
+    host = (urlparse(entry["base_url"]).hostname or "").rstrip(".").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return "this_pc"
+    try:
+        ip = ipaddress.ip_address(host.partition("%")[0])
+    except ValueError:
+        return None
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.is_loopback:
+        return "this_pc"
+    if any(ip in network for network in _PRIVATE_RANGES):
+        return "local_network"
+    return "internet" if ip.is_global and not ip.is_multicast else None
 
 
 def slug(name: str) -> str:
@@ -429,11 +461,14 @@ def _fetch_vision_models(entry: Dict[str, Any]) -> Optional[frozenset[str]]:
         return None
 
 
-def model_supports_vision(model_id: Optional[str]) -> Optional[bool]:
+def model_supports_vision(
+    model_id: Optional[str], *, fetch: bool = True
+) -> Optional[bool]:
     """Whether an added provider's upstream ``/models`` says *model_id* has vision.
 
     Returns ``None`` when *model_id* does not belong to a user-added provider,
     Local only blocks cloud requests, or the upstream catalog could not be read.
+    ``fetch=False`` answers only from what was read before.
     """
     provider, sep, upstream_id = (model_id or "").partition(".")
     if not sep or not upstream_id.strip():
@@ -448,6 +483,12 @@ def model_supports_vision(model_id: Optional[str]) -> Optional[bool]:
         return None
 
     normalized_id = upstream_id.strip().lower()
+    if not fetch:
+        with _vision_lock:
+            cached = _vision_cache.get(provider)
+        if cached is None or cached[1] != entry["base_url"] or cached[2] is None:
+            return None
+        return normalized_id in cached[2]
     now = time.monotonic()
     with _vision_lock:
         generation = _vision_generation
@@ -482,6 +523,7 @@ __all__ = [
     "list_providers",
     "model_supports_vision",
     "name_of",
+    "network_of",
     "new_entry",
     "provider_ids",
     "registration",

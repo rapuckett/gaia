@@ -24,7 +24,8 @@ export interface NoticeProps {
     message?: string;
     /** A technical reason kept in its own language, under the message. */
     detail?: string;
-    action?: { label: string; onPress: () => void };
+    /** `busy` shows a spinner in the button while what it asked for is running. */
+    action?: { label: string; onPress: () => void; busy?: boolean };
     /** Shows a close button at the end. */
     onDismiss?: () => void;
     /** What a screen reader calls the close button; "Dismiss" when not given. */
@@ -100,7 +101,7 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
                         ) : null}
                     </View>
                     {children}
-                    {action ? <Button variant="secondary" label={action.label} onPress={action.onPress} full={largeText} shrink={false} /> : null}
+                    {action ? <Button variant="secondary" label={action.label} onPress={action.onPress} busy={action.busy} full={largeText} shrink={false} /> : null}
                 </View>
                 {onDismiss ? <IconButton icon={X} size="sm" label={dismissLabel ?? t('banner.dismiss')} onPress={onDismiss} /> : null}
             </Row>

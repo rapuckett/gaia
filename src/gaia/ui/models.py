@@ -140,7 +140,12 @@ class SystemStatus(BaseModel):
     # Required model for GAIA Chat; None when an unreadable config hides it
     # (``config_error`` then says why).
     default_model_name: Optional[str] = DEFAULT_MODEL_NAME
-    # True for a cloud model: nothing to download, load or resize locally.
+    # Where ``default_model_name`` runs: ``this_pc`` (the user's own Lemonade,
+    # proven by GAIA's model list or Lemonade's recipe), ``cloud``, or
+    # ``unknown``; None when no model is named.
+    default_model_place: Optional[Literal["this_pc", "cloud", "unknown"]] = None
+    # True unless the model is proven to run on this PC (read
+    # ``default_model_place`` to tell cloud from unknown).
     default_model_is_cloud: bool = False
     # Catalog-reported size of ``default_model_name``. Populated alongside
     # ``model_downloaded`` so the "not downloaded" banner can show an accurate
@@ -662,6 +667,10 @@ class SessionResponse(BaseModel):
     inference_remote: Optional[bool] = None
     inference_provider: Optional[str] = None
     inference_provider_name: Optional[str] = None
+    # Where a provider the user added is; None for any other. Never its address.
+    inference_provider_network: Optional[
+        Literal["this_pc", "local_network", "internet"]
+    ] = None
     inference_description: Optional[str] = None
     # The chat list as a queue (#5221).
     pinned: bool = False

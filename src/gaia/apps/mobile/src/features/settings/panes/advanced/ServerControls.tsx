@@ -7,8 +7,9 @@ import { View } from 'react-native';
 import { middleTruncate } from '@webui/utils/format';
 
 import { useSettings } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Card, Disclosure, Ltr, Notice, Spinner, Stack, Text } from '@/ui';
+import { Card, Disclosure, Ltr, Notice, Stack, Text } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
@@ -91,7 +92,7 @@ function CustomModelCard() {
                 {settings.data ? (
                     <CustomModel settings={settings.data} />
                 ) : settings.isPending ? (
-                    <Spinner />
+                    <PcLoading label={t('settings.loading')} />
                 ) : isPcRefusal(settings.error) ? (
                     <PcOnlyNotice testID="advanced-custom-pc-only" />
                 ) : (

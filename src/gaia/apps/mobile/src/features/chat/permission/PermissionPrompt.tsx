@@ -9,7 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
-import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
+import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysBrowserSite,
@@ -24,6 +24,7 @@ import {
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
     formatCountdown,
+    mcpAlwaysLabel,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
     type MailHeader,
@@ -158,6 +159,8 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
+/** A capped name as one run that won't wrap at a hyphen or space. */
+const unbroken = (text: string): string => text.replace(/-/g, '\u2011').replace(/ /g, '\u00A0');
 const mark = (text: string): string => isolate(heldWords(text), 'ltr');
 /** The PC's own words in a sentence, kept in the order they are written. */
 const asWritten = (text: string): string => (heldWords(text) === text ? text : mark(text));
@@ -1349,17 +1352,18 @@ export function PermissionPrompt({
             const folder = visibleStrict(chatOnly.folder);
             return t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: whole ? wholeName(folder) : shortName(folder) });
         }
+        const capped = whole ? null : mcpAlwaysLabel(prompt);
         return t.compose(
             (say) =>
-                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : scopeIn(say, false, false, shortScope) }),
+                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
+                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
         changes
             ? t.compose(
                   (say) =>
-                      alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say) ??
+                      alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say, !whole, unbroken) ??
                       say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: asWritten(visibleStrict(changes.alwaysScope)) }),
               )
             : '';
@@ -1369,7 +1373,12 @@ export function PermissionPrompt({
         always_changes: glossOnOwnLine(changesLabel(false)),
         deny: t('prompt.deny'),
     };
-    const spokenLabels: Partial<Record<PermissionChoice, string>> = { always: lastingLabel(true), always_changes: changesLabel(true) };
+    // A long name is cut on the button; a screen reader gets it whole, without the English gloss.
+    const spoken = (full: string, shown: string): string | undefined => (full && full !== shown ? stripIsolates(bracketParts(full)[0]).trim() : undefined);
+    const spokenLabels: Partial<Record<PermissionChoice, string>> = {
+        always: spoken(lastingLabel(true), labels.always),
+        always_changes: spoken(changesLabel(true), labels.always_changes),
+    };
     const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
         <Button
             key={choice}

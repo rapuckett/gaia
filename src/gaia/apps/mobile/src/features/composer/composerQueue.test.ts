@@ -7,7 +7,7 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
 import type { GaiaClient } from '@/api/client.types';
 
-import { RESTORE_SETTLE_MS, draftWithEdited, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore } from './composerQueue';
+import { adoptWaiting, RESTORE_SETTLE_MS, draftWithEdited, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore, type HeldMessage } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -16,6 +16,9 @@ function hold(chat: string, text: string) {
     useComposerQueueStore.setState((s) => ({ byChat: { ...s.byChat, [chat]: enqueue(queue(chat), text, 'queued') } }));
 }
 
+/** For messages that ask nothing again. */
+const never = async () => undefined;
+
 describe('flushHeld', () => {
     beforeEach(() => useComposerQueueStore.setState({ byChat: {} }));
 
@@ -23,17 +26,26 @@ describe('flushHeld', () => {
         hold(NEW_CHAT, 'first');
         hold(NEW_CHAT, 'second');
         const sent: string[] = [];
-        await flushHeld('chat-1', async (_id, text) => void sent.push(text));
+        adoptWaiting('chat-1');
+        await flushHeld('chat-1', async (_id, text) => void sent.push(text), never);
         expect(sent).toEqual(['first', 'second']);
         expect(queue('chat-1')).toEqual([]);
         expect(queue(NEW_CHAT)).toEqual([]);
     });
 
-    it('keeps a message whose send failed, and holds back the ones behind it', async () => {
+    it('leaves the new-chat line alone when another chat sends', async () => {
         hold(NEW_CHAT, 'first');
-        hold(NEW_CHAT, 'second');
+        const send = jest.fn();
+        await flushHeld('chat-1', send, never);
+        expect(send).not.toHaveBeenCalled();
+        expect(queue(NEW_CHAT)).toHaveLength(1);
+    });
+
+    it('keeps a message whose send failed, and holds back the ones behind it', async () => {
+        hold('chat-1', 'first');
+        hold('chat-1', 'second');
         const send = jest.fn().mockRejectedValue(new Error('no connection'));
-        await flushHeld('chat-1', send);
+        await flushHeld('chat-1', send, never);
         expect(send).toHaveBeenCalledTimes(1);
         expect(queue('chat-1').map((m) => [m.text, m.state, m.error])).toEqual([
             ['first', 'failed', 'no connection'],
@@ -42,8 +54,8 @@ describe('flushHeld', () => {
     });
 
     it('keeps a failed send as translatable data, not the error message text', async () => {
-        hold(NEW_CHAT, 'first');
-        await flushHeld('chat-1', jest.fn().mockRejectedValue(new GaiaNetworkError('http://pc:4200', new Error('refused'))));
+        hold('chat-1', 'first');
+        await flushHeld('chat-1', jest.fn().mockRejectedValue(new GaiaNetworkError('http://pc:4200', new Error('refused'))), never);
         const [failed] = queue('chat-1');
         expect(failed.state).toBe('failed');
         expect(failed.error).not.toMatch(/mobileApp\.|\{/);
@@ -56,10 +68,30 @@ describe('flushHeld', () => {
         hold('chat-1', 'first');
         hold('chat-1', 'second');
         const send = jest.fn().mockRejectedValue(new GaiaApiError(404, 'Session not found'));
-        await flushHeld('chat-1', send);
+        await flushHeld('chat-1', send, never);
         expect(send).toHaveBeenCalledTimes(1);
         expect(queue('chat-1')).toEqual([]);
         warn.mockRestore();
+    });
+
+    it('keeps a question asked again when only the one it replaces is gone', async () => {
+        const [asked] = enqueue([], 'first', 'queued');
+        useComposerQueueStore.setState({ byChat: { 'chat-1': [{ ...asked, replaceFrom: 1 } as HeldMessage] } });
+        const send = jest.fn().mockRejectedValue(new GaiaApiError(404, 'The question to ask again is no longer in this chat.'));
+        await flushHeld('chat-1', send, async () => 1);
+        expect(send).toHaveBeenCalledWith('chat-1', 'first', 1);
+        expect(queue('chat-1').map((m) => [m.text, m.state])).toEqual([['first', 'failed']]);
+    });
+
+    it('sends nothing for a question taken out of the queue while the chat was read', async () => {
+        const [asked] = enqueue([], 'first', 'queued');
+        useComposerQueueStore.setState({ byChat: { 'chat-1': [{ ...asked, replaceFrom: 1 } as HeldMessage] } });
+        const send = jest.fn();
+        await flushHeld('chat-1', send, async () => {
+            useComposerQueueStore.setState({ byChat: { 'chat-1': [] } });
+            return 1;
+        });
+        expect(send).not.toHaveBeenCalled();
     });
 });
 
@@ -97,7 +129,7 @@ describe('restoreStopped', () => {
         hold('chat-1', 'first');
         setReturning('chat-1', true);
         const send = jest.fn();
-        await flushHeld('chat-1', send);
+        await flushHeld('chat-1', send, never);
         expect(send).not.toHaveBeenCalled();
         expect(queue('chat-1').map((m) => m.text)).toEqual(['first']);
     });

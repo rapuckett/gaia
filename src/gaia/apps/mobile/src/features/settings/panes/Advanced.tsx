@@ -9,8 +9,9 @@ import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useLocalModels, useModelActions, useModelDisplayName, useQueryFailure, useSystemStatus } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Stack, Text } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { LogsCard } from '@/features/logs';
@@ -68,12 +69,7 @@ function StatusCard() {
         <Card padding="lg" testID="advanced-status" accessibilityLabel={t('settings.advanced.status')}>
             <Stack gap="md">
                 {query.isPending && !failure.failed ? (
-                    <Row align="start" gap="sm">
-                        <FirstLine role="label">
-                            <Spinner />
-                        </FirstLine>
-                        <Text role="label" tone="muted">{t('settings.advanced.checking')}</Text>
-                    </Row>
+                    <PcLoading label={t('settings.advanced.checking')} />
                 ) : !status && isPcRefusal(query.error) ? (
                     <PcOnlyNotice testID="advanced-status-pc-only" />
                 ) : !status ? (
@@ -110,7 +106,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
     const t = useT();
     useLocalModels(true);
     const displayName = useModelDisplayName();
-    const { cloud, wrongModel, smallContext, notDownloaded } = statusFlags(status);
+    const { cloud, placeUnknown, wrongModel, smallContext, notDownloaded } = statusFlags(status);
     const needsLoad = (wrongModel || smallContext) && modelName !== null;
     const setupNeeded = needsLocalSetup(status);
     const downloading = actions.pending === 'download';
@@ -150,11 +146,13 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                     hint={
                         cloud
                             ? undefined
-                            : !status.model_loaded
-                              ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
-                              : status.expected_model_loaded === false
-                                ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
-                                : undefined
+                            : status.model_loaded && status.expected_model_loaded === false
+                              ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
+                              : placeUnknown
+                                ? t('settings.advanced.placeUnknown')
+                                : !status.model_loaded
+                                  ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
+                                  : undefined
                     }
                 />
                 <StatusRow

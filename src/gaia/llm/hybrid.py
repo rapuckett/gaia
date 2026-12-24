@@ -246,6 +246,18 @@ def candidate_models(model_id: Optional[str]) -> Tuple[Optional[str], ...]:
     return (settings.cheap_model, settings.strong_model)
 
 
+def reading_models(model_id: Optional[str]) -> Tuple[Optional[str], ...]:
+    """Every model that may read a turn's text: the classifier reads it too."""
+    if not is_hybrid_model(model_id):
+        return (model_id,)
+    settings = HybridSettings.load()
+    return tuple(
+        dict.fromkeys(
+            (settings.cheap_model, settings.strong_model, settings.classifier_model)
+        )
+    )
+
+
 @dataclass(frozen=True)
 class RouteDecision:
     """The model a turn runs on, and why."""

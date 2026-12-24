@@ -9,6 +9,7 @@ import {
     requiresFreshConsent,
     repeatedAllowCount,
     PATH_ACCESS_TOOL,
+    PROJECT_TRUST_TOOL,
     allowButtonKey,
     permissionPromptText,
     alwaysCommandScopeRef,
@@ -42,8 +43,13 @@ import {
     SCOPE_COMMAND_CHARS,
     chatOnlyScope,
     exactCommandRef,
+    mcpCall,
+    mcpAlwaysLabel,
+    PLAIN_TITLES,
     alwaysSentence,
+    BUTTON_NAME_CHARS,
     formatCountdown,
+    isChatOnlyGrant,
     offeredScope,
     shortCommand,
     shortPath,
@@ -56,7 +62,7 @@ import {
     summarizeField,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
-import { pluralKey, type MessageKey } from '../i18n/registry';
+import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
@@ -142,16 +148,50 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const key = new Map(MAIL_FIELDS);
+    // Everyone a send reaches by Bcc alone is the unusual case: the To and Cc rows are empty.
+    const people = (label: string) => header.fields.some(([l, v]) => l === label && v.trim() !== '');
+    const bccOnly = people('Bcc') && !people('To') && !people('Cc');
     return (
         <dl className="perm-card-facts perm-mail-header" data-testid="perm-mail-header">
-            {header.fields.map(([label, value], i) => (
-                <Fragment key={i}>
-                    <dt>{t(key.get(label)!)}</dt>
-                    <dd className={label === 'From' ? 'perm-mail-from' : undefined}>
-                        {MAIL_ADDRESS_FIELDS.has(label) ? <LtrValue text={value} /> : <bdi dir="auto">{value}</bdi>}
-                    </dd>
-                </Fragment>
-            ))}
+            {header.fields.map(([label, value], i) => {
+                const none = (label === 'To' || label === 'Cc') && value.trim() === '';
+                return (
+                    <Fragment key={i}>
+                        <dt>{t(key.get(label)!)}</dt>
+                        <dd className={[label === 'From' ? 'perm-mail-from' : '', none ? 'perm-mail-none' : '', label === 'Bcc' && bccOnly ? 'perm-mail-bcc-only' : ''].filter(Boolean).join(' ') || undefined}>
+                            {none ? t('prompt.email.none') : MAIL_ADDRESS_FIELDS.has(label) ? <LtrValue text={value} /> : <bdi dir="auto">{value}</bdi>}
+                        </dd>
+                    </Fragment>
+                );
+            })}
+        </dl>
+    );
+}
+
+/** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
+function ConnectorRows({ call }: { call: { server: string; tool: string } }) {
+    const t = useT();
+    return (
+        <dl className="perm-card-facts" data-testid="perm-tool-rows">
+            {call.tool && (
+                <>
+                    <dt>{t('prompt.row.tool')}</dt>
+                    <dd><code dir="ltr" data-testid="perm-row-tool"><IsolatedRuns text={visibleStrict(call.tool)} /></code></dd>
+                </>
+            )}
+            <dt>{t('prompt.row.from')}</dt>
+            <dd><bdi dir="auto" data-testid="perm-row-from">{visibleStrict(call.server)}</bdi></dd>
+        </dl>
+    );
+}
+
+/** A tool with no sentence of its own: its name as sent, so the person sees what is asked. */
+function UnknownToolRow({ name }: { name: string }) {
+    const t = useT();
+    return (
+        <dl className="perm-card-facts" data-testid="perm-tool-rows">
+            <dt>{t('prompt.row.tool')}</dt>
+            <dd><code dir="ltr" data-testid="perm-row-tool"><IsolatedRuns text={visibleStrict(name)} /></code></dd>
         </dl>
     );
 }
@@ -323,8 +363,8 @@ const RUN_ONLY_ARGS = ['cmd', 'argv', 'script', 'check'] as const;
 
 /**
  * The permission question for this chat, inline above the composer: allow once,
- * always allow this exact call (in this chat, or in every chat when "Keep for
- * every chat" is ticked), or deny.
+ * always allow (in this chat, or in every chat when "Keep for every chat" is
+ * ticked; a connector's tool stays this chat's), or deny.
  *
  * Enter never answers it: focus moves to the card, not a button, so a keystroke
  * meant for the composer can't approve. Esc denies; Tab reaches the buttons.
@@ -401,6 +441,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const scope = cut ? undefined : offeredScope(notification);
     // Opens a folder outside the chat's own, so it ends with the chat: "Keep for every chat" isn't offered on it.
     const chatOnly = chatOnlyScope(scope);
+    // The same for a connector's tool, whose next call can do something else: no lasting answer but this chat's.
+    const chatOnlyAnswer = isChatOnlyGrant(notification);
     const changesFolder = notification.changesScope && alwaysScopeRef({ ...notification, alwaysScope: visibleStrict(notification.changesScope) }, shortPath);
     // Shell scopes are already the command itself, so only file and skill grants carry a label.
     // It names a file or skill the model chose, so its hidden characters show as codes.
@@ -417,6 +459,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
         ?? alwaysScopeRef(markedNotice, (v) => markLtr(shortPath(v)))
         // A command grant is the command: no path in it is shortened.
+        ?? (mcpAlwaysLabel(notification) ? markLtr(mcpAlwaysLabel(notification)!) : null)
         ?? markLtr(COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
     const alwaysHintScope = thisCommand
         ?? alwaysCommandScopeRef(markedScope, markLtr)
@@ -440,6 +483,17 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
         say,
     ) ?? '') || null;
+    const alwaysFullText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+        false,
+    ) ?? '');
+    const alwaysAria = alwaysSentenceText && alwaysSentenceText !== alwaysFullText
+        ? stripIsolates(bracketParts(alwaysFullText)[0]).trim()
+        : undefined;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -458,7 +512,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // A files card says its own note in the user's language.
     const rawNote = typeof args._risk_note === 'string' && !asked ? args._risk_note : '';
     const forwarded = isForwardedNote(rawNote);
-    const riskNote = !rawNote ? ''
+    const riskNote = !rawNote || cut ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
@@ -471,7 +525,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const script = shownScript(notification.tool, args);
     const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
     // GAIA screens a script's text but can't see what it does when it runs.
-    const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote ? t('prompt.codeRisk') : '';
+    const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
     // An email is approved as it will be sent, so all of it shows, uncollapsed.
@@ -484,6 +538,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : null;
     const mail = exactText ? splitMailHeader(exactText) : null;
     const isPath = notification.tool === PATH_ACCESS_TOOL;
+    const connector = mcpCall(notification);
+    // Neither a title of its own nor a connector's: the card says so and names the tool.
+    const unlisted = !connector && !asked && !isPath && notification.tool !== PROJECT_TRUST_TOOL && !!notification.tool && !PLAIN_TITLES[notification.tool];
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { heading, question } = permissionPromptText(notification, t, (s) => markLtr(visibleStrict(s)));
     // A re-run of a call the user declined (#9855): the backend says what was
@@ -682,6 +739,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
                         <MarkedText text={heading} />
                     </h2>
+                    {connector && <ConnectorRows call={connector} />}
+                    {unlisted && <UnknownToolRow name={notification.toolLabel || notification.tool || ''} />}
                     {/* Deny-only: why, before the part of the call it can't show. */}
                     {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {/* Said first: why this call is unusual, before what it would run.
@@ -743,7 +802,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>}
                     {relayed?.folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
                     {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
-                    {relayed?.note && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>}
+                    {relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>}
                     {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
@@ -786,7 +845,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             )}
-            <Presence show={suggestAlways && !chatOnly && !expired && !cut} kind="height">
+            <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
                 <p className="perm-card-hint">
                     <MarkedText
                         text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
@@ -795,7 +854,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     />
                 </p>
             </Presence>
-            <Presence show={offerEverywhere && !chatOnly && !expired} kind="height">
+            <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height">
                 {everywhereBox}
             </Presence>
             <Presence show={offerChanges && !expired} kind="height">
@@ -840,15 +899,17 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <button
                             type="button"
                             className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
-                            onClick={clicked(everywhere && !chatOnly ? 'always_everywhere' : 'always')}
+                            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
                             disabled={busy}
                             title={scopeText}
+                            aria-label={alwaysAria}
                             data-testid="perm-always"
                         >
                             <span className="perm-btn-label"><MarkedText
+                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
                             /></span>
                         </button>
                     )}

@@ -3,7 +3,6 @@
 
 import { useActiveModel, useLocalModels, useGoalStoreError, useQueryFailure, useStatusHealth, useSystemStatus } from '@/data';
 import { useT } from '@/i18n/useT';
-import { hasTailnetRoute, useActiveConnection } from '@/features/pairing/routes';
 import { usePickLoadStore } from '@/state/pickLoad';
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { sameModelId } from '@webui/utils/modelList.core';
@@ -19,7 +18,6 @@ export function useBannerPick(): { picked: Banner | null; refetch: () => unknown
     // A PC that answered once keeps its last status in the cache; its latest failure must still show.
     const error = status.error ?? held;
     const { slow, slowPending, lost, stalled } = useStatusHealth();
-    const connection = useActiveConnection();
     const goalStoreError = useGoalStoreError().data;
     const load = usePickLoadStore((s) => s.pickLoad);
     const activeModel = useActiveModel().data;
@@ -27,6 +25,6 @@ export function useBannerPick(): { picked: Banner | null; refetch: () => unknown
     const failedDownload = data?.download_progress?.state === 'error';
     const localModels = useLocalModels(failedDownload).data?.models;
     const modelNames = Object.fromEntries((localModels ?? []).map((m) => [m.id, modelLabel(m)]));
-    const picked = pickBanner(data, error, t, goalStoreError, { load, name, modelNames, awayHint: hasTailnetRoute(connection), slow, slowPending, lost, stalled });
+    const picked = pickBanner(data, error, t, goalStoreError, { load, name, modelNames, slow, slowPending, lost, stalled });
     return { picked, refetch: status.refetch, status };
 }

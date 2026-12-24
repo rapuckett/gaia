@@ -4,11 +4,11 @@
 import { useT } from '@/i18n/useT';
 import { Screen, Spinner, Stack, Text } from '@/ui';
 
-/** "Starting GAIA…", or the embedded update's wait; shown until the setup check has answered. */
+/** "Starting GAIA…", or the embedded update's wait; shown until the setup check has answered. No banner: it would say the PC is unreachable over a screen that says it is starting. */
 export function StartupScreen({ upgrading = false }: { upgrading?: boolean }) {
     const t = useT();
     return (
-        <Screen width="flow">
+        <Screen width="flow" banner={null}>
             <Stack flex={1} gap="lg" align="center" justify="center" padding="xl">
                 <Spinner />
                 <Text role="body" tone="secondary" align="center">
