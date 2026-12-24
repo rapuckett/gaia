@@ -7,6 +7,7 @@ import { View, type ScrollView } from 'react-native';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
@@ -93,9 +94,11 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t('mem.title')}
                             </Text>
-                            <View style={{ alignSelf: 'center' }}>
-                                <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
-                            </View>
+                            {offlineEngineAvailable() ? (
+                                <View style={{ alignSelf: 'center' }}>
+                                    <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
+                                </View>
+                            ) : null}
                         </Row>
                     </Stack>
                     <UnreachableSign />

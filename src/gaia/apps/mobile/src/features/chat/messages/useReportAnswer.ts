@@ -4,8 +4,9 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Linking, Platform } from 'react-native';
+import { AccessibilityInfo, Alert } from 'react-native';
 
+import { openMailDraft } from '@/features/about/mailDraft';
 import { useT } from '@/i18n/useT';
 
 import { answerReport } from './reportAnswer';
@@ -39,18 +40,7 @@ export function useReportAnswer(answer: string, model: string | null | undefined
                 },
             );
         };
-        Linking.openURL(draft.link).catch((err: unknown) => {
-            console.warn('No mail app took the report', err instanceof Error ? err.name : typeof err);
-            // react-native-web's Alert shows nothing.
-            if (Platform.OS === 'web') {
-                if (globalThis.confirm(`${t('mobileApp.answerReport.noMail')}\n\n${t('mobileApp.answerReport.copy')}`)) copy();
-                return;
-            }
-            Alert.alert(t('mobileApp.answerReport.noMail'), undefined, [
-                { text: t.bare('msg.editCancel'), style: 'cancel' },
-                { text: t.bare('mobileApp.answerReport.copy'), onPress: copy },
-            ]);
-        });
+        openMailDraft(t, draft.link, { label: t.bare('mobileApp.answerReport.copy'), run: copy });
     }, [t, answer, model]);
     return { report, copied };
 }
