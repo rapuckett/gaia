@@ -447,7 +447,7 @@ describe('the voice loop on the phone', () => {
             await quiet(r);
             const said = spoken(r).length;
             await hear(r, text);
-            expect(r.answers).not.toContain(true);
+            expect(r.answers).toEqual([]);
             expect(spoken(r)).toHaveLength(said);
         });
 
@@ -493,6 +493,19 @@ describe('the voice loop on the phone', () => {
             expect(r.answers).toEqual([]);
             r.speech.emitFinal('Yes.');
             await settle();
+            expect(r.answers).toEqual([true]);
+        });
+
+        it.each(['Yes or no?', 'or no', 'need your OK'])('"%s" is ignored while she is still asking', async (text) => {
+            const r = await asking();
+            await hear(r, text);
+            expect(r.answers).toEqual([]);
+        });
+
+        it('"Yes, OK" after her question allows', async () => {
+            const r = await asking();
+            await quiet(r);
+            await hear(r, 'Yes, OK.');
             expect(r.answers).toEqual([true]);
         });
 
