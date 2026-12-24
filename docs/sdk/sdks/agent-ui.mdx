@@ -404,6 +404,11 @@ class SessionResponse(BaseModel):
     inference_remote: Optional[bool] = None
     inference_provider: Optional[str] = None       # "lemonade", "fireworks", "amd", ...
     inference_provider_name: Optional[str] = None  # "Fireworks AI"
+    # Both are None while inference_remote is True when more than one provider
+    # may read the chat (hybrid). For a provider the user added: "this_pc",
+    # "local_network" or "internet" when its address is an IP address or localhost;
+    # None for a name, which is never looked up, and for any other provider.
+    inference_provider_network: Optional[str] = None
     inference_description: Optional[str] = None    # one sentence, as the TUI shows it
     pinned: bool = False                    # pinned to the top of the chat list
     unread: bool = False                    # a turn finished since the chat was last opened
@@ -3150,6 +3155,12 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
       "extracted_items": 8
     }
     ```
+
+    Runs on the model of the last chat to start. **409** unless GAIA can confirm
+    that model runs on this PC, because it reads older chats. Switch to a local
+    model and send a message first. It asks again before each model call, so
+    switching to a cloud model partway also ends in a **409**; the sessions
+    already distilled stay.
   </Accordion>
 
   <Accordion title="POST /api/memory/reconcile">
@@ -3165,6 +3176,8 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
       "neutral": 9
     }
     ```
+
+    **409** in the same case as `POST /api/memory/consolidate`.
   </Accordion>
 
   <Accordion title="POST /api/memory/rebuild-embeddings">
@@ -4405,7 +4418,23 @@ release.
     `provider` stays `local`), `downloaded` for a local model (`null` for a cloud
     model or while the server starts), and `inference_remote` /
     `inference_description`: where a new chat would be answered, by the rule
-    session locations use (`null` when it can't tell). With an unreadable config, `model` is
+    session locations use. `inference_remote` is `false` only for a model GAIA
+    declares or one Lemonade has listed with a recipe that runs on its own
+    machine (remembered across restarts in `~/.gaia/local_models.json`), and `null`
+    when GAIA can't tell; `remote` is `false` in that case too, so read
+    `inference_remote` before saying a chat stays on the PC. For `hybrid` the
+    classifier counts, because it reads the request. `inference_provider` and
+    `inference_provider_name` say who answers, and are `null` when more than one
+    cloud provider may. `images_remote`, `images_provider` and
+    `images_provider_name` say the same for reading images and scanned pages when
+    a document is indexed: `true` when they may go to a cloud, `false` when they
+    stay on the PC or aren't read at all. `inference_provider_network` and
+    `images_provider_network` place a provider the user added: `this_pc`,
+    `local_network` or `internet`. Only `localhost` and an IP address settle it:
+    loopback, a private range, or a public address. They are `null` for a host
+    name such as `studio.local`, which is never looked up, for link-local,
+    `100.64.0.0/10` and wildcard addresses, and for every other provider. The
+    address is never sent. With an unreadable config, `model` is
     `null` and `config_error` says why. On the first call of a backend run it also
     restores `last_model` from `~/.gaia/config.json`; `restore.status` is
     `restored`, `failed` (with the reason — another model is never switched in

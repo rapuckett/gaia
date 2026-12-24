@@ -682,6 +682,7 @@ class TestMaintenanceEndpoints:
             calls.append(max_sessions)
             return {"consolidated": 2, "windows": 1, "extracted_items": 3}
 
+        monkeypatch.setattr(memory_mod, "_confirm_upkeep_fn", lambda: None)
         monkeypatch.setattr(memory_mod, "_consolidate_fn", _consolidate)
         resp = api_client.post("/api/memory/consolidate?max_sessions=7")
         assert resp.status_code == 200

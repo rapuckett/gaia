@@ -791,7 +791,8 @@ class ProceduralMemoryMixin:
         without embeddings); a distillation LLM call that raises (Lemonade
         unreachable) aborts the whole pass + logs, and those episodes stay
         unmarked so the next pass retries them.  No smaller-model fallback in
-        any path.
+        any path.  A chat model not confirmed to run on this PC, asked before each
+        call, ends the pass quietly the same way and leaves upkeep pending.
 
         "Forget everything" mid-pass voids the pass: no procedure, mark, or
         watermark derived from the erased history is written.
@@ -809,6 +810,7 @@ class ProceduralMemoryMixin:
             it stopped at the call cap.
         """
         from gaia.agents.base.memory import (  # deferred (cycle break)
+            MemoryUpkeepHeld,
             _embedding_to_blob,
             _load_memory_settings,
         )
@@ -903,12 +905,17 @@ class ProceduralMemoryMixin:
             # pass loudly (no smaller-model fallback), per the off-state table.
             # The cluster stays unmarked, so the next pass retries it.
             try:
+                self._confirm_upkeep_model()
                 candidate = distill_cluster(
                     cluster,
                     functools.partial(
                         self.chat.send_messages, **self._side_request_kwargs()
                     ),
                 )
+            except MemoryUpkeepHeld as e:
+                self._log_upkeep_held(e)
+                self._memory_post_init_pending = True
+                break
             except Exception as e:
                 logger.warning(
                     "[MemoryMixin] skill synthesis pass aborted — distillation LLM "
