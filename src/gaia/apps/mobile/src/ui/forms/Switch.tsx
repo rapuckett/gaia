@@ -71,7 +71,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
         >
             <Row gap="md" align="start">
                 <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
-                    <Text role="ui" weight="medium">
+                    <Text role="ui" weight="medium" tone={lock.away ? 'muted' : undefined}>
                         {label}
                     </Text>
                     {description && !descriptionBelow ? (
@@ -85,30 +85,32 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         <LockMark />
                     </FirstLine>
                 ) : null}
-                <FirstLine role="ui" inset={space.sm} markHeight={TRACK_H}>
-                    <View
-                        style={{
-                            width: TRACK_W,
-                            height: TRACK_H,
-                            borderRadius: radius.full,
-                            backgroundColor: value ? colors.accentSolid : colors.borderControl,
-                            opacity: dimSwitchOnly && disabled && !lock.away ? 0.45 : 1,
-                        }}
-                    >
-                        <Animated.View
-                            style={[
-                                { position: 'absolute', top: INSET, [restSide]: INSET, width: KNOB, height: KNOB, borderRadius: radius.full, backgroundColor: colors.switchKnob,
-                                    shadowColor: '#000',
-                                    shadowOpacity: 0.2,
-                                    shadowRadius: 1,
-                                    shadowOffset: { width: 0, height: 1 },
-                                    elevation: 1,
-                                },
-                                knobStyle,
-                            ]}
-                        />
-                    </View>
-                </FirstLine>
+                <LockBox locked={locked}>
+                    <FirstLine role="ui" inset={space.sm} markHeight={TRACK_H}>
+                        <View
+                            style={{
+                                width: TRACK_W,
+                                height: TRACK_H,
+                                borderRadius: radius.full,
+                                backgroundColor: value ? colors.accentSolid : colors.borderControl,
+                                opacity: dimSwitchOnly && disabled && !lock.away ? 0.45 : 1,
+                            }}
+                        >
+                            <Animated.View
+                                style={[
+                                    { position: 'absolute', top: INSET, [restSide]: INSET, width: KNOB, height: KNOB, borderRadius: radius.full, backgroundColor: colors.switchKnob,
+                                        shadowColor: '#000',
+                                        shadowOpacity: 0.2,
+                                        shadowRadius: 1,
+                                        shadowOffset: { width: 0, height: 1 },
+                                        elevation: 1,
+                                    },
+                                    knobStyle,
+                                ]}
+                            />
+                        </View>
+                    </FirstLine>
+                </LockBox>
             </Row>
             {description && descriptionBelow ? (
                 <Text role="caption" tone="muted">
@@ -119,7 +121,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     );
     return (
         <View>
-            <LockBox locked={locked}>{row}</LockBox>
+            {row}
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );

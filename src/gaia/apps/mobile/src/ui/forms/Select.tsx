@@ -35,9 +35,9 @@ export function Select({ label, hideLabel, value, options, onChange, placeholder
     const shown = current?.label ?? placeholder ?? '';
     return (
         <View>
-            <LockBox locked={locked} style={{ gap: 6 }}>
+            <View style={{ gap: 6 }}>
             {hideLabel ? null : (
-                <Text role="label" weight="medium" tone="secondary">
+                <Text role="label" weight="medium" tone={lock.away ? 'muted' : 'secondary'}>
                     {label}
                 </Text>
             )}
@@ -66,17 +66,19 @@ export function Select({ label, hideLabel, value, options, onChange, placeholder
                 >
                     <Row gap="sm" align="start">
                         <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text role="body" tone={current ? 'primary' : 'muted'} numberOfLines={2}>
+                            <Text role="body" tone={current && !lock.away ? 'primary' : 'muted'} numberOfLines={2}>
                                 {shown}
                             </Text>
                         </View>
-                        <FirstLine role="body">
-                            <Icon icon={ChevronDown} size="sm" tone="muted" />
-                        </FirstLine>
+                        <LockBox locked={locked}>
+                            <FirstLine role="body">
+                                <Icon icon={ChevronDown} size="sm" tone="muted" />
+                            </FirstLine>
+                        </LockBox>
                     </Row>
                 </View>
             </Pressable>
-            </LockBox>
+            </View>
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
             <Sheet open={open} onClose={() => setOpen(false)} title={label}>
                 <ChoiceList

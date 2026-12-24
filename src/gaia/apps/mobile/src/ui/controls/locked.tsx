@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { View, type GestureResponderEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Presence } from '../motion/Presence';
 import { Lock } from '../icons';
@@ -32,9 +32,29 @@ export function LockMark() {
     return <Icon icon={Lock} size="sm" tone="muted" />;
 }
 
-/** Which locked control was tapped and why; clears after 5 s, or at once when nothing is locked any more. */
+let tapped = 0;
+const dismissers = new Set<(upTo: number) => void>();
+let touch: { x: number; y: number; upTo: number } | null = null;
+const TAP_SLOP = 10;
+
+/** For the app's root view: a tap anywhere closes the reasons already showing. A scroll is not a tap. */
+export const tapAway = {
+    onTouchStart: (e: GestureResponderEvent) => {
+        touch = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, upTo: tapped };
+    },
+    onTouchEnd: (e: GestureResponderEvent) => {
+        const began = touch;
+        touch = null;
+        if (!began) return;
+        if (Math.abs(e.nativeEvent.pageX - began.x) > TAP_SLOP || Math.abs(e.nativeEvent.pageY - began.y) > TAP_SLOP) return;
+        // Only what was up before this touch: the tap's own reason may already be showing.
+        dismissers.forEach((dismiss) => dismiss(began.upTo));
+    },
+};
+
+/** Which locked control was tapped and why; clears after 5 s, on a tap elsewhere, or at once when nothing is locked any more. */
 export function useLockReason(anyLocked: boolean) {
-    const [shown, setShown] = useState<{ key: string; reason: string } | null>(null);
+    const [shown, setShown] = useState<{ key: string; reason: string; at: number } | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const stop = useCallback(() => {
         if (timer.current) clearTimeout(timer.current);
@@ -43,7 +63,7 @@ export function useLockReason(anyLocked: boolean) {
     const show = useCallback(
         (key: string, reason: string) => {
             stop();
-            setShown({ key, reason });
+            setShown({ key, reason, at: ++tapped });
             timer.current = setTimeout(() => {
                 timer.current = null;
                 setShown(null);
@@ -52,6 +72,13 @@ export function useLockReason(anyLocked: boolean) {
         [stop],
     );
     useEffect(() => stop, [stop]);
+    useEffect(() => {
+        const dismiss = (upTo: number) => setShown((now) => (now && now.at <= upTo ? null : now));
+        dismissers.add(dismiss);
+        return () => {
+            dismissers.delete(dismiss);
+        };
+    }, []);
     const [wasLocked, setWasLocked] = useState(anyLocked);
     if (wasLocked !== anyLocked) {
         setWasLocked(anyLocked);
@@ -108,7 +135,7 @@ function Fading({ away, style, ...rest }: ViewProps & { away: boolean }) {
     return <Animated.View {...rest} style={[style, fade]} />;
 }
 
-/** A control's own box; with `locked` it fades as the PC leaves and returns. */
+/** With `locked`, fades as the PC leaves and returns. Around an action, the whole control; around a control that shows a value, only its affordance (chevron, mark, border, fill). */
 export function LockBox({ locked, ...rest }: ViewProps & { locked?: Locked }) {
     return locked?.away !== undefined ? <Fading away={locked.away} {...rest} /> : <View {...rest} />;
 }

@@ -7,6 +7,7 @@ import { commandsAskNote, permissionChipView } from '@webui/utils/permissionChip
 
 import type { CommandsAskReason, PermissionMode, SessionPermissions } from '@/api/client.types';
 import { describeHttpFailure, plainOr, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { permissionRefusal } from '@/features/chat/header/failureText';
 import { useWaitsForPc } from '@/state/pcReach';
 import { Button, ListRow, Notice, Sheet, Stack, Text } from '@/ui';
@@ -42,6 +43,7 @@ function failureOf(err: unknown, t: Parameters<typeof describeHttpFailure>[1]): 
 /** The chat's permission mode: ask, Auto (GAIA decides what to ask about), Workspace (the chat's folders without asking) or full access. Full access asks once more before it turns on. */
 export function PermissionChip({ mode, readFailed = false, commandsAsk = null, onChange, onReread, promptWaiting, disabled, initialOpen = false, initialError }: PermissionChipProps) {
     const t = useT();
+    const pc = useNeedsPc();
     const [open, setOpen] = useState(initialOpen);
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<{ text: string; detail?: string; refused?: boolean } | null>(() => (initialError ? failureOf(initialError, t) : null));
@@ -142,7 +144,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                         <Notice
                             tone="warning"
                             message={t('env.fullAccessWarn')}
-                            action={{ label: t('env.turnOn'), onPress: () => void apply('full_access') }}
+                            action={{ label: t('env.turnOn'), onPress: () => void apply('full_access'), locked: pc }}
                             testID="permission-confirm"
                         />
                     ) : null}

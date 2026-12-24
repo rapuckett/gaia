@@ -104,8 +104,8 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
                 <Stack gap="sm">
                     <Presence show={still} kind="height">
                         <View accessibilityLiveRegion="polite">
-                            <Text role="body" align="center">{t('mobileApp.unreachable.still')}</Text>
-                            <Text role="label" tone="muted" align="center" testID="unreachable-switch-hint">
+                            <Text role="body">{t('mobileApp.unreachable.still')}</Text>
+                            <Text role="label" tone="muted" testID="unreachable-switch-hint">
                                 {t.compose((say) => say('mobileApp.unreachable.switchHint', { enable: say('settings.devices.enable'), connect: say('settings.devices.connect') }))}
                             </Text>
                         </View>

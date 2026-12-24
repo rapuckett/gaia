@@ -634,9 +634,9 @@ function ConnectorTile({
                             title={connector.display_name}
                             actions={[
                                 paused
-                                    ? { label: t('settings.connectors.enable'), icon: Play, onPress: () => run('enable') }
-                                    : { label: t('settings.connectors.disable'), icon: Pause, onPress: () => run('disable') },
-                                ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, onPress: () => setConfirmOpen(true) }]),
+                                    ? { label: t('settings.connectors.enable'), icon: Play, locked: pc, onPress: () => run('enable') }
+                                    : { label: t('settings.connectors.disable'), icon: Pause, locked: pc, onPress: () => run('disable') },
+                                ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, locked: pc, onPress: () => setConfirmOpen(true) }]),
                             ]}
                         />
                     ) : null}
@@ -646,14 +646,14 @@ function ConnectorTile({
                         title={t('mobileApp.connectors.disconnectConfirm', {
                             name: connector.account_id ? `${connector.display_name} (${connector.account_id})` : connector.display_name,
                         })}
-                        actions={[{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, testID: 'connector-disconnect-confirm', onPress: () => run('disconnect') }]}
+                        actions={[{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, testID: 'connector-disconnect-confirm', locked: pc, onPress: () => run('disconnect') }]}
                     />
                     <ActionSheet
                         open={removeAll !== null}
                         onClose={() => setRemoveAll(null)}
                         title={t('settings.connectors.disconnectAllAsk', { n: removeAll?.length ?? 0, name: connector.display_name })}
                         message={`${(removeAll ?? []).map((address) => isolate(address, 'ltr')).join('\n')}\n\n${t('settings.connectors.disconnectAllBody')}`}
-                        actions={[{ label: t('settings.connectors.disconnectAll'), icon: Trash2, destructive: true, testID: 'connector-disconnect-all-confirm', onPress: () => run('disconnectAll') }]}
+                        actions={[{ label: t('settings.connectors.disconnectAll'), icon: Trash2, destructive: true, testID: 'connector-disconnect-all-confirm', locked: pc, onPress: () => run('disconnectAll') }]}
                     />
                 </>
             }
@@ -875,7 +875,9 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
     const change = useChangeConnectorAccess(connector.id);
 
     const failure = agents.error ?? grants.error ?? activations.error;
-    if (failure) return <Notice tone="danger" message={describeHttpFailure(failure, t).text} detail={describeHttpFailure(failure, t).detail} />;
+    const read = !!agents.data && !!grants.data && !!activations.data;
+    // A refetch that failed only because the PC is away keeps what was last read.
+    if (failure && !(read && pc.away)) return <Notice tone="danger" message={describeHttpFailure(failure, t).text} detail={describeHttpFailure(failure, t).detail} />;
     if (!agents.data || !grants.data || !activations.data) return null;
 
     const list = agents.data.agents;
@@ -919,7 +921,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                               <Stack gap="xs">
                                 <Text role="label" weight="semibold">{agent.name}</Text>
                                 {scopes.map((scope) => (
-                                    <Switch
+                                    <Switch locked={pc}
                                         key={scope}
                                         label={scopeLabel(scope, t)}
                                         value={held.includes(scope)}
@@ -945,7 +947,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                     {perAgent.map((agent) => {
                         const on = !!active[agent.namespaced_agent_id];
                         return (
-                            <Switch
+                            <Switch locked={pc}
                                 key={agent.namespaced_agent_id}
                                 label={agent.name}
                                 description={t(on ? 'settings.connectors.toolsVisible' : 'settings.connectors.toolsHidden', {

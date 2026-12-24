@@ -159,7 +159,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                 {report && report.variants.length > 1 ? (
                     <Stack gap="xs">
                         <Text role="caption" weight="semibold" tone="secondary" accessibilityRole="header">{t('settings.custom.quantization')}</Text>
-                        <ChoiceList
+                        <ChoiceList locked={pc}
                             accessibilityLabel={t('settings.custom.quantization')}
                             options={report.variants.map((v) => ({
                                 value: v.file,

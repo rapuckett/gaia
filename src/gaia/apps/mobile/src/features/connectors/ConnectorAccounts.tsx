@@ -138,6 +138,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                         label: t('settings.connectors.disconnect'),
                         icon: Trash2,
                         destructive: true,
+                        locked: pc,
                         testID: 'connector-disconnect-account-confirm',
                         onPress: () => asking && run('disconnect', asking),
                     },

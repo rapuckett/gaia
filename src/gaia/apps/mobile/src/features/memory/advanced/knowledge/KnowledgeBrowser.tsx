@@ -8,7 +8,7 @@ import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_PAGE_SIZE, type KnowledgeEntry } from '
 import type { KnowledgeListParams } from '@/api/client.types';
 import { useAddMemory, useEditMemory, useForgetMemory, useKnowledgeBrowse, useMemoryEntities } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Chip, IconButton, Row, SearchField, Select, Sheet, Spinner, Stack, Switch, Text } from '@/ui';
+import { Button, Chip, IconButton, Row, SearchField, Select, Sheet, Spinner, Stack, Switch, Text, LockGroup } from '@/ui';
 import { Brain, ChevronLeft, ChevronRight, Plus, X } from '@/ui/icons';
 
 import type { MemoryPaneProps } from '../../tabs';
@@ -134,7 +134,7 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                 <Stack gap="sm" align="start">
                     <SectionEmpty icon={Brain} text={t(filtered ? 'mem.knowledge.noMatch' : 'mem.knowledge.empty')} />
                     {offset > 0 ? (
-                        <Button
+                        <Button locked={pc}
                             label={t.bare('mem.page.previous')}
                             accessibilityLabel={t('mem.page.previous')}
                             icon={ChevronLeft}
@@ -152,10 +152,12 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                         <Text role="caption" tone="muted">
                             {t('mem.page.range', { from: offset + 1, to: Math.min(offset + KNOWLEDGE_PAGE_SIZE, total), total })}
                         </Text>
+                        <LockGroup locked={pc}>
                         <Row gap="xs">
-                            <IconButton icon={ChevronLeft} label={t('mem.page.previous')} disabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - KNOWLEDGE_PAGE_SIZE))} testID="memory-knowledge-prev" />
-                            <IconButton icon={ChevronRight} label={t('mem.page.next')} disabled={offset + KNOWLEDGE_PAGE_SIZE >= total} onPress={() => setOffset(offset + KNOWLEDGE_PAGE_SIZE)} testID="memory-knowledge-next" />
+                            <IconButton locked={pc} icon={ChevronLeft} label={t('mem.page.previous')} disabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - KNOWLEDGE_PAGE_SIZE))} testID="memory-knowledge-prev" />
+                            <IconButton locked={pc} icon={ChevronRight} label={t('mem.page.next')} disabled={offset + KNOWLEDGE_PAGE_SIZE >= total} onPress={() => setOffset(offset + KNOWLEDGE_PAGE_SIZE)} testID="memory-knowledge-next" />
                         </Row>
+                        </LockGroup>
                     </Row>
                 </Stack>
             )}

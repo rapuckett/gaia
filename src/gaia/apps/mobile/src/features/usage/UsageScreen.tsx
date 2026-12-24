@@ -202,6 +202,7 @@ function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { on
                         label: t('usage.clear.yes'),
                         icon: Trash2,
                         destructive: true,
+                        locked: pc,
                         onPress: () => {
                             setConfirming(false);
                             clear.mutate();

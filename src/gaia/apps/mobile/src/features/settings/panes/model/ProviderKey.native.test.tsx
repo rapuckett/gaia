@@ -101,7 +101,7 @@ describeNative('Provider key', () => {
         queryClient.clear();
     });
 
-    it('a PC error that echoes the key shows it masked on the detail line, and the field clears', async () => {
+    it('a PC error that echoes the key shows it masked on the detail line, and the key stays only in its field', async () => {
         const { client, queryClient, wrap } = setup(none);
         jest.spyOn(client, 'connectProvider').mockRejectedValue(new GaiaApiError(502, `Fireworks AI rejected the key ${TYPED_KEY}: 401 Unauthorized.`));
         const r = await render(<ProviderKey provider={none} connected={false} />, { wrapper: wrap });
@@ -110,8 +110,10 @@ describeNative('Provider key', () => {
         await fireEvent.press(screen.getByTestId('provider-key-connect'));
 
         expect(await screen.findByText(/rejected the key ••••: 401 Unauthorized/)).toBeTruthy();
-        expect(screen.getByTestId('provider-key-field').props.value).toBe('');
         expect(client.connectProvider).toHaveBeenCalledWith('fireworks', { apiKey: TYPED_KEY });
+        // Kept to try again; nothing else on screen or in the cache holds it.
+        expect(screen.getByTestId('provider-key-field').props.value).toBe(`  ${TYPED_KEY} `);
+        await fireEvent.changeText(screen.getByTestId('provider-key-field'), '');
         expect(heldAnywhere(r.container, queryClient)).not.toContain(TYPED_KEY);
         queryClient.clear();
     });
@@ -127,6 +129,9 @@ describeNative('Provider key', () => {
         expect(await screen.findByText(/didn't accept that key/)).toBeTruthy();
         expect(screen.queryByText(/pair/i)).toBeNull();
         expect(screen.getByText(/rejected the key ••••\./)).toBeTruthy();
+        // Kept to try again; nothing else on screen or in the cache holds it.
+        expect(screen.getByTestId('provider-key-field').props.value).toBe(TYPED_KEY);
+        await fireEvent.changeText(screen.getByTestId('provider-key-field'), '');
         expect(heldAnywhere(r.container, queryClient)).not.toContain(TYPED_KEY);
         queryClient.clear();
     });
@@ -453,7 +458,7 @@ describeNative('Provider key', () => {
         it.each([
             [422, "GAIA couldn't use that gateway, so it kept the previous one."],
             [409, 'Another GAIA window or process has been changing the AMD LLM Gateway for over 60 s.'],
-        ])('a %i on a move shows our sentence with the PC\'s words under it, once, with the key cleared', async (status, detail) => {
+        ])('a %i on a move shows our sentence with the PC\'s words under it, once, with the typed key kept', async (status, detail) => {
             const { client, queryClient, wrap } = setup(amd);
             const send = jest.spyOn(client, 'connectProvider').mockRejectedValue(new GaiaApiError(status, detail));
             const r = await render(<ProviderKey provider={amd} connected={false} />, { wrapper: wrap });
@@ -466,8 +471,10 @@ describeNative('Provider key', () => {
             expect(screen.getByText(detail)).toBeTruthy();
             expect(screen.queryByText(/didn't accept that key|Waiting for the OS/)).toBeNull();
             expect(send).toHaveBeenCalledTimes(1);
-            expect(screen.getByTestId('provider-key-field').props.value).toBe('');
-            expect(screen.getByTestId('provider-key-gateway-url').props.value).toBe(URL);
+                expect(screen.getByTestId('provider-key-gateway-url').props.value).toBe(URL);
+            // Kept to try again; nothing else on screen or in the cache holds it.
+            expect(screen.getByTestId('provider-key-field').props.value).toBe(GW_KEY);
+            await fireEvent.changeText(screen.getByTestId('provider-key-field'), '');
             expect(heldAnywhere(r.container, queryClient)).not.toContain(GW_KEY);
             queryClient.clear();
         });

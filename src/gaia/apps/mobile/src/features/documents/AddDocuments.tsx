@@ -248,10 +248,10 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     }
 
     const sheetActions = [
-        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
-        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
-        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
-        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
+        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, locked: pc, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
+        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, locked: pc, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
+        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, locked: pc, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
+        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, locked: pc, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
     ];
 
     return (
@@ -273,7 +273,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 <Stack gap="sm">
                     <Row gap="sm" align="center">
                         <Stack flex={1}>
-                            <TextField
+                            <TextField locked={pc}
                                 value={path}
                                 onChangeText={setPath}
                                 placeholder={pathExample}

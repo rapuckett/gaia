@@ -48,7 +48,9 @@ export function ShownAsOf() {
     const oldest = useSyncExternalStore(subscribe, () => {
         let at = 0;
         for (const hash of hashes ?? []) {
-            const read = NOT_A_PAGE_VALUE.has(hash) ? 0 : (cache.get(hash)?.state.dataUpdatedAt ?? 0);
+            const query = NOT_A_PAGE_VALUE.has(hash) ? undefined : cache.get(hash);
+            // A range or filter left behind still has its cache entry, but nothing shows it.
+            const read = query && query.getObserversCount() > 0 ? query.state.dataUpdatedAt : 0;
             if (read > 0 && (at === 0 || read < at)) at = read;
         }
         return at;

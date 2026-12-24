@@ -77,12 +77,11 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, recommend
     return (
         <Surface tone={selected ? 'accent' : 'card'} border={selected ? 'accent' : true} radius="md" padding="md">
             <Stack gap="sm">
-                <LockBox locked={locked}>
                 <Pressable
                     onPress={() => (lock.held ? lock.press() : onPress())}
                     disabled={!pickable && !lock.held}
+                    locked={lock.held}
                     dimmed={lock.held ? false : dimmed}
-                    aria-disabled={lock.held || !pickable}
                     accessibilityRole="radio"
                     accessibilityLabel={`${t(option.label)} ${programName(option.id)}`}
                     accessibilityHint={lock.held ? locked.reason : hint}
@@ -90,10 +89,12 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, recommend
                     testID={`agent-choice-${option.id}`}
                 >
                     <Row gap="sm" align="start">
-                        <Text tone={selected ? 'accent' : 'muted'}>{selected ? '\u25CF' : '\u25CB'}</Text>
+                        <LockBox locked={locked}>
+                            <Text tone={selected ? 'accent' : 'muted'}>{selected ? '\u25CF' : '\u25CB'}</Text>
+                        </LockBox>
                         <Stack gap="xs" flex={1}>
                             <Row gap="sm" wrap align="center">
-                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{t(option.label)}</Text>
+                                <Text role="ui" weight="semibold" tone={off || lock.away ? 'muted' : undefined}>{t(option.label)}</Text>
                                 <Text role="caption" mono tone="muted">{programName(option.id)}</Text>
                                 {size != null ? <Text role="caption" tone="muted">{isolate(formatBytes(size), 'ltr')}</Text> : null}
                             </Row>
@@ -106,7 +107,6 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, recommend
                         </Stack>
                     </Row>
                 </Pressable>
-                </LockBox>
                 <LockReason reason={lock.shown?.reason ?? null} />
                 {action}
             </Stack>

@@ -62,8 +62,13 @@ export interface TextFieldProps {
     /** A web address: the URL keyboard, no autocapitalize or autocorrect. */
     url?: boolean;
     disabled?: boolean;
-    /** Read only while it holds; a tap says why. */
+    /**
+     * A lock that comes and goes with the PC leaves the field editable: only the keyboard's submit is held, and says
+     * why. Any other lock makes it read only, and a tap says why.
+     */
     locked?: Locked;
+    /** For a field that acts on the PC as it is typed (a search): while the PC is away it can't be started, only finished. */
+    holdWhileAway?: boolean;
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     accessibilityLabel?: string;
     /** What a screen reader adds after the label; a placeholder that shows only one language puts the full text here. */
@@ -101,6 +106,7 @@ export function TextField({
     url,
     disabled: disabledProp,
     locked,
+    holdWhileAway,
     inputRef,
     accessibilityLabel,
     accessibilityHint,
@@ -111,8 +117,6 @@ export function TextField({
 }: TextFieldProps) {
     const { colors, radius, type } = useTheme();
     const lock = useLockable(locked);
-    // An away field looks faded by its box, not by the disabled fill.
-    const disabled = disabledProp && !lock.away;
     const t = useT();
     const uiRtl = useDirection() === 'rtl';
     // Typed text sets its own side, like a bubble; secrets and empty fields follow the UI, and a literal reads LTR.
@@ -121,6 +125,9 @@ export function TextField({
     const exact = url || literal || unlearned;
     const valueRtl = url && !literal && !value ? uiRtl : false;
     const [focused, setFocused] = useState(false);
+    // Whoever is mid-word when the PC drops keeps typing.
+    const readOnly = lock.held && (!lock.away || (!!holdWhileAway && !focused));
+    const disabled = disabledProp && !(readOnly && lock.away);
     const inner = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setRef = (node: ComponentRef<typeof TextInput> | null) => {
         inner.current = node;
@@ -163,10 +170,10 @@ export function TextField({
     }
     const typedLines = multiline ? Math.min(maxLines, (value ?? '').split('\n').length) : 1;
     const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
-    const borderColor = error ? colors.danger : focused ? colors.accent : colors.borderControl;
+    const borderColor = error ? colors.danger : focused ? colors.accent : readOnly && lock.away ? colors.borderLight : colors.borderControl;
     return (
         <View style={{ gap: 6 }}>
-            <LockBox locked={locked} style={{ gap: 6 }}>
+            <View style={{ gap: 6 }}>
                 {label ? (
                     <View style={{ opacity: disabled ? 0.45 : 1 }}>
                         <Text role="label" weight="medium" tone="secondary">
@@ -177,7 +184,7 @@ export function TextField({
                 <Pressable
                     {...a11yVisibility({ accessible: false, importantForAccessibility: 'no' })}
                     disabled={disabled}
-                    onPress={() => (lock.held ? lock.press() : inner.current?.focus())}
+                    onPress={() => (readOnly ? lock.press() : inner.current?.focus())}
                     testID={testID ? `${testID}-box` : undefined}
                     style={{
                         flexDirection: 'row',
@@ -194,9 +201,9 @@ export function TextField({
                     }}
                 >
                 {leading ? (
-                    <View pointerEvents="none" style={{ alignSelf: 'center' }}>
+                    <LockBox locked={holdWhileAway ? locked : undefined} pointerEvents="none" style={{ alignSelf: 'center' }}>
                         {leading}
-                    </View>
+                    </LockBox>
                 ) : null}
                 <TextInput
                     ref={setRef}
@@ -204,9 +211,9 @@ export function TextField({
                     onChangeText={onChangeText}
                     placeholder={placeholder}
                     placeholderTextColor={colors.textMuted}
-                    editable={!disabled && !lock.held}
-                    pointerEvents={lock.held ? 'none' : 'auto'}
-                    aria-disabled={lock.held || undefined}
+                    editable={!disabled && !readOnly}
+                    pointerEvents={readOnly ? 'none' : 'auto'}
+                    aria-disabled={readOnly || undefined}
                     multiline={multiline}
                     // A web textarea starts at two rows; the box grows from one.
                     rows={multiline ? 1 : undefined}
@@ -214,8 +221,9 @@ export function TextField({
                     onContentSizeChange={multiline ? (e) => setContentHeight(Math.ceil(e.nativeEvent.contentSize.height) - (Platform.OS === 'web' ? paddingV * 2 : 0)) : undefined}
                     returnKeyType={returnKeyType}
                     keyboardType={url ? 'url' : (keyboardType ?? ((literal || (unlearnedProp && !secret)) && Platform.OS === 'android' ? 'visible-password' : undefined))}
-                    onSubmitEditing={onSubmitEditing}
-                    submitBehavior={multiline ? 'newline' : 'blurAndSubmit'}
+                    onSubmitEditing={onSubmitEditing ? () => (lock.held ? lock.press() : onSubmitEditing()) : undefined}
+                    // A held submit keeps the keyboard up: nothing was sent.
+                    submitBehavior={multiline ? 'newline' : lock.held && onSubmitEditing ? 'submit' : 'blurAndSubmit'}
                     secureTextEntry={secret || (secureTextEntry && !revealed)}
                     autoFocus={autoFocus}
                     autoCapitalize={exact ? 'none' : undefined}
@@ -223,7 +231,7 @@ export function TextField({
                     spellCheck={exact ? false : undefined}
                     {...(unlearned ? { textContentType: 'none' as const, autoComplete: 'off' as const, importantForAutofill: 'no' as const } : null)}
                     accessibilityLabel={accessibilityLabel ?? label}
-                    accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
+                    accessibilityHint={readOnly ? locked?.reason : accessibilityHint}
                     onFocus={() => {
                         setFocused(true);
                         if (isNumberPad(keyboardType)) setNumberPadFocused(true);
@@ -273,7 +281,7 @@ export function TextField({
                         {hint}
                     </Text>
                 ) : null}
-            </LockBox>
+            </View>
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );

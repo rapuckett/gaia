@@ -75,7 +75,6 @@ export function CodeBlock({ lang, code, streaming }: { lang: string; code: strin
                     </Pressable>
                 </Row>
                 <ScrollFade
-                    dir="ltr"
                     background={colors.bgRecessed}
                     testID="code-block-scroll"
                     // VoiceOver reads a scroll bar out as part of the answer.

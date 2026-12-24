@@ -134,6 +134,7 @@ function Before({ tasks, modelKey, saved, onChangeModel }: { tasks: OfflineTaskS
     const start = (fresh: boolean) => void useOfflineEvalStore.getState().start(modelKey, fresh);
     const startOver = async () => {
         const ok = await ask({
+local: true,
             title: t('mobileApp.dev.offlineEval.startOverTitle'),
             body: [t('mobileApp.dev.offlineEval.startOverBody', { done: isolate(String(done), 'ltr') })],
             confirmLabel: t('mobileApp.dev.offlineEval.startOver'),
@@ -189,7 +190,7 @@ function Running({ tasks, modelKey }: { tasks: OfflineTaskSet; modelKey: Offline
     const task = index >= 0 ? tasks.tasks[index] : null;
     const num = (value: number) => isolate(String(value), 'ltr');
     const stop = async () => {
-        const ok = await ask({ title: t('mobileApp.dev.offlineEval.stopTitle'), body: [t('mobileApp.dev.offlineEval.stopBody')], confirmLabel: t('mobileApp.dev.offlineEval.stop'), cancelLabel: t('mobileApp.dev.offlineEval.keepRunning') });
+        const ok = await ask({ local: true, title: t('mobileApp.dev.offlineEval.stopTitle'), body: [t('mobileApp.dev.offlineEval.stopBody')], confirmLabel: t('mobileApp.dev.offlineEval.stop'), cancelLabel: t('mobileApp.dev.offlineEval.keepRunning') });
         if (ok) await useOfflineEvalStore.getState().stop();
     };
     const unplugged = telemetry?.batteryState === 'unplugged';
@@ -277,6 +278,7 @@ function Done({ tasks, run, modelKey }: { tasks: OfflineTaskSet; run: SavedEvalR
     };
     const startOver = async () => {
         const ok = await ask({
+local: true,
             title: t('mobileApp.dev.offlineEval.startOverTitle'),
             body: [t('mobileApp.dev.offlineEval.startOverBody', { done: isolate(String(doneCount(run)), 'ltr') })],
             confirmLabel: t('mobileApp.dev.offlineEval.startOver'),

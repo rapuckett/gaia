@@ -58,7 +58,8 @@ export function ActionSheet({ open, onClose, actions, title, message }: ActionSh
 
 function SheetRow({ action: a, onClose }: { action: SheetAction; onClose: () => void }) {
     const lock = useLockable(a.locked);
-    const off = a.disabled || lock.held;
+    // A row held for the PC already fades whole, so it keeps its colors.
+    const off = a.disabled || (lock.held && !lock.away);
     return (
         <View>
             <LockBox locked={a.locked}>
@@ -66,9 +67,9 @@ function SheetRow({ action: a, onClose }: { action: SheetAction; onClose: () => 
                     accessibilityLabel={a.label}
                     accessibilityHint={lock.held ? a.locked?.reason : undefined}
                     testID={a.testID}
-                    aria-disabled={!!off}
+                    locked={lock.held}
                     disabled={a.disabled && !lock.held}
-                    dimmed={lock.held ? false : undefined}
+                    dimmed={lock.held ? false : a.disabled}
                     onPress={() => {
                         if (lock.held) return lock.press();
                         onClose();

@@ -81,8 +81,8 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
 
     const named = (key: MessageKey) => t('mobileApp.a11y.named', { action: t(key), name: schedule.name });
     const menuActions: SheetAction[] = [
-        { label: t('schedules.card.edit'), icon: Pencil, disabled: running, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
-        { label: t('schedules.card.delete'), icon: Trash2, destructive: true, onPress: onDelete, testID: `schedule-delete-${schedule.name}` },
+        { label: t('schedules.card.edit'), icon: Pencil, disabled: running, locked: pc, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
+        { label: t('schedules.card.delete'), icon: Trash2, destructive: true, locked: pc, onPress: onDelete, testID: `schedule-delete-${schedule.name}` },
     ];
 
     return (

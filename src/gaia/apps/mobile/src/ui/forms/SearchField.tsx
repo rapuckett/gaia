@@ -54,11 +54,12 @@ export function SearchField({ value, onChangeText, placeholder, debounceMs = 0, 
             autoFocus={autoFocus}
             disabled={disabled}
             locked={locked}
+            holdWhileAway
             testID={testID}
             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
             leading={<Icon icon={Search} size="sm" tone="muted" />}
             trailing={
-                text && !(locked && locked.away !== false) ? (
+                text ? (
                     <IconButton
                         icon={X}
                         size="sm"

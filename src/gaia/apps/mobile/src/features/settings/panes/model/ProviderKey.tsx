@@ -183,6 +183,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             .then(
                 (r) => {
                     if (movedOn()) return;
+                    setKey('');
                     setReplacing(false);
                     setGateway(NO_GATEWAY);
                     setOutcome(connectedOutcome(r, name, t));
@@ -205,7 +206,6 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             keyField.current?.focus();
             return;
         }
-        setKey('');
         setOutcome(null);
         send(typed, isGateway ? typedGateway(gateway) : undefined, false);
     };
@@ -386,7 +386,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     {fromEnv ? null : removeRefused ? (
                         <PcOnlyAction label={t('settings.key.remove')} icon={Trash2} detail={t('mobileApp.settings.pcOnly')} testID="provider-key-remove" />
                     ) : (
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             icon={Trash2}

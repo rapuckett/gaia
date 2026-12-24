@@ -81,11 +81,12 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
     };
 
     const actions: SheetAction[] = [
-        { label: t('mem.refresh'), testID: 'memory-action-refresh', onPress: () => void pullToRefresh() },
+        { label: t('mem.refresh'), testID: 'memory-action-refresh', locked: pc, onPress: () => void pullToRefresh() },
         ...MAINTENANCE_ACTIONS.map((action) => ({
             label: t(MAINTENANCE_LABELS[action][running === action ? 'busy' : 'idle']),
             disabled: action === 'refreshSystemContext' && systemContextRefused,
             testID: `memory-action-${action}`,
+            locked: pc,
             onPress: () => run(action),
         })),
     ];

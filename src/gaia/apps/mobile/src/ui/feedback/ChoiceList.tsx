@@ -77,6 +77,7 @@ export function ChoiceList(props: ChoiceListProps) {
                         aria-busy={o.busy}
                     >
                         <Row gap="md" align="start">
+                            <LockBox locked={rowLock}>
                             <FirstLine role="ui" inset={space.sm}>
                                 <View
                                     style={{
@@ -95,11 +96,12 @@ export function ChoiceList(props: ChoiceListProps) {
                                     {on && !multiple ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentSolid }} /> : null}
                                 </View>
                             </FirstLine>
+                            </LockBox>
                             <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
                                 {o.busy ? (
                                     <Row gap="sm">
                                         <View testID={props.testID ? `${props.testID}-option-${o.value}-label` : undefined} style={{ flexShrink: 1, minWidth: 0 }}>
-                                            <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                            <Text role="ui" tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
                                                 {o.label}
                                             </Text>
                                         </View>
@@ -115,7 +117,7 @@ export function ChoiceList(props: ChoiceListProps) {
                                         <LockMark />
                                     </Row>
                                 ) : (
-                                    <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                    <Text role="ui" tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
                                         {o.label}
                                     </Text>
                                 )}
@@ -133,17 +135,15 @@ export function ChoiceList(props: ChoiceListProps) {
                         </Row>
                     </Pressable>
                 );
-                // One tree, locked or not: lifting the lock keeps the row mounted and lets the reason animate out.
-                const boxed = <LockBox locked={rowLock}>{row}</LockBox>;
                 return (
                     <View key={o.value}>
                         {o.accessory ? (
                             <Row gap="sm" stack>
-                                <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{boxed}</View>
+                                <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
                                 {o.accessory}
                             </Row>
                         ) : (
-                            boxed
+                            row
                         )}
                         <LockReason
                             reason={held && lock.shown?.key === o.value ? lock.shown.reason : null}

@@ -231,7 +231,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             }
         >
             <Stack gap="md">
-                <TextField
+                <TextField locked={pc}
                     value={url}
                     onChangeText={setUrl}
                     url
@@ -255,7 +255,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                     errorTone={typeFirst.tone}
                     disabled={busy || adding}
                 />
-                <Button
+                <Button locked={pc}
                     label={t(busy ? 'settings.skills.link.reading' : 'settings.skills.link.read')}
                     variant="secondary"
                     full

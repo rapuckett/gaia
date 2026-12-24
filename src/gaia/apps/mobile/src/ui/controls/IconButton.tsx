@@ -53,7 +53,7 @@ export function IconButton({
         <View>
             <LockBox locked={locked} style={{ minWidth: PRESSABLE_MIN_SIZE, minHeight: PRESSABLE_MIN_SIZE, alignItems: 'center', justifyContent: 'center' }}>
                 <Pressable
-                    onPress={busy ? undefined : lock.held ? () => lock.press() : onPress}
+                    onPress={lock.held ? () => lock.press() : busy ? undefined : onPress}
                     disabled={disabled && !lock.away}
                     locked={lock.held}
                     dimmed={lock.away ? false : disabled || lock.held}

@@ -3,18 +3,19 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform, Text } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LIST_LOAD_TIMEOUT_MS } from '@/api/constants';
 import { GaiaNetworkError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
+import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { PAGE_SCENES } from '@/features/unreachable/pageScene';
 import { usePcReachStore } from '@/state/pcReach';
 import { walk } from '@/test-support/a11y';
-import { AWAY_OPACITY, LockBox, ThemeProvider } from '@/ui';
+import { AWAY_OPACITY, Button, LockBox, SearchField, tapAway, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 jest.mock('expo-router', () => ({
@@ -69,14 +70,21 @@ async function open(page: string) {
     return { queryClient, reach, calls };
 }
 
-/** Everything that takes a tap or text and doesn't say it needs the PC. */
+const disabled = (p: Record<string, unknown>) => !!(p['aria-disabled'] || (p.accessibilityState as { disabled?: boolean } | undefined)?.disabled || p.editable === false);
+/** Held controls a screen reader isn't told are disabled. */
+const unannounced = () =>
+    walk(screen.toJSON())
+        .filter((n) => n.props.accessibilityHint === REASON && !disabled(n.props))
+        .map((n) => String(n.props.testID ?? n.props.accessibilityLabel ?? n.type));
+
+/** Everything that takes a tap and doesn't say it needs the PC. */
 const live = () =>
     walk(screen.toJSON())
         .filter((n) => {
             const p = n.props;
-            const takes = (p.accessible && (p.onClick || p.onPress || p.onResponderRelease)) || n.type === 'TextInput';
-            const off = p['aria-disabled'] || (p.accessibilityState as { disabled?: boolean } | undefined)?.disabled || p.editable === false;
-            return takes && !off && p.accessibilityHint !== REASON;
+            // A text field stays editable while the PC is away; only what sends it is held.
+            const takes = p.accessible && (p.onClick || p.onPress || p.onResponderRelease) && n.type !== 'TextInput';
+            return takes && !disabled(p) && p.accessibilityHint !== REASON;
         })
         .map((n) => String(n.props.testID ?? n.props.accessibilityLabel ?? n.type));
 
@@ -122,6 +130,7 @@ describeNative('controls that need the PC', () => {
         expect(held()).toBe(0);
         await reach(true);
         expect(live().filter((id) => !STAYS[page]!.test(id))).toEqual([]);
+        expect(unannounced()).toEqual([]);
         await reach(false);
         expect(held()).toBe(0);
         expect(live().length).toBeGreaterThanOrEqual(before.length);
@@ -136,7 +145,6 @@ describeNative('controls that need the PC', () => {
         ['button', 'setup', 'setup-run-again'],
         ['icon button', 'memory', 'memory-refresh'],
         ['small button', 'permissions', 'saved-grants-remove-all'],
-        ['text field', 'skills-library', 'skills-link-field'],
         ['text link', 'permissions', 'perm-grant-revoke-a-0'],
     ])('a %s says why when tapped, sends nothing, and folds the reason when the PC returns', async (_kind, page, id) => {
         const { queryClient, reach, calls } = await open(page);
@@ -162,6 +170,109 @@ describeNative('controls that need the PC', () => {
         expect(screen.getByText(REASON)).toBeTruthy();
         expect(screen.getByTestId('memory-about-copy-k2').props.accessibilityHint).not.toBe(REASON);
         queryClient.clear();
+    });
+
+    it.each([['per-scope', /^GitHub, /], ['per-agent', /^Slack, /]])('the %s switch of an opened connector is held', async (_kind, name) => {
+        const { queryClient, reach, calls } = await open('connectors');
+        await fireEvent.press(screen.getByLabelText(name));
+        await act(async () => void (await jest.advanceTimersByTimeAsync(1000)));
+        expect(screen.getAllByRole('switch').length).toBeGreaterThanOrEqual(1);
+        await reach(true);
+        calls.length = 0;
+        for (const s of screen.getAllByRole('switch')) expect(s.props.accessibilityHint).toBe(REASON);
+        expect(unannounced()).toEqual([]);
+        await fireEvent.press(screen.getAllByRole('switch')[0]!);
+        expect(calls).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('typing while the PC drops and returns keeps the field and its text; the keyboard key says why and sends nothing by itself', async () => {
+        const { queryClient, reach, calls } = await open('skills-library');
+        const field = screen.getByTestId('skills-link-field');
+        await fireEvent(field, 'focus');
+        await fireEvent.changeText(field, 'https://github.com/a');
+        await reach(true);
+        expect(screen.getByTestId('skills-link-field')).toBe(field);
+        expect(field.props.editable).not.toBe(false);
+        expect(screen.queryByText(REASON)).toBeNull();
+        await fireEvent.changeText(field, 'https://github.com/a/b');
+        calls.length = 0;
+        await fireEvent(field, 'submitEditing');
+        expect(screen.getByText(REASON)).toBeTruthy();
+        expect(calls).toEqual([]);
+        await reach(false);
+        expect(screen.getByTestId('skills-link-field')).toBe(field);
+        expect(field.props.value).toBe('https://github.com/a/b');
+        expect(calls).not.toContain('previewSkillLink');
+        queryClient.clear();
+    });
+
+    it('a search that acts as it is typed is finished when the PC drops mid-word, and held once left', async () => {
+        const box = (away: boolean) => (
+            <ThemeProvider>
+                <SearchField locked={{ reason: REASON, away }} value="" onChangeText={() => undefined} testID="find" />
+            </ThemeProvider>
+        );
+        const { rerender } = await render(box(false));
+        await fireEvent(screen.getByTestId('find'), 'focus');
+        await rerender(box(true));
+        expect(screen.getByTestId('find').props.editable).toBe(true);
+        await fireEvent(screen.getByTestId('find'), 'blur');
+        expect(screen.getByTestId('find').props.editable).toBe(false);
+    });
+
+    it('a busy button that is also held still answers a tap', async () => {
+        const press = jest.fn();
+        await render(
+            <ThemeProvider>
+                <Button label="Run" busy locked={{ reason: REASON, away: true }} onPress={press} testID="run" />
+            </ThemeProvider>,
+        );
+        await fireEvent.press(screen.getByTestId('run'));
+        expect(screen.getByText(REASON)).toBeTruthy();
+        expect(press).not.toHaveBeenCalled();
+    });
+
+    it('a tap elsewhere folds the reason; a scroll does not', async () => {
+        await render(
+            <ThemeProvider>
+                <View {...tapAway} testID="root">
+                    <Button label="Run" locked={{ reason: REASON, away: true }} testID="run" />
+                </View>
+            </ThemeProvider>,
+        );
+        const touch = async (from: number, to: number) => {
+            await fireEvent(screen.getByTestId('root'), 'touchStart', { nativeEvent: { pageX: 0, pageY: from } });
+            await fireEvent(screen.getByTestId('root'), 'touchEnd', { nativeEvent: { pageX: 0, pageY: to } });
+        };
+        await fireEvent.press(screen.getByTestId('run'));
+        await touch(0, 80);
+        expect(screen.getByText(REASON)).toBeTruthy();
+        await touch(0, 0);
+        expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it('an open confirm sheet holds its confirming button when the PC drops, not Cancel, and not one for the phone alone', async () => {
+        const confirm = jest.fn();
+        const sheet = (local?: boolean) => (
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <ThemeProvider>
+                    <SheetHost>
+                        <ConfirmSheet open local={local} title="Remove it?" confirmLabel="Remove" cancelLabel="Keep" onConfirm={confirm} onCancel={() => undefined} />
+                    </SheetHost>
+                </ThemeProvider>
+            </SafeAreaProvider>
+        );
+        const view = await render(sheet());
+        await act(async () => usePcReachStore.setState({ reach: 'unreachable' }));
+        expect(screen.getByTestId('confirm-ok').props.accessibilityHint).toBe(REASON);
+        expect(screen.getByTestId('confirm-cancel').props.accessibilityHint).not.toBe(REASON);
+        await fireEvent.press(screen.getByTestId('confirm-ok'));
+        expect(confirm).not.toHaveBeenCalled();
+        expect(screen.getByText(REASON)).toBeTruthy();
+        await view.rerender(sheet(true));
+        await fireEvent.press(screen.getByTestId('confirm-ok'));
+        expect(confirm).toHaveBeenCalledTimes(1);
     });
 
     it('Privacy says the PC is away once, with no guess about where answers are made', async () => {

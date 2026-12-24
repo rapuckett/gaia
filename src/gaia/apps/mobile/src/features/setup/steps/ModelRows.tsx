@@ -39,18 +39,20 @@ export function MarkedRow({ kind, checked, disabled, name, chips, onPress, child
     const mark = kind === 'radio' ? (checked ? '●' : '○') : checked ? '☑' : '☐';
     return (
         <View>
-            <LockBox locked={locked}>
                 <Pressable
                     onPress={() => (lock.held ? lock.press() : onPress())}
                     disabled={disabled && !lock.held}
-                    aria-disabled={lock.held || disabled}
+                    locked={lock.held}
+                    dimmed={disabled && !lock.held}
                     accessibilityRole={kind}
                     accessibilityLabel={label}
                     accessibilityHint={lock.held ? locked?.reason : description || undefined}
                     aria-checked={checked}
                 >
                     <Row gap="sm" align="start">
-                        <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
+                        <LockBox locked={locked}>
+                            <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
+                        </LockBox>
                         <Stack flex={1} gap="xs">
                             <Row gap="sm" wrap>
                                 {name}
@@ -60,7 +62,6 @@ export function MarkedRow({ kind, checked, disabled, name, chips, onPress, child
                         </Stack>
                     </Row>
                 </Pressable>
-            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} />
         </View>
     );

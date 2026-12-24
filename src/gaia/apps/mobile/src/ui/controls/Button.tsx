@@ -110,7 +110,7 @@ export function Button({
             ]}
         >
             <Pressable
-                onPress={busy ? undefined : lock.held ? () => lock.press() : onPress}
+                onPress={lock.held ? () => lock.press() : busy ? undefined : onPress}
                 disabled={disabled && !lock.away}
                 locked={lock.held}
                 dimmed={lock.away ? false : disabled || lock.held}

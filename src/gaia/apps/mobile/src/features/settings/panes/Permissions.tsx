@@ -301,10 +301,10 @@ export default function Permissions() {
                 title={menuFor ? titleOf(menuFor.session_id) : undefined}
                 actions={[
                     ...(menuFor && menuFor.mode !== 'ask'
-                        ? [{ label: t(TURN_OFF[menuFor.mode]), testID: TURN_OFF_ID[menuFor.mode], onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
+                        ? [{ label: t(TURN_OFF[menuFor.mode]), testID: TURN_OFF_ID[menuFor.mode], locked: pc, onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
                         : []),
                     ...(menuFor && menuFor.grants.length > 1
-                        ? [{ label: t('settings.permissions.revokeAll'), testID: 'perm-chat-revoke-all', destructive: true, onPress: () => run(revoke.mutateAsync({ sessionId: menuFor.session_id }), () => setRevokedAll(true)) }]
+                        ? [{ label: t('settings.permissions.revokeAll'), testID: 'perm-chat-revoke-all', destructive: true, locked: pc, onPress: () => run(revoke.mutateAsync({ sessionId: menuFor.session_id }), () => setRevokedAll(true)) }]
                         : []),
                 ]}
             />
@@ -321,7 +321,8 @@ function RevokeLink({ locked, label, accessibilityLabel, onPress, testID }: { lo
                 accessibilityRole="button"
                 accessibilityLabel={accessibilityLabel}
                 accessibilityHint={lock.held ? locked.reason : undefined}
-                aria-disabled={lock.held}
+                locked={lock.held}
+                dimmed={false}
                 minSize={44}
                 inline
                 testID={testID}

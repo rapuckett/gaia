@@ -34,6 +34,10 @@ const CONNECTORS = [
     { id: 'github', display_name: 'GitHub', type: 'oauth_pkce', description: '', configured: true, configurable: true, enabled: true, account_id: 'you@example.com', activations: {} },
     { id: 'slack', display_name: 'Slack', type: 'mcp_server', description: '', configured: true, configurable: true, enabled: true, account_id: null, activations: {} },
 ];
+const CONNECTOR_AGENT = {
+    id: 'gaia', namespaced_agent_id: 'builtin:gaia', name: 'GAIA', description: '', source: 'builtin', conversation_starters: [], models: [],
+    required_connections: [{ connector_id: 'github', scopes: ['repo'] }, { connector_id: 'slack', scopes: [] }],
+};
 const CHAT_ID = 'scene-chat';
 const CHAT = {
     id: CHAT_ID, title: 'Three recipes for a quiet Sunday dinner', created_at: '2026-12-23T10:00:00Z', updated_at: '2026-12-23T10:00:00Z',
@@ -60,7 +64,7 @@ export const PAGE_SCENES: Record<string, { client: () => GaiaClient; screen?: ()
     documents: { client: () => documentsSceneClient(DOCUMENTS_SCENES.library!), screen: () => <DocumentsScreen /> },
     'skills-library': { client: settings('skills-long'), screen: () => <SkillsScreen onTry={noop} /> },
     scheduled: { client: () => schedulesSceneClient(SCHEDULE_SCENES.list), screen: () => <SchedulesScreen onOpenChat={noop} onOpenAutomations={noop} /> },
-    connectors: { client: () => createFakeClient({ connectors: CONNECTORS as never }), screen: () => <ConnectorsScreen /> },
+    connectors: { client: () => createFakeClient({ connectors: CONNECTORS as never, agents: [CONNECTOR_AGENT] as never }), screen: () => <ConnectorsScreen /> },
     chat: { client: () => createFakeClient({ sessions: [CHAT] }), screen: () => <ChatScreen sessionId={CHAT_ID} /> },
 };
 

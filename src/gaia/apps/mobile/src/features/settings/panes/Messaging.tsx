@@ -246,8 +246,8 @@ export const SeedDiscord = createContext<{ typed?: string; submit?: boolean; bot
 
 type Busy = DiscordAction | 'connect' | null;
 
-/** Step 2: the token lives only in this field until it is sent, and the field clears on every send. */
-function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean; onConnect: (token: string) => void }) {
+/** Step 2: the token lives only in this field until it is sent, and the field clears once the PC accepts it. */
+function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean; onConnect: (token: string) => Promise<boolean> }) {
     const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedDiscord);
@@ -262,8 +262,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
             field.current?.focus();
             return;
         }
-        setToken('');
-        onConnect(typed);
+        void onConnect(typed).then((accepted) => accepted && setToken(''));
     };
     const seededSubmit = useRef(!!seed?.submit);
     useEffect(() => {
@@ -365,7 +364,16 @@ function StatusView({ s }: { s: DiscordStatus }) {
 
     const connect = (token: string) => {
         setFailure(null);
-        connector.connect(token).then((r) => setBotPublic(r.connect.bot_public), failed);
+        return connector.connect(token).then(
+            (r) => {
+                setBotPublic(r.connect.bot_public);
+                return true;
+            },
+            (error: unknown) => {
+                failed(error);
+                return false;
+            },
+        );
     };
 
     const needsToken = !s.connected || s.state === 'token_invalid' || s.state === 'conflict';

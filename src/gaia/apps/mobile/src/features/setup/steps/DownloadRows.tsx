@@ -80,7 +80,7 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
                     <Text weight="medium" dir="ltr" numberOfLines={1} ellipsize="tail" testID="download-row-name">{keepTogether(name)}</Text>
                 </Stack>
                 {logs ? (
-                    <IconButton locked={locked}
+                    <IconButton
                         icon={showLog ? ChevronUp : ChevronDown}
                         size="sm"
                         label={t('setup.progress.logFor', { name })}
