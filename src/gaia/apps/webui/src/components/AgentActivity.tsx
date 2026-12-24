@@ -43,11 +43,11 @@ import { useFollowScroll } from '../hooks/useFollowScroll';
 import { StepResult } from './LongContent';
 import { QuietNote } from './QuietNote';
 import { Presence, Swap } from './motion';
-import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
+import { isMessageKey, ref, type MessageKey, type MessageRef } from '../i18n/registry';
 import {
-    AUTO_APPROVAL, FILE_WRITING_TOOLS, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, neverFinished, stepInput,
-    formatToolLatency, getToolLabels, matchesStepFilter, readableListValue,
-    skillName, thoughtLabel, toTimeline, toolRowText, consolidateSteps, stagesOf, withoutStageLists,
+    AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
+    declinedCall, formatToolLatency, getToolLabels, matchesStepFilter, readableListValue,
+    stepsSummary, thoughtLabel, toTimeline, toolRowText, consolidateSteps, stagesOf, withoutStageLists,
     type ActivityRow, type PlanItemStatus, type StageView, type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
 import { tEn, useT, type Translate } from '../i18n/useT';
@@ -287,6 +287,7 @@ export function formatElapsed(seconds: number): string {
     return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
+export { stepsSummary };
 export {
     argRows, autoApprovalMode, consolidateSteps, formatToolLatency, isStageList, planStatuses, readableListValue,
     stageItemStatuses, stagesOf, thoughtLabel, toTimeline, toolRowText, withoutStageLists,
@@ -324,123 +325,6 @@ const APPROVED_CHIP = {
     workspace: { Icon: FolderLock, label: 'activity.workspaceApproved', text: 'live.workspaceAuto' },
 } as const;
 
-/** Most kinds of step named in a folded run before "and N more". */
-const SUMMARY_KINDS = 3;
-
-/**
- * The one line a folded turn shows: what it did, in order, then how many calls failed.
- * On a turn that went on and `answered`, a call that failed is said calmly ("1 didn't work",
- * "Tried searching web 3 times"); the row itself still says it failed.
- */
-export function stepsSummary(rows: ActivityRow[], t: Translate = tEn, answered = false): string {
-    // Written once per language, so a bracketed locale brackets the whole line, not each piece.
-    return t.compose((sayIn) => summaryIn(rows, sayIn, answered));
-}
-
-/** Tools whose count names things ("Read 3 web pages"), so calls on the same thing count once. */
-const TARGET_COUNTED_TOOLS = new Set([
-    'fetch_page', 'fetch_webpage', 'read_file', 'write_file', 'edit_file', 'list_directory', 'browse_directory',
-    'tree', 'get_file_info', 'file_info', 'query_specific_file', 'index_document', 'read_email', 'analyze_image',
-    'answer_question_about_image', 'download_file', 'browser_open',
-]);
-
-/** "searching web": a tool's action in the middle of a sentence. */
-function actionRef(tool: string | undefined, meta: ToolMeta): MessageRef {
-    const bare = (tool ?? '').slice((tool ?? '').lastIndexOf('/') + 1);
-    return isMessageKey(`tool.${bare}.action`) ? ref(`tool.${bare}.action` as MessageKey) : meta.activeLabel;
-}
-
-/** "Ran 3 commands" where a step has a counted phrase, else "Checked this PC 2 times". */
-function countedPhrase(label: MessageRef, n: number, sayIn: Say): string {
-    const done = /^tool\.(.+)\.done$/.exec(label.ref)?.[1];
-    const counted = done && `tool.${done}.count.other`;
-    if (counted && isMessageKey(counted)) return sayIn(counted, { n });
-    return sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n });
-}
-
-function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
-    const kinds: { label: MessageRef; failedLabel?: MessageRef; id: string; count: number; failures: number; targets?: Set<string>; made?: Set<string>; tool?: string }[] = [];
-    // A refused save beside one that went through is counted on it: the two labels contradict.
-    const saved = new Set(rows.filter((r) => r.type === 'tool' && !r.skipped && r.success !== false && r.tool).map((r) => r.tool));
-    const notSaved = new Map<string, number>();
-    for (const row of rows) {
-        let label: MessageRef;
-        let failedLabel: MessageRef | undefined;
-        let counted = false;
-        if (row.type === 'tool' && row.skipped && row.tool && saved.has(row.tool)) {
-            notSaved.set(row.tool, (notSaved.get(row.tool) ?? 0) + (row.count ?? 1));
-            continue;
-        }
-        if (row.type === 'tool' && row.timedOut) label = ref('activity.timedOut');
-        else if (row.type === 'tool' && row.autoDeclined) label = ref('activity.autoDeclined');
-        else if (row.type === 'tool' && row.skipped) label = ref('tool.notSaved');
-        else if (row.type === 'tool' && row.declined) label = ref('activity.youDeclined');
-        else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
-        else if (row.type === 'tool' && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) && neverFinished(row)) {
-            label = ref('tool.unfinished', { label: getToolMeta(row.tool, row).activeLabel });
-        }
-        else if (row.type === 'tool') {
-            const skill = skillName(row);
-            const meta = getToolMeta(row.tool, row);
-            // Git's read tools (log, status, diff…) are one kind of looking: "Checked git", not "Used git log, used git status".
-            const gitLook = !skill && /^git_/.test((row.tool ?? '').slice((row.tool ?? '').lastIndexOf('/') + 1));
-            label = skill ? ref('activity.usedSkill', { name: skill }) : gitLook ? ref('activity.checkedGit') : meta.label;
-            failedLabel = skill ? ref('activity.skillFailed', { name: skill })
-                : answered ? ref('activity.summaryTried', { label: actionRef(row.tool, meta) })
-                : ref('tool.failed', { label: meta.activeLabel });
-            counted = !skill && !gitLook && TARGET_COUNTED_TOOLS.has((row.tool ?? '').slice((row.tool ?? '').lastIndexOf('/') + 1));
-        }
-        else if (row.type === 'policy_alert') label = ref('activity.blocked');
-        else if (row.type === 'error') label = ref('activity.hitError');
-        else if (row.type === 'plan') label = ref('activity.madePlan');
-        else continue;
-        // "Checked git" is said once however many looks it took.
-        const n = label.ref === 'activity.checkedGit' ? 0 : row.count ?? 1;
-        const failures = row.type === 'tool' && row.success === false && !declinedCall(row) && !row.timedOut ? n : 0;
-        const id = `${label.ref}:${JSON.stringify(label.params ?? {})}`;
-        // The same page read four times is one page: what it was read for is in the row.
-        const target = counted ? (row.narration ?? row.detail ?? `#${row.id}`) : undefined;
-        const made = target && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) ? new Set(failures ? [] : [target]) : undefined;
-        const seen = kinds.find((k) => k.id === id);
-        if (seen) {
-            seen.count += n;
-            seen.failures += failures;
-            if (target) seen.targets?.add(target);
-            made?.forEach((file) => seen.made?.add(file));
-        }
-        else kinds.push({ label, failedLabel, id, count: Math.max(n, 1), failures, targets: target ? new Set([target]) : undefined, made, tool: failedLabel ? row.tool : undefined });
-    }
-    // "Saved 1 thing to memory, 1 failed" would claim it saved; a kind that only failed says so in its own words.
-    const allFailed = (k: (typeof kinds)[number]) => !!k.failedLabel && k.failures === k.count;
-    const failed = kinds.reduce((n, k) => n + (allFailed(k) ? 0 : k.failures), 0);
-    const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-    if (kinds.length === 0) return sayIn('activity.thoughtThrough');
-    const phrase = (k: (typeof kinds)[number]): string => {
-        const label = allFailed(k) ? k.failedLabel! : k.label;
-        // "Wrote 5 files, 4 failed" would claim four files nobody has.
-        const onlyMade = !!k.made && !allFailed(k);
-        const count = onlyMade ? k.count - k.failures : k.count;
-        const things = (onlyMade ? k.made : k.targets)?.size ?? count;
-        let text: string;
-        if (things >= count) text = countedPhrase(label, count, sayIn);
-        // "Read web page 4 times", not "Read 4 web pages", when it was one page.
-        else if (things === 1) text = sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n: count });
-        else text = countedPhrase(label, things, sayIn);
-        const refused = k.tool ? notSaved.get(k.tool) : undefined;
-        return refused ? sayIn('activity.someNotSaved', { text, n: refused }) : text;
-    };
-    const parts = kinds.slice(0, SUMMARY_KINDS).map((k, i) => {
-        const text = phrase(k);
-        return i === 0 ? text : lower(text);
-    });
-    const list = parts.join(sayIn('activity.summarySep'));
-    const rest = kinds.length - parts.length;
-    const said = rest > 0 ? sayIn('activity.summaryMore', { list, n: rest }) : list;
-    // "Ran 3 commands" alone would hide that one of them failed.
-    if (failed === 0) return said;
-    return `${said}${sayIn('activity.summarySep')}${sayIn(answered ? 'activity.summaryUnworked.other' : 'activity.summaryFailed.other', { n: failed })}`;
-}
-
 /** The rows a finished stretch of steps shows, as the component draws them. */
 function doneRows(rows: ActivityRow[]): ActivityRow[] {
     return foldThoughts(rows.filter((r) => shownWhenDone(r) || isWarning(r) || isKept(r)));
@@ -461,10 +345,6 @@ export function foldsWhenDone(timeline: TimelineItem[], flat = false): boolean {
     const rows = allDoneRows(timeline);
     if (rows.some(isTurnError)) return false;
     return rows.length + timeline.filter((item) => item.kind === 'note').length >= 2;
-}
-
-function declinedCall(r: ActivityRow): boolean {
-    return r.type === 'tool' && !!(r.declined || r.refused || r.autoDeclined || r.skipped);
 }
 
 /**

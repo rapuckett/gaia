@@ -283,8 +283,8 @@ describe('stepsSummary', () => {
     });
 
     it('counts repeated steps, and names failures among them', () => {
-        expect(stepsSummary([{ ...done('read_file'), count: 3 } as ActivityRow])).toBe('Read file ×3');
-        expect(stepsSummary([done('read_file'), tool('read_file', { success: false })])).toBe('Read file ×2 (1 failed)');
+        expect(stepsSummary([{ ...done('read_file'), count: 3 } as ActivityRow])).toBe('Read file 3 times');
+        expect(stepsSummary([done('read_file'), tool('read_file', { success: false })])).toBe('Read 2 files, 1 failed');
         expect(stepsSummary([tool('run_shell_command', { success: false })])).toBe('Running command failed');
     });
 
@@ -298,16 +298,16 @@ describe('stepsSummary', () => {
 
     it('counts only the files a save made, and never a cut-off save as done', () => {
         const writes = [done('write_file'), ...[1, 2, 3, 4].map(() => tool('write_file', { success: false }))];
-        expect(stepsSummary(writes)).toBe('Wrote file (4 failed)');
-        expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote file ×2 (1 failed)');
-        expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed ×2');
+        expect(stepsSummary(writes)).toBe('Wrote 1 file, 4 failed');
+        expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote 2 files, 1 failed');
+        expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed 2 times');
         expect(stepsSummary([tool('write_file')])).toBe("Writing file didn't finish");
         expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file: a.txt didn't finish");
         expect(toolRowText(tool('read_file', { narration: 'Reading file: a.txt' }))).toBe('Reading file: a.txt');
     });
 
     it('counts a refused save on the save that went through', () => {
-        expect(stepsSummary([done('remember'), done('remember', { skipped: true })])).toBe('Saved to memory (1 not saved)');
+        expect(stepsSummary([done('remember'), done('remember', { skipped: true })])).toBe('Saved 1 thing to memory (1 not saved)');
     });
 
     it('says what happened to calls that never ran, and other turn events', () => {
@@ -321,7 +321,7 @@ describe('stepsSummary', () => {
 
     it('names the first three kinds, then how many more', () => {
         const rows = [done('read_file'), done('search_web'), step({ type: 'plan', planSteps: ['a'] }), step({ type: 'error', label: 'boom' })];
-        expect(stepsSummary(rows)).toBe('Read file, searched web, made a plan and 1 more');
+        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, made a plan and 1 more');
     });
 });
 
