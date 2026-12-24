@@ -6485,7 +6485,7 @@ const messages: Messages = {
     'mobileApp.about.docs': 'Dokumentation',
     'mobileApp.about.report': 'Problem melden',
     'mobileApp.about.license': 'Lizenz',
-    'mobileApp.about.privacy': "Datenschutzerklärung",
+    'mobileApp.about.privacy': "Datenschutz\u00ADerklärung",
     'mobileApp.about.support': "Support kontaktieren",
     'mobileApp.about.supportSubject': "GAIA-Support",
     'mobileApp.about.reportAnswerHint': "Um eine schlechte Antwort zu melden, tippe unter der Antwort auf ⋯ und wähle „Diese Antwort melden“.",
