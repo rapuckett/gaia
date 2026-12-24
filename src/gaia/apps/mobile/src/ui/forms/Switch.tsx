@@ -119,7 +119,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     );
     return (
         <View>
-            {locked ? <LockBox locked={locked}>{row}</LockBox> : row}
+            <LockBox locked={locked}>{row}</LockBox>
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );

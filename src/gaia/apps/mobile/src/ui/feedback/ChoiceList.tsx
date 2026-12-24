@@ -134,7 +134,7 @@ export function ChoiceList(props: ChoiceListProps) {
                     </Pressable>
                 );
                 // One tree, locked or not: lifting the lock keeps the row mounted and lets the reason animate out.
-                const boxed = rowLock ? <LockBox locked={rowLock}>{row}</LockBox> : row;
+                const boxed = <LockBox locked={rowLock}>{row}</LockBox>;
                 return (
                     <View key={o.value}>
                         {o.accessory ? (
