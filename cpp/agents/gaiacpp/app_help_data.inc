@@ -1333,10 +1333,11 @@ constexpr SectionEntry kSections[] = {
          "  never becomes a turn. While she is working, \"stop\", \"wait\" or \"actually\342\200\246\"\n"
          "  cancels the work; anything else you say waits until she is done.\n"
          "- **Yes or no.** When GAIA needs your OK for a tool she asks out loud, and\n"
-         "  \"yes\" or \"no\" answers the prompt. The card is on screen too. A yes counts\n"
-         "  only if you started saying it after the card appeared, not while GAIA is\n"
-         "  speaking, and not while something covers the card; otherwise she asks again,\n"
-         "  or asks you to answer on screen.\n"
+         "  \"yes\" or \"no\" answers the prompt. The card is on screen too, and until you\n"
+         "  answer, the screen reads **Waiting for you**. A \"yes\" counts only if you\n"
+         "  started saying it once she had finished asking, with that card in view and\n"
+         "  nothing covering it; otherwise she asks again, or asks you to answer on\n"
+         "  screen. \"No\", \"stop\" and \"cancel\" count at any moment.\n"
          "- **Mute and settings.** The microphone button at the top of the voice screen\n"
          "  mutes you; GAIA keeps talking and working. The button beside it opens\n"
          "  volume, voice, speed and the wake word; a new voice or speed is used from\n"
@@ -1347,14 +1348,14 @@ constexpr SectionEntry kSections[] = {
          "  setting she tells you\n"
          "  where it is. With the Fast and light agent (`gaiacpp`) she can't change\n"
          "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.\n"
-         "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
-         "- **The first time**, voice mode offers to download the speech models it needs,\n"
-         "  with their size. Nothing downloads until you click **Download**.",
+         "- **Pictures** a tool makes appear under that step in **What GAIA did**.",
      "",
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "- **Spoken replies are English-only for now.** In another language, dictation\n"
+     "- **The first time**, voice mode offers to download the speech models it needs,\n"
+         "  with their size. Nothing downloads until you click **Download**.\n"
+         "- **Spoken replies are English-only for now.** In another language, dictation\n"
          "  works and voice mode shows GAIA's short answer as a caption instead.\n"
          "\n"
          "**Settings \342\200\272 Models \342\200\272 Read aloud** holds read-aloud's voice and speed (**Speaking**), the\n"
