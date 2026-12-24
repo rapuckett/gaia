@@ -16878,23 +16878,39 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-/** Records each animation that starts on an element matching *selector*, read back by `fadesOn`. */
+/**
+ * Records each CSS animation an element matching *selector* takes on, read back by `fadesOn`. Read when its class
+ * changes or it is added, not only on animationstart: a starved runner can draw no frame before a 120 ms exit ends
+ * and the element is removed, so that event never fires.
+ */
 const watchFades = (page: Page, selector: string) => page.evaluate((sel) => {
     type Seen = { name: string; duration: number; opacity: boolean };
     const w = window as unknown as { __fades?: Seen[] };
     w.__fades = [];
-    document.addEventListener('animationstart', (e) => {
-        const el = e.target as Element;
+    const known = new WeakSet<Animation>();
+    const note = (el: Element) => {
         if (!el.matches(sel)) return;
         for (const a of el.getAnimations()) {
-            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            if (known.has(a) || !('animationName' in a)) continue;
+            known.add(a);
             w.__fades!.push({
-                name: e.animationName,
+                name: (a as CSSAnimation).animationName,
                 duration: Number(a.effect?.getTiming().duration ?? 0),
                 opacity: (a.effect as KeyframeEffect).getKeyframes().some((k) => 'opacity' in k),
             });
         }
-    }, true);
+    };
+    document.addEventListener('animationstart', (e) => note(e.target as Element), true);
+    new MutationObserver((changes) => {
+        for (const change of changes) {
+            if (change.type === 'attributes') note(change.target as Element);
+            for (const node of change.addedNodes) {
+                if (!(node instanceof Element)) continue;
+                note(node);
+                node.querySelectorAll(sel).forEach(note);
+            }
+        }
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 }, selector);
 const fadesOn = (page: Page) => page.evaluate(() => (window as unknown as { __fades: { name: string; duration: number; opacity: boolean }[] }).__fades);
 /** An opacity animation called *name*, at least as long as the shortest motion token, began: it faded, it didn't pop. */
