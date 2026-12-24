@@ -137,7 +137,7 @@ describeNative('the cloud question for messages the phone sends', () => {
         pc.up = true;
         await advance(POLLED_MS);
         expect(pc.net).toEqual([]);
-        expect(screen.getByTestId('cloud-consent-chats', HIDDEN)).toHaveTextContent(/Chat a/);
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/Chat a/);
         await proceed();
         await advance(POLLED_MS);
         expect(pc.sent()).toEqual(['A1', 'A2']);
@@ -183,6 +183,28 @@ describeNative('the cloud question for messages the phone sends', () => {
         // The declined one waits for the person, in any round.
         expect(asks()).toEqual([]);
         expect(states('a')).toEqual(['A1:failed']);
+    });
+
+    it('waiting messages of the open chat and of another ask one at a time, and one Cancel is enough for the other', async () => {
+        const pc = await start({ places: { a: UNKNOWN, b: UNKNOWN } });
+        await wrote({ a: ['A1'], b: ['B1'] });
+        await go('/chat/b');
+        pc.up = true;
+        await advance(POLLED_MS);
+        const asked: string[] = [];
+        while (asks().length && asked.length < 3) {
+            expect(asks()).toHaveLength(1);
+            asked.push(asks()[0]!.chat!.id);
+            await cancel();
+        }
+        // The open chat may still ask for itself; the one off screen never asks after a Cancel.
+        expect([['b'], ['a', 'b']]).toContainEqual(asked);
+        await advance(POLLED_MS);
+        expect(asks()).toEqual([]);
+        expect([...states('a'), ...states('b')].every((s) => /^(A1:(failed|queued)|B1:failed)$/.test(s))).toBe(true);
+        expect([states('a').length, states('b').length]).toEqual([1, 1]);
+        expect(undecided()).toEqual([]);
+        expect(pc.net).toEqual([]);
     });
 
     it('a kill with the question open brings the message back as Not sent', async () => {

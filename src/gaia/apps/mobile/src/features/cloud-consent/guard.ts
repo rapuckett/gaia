@@ -7,7 +7,7 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -115,7 +115,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         signal?: AbortSignal,
         batch: Pick<BatchAnswer, 'agreed' | 'declined'> = { agreed: null, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
-        chats?: () => AskingChat[],
+        chatAsking?: () => AskingChat,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
@@ -129,13 +129,25 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const id = identity(place);
             const remembered = rememberedAs(place);
             if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id) return;
-            // An unnamed place is asked for each chat, job or batch of files on its own; a named provider's answer covers them all.
-            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, adding, chats: chats?.() }, signal))) {
-                batch.declined = true;
-                throw declined();
+            // Each chat, job or batch of files has its own question: an answer covers only what the sheet names.
+            const key = `${id}:${about}:${scope}`;
+            const chat = chatAsking?.();
+            const endTurn = takeTurn(key);
+            if (!endTurn) {
+                if (!(await waitTurn(chat?.id, signal))) throw declined();
+                // The answer ahead may have allowed this provider too.
+                continue;
             }
-            batch.agreed = id;
-            if (remembered && place.where === 'cloud') await allowCloud(pc, remembered, place.name ?? remembered);
+            try {
+                if (!(await askConsent({ key, about, place, adding, chat }, signal))) {
+                    batch.declined = true;
+                    throw declined();
+                }
+                batch.agreed = id;
+                if (remembered && place.where === 'cloud') await allowCloud(pc, remembered, place.name ?? remembered);
+            } finally {
+                endTurn();
+            }
         }
     }
 
@@ -146,7 +158,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             title = session.title ?? '';
             return placeOf ? placeOf(session, o) : placeOfChat(session);
         };
-        return clear('chat', sessionId, read, options?.signal, undefined, undefined, () => [{ id: sessionId, title }]);
+        return clear('chat', sessionId, read, options?.signal, undefined, undefined, () => ({ id: sessionId, title }));
     };
     const forJob = (options?: RequestOptions) => clear('job', 'job', async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {

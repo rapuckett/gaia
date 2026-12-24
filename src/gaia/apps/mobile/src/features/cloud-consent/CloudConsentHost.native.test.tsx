@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { allowCloud, isCloudAllowed, resetCloudConsentForTest } from '@/state/cloudConsent';
+import { useLocaleStore } from '@/state/locale';
 import { setAppActivity } from '@/state/appActivity';
 import { askConsent, cancelConsentAsks, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
@@ -63,6 +64,20 @@ describeNative('the cloud question', () => {
         await armed();
         await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
         expect(go).toBe(true);
+    });
+
+    it('names the chat the message is in', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: 'Costs' } }));
+        expect(all()).toContain('Chat: Costs');
+    });
+
+    it('an untitled chat reads in English inside the English half of an Arabic line', async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: '' } }));
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/\(Chat: Untitled chat\)/);
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
 
     it("says so when the PC can't tell, with no policy link", async () => {

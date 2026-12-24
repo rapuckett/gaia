@@ -18,7 +18,7 @@ import { useComparisonStore } from '@/state/answerComparison';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
-import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
+import { setSentByItself, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useUndecidedSends, useUndecidedStore } from '@/state/undecidedSends';
 
 import { useNewChatSender } from './useNewChatSender';
@@ -72,6 +72,10 @@ export function WaitingMessagesHost() {
     const next = free ? Object.keys(byChat).find((chat) => chat !== NEW_CHAT && chat !== open && !kept.includes(chat) && waits(chat)) : undefined;
     const wanted = next ? [...kept, next] : kept;
     if (wanted.join() !== followed.join()) setFollowed(wanted);
+
+    // After a Cancel, one of these waiting behind that question stays Not sent instead of asking next.
+    const onStartPage = isStartPage(pathname);
+    useEffect(() => setSentByItself((chat) => chat !== open && (!onStartPage || followed.includes(chat))), [open, onStartPage, followed]);
 
     return followed.map((chat) => <ChatSender key={chat} chat={chat} pcReady={pcReady && chat !== open && !stopped.includes(chat)} answeredAt={dataUpdatedAt} />);
 }

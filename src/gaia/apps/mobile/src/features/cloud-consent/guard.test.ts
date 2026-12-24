@@ -272,15 +272,57 @@ describe('withCloudConsent', () => {
         expect(out).toEqual([]);
     });
 
-    it('one answer covers two chats waiting on the same provider', async () => {
+    it("messages of one chat share a question; another chat's waits, then goes under the remembered yes", async () => {
         const { client, out } = pc(FIREWORKS);
-        const both = Promise.all([send(client, 'a'), send(client, 'b'), send(client, 'b')]);
+        const all = Promise.all([send(client, 'a'), send(client, 'b'), send(client, 'a')]);
+        await settle();
+        expect(asks().map((a) => a.chat?.id)).toEqual(['a']);
+        await answer(true);
+        await all;
+        expect(asks()).toEqual([]);
+        expect(out).toHaveLength(3);
+    });
+
+    it('a job or file never joins the question about a chat', async () => {
+        const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+        const chat = expect(send(client, 'a')).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        const goal = client.createGoal({} as never);
         await settle();
         expect(asks()).toHaveLength(1);
-        expect(asks()[0]!.chats?.map((c) => c.id)).toEqual(['a', 'b']);
+        await answer(false);
+        await chat;
+        await settle();
+        expect(asks()[0]).toMatchObject({ about: 'job' });
+        expect(out).toEqual([]);
         await answer(true);
-        await both;
-        expect(out).toHaveLength(3);
+        await goal;
+        expect(out).toEqual(['createGoal']);
+    });
+
+    it('a send abandoned while it waits never asks or goes', async () => {
+        const { client, out } = pc(FIREWORKS);
+        const first = send(client, 'a');
+        await settle();
+        const view = new AbortController();
+        const second = expect(send(client, 'b', view.signal)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        view.abort();
+        await second;
+        expect(asks()).toHaveLength(1);
+        await answer(true);
+        await first;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('moving to another PC drops the waiting send with the open question', async () => {
+        const { client, out } = pc(UNKNOWN);
+        const both = ['a', 'b'].map((chat) => expect(send(client, chat)).rejects.toBeInstanceOf(GaiaConsentDeclinedError));
+        await settle();
+        cancelConsentAsks();
+        await Promise.all(both);
+        expect(asks()).toEqual([]);
+        expect(out).toEqual([]);
     });
 
     it('only a new message counts as held, so a running reply still reconnects', async () => {

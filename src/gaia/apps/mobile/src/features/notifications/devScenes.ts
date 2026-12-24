@@ -41,7 +41,7 @@ export interface NotificationScene {
 }
 
 export interface ChatAlertSpec {
-    event: ChatAlertEvent;
+    event: ChatAlertEvent | 'notSent';
     tone: ChatAlertBanner['tone'];
     title: string;
     status?: Session['last_run_status'];
@@ -49,6 +49,7 @@ export interface ChatAlertSpec {
 
 /** The banner the chat-alert feed raises, in the viewer's language: the catalog's headline, with the chat's own title as the body. */
 export const chatAlertBanner = (spec: ChatAlertSpec, t: Translate): ChatAlertBanner => {
+    if (spec.event === 'notSent') return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: t('queue.notSentBare'), message: spec.title };
     const { title: headline, body } = alertText(spec.event, { title: spec.title, last_run_status: spec.status } as Session, t);
     return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: headline, message: body };
 };
@@ -108,6 +109,7 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'banner-chat-finished': { view: 'banner', data: status({}), chatAlert: { event: 'finished', tone: 'success', title: 'Quarterly plan', status: 'done' } },
     'banner-chat-failed': { view: 'banner', data: status({}), chatAlert: { event: 'finished', tone: 'danger', title: 'Quarterly plan', status: 'failed' } },
     'banner-chat-needs-approval': { view: 'banner', data: status({}), chatAlert: { event: 'needs_approval', tone: 'warning', title: 'Weekly report' } },
+    'banner-chat-not-sent': { view: 'banner', data: status({}), chatAlert: { event: 'notSent', tone: 'warning', title: 'Quarterly reports' } },
     'banner-config-error': { view: 'banner', data: status({ config_error: 'The settings file is not valid JSON (line 12).' } as Partial<SystemStatus>) },
     'banner-context-small': { view: 'banner', data: status({ context_size_sufficient: false, model_context_size: 4096 }) },
     'banner-download': { view: 'banner', data: status({ download_progress: DOWNLOAD }) },

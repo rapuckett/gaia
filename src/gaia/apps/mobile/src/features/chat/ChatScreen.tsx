@@ -150,7 +150,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const sendable = !statusUnread && !waits && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const { flush, restore, returning, notSent } = queue;
     useEffect(() => {
-        if (notSent) AccessibilityInfo.announceForAccessibility(t('queue.notSentBare'));
+        if (notSent) AccessibilityInfo.announceForAccessibility(t('mobileApp.cloudConsent.voiceNotSent'));
     }, [notSent, t]);
     const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
@@ -348,7 +348,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             <Presence show={notSent && !busy} kind="height">
                                 <Stack paddingX="lg" paddingY="xs">
                                     <Text role="label" tone="secondary" testID="consent-not-sent">
-                                        {t('queue.notSentBare')}
+                                        {t('mobileApp.cloudConsent.voiceNotSent')}
                                     </Text>
                                 </Stack>
                             </Presence>

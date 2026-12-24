@@ -27,7 +27,7 @@ function phone(where: keyof typeof PLACES) {
     const [remote, provider] = PLACES[where];
     const fields = place('inference', remote, provider);
     const { fetch, calls } = createRecordingFetch((call) => {
-        if (call.method === 'GET' && call.url.endsWith('/api/sessions/c')) return jsonResponse({ id: 'c', title: 'Costs', effective_model: 'm', ...fields });
+        if (call.method === 'GET' && /\/api\/sessions\/\w+$/.test(call.url)) return jsonResponse({ id: 'c', title: 'Costs', effective_model: 'm', ...fields });
         if (call.method === 'GET' && call.url.includes('/active')) return jsonResponse({ provider: 'local', model: 'm', remote: remote === true, ...fields, ...place('images', remote, provider) });
         if (call.url.endsWith('/api/chat/send')) return streamResponse(['data: {"type":"done"}\n\n']);
         return jsonResponse({ id: 'd', status: 'ok' });
@@ -38,8 +38,8 @@ function phone(where: keyof typeof PLACES) {
 const settle = async () => {
     for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
-const turn = (replyStyle?: 'voice') => async (c: GaiaClient) => {
-    for await (const event of c.sendMessage('c', SECRET, { replyStyle })) void event;
+const turn = (replyStyle?: 'voice', chat = 'c') => async (c: GaiaClient) => {
+    for await (const event of c.sendMessage(chat, SECRET, { replyStyle })) void event;
 };
 const SENDS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['a typed or queued message', turn()],
@@ -80,5 +80,55 @@ describe('what leaves the phone before a yes', () => {
         await done;
         expect(left()).toHaveLength(1);
         expect(String(left()[0]!.body)).toContain(SECRET);
+    });
+
+    describe('of two chats at once', () => {
+        const open = () => useCloudConsentPrompt.getState().asks;
+        const start = async (where: keyof typeof PLACES) => {
+            const { client, left } = phone(where);
+            const outcome = (chat: string) => turn(undefined, chat)(client).then(() => 'sent', (err: unknown) => (err instanceof GaiaConsentDeclinedError ? 'declined' : 'failed'));
+            const sends = [outcome('a'), outcome('b')];
+            await settle();
+            return { sends, went: () => left().map((c) => (JSON.parse(c.body as string) as { session_id: string }).session_id) };
+        };
+        const reply = async (go: boolean) => {
+            answerConsent(open()[0]!.key, go);
+            await settle();
+        };
+
+        it('one named provider: only the first is asked about, and the remembered yes lets the second go', async () => {
+            const { sends, went } = await start('cloud');
+            expect(open().map((a) => a.chat?.id)).toEqual(['a']);
+            expect(went()).toEqual([]);
+            await reply(true);
+            expect(open()).toEqual([]);
+            expect(await Promise.all(sends)).toEqual(['sent', 'sent']);
+            expect(went().sort()).toEqual(['a', 'b']);
+        });
+
+        it.each(['unknown', 'hybrid'] as const)('a place whose yes is not remembered (%s): each chat has its own question', async (where) => {
+            const { sends, went } = await start(where);
+            expect(open().map((a) => a.chat?.id)).toEqual(['a']);
+            const first = open()[0]!.key;
+            await reply(true);
+            expect(went()).toEqual(['a']);
+            expect(open().map((a) => a.chat?.id)).toEqual(['b']);
+            // Another key is another sheet, so its Continue is armed afresh.
+            expect(open()[0]!.key).not.toBe(first);
+            await reply(true);
+            expect(await Promise.all(sends)).toEqual(['sent', 'sent']);
+            expect(went()).toEqual(['a', 'b']);
+        });
+
+        it.each(['cloud', 'unknown'] as const)('Cancel declines only the named chat (%s)', async (where) => {
+            const { sends, went } = await start(where);
+            await reply(false);
+            expect(await sends[0]).toBe('declined');
+            expect(open().map((a) => a.chat?.id)).toEqual(['b']);
+            expect(went()).toEqual([]);
+            await reply(true);
+            expect(await sends[1]).toBe('sent');
+            expect(went()).toEqual(['b']);
+        });
     });
 });
