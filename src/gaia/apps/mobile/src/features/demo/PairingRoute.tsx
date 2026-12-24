@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { useT } from '@/i18n/useT';
@@ -12,10 +13,23 @@ import { Monitor } from '@/ui/icons';
 import { LeaveDemoSheet } from './DemoPill';
 import { useLeaveDemo } from './useLeaveDemo';
 
-function LeaveToPair() {
-    const leave = useLeaveDemo();
-    useEffect(() => leave(true), [leave]);
-    return <Screen banner={null}>{null}</Screen>;
+/** A link can come from another app, so leaving waits for a yes; staying drops the link. */
+function AskToPair() {
+    const router = useRouter();
+    return (
+        <Screen banner={null} header={null}>
+            <LeaveDemoSheet
+                open
+                onClose={(leaving) => {
+                    if (leaving) return;
+                    if (router.canGoBack()) router.back();
+                    else router.replace('/');
+                }}
+                start="leave"
+                pairNext
+            />
+        </Screen>
+    );
 }
 
 /** The PCs this phone knows, in the demo: none, and how to get one. */
@@ -36,8 +50,8 @@ function NoPcsInDemo() {
     );
 }
 
-/** Around the pairing routes: opened in the demo, by a link or a button, they leave it before anything pairs; the list of PCs says so instead. */
+/** Around the pairing routes: opened in the demo, by a link or a button, they ask to leave it before anything pairs; the list of PCs says so instead. */
 export function PairingRoute({ children, list = false }: { children: ReactNode; list?: boolean }) {
     if (!useInDemo()) return <>{children}</>;
-    return list ? <NoPcsInDemo /> : <LeaveToPair />;
+    return list ? <NoPcsInDemo /> : <AskToPair />;
 }

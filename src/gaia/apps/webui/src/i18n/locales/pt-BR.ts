@@ -6679,7 +6679,7 @@ const messages: Messages = {
     'mobileApp.demo.savedReply': "Pronto, só na demonstração: {name} já está nos arquivos de exemplo. Com seu PC pareado, o GAIA salvaria em {folder} no seu PC.",
     'mobileApp.demo.notSaved': "Tudo bem, não vou salvar.",
     'mobileApp.demo.pill': "Demo",
-    'mobileApp.demo.pillHint': "Abre uma forma de parear seu PC",
+    'mobileApp.demo.pillLabel': "Demo. Abre os detalhes.",
     'mobileApp.demo.title': "Você está na demonstração",
     'mobileApp.demo.body': "Estas conversas são inventadas, e nada roda em um PC. Pareie seu PC para usar o GAIA de verdade.",
     'mobileApp.demo.keepLooking': "Continuar olhando",

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useContext, type ReactNode } from 'react';
-import { View } from 'react-native';
+
+import { Presence } from '../motion/Presence';
 
 const TagContext = createContext<ReactNode>(null);
 
@@ -15,8 +16,12 @@ export function useHeaderTag(): ReactNode {
     return useContext(TagContext);
 }
 
-/** The app's tag, where a header draws it. It keeps its width, so a title beside it is cut first. */
+/** The app's tag, where a header draws it, fading in with it. It keeps its width, so a title beside it is cut first. */
 export function HeaderTag() {
     const tag = useHeaderTag();
-    return tag ? <View style={{ flexShrink: 0 }}>{tag}</View> : null;
+    return (
+        <Presence show={!!tag} style={{ flexShrink: 0 }}>
+            {tag}
+        </Presence>
+    );
 }

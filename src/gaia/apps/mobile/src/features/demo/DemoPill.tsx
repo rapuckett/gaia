@@ -14,7 +14,8 @@ type Step = 'about' | 'confirm';
 
 export interface LeaveDemoSheetProps {
     open: boolean;
-    onClose: () => void;
+    /** `leaving` when it closes because the person chose to leave. */
+    onClose: (leaving?: boolean) => void;
     /** `about` explains the demo first; `leave` goes straight to leaving. */
     start: 'about' | 'leave';
     /** Where leaving goes: how to pair, else the welcome. */
@@ -26,26 +27,26 @@ export function LeaveDemoSheet({ open, onClose, start, pairNext }: LeaveDemoShee
     const t = useT();
     const leave = useLeaveDemo();
     const [step, setStep] = useState<Step>(start === 'about' ? 'about' : 'confirm');
-    const close = () => {
-        onClose();
+    const close = (leaving = false) => {
+        onClose(leaving);
         setStep(start === 'about' ? 'about' : 'confirm');
     };
     const go = () => {
-        close();
+        close(true);
         leave(pairNext);
     };
     const confirming = step === 'confirm';
     return (
         <Sheet
             open={open}
-            onClose={close}
+            onClose={() => close()}
             tagged={false}
             title={t(confirming ? 'mobileApp.demo.leaveTitle' : 'mobileApp.demo.title')}
             footer={
                 confirming ? (
                     <Stack gap="sm">
                         <Button label={t('mobileApp.demo.leaveYes')} variant="primary" full onPress={go} testID="demo-leave-yes" />
-                        <Button label={t('mobileApp.demo.stay')} variant="secondary" full onPress={close} testID="demo-stay" />
+                        <Button label={t('mobileApp.demo.stay')} variant="secondary" full onPress={() => close()} testID="demo-stay" />
                     </Stack>
                 ) : (
                     <Stack gap="sm">
@@ -56,7 +57,7 @@ export function LeaveDemoSheet({ open, onClose, start, pairNext }: LeaveDemoShee
                             onPress={() => (useDemoStore.getState().changed ? setStep('confirm') : go())}
                             testID="demo-pair"
                         />
-                        <Button label={t('mobileApp.demo.keepLooking')} variant="secondary" full onPress={close} testID="demo-keep-looking" />
+                        <Button label={t('mobileApp.demo.keepLooking')} variant="secondary" full onPress={() => close()} testID="demo-keep-looking" />
                     </Stack>
                 )
             }
@@ -68,24 +69,27 @@ export function LeaveDemoSheet({ open, onClose, start, pairNext }: LeaveDemoShee
     );
 }
 
+const PILL_HEIGHT = 24;
+const PILL_PADDING = 8;
+
 /** "Demo", in every header while the demo runs; opens what it is and how to pair. */
 export function DemoPill() {
     const t = useT();
-    const { colors, radius, space } = useTheme();
+    const { colors, radius } = useTheme();
     const [open, setOpen] = useState(false);
     return (
         <>
             <Pressable
                 onPress={() => setOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel={t('mobileApp.demo.pill')}
-                accessibilityHint={t('mobileApp.demo.pillHint')}
-                minSize={44}
+                accessibilityLabel={t('mobileApp.demo.pillLabel')}
+                inline
+                hugHeight
                 shape={{ radius: radius.full, hug: true }}
                 testID="demo-pill"
             >
-                <View style={{ alignSelf: 'flex-start', paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.full, borderWidth: 1, borderColor: colors.accentYellow, backgroundColor: colors.accentYellowDim }}>
-                    <Text role="label" weight="semibold" tone="warning" compact>
+                <View style={{ alignSelf: 'flex-start', justifyContent: 'center', minHeight: PILL_HEIGHT, paddingHorizontal: PILL_PADDING, borderRadius: radius.full, borderWidth: 1, borderColor: colors.accentYellow, backgroundColor: colors.accentYellowDim }}>
+                    <Text role="caption" weight="semibold" tone="warning" numberOfLines={1} compact>
                         {t.bare('mobileApp.demo.pill')}
                     </Text>
                 </View>

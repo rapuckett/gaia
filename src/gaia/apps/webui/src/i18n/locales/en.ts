@@ -6455,7 +6455,7 @@ export const enMessages = {
     'mobileApp.demo.savedReply': "Done, in the demo only: {name} is in the sample files now. With your PC paired, GAIA would save it in {folder} on your PC.",
     'mobileApp.demo.notSaved': "Okay, I won't save it.",
     'mobileApp.demo.pill': "Demo",
-    'mobileApp.demo.pillHint': "Opens a way to pair your PC",
+    'mobileApp.demo.pillLabel': "Demo. Opens details.",
     'mobileApp.demo.title': "You're in the demo",
     'mobileApp.demo.body': "These chats are made up, and nothing runs on a PC. Pair your PC to use GAIA for real.",
     'mobileApp.demo.keepLooking': "Keep looking",

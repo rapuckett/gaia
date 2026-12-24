@@ -6679,7 +6679,7 @@ const messages: Messages = {
     'mobileApp.demo.savedReply': "Listo, solo en la demostración: {name} ya está en los archivos de ejemplo. Con tu PC vinculada, GAIA lo guardaría en {folder} en tu PC.",
     'mobileApp.demo.notSaved': "De acuerdo, no lo guardaré.",
     'mobileApp.demo.pill': "Demo",
-    'mobileApp.demo.pillHint': "Abre una forma de vincular tu PC",
+    'mobileApp.demo.pillLabel': "Demo. Abre los detalles.",
     'mobileApp.demo.title': "Estás en la demostración",
     'mobileApp.demo.body': "Estos chats son inventados y nada se ejecuta en una PC. Vincula tu PC para usar GAIA de verdad.",
     'mobileApp.demo.keepLooking': "Seguir mirando",

@@ -6055,7 +6055,7 @@ const messages: Messages = {
     'mobileApp.demo.savedReply': "Fertig, aber nur in der Demo: {name} liegt jetzt bei den Beispieldateien. Mit gekoppeltem PC würde GAIA die Datei auf deinem PC in {folder} speichern.",
     'mobileApp.demo.notSaved': "Okay, ich speichere es nicht.",
     'mobileApp.demo.pill': "Demo",
-    'mobileApp.demo.pillHint': "Öffnet einen Weg, deinen PC zu koppeln",
+    'mobileApp.demo.pillLabel': "Demo. Öffnet Details.",
     'mobileApp.demo.title': "Du bist in der Demo",
     'mobileApp.demo.body': "Diese Chats sind erfunden, und nichts läuft auf einem PC. Kopple deinen PC, um GAIA richtig zu nutzen.",
     'mobileApp.demo.keepLooking': "Weiter umsehen",

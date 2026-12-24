@@ -6449,7 +6449,7 @@ const messages: Messages = {
     'mobileApp.demo.savedReply': "تم، في العرض التجريبي فقط: أصبح {name} الآن ضمن الملفات النموذجية. عند إقران الكمبيوتر لديك، سيحفظه GAIA في {folder} على الكمبيوتر.",
     'mobileApp.demo.notSaved': "حسنًا، لن أحفظه.",
     'mobileApp.demo.pill': "تجريبي",
-    'mobileApp.demo.pillHint': "يفتح طريقة لإقران الكمبيوتر لديك",
+    'mobileApp.demo.pillLabel': "تجريبي. يفتح التفاصيل.",
     'mobileApp.demo.title': "أنت في العرض التجريبي",
     'mobileApp.demo.body': "هذه المحادثات مختلقة، ولا يعمل شيء على أي كمبيوتر. اقرن الكمبيوتر لديك لتستخدم GAIA فعليًا.",
     'mobileApp.demo.keepLooking': "متابعة الاستكشاف",
