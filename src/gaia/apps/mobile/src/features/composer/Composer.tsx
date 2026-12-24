@@ -21,6 +21,7 @@ import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { voiceStep } from '@/features/voice/voiceSteps';
 import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
+import { inDemo } from '@/state/demo';
 import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
@@ -301,7 +302,7 @@ export function Composer({
 
     // A phone has no paste event: a long run arriving in one change is the paste. Any other edit ends the offer.
     function typed(next: string) {
-        const pasted = attachments && !disabledReason ? detectLargePaste(latest.current, next) : null;
+        const pasted = attachments && !disabledReason && !inDemo() ? detectLargePaste(latest.current, next) : null;
         latest.current = next;
         stopTalkBack();
         if (!next.trim()) dictatedDraft.current = false;

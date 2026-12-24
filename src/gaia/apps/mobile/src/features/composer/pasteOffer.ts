@@ -1,8 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { File as DeviceFile, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+
+import { pastedFile } from '@/features/files/shareTemp';
 
 import type { PickedFile } from './pickFiles';
 
@@ -52,8 +53,7 @@ export async function pastedTextFile({ body, lines }: LargePaste): Promise<Picke
         const blob = new Blob([body], { type: 'text/plain' });
         return { ...base, uri: URL.createObjectURL(blob), size: blob.size, blob };
     }
-    const file = new DeviceFile(Paths.cache, name);
-    file.create({ overwrite: true });
+    const file = pastedFile(name);
     await file.write(body);
     return { ...base, uri: file.uri, size: new TextEncoder().encode(body).length };
 }
