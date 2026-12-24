@@ -478,7 +478,7 @@ describe('DevicesSettings: the phones and tablets switch', () => {
         render(<DevicesSettings />);
         const toggle = await screen.findByRole('switch', feature);
         expect(toggle).not.toBeChecked();
-        expect(screen.getByText(/No device can connect until you also turn on Allow paired devices to connect/)).toBeInTheDocument();
+        expect(screen.getByText(/No device can connect until you also turn on “Allow paired devices to connect.”/)).toBeInTheDocument();
         expect(screen.getAllByRole('switch')).toHaveLength(1);
         expect(screen.queryByRole('button', { name: 'Pair a phone or tablet' })).toBeNull();
         expect(sentKeys()).toEqual(['GET /devices/feature']);
