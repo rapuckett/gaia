@@ -18144,3 +18144,31 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a skills search that matches nothing and the add-from-link preview fit the screen (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'skills', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/skills/link/*', (route) => route.fulfill({ json: route.request().url().endsWith('/preview') ? SKILL_LINK_PREVIEW : SKILL_LINK_RESULT }));
+        });
+        const search = page.locator('.settings-pane input[type="search"]');
+        await search.fill('zzzz');
+        await expect(page.locator('[data-pane="skills"] .settings-pane [role="status"]')).toBeVisible();
+        await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
+        expect(await c390Small(page, '.settings-pane input.settings-input, .settings-pane .link-btn, .skill-list :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        await shot(page, `cover390/skills-search-none-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await search.fill('');
+        const field = page.locator('.skill-link-form input');
+        await field.fill(SKILL_LINK);
+        await field.press('Enter');
+        const preview = page.locator('.skill-link-preview');
+        await expect(preview).toBeVisible();
+        await preview.locator('details:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+        await preview.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.skill-link-form input, .skill-link-form :is(.btn-primary, .btn-secondary), .skill-link-preview summary, .skill-link-actions :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        await shot(page, `cover390/skills-link-preview-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+}

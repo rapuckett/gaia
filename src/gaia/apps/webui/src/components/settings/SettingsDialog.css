@@ -1651,3 +1651,28 @@
         min-height: 44px;
     }
 }
+
+/* The skills page's search, link field and "Clear search" are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .settings-pane input.settings-input {
+        min-height: 44px;
+    }
+    .settings-pane .settings-hint .link-btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    /* The link field takes the row, so its placeholder isn't cut beside the button. */
+    .skill-link-form {
+        flex-wrap: wrap;
+    }
+    .skill-link-form > .settings-input {
+        flex: 1 1 100%;
+    }
+    .skill-link-warning summary,
+    .skill-link-findings summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
