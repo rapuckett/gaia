@@ -584,7 +584,12 @@ export interface VoiceModelDownloaded {
     downloaded: boolean;
 }
 
-export interface UploadOptions extends RequestOptions {
+export interface AddFileOptions extends RequestOptions {
+    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. */
+    batch?: object;
+}
+
+export interface UploadOptions extends AddFileOptions {
     /** Bytes sent so far, of the body's total; only a paired PC's pinned connection reports them. */
     onUploadProgress?: (sent: number, total: number) => void;
 }
@@ -987,9 +992,9 @@ export interface GaiaClient {
     /** Puts a file from this phone in the library and indexes it; resolves once GAIA has read it or failed to. */
     uploadDocument(file: PickedFile, options?: UploadOptions): Promise<DocumentResponse>;
     /** Indexes a file that is on the PC, as the chat's folders allow; resolves once GAIA has read it or failed to. */
-    uploadDocumentByPath(filepath: string, sessionId: string, options?: RequestOptions): Promise<DocumentResponse>;
+    uploadDocumentByPath(filepath: string, sessionId: string, options?: AddFileOptions): Promise<DocumentResponse>;
     /** Indexes the documents in a folder on the PC (inside it only, unless `recursive`), as the chat's folders allow. */
-    indexFolder(folderPath: string, recursive: boolean, sessionId: string, options?: RequestOptions): Promise<IndexFolderResponse>;
+    indexFolder(folderPath: string, recursive: boolean, sessionId: string, options?: AddFileOptions): Promise<IndexFolderResponse>;
     /** A folder on the PC, as the chat's folders allow; with no `path` it opens the chat's first folder. No chat (a new one's picker) browses as the PC's picker does, which only an allowed device may. 403 with `status: 'os_denied'` for a folder the PC's account can't read. */
     browseFiles(sessionId: string | null, path: string | undefined, options?: RequestOptions): Promise<BrowseResponse>;
     /** Looks for files by name in the chat's folders; `fileTypes` is a comma list of extensions. */

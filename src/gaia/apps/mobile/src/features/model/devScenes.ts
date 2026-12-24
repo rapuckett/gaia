@@ -98,11 +98,15 @@ const note = (releases: WhatsNewHighlights[], earlier = 0): WhatsNewNote => ({
     releases_url: 'https://github.com/amd/gaia/releases',
 });
 
-const FIREWORKS = { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm-5p2' } as const;
+const FIREWORKS = { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm-5p2', network: null } as const;
 
 export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-chat': { view: 'consent', consent: { key: 'scene', about: 'chat', place: FIREWORKS } },
-    'consent-chat-no-policy': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null } } },
+    'consent-chat-no-policy': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network: 'internet' } } },
+    'consent-chat-network': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'local_network' } } },
+    'consent-chat-this-pc': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'this_pc' } } },
+    'consent-file': { view: 'consent', consent: { key: 'scene', about: 'file', place: FIREWORKS } },
+    'consent-file-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', place: { where: 'unknown' } } },
     'consent-chat-unknown': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'unknown' } } },
     'consent-job': { view: 'consent', consent: { key: 'scene', about: 'job', place: FIREWORKS } },
     'consent-job-unknown': { view: 'consent', consent: { key: 'scene', about: 'job', place: { where: 'unknown' } } },

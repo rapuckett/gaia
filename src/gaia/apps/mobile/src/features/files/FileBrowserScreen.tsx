@@ -10,7 +10,7 @@ import { formatSize } from '@webui/utils/format';
 import { isExtensionSupported } from '@webui/utils/uploadErrors.core';
 
 import type { FileEntry, QuickLink } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
 import { useAddPcFiles, useBrowseFiles, useLoadGate, useSearchFiles, useSetupPreflight } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
@@ -114,7 +114,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
     const [showHidden, setShowHidden] = useState(false);
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initial?.selected));
     const [quickLinks, setQuickLinks] = useState<QuickLink[]>([]);
-    const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning'; message: string; detail?: string } | null>(null);
+    const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning' | 'info'; message: string; detail?: string } | null>(null);
 
     const browse = useBrowseFiles(chatId, path);
     const search = useSearchFiles(chatId, submitted, typeFilter);
@@ -169,6 +169,11 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
             {
                 onSuccess: ({ added, unreadable, failures }) => {
                     const bad = unreadable.length + failures.length;
+                    const canceled = failures.length === bad && failures.every((f) => f.error instanceof GaiaConsentDeclinedError);
+                    if (bad > 0 && added.length === 0 && canceled) {
+                        setResult({ tone: 'info', message: t('mobileApp.cloudConsent.fileStopped') });
+                        return;
+                    }
                     if (ask) {
                         if (added.length === 0) {
                             setResult({ tone: 'danger', message: t('fileBrowser.addedWithFailures', { added: 0, failed: bad }) });

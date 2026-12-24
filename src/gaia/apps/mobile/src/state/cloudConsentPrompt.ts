@@ -3,14 +3,20 @@
 
 import { create } from 'zustand';
 
-/** What would leave the PC: a chat's messages, or a job (a schedule, a goal, memory upkeep). */
-export type ConsentSubject = 'chat' | 'job';
+/** What would leave the PC: a chat's messages, a job (a schedule, a goal, memory upkeep), or files being read. */
+export type ConsentSubject = 'chat' | 'job' | 'file';
+
+/** Where a provider the person added has its server, as the PC reports it; null for a known provider, or when it can't tell. */
+export type ProviderNetwork = 'this_pc' | 'local_network' | 'internet' | null;
 
 /** Where the PC says a model runs; `unknown` when it can't tell. */
 export type ModelPlace =
     | { where: 'local' }
-    | { where: 'cloud'; provider: string | null; name: string | null; model: string | null }
+    | { where: 'cloud'; provider: string | null; name: string | null; model: string | null; network: ProviderNetwork }
     | { where: 'unknown' };
+
+/** The person's own server, on the PC itself or on their network, which is no cloud. */
+export const isOwnServer = (network: ProviderNetwork): network is 'this_pc' | 'local_network' => network === 'this_pc' || network === 'local_network';
 
 export interface ConsentAsk {
     /** Asks with the same key share one sheet and one answer. */
@@ -72,7 +78,7 @@ export function cancelConsentAsks(): void {
 
 const held = new Map<string, number>();
 
-/** Marks a chat's message as waiting on the guard, until the returned function is called. */
+/** Marks a chat's new message as waiting on the guard, until the returned function is called. */
 export function holdForConsent(sessionId: string): () => void {
     held.set(sessionId, (held.get(sessionId) ?? 0) + 1);
     return () => {
@@ -82,5 +88,5 @@ export function holdForConsent(sessionId: string): () => void {
     };
 }
 
-/** A message of this chat hasn't left the phone: the guard is still checking or asking. */
+/** A new message of this chat hasn't left the phone, so it has no turn on the PC yet: the guard is still checking or asking. */
 export const isHeldForConsent = (sessionId: string): boolean => held.has(sessionId);

@@ -217,6 +217,8 @@ export interface AddDocumentRequest {
     file: PickedFile;
     /** The chat to attach to once indexed; null leaves it in the library for the next new chat. */
     chatId: string | null;
+    /** Shared by the files picked together, so they are asked about once. */
+    batch?: object;
 }
 
 export interface AddDocumentResult {
@@ -230,9 +232,9 @@ export function useAddDocument() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useMutation<AddDocumentResult, Error, AddDocumentRequest>({
-        mutationFn: async ({ file, chatId }) => {
+        mutationFn: async ({ file, chatId, batch }) => {
             const api = requireClient(client);
-            const document = await api.uploadDocument(file);
+            const document = await api.uploadDocument(file, { batch });
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.
             if (!chatId || document.indexing_status === 'failed') return { document, attachError: null };
             try {

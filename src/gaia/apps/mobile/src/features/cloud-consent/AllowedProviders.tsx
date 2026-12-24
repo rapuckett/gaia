@@ -12,7 +12,7 @@ import { AnimatedRow, AnimatedRows, Card, Notice, Presence, Row, SmallButton, St
 
 const NONE: Readonly<Record<string, string>> = {};
 
-/** Settings › Privacy: the cloud providers allowed for the PC in use, each with "Ask again". */
+/** Settings › Privacy: the providers allowed for the PC in use, each with "Ask again". */
 export function AllowedProviders() {
     const pc = pcOf(useConnectionStore((s) => s.connection));
     return pc ? <AllowedList pc={pc} /> : null;
@@ -41,9 +41,9 @@ export function AllowedList({ pc }: { pc: string }) {
                 <Text role="label" weight="medium" accessibilityRole="header">
                     {t('mobileApp.cloudConsent.allowedTitle')}
                 </Text>
-                {loaded && rows.length === 0 ? (
+                {loaded ? (
                     <Text role="caption" tone="secondary">
-                        {t('mobileApp.cloudConsent.allowedNone')}
+                        {t(rows.length === 0 ? 'mobileApp.cloudConsent.allowedNone' : 'mobileApp.cloudConsent.allowedLine')}
                     </Text>
                 ) : null}
                 <AnimatedRows>

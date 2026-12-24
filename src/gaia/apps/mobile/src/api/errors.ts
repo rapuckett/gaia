@@ -82,10 +82,12 @@ export class GaiaTransportMissingError extends GaiaError {
     }
 }
 
-/** The person said no to a cloud provider, so nothing left the phone. */
+const DECLINED = { chat: 'queue.notSentBare', job: 'mobileApp.cloudConsent.jobStopped', file: 'mobileApp.cloudConsent.fileStopped' } as const;
+
+/** The person said no to the model's provider, so the call never went out. */
 export class GaiaConsentDeclinedError extends GaiaError {
-    constructor(about: 'chat' | 'job') {
-        super(about === 'chat' ? 'queue.notSentBare' : 'mobileApp.cloudConsent.jobStopped');
+    constructor(about: keyof typeof DECLINED) {
+        super(DECLINED[about]);
     }
 }
 

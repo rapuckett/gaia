@@ -66,7 +66,8 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
 /** Forgets the PC here, and with it its unsent new-chat draft and the cloud providers allowed for it. */
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
-    await forgetPcConsent(pcId);
+    // The PC is gone either way, so a failed save here must not keep its draft and the rest.
+    await forgetPcConsent(pcId).catch((err: unknown) => console.error('Could not save that a forgotten PC has no allowed providers', err));
     await clearNewChatDraft(pcId);
     await clearPcLastReached(pcId);
 }

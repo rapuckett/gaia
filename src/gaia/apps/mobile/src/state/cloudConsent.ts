@@ -47,13 +47,14 @@ export function loadCloudConsent(): Promise<void> {
 
 let writes: Promise<unknown> = Promise.resolve();
 
-/** One change at a time, on the loaded list; rejects when it could not be saved. */
-function change(edit: (allowed: Allowed) => Allowed): Promise<void> {
+/** One change at a time, on the loaded list; rejects when it could not be saved, which `keepUnsaved` says still counts until the app closes. */
+function change(edit: (allowed: Allowed) => Allowed, { keepUnsaved }: { keepUnsaved: boolean }): Promise<void> {
     const run = writes.then(async () => {
         await loadCloudConsent();
         const next = edit(useCloudConsentStore.getState().allowed);
-        useCloudConsentStore.setState({ allowed: next });
+        if (keepUnsaved) useCloudConsentStore.setState({ allowed: next });
         await AsyncStorage.setItem(KEY, JSON.stringify(next));
+        if (!keepUnsaved) useCloudConsentStore.setState({ allowed: next });
     });
     writes = run.catch(() => undefined);
     return run;
@@ -69,27 +70,27 @@ export function isCloudAllowed(pc: string, provider: string): boolean {
 /** Remembers a yes for this provider on this PC; one that can't be saved holds until the app closes. */
 export async function allowCloud(pc: string, provider: string, name: string): Promise<void> {
     try {
-        await change((all) => ({ ...all, [pc]: { ...all[pc], [provider]: name } }));
+        await change((all) => ({ ...all, [pc]: { ...all[pc], [provider]: name } }), { keepUnsaved: true });
     } catch (err) {
         console.warn('Could not save that a cloud provider was allowed; it is asked again at the next launch', err);
     }
 }
 
-/** "Ask again": rejects when it could not be saved. */
+/** "Ask again": rejects when it could not be saved, and the provider stays in the list to try again. */
 export function forgetCloudProvider(pc: string, provider: string): Promise<void> {
     return change((all) => {
         const { [provider]: _gone, ...rest } = all[pc] ?? {};
         return { ...all, [pc]: rest };
-    });
+    }, { keepUnsaved: false });
 }
 
-/** The PC was removed from this phone. */
+/** The PC was removed from this phone. Its answers stop counting even when that can't be saved: asking once more is the safe side. */
 export function forgetPcConsent(pc: string): Promise<void> {
-    return change(({ [pc]: _gone, ...rest }) => rest);
+    return change(({ [pc]: _gone, ...rest }) => rest, { keepUnsaved: true });
 }
 
 export function wipeCloudConsent(): Promise<void> {
-    return change(() => ({}));
+    return change(() => ({}), { keepUnsaved: true });
 }
 
 /** Test seam: as at launch. */

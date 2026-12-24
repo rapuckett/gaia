@@ -22,7 +22,7 @@ jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) =>
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const HIDDEN = { includeHiddenElements: true };
-const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm' } };
+const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm', network: null } };
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
@@ -48,8 +48,11 @@ describeNative('the cloud question', () => {
         await mount();
         let go: boolean | undefined;
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
-        expect(all()).toContain('Send this chat to Fireworks AI?');
-        expect(all()).toContain("This chat uses glm, which runs on Fireworks AI's servers, not on your PC.");
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain("glm runs on Fireworks AI's servers, not on your PC. While you use it, Fireworks AI gets:");
+        for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you']) expect(all()).toContain(`• ${what}`);
+        expect(all()).toContain("GAIA won't ask again for Fireworks AI on this PC");
+        expect(all()).toContain('You can switch this chat');
         await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));
         expect(mockOpen).toHaveBeenCalledWith('https://fireworks.ai/privacy-policy');
         expect(go).toBeUndefined();
@@ -61,10 +64,37 @@ describeNative('the cloud question', () => {
         await mount();
         let go: boolean | undefined;
         await act(async () => void askConsent({ key: 'unknown:c', about: 'chat', place: { where: 'unknown' } }).then((v) => (go = v)));
-        expect(all()).toContain("GAIA can't tell where this chat is answered");
+        expect(all()).toContain("GAIA can't tell whether this chat is answered on your PC or by a cloud provider.");
+        expect(all()).toContain('your saved memories');
+        expect(all()).not.toContain("won't ask again");
         expect(all()).not.toContain('privacy policy');
         await fireEvent.press(screen.getByTestId('cloud-consent-cancel', HIDDEN));
         expect(go).toBe(false);
+    });
+
+    it('gives a file the full list for a named provider, without the line about a chat', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, about: 'file' }));
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain('your saved memories');
+        expect(all()).not.toContain('You can switch this chat');
+    });
+
+    it("says what a file would send when the PC can't tell, and promises nothing", async () => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:file1', about: 'file', place: { where: 'unknown' } }));
+        expect(all()).toContain("GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in this file go to that model's provider.");
+        expect(all()).not.toMatch(/won't ask again|saved memories|switch this chat/);
+    });
+
+    it.each([
+        ['local_network', 'glm runs on Studio server, a server on your network.'],
+        ['this_pc', 'glm runs on Studio server, another server on your PC.'],
+    ] as const)("never calls the person's own server a cloud (%s)", async (network, line) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'provider:studio', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'glm', network } }));
+        expect(all()).toContain(line);
+        expect(all()).not.toMatch(/cloud|'s servers/);
     });
 
     it("shows over a form's own sheet, and outlives it", async () => {
@@ -75,7 +105,7 @@ describeNative('the cloud question', () => {
         expect(sheetStore.getState()).toMatchObject({ stacked: [expect.any(String)], queue: [] });
         await act(async () => sheetStore.finished(sheetStore.getState().active!));
         expect(sheetStore.getState().stacked).toEqual([]);
-        expect(all()).toContain('Send this chat to Fireworks AI?');
+        expect(all()).toContain('Send to Fireworks AI?');
         await view.unmount();
     });
 
@@ -87,7 +117,26 @@ describeNative('the cloud question', () => {
     });
 });
 
-describeNative('Cloud providers you allowed', () => {
+describeNative('Providers you allowed', () => {
+    it('keeps the row when Ask again could not be saved, so it can be tapped again', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await AsyncStorage.clear();
+        resetCloudConsentForTest();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        await render(<ThemeProvider><AllowedProviders /></ThemeProvider>);
+        await act(async () => undefined);
+        expect(all()).toContain('Schedules you already made keep running.');
+        jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
+        await fireEvent.press(screen.getByText('Ask again'));
+        await act(async () => undefined);
+        expect(all()).toContain("That didn't save. Try again.");
+        expect(all()).toContain('Fireworks AI');
+        await fireEvent.press(screen.getByText('Ask again'));
+        await act(async () => undefined);
+        expect(all()).toContain('None yet.');
+    });
+
     it("lists this PC's providers, and Ask again removes one", async () => {
         await AsyncStorage.clear();
         resetCloudConsentForTest();

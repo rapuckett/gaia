@@ -5,15 +5,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import ts from 'typescript';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { forgetCloudProvider, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest } from '@/state/cloudConsent';
+import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, wipeCloudConsent } from '@/state/cloudConsent';
 import { answerConsent, cancelConsentAsks, isHeldForConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 
-import { withCloudConsent } from './guard';
+import { placeOfActive, placeOfChat, placeOfImages, withCloudConsent } from './guard';
 
 const LOCAL = { inference_remote: false, inference_provider: 'lemonade', inference_provider_name: 'Lemonade', effective_model: 'Qwen4' };
 const FIREWORKS = { inference_remote: true, inference_provider: 'fireworks', inference_provider_name: 'Fireworks AI', effective_model: 'fireworks.accounts/x/glm' };
@@ -26,7 +27,7 @@ const ACTIVE = {
 };
 
 /** Every guarded call, stubbed to record that it went out. */
-const GUARDED = ['sendFollowUp', 'sendUserInput', 'retryWith', 'createSchedule', 'editSchedule', 'runSchedule', 'updateScheduleStatus', 'automationAction', 'createGoal', 'approveGoal', 'retryGoal', 'consolidateMemory', 'reconcileMemory'] as const;
+const GUARDED = ['sendFollowUp', 'sendUserInput', 'retryWith', 'createSchedule', 'editSchedule', 'runSchedule', 'updateScheduleStatus', 'automationAction', 'createGoal', 'approveGoal', 'retryGoal', 'consolidateMemory', 'reconcileMemory', 'uploadDocument', 'uploadDocumentByPath', 'indexFolder', 'reindexDocument'] as const;
 
 function pc(session: object = LOCAL, active: object = ACTIVE.local, key = 'pc-1') {
     const out: string[] = [];
@@ -79,6 +80,14 @@ const JOB_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['reconcileMemory', (c) => c.reconcileMemory()],
 ];
 
+const FILE_CALLS: [string, (c: GaiaClient, batch?: object) => Promise<unknown>][] = [
+    ['uploadDocument', (c, batch) => c.uploadDocument({} as never, { batch })],
+    ['uploadDocumentByPath', (c, batch) => c.uploadDocumentByPath('/a.pdf', 'c', { batch })],
+    ['indexFolder', (c, batch) => c.indexFolder('/a', false, 'c', { batch })],
+    ['reindexDocument', (c) => c.reindexDocument('d')],
+];
+const IMAGES_LOCAL = { ...ACTIVE.local, images_remote: false };
+
 beforeEach(async () => {
     cancelConsentAsks();
     await AsyncStorage.clear();
@@ -86,7 +95,7 @@ beforeEach(async () => {
 });
 
 describe('withCloudConsent', () => {
-    it.each([...CHAT_CALLS, ...JOB_CALLS])('%s waits for the answer, then goes', async (name, call) => {
+    it.each([...CHAT_CALLS, ...JOB_CALLS, ...FILE_CALLS])('%s waits for the answer, then goes', async (name, call) => {
         const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
         const done = call(client);
         await settle();
@@ -99,7 +108,7 @@ describe('withCloudConsent', () => {
         expect(isCloudAllowed('pc-1', 'fireworks')).toBe(true);
     });
 
-    it.each([...CHAT_CALLS, ...JOB_CALLS])('%s never goes out after Cancel, and nothing is remembered', async (_name, call) => {
+    it.each([...CHAT_CALLS, ...JOB_CALLS, ...FILE_CALLS])('%s never goes out after Cancel, and nothing is remembered', async (_name, call) => {
         const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
         const done = expect(call(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
         await settle();
@@ -109,8 +118,8 @@ describe('withCloudConsent', () => {
         expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
     });
 
-    it.each([...CHAT_CALLS.filter(([name]) => name !== 'retryWith'), ...JOB_CALLS])('%s goes straight out to a model on the PC', async (name, call) => {
-        const { client, out } = pc();
+    it.each([...CHAT_CALLS.filter(([name]) => name !== 'retryWith'), ...JOB_CALLS, ...FILE_CALLS])('%s goes straight out to a model on the PC', async (name, call) => {
+        const { client, out } = pc(LOCAL, IMAGES_LOCAL);
         await call(client);
         expect(out).toEqual([name]);
         expect(asks()).toEqual([]);
@@ -251,6 +260,35 @@ describe('withCloudConsent', () => {
         expect(out).toHaveLength(2);
     });
 
+    it('only a new message counts as held, so a running reply still reconnects', async () => {
+        const { client } = pc(FIREWORKS);
+        for (const [, call] of CHAT_CALLS.filter(([name]) => name !== 'sendMessage')) {
+            const refused = expect(call(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+            await settle();
+            expect(asks()).toHaveLength(1);
+            expect(isHeldForConsent('c')).toBe(false);
+            await answer(false);
+            await refused;
+        }
+    });
+
+    it('a save that fails leaves "Ask again" to be tapped again, and forgetting a PC asks again at once', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        await loadCloudConsent();
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        const failNextSave = () => void jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
+        failNextSave();
+        await expect(forgetCloudProvider('pc-1', 'fireworks')).rejects.toThrow('disk full');
+        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(true);
+        failNextSave();
+        await expect(forgetPcConsent('pc-1')).rejects.toThrow('disk full');
+        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
+        await allowCloud('pc-1', 'claude', 'Anthropic Claude');
+        failNextSave();
+        await expect(wipeCloudConsent()).rejects.toThrow('disk full');
+        expect(isCloudAllowed('pc-1', 'claude')).toBe(false);
+    });
+
     it('Try again with another model asks nothing for one on the PC, whatever the chat uses', async () => {
         const { client, out } = pc(FIREWORKS);
         await client.retryWith('c', 1, 'Qwen4');
@@ -274,6 +312,146 @@ describe('withCloudConsent', () => {
         await answer(false);
         await sent;
     });
+});
+
+describe('adding files', () => {
+    it.each([
+        ['an older PC says nothing about images', ACTIVE.local],
+        ["the PC can't tell", { ...ACTIVE.local, images_remote: null }],
+        ['the PC does not know its own model either', ACTIVE.unknown],
+    ])('asks when %s, even with a model on the PC', async (_why, active) => {
+        const { client, out } = pc(LOCAL, active);
+        const adding = client.uploadDocument({} as never);
+        await settle();
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ about: 'file', place: { where: 'unknown' } });
+        await answer(true);
+        await adding;
+        expect(out).toEqual(['uploadDocument']);
+    });
+
+    it("a yes for a can't-tell file covers its batch only, and the next chat message is still asked about", async () => {
+        const { client, out } = pc(UNKNOWN, ACTIVE.unknown);
+        const batch = {};
+        const first = client.uploadDocument({} as never, { batch });
+        await settle();
+        await answer(true);
+        await first;
+        await client.uploadDocument({} as never, { batch });
+        await client.indexFolder('/a', false, 'c', { batch });
+        expect(out).toHaveLength(3);
+        const calls = [client.uploadDocument({} as never, { batch: {} }), client.reindexDocument('d'), send(client), client.createGoal({} as never)];
+        const refused = calls.map((call) => expect(call).rejects.toBeInstanceOf(GaiaConsentDeclinedError));
+        await settle();
+        expect(asks()).toHaveLength(4);
+        cancelConsentAsks();
+        await Promise.all(refused);
+        expect(out).toHaveLength(3);
+    });
+
+    it('one Cancel covers the rest of the batch, and none of it goes out', async () => {
+        const { client, out } = pc(LOCAL, ACTIVE.cloud);
+        const batch = {};
+        const first = expect(client.uploadDocumentByPath('/a', 'c', { batch })).rejects.toMatchObject({ messageKey: 'mobileApp.cloudConsent.fileStopped' });
+        await settle();
+        await answer(false);
+        await first;
+        await expect(client.uploadDocumentByPath('/b', 'c', { batch })).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        expect(asks()).toEqual([]);
+        expect(out).toEqual([]);
+    });
+
+    it('a yes to a named provider, asked for a file, covers its chats too', async () => {
+        const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+        const adding = client.uploadDocument({} as never);
+        await settle();
+        expect(asks()[0]).toMatchObject({ about: 'file', place: { provider: 'fireworks' } });
+        await answer(true);
+        await adding;
+        await send(client);
+        expect(out).toEqual(['uploadDocument', 'sendMessage']);
+    });
+});
+
+describe('what the PC reports', () => {
+    const active = (fields: object) => ({ ...ACTIVE.local, ...fields }) as never;
+
+    it('`remote: false` alone never means the model is on the PC', () => {
+        expect(placeOfActive(active({ inference_remote: null }))).toEqual({ where: 'unknown' });
+        expect(placeOfActive(active({ inference_remote: undefined }))).toEqual({ where: 'unknown' });
+        expect(placeOfActive(active({ inference_remote: true }))).toMatchObject({ where: 'cloud' });
+        expect(placeOfActive(active({}))).toEqual({ where: 'local' });
+    });
+
+    it("names the PC's own provider, and none when several clouds share the work", () => {
+        const named = active({ model: 'other.m', inference_remote: true, inference_provider: 'studio', inference_provider_name: 'Studio server', inference_provider_network: 'local_network' });
+        expect(placeOfActive(named)).toMatchObject({ provider: 'studio', name: 'Studio server', network: 'local_network' });
+        expect(placeOfActive(active({ model: 'other.m', inference_remote: true, inference_provider: null, inference_provider_name: null }))).toMatchObject({ provider: null, name: null });
+    });
+
+    it('reads images where images_* says, not where the chat runs', () => {
+        expect(placeOfImages(active({ images_remote: true, images_provider: 'claude', images_provider_name: 'Anthropic Claude' }))).toMatchObject({ provider: 'claude', name: 'Anthropic Claude' });
+        expect(placeOfImages({ ...ACTIVE.cloud, images_remote: false } as never)).toEqual({ where: 'local' });
+        expect(placeOfImages({ ...ACTIVE.cloud, images_remote: null } as never)).toMatchObject({ provider: 'fireworks' });
+        expect(placeOfImages(active({}))).toEqual({ where: 'unknown' });
+    });
+
+    it("a yes to a server on the person's network doesn't cover the same provider on the internet", async () => {
+        const studio = (network: string) => ({ inference_remote: true, inference_provider: 'studio', inference_provider_name: 'Studio server', inference_provider_network: network });
+        expect(placeOfChat(studio('local_network') as never)).toMatchObject({ network: 'local_network' });
+        const { client, out, state } = pc(studio('local_network'));
+        const first = send(client);
+        await settle();
+        await answer(true);
+        await first;
+        await send(client);
+        expect(out).toHaveLength(2);
+        state.session = studio('internet') as never;
+        const moved = expect(send(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()).toHaveLength(1);
+        await answer(false);
+        await moved;
+    });
+});
+
+/** Client calls that aren't plain reads and may go out unasked, by why. A new call goes behind the guard or here. */
+const UNASKED: Record<string, string> = {
+    "It changes a setting, a choice or a record on the PC; no model reads anything":
+        'createSession setSessionPinned deleteSession markSessionRead updateSettings setNetworkPolicy setChatRetention updateUndoSettings markWhatsNewShown setContextCap setContextChoice setThinkingChoice clearUsage setSpendingLimit allowSpendingThisMonth selectModel selectRunMode updateRunMode resetRunMode updateHarness postHarnessNotice setDefaultPermissionMode revokeGrants removeSavedGrants setPermissionMode chooseRetry updateSession toggleSessionPrivate detachDocument saveArtifact addEnvironmentFolder removeEnvironmentFolder setInternet deleteMessage deleteMessagesFrom updateImageSettings updateSpeechSettings updateVoiceSettings updateMemorySettings setMemoryEmbedder deleteSchedule deleteAutomation deleteDocument resetGoalStore rejectGoal cancelGoal deleteGoal deleteMemoryKnowledge clearAllMemory dismissDownloadFailure',
+    'It undoes or publishes file changes with the text it is given':
+        'undoTurn undoAllChanges commitChanges createPullRequest',
+    "It stops or answers work already running; what that work sends was settled when it started":
+        'cancelChat confirmTool cancelDocumentIndexing cancelSetup',
+    'It only stores the file or links it to the chat; the message that has it read is guarded':
+        'uploadFile attachDocument',
+    "The PC does it with a model of its own, or refuses when only a cloud model is there":
+        'compactChat streamMemoryInference speak addMemoryKnowledge updateMemoryKnowledge commitMemoryDiscovery commitMemoryInference rebuildEmbeddings reinitializeMemory requestWarmUp',
+    'The PC works it out without a model':
+        'parseSchedule rebuildMemoryFts refreshSystemContext streamMemoryDiscovery getFileStatus createSetupReport previewSkillLink addSkillsFromLink installAgent removeSkill sendTestPush',
+    'It installs, loads or sets up models, or a provider and its key':
+        'startAgentDownload checkCustomModel addCustomModel removeCustomModel downloadVoiceModel downloadModel loadModel restartLocalModel applyGpuMemory revertGpuMemory recordGpuMemoryPending dismissGpuMemoryPending downloadSetupModel removeSetupModel getSetupStatus checkSetup setModelServerBackend setExperimentalBackends setLemonadeTarget connectProvider addProvider removeProvider forgetProviderKey retryKeyStore fixSetupNpuMemlock recheckSetupNpu chooseSetupChatModel chooseSetupVisionModel chooseSetupModelsFolder skipSetupModel startSetup',
+    'It connects an account or a messaging app':
+        'connectDiscord startDiscord stopDiscord restartDiscord forgetDiscordAlways pairDiscord disconnectDiscord grantConnectorAgent revokeConnectorAgentGrant activateConnectorAgent deactivateConnectorAgent startConnectorDeviceSignIn startConnectorBrowserSignIn completeConnectorBrowserSignIn cancelConnectorFlow configureConnector testConnector disableConnector enableConnector disconnectConnector disconnectConnectorAccount setDefaultConnectorAccount watchConnectorSignIn',
+    'It only follows a reply already running': 'attachToRun',
+};
+
+/** The client's methods whose code does anything but a plain read. */
+function callsThatAreNotReads(): string[] {
+    const file = ts.createSourceFile('http.ts', readFileSync(join(__dirname, '../../api/http.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
+    const make = file.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === 'createHttpClient')!;
+    const made = make.body!.statements.filter(ts.isReturnStatement).at(-1)!.expression as ts.ObjectLiteralExpression;
+    return made.properties.flatMap((p) => {
+        const code = p.getText(file);
+        const plainRead = ts.isMethodDeclaration(p) && /\b(getJson|readBytes)\b|request\('GET'/.test(code) && !/\b(post|put|patch|delete|setup)Json\b|streamTurn|'(POST|PUT|PATCH|DELETE)'/.test(code);
+        return plainRead ? [] : [p.name?.getText(file) ?? code.slice(0, 40)];
+    });
+}
+
+it('every client call that is not a plain read is guarded, or exempt for a stated reason', () => {
+    const exempt = Object.values(UNASKED).flatMap((names) => names.split(' '));
+    expect(new Set(exempt).size).toBe(exempt.length);
+    expect(callsThatAreNotReads().sort()).toEqual([...GUARDED, 'sendMessage', ...exempt].sort());
 });
 
 it("the app makes its PC client in one place, behind the guard", () => {

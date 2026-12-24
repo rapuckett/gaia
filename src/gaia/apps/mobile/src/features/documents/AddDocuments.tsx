@@ -6,7 +6,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
 import type { DocumentListResponse, DocumentResponse, IndexFolderResponse } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
 import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
@@ -35,6 +35,7 @@ export type AddLine =
     | { kind: 'failed'; error: UploadErrorView; detail?: string }
     | { kind: 'refused'; message: string; title?: string; detail?: string }
     | { kind: 'picker'; message: string }
+    | { kind: 'canceled'; message: string }
     | { kind: 'unsupported'; message: string };
 
 /** A catalog message the screen translates itself. */
@@ -162,6 +163,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
     // The PC's answer as it sent it, through the same formatting as a picked file's.
     function failedLine(err: unknown, filename: string): AddLine {
+        if (err instanceof GaiaConsentDeclinedError) return { kind: 'canceled', message: describeError(err, t) };
         // An app build without uploads can't send a file to a paired PC; the request wraps its error, so look at the cause too.
         const refusal = [err, err instanceof Error ? err.cause : null].find((e) => (e as { code?: string } | null)?.code === 'unsupported_body');
         if (refusal) return { kind: 'unsupported', message: describeError(refusal, t) };
@@ -173,12 +175,12 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         return failedAdd(t, { filename, error, status: api?.status, kind }, kind !== 'too_large' && !!failure.detail);
     }
 
-    async function addOne(file: PickedFile): Promise<AddLine> {
+    async function addOne(file: PickedFile, batch: object): Promise<AddLine> {
         const unsupported = unsupportedTypeMessage(file.name);
         if (unsupported) return { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) };
         setLine({ kind: 'busy', name: file.name });
         try {
-            const { document, attachError } = await add.mutateAsync({ file, chatId });
+            const { document, attachError } = await add.mutateAsync({ file, chatId, batch });
             return indexedLine(document, file.name, attachError);
         } catch (err) {
             return failedLine(err, file.name);
@@ -237,8 +239,9 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         if (files.length === 0) return;
         onStart?.();
         let result: AddLine | null = null;
+        const batch = {};
         for (const file of files) {
-            const next = await addOne(file);
+            const next = await addOne(file, batch);
             // The first failure stays on screen; later successes don't hide it.
             if (!result || result.kind === 'done') result = next;
         }
@@ -303,6 +306,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
             {line?.kind === 'folder' ? (
                 <Notice tone={line.added ? 'success' : 'info'} role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} dismissLabel={t('docs.dismissFolder')} />
             ) : null}
+            {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} onDismiss={() => setLine(null)} /> : null}
             {line?.kind === 'unsupported' ? <Notice tone="warning" message={line.message} onDismiss={() => setLine(null)} /> : null}
             {line?.kind === 'unreadable' || line?.kind === 'picker' ? (
                 <Notice tone="danger" message={line.message} onDismiss={() => setLine(null)} />

@@ -12,6 +12,7 @@ import { answerConsent, useCloudConsentPrompt, type ConsentAsk } from '@/state/c
 import { Button, Notice, Presence, Sheet, Stack, Text } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
 
+import { rememberedAs } from './guard';
 import { PRIVACY_POLICIES } from './privacyPolicies';
 
 /**
@@ -25,6 +26,8 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
     return <ConsentSheet key={ask.key} ask={ask} onAnswer={(go) => answerConsent(ask.key, go)} />;
 }
 
+const GETS = ['messages', 'memories', 'reads'] as const;
+
 /** The sheet itself; the dev gallery mounts it directly so the app's own host stays empty. */
 export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go: boolean) => void }) {
     const t = useT();
@@ -32,7 +35,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const { about, place } = ask;
     const cloud = place.where === 'cloud' ? place : null;
     const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
-    const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.someModel');
+    const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.theModel');
     const link = cloud?.provider && Object.hasOwn(PRIVACY_POLICIES, cloud.provider) ? PRIVACY_POLICIES[cloud.provider] : null;
     const openPolicy = (url: string) => {
         setLinkFailed(false);
@@ -41,13 +44,15 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             setLinkFailed(true);
         });
     };
+    const lead = cloud
+        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : 'lead'}`, { model, provider })
+        : t(about === 'file' ? 'mobileApp.cloudConsent.file.unknownBody' : `mobileApp.cloudConsent.${about}.unknownLead`);
     return (
         <Sheet
             open
             over
-            dismissible={false}
             onClose={() => onAnswer(false)}
-            title={cloud ? t(`mobileApp.cloudConsent.${about}.title`, { provider }) : t(`mobileApp.cloudConsent.${about}.unknownTitle`)}
+            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${about}.unknownTitle`)}
             footer={
                 <Stack gap="sm">
                     <Button full variant="primary" label={t('mobileApp.cloudConsent.continue')} onPress={() => onAnswer(true)} testID="cloud-consent-continue" />
@@ -56,14 +61,20 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             }
         >
             <Stack gap="md">
-                <Text role="body">
-                    {cloud ? t(`mobileApp.cloudConsent.${about}.body`, { model, provider }) : t(`mobileApp.cloudConsent.${about}.unknownBody`)}
-                </Text>
+                <Text role="body">{lead}</Text>
+                {cloud || about !== 'file' ? (
+                    <Stack gap="xs">
+                        {GETS.map((what) => (
+                            <Text key={what} role="body">{`• ${t(`mobileApp.cloudConsent.gets.${what}`)}`}</Text>
+                        ))}
+                    </Stack>
+                ) : null}
+                {rememberedAs(place) ? <Text role="body">{t('mobileApp.cloudConsent.remembered', { provider })}</Text> : null}
                 {link ? <Button variant="ghost" iconEnd={ExternalLink} label={t('mobileApp.cloudConsent.policy', { provider })} onPress={() => openPolicy(link)} /> : null}
                 <Presence show={linkFailed} kind="height">
                     <Notice tone="danger" message={t('mobileApp.cloudConsent.policyFailed')} />
                 </Presence>
-                {about === 'chat' ? (
+                {about === 'chat' && cloud?.network !== 'this_pc' ? (
                     <Text role="label" tone="secondary">
                         {t('mobileApp.cloudConsent.switchInstead')}
                     </Text>
