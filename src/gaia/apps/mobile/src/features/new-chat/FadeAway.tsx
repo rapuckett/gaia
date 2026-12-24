@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, type ReactNode } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useMotion } from '@/ui';
 
@@ -11,7 +11,7 @@ export function FadeAway({ away, children }: { away: boolean; children: ReactNod
     const { duration } = useMotion();
     const opacity = useSharedValue(1);
     useEffect(() => {
-        opacity.set(withTiming(away ? 0 : 1, { duration: duration.fast }));
+        opacity.set(withTiming(away ? 0 : 1, { duration: duration.fast, reduceMotion: ReduceMotion.Never }));
     }, [away, duration.fast, opacity]);
     const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
     return (
