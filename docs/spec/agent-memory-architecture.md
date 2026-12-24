@@ -736,8 +736,8 @@ Distill old conversation sessions into durable knowledge before they age out, pr
 
 ### Trigger
 
-- **Automatic:** on the first query to a local chat model after startup (deferred from `init_memory()`; a cloud model never gets it), before `prune()` -- max 5 sessions per run, up to 10 windows of 20 turns per session
-- **Manual:** `POST /api/memory/consolidate` REST endpoint; 409 unless the model is confirmed to run on this PC (`POST /api/memory/reconcile` too)
+- **Automatic:** on the first query after startup to a chat model confirmed to run on this PC (deferred from `init_memory()`), checked again before each model call; if the model changes to one that isn't, the rest waits for a later turn. Runs before `prune()` -- max 5 sessions per run, up to 10 windows of 20 turns per session
+- **Manual:** `POST /api/memory/consolidate` REST endpoint; 409 under the same rule (`POST /api/memory/reconcile` too)
 
 ### Criteria for Consolidation
 

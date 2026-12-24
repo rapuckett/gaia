@@ -674,8 +674,6 @@ class TestMaintenanceEndpoints:
         self, api_client, memory_store, monkeypatch
     ):
         """With a session's consolidator registered, the endpoint returns its result."""
-        from gaia.llm.inference_location import InferenceLocation
-        from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
         from gaia.ui.routers import memory as memory_mod
 
         calls = []
@@ -684,8 +682,7 @@ class TestMaintenanceEndpoints:
             calls.append(max_sessions)
             return {"consolidated": 2, "windows": 1, "extracted_items": 3}
 
-        here = InferenceLocation("lemonade", DEFAULT_MODEL_NAME, remote=False)
-        monkeypatch.setattr(memory_mod, "_upkeep_location_fn", lambda: here)
+        monkeypatch.setattr(memory_mod, "_confirm_upkeep_fn", lambda: None)
         monkeypatch.setattr(memory_mod, "_consolidate_fn", _consolidate)
         resp = api_client.post("/api/memory/consolidate?max_sessions=7")
         assert resp.status_code == 200

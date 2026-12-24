@@ -233,7 +233,7 @@ def memory_router(monkeypatch):
 
     monkeypatch.setattr(mem, "_consolidate_fn", None)
     monkeypatch.setattr(mem, "_reconcile_fn", None)
-    monkeypatch.setattr(mem, "_upkeep_location_fn", None)
+    monkeypatch.setattr(mem, "_confirm_upkeep_fn", None)
     return mem
 
 
@@ -258,7 +258,7 @@ def test_memory_agent_registers_upkeep(memory_router):
 
     assert memory_router._consolidate_fn == agent.consolidate_old_sessions
     assert memory_router._reconcile_fn == agent.reconcile_memory
-    assert memory_router._upkeep_location_fn == agent._inference_location
+    assert memory_router._confirm_upkeep_fn == agent._confirm_upkeep_model
 
 
 def test_agent_without_memory_is_skipped(memory_router):

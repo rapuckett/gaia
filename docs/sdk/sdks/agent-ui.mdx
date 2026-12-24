@@ -406,7 +406,8 @@ class SessionResponse(BaseModel):
     inference_provider_name: Optional[str] = None  # "Fireworks AI"
     # Both are None while inference_remote is True when more than one provider
     # may read the chat (hybrid). For a provider the user added: "this_pc",
-    # "local_network" or "internet", read from its address; None for any other.
+    # "local_network" or "internet" when its address is an IP address or localhost;
+    # None for a name, which is never looked up, and for any other provider.
     inference_provider_network: Optional[str] = None
     inference_description: Optional[str] = None    # one sentence, as the TUI shows it
     pinned: bool = False                    # pinned to the top of the chat list
@@ -3157,7 +3158,9 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
 
     Runs on the model of the last chat to start. **409** unless GAIA can confirm
     that model runs on this PC, because it reads older chats. Switch to a local
-    model and send a message first.
+    model and send a message first. It asks again before each model call, so
+    switching to a cloud model partway also ends in a **409**; the sessions
+    already distilled stay.
   </Accordion>
 
   <Accordion title="POST /api/memory/reconcile">
@@ -4427,8 +4430,11 @@ release.
     a document is indexed: `true` when they may go to a cloud, `false` when they
     stay on the PC or aren't read at all. `inference_provider_network` and
     `images_provider_network` place a provider the user added: `this_pc`,
-    `local_network` or `internet`, judged from its address without a name lookup.
-    They are `null` for every other provider, and the address is never sent. With an unreadable config, `model` is
+    `local_network` or `internet`. Only `localhost` and an IP address settle it:
+    loopback, a private range, or a public address. They are `null` for a host
+    name such as `studio.local`, which is never looked up, for link-local,
+    `100.64.0.0/10` and wildcard addresses, and for every other provider. The
+    address is never sent. With an unreadable config, `model` is
     `null` and `config_error` says why. On the first call of a backend run it also
     restores `last_model` from `~/.gaia/config.json`; `restore.status` is
     `restored`, `failed` (with the reason — another model is never switched in

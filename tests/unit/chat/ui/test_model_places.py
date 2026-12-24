@@ -3,6 +3,7 @@
 """Where GAIA says a model runs, from a start where nothing has been read yet."""
 
 import json
+import socket
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from gaia.agents.base.memory import MemoryMixin
 from gaia.config import GaiaConfig
 from gaia.llm import cloud_providers
 from gaia.llm import lemonade_client as lc
@@ -186,13 +188,31 @@ class TestActiveView:
             ("https://[::1]:9/v1", "this_pc"),
             ("https://192.168.1.20/v1", "local_network"),
             ("https://[fd00::1]/v1", "local_network"),
-            ("https://nas.local/v1", "local_network"),
-            ("https://nas/v1", "local_network"),
+            ("https://ai.localhost/v1", "this_pc"),
+            ("https://10.1.2.3/v1", "local_network"),
+            ("https://172.16.0.9/v1", "local_network"),
+            ("https://[::ffff:192.168.1.20]/v1", "local_network"),
             ("https://8.8.8.8/v1", "internet"),
-            ("https://api.venice.ai/v1", "internet"),
+            ("https://[2606:4700::1111]/v1", "internet"),
+            ("https://studio.local/v1", None),
+            ("https://nas/v1", None),
+            ("https://ai.internal/v1", None),
+            ("https://api.venice.ai/v1", None),
+            ("https://0.0.0.0/v1", None),
+            ("https://[::]/v1", None),
+            ("https://169.254.1.1/v1", None),
+            ("https://[fe80::1]/v1", None),
+            ("https://100.64.0.1/v1", None),
+            ("https://172.32.0.1/v1", "internet"),
+            ("https://203.0.113.5/v1", None),
         ],
     )
-    def test_places_an_added_provider_without_its_address(self, base_url, network):
+    def test_places_an_added_provider_without_its_address(
+        self, base_url, network, monkeypatch
+    ):
+        monkeypatch.setattr(
+            socket, "getaddrinfo", lambda *_a, **_k: pytest.fail("looked a name up")
+        )
         add_provider(base_url)
         view = active("venice.some-model")
         assert view["inference_remote"] is True
@@ -314,7 +334,12 @@ class TestUpkeepByHand:
         def go(agent_model, active_model, remote=False):
             db.set_setting("custom_model", active_model)
             loc = InferenceLocation("x", agent_model, remote=remote)
-            monkeypatch.setattr(memory, "_upkeep_location_fn", lambda: loc)
+            agent = SimpleNamespace(_inference_location=lambda: loc)
+            monkeypatch.setattr(
+                memory,
+                "_confirm_upkeep_fn",
+                lambda: MemoryMixin._confirm_upkeep_model(agent),
+            )
             with TestClient(app, headers={"X-Gaia-UI": "1"}) as client:
                 answers = [
                     client.post(f"/api/memory/{job}")
@@ -342,10 +367,10 @@ class TestUpkeepByHand:
 
     def test_an_agent_that_cannot_say_where_it_runs_is_refused(self, run, monkeypatch):
         assert run(QWEN, QWEN) == ({200}, 2)
-        monkeypatch.setattr(memory, "_upkeep_location_fn", None)
+        monkeypatch.setattr(memory, "_confirm_upkeep_fn", None)
         with pytest.raises(HTTPException) as refused:
-            memory._require_agent_on_this_pc()
-        assert refused.value.status_code == 409
+            memory.trigger_consolidation(max_sessions=1)
+        assert (refused.value.status_code, refused.value.detail) == (409, THIS_PC_ONLY)
 
     def test_a_listed_local_model_runs(self, run, monkeypatch):
         listed = {"data": [LOCAL, CLOUD]}
