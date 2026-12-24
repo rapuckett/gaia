@@ -95,4 +95,3 @@ describe('a connector tool asks with the server named', () => {
     expect(question).toContain(long);
   });
 });
-});
