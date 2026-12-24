@@ -10,7 +10,6 @@ import type { ModelNeed } from '@/api/client.types';
 import { DOWNLOAD_MISS_LIMIT, DOWNLOAD_NO_ROW_LIMIT, DOWNLOAD_POLL_MS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { requireClient, useGaiaClient } from '@/data';
-import { refusalTone } from '@/features/demo/refusal';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useModelNeededStore } from '@/state/modelNeeded';
 import { Button, Notice, ProgressLine, Row, Sheet, Spinner, Stack, Text, FirstLine } from '@/ui';
@@ -47,7 +46,7 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
     const live = useRef(true);
     const [percent, setPercent] = useState<number | null>(initial?.percent ?? null);
     const [downloading, setDownloading] = useState(initial?.downloading ?? false);
-    const [error, setError] = useState<{ text: string; detail?: string; tone?: 'info' | 'danger' } | null>(initial?.failed ? { text: t('modelNeeded.failed') } : null);
+    const [error, setError] = useState<{ text: string; detail?: string } | null>(initial?.failed ? { text: t('modelNeeded.failed') } : null);
     const [serverShort, setServerShort] = useState(false);
 
     const stop = useCallback(() => {
@@ -87,7 +86,7 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
         } catch (err) {
             if (!live.current) return;
             setDownloading(false);
-            setError({ ...describeHttpFailure(err, t), tone: refusalTone(err) });
+            setError(describeHttpFailure(err, t));
             if (err instanceof GaiaApiError && err.status === 409) setServerShort(true);
             return;
         }
@@ -209,7 +208,7 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
                         })}
                     />
                 ) : null}
-                {error ? <Notice tone={error.tone ?? 'danger'} message={error.text} detail={error.detail} /> : null}
+                {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
             </Stack>
         </Sheet>
     );

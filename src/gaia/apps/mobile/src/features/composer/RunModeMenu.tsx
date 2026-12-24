@@ -16,7 +16,6 @@ import type { OfflineModelKey } from '@/features/offline/modelFiles';
 import { PhoneModelGroup } from '@/features/offline/PhoneModelGroup';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
-import { refusalTone } from '@/features/demo/refusal';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
@@ -166,7 +165,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const change = useChangeRunMode();
     const download = useDownloadModel();
     const local = useProviderModels('local', open || pickAfterDownload !== null);
-    const [error, setError] = useState<{ text: string; detail?: string; tone?: 'info' | 'danger' } | null>(null);
+    const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     // A download asked for, waiting on the user's yes; `pick` switches to it once downloaded. `at` is the row it was asked on.
     const [askDownload, setAskDownload] = useState<{ model: ProviderModel; pick: boolean; at: 'mode' | 'row' } | null>(null);
     // A remote model or remote mode picked from a local model waits here on its provider's privacy notice.
@@ -343,7 +342,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         download.mutate(m.id, {
             onError: (err) => {
                 onPickAfterDownload(null);
-                setError({ ...describeHttpFailure(err, t), tone: refusalTone(err) });
+                setError(describeHttpFailure(err, t));
             },
         });
     };
@@ -622,7 +621,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     </Text>
                 ) : null}
                 {switchError ? <Notice tone="danger" message={switchError.message} detail={switchError.detail} onDismiss={() => onSwitchError(null)} dismissLabel={t('modelChip.switchFailed')} testID="run-mode-switch-error" /> : null}
-                {error ? <Notice tone={error.tone ?? 'danger'} message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
+                {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
                 {modes.isLoading ? (
                     <Row align="start" gap="sm">
                         <FirstLine role="caption">

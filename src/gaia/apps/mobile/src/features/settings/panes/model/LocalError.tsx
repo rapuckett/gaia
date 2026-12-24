@@ -1,7 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { refusalTone } from '@/features/demo/refusal';
 import { useT } from '@/i18n/useT';
 import { Notice } from '@/ui';
 
@@ -12,5 +11,5 @@ export function LocalError({ error, testID }: { error: unknown; testID?: string 
     const t = useT();
     return refusedOnPhone(error)
         ? <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID={testID ?? 'local-pc-only'} />
-        : <Notice tone={refusalTone(error)} message={errorText(error, t)} />;
+        : <Notice tone="danger" message={errorText(error, t)} />;
 }

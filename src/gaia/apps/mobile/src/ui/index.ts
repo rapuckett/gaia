@@ -49,6 +49,7 @@ export { sheetDrafts, useSheetDraft } from './overlays/sheetDrafts';
 export { SheetScope, SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './overlays/SheetHost';
 export { useBackStep } from './overlays/useBackStep';
 export { ActionSheet, type ActionSheetProps, type SheetAction } from './overlays/ActionSheet';
+export { CalmFailures, useCalmFailures } from './feedback/CalmFailures';
 export { Notice, type NoticeProps, type NoticeTone } from './feedback/Notice';
 export { ProgressLine, type ProgressLineProps } from './feedback/ProgressLine';
 export { ChoiceList, type ChoiceListProps, type ChoiceOption } from './feedback/ChoiceList';

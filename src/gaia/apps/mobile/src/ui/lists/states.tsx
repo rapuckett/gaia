@@ -8,7 +8,8 @@ import { useT } from '@/i18n/useT';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { Spinner } from '../controls/Spinner';
-import { CircleAlert } from '../icons';
+import { useCalmFailures } from '../feedback/CalmFailures';
+import { CircleAlert, Info } from '../icons';
 import { Row, Stack } from '../layout/layout';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -56,10 +57,11 @@ export function EmptyState({ title, message, action, icon }: StateProps & { titl
 
 export function ErrorState({ title, message, detail, action, onRetry }: StateProps & { onRetry?: () => void }) {
     const t = useT();
+    const calm = useCalmFailures();
     return (
         <Centered>
             <Stack gap="md" align="center">
-                <Icon icon={CircleAlert} size="lg" tone="danger" />
+                <Icon icon={calm ? Info : CircleAlert} size="lg" tone={calm ? 'muted' : 'danger'} />
                 <Text role="title" weight="semibold" align="center" accessibilityRole="alert">
                     {title ?? t('msg.error')}
                 </Text>

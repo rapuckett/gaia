@@ -8,7 +8,6 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { isUsersServerAsk, useAddProvider } from '@/data';
-import { refusalTone } from '@/features/demo/refusal';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence } from '@/ui';
 
@@ -32,7 +31,7 @@ const DEFAULT_PREFIX = 'Bearer ';
 /** Dev scenes: the form with this picked and typed (fixture text only), and Add and connect pressed on arrival when `submit`. */
 export const SeedAddProvider = createContext<{ choice?: string; name?: string; baseUrl?: string; typed?: string; submit?: boolean } | null>(null);
 
-type Failure = { text: string; detail?: string; tone?: 'info' | 'danger' };
+type Failure = { text: string; detail?: string };
 
 /**
  * webui's `AddCloudProvider`: pick a provider GAIA knows, or any other OpenAI-compatible API by name and address. The PC
@@ -95,7 +94,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
             setFailure({ text: t('mobileApp.settings.modelActionFailed'), detail: err.detail || undefined });
             return;
         }
-        setFailure({ ...describeHttpFailure(err, t), tone: refusalTone(err) });
+        setFailure(describeHttpFailure(err, t));
     };
 
     const submit = (allowServerChange = false) => {
@@ -251,7 +250,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         onPress={() => submit()}
                         testID="add-provider-connect"
                     />
-                    {failure ? <Presence show kind="height"><Notice tone={failure.tone ?? 'danger'} message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
+                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}
             {sheet}

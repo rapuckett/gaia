@@ -15,6 +15,7 @@ import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import type { Tone } from '../theme/tone';
+import { useCalmFailures } from './CalmFailures';
 
 export type NoticeTone = 'info' | 'warning' | 'danger' | 'success';
 
@@ -50,8 +51,10 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 // The icon carries the tone with the color, so it never rests on color alone.
-export function Notice({ tone, title, message, detail, action, onDismiss, dismissLabel, role, variant = 'tint', busy, children, testID }: NoticeProps) {
+export function Notice({ tone: asked, title, message, detail, action, onDismiss, dismissLabel, role, variant = 'tint', busy, children, testID }: NoticeProps) {
     const t = useT();
+    const calm = useCalmFailures();
+    const tone = calm && asked === 'danger' ? 'info' : asked;
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
     const bar = { info: colors.accentSolid, warning: colors.accentYellow, danger: colors.danger, success: colors.accentGreen }[tone];

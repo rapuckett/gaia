@@ -3,7 +3,7 @@
 
 import { GaiaError } from '@/api/errors';
 
-/** What the demo answers for anything it has no sample of. Not a failure, so it is shown in a neutral tone. */
+/** What the demo answers for anything it has no sample of. Not a failure: the app shows it in a neutral tone, through `CalmFailures`. */
 export class DemoRefusal extends GaiaError {}
 
 const KEYS = new Set(['connectProvider', 'addProvider']);
@@ -16,5 +16,3 @@ export function refusal(method: string): DemoRefusal {
     if (UPLOADS.has(method)) return new DemoRefusal('mobileApp.demo.needs.attach');
     return new DemoRefusal('mobileApp.noPc.needs');
 }
-
-export const refusalTone = (error: unknown): 'info' | 'danger' => (error instanceof DemoRefusal ? 'info' : 'danger');

@@ -39,7 +39,7 @@ import { useConnectionStore } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
 import { removeRetiredKeys } from '@/state/retiredKeys';
-import { HeaderTagProvider, ScreenBannerProvider, UIProvider } from '@/ui';
+import { CalmFailures, HeaderTagProvider, ScreenBannerProvider, UIProvider } from '@/ui';
 
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
@@ -118,6 +118,7 @@ export default function RootLayout() {
         <AppSession client={client} queries={queryClient}>
             <PcDataReset />
             <HeaderTagProvider tag={demo ? DEMO_TAG : null}>
+            <CalmFailures on={demo}>
             <UIProvider>
                 <AppErrorBoundary variant="window">
                 <ScreenBannerProvider banner={<AppBanner />}>
@@ -137,6 +138,7 @@ export default function RootLayout() {
                 </ScreenBannerProvider>
                 </AppErrorBoundary>
             </UIProvider>
+            </CalmFailures>
             </HeaderTagProvider>
         </AppSession>
     );

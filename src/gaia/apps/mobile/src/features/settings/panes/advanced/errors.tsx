@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { isServerDown } from '@webui/utils/serverDown';
 
 import { GaiaApiError } from '@/api/errors';
+import { DemoRefusal } from '@/features/demo/refusal';
 import { describeError, technicalDetail, useT } from '@/i18n/useT';
 import { Button, Disclosure, Ltr, Notice, Sheet, Stack, Text } from '@/ui';
 import { isolate } from '@webui/i18n/registry';
@@ -28,6 +29,7 @@ export function ActionError({ error, title }: { error: unknown; title?: string }
     if (error instanceof GaiaApiError && error.status === 403) {
         return <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="advanced-pc-only" />;
     }
+    if (error instanceof DemoRefusal) return <Notice tone="info" message={describeError(error, t)} testID="advanced-needs-pc" />;
     const raw = describeError(error, tEn);
     return (
         <Stack gap="sm">
