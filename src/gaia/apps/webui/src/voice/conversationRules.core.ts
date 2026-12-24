@@ -3,6 +3,8 @@
 
 /** The voice loop's text rules: wake word, quiet, stop words, yes/no and backchannels. No DOM, no stores. */
 
+import { tEn } from '../i18n/translator';
+
 const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
 const YES = /\b(?:yes|yeah|yep|yup|sure(?: thing)?|of course|al(?:l ?)?right|ok|o k|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
 /** What may come with a yes and change nothing: a filler, a courtesy, GAIA's name. */
@@ -14,6 +16,46 @@ export function yesOrNo(text: string): boolean | null {
     const said = text.replace(/[\p{P}\s]+/gu, ' ');
     const besides = said.replace(YES, ' ');
     return besides !== said && besides.replace(BESIDE_YES, ' ').trim() === '' ? true : null;
+}
+
+const spokenWords = (text: string) =>
+    text.toLowerCase().replace(/\bokay\b/g, 'ok').split(/[\s.,!?;:¿¡"()—–،؛؟-]+/).filter(Boolean);
+
+/** Whether `text` is two or more words that stand together, in that order, in the question or its follow-up. */
+function repeatsQuestion(text: string, spokenLines: readonly string[]): boolean {
+    const said = spokenWords(text);
+    if (said.length < 2) return false;
+    const run = ` ${said.join(' ')} `;
+    return [tEn('voice.askYesNo'), tEn('voice.yesOrNo'), ...spokenLines].some((line) => ` ${spokenWords(line).join(' ')} `.includes(run));
+}
+
+export interface HeardAnswer {
+    text: string;
+    /** The words began after GAIA finished asking. */
+    afterSpeech: boolean;
+    /** The request a yes could have allowed as the words began: its id, or its id, a NUL and its content. Null when none could be. */
+    begunOn: string | null;
+    /** The same, now that the words have ended. */
+    now: string | null;
+    /** The request GAIA asked about, when it has an id. */
+    askedId?: string;
+    /** GAIA's question and follow-up, as said in another language. */
+    spokenLines?: readonly string[];
+}
+
+/**
+ * What an utterance does to an open permission question, on the desktop and the phone. A no denies at any moment.
+ * GAIA's own words are ignored. A yes allows only when it began after GAIA finished asking and the request she asked
+ * about was on screen, unchanged and ready to allow, from its first word to its last; any other yes is refused.
+ */
+export function spokenApproval({ text, afterSpeech, begunOn, now, askedId, spokenLines = [] }: HeardAnswer): 'allow' | 'deny' | 'refused' | 'unclear' | 'ignore' {
+    const answer = yesOrNo(text);
+    if (answer === false) return 'deny';
+    if (repeatsQuestion(text, spokenLines)) return 'ignore';
+    if (answer === null) return 'unclear';
+    const sameRequest = begunOn !== null && begunOn === now;
+    const askedAbout = !askedId || now === askedId || !!now?.startsWith(`${askedId}\u0000`);
+    return afterSpeech && sameRequest && askedAbout ? 'allow' : 'refused';
 }
 
 /** Words that mean yes or no in each UI language. `yesOrNo` reads only English so far; GAIA's spoken approval lines avoid all of these. */

@@ -31,7 +31,7 @@ describe('a turn with a tool call, a declined call and an error', () => {
         expect(rows.map((r) => r.type)).toEqual(['tool', 'tool', 'error']);
         expect(rows[0]).toMatchObject({ result: 'Found 3 results', success: true, active: false });
         expect(rows[1]).toMatchObject({ declined: true, active: false });
-        expect(toolRowText(rows[0]!, t)).toBe('Searching web: cats');
+        expect(toolRowText(rows[0]!, t)).toBe('Searched web: cats');
         expect(toolRowText(rows[1]!, t)).toBe('You declined: Reading file');
         expect(stepsSummary(rows, t)).toBe('Searched web, you declined a step, hit an error');
     });

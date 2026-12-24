@@ -31,6 +31,11 @@ describe('what a working row says', () => {
         expect(detail).toContain('Halden.pdf');
     });
 
+    it('picks the eyes from the English title when the line is in another language', () => {
+        const [act, word, detail] = say(tool('run_shell_command', 'Reading notes.txt'), translator('de'));
+        expect([act, word, detail]).toEqual(['read', 'Liest', 'notes.txt']);
+    });
+
     it('never says a word twice', () => {
         expect(say(tool('read_file', 'Reading file: a.txt'))[2]).not.toMatch(/reading/i);
     });

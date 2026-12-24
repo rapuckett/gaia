@@ -21,6 +21,7 @@ import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useVoiceStore } from '@/state/voice';
 
+import { chatErrorInfo } from '../chat/chatErrors';
 import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
@@ -286,7 +287,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     replyStyle: 'voice',
                     tap: (event) => {
                         if (event.type === 'done' || event.type === 'error') ended = true;
-                        feedTap(tap, event);
+                        feedTap(tap, event, t);
                     },
                 });
                 if (!sent) return false;
@@ -298,7 +299,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     queueMicrotask(() => {
                         if (ended) return;
                         ended = true;
-                        tap.error();
+                        const error = useChatStreamStore.getState().turns[chatId]?.error;
+                        tap.error(error ? chatErrorInfo(error, t).text : undefined);
                     });
                 });
                 return true;

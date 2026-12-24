@@ -1538,7 +1538,7 @@ export function PermissionPrompt({
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;
         // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view.
-        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id} ${content}` : null);
+        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id}\u0000${content}` : null);
         return () => {
             allowableRef.current = null;
         };
