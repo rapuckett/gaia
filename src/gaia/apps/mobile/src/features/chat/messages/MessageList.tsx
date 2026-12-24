@@ -76,7 +76,6 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
     return { laterTurns: 0, latest: index === 0 };
 }
 
-export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
 /** The running turn's own reply, already saved: the turn still shows it, so the transcript leaves it out until the turn ends. */
 function withoutLiveReply(messages: Message[], asked: ChatTurn['asked'], replyId: number | undefined): Message[] {
     const at = asked ? messages.findLastIndex((m) => m.role === 'user' && !m.automation && m.id > asked.after && m.content.trim() === asked.text) : -1;
@@ -97,6 +96,7 @@ function useOlderAbove() {
     return { olderAbove, measure };
 }
 
+export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
     const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
@@ -274,10 +274,12 @@ export const MessageList = memo(function MessageList({
     const { comparing } = useAnswerComparison(sessionId);
     const undecided = useUndecidedSends(sessionId);
     const saved = query.data?.messages;
+    const asked = useChatStreamStore((s) => s.turns[sessionId]?.asked);
+    const replyId = useChatStreamStore((s) => s.turns[sessionId]?.replyId);
     const messages = useMemo(() => {
         const shown = status === 'idle' ? (saved ?? []) : withoutLiveReply(saved ?? [], asked, replyId);
         const missing = undecided.filter((s) => {
-            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known) }, shown);
+            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known), fresh: s.fresh }, shown);
             // While it is still being sent, a copy that may be its own isn't shown twice.
             return !shown.some((m) => m.id === s.id) && !(copy && (copy.certain || status !== 'idle'));
         });
@@ -292,8 +294,6 @@ export const MessageList = memo(function MessageList({
             send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
             retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
             busy: status !== 'idle' || comparing,
-    const asked = useChatStreamStore((s) => s.turns[sessionId]?.asked);
-    const replyId = useChatStreamStore((s) => s.turns[sessionId]?.replyId);
             readOnly,
             loading: sessionLoading,
         };

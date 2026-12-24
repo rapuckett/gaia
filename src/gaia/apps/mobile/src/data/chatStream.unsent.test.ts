@@ -49,17 +49,20 @@ async function chat(failure: GaiaError, { saves = false, exchange = [message(1, 
     const unmount = new QueryObserver(queryClient, { queryKey: key, queryFn: () => client.getMessages() }).subscribe(() => {});
     await settle();
     const kept: string[] = [];
+    const why: (string | undefined)[] = [];
     const deps = { client, queryClient };
     return {
         deps,
         kept,
+        why,
+        saveOnPc: () => void saved.push(message(3, 'user', TEXT), message(4, 'assistant', 'Two.')),
         sent,
         deleted,
         unmount,
         setReachable: (on: boolean) => {
             reachable = on;
         },
-        send: () => sendTurn(deps, 'c', TEXT, { keep: (text) => kept.push(text) }),
+        send: () => sendTurn(deps, 'c', TEXT, { keep: (text, error) => (kept.push(text), why.push(error?.messageKey)) }),
         reread: () => queryClient.refetchQueries({ queryKey: key }),
         /** Every place the text can be seen: the transcript and the kept (Not sent or waiting) line. */
         shown: () => [...(queryClient.getQueryData<MessageList>(key)?.messages ?? []).map((m) => m.content), ...kept].filter((t) => t === TEXT).length,
@@ -137,6 +140,41 @@ describe('a message GAIA did not save', () => {
         expect(c.shown()).toBe(1);
         expect(c.kept).toEqual([]);
         expect(readTurn('c').error).toBe(failure);
+        c.unmount();
+    });
+});
+
+describe('the same text sent from the PC after this phone last read the chat', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        dropAllTurns();
+        jest.useRealTimers();
+    });
+
+    it('does not pass for the message the phone could not send', async () => {
+        const c = await chat(lost);
+        await jest.advanceTimersByTimeAsync(60_000);
+        c.saveOnPc();
+        c.send();
+        await settle();
+        expect(c.kept).toEqual([TEXT]);
+        expect(c.why).toEqual(['queue.errorSameText']);
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(c.sent).toEqual([TEXT]);
+        c.unmount();
+    });
+
+    it('still counts as old after this phone changed its own copy of the chat', async () => {
+        const c = await chat(refusals[0]!);
+        await jest.advanceTimersByTimeAsync(60_000);
+        c.setReachable(false);
+        c.send();
+        await settle();
+        c.saveOnPc();
+        c.send();
+        c.setReachable(true);
+        await settle();
+        expect(c.why.at(-1)).toBe('queue.errorSameText');
         c.unmount();
     });
 });
