@@ -9,6 +9,7 @@
 
 import type { AwaitingUser, Session, SystemStatus } from '../types';
 import type { GaiaNotification, TrayActivity, TrayChatRef } from '../types/agent';
+import { defaultModelPlace } from './modelPlace.core';
 
 /**
  * Phases where the answer is waiting on the model itself, not on a tool or the user.
@@ -70,7 +71,8 @@ export function buildTrayActivity(input: TrayActivityInput): TrayActivity {
 
     const status = input.systemStatus;
     let model: TrayActivity['model'] = null;
-    if (status?.default_model_is_cloud && status.default_model_name) {
+    const place = status ? defaultModelPlace(status) : null;
+    if (place === 'cloud' && status?.default_model_name) {
         model = { name: status.default_model_name, where: 'cloud' };
     } else if (status?.model_loaded) {
         const cloud = status.model_labels?.includes('cloud');
@@ -86,7 +88,7 @@ export function buildTrayActivity(input: TrayActivityInput): TrayActivity {
     return {
         backendConnected: input.backendConnected,
         // A hosted model doesn't need the local model server.
-        modelServerRunning: status && !status.default_model_is_cloud ? status.lemonade_running : null,
+        modelServerRunning: status && place !== 'cloud' ? status.lemonade_running : null,
         model,
         waitingOnModel: waitingOnModel || null,
         running: runningIds.map((id) => ref(id, byId, input.untitledChat)),

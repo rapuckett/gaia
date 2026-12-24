@@ -42,6 +42,12 @@ async function mount(state: ChatGalleryState) {
         expect(useChatStreamStore.getState().resolved.dev?.q1).toBeUndefined();
     });
 
+    it('queue-starting: both messages wait for GAIA', async () => {
+        await mount('queue-starting');
+        await waitFor(() => expect(screen.getAllByText(t('queue.starting'))).toHaveLength(2));
+        expect(screen.getByTestId('composer-input')).toBeTruthy();
+    });
+
     it('seeding does not update a store subscriber (the sidebar) while the scene renders', async () => {
         const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         function Subscriber() {

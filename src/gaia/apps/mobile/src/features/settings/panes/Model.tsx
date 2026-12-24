@@ -19,6 +19,7 @@ import {
     useSystemStatus,
 } from '@/data';
 import { PLACE_HUES } from '@webui/components/modelMeta';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -199,14 +200,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
             </Stack>
 
             {!providers && !loadError && !pcOnly ? (
-                <Row align="start" gap="sm">
-                    <FirstLine role="label">
-                        <Spinner />
-                    </FirstLine>
-                    <Text role="label" tone="muted">
-                        {serverHung ? t('settings.model.waitingServer') : t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading quiet label={serverHung ? t('settings.model.waitingServer') : t('settings.loading')} />
             ) : null}
             {loadError ? (
                 <Presence show kind="height"><Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} /></Presence>

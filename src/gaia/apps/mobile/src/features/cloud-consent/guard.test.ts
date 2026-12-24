@@ -27,7 +27,7 @@ const ACTIVE = {
 };
 
 /** Every guarded call, stubbed to record that it went out. */
-const GUARDED = ['sendFollowUp', 'sendUserInput', 'retryWith', 'createSchedule', 'editSchedule', 'runSchedule', 'updateScheduleStatus', 'automationAction', 'createGoal', 'approveGoal', 'retryGoal', 'consolidateMemory', 'reconcileMemory', 'uploadDocument', 'uploadDocumentByPath', 'indexFolder', 'reindexDocument'] as const;
+const GUARDED = ['sendFollowUp', 'sendUserInput', 'compactChat', 'retryWith', 'createSchedule', 'editSchedule', 'runSchedule', 'updateScheduleStatus', 'automationAction', 'createGoal', 'approveGoal', 'retryGoal', 'consolidateMemory', 'reconcileMemory', 'uploadDocument', 'uploadDocumentByPath', 'indexFolder', 'reindexDocument'] as const;
 
 function pc(session: object = LOCAL, active: object = ACTIVE.local, key = 'pc-1', extra: Partial<GaiaClient> = {}) {
     const out: string[] = [];
@@ -66,6 +66,7 @@ const CHAT_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['sendMessage', (c) => send(c)],
     ['sendFollowUp', (c) => c.sendFollowUp('c', 'and this')],
     ['sendUserInput', (c) => c.sendUserInput({ session_id: 'c', request_id: 'r', value: 'v' })],
+    ['compactChat', (c) => c.compactChat('c', 8192)],
     ['retryWith', (c) => c.retryWith('c', 1, 'fireworks.accounts/x/glm')],
 ];
 const JOB_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
@@ -273,12 +274,13 @@ describe('withCloudConsent', () => {
 
     it('one answer covers two chats waiting on the same provider', async () => {
         const { client, out } = pc(FIREWORKS);
-        const both = Promise.all([send(client, 'a'), send(client, 'b')]);
+        const both = Promise.all([send(client, 'a'), send(client, 'b'), send(client, 'b')]);
         await settle();
         expect(asks()).toHaveLength(1);
+        expect(asks()[0]!.chats?.map((c) => c.id)).toEqual(['a', 'b']);
         await answer(true);
         await both;
-        expect(out).toHaveLength(2);
+        expect(out).toHaveLength(3);
     });
 
     it('only a new message counts as held, so a running reply still reconnects', async () => {
@@ -472,7 +474,7 @@ const UNASKED: Record<string, string> = {
     'It only stores the file or links it to the chat; the message that has it read is guarded':
         'uploadFile attachDocument',
     "The PC does it with a model of its own, or refuses when only a cloud model is there":
-        'compactChat streamMemoryInference speak addMemoryKnowledge updateMemoryKnowledge commitMemoryDiscovery commitMemoryInference rebuildEmbeddings reinitializeMemory requestWarmUp',
+        'streamMemoryInference speak addMemoryKnowledge updateMemoryKnowledge commitMemoryDiscovery commitMemoryInference rebuildEmbeddings reinitializeMemory requestWarmUp',
     'The PC works it out without a model':
         'parseSchedule rebuildMemoryFts refreshSystemContext streamMemoryDiscovery getFileStatus createSetupReport previewSkillLink addSkillsFromLink installAgent removeSkill sendTestPush',
     'It installs, loads or sets up models, or a provider and its key':

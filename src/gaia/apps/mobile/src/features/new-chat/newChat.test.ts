@@ -7,21 +7,18 @@ import type { QueueError } from '@webui/utils/messageQueue';
 import { createFakeClient } from '@/api/fake';
 import { translator } from '@/i18n/useT';
 
-import { GaiaApiError } from '@/api/errors';
-import { IDLE_TURN, type ChatTurn } from '@/state/chatStreams';
 
 import { DOCS_SHOWN, foldDocuments, splitDocuments } from './attachedDocs';
 import { setupError } from './setupFailed';
 import { withStarter as withExample } from '@webui/components/tryChips.core';
 import { createFirstSend } from './firstSend';
+import { greetingFit } from './GreetingRoom';
 import { greetingKey } from './greeting';
-import { startingReason } from './starting';
+import { isStarting } from '@/data';
 import { agentProblem, assistantProblem } from './useNewChat';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
 const t = translator('en');
-
-const turn = (patch: Partial<ChatTurn>): ChatTurn => ({ ...IDLE_TURN, ...patch });
 
 function setup(overrides: { createSession?: () => Promise<{ id: string }>; deliver?: (id: string, text: string) => Promise<boolean | void> } = {}) {
     const fake = createFakeClient();
@@ -39,7 +36,6 @@ function setup(overrides: { createSession?: () => Promise<{ id: string }>; deliv
         flush: async (id) => void flushed.push(id),
         queueHeld: (id, items) => queued.push({ id, items }),
         describeError: (err) => (err instanceof Error ? err.message : String(err)),
-        firstNotSent: 'The first message was not sent.',
     });
     const submit = (text: string) => flow.submit(text, (m) => held.push(m));
     return { fake, queued, flushed, held, flow, submit };
@@ -50,12 +46,45 @@ describe('first send', () => {
         const { fake, flushed, flow, submit } = setup();
         await submit('hello');
         expect(fake.sent).toEqual([{ sessionId: 's1', message: 'hello' }]);
-        expect(flow.getState()).toMatchObject({ text: '', sending: true, opening: 'hello', waiting: 's1', open: null });
-        flow.observe(turn({ status: 'connecting' }));
-        expect(flow.getState().open).toBeNull();
-        flow.observe(turn({ status: 'streaming' }));
-        expect(flow.getState()).toMatchObject({ sending: false, open: 's1', waiting: null });
+        expect(flow.getState()).toMatchObject({ text: '', opening: 'hello', unplaced: null, open: 's1' });
         expect(flushed).toEqual(['s1']);
+    });
+
+    it('keeps the page sending until the chat has taken over, and only then shows it again', async () => {
+        const { flow, submit } = setup();
+        const seen: [boolean, string | null][] = [];
+        flow.subscribe(() => seen.push([flow.getState().sending, flow.getState().open]));
+        await submit('hello');
+        expect(seen.every(([sending]) => sending)).toBe(true);
+        expect(flow.getState()).toMatchObject({ sending: true, opening: 'hello', open: 's1' });
+        flow.settled();
+        expect(flow.getState()).toMatchObject({ sending: false, opening: null, open: null });
+    });
+
+    it('opens the chat before what waits moves into it, so the page never shows the cards going', async () => {
+        const { flow, submit, flushed } = setup();
+        const flushedWhenOpened: string[][] = [];
+        flow.subscribe(() => flow.getState().open && flushedWhenOpened.push([...flushed]));
+        await submit('hello');
+        expect(flushedWhenOpened[0]).toEqual([]);
+    });
+
+    it('puts a message sent while the chat takes over into that chat, not in line for another', async () => {
+        const { flow, submit, queued, held, flushed } = setup();
+        await submit('first');
+        await submit('second');
+        expect(held).toEqual([]);
+        expect(queued).toMatchObject([{ id: 's1', items: [{ text: 'second', state: 'queued' }] }]);
+        expect(flushed).toEqual(['s1', 's1']);
+        expect(flow.getState()).toMatchObject({ text: '', open: 's1' });
+    });
+
+    it('a failure gives the page back at once, with nothing to wait for', async () => {
+        const { flow, submit } = setup({ createSession: async () => Promise.reject(new Error('down')) });
+        await submit('hello');
+        expect(flow.getState()).toMatchObject({ sending: false, opening: null, open: null, text: 'hello' });
+        flow.settled();
+        expect(flow.getState()).toMatchObject({ text: 'hello', error: 'down' });
     });
 
     it('ignores an empty message', async () => {
@@ -77,12 +106,13 @@ describe('first send', () => {
         expect(held).toEqual(['second']);
     });
 
-    it('shows held messages as failed when the first one could not start', async () => {
-        const { queued, held, flow, submit } = setup({ deliver: async () => false });
+    it('keeps the first message as failed in its chat, with those held following it, when it could not start', async () => {
+        const { queued, flushed, held, flow, submit } = setup({ deliver: async () => false });
         held.push('second');
         await submit('first');
-        expect(queued[0].items).toMatchObject([{ text: 'second', state: 'failed', error: 'The first message was not sent.' }]);
-        expect(flow.getState()).toMatchObject({ sending: false, open: 's1' });
+        expect(queued).toMatchObject([{ id: 's1', items: [{ text: 'first', state: 'failed' }] }]);
+        expect(flushed).toEqual(['s1']);
+        expect(flow.getState()).toMatchObject({ open: 's1' });
     });
 
     it('puts everything back in the box, joined by a blank line, when the chat cannot be created', async () => {
@@ -93,13 +123,11 @@ describe('first send', () => {
         expect(held).toEqual([]);
     });
 
-    it('puts everything back when the first turn fails before it starts', async () => {
-        const { held, flushed, flow, submit } = setup();
+    it('puts everything back when the PC refuses the first message', async () => {
+        const { held, flushed, flow, submit } = setup({ deliver: async () => Promise.reject(new Error('refused')) });
         held.push('second');
         await submit('first');
-        flow.observe(turn({ status: 'idle', error: new GaiaApiError(500, 'boom') }));
-        expect(flow.getState()).toMatchObject({ text: 'first\n\nsecond', sending: false, open: null, waiting: null });
-        expect(flow.getState().error).toContain('mobileApp.error.httpNoDetail');
+        expect(flow.getState()).toMatchObject({ text: 'first\n\nsecond', sending: false, open: null, unplaced: null, error: 'refused' });
         expect(flushed).toEqual([]);
     });
 });
@@ -138,16 +166,14 @@ describe('warm-up line', () => {
     });
 });
 
-describe('starting lock', () => {
+describe('GAIA starting', () => {
     const status = (patch: Partial<SystemStatus>) => patch as SystemStatus;
 
-    it('disables the composer only while boot tasks are pending', () => {
-        expect(startingReason(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'running' }] }), t)).toBe(
-            'GAIA is starting…',
-        );
-        expect(startingReason(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'done' }] }), t)).toBeNull();
-        expect(startingReason(status({ init_state: 'ready' }), t)).toBeNull();
-        expect(startingReason(undefined, t)).toBeNull();
+    it('holds only while boot tasks are pending', () => {
+        expect(isStarting(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'running' }] }))).toBe(true);
+        expect(isStarting(status({ init_state: 'initializing', init_tasks: [{ name: 'a', status: 'done' }] }))).toBe(false);
+        expect(isStarting(status({ init_state: 'ready' }))).toBe(false);
+        expect(isStarting(undefined)).toBe(false);
     });
 });
 
@@ -209,5 +235,13 @@ describe('setup-failed banner', () => {
         expect(setupError(status({ setup_error: 'disk full', model_loaded: null }))).toBe('disk full');
         expect(setupError(status({ setup_error: 'disk full', model_loaded: 'Gemma' }))).toBeNull();
         expect(setupError(status({ model_loaded: null }))).toBeNull();
+    });
+});
+
+describe('the greeting above waiting messages', () => {
+    it('shows with the eyes, then alone, then not at all, and never in part', () => {
+        const fit = (body: number) => greetingFit({ body, text: 88, top: 32 });
+        expect([176, 175, 120, 119, 0].map(fit)).toEqual(['all', 'text', 'text', 'none', 'none']);
+        expect(greetingFit({ body: 0, text: 0, top: 32 })).toBe('all');
     });
 });

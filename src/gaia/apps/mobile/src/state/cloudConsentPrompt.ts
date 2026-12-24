@@ -27,28 +27,40 @@ const BUILT_IN: ReadonlySet<string> = new Set(['fireworks', 'amd', 'claude', 'an
 export const isUnplacedServer = (place: { provider: string | null; network: ProviderNetwork }): boolean =>
     place.network === null && !!place.provider && !BUILT_IN.has(place.provider);
 
+/** A chat whose message waits for the answer. */
+export interface AskingChat {
+    id: string;
+    /** Empty while the PC has none. */
+    title: string;
+}
+
 export interface ConsentAsk {
     /** Asks with the same key share one sheet and one answer. */
     key: string;
     about: ConsentSubject;
     /** For files: what is being added, as far as the phone knows. */
     adding?: Adding;
+    chats?: readonly AskingChat[];
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 
 interface ConsentPromptState {
     /** Asked in turn; the first is on screen. */
     asks: readonly ConsentAsk[];
+    /** How often the person canceled a question about a chat's message. */
+    canceled: number;
+    /** Chats whose new message the guard still checks or asks about, once per message. */
+    held: readonly string[];
 }
 
-export const useCloudConsentPrompt = create<ConsentPromptState>(() => ({ asks: [] }));
+export const useCloudConsentPrompt = create<ConsentPromptState>(() => ({ asks: [], canceled: 0, held: [] }));
 
 const waiting = new Map<string, Set<(go: boolean) => void>>();
 
-function close(key: string, go: boolean): void {
+function close(key: string, go: boolean, canceled = 0): void {
     const answered = waiting.get(key);
     waiting.delete(key);
-    useCloudConsentPrompt.setState((s) => ({ asks: s.asks.filter((a) => a.key !== key) }));
+    useCloudConsentPrompt.setState((s) => ({ asks: s.asks.filter((a) => a.key !== key), canceled: s.canceled + canceled }));
     for (const resolve of answered ?? []) resolve(go);
 }
 
@@ -70,6 +82,8 @@ export function askConsent(ask: ConsentAsk, signal?: AbortSignal): Promise<boole
         const waiters = waiting.get(ask.key);
         if (waiters) {
             waiters.add(answer);
+            const joining = (a: ConsentAsk) => (ask.chats ?? []).filter(({ id }) => !a.chats?.some((c) => c.id === id));
+            useCloudConsentPrompt.setState((s) => ({ asks: s.asks.map((a) => (a.key === ask.key && joining(a).length ? { ...a, chats: [...(a.chats ?? []), ...joining(a)] } : a)) }));
             return;
         }
         waiting.set(ask.key, new Set([answer]));
@@ -79,7 +93,8 @@ export function askConsent(ask: ConsentAsk, signal?: AbortSignal): Promise<boole
 
 /** The person's answer to the sheet on screen. */
 export function answerConsent(key: string, go: boolean): void {
-    close(key, go);
+    const aboutChat = useCloudConsentPrompt.getState().asks.some((a) => a.key === key && a.chats?.length);
+    close(key, go, !go && aboutChat ? 1 : 0);
 }
 
 /** The app moved to another PC: nothing asked for the last one goes out. */
@@ -87,17 +102,15 @@ export function cancelConsentAsks(): void {
     for (const key of [...waiting.keys()]) close(key, false);
 }
 
-const held = new Map<string, number>();
-
 /** Marks a chat's new message as waiting on the guard, until the returned function is called. */
 export function holdForConsent(sessionId: string): () => void {
-    held.set(sessionId, (held.get(sessionId) ?? 0) + 1);
-    return () => {
-        const left = (held.get(sessionId) ?? 1) - 1;
-        if (left > 0) held.set(sessionId, left);
-        else held.delete(sessionId);
-    };
+    useCloudConsentPrompt.setState((s) => ({ held: [...s.held, sessionId] }));
+    return () =>
+        useCloudConsentPrompt.setState((s) => {
+            const at = s.held.indexOf(sessionId);
+            return { held: s.held.filter((_, i) => i !== at) };
+        });
 }
 
 /** A new message of this chat hasn't left the phone, so it has no turn on the PC yet: the guard is still checking or asking. */
-export const isHeldForConsent = (sessionId: string): boolean => held.has(sessionId);
+export const isHeldForConsent = (sessionId: string): boolean => useCloudConsentPrompt.getState().held.includes(sessionId);

@@ -15,8 +15,8 @@ const SCALE = 3;
 const BLOCK = 16 * SCALE;
 const GAP = 8;
 
-/** GAIA's eyes above the start greeting: they greet, read along while the user types, and fold away when the keyboard leaves no room. */
-export function StartEyes({ text, waiting = false }: { text: string; waiting?: boolean }) {
+/** GAIA's eyes above the start greeting: they greet, read along while the user types, and fold away when the keyboard, or messages waiting (`crowded`), leave no room. */
+export function StartEyes({ text, waiting = false, crowded = false }: { text: string; waiting?: boolean; crowded?: boolean }) {
     const wanted = startEyesState({ reading: useReadingAlong(text), waiting });
     const { height: windowHeight } = useWindowDimensions();
     const keyboard = useKeyboardHeight();
@@ -24,7 +24,7 @@ export function StartEyes({ text, waiting = false }: { text: string; waiting?: b
     const room = useSharedValue(1);
     const fade = useSharedValue(1);
     const [shown, setShown] = useState<EyesState>(wanted);
-    const fits = eyesFit(windowHeight, keyboard);
+    const fits = !crowded && eyesFit(windowHeight, keyboard);
 
     useEffect(() => {
         room.value = withTiming(fits ? 1 : 0, { duration: duration.fast });

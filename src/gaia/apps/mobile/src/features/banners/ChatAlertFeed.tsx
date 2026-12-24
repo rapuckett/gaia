@@ -11,11 +11,11 @@ import { isAutomated } from '@webui/utils/sessionGrouping';
 import type { Session } from '@webui/types';
 
 import { queryKeys, useGaiaClient, useSessions } from '@/data';
-import { activeChatId } from '@/features/nav/navigation';
+import { activeChatId, isStartPage } from '@/features/nav/navigation';
 import { useT } from '@/i18n/useT';
 import { playAlertSound } from '@/platform/alertSound';
 import { useAlertSettings } from '@/state/alertSettings';
-import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { useChatAlertBannerStore, type ChatAlertBanner } from '@/state/chatAlertBanner';
 import { useChatRunsStore } from '@/state/chatRuns';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
@@ -24,8 +24,8 @@ export const FINISHED_ALERT_MS = 8000;
 
 const PAUSE_OF = { needs_approval: 'permission', question: 'question' } as const;
 
-function stillPaused({ sessionId, event }: ChatAlert): boolean {
-    return event === 'finished' || useChatRunsStore.getState().phases[sessionId] === PAUSE_OF[event];
+function stillPaused({ sessionId, event }: Pick<ChatAlertBanner, 'sessionId' | 'event'>): boolean {
+    return event === 'finished' || event === 'notSent' || sessionId === null || useChatRunsStore.getState().phases[sessionId] === PAUSE_OF[event];
 }
 
 const TONE = { done: 'success', failed: 'danger' } as const;
@@ -51,13 +51,13 @@ export function ChatAlertFeed() {
     // Looking at the chat is the answer to its banner.
     useEffect(() => {
         const { alert, dismiss } = useChatAlertBannerStore.getState();
-        if (alert && alert.sessionId === openId) dismiss();
-    }, [openId]);
+        if (alert && (alert.sessionId === null ? isStartPage(pathname) : alert.sessionId === openId)) dismiss();
+    }, [openId, pathname]);
 
-    // A finished chat needs no answer, so its banner leaves on its own; approvals and questions stay until acted on.
+    // A finished chat needs no answer and an unsent message waits in its chat, so those banners leave on their own; approvals and questions stay until acted on.
     const shownAlert = useChatAlertBannerStore((s) => s.alert);
     useEffect(() => {
-        if (!shownAlert || shownAlert.event !== 'finished') return;
+        if (!shownAlert || (shownAlert.event !== 'finished' && shownAlert.event !== 'notSent')) return;
         const timer = setTimeout(() => {
             if (useChatAlertBannerStore.getState().alert === shownAlert) useChatAlertBannerStore.getState().dismiss();
         }, FINISHED_ALERT_MS);

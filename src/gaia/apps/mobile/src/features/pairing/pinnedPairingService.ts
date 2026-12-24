@@ -14,6 +14,7 @@ import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetc
 import { readBrowsingWithoutPc, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useForgetNoticeStore } from '@/state/forgetNotice';
 import { clearPcLastReached } from '@/state/pcLastReached';
+import { clearUnsent } from '@/state/unsentMessages';
 
 import { GaiaTransport, transportAvailable } from '../../../modules/gaia-transport';
 import { withDeadline } from './deadline';
@@ -102,6 +103,11 @@ const NO_ANSWER = new Set(['unreachable', 'not_home_network', 'network']);
 /** A native failure's code, for a log line that never carries the secret's contents. */
 function failureCode(err: unknown): string {
     return String((err as { code?: unknown } | null)?.code ?? (err instanceof Error ? err.name : typeof err));
+}
+
+/** A PC this phone no longer has takes its unsent messages with it. */
+function dropUnsent(pcId: string): Promise<void> {
+    return clearUnsent(pcId).catch((err: unknown) => console.warn("Could not remove a removed PC's unsent messages from this phone", err));
 }
 
 /** Whether the secret under this PC's own id belongs to a pairing still in use: one listed, or one being redeemed. */
@@ -327,6 +333,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
             if (current && !GaiaTransport.isPaired(current.id)) {
                 console.warn(`${current.name}'s key is no longer on this phone, so it has to be paired again.`);
                 await save({ ...state, pcs: state.pcs.filter((p) => p.id !== current.id), currentId: null });
+                await dropUnsent(current.id);
             } else if (current) {
                 restored = connectionOf(current);
             }
@@ -344,6 +351,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
             await save({ ...state, pcs: state.pcs.filter((p) => p.id !== pcId), currentId: state.currentId === pcId ? null : state.currentId });
             const connection = useConnectionStore.getState();
             if (connection.connection?.pcId === pcId) connection.connectionRemoved(pc.name);
+            await dropUnsent(pcId);
         },
 
         async redeem(invite: PairingInvite): Promise<RedeemResult> {

@@ -9,7 +9,9 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import type { GaiaClient, Message, MessageList, StreamEvent } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
-import { flushHeld, queueUnsent, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { flushHeld, queueUnsent, returnToDraft, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { GaiaConsentDeclinedError } from '@/api/errors';
+import { useUndecidedStore } from '@/state/undecidedSends';
 import { withCloudConsent } from '@/features/cloud-consent/guard';
 import { enqueue } from '@webui/utils/messageQueue';
 import { resetCloudConsentForTest } from '@/state/cloudConsent';
@@ -54,6 +56,9 @@ const answer = async (go: boolean) => {
     await settle();
 };
 const draft = () => useComposerQueueStore.getState().drafts.c;
+const rows = () => (useComposerQueueStore.getState().byChat.c ?? []).map(({ text, state, replaceFrom, failure }) => ({ text, state, ...(replaceFrom !== undefined && { replaceFrom }), ...(failure && { why: failure.messageKey }) }));
+const WHY = 'mobileApp.cloudConsent.jobStopped';
+const undecided = () => useUndecidedStore.getState().byChat.c ?? [];
 
 describe('a message waiting on the cloud question', () => {
     beforeEach(async () => {
@@ -61,23 +66,26 @@ describe('a message waiting on the cloud question', () => {
         resetCloudConsentForTest();
         useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
         useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [], busy: [], notSent: [] });
+        useUndecidedStore.setState({ byChat: {}, gone: [] });
     });
     afterEach(() => {
         dropAllTurns();
         cancelConsentAsks();
     });
 
-    it('Cancel takes it out of the chat and puts it back in the box, ahead of what was typed since', async () => {
+    it('Cancel takes it out of the chat and shows it as Not sent, and leaves the box alone', async () => {
         const c = chat();
         await settle();
         sendTurn(c.deps, 'c', 'Second?', { keep: (text, error) => queueUnsent('c', text, error) });
         await settle();
         expect(c.shown()).toEqual(['First?', 'One.', 'Second?']);
+        expect(undecided()).toHaveLength(1);
         useComposerQueueStore.setState({ drafts: { c: 'typed since' } });
         await answer(false);
         expect(c.shown()).toEqual(['First?', 'One.']);
-        expect(draft()).toBe('Second?\n\ntyped since');
-        expect(useComposerQueueStore.getState()).toMatchObject({ notSent: ['c'], byChat: { c: [] } });
+        expect(draft()).toBe('typed since');
+        expect(rows()).toEqual([{ text: 'Second?', state: 'failed', why: WHY }]);
+        expect(undecided()).toEqual([]);
         expect(readTurn('c')).toMatchObject({ status: 'idle', error: null });
         expect(c.sent).toEqual([]);
         c.unmount();
@@ -96,30 +104,39 @@ describe('a message waiting on the cloud question', () => {
     it('Cancel on a question asked again brings the replaced exchange back', async () => {
         const c = chat();
         await settle();
-        resendTurn(c.deps, 'c', 'First, edited?', (text, error) => queueUnsent('c', text, error), 1);
+        resendTurn(c.deps, 'c', 'First, edited?', (text, error, from) => queueUnsent('c', text, error, from), 1);
         await settle();
         expect(c.shown()).toEqual(['First, edited?']);
         await answer(false);
         expect(c.shown()).toEqual(['First?', 'One.']);
-        expect(draft()).toBe('First, edited?');
+        expect(rows()).toEqual([{ text: 'First, edited?', state: 'failed', replaceFrom: 1, why: WHY }]);
+        expect(undecided()).toEqual([]);
         c.unmount();
     });
 
-    it('Cancel on a queued message returns the whole line to the box, in order, asking once', async () => {
+    it('Cancel on a queued message keeps the whole line, in order, asking once', async () => {
         const c = chat();
         await settle();
         useComposerQueueStore.setState({ byChat: { c: enqueue(enqueue([], 'one', 'queued'), 'two', 'queued') } });
         const flushed = flushHeld('c', (id, text) =>
             new Promise<boolean>((resolve, reject) => {
-                sendTurn(c.deps, id, text, { onQueuedOutcome: (o) => (o.taken ? resolve(true) : reject(o.error)) });
-            }));
+                sendTurn(c.deps, id, text, { waitWhenUndecided: true, keep: (t, e, from) => queueUnsent(id, t, e, from), onQueuedOutcome: (o) => (o.taken ? resolve(true) : reject(o.error)) });
+            }), async () => undefined);
         await settle();
         await answer(false);
         await flushed;
-        expect(draft()).toBe('one\n\ntwo');
+        expect(rows()).toEqual([{ text: 'one', state: 'failed', why: WHY }, { text: 'two', state: 'queued' }]);
+        expect(undecided()).toEqual([]);
         expect(asks()).toEqual([]);
         expect(c.sent).toEqual([]);
         c.unmount();
+    });
+
+    it('Cancel in voice mode puts the words in the box, and what waited behind them waits for the person', () => {
+        useComposerQueueStore.setState({ byChat: { c: enqueue([], 'typed', 'queued') }, drafts: { c: 'draft' } });
+        returnToDraft('c', 'Spoken');
+        expect(draft()).toBe('Spoken\n\ndraft');
+        expect(rows()).toEqual([{ text: 'typed', state: 'failed', why: new GaiaConsentDeclinedError('chat').messageKey }]);
     });
 
     it('a sender without a queue is told, before its turn ends', async () => {

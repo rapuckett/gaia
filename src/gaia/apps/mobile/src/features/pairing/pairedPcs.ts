@@ -13,6 +13,7 @@ import { forgetPcConsent } from '@/state/cloudConsent';
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
+import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -63,12 +64,13 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
     if (useConnectionStore.getState().connection?.pcId !== pc.id) useConnectionStore.getState().setConnection(pc.connection);
 }
 
-/** Forgets the PC here, and with it its unsent new-chat draft and the cloud providers allowed for it. */
+/** Forgets the PC here, and with it the text never sent to it and the cloud providers allowed for it. */
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
     // The PC is gone either way, so a failed save here must not keep its draft and the rest.
     await forgetPcConsent(pcId).catch((err: unknown) => console.error('Could not save that a forgotten PC has no allowed providers', err));
     await clearNewChatDraft(pcId);
+    await clearUnsent(pcId);
     await clearPcLastReached(pcId);
 }
 

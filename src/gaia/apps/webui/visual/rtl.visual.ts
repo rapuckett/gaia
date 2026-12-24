@@ -12,7 +12,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
+import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
 import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, expectSnugTags, scene, withSetup, agentRow } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
@@ -8238,6 +8238,83 @@ for (const locale of ['ar', 'en']) {
     }
 }
 
+/** The phones and tablets switch, in its four states and its turn-off question; dark, as the review shots are. */
+for (const locale of ['en', 'de', 'ar']) {
+    for (const width of locale === 'en' ? [1280, 390] : [390]) {
+        const size = width === 390 ? '-390' : '';
+        const openAt = async (page: Page, before: (p: Page) => Promise<unknown>) => {
+            if (width === 390) await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale, before, 'dark');
+            if (width === 390) await page.getByRole('button', { name: /Open sidebar|Seitenleiste öffnen|فتح الشريط الجانبي/ }).click();
+            await page.getByRole('button', { name: /Settings|Einstellungen|الإعدادات/ }).first().click();
+            await openSection(page.getByRole('dialog'), 'devices');
+            await expect(page.locator('.devices-pane')).toBeVisible();
+        };
+
+        test(`settings devices: switched off, ${width} px (${locale})`, async ({ page }) => {
+            await openAt(page, (p) => withDevicesOff(p));
+            await expect(page.locator('#devices-enable-switch')).not.toBeChecked();
+            await expect(page.locator('#devices-enable-hint')).toBeVisible();
+            // Off is the lede and the switch, nothing else.
+            await expect(page.locator('.devices-access')).toHaveCount(0);
+            await expect(page.locator('.devices-pane .settings-card')).toHaveCount(1);
+            await shot(page, `devices-${locale}-featureOff${size}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.settings-scroll', 'bdi')).toEqual([]);
+        });
+
+        test(`settings devices: turn-off question, ${width} px (${locale})`, async ({ page }) => {
+            await openAt(page, (p) => withDevices(p, DEVICE_STATES.waiting));
+            await page.locator('#devices-enable-title').click();
+            const dialog = page.getByRole('alertdialog');
+            await expect(dialog).toBeVisible();
+            // The safe choice has the focus.
+            await expect(dialog.locator('.btn-danger')).not.toBeFocused();
+            // One of the two is paired (the other still waits for the PC's OK): one device needs no number.
+            await expect(dialog.locator('.confirm-body bdi')).toHaveCount(0);
+            await expect(dialog.locator('.confirm-body')).not.toContainText('1');
+            await shot(page, `devices-${locale}-disable${size}`);
+            expect(await audit(page)).toEqual([]);
+        });
+
+        test(`settings devices: turning on fails, ${width} px (${locale})`, async ({ page }) => {
+            await openAt(page, (p) => withDevicesOff(p, { failTurnOn: true }));
+            await page.locator('#devices-enable-title').click();
+            // A plain sentence in red, then the raw cause on its own line, read left to right.
+            await expect(page.locator('.devices-enable-failed .settings-error')).toHaveText(
+                { en: "Couldn't turn this on. Try again, or restart GAIA.", de: 'Konnte nicht eingeschaltet werden. Versuche es erneut oder starte GAIA neu.', ar: /تعذّر تفعيل هذا/ }[locale] as string | RegExp,
+            );
+            await expect(page.locator('.devices-error-detail bdi[dir="ltr"]')).toHaveText('~/.gaia/config.json: Permission denied');
+            await expect(page.locator('#devices-enable-switch')).not.toBeChecked();
+            await expect(page.locator('.devices-access')).toHaveCount(0);
+            await shot(page, `devices-${locale}-enableFailed${size}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+test('settings devices: on, not listening (en)', async ({ page }) => {
+    await open(page, '', 'en', (p) => withDevices(p, DEVICE_STATES.off), 'dark');
+    await openDevices(page);
+    await expect(page.locator('#devices-enable-switch')).toBeChecked();
+    await expect(page.locator('#devices-connect-switch')).not.toBeChecked();
+    // Pair works with connect off: it turns connect on first.
+    await expect(page.getByRole('button', { name: 'Pair a phone or tablet' })).toBeEnabled();
+    await shot(page, 'devices-en-onNotListening');
+    expect(await audit(page)).toEqual([]);
+});
+
+test('settings devices: pairing from connect off (en)', async ({ page }) => {
+    await open(page, '', 'en', (p) => withDevices(p, DEVICE_STATES.off), 'dark');
+    await openDevices(page);
+    await page.getByRole('button', { name: 'Pair a phone or tablet' }).click();
+    await expect(page.locator('.devices-qr img')).toBeVisible();
+    await expect(page.getByText('Allow paired devices to connect is now on')).toBeVisible();
+    await expect(page.locator('#devices-connect-switch')).toBeChecked();
+    await shot(page, 'devices-en-pairFromOff');
+    expect(await audit(page)).toEqual([]);
+});
+
 /** Local times, so the picture reads the same in every time zone. */
 const dueAt = (day: number, hour: number) => new Date(2026, 10, day, hour, 5).getTime() / 1000;
 const automationRow = (id: number, content: string, automation: object, extra: object = {}) => ({
@@ -10205,6 +10282,55 @@ test('calendar approval fits a phone (ar)', async ({ page }, info) => {
     await actions.scrollIntoViewIfNeeded();
     await expect(actions).toBeInViewport();
 });
+
+/** A reply that asks one approval and stays open. */
+async function replyWithApproval(page: Page, request: Record<string, unknown>): Promise<void> {
+    const line = JSON.stringify({ type: 'permission_request', confirm_id: 'perm-titles', ...request });
+    await page.addInitScript((data) => {
+        const realFetch = window.fetch;
+        window.fetch = (input, init) => (String(input).endsWith('/chat/send')
+            ? Promise.resolve(new Response(new ReadableStream({
+                start: (out) => out.enqueue(new TextEncoder().encode(`data: ${data}\n\n`)),
+            }), { headers: { 'Content-Type': 'text/event-stream' } }))
+            : realFetch(input, init));
+    }, line);
+}
+
+const TITLE_FOLDER = '/Users/ada/projects/quarterly-reports-2026/regional-breakdowns';
+const TITLE_LONG = `${TITLE_FOLDER}/${'north-west-region-summary-'.repeat(4)}final.md`;
+const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title: RegExp }> = {
+    command: { request: { tool: 'run_shell_command', tool_label: 'Running a command', args: { command: 'git status --short', working_directory: '/Users/ada/projects' }, always_scope: 'git status' }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+    'file-changes': {
+        request: {
+            tool: 'write_files', tool_label: 'write_files', always_scope: `new files in ${TITLE_FOLDER}`,
+            args: { folder: TITLE_FOLDER, files: [...Array.from({ length: 6 }, (_, i) => ({ path: `${TITLE_FOLDER}/section-${i + 1}.md`, content: `row ${i}` })), { path: TITLE_LONG, content: 'long' }], _risk_note: "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back." },
+        },
+        title: /Save 7 new files\?|هل تريد حفظ 7/,
+    },
+    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' }, always_scope: 'mcp:tide:tide_height', always_label: 'tide_height (tide)' }, title: /Let GAIA use Harbour|هل تسمح لـ GAIA/ },
+    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+};
+
+for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
+    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 390, 844]] as const) {
+        test(`approval titles, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
+            await page.locator('textarea').first().fill('Go ahead');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card-title')).toHaveText(title);
+            await expect(page.locator('.perm-card-actions')).toBeVisible();
+            if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
+            if (name === 'file-changes') await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+            if (name === 'connector') {
+                await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
+                await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
+            }
+            await page.locator('.perm-card').screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}.png`) });
+            await page.screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}-page.png`) });
+        });
+    }
+}
 
 /** Colors the desktop window would refuse: main.cjs takes only #rrggbb. */
 const refusedColors = (page: Page): Promise<string[]> =>
@@ -17206,6 +17332,41 @@ for (const locale of ['de', 'ar'] as const) {
             : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في كل المحادثات');
         await shot(page, `permission-always-sentence-everywhere-${locale}`);
     });
+}
+
+const LONG_ALWAYS_CASES = [
+    { id: 'file', tool: 'write_file', scope: 'write_file on quarterly-financial-summary-final-v2.xlsx', args: { file_path: '/private/tmp/plans/quarterly-financial-summary-final-v2.xlsx', content: 'x' } },
+    { id: 'folder', tool: 'write_file', scope: 'write_file on files in /private/tmp/a-very-long-project-folder-name-2026', args: { file_path: '/private/tmp/a-very-long-project-folder-name-2026/a.md', content: 'x' } },
+    { id: 'commands', tool: 'bash_execute', scope: 'bash_execute:cmd:docker compose up --build --force-recreate', args: { command: 'docker compose up --build --force-recreate' } },
+] as const;
+
+for (const locale of ['en', 'de', 'ar'] as const) {
+    for (const c of LONG_ALWAYS_CASES) {
+        test(`a long ${c.id} name is cut on the Always button, which stays within 3 lines at 320 (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: c.tool, tool_label: 'using a tool', confirm_id: `c-long-${c.id}`,
+                args: c.args, always_scope: c.scope, always_label: c.scope,
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('go');
+            await page.keyboard.press('Enter');
+            const always = page.locator('.perm-card').getByTestId('perm-always');
+            await expect(always).toBeVisible();
+            await expect(always).toContainText('…');
+            const text = await always.evaluate((el) => el.textContent ?? '');
+            expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
+            expect(text, 'three dots instead of one ellipsis').not.toContain('...');
+            const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
+            expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
+            const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));
+            expect(lines, 'the Always button runs past 3 lines').toBeLessThanOrEqual(4);
+            const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });
+            const labelPx = await always.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+            if (glossPx !== null) expect(glossPx).toBeLessThan(labelPx);
+            await shot(page, `permission-always-long-${c.id}-${locale}`);
+        });
+    }
 }
 
 /** What the PC sends now: keys and names, never English sentences. */

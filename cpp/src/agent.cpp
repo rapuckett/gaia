@@ -4189,6 +4189,11 @@ std::optional<Agent::ServerModelInfo> Agent::lookupServerModel(const AgentConfig
                 else info.cloudProvider = "cloud";
             }
         }
+        const std::string recipe = model.value("recipe", "");
+        const std::string namedProvider = model.value("cloud_provider", "");
+        if (!recipe.empty() || !namedProvider.empty()) {
+            info.listedLocal = !info.cloud && namedProvider.empty() && isLocalRecipe(recipe);
+        }
         info.toolCalling = info.cloud || hasLabel("tool-calling");
         info.contextWindow = catalogContextWindow(model);
         return info;
@@ -4243,6 +4248,46 @@ std::string Agent::cachedCloudProvider(const AgentConfig& cfg) const {
     const auto it = serverModelInfo_.find(key);
     if (it != serverModelInfo_.end() && it->second.cloud) return it->second.cloudProvider;
     return "";
+}
+
+namespace {
+bool namesBuiltInCloud(const std::string& modelId) {
+    return modelId.rfind("fireworks.", 0) == 0 || modelId.rfind("amd.", 0) == 0;
+}
+
+// As LemonadeClient reads the address: /api/v1, or no /v1 at all, which it completes to /api/v1.
+bool servesLemonadeApi(std::string url) {
+    while (!url.empty() && url.back() == '/') url.pop_back();
+    return detail::endsWith(url, "/api/v1") || !detail::endsWith(url, "/v1");
+}
+
+bool gaiaDeclares(const std::string& modelId) {
+    const auto& known = knownModels();
+    return std::any_of(known.begin(), known.end(),
+                       [&](const ModelCapability& m) { return modelIdsMatch(m.modelId, modelId); });
+}
+}  // namespace
+
+bool Agent::provenLocal(const AgentConfig& cfg) const {
+    if (cfg.modelId.empty() || namesBuiltInCloud(cfg.modelId) || !cloudServerName(cfg.baseUrl).empty()) return false;
+    {
+        std::lock_guard<std::mutex> lock(serverModelInfoMutex_);
+        const auto it = serverModelInfo_.find(cfg.baseUrl + "\n" + cfg.modelId);
+        if (it != serverModelInfo_.end()) {
+            if (it->second.cloud) return false;
+            if (it->second.listedLocal) return *it->second.listedLocal;
+        }
+    }
+    const std::string loaded = lemonade_.recipeOf(cfg.modelId);
+    if (!loaded.empty()) return isLocalRecipe(loaded);
+    if (servesLemonadeApi(cfg.baseUrl)) return gaiaDeclares(cfg.modelId);
+    return isLoopbackUrl(cfg.baseUrl);
+}
+
+void Agent::settleModelPlace(const AgentConfig& cfg) {
+    if (cfg.modelId.empty() || namesBuiltInCloud(cfg.modelId) || !cloudServerName(cfg.baseUrl).empty()) return;
+    if (provenLocal(cfg)) return;
+    lookupServerModel(cfg);  // cached once found; a server that could not say is asked again next turn
 }
 
 int Agent::hostedContextWindow(const AgentConfig& cfg) {
@@ -4355,6 +4400,7 @@ json Agent::primePromptCache() {
     } else {
         resolveCloudProvider(cfg);
     }
+    settleModelPlace(cfg);
     std::vector<Message> messages;
     Message probe;
     probe.role = MessageRole::USER;
@@ -4481,6 +4527,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     } else {
         resolveCloudProvider(cfg);
     }
+    settleModelPlace(cfg);
 
     if (cfg.maxTokensFromWindow || cfg.usersServer) {
         // Another client may have loaded the model with a larger window than the configured one.

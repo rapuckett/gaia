@@ -72,15 +72,18 @@ PC = ("127.0.0.1", 50000)
 
 PC_ONLY = {
     "DELETE /api/agents/{agent_id}",
+    "DELETE /api/devices/feature",
     "DELETE /api/devices/listener",
     "DELETE /api/devices/routes/{kind}",
     "GET /api/automations/deliveries",
+    "GET /api/devices/feature",
     "GET /api/connectors/_debug",
     "GET /api/connectors/eval-mailbox",
     "POST /api/auth/launch-code",
     "POST /api/automations/deliveries/{delivery_id}/{mark}",
     "POST /api/connectors/eval-mailbox",
     "POST /api/connectors/{connector_id}/generate",
+    "POST /api/devices/feature",
     "POST /api/devices/listener",
     "POST /api/devices/pairing",
     "POST /api/devices/pairing/reset",

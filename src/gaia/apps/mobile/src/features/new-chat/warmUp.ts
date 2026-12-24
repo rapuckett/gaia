@@ -16,10 +16,11 @@ export interface WarmUpProgress {
 const DEVICE_KEYS: Record<string, MessageKey> = { gpu: 'device.gpu', npu: 'device.npu', cpu: 'device.cpu' };
 
 // Null when nothing is warming up, so the line is hidden.
-export function warmUpProgress(status: WarmUpStatus | null | undefined): WarmUpProgress | null {
+// `sinceMs` is how long ago the status was read: the PC is asked only every few seconds.
+export function warmUpProgress(status: WarmUpStatus | null | undefined, sinceMs = 0): WarmUpProgress | null {
     if (status?.state !== 'warming') return null;
     return {
-        seconds: Math.floor(status.elapsed_seconds ?? 0),
+        seconds: Math.floor((status.elapsed_seconds ?? 0) + Math.max(0, sinceMs) / 1000),
         model: status.model ?? null,
         device: status.device ?? null,
     };

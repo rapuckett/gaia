@@ -13,6 +13,11 @@ export function useChatStatus(sessionId: string): ChatStreamStatus {
     return useChatStreamStore((state) => state.turns[sessionId]?.status ?? 'idle');
 }
 
+/** Why the last send or stream failed. */
+export function useChatError(sessionId: string): ChatTurn['error'] {
+    return useChatStreamStore((state) => (state.turns[sessionId] ?? IDLE_TURN).error);
+}
+
 /** The turn's activity events; the array only changes when an event arrives, not on a token. */
 export function useChatEvents(sessionId: string): ChatTurn['events'] {
     return useChatStreamStore((state) => (state.turns[sessionId] ?? IDLE_TURN).events);

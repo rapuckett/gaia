@@ -431,6 +431,18 @@ public:
     /// Cached cloud provider name from an earlier catalog lookup for cfg's model, or "".
     std::string cachedCloudProvider(const AgentConfig& cfg) const;
 
+    /// Whether cfg's model is proven to run on the user's own computer, from what is known now; never
+    /// asks the server. Proof: the server's catalog, read earlier (settleModelPlace), lists it with a
+    /// recipe that runs on the server's own machine; or, when the catalog says nothing, Lemonade loaded
+    /// it with such a recipe, or GAIA declares it (knownModels) and the server is Lemonade; or a server
+    /// other than Lemonade listens on this machine's loopback address. A Lemonade the user runs on
+    /// another computer counts as theirs. False means not proven: cloud, or unknown.
+    bool provenLocal(const AgentConfig& cfg) const;
+
+    /// Reads the server's entry for cfg's model once, so cachedCloudProvider and provenLocal can
+    /// answer; skipped when the model's id, its server or an earlier read already settles it.
+    void settleModelPlace(const AgentConfig& cfg);
+
     /// The window cfg's model gets on a hosted provider when nobody chose one: the window
     /// the server's catalogue lists for it, else kHostedDefaultWindow, capped by the user's
     /// max_context_tokens. The catalogue is asked once per model (gaia::hostedContextWindow).
@@ -997,6 +1009,8 @@ private:
         bool propsChecked = false;
         bool cloud = false;
         std::string cloudProvider;
+        // Whether the entry's recipe runs on the server's own machine; nothing when it names neither a recipe nor a provider.
+        std::optional<bool> listedLocal;
         int contextWindow = 0;  // catalogContextWindow of the entry, 0 = none listed
     };
     std::optional<ServerModelInfo> lookupServerModel(const AgentConfig& cfg);

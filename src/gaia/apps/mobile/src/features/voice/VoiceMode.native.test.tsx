@@ -11,6 +11,7 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import type { GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
+import { createHttpClient } from '@/api/http';
 import { GaiaClientProvider } from '@/data';
 import { soundSince } from '@/features/audio/appSound';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
@@ -23,6 +24,7 @@ import { resetCloudConsentForTest } from '@/state/cloudConsent';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
+import { createRecordingFetch, streamResponse } from '@/test-support/fakeFetch';
 import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
 import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -718,7 +720,9 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
         useVoiceStore.setState({ ...VOICE_START });
         useConnectionStore.setState({ connection: PAIRED });
         const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt' } as Session;
-        const m = await mount(undefined, undefined, (client) => withCloudConsent({ ...client, getSession: async () => cloud }, 'pc-1'));
+        const { fetch, calls } = createRecordingFetch(() => streamResponse(['data: {"type":"done","message_id":9,"content":"Yes."}\n\n']));
+        const { sendMessage } = createHttpClient({ baseUrl: PAIRED.baseUrl, fetch });
+        const m = { ...(await mount(undefined, undefined, (client) => withCloudConsent({ ...client, sendMessage, getSession: async () => cloud }, 'pc-1'))), net: calls };
         await granted(m);
         await say(m.speech, 'Read my notes');
         expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
@@ -728,11 +732,11 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
     it('stops listening while it asks, and takes no spoken yes for the answer', async () => {
         const m = await open();
         await say(m.speech, 'yes');
-        expect(m.client.sent).toEqual([]);
+        expect(m.net).toEqual([]);
         expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
         await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, true));
         await flush();
-        expect(m.client.sent.map((s) => s.message)).toEqual(['Read my notes']);
+        expect(m.net.map((c) => JSON.parse(c.body as string).message)).toEqual(['Read my notes']);
     });
 
     it("Cancel puts the words in the chat's message box, says so, and listens again", async () => {
@@ -740,7 +744,7 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
         const listens = m.speech.listens.length;
         await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, false));
         await flush();
-        expect(m.client.sent).toEqual([]);
+        expect(m.net).toEqual([]);
         expect(useComposerQueueStore.getState().drafts.c1).toBe('Read my notes');
         expect(useVoiceStore.getState().log.at(-1)?.text).toBe(translator('en')('mobileApp.cloudConsent.voiceNotSent'));
         expect(m.speech.listens.length).toBe(listens + 1);

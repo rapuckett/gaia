@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { isServerDown } from '@webui/utils/serverDown';
 
 import { useContextChoice, useSetContextChoice } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
@@ -71,12 +72,7 @@ export function ContextSize({ model }: { model: string }) {
                         <Notice tone="danger" message={errorText(choice.error, t)} />
                     )
                 ) : (
-                    <Row align="start" gap="sm">
-                        <FirstLine role="caption">
-                            <Spinner />
-                        </FirstLine>
-                        <Text role="caption" tone="muted">{t('settings.ctx.checking')}</Text>
-                    </Row>
+                    <PcLoading role="caption" quiet label={t('settings.ctx.checking')} />
                 )}
             </SettingsAnchor>
         );

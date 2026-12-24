@@ -82,7 +82,7 @@ export class GaiaTransportMissingError extends GaiaError {
     }
 }
 
-const DECLINED = { chat: 'queue.notSentBare', job: 'mobileApp.cloudConsent.jobStopped', file: 'mobileApp.cloudConsent.fileStopped' } as const;
+const DECLINED = { chat: 'mobileApp.cloudConsent.jobStopped', job: 'mobileApp.cloudConsent.jobStopped', file: 'mobileApp.cloudConsent.fileStopped' } as const;
 
 /** The person said no to the model's provider, so the call never went out. */
 export class GaiaConsentDeclinedError extends GaiaError {

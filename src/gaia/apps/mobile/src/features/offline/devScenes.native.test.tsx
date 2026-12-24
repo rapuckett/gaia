@@ -67,8 +67,6 @@ const SAYS: Record<string, RegExp> = {
     'large-ready-small-selected': /^Downloaded$/,
     'share-log': /^Each offline reply adds a line: speed, time to first word, memory, heat and battery\. It never holds what you or the model wrote\.$/,
     'share-log-empty': /^No run log yet: it starts with the first offline reply\.$/,
-    'unreachable-no-model': /^Set up offline chat$/,
-    'unreachable-ready': /^Chat on this phone$/,
     'sheet-ready-downloading': /^Downloading 26% · Wi-Fi only$/,
     'sheet-download-refused': /^Needs 8 GB of memory; this phone has 4 GB\.$/,
     'sheet-none-fit': /^This phone doesn't have the memory for an on-device model\.$/,

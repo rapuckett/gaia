@@ -17,6 +17,7 @@ import type {
     UserInputResult,
 } from '@/api/client.types';
 import { markPromptResolved, permissionAnswered, questionAnswered, readTurn, updateTurn } from '@/state/chatStreams';
+import { markChatGone } from '@/state/undecidedSends';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { queryKeys, requireClient } from './queries';
@@ -157,6 +158,7 @@ export function useDeleteSession(openId?: string | null, onDeletedOpenChat?: () 
             // The open chat's screen would refetch a chat that is gone.
             queryClient.removeQueries({ queryKey: queryKeys.session(id) });
             queryClient.removeQueries({ queryKey: queryKeys.messages(id) });
+            markChatGone(id);
             if (id === openId) onDeletedOpenChat?.();
         },
         onSettled: () => void queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),

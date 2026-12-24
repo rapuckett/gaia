@@ -332,6 +332,16 @@
     font-weight: var(--fw-text);
 }
 
+/* An empty To or Cc says so, quietly; a send that reaches people by Bcc alone is the unusual case, in the warning tone. */
+.perm-mail-header .perm-mail-none {
+    color: var(--text-secondary);
+}
+
+.perm-mail-header dt:has(+ .perm-mail-bcc-only),
+.perm-mail-header .perm-mail-bcc-only {
+    color: var(--accent-orange);
+}
+
 /* What a call runs: never collapsed, never off the side. Long text scrolls down inside its box. */
 .perm-card-run {
     position: relative;
@@ -420,4 +430,9 @@
     color: var(--accent-yellow);
     font-size: 13px;
     overflow-wrap: anywhere;
+}
+
+/* A capped name stays one unbroken run, so it never splits at a hyphen. */
+.perm-btn-unit {
+    white-space: nowrap;
 }

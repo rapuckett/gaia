@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { GaiaApiError, GaiaConfigError, GaiaPinMismatchError } from '@/api/errors';
+import { GaiaApiError, GaiaConfigError, GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
+import { usePcReachStore } from '@/state/pcReach';
 
 const MAX_RETRIES = 2;
 
@@ -10,4 +11,10 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
     if (error instanceof GaiaConfigError || error instanceof GaiaPinMismatchError) return false;
     if (error instanceof GaiaApiError && error.status >= 400 && error.status < 500) return false;
     return failureCount < MAX_RETRIES;
+}
+
+/** What a screen reads while the PC can't be reached waits instead of failing: `PcReachHost` asks again once the PC answers. */
+export function retryUntilPcAnswers(failureCount: number, error: unknown): boolean {
+    if (error instanceof GaiaNetworkError && usePcReachStore.getState().reach !== 'answered') return true;
+    return shouldRetryQuery(failureCount, error);
 }

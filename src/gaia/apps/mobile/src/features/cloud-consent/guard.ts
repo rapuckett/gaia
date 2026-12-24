@@ -7,28 +7,13 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type Adding, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
 
-/** Fields a newer PC adds; one that is missing means it can't tell. */
-interface ReportedNetwork {
-    inference_provider_network?: ProviderNetwork;
-}
-type ReportedActive = ActiveModel &
-    ReportedNetwork & {
-        inference_provider?: string | null;
-        inference_provider_name?: string | null;
-        /** Where images and scanned pages are read: true when they may leave the PC. */
-        images_remote?: boolean | null;
-        images_provider?: string | null;
-        images_provider_name?: string | null;
-        images_provider_network?: ProviderNetwork;
-    };
-
 /** Where a chat's next turn is answered, from the PC's own record of the chat. */
-export function placeOfChat(session: Session & ReportedNetwork): ModelPlace {
+export function placeOfChat(session: Session): ModelPlace {
     if (session.inference_remote === false) return { where: 'local' };
     if (session.inference_remote !== true) return { where: 'unknown' };
     const provider = session.inference_provider || null;
@@ -42,7 +27,7 @@ export function placeOfChat(session: Session & ReportedNetwork): ModelPlace {
 }
 
 /** Where a job outside any chat runs: on the PC's chosen model. */
-export function placeOfActive(active: ReportedActive): ModelPlace {
+export function placeOfActive(active: ActiveModel): ModelPlace {
     // `remote` alone never means local: it is also false when the PC isn't sure.
     if (!active.remote && active.inference_remote !== true) return active.inference_remote === false ? { where: 'local' } : { where: 'unknown' };
     const model = active.display_name || modelName(active.model);
@@ -58,7 +43,7 @@ export function placeOfActive(active: ReportedActive): ModelPlace {
 }
 
 /** Where the images and scanned pages of an added file are read, which can be another model than the chat's. */
-export function placeOfImages(active: ReportedActive): ModelPlace {
+export function placeOfImages(active: ActiveModel): ModelPlace {
     if (active.images_remote === false) return { where: 'local' };
     if (active.images_remote === true) {
         const provider = active.images_provider || null;
@@ -130,6 +115,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         signal?: AbortSignal,
         batch: Pick<BatchAnswer, 'agreed' | 'declined'> = { agreed: null, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
+        chats?: () => AskingChat[],
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
@@ -144,7 +130,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const remembered = rememberedAs(place);
             if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id) return;
             // An unnamed place is asked for each chat, job or batch of files on its own; a named provider's answer covers them all.
-            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, adding }, signal))) {
+            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, adding, chats: chats?.() }, signal))) {
                 batch.declined = true;
                 throw declined();
             }
@@ -153,8 +139,15 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         }
     }
 
-    const readChat = (sessionId: string) => async (options: RequestOptions) => placeOfChat(await client.getSession(sessionId, options));
-    const forChat = (sessionId: string, options?: RequestOptions) => clear('chat', sessionId, readChat(sessionId), options?.signal);
+    const forChat = (sessionId: string, options?: RequestOptions, placeOf?: (session: Session, o: RequestOptions) => Promise<ModelPlace>) => {
+        let title = '';
+        const read = async (o: RequestOptions) => {
+            const session = await client.getSession(sessionId, o);
+            title = session.title ?? '';
+            return placeOf ? placeOf(session, o) : placeOfChat(session);
+        };
+        return clear('chat', sessionId, read, options?.signal, undefined, undefined, () => [{ id: sessionId, title }]);
+    };
     const forJob = (options?: RequestOptions) => clear('job', 'job', async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
@@ -183,8 +176,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
     };
 
     /** Try again with another model: the PC allows one of its own, or the cloud model's own provider. */
-    const readRetry = (sessionId: string, model: string) => async (options: RequestOptions): Promise<ModelPlace> => {
-        const [local, session] = await Promise.all([client.listProviderModels('local', options), client.getSession(sessionId, options)]);
+    const placeOfRetry = (model: string) => async (session: Session, options: RequestOptions): Promise<ModelPlace> => {
+        const local = await client.listProviderModels('local', options);
         if (local.models.some((m) => m.id === model)) return { where: 'local' };
         const place = placeOfChat(session);
         const same = place.where === 'cloud' && (session.effective_model === model || (!!place.provider && model.startsWith(`${place.provider}.`)));
@@ -210,8 +203,12 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             await forChat(request.session_id, options);
             return client.sendUserInput(request, options);
         },
+        async compactChat(sessionId, ctxSize, options) {
+            await forChat(sessionId, options);
+            return client.compactChat(sessionId, ctxSize, options);
+        },
         async retryWith(sessionId, messageId, model, options) {
-            await clear('chat', sessionId, readRetry(sessionId, model), options?.signal);
+            await forChat(sessionId, options, placeOfRetry(model));
             return client.retryWith(sessionId, messageId, model, options);
         },
         async uploadDocument(file, options) {

@@ -14,6 +14,8 @@ import { KeyedScene } from '@/features/dev/KeyedScene';
 import { NotificationCenterScreen } from '@/features/notifications';
 import { chatAlertBanner, goalStoreNotification, NOTIFICATION_SCENES, notificationSceneClient, resolveSceneItems, type NotificationScene } from '@/features/notifications/devScenes';
 import NotificationsPane from '@/features/settings/panes/Notifications';
+import { setGalleryOfflineEngine, useGalleryOfflineEngineSet } from '@/features/offline/offlineStore';
+import { fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { useT } from '@/i18n/useT';
 import { SetupGate } from '@/features/setup/SetupGate';
 import { IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
@@ -106,6 +108,14 @@ function NotificationsView({ found }: { found: NotificationScene }) {
         });
         return unsubscribe;
     }, [found, queryClient]);
+    const [engine] = useState(() => (found.offline ? fakeOfflineEngine(READY_FOLDER) : null));
+    const engineSet = useGalleryOfflineEngineSet();
+    useEffect(() => {
+        if (!engine) return undefined;
+        setGalleryOfflineEngine(engine.native);
+        return () => setGalleryOfflineEngine(null);
+    }, [engine]);
+    if (engine && !engineSet) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>

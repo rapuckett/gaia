@@ -89,6 +89,7 @@ class TestSystemStatus:
         data = client.get("/api/system/status").json()
         assert data["default_model_name"] == "user.Qwen3.8-Flash-Next-GGUF"
         assert data["default_model_is_cloud"] is False
+        assert data["default_model_place"] == "this_pc"
 
     @patch("httpx.AsyncClient")
     def test_system_status_flags_a_cloud_model(self, mock_httpx_cls, client, db):
@@ -100,6 +101,7 @@ class TestSystemStatus:
         data = client.get("/api/system/status").json()
         assert data["default_model_name"] == "amd.DeepSeek-V4.1-Flash"
         assert data["default_model_is_cloud"] is True
+        assert data["default_model_place"] == "cloud"
 
     @patch("httpx.AsyncClient")
     def test_system_status_flags_a_discovered_cloud_model(
@@ -114,6 +116,22 @@ class TestSystemStatus:
 
         data = client.get("/api/system/status").json()
 
+        assert data["default_model_is_cloud"] is True
+        assert data["default_model_place"] == "cloud"
+
+    @patch("httpx.AsyncClient")
+    def test_system_status_never_calls_an_unplaced_model_local(
+        self, mock_httpx_cls, client, db
+    ):
+        """Nothing read places it, so it is unknown, and the old field says cloud."""
+        import httpx
+
+        db.set_setting("custom_model", "somewhere-model")
+        mock_httpx_cls.side_effect = httpx.ConnectError("down")
+
+        data = client.get("/api/system/status").json()
+
+        assert data["default_model_place"] == "unknown"
         assert data["default_model_is_cloud"] is True
 
     def test_system_status_returns_200(self, client):

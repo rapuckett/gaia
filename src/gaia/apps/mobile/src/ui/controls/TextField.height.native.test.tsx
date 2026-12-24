@@ -29,6 +29,27 @@ describeNative('Multiline field height for a value set by the app', () => {
     });
 });
 
+describeNative('Multiline field height where there is less room', () => {
+    it('stops growing at the room it is given, and keeps one line however little that is', async () => {
+        const heights = async (maxHeight?: number) => {
+            const { unmount } = await render(
+                <ThemeProvider>
+                    <TextField testID="f" value={Array(9).fill('x').join('\n')} onChangeText={jest.fn()} multiline bare maxLines={9} maxHeight={maxHeight} />
+                </ThemeProvider>,
+            );
+            const { minHeight, maxHeight: most } = StyleSheet.flatten(screen.getByTestId('f').props.style);
+            await unmount();
+            return { minHeight, most };
+        };
+        const free = await heights();
+        expect(free.most).toBeGreaterThan(100);
+        expect(await heights(100)).toEqual({ minHeight: 100, most: 100 });
+        const least = await heights(-50);
+        expect(least.most).toBeGreaterThanOrEqual(40);
+        expect(least.most).toBeLessThan(60);
+    });
+});
+
 describeNative('Multiline field height after the text is cleared', () => {
     it('returns to the one-line minimum once the value is empty', async () => {
         const field = (value: string) => (

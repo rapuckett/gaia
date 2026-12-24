@@ -5,6 +5,7 @@ import { isolate, type MessageKey } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
 import type { SystemStatus } from '@webui/types';
 import { formatGb } from '@webui/utils/modelLabels';
+import { defaultModelPlace } from '@webui/utils/modelPlace.core';
 
 export { namesSetupCommand, needsLocalSetup, startHintText } from '@webui/utils/startHint.core';
 
@@ -31,6 +32,8 @@ export function capabilitiesText(t: Translate, labels: string[]): string {
 
 export interface StatusFlags {
     cloud: boolean;
+    /** Nothing proves where the model runs, so the PC is not claimed. */
+    placeUnknown: boolean;
     wrongModel: boolean;
     smallContext: boolean;
     notDownloaded: boolean;
@@ -38,10 +41,12 @@ export interface StatusFlags {
 
 /** Which model row state the PC is in; a cloud model has nothing to download or load. */
 export function statusFlags(status: SystemStatus): StatusFlags {
-    const cloud = !!status.default_model_is_cloud;
+    const place = defaultModelPlace(status);
+    const cloud = place === 'cloud';
     const running = !cloud && status.lemonade_running;
     return {
         cloud,
+        placeUnknown: place === 'unknown',
         wrongModel: running && !!status.model_loaded && status.expected_model_loaded === false,
         smallContext: running && !!status.model_loaded && status.context_size_sufficient === false,
         notDownloaded: running && !status.model_loaded && status.model_downloaded === false,
