@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import type { StreamEvent, VoiceSettings } from '@/api/client.types';
+import type { GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -15,7 +16,11 @@ import { soundSince } from '@/features/audio/appSound';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { useTalkBack } from '@/features/audio/talkBack';
 import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
+import { withCloudConsent } from '@/features/cloud-consent';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
+import { resetCloudConsentForTest } from '@/state/cloudConsent';
+import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
@@ -71,7 +76,7 @@ function scriptedReplies(...steps: StreamEvent[][]) {
     return { replies, next: () => gates.shift()?.() };
 }
 
-async function mount(speech = new FakeSpeech(), replies?: (message: string) => AsyncIterable<StreamEvent>) {
+async function mount(speech = new FakeSpeech(), replies?: (message: string) => AsyncIterable<StreamEvent>, guard: (client: GaiaClient) => GaiaClient = (c) => c) {
     const client = createFakeClient({ voiceSettings: SETTINGS, ...(replies ? { replies } : {}) });
     const pcVoiceCalls: string[] = [];
     for (const name of PC_VOICE_CALLS) {
@@ -85,7 +90,7 @@ async function mount(speech = new FakeSpeech(), replies?: (message: string) => A
     const onClose = jest.fn();
     const view = await render(
         <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>
+            <GaiaClientProvider client={guard(client)}>
                 <ThemeProvider>
                     <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
                         <SheetScope>
@@ -702,5 +707,42 @@ describeNative('the push-to-talk button', () => {
         expect(calls.holdEnd).toHaveBeenCalledTimes(1);
         expect(calls.holdCancel).not.toHaveBeenCalled();
         expect(screen.queryByTestId('voice-hold-hint')).toBeNull();
+    });
+});
+
+describeNative('voice mode on a cloud model not allowed yet', () => {
+    const open = async () => {
+        await AsyncStorage.clear();
+        resetCloudConsentForTest();
+        useComposerQueueStore.setState({ byChat: {}, drafts: {}, notSent: [] });
+        useVoiceStore.setState({ ...VOICE_START });
+        useConnectionStore.setState({ connection: PAIRED });
+        const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt' } as Session;
+        const m = await mount(undefined, undefined, (client) => withCloudConsent({ ...client, getSession: async () => cloud }, 'pc-1'));
+        await granted(m);
+        await say(m.speech, 'Read my notes');
+        expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
+        return m;
+    };
+
+    it('stops listening while it asks, and takes no spoken yes for the answer', async () => {
+        const m = await open();
+        await say(m.speech, 'yes');
+        expect(m.client.sent).toEqual([]);
+        expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
+        await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, true));
+        await flush();
+        expect(m.client.sent.map((s) => s.message)).toEqual(['Read my notes']);
+    });
+
+    it("Cancel puts the words in the chat's message box, says so, and listens again", async () => {
+        const m = await open();
+        const listens = m.speech.listens.length;
+        await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, false));
+        await flush();
+        expect(m.client.sent).toEqual([]);
+        expect(useComposerQueueStore.getState().drafts.c1).toBe('Read my notes');
+        expect(useVoiceStore.getState().log.at(-1)?.text).toBe(translator('en')('mobileApp.cloudConsent.voiceNotSent'));
+        expect(m.speech.listens.length).toBe(listens + 1);
     });
 });

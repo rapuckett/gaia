@@ -6,7 +6,7 @@ import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { TextInput, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -14,7 +14,7 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { markTurn } from '@/features/audio/talkBack';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
-import type { GaiaError } from '@/api/errors';
+import { GaiaConsentDeclinedError, type GaiaError } from '@/api/errors';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -24,7 +24,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
-import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
+import { ErrorState, Notice, Presence, Screen, Stack, Text } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -128,7 +128,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
 
     // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
     const sendable = !queue.returning && !queue.busyRetry && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
-    const { flush, restore, returning } = queue;
+    const { flush, restore, returning, notSent } = queue;
+    useEffect(() => {
+        if (notSent) AccessibilityInfo.announceForAccessibility(t('queue.notSentBare'));
+    }, [notSent, t]);
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
     const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
     const starting = isStarting(systemStatus);
@@ -166,6 +169,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 // Back in the box, so nothing typed is lost; an expired question says so in its card.
                 queue.setDraft((prev) => (prev.trim() ? `${message}\n\n${prev}` : message));
                 if (isQuestionGone(err)) return;
+                if (err instanceof GaiaConsentDeclinedError) {
+                    setActionError({ text: t('queue.notSentBare') });
+                    return;
+                }
                 const failed = describeHttpFailure(err, t);
                 setActionError(
                     failed.detail
@@ -325,6 +332,13 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             onRetry={queue.retry}
                             onSteer={steerable && !queue.returning ? queue.steer : undefined}
                         />
+                        <Presence show={notSent && !busy} kind="height">
+                            <Stack paddingX="lg" paddingY="xs">
+                                <Text role="label" tone="secondary" testID="consent-not-sent">
+                                    {t('queue.notSentBare')}
+                                </Text>
+                            </Stack>
+                        </Presence>
                         <OfflineNotice sessionId={sessionId} live={busy} />
                         <ContextWarning usage={context.usage} sessionId={sessionId} />
                         <Composer

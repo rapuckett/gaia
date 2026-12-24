@@ -14,6 +14,7 @@ import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
+import { CloudConsentHost, installCloudConsent, withCloudConsent } from '@/features/cloud-consent';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -34,13 +35,14 @@ import { applyDirection } from '@/platform/direction';
 import { checkSystemLanguage } from '@/state/systemLanguage';
 import { platformFetch } from '@/platform/fetch';
 import { preloadFonts } from '@/platform/preloadFonts';
-import { useConnectionStore } from '@/state/connection';
+import { pcOf, useConnectionStore } from '@/state/connection';
 import { useLocaleStore } from '@/state/locale';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 installPush();
+installCloudConsent();
 preloadFonts();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
@@ -66,7 +68,8 @@ export default function RootLayout() {
     const lang = useLocaleCode();
     const connection = useConnectionStore((s) => s.connection);
     const client = useMemo(
-        () => (connection ? createHttpClient({ ...connection, fetch: platformFetch }) : null),
+        // The one place the app's client is made, so nothing reaches a model without passing the cloud question.
+        () => (connection ? withCloudConsent(createHttpClient({ ...connection, fetch: platformFetch }), pcOf(connection)!) : null),
         [connection],
     );
 
@@ -123,6 +126,7 @@ export default function RootLayout() {
                             <PushHost />
                             <AppNavigator />
                             <ModelNeededHost />
+                            <CloudConsentHost />
                             <WhatsNewHost />
                         </RootSetupGate>
                         </PairingGate>

@@ -740,3 +740,32 @@ describe('the voice loop on the phone', () => {
         expect(state().open).toBe(false);
     });
 });
+
+describe('a question on screen over voice mode', () => {
+    it('stops listening while it is held, and listens again after', async () => {
+        const r = make();
+        await started(r);
+        const before = r.speech.listens.length;
+        r.loop.hold(true);
+        await settle();
+        r.speech.emitPartial('yes');
+        r.speech.emitFinal('yes');
+        await settle();
+        expect(r.sent).toEqual([]);
+        expect(r.speech.listens).toHaveLength(before);
+        r.loop.hold(false);
+        await settle();
+        expect(r.speech.listens).toHaveLength(before + 1);
+    });
+
+    it('a turn that failed for a reason of its own says that reason', async () => {
+        const r = make();
+        r.deps.host.failedAs = () => 'mobileApp.cloudConsent.voiceNotSent';
+        await started(r);
+        await hear(r, 'Read my notes');
+        r.taps.at(-1)!.error();
+        await settle();
+        expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: line('mobileApp.cloudConsent.voiceNotSent') });
+        expect(r.announced).toContain(line('mobileApp.cloudConsent.voiceNotSent'));
+    });
+});

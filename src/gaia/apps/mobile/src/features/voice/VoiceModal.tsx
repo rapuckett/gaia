@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Modal, Platform } from 'react-native';
 
+import { CloudConsentHost } from '@/features/cloud-consent';
 import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { SheetScope } from '@/ui';
@@ -78,6 +79,7 @@ export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps)
                         }}
                     />
                 ) : null}
+                <CloudConsentHost inVoice />
             </SheetScope>
         </Modal>
     );

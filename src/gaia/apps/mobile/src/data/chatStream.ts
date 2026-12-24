@@ -13,6 +13,7 @@ import {
     asGaiaError,
     GaiaApiError,
     GaiaConfigError,
+    GaiaConsentDeclinedError,
     GaiaNetworkError,
     GaiaStreamDroppedError,
     GaiaStreamError,
@@ -37,6 +38,7 @@ import {
     useChatStreamStore,
 } from '@/state/chatStreams';
 import { useChatTurn } from '@/state/chatStreamSelectors';
+import { isHeldForConsent } from '@/state/cloudConsentPrompt';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { clearBackendStalled, markBackendStalled, queryKeys } from './queries';
@@ -76,6 +78,8 @@ interface Run {
     queued?: QueuedSend;
     /** A sent message no event has acknowledged; the transcript decides if the run ends first. */
     unsure?: UnsureSend;
+    /** A send that wants to hear that the person declined its cloud provider. */
+    declined?: { readonly before: ChatTurn; shownId?: number; tell(): void };
 }
 
 interface UnsureSend {
@@ -174,6 +178,11 @@ function giveBack(sessionId: string, sent: UnsureSend): void {
 
 /** Keeps the message unless the next successful transcript read holds it. */
 function watchUnsure(sessionId: string, sent: UnsureSend): void {
+    // It never left the phone, so no transcript has to say so.
+    if (sent.error instanceof GaiaConsentDeclinedError) {
+        giveBack(sessionId, sent);
+        return;
+    }
     const { queryClient } = sent.deps;
     const set = watches.get(sessionId) ?? new Set<Watch>();
     watches.set(sessionId, set);
@@ -367,7 +376,7 @@ async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId
 }
 
 /** GAIA never took a queued message: it leaves the transcript and the chat shows its last turn again. */
-function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: QueuedSend): void {
+function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: Pick<QueuedSend, 'before' | 'shownId'>): void {
     const { shownId } = queued;
     if (shownId !== undefined) {
         deps.queryClient.setQueryData<MessageList>(queryKeys.messages(sessionId), (list) =>
@@ -446,6 +455,15 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             unsendQueued(deps, sessionId, run.queued);
             settleQueued(run, { taken: false, error });
             finishRun(sessionId);
+            // What a declined question set aside is still on the PC.
+            if (error instanceof GaiaConsentDeclinedError) void refreshChat(deps.queryClient, sessionId);
+            return;
+        }
+        if (run.declined && error instanceof GaiaConsentDeclinedError) {
+            // Told first: the turn going idle is what its sender ends on.
+            run.declined.tell();
+            unsendQueued(deps, sessionId, run.declined);
+            finishRun(sessionId);
             return;
         }
         expirePendingPrompts(sessionId);
@@ -519,6 +537,8 @@ export interface SendTurnOptions {
     onQueuedOutcome?: (outcome: QueuedOutcome) => void;
     /** Gets the text back if the turn fails and the transcript doesn't hold it. */
     keep?: KeepUnsent;
+    /** Gets the text back when the person declined the cloud provider it would have gone to; for a send without `keep`. */
+    onDeclined?: (text: string) => void;
     /** The saved question this one asks again: it and what follows give way only to an answered turn. */
     replaceFrom?: number;
 }
@@ -531,8 +551,10 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     // A reattach that hasn't found a running turn gives way to a new one; a resumed turn is running until the PC says it ended.
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
+    const { onDeclined } = options;
     const run: Run = {
         ...newRun('send'),
+        declined: onDeclined ? { before: readTurn(sessionId), tell: () => onDeclined(message) } : undefined,
         tap: options.tap,
         queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome } : undefined,
         unsure: options.keep ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: null } : undefined,
@@ -545,6 +567,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
         const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
         const shownId = await showSentMessage(deps.queryClient, sessionId, message);
         if (run.queued) run.queued.shownId = shownId;
+        if (run.declined) run.declined.shownId = shownId;
         if (unsure) {
             const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
             unsure.shownId = shownId;
@@ -707,6 +730,8 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     const old = runs.get(sessionId);
     // Its stream already closed; the turn ends on its own once the transcript is read.
     if (old?.ending) return;
+    // Still on this phone, waiting on the cloud question: there is no turn on the PC to follow.
+    if (old?.kind === 'send' && isHeldForConsent(sessionId)) return;
     if (!old || readTurn(sessionId).status === 'idle') {
         detachTurn(sessionId);
         attachTurn(deps, sessionId);

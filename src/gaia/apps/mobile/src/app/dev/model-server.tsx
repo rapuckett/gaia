@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { GaiaClientProvider } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ResourceStripSlot } from '@/features/chat/header/ResourceStripSlot';
+import { ConsentSheet } from '@/features/cloud-consent/CloudConsentHost';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { KeyedScene } from '@/features/dev/KeyedScene';
 import { useT } from '@/i18n/useT';
@@ -34,6 +35,8 @@ function Body({ scene }: { scene: ModelScene }) {
     switch (scene.view) {
         case 'sheet':
             return <ModelStatusSheet open onClose={noop} onOpenSettings={noop} initial={scene.sheet} />;
+        case 'consent':
+            return scene.consent ? <ConsentSheet ask={scene.consent} onAnswer={noop} /> : null;
         case 'need':
             return scene.need ? <NeedPrompt need={scene.need} initial={scene.needInitial} /> : null;
         case 'down':

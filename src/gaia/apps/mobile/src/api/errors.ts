@@ -82,6 +82,13 @@ export class GaiaTransportMissingError extends GaiaError {
     }
 }
 
+/** The person said no to a cloud provider, so nothing left the phone. */
+export class GaiaConsentDeclinedError extends GaiaError {
+    constructor(about: 'chat' | 'job') {
+        super(about === 'chat' ? 'queue.notSentBare' : 'mobileApp.cloudConsent.jobStopped');
+    }
+}
+
 export class GaiaStreamError extends GaiaError {}
 
 export type StreamEndpoint = 'send' | 'attach';

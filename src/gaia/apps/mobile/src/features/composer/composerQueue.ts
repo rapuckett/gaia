@@ -22,7 +22,7 @@ import {
 } from '@webui/utils/messageQueue';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaConfigError, GaiaError } from '@/api/errors';
+import { GaiaApiError, GaiaConfigError, GaiaConsentDeclinedError, GaiaError } from '@/api/errors';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 import { sendTurn, useGaiaClient } from '@/data';
 
@@ -62,9 +62,26 @@ interface QueueState {
     returning?: readonly string[];
     /** Chats whose queued message found them busy, waiting a moment before trying again. */
     busy?: readonly string[];
+    /** Chats whose message came back to the box because its cloud provider was declined, until the box is edited or sent. */
+    notSent?: readonly string[];
 }
 
-export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [] }));
+export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [], notSent: [] }));
+
+const withoutNotSent = (state: QueueState, chat: string) => (state.notSent ?? []).filter((id) => id !== chat);
+
+/** The person declined the cloud provider: the message goes back in the box, with those waiting behind it, which would only ask again. */
+export function returnToDraft(chat: string, text: string): void {
+    useComposerQueueStore.setState((state) => {
+        const items = state.byChat[chat] ?? NONE;
+        const texts = [text, ...items.filter((m) => m.state === 'queued').map((m) => m.text)];
+        return {
+            drafts: { ...state.drafts, [chat]: draftWithEdited(texts.join('\n\n'), state.drafts[chat] ?? '') },
+            byChat: { ...state.byChat, [chat]: items.filter((m) => m.state !== 'queued') },
+            notSent: [...withoutNotSent(state, chat), chat],
+        };
+    });
+}
 
 const isBusy = (chat: string) => (useComposerQueueStore.getState().busy ?? []).includes(chat);
 
@@ -116,6 +133,10 @@ function dropGone(chat: string): void {
 
 /** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. */
 export function queueUnsent(chat: string, text: string, err?: GaiaError): void {
+    if (err instanceof GaiaConsentDeclinedError) {
+        returnToDraft(chat, text);
+        return;
+    }
     const waits = err === undefined || isBusyRefusal(err);
     const { error, failure } = failureOf(err);
     change(chat, (items) => {
@@ -157,6 +178,11 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
             }
             if (isChatGone(err)) {
                 dropGone(sessionId);
+                return;
+            }
+            if (err instanceof GaiaConsentDeclinedError) {
+                change(sessionId, (items) => remove(items, id));
+                returnToDraft(sessionId, text);
                 return;
             }
             const { error, failure } = failureOf(err);
@@ -266,6 +292,8 @@ export interface ComposerQueue {
     /** The chat's box text. */
     draft: string;
     setDraft(next: string | ((prev: string) => string)): void;
+    /** The box holds a message that came back because its cloud provider was declined. */
+    notSent: boolean;
     /** Stop is returning this chat's queue to its box, so nothing in it sends. */
     returning: boolean;
     /** The chat refused the last try as busy, so the queue waits and tries again. */
@@ -295,6 +323,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const key = sessionId ?? NEW_CHAT;
     const held = useComposerQueueStore((state) => state.byChat[key] ?? NONE);
     const draft = useComposerQueueStore((state) => state.drafts[key] ?? '');
+    const notSent = useComposerQueueStore((state) => (state.notSent ?? []).includes(key));
     const returning = useComposerQueueStore((state) => (state.returning ?? []).includes(key));
     const busyRetry = useComposerQueueStore((state) => (state.busy ?? []).includes(key));
 
@@ -340,7 +369,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         (next: string | ((prev: string) => string)) =>
             useComposerQueueStore.setState((state) => {
                 const prev = state.drafts[key] ?? '';
-                return { drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
+                return { notSent: withoutNotSent(state, key), drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
             }),
         [key],
     );
@@ -362,7 +391,11 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
             change(key, (items) => promote(items, id, 'queued', 'sending'));
             client.sendFollowUp(key, item.text).then(
                 () => change(key, (items) => promote(items, id, 'sending', 'delivered')),
-                () => change(key, (items) => steerRefused(items, id)),
+                (err: unknown) => {
+                    if (!(err instanceof GaiaConsentDeclinedError)) return change(key, (items) => steerRefused(items, id));
+                    change(key, (items) => remove(items, id));
+                    returnToDraft(key, item.text);
+                },
             );
         },
         [client, key],
@@ -377,7 +410,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return items;
     }, []);
 
-    return { held, hold, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, notSent, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

@@ -16,6 +16,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
 import { Archive, Check, Copy } from '@/ui/icons';
 
+import { AllowedProviders } from '@/features/cloud-consent';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { groupOfSection } from '../groups';
 import { PcOnlyNotice } from '../PcOnlyNotice';
@@ -234,6 +235,7 @@ export default function Privacy() {
         <Stack gap="lg" padding="lg">
             <LocalOnly />
             <WhereYourDataIs />
+            <AllowedProviders />
             <TroubleshootingReport />
             <PrivacyUndo />
             <PrivacyRetention />
