@@ -66,8 +66,8 @@ export function SheetHost({ children, scope }: { children: ReactNode; scope?: st
     // A host that goes away mid-sheet can't finish the exit, and the store would hold every later sheet behind it.
     useEffect(
         () => () => {
-            const { active: id, entries } = sheetStore.getState();
-            if (id && entries[id]?.scope === scope) sheetStore.finished(id);
+            // Again while the next one belongs here too: one shown over another takes its place.
+            for (let s = sheetStore.getState(); s.active && s.entries[s.active]?.scope === scope; s = sheetStore.getState()) sheetStore.finished(s.active);
         },
         [scope],
     );
