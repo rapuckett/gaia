@@ -9,6 +9,7 @@ import { isStarting, useChatActions, useGaiaClient, useSystemStatus } from '@/da
 import { useChatRecovery } from '@/features/chat/useChatRecovery';
 import { useComposerQueue } from '@/features/composer';
 import { NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { useNewChatLine } from '@/features/composer/newChatLine';
 import { activeChatId, liveTurnsKey, openChat } from '@/features/nav/navigation';
 import { useGateReach } from '@/features/setup/gateReach';
 import { useComparisonStore } from '@/state/answerComparison';
@@ -43,7 +44,7 @@ export function WaitingMessagesHost() {
     const turns = useMemo(() => new Map(JSON.parse(turnsKey) as [string, boolean][]), [turnsKey]);
 
     const [followed, setFollowed] = useState<readonly string[]>([]);
-    useNewChatLine(pcReady, pathname, useCallback((chat: string) => setFollowed((chats) => (chats.includes(chat) ? chats : [...chats, chat])), []));
+    useWaitingNewChat(pcReady, pathname, useCallback((chat: string) => setFollowed((chats) => (chats.includes(chat) ? chats : [...chats, chat])), []));
 
     const going = (chat: string) => turns.has(chat) || (byChat[chat] ?? []).some((m) => m.state === 'starting');
     const waits = (chat: string) => {
@@ -55,7 +56,7 @@ export function WaitingMessagesHost() {
     const kept = followed.filter((chat) => going(chat) || (chat !== open && waits(chat)));
     // A chat that waits for the person, or that the PC is busy with, holds up no other.
     const stuck = (chat: string) => turns.get(chat) === true || (retrying ?? []).includes(chat) || (undecided[chat] ?? []).length > 0;
-    const making = (byChat[NEW_CHAT] ?? []).some((m) => m.state === 'starting');
+    const making = useNewChatLine((s) => s.making.length > 0);
     const free = pcReady && !making && kept.every(stuck);
     const next = free ? Object.keys(byChat).find((chat) => chat !== NEW_CHAT && chat !== open && !kept.includes(chat) && waits(chat)) : undefined;
     const wanted = next ? [...kept, next] : kept;
@@ -65,14 +66,16 @@ export function WaitingMessagesHost() {
 }
 
 /** Makes the chat the new-chat line waits for while no start page is on screen to do it. */
-function useNewChatLine(pcReady: boolean, pathname: string, onMade: (chat: string) => void): void {
+function useWaitingNewChat(pcReady: boolean, pathname: string, onMade: (chat: string) => void): void {
     const router = useRouter();
     const { state, sendWaiting } = useFirstSend(useNewChatSender(), '');
     const waiting = useComposerQueueStore((s) => nextToSend(s.byChat[NEW_CHAT] ?? []) !== undefined);
+    // A start page left while it makes the chat goes on making it, and what waits may follow into that one.
+    const making = useNewChatLine((s) => s.making.length > 0);
     const onPage = onNewChatPage(pathname);
     useEffect(() => {
-        if (pcReady && waiting && !onPage && !state.sending) void sendWaiting(takeFirst);
-    }, [pcReady, waiting, onPage, state.sending, sendWaiting]);
+        if (pcReady && waiting && !onPage && !making) void sendWaiting(takeFirst);
+    }, [pcReady, waiting, onPage, making, sendWaiting]);
 
     const pageNow = useRef(onPage);
     useEffect(() => {

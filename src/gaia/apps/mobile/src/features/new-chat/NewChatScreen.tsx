@@ -15,7 +15,8 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { draftWithEdited, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -122,7 +123,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // The chat doesn't exist yet: these are applied as it is made.
     const queue = useComposerQueue(null);
     const inLine = queue.held.length > 0;
-    const { switches, change, claim, begin, reset } = usePageSwitches(inLine, { internet: !initialInternetOff });
+    const { switches, change, claim, takeBack, isOurs, begin, sent } = usePageSwitches(inLine, { internet: !initialInternetOff });
     const { private: isPrivate, internet, mode } = switches;
     const setPrivate = (on: boolean) => change({ private: on });
     const setInternet = (on: boolean) => change({ internet: on });
@@ -167,6 +168,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const { state, setText, submit, sendWaiting } = useFirstSend(
         {
             ...sender,
+            takeHeld: () => {
+                // What the other page put in line stays there, for a chat of its own.
+                if (!isOurs()) return [];
+                const texts = sender.takeHeld();
+                takeBack();
+                return texts;
+            },
             carryDraft: (sessionId, text) => {
                 // Text with files attached stays with its files.
                 if (attachments.items.length > 0) return false;
@@ -278,6 +286,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }, [heldForSwitch]);
     const waiting = nextToSend(queue.held) !== undefined;
+    const making = useNewChatLine((s) => s.making.length > 0);
     useEffect(() => {
         if (!doneNote) return undefined;
         const timer = setTimeout(() => setDoneNote(null), DONE_NOTE_MS);
@@ -285,9 +294,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [doneNote]);
     useEffect(() => {
         // Status unknown is not "started": a waiting message waits for GAIA's answer.
-        if (waits || !status || state.sending || !waiting) return;
+        if (waits || !status || making || !waiting) return;
         void sendWaiting(takeFirst);
-    }, [waits, status, state.sending, waiting, sendWaiting]);
+    }, [waits, status, making, waiting, sendWaiting]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -318,7 +327,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // Texts that can't wait in line any more come back to the box.
     const { draft: returned, setDraft: setReturned } = queue;
     useEffect(() => {
-        if (!keepDraft || !draftRead || !returned) return;
+        // The other start page may have taken them just now.
+        if (!keepDraft || !draftRead || !returned || !useComposerQueueStore.getState().drafts[NEW_CHAT]) return;
         // Saved here before it is dropped there, so quitting in between loses nothing.
         writeNewChatDraft(pcId, draftWithEdited(returned, draftText));
         setText((current) => draftWithEdited(returned, current));
@@ -332,7 +342,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const [openedChat, setOpenedChat] = useState<string | null>(null);
     if (state.open && state.open !== openedChat) {
         setOpenedChat(state.open);
-        reset();
+        sent();
     }
 
     const promptId = prompt?.id;
@@ -414,7 +424,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             header={<ScreenHeader />}
             footer={
                 <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={(item, index) => { claim(makePrivate); queue.reinsert(item, index); }} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={(id) => { queue.remove(id); takeBack(); }} onEdit={(id) => { queue.edit(id, setText); takeBack(); inputRef.current?.focus(); }} onRestore={(item, index) => { claim(makePrivate); queue.reinsert(item, index); }} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">

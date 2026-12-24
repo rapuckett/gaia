@@ -5,6 +5,7 @@ import * as messageQueue from '@webui/utils/messageQueue';
 
 import { GaiaError } from '@/api/errors';
 import type { WaitingFirst } from '@/features/composer/composerQueue';
+import { isMakingNewChat, startMaking } from '@/features/composer/newChatLine';
 
 export interface FirstSendDeps {
     // Null when the phone turned to another PC meanwhile: nothing may go out there.
@@ -86,6 +87,7 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
                 set({ text: '' });
                 return;
             }
+            const made = startMaking();
             set({ sending: true, opening: message, unplaced: message, error: null, errorDetail: undefined, text: '' });
             try {
                 const session = await deps.createSession();
@@ -105,11 +107,14 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
                 opened(session.id);
             } catch (err) {
                 putBack(message, deps.describeError(err), deps.describeDetail?.(err));
+            } finally {
+                made();
             }
         },
         sendWaiting: async (take) => {
-            const first = state.sending ? undefined : take();
+            const first = state.sending || isMakingNewChat() ? undefined : take();
             if (!first) return;
+            const made = startMaking();
             set({ sending: true, opening: first.text, error: null, errorDetail: undefined });
             try {
                 const session = await deps.createSession();
@@ -127,6 +132,8 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
             } catch (err) {
                 first.failed(err);
                 set({ sending: false, opening: null });
+            } finally {
+                made();
             }
         },
     };

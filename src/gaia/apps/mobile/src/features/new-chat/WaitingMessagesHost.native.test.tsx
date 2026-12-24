@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 
@@ -11,9 +11,11 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { setNewChatChoices, useNewChatSwitches } from '@/features/composer/newChatChoices';
+import { isMakingNewChat } from '@/features/composer/newChatLine';
 import { NewChatScreen } from '@/features/new-chat';
 import { GateReachProvider } from '@/features/setup/gateReach';
 import { PcReachHost } from '@/features/setup/PcReachHost';
+import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { usePcReachStore } from '@/state/pcReach';
 import { advance, fakePc, mountChat, quit, READY, STARTING, type } from '@/test-support/unsentChat';
@@ -138,6 +140,62 @@ describeNative('messages waiting in chats that are not on screen', () => {
         expect(pc.log).toEqual([]);
         expect(states('')).toEqual(['N1:failed']);
         expect(useNewChatSwitches.getState().mode).toBe('full_access');
+    });
+
+    it.each([
+        ['sent from the box', true],
+        ['that had waited', false],
+    ])('follow a first message %s into the one chat its page is making', async (_name, up) => {
+        const pc = await start();
+        const make = pc.client.createSession;
+        let release = () => {};
+        let asked = 0;
+        pc.client.createSession = async (request) => {
+            asked += 1;
+            await new Promise<void>((done) => (release = done));
+            return make(request);
+        };
+        if (up) {
+            pc.up = true;
+            await advance(POLLED_MS);
+        }
+        await type('N1');
+        pc.up = true;
+        await advance(POLLED_MS);
+        expect(asked).toBe(1);
+        await type('N2');
+        await go('/settings');
+        await advance(POLLED_MS);
+        await act(async () => release());
+        await advance(POLLED_MS);
+        expect(asked).toBe(1);
+        expect(pc.log).toEqual(['new-1<N1', 'new-1>N1', 'new-1<N2', 'new-1>N2']);
+    });
+
+    it('go out on the next PC though the first never finished making a chat, and after a failure', async () => {
+        const pc = await start();
+        const make = pc.client.createSession;
+        pc.client.createSession = () => new Promise(() => {});
+        await type('N1');
+        pc.up = true;
+        await advance(POLLED_MS);
+        expect(isMakingNewChat()).toBe(true);
+        await connect('pc-b');
+        expect(isMakingNewChat()).toBe(false);
+        pc.status = STARTING;
+        await advance(POLLED_MS);
+        await go('/new');
+        await type('N2');
+        pc.client.createSession = () => Promise.reject(new GaiaApiError(500, 'database is locked'));
+        pc.status = READY;
+        await advance(POLLED_MS);
+        expect(states('')).toEqual(['N2:failed']);
+        expect(isMakingNewChat()).toBe(false);
+        pc.client.createSession = make;
+        await fireEvent.press(screen.getByLabelText(translator('en')('queue.sendAgainAria', { text: 'N2' })));
+        await go('/settings');
+        await advance(POLLED_MS);
+        expect(pc.log).toEqual(['new-1<N2', 'new-1>N2']);
     });
 
     it('go out once when the person opens the chat, or leaves it, halfway', async () => {

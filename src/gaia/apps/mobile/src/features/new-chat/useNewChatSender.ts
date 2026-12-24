@@ -7,6 +7,7 @@ import { useCreateSession, useGaiaClient } from '@/data';
 import { useComposerQueue } from '@/features/composer';
 import { adoptWaiting, NEW_CHAT, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { DEFAULT_SWITCHES, sameSwitches, useNewChatSwitches, type NewChatChoices, type NewChatSwitches } from '@/features/composer/newChatChoices';
+import { writerIsDone } from '@/features/composer/newChatLine';
 import { useNextChatFolder } from '@/features/composer/nextChatFolder';
 import { useNextChatDocs } from '@/features/documents';
 import { useResearchStore } from '@/state/research';
@@ -21,6 +22,7 @@ function settleChoices(sessionId: string, given: NewChatChoices): void {
     if (!waiting || sameSwitches(given, useNewChatSwitches.getState())) {
         adoptWaiting(sessionId);
         useNewChatSwitches.setState(DEFAULT_SWITCHES);
+        writerIsDone();
     }
     // Anything picked while the chat was being made is for the next one.
     useNextChatDocs.setState((s) => ({ ids: s.ids.filter((id) => !given.documents.includes(id)) }));

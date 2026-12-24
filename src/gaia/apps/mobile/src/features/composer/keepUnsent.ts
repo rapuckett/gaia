@@ -11,6 +11,7 @@ import { useUndecidedStore, type UndecidedSend } from '@/state/undecidedSends';
 import { readUnsent, writeUnsent, type UnsentMessages } from '@/state/unsentMessages';
 
 import { draftWithEdited, NEW_CHAT, useComposerQueueStore, type HeldMessage } from './composerQueue';
+import { forgetNewChatLine } from './newChatLine';
 import { onNewChatChoices, parseNewChatChoices, readNewChatChoices, sameChoices, setNewChatChoices } from './newChatChoices';
 
 type ByChat<T> = Record<string, readonly T[]>;
@@ -99,6 +100,7 @@ export function keepUnsent(): () => void {
         useUndecidedStore.setState({ byChat: {}, gone: [] });
         useComposerQueueStore.setState((s) => ({ byChat: {}, drafts: { ...s.drafts, [NEW_CHAT]: '' } }));
         setNewChatChoices();
+        forgetNewChatLine();
         if (!next) return;
         void readUnsent(next).then((saved) => {
             if (pcId !== next) return;

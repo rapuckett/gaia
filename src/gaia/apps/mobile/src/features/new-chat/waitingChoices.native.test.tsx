@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { Platform, View } from 'react-native';
 import { create } from 'zustand';
 
 import type { CreateSessionRequest, Session } from '@/api/client.types';
@@ -45,7 +45,7 @@ const setPrivate = async (on: boolean) => {
     expect(await shownPrivate()).toBe(on);
 };
 
-type Page = '/' | '/settings' | '/new';
+type Page = '/' | '/settings' | '/new' | 'both' | 'both, the other way round';
 const usePage = create<{ page: Page }>(() => ({ page: '/' }));
 const go = async (page: Page) => {
     await act(async () => usePage.setState({ page }));
@@ -58,7 +58,13 @@ function App() {
     return (
         <GateReachProvider value={null}>
             <PcReachHost />
-            {page === '/settings' ? null : <NewChatScreen key={page} onOpen={jest.fn()} onChooseDocuments={jest.fn()} />}
+            {page.startsWith('both') ? (
+                (page === 'both' ? ['start', 'new'] : ['new', 'start']).map((id) => (
+                    <View key={id} testID={id}>
+                        <NewChatScreen onOpen={jest.fn()} onChooseDocuments={jest.fn()} />
+                    </View>
+                ))
+            ) : page === '/settings' ? null : <NewChatScreen key={page} onOpen={jest.fn()} onChooseDocuments={jest.fn()} />}
         </GateReachProvider>
     );
 }
@@ -209,6 +215,43 @@ describeNative('the choices of a new chat whose first message waits', () => {
         await advance(5_000);
         expect(pc.made).toEqual([expect.objectContaining({ private: true })]);
         expect(await shownPrivate()).toBe(false);
+    });
+
+    it.each([
+        ['both', 'start'],
+        ['both', 'new'],
+        ['both, the other way round', 'start'],
+        ['both, the other way round', 'new'],
+    ] as const)('go to the page that takes the text back, and the other gets its own (mounted: %s, taken on: %s)', async (page, takes) => {
+        const { pc } = await start();
+        await go(page);
+        const on = (id: string) => within(screen.getByTestId(id));
+        const turn = async (id: string, name: RegExp) => {
+            await fireEvent.press(on(id).getByTestId('composer-attach', opts));
+            await advance(1_000);
+            await fireEvent.press(screen.getByRole('switch', { name, ...opts }));
+            if (screen.queryByText('Cancel', opts)) await fireEvent.press(screen.getByText('Cancel', opts));
+            await advance(1_000);
+        };
+        const shows = (id: string) => ({ private: on(id).queryByTestId('private-chip', opts) !== null, internet: on(id).queryByTestId('internet-chip', opts) === null });
+        await turn('start', /Private/);
+        await turn('new', /^Internet/);
+        await fireEvent.changeText(on('start').getByTestId('composer-input'), 'First');
+        await fireEvent.press(on('start').getByTestId('composer-send'));
+        await advance(1_000);
+        const waiting = { private: true, internet: true };
+        expect([shows('start'), shows('new')]).toEqual([waiting, waiting]);
+        await fireEvent.press(on(takes).getByLabelText(t('queue.editAria', { text: 'First' })));
+        await advance(1_000);
+        expect(on(takes).getByTestId('composer-input').props.value).toBe('First');
+        expect(shows('start')).toEqual(waiting);
+        expect(shows('new')).toEqual(takes === 'new' ? waiting : { private: false, internet: false });
+        pc.up = true;
+        await advance(POLLED_MS);
+        await fireEvent.press(on(takes).getByTestId('composer-send'));
+        await advance(5_000);
+        expect(pc.made).toEqual([expect.objectContaining({ private: true })]);
+        expect(shows(takes)).toEqual({ private: false, internet: true });
     });
 
     it('are each page\'s own while nothing waits', async () => {
