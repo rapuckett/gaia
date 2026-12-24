@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { MessageKey, MessageRef } from '../../i18n/registry';
-import { tEn } from '../../i18n/translator';
+import { plainTranslator, tEn } from '../../i18n/translator';
 import type { AgentStep } from '../../types';
 import {
     allCallsFailed, argRows, argsAreRows, autoApprovalMode, bareToolName, compactNarration,
@@ -317,6 +317,21 @@ describe('stepsSummary', () => {
         expect(stepsSummary([tool('a', { declined: true })])).toBe('You declined a step');
         expect(stepsSummary([tool('a', { refused: true })])).toBe('A step was blocked by GAIA');
         expect(stepsSummary([step({ type: 'policy_alert' })])).toBe('Blocked by policy');
+    });
+
+    it('says one thing in the singular on iPhones, whose engine has no Intl.PluralRules', () => {
+        const saved = Intl.PluralRules;
+        delete (Intl as any).PluralRules;
+        try {
+            expect(stepsSummary([done('index_documents'), done('query_documents')])).toBe('Added documents, searched your documents');
+            expect(stepsSummary([done('read_file'), done('search_web')])).toBe('Read 1 file, searched the web');
+            expect(stepsSummary([done('read_file'), done('read_file')])).toBe('Read 2 files');
+            expect(stepsSummary([done('read_file')], plainTranslator('pt-BR'))).toBe('Leu 1 arquivo');
+            expect(tEn('activity.cmd.more.other', { title: 'Checking git', n: 1 })).toBe('Checking git and 1 more step');
+            expect(tEn('activity.cmd.more.other', { title: 'Checking git', n: 2 })).toBe('Checking git and 2 more steps');
+        } finally {
+            (Intl as any).PluralRules = saved;
+        }
     });
 
     it('names the first three kinds, then how many more', () => {
