@@ -72,9 +72,7 @@ def _catalog(*entries):
 def test_an_unlisted_model_is_unknown_not_local(monkeypatch):
     from gaia.llm.lemonade_client import LemonadeClient
 
-    monkeypatch.setattr(
-        LemonadeClient, "list_models", lambda self, **kw: _catalog()
-    )
+    monkeypatch.setattr(LemonadeClient, "list_models", lambda self, **kw: _catalog())
     location = resolve_inference_location("user.my-finetune-GGUF")
     assert (location.remote, location.unknown, location.place) == (
         False,
@@ -82,7 +80,10 @@ def test_an_unlisted_model_is_unknown_not_local(monkeypatch):
         "unknown",
     )
     prompt = location.describe()
-    assert "GAIA can't tell whether it is answered on this PC or by a cloud provider" in prompt
+    assert (
+        "GAIA can't tell whether it is answered on this PC or by a cloud provider"
+        in prompt
+    )
     assert "stays on this PC" in prompt  # only inside the "never tell" instruction
     assert "GAIA is not sending this conversation" not in prompt
     assert "Lemonade on this machine" not in location.display
