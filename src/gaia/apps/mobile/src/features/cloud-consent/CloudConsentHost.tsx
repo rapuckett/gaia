@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
 import { useAppActivity } from '@/state/appActivity';
-import { answerConsent, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
+import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
 
@@ -45,7 +45,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         });
     };
     const lead = cloud
-        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : 'lead'}`, { model, provider })
+        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
         : t(about === 'file' ? 'mobileApp.cloudConsent.file.unknownBody' : `mobileApp.cloudConsent.${about}.unknownLead`);
     return (
         <Sheet

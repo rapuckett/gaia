@@ -105,6 +105,7 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-chat-no-policy': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network: 'internet' } } },
     'consent-chat-network': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'local_network' } } },
     'consent-chat-this-pc': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'this_pc' } } },
+    'consent-chat-added': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: null } } },
     'consent-file': { view: 'consent', consent: { key: 'scene', about: 'file', place: FIREWORKS } },
     'consent-file-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', place: { where: 'unknown' } } },
     'consent-chat-unknown': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'unknown' } } },

@@ -6,7 +6,7 @@ import { create } from 'zustand';
 /** What would leave the PC: a chat's messages, a job (a schedule, a goal), or files being read. */
 export type ConsentSubject = 'chat' | 'job' | 'file';
 
-/** Where a provider the person added has its server, as the PC reports it; null for a known provider, or when it can't tell. */
+/** Where a provider the person added has its server, as the PC reads it from the address; null for a built-in provider, and for an added one whose address is a name. */
 export type ProviderNetwork = 'this_pc' | 'local_network' | 'internet' | null;
 
 /** Where the PC says a model runs; `unknown` when it can't tell. */
@@ -17,6 +17,13 @@ export type ModelPlace =
 
 /** The person's own server, on the PC itself or on their network, which is no cloud. */
 export const isOwnServer = (network: ProviderNetwork): network is 'this_pc' | 'local_network' => network === 'this_pc' || network === 'local_network';
+
+/** The cloud providers GAIA knows itself; the PC refuses these ids for one the person adds (`RESERVED_IDS`). */
+const BUILT_IN: ReadonlySet<string> = new Set(['fireworks', 'amd', 'claude', 'anthropic', 'openai']);
+
+/** A server the person added whose place the PC can't say: it may even be on the PC. */
+export const isUnplacedServer = (place: { provider: string | null; network: ProviderNetwork }): boolean =>
+    place.network === null && !!place.provider && !BUILT_IN.has(place.provider);
 
 export interface ConsentAsk {
     /** Asks with the same key share one sheet and one answer. */

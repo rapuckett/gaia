@@ -6852,6 +6852,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.lead': "يعمل {model} على خوادم {provider} وليس على الكمبيوتر لديك. أثناء استخدامك له، يتلقى {provider}:",
     'mobileApp.cloudConsent.leadNetwork': "يعمل {model} على {provider}، وهو خادم على شبكتك. أثناء استخدامك له، يتلقى {provider}:",
     'mobileApp.cloudConsent.leadThisPc': "يعمل {model} على {provider}، وهو خادم يعمل على الكمبيوتر لديك. أثناء استخدامك له، يتلقى {provider}:",
+    'mobileApp.cloudConsent.leadAdded': "يعمل {model} على {provider}، وهو خادم أضفته أنت. ما دمت تستخدمه، يحصل {provider} على:",
     'mobileApp.cloudConsent.gets.messages': "رسائلك وإجابات GAIA",
     'mobileApp.cloudConsent.gets.memories': "ذكرياتك المحفوظة",
     'mobileApp.cloudConsent.gets.reads': "كل ما يقرؤه GAIA من أجلك، مثل الملفات والبريد الإلكتروني وصفحات الويب",

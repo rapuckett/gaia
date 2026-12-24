@@ -416,17 +416,17 @@ describe('what the PC reports', () => {
         expect(placeOfImages(active({}))).toEqual({ where: 'unknown' });
     });
 
-    it("a yes to a server on the person's network doesn't cover the same provider on the internet", async () => {
-        const studio = (network: string) => ({ inference_remote: true, inference_provider: 'studio', inference_provider_name: 'Studio server', inference_provider_network: network });
-        expect(placeOfChat(studio('local_network') as never)).toMatchObject({ network: 'local_network' });
-        const { client, out, state } = pc(studio('local_network'));
+    it.each([['local_network', 'internet'], ['local_network', null], ['this_pc', 'local_network'], [null, 'internet']])('a yes to an added server at %s asks again once it is at %s', async (from, to) => {
+        const studio = (network: string | null) => ({ inference_remote: true, inference_provider: 'studio', inference_provider_name: 'Studio server', inference_provider_network: network });
+        expect(placeOfChat(studio(from) as never)).toMatchObject({ network: from });
+        const { client, out, state } = pc(studio(from));
         const first = send(client);
         await settle();
         await answer(true);
         await first;
         await send(client);
         expect(out).toHaveLength(2);
-        state.session = studio('internet') as never;
+        state.session = studio(to) as never;
         const moved = expect(send(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
         await settle();
         expect(asks()).toHaveLength(1);

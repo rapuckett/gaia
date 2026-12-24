@@ -7020,6 +7020,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.lead': "{model} funciona en los servidores de {provider}, no en tu PC. Mientras lo usas, {provider} recibe:",
     'mobileApp.cloudConsent.leadNetwork': "{model} funciona en {provider}, un servidor de tu red. Mientras lo usas, {provider} recibe:",
     'mobileApp.cloudConsent.leadThisPc': "{model} funciona en {provider}, un servidor que se ejecuta en tu PC. Mientras lo usas, {provider} recibe:",
+    'mobileApp.cloudConsent.leadAdded': "{model} funciona en {provider}, un servidor que agregaste. Mientras lo usas, {provider} recibe:",
     'mobileApp.cloudConsent.gets.messages': "tus mensajes y las respuestas de GAIA",
     'mobileApp.cloudConsent.gets.memories': "tus recuerdos guardados",
     'mobileApp.cloudConsent.gets.reads': "todo lo que GAIA lee para ti, como archivos, correos y páginas web",

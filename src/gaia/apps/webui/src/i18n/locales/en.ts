@@ -6858,6 +6858,7 @@ export const enMessages = {
     'mobileApp.cloudConsent.lead': "{model} runs on {provider}'s servers, not on your PC. While you use it, {provider} gets:",
     'mobileApp.cloudConsent.leadNetwork': "{model} runs on {provider}, a server on your network. While you use it, {provider} gets:",
     'mobileApp.cloudConsent.leadThisPc': "{model} runs on {provider}, a server running on your PC. While you use it, {provider} gets:",
+    'mobileApp.cloudConsent.leadAdded': "{model} runs on {provider}, a server you added. While you use it, {provider} gets:",
     'mobileApp.cloudConsent.gets.messages': "your messages and GAIA's answers",
     'mobileApp.cloudConsent.gets.memories': "your saved memories",
     'mobileApp.cloudConsent.gets.reads': "anything GAIA reads for you, such as files, email and web pages",

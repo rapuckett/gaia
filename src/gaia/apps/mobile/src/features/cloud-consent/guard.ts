@@ -7,7 +7,7 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -69,10 +69,11 @@ export function placeOfImages(active: ReportedActive): ModelPlace {
     return place.where === 'cloud' ? place : { where: 'unknown' };
 }
 
-/** What a yes is remembered under; null when it can't be. A server on the person's own network is not the same place once it moves to the internet. */
+/** What a yes is remembered under; null when it can't be. A server the person added is not the same place once the PC reports it somewhere else. */
 export function rememberedAs(place: ModelPlace): string | null {
     if (place.where !== 'cloud' || !place.provider) return null;
-    return isOwnServer(place.network) ? `${place.provider}@${place.network}` : place.provider;
+    if (isOwnServer(place.network)) return `${place.provider}@${place.network}`;
+    return isUnplacedServer(place) ? `${place.provider}@unplaced` : place.provider;
 }
 
 const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>
