@@ -48,7 +48,7 @@ const SAYS: Record<string, RegExp> = {
     paused: /^Paused\. 12\.4 GB of 46\.9 GB downloaded\.$/,
     checking: /^Checking the downloaded files \(12 of 37\)\.$/,
     'not-enough-space': /^This phone needs 48\.9 GB free and has 40\.0 GB\.$/,
-    ready: /^Large is ready \(46\.9 GB\)\.$/,
+    ready: /^Qwen4 35B is ready \(46\.9 GB\)\.$/,
     'last-crash': /^The last offline run stopped while reading your message\. Share run log in Settings › Advanced › Developer sends the details\.$/,
     // The whole reply, once the fake engine has streamed every piece and ended the turn.
     chatting: /^A few names for a dog who loves the trail: .* Scout and Ridge are short enough to call across a windy ridge\.$/,
@@ -59,11 +59,11 @@ const SAYS: Record<string, RegExp> = {
     'import-checking': /^Checking the copied files \(12 of 37\)\.$/,
     'import-bad-hash': /^model-00006-of-00011\.safetensors from the copied folder didn't match, so GAIA is downloading just that file again over Wi\u2011Fi\.$/,
     'import-done': /^The copied model folder is in place\.$/,
-    picker: /^Qwen4 35B · 46\.9 GB · smarter, needs 8 GB of memory$/,
+    picker: /^Smaller and faster, but makes more mistakes than Qwen4 35B\. Check important answers\.$/,
     'picker-large-refused-memory': /^Needs 8 GB of memory; this phone has 4 GB\.$/,
     'picker-large-refused-storage': /^Needs 48\.9 GB free; this phone has 10\.2 GB\.$/,
     'small-downloading': /^700 MB of 1\.3 GB · about 8 min left$/,
-    'small-ready': /^Small is ready \(1\.3 GB\)\.$/,
+    'small-ready': /^Qwen3\.5 2B is ready \(1\.3 GB\)\.$/,
     'large-ready-small-selected': /^Downloaded$/,
     'share-log': /^Each offline reply adds a line: speed, time to first word, memory, heat and battery\. It never holds what you or the model wrote\.$/,
     'share-log-empty': /^No run log yet: it starts with the first offline reply\.$/,
@@ -77,9 +77,6 @@ const SAYS: Record<string, RegExp> = {
     'new-chat-phone': /^Runs on this phone, with no PC\. Plain chat only: no tools, files or memory\.$/,
     'drawer-phone-chat': /^Pack list for a two-day hike$/,
     'settings-run-mode': /^Runs here with no PC\. Plain chat: no tools, files or memory\.$/,
-    'settings-small-withdrawn': /^Qwen3\.5 2B is off for now: it didn't pass GAIA's quality checks on phones\. Its download \(1\.3 GB\) stays on this phone, unused, until you delete it\.$/,
-    'sheet-small-withdrawn': /^To free the space, open Settings › Models › Run mode and delete it there\.$/,
-    'screen-small-withdrawn': /^Qwen3\.5 2B is off for now: .* until you delete it\.$/,
 };
 
 describeNative('/dev/offline', () => {

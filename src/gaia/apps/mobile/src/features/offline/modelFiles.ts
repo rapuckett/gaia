@@ -78,6 +78,36 @@ function smallPlan(pin: typeof SMALL_MODEL_PIN): OfflineDownloadPlan | null {
     return { repo: pin.repo!, revision: pin.revision!, files: [{ path: pin.file!, bytes: pin.bytes!, sha256: pin.sha256! }], copies: [] };
 }
 
+/** A figure the picker shows or enforces, with where it comes from. Only GAIA's own: pinned files, our limits, our measurements. */
+export interface ModelStat<T> {
+    value: T;
+    source: string;
+    date: string;
+}
+
+export interface MemoryNeed {
+    /** physical: installed memory, for a model that streams from flash; available: what iOS lets the app allocate now. */
+    kind: 'physical' | 'available';
+    bytes: number;
+    label: string;
+}
+
+const GIB = 1024 ** 3;
+
+/** The one table of the numbers the on-device rows show; a measured figure (tests, speed) joins it as a new column. */
+export const MODEL_STATS: Readonly<Record<OfflineModelKey, { download: ModelStat<number>; memory: ModelStat<MemoryNeed> }>> = {
+    small: {
+        download: { value: SMALL_MODEL_PIN.bytes ?? SMALL_APPROX_BYTES, source: 'size of the pinned GGUF', date: '2026-12-13' },
+        // os_proc_available_memory with the increased memory limit: the app's headroom, not the phone's RAM.
+        memory: { value: { kind: 'available', bytes: 2_000_000_000, label: '2 GB' }, source: "GAIA's limit, not a measured peak", date: '2026-12-13' },
+    },
+    large: {
+        download: { value: LARGE_PLAN.files.reduce((sum, f) => sum + f.bytes, 0), source: 'sum of the pinned files', date: '2026-12-13' },
+        // An 8 GB phone reports a bit under 8 GiB through ProcessInfo.physicalMemory, so the floor is 7 GiB.
+        memory: { value: { kind: 'physical', bytes: 7 * GIB, label: '8 GB' }, source: "GAIA's limit, not a measured peak", date: '2026-12-13' },
+    },
+};
+
 export interface OfflineModelEntry {
     key: OfflineModelKey;
     engineId: OfflineModelId;
@@ -85,17 +115,14 @@ export interface OfflineModelEntry {
     folder: string;
     /** As the picker names it, kept whole in a right-to-left line. */
     name: string;
+    /** Tagged Experimental, with a note that it makes more mistakes. */
+    experimental: boolean;
     /** Null while the pin is incomplete: nothing can be downloaded or imported. */
     plan: OfflineDownloadPlan | null;
-    /** The whole download, from the plan once there is one. */
+    /** The whole download. */
     bytes: number;
-    /** physical: installed memory, for a model that streams from flash; available: what iOS lets the app allocate now. */
-    memory: { kind: 'physical' | 'available'; bytes: number; label: string };
+    memory: MemoryNeed;
 }
-
-const GIB = 1024 ** 3;
-
-const LARGE_BYTES = LARGE_PLAN.files.reduce((sum, f) => sum + f.bytes, 0);
 
 export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>> = {
     small: {
@@ -103,10 +130,10 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
         engineId: 'qwen3.5-2b-q4',
         folder: 'Qwen3.5-2B-UD-Q4_K_XL',
         name: 'Qwen3.5 2B',
+        experimental: true,
         plan: smallPlan(SMALL_MODEL_PIN),
-        bytes: SMALL_MODEL_PIN.bytes ?? SMALL_APPROX_BYTES,
-        // os_proc_available_memory with the increased memory limit: the app's headroom, not the phone's RAM.
-        memory: { kind: 'available', bytes: 2_000_000_000, label: '2 GB' },
+        bytes: MODEL_STATS.small.download.value,
+        memory: MODEL_STATS.small.memory.value,
     },
     large: {
         key: 'large',
@@ -114,10 +141,10 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
         // Builds 40 to 42 named this folder; it stays the same so their downloads still open.
         folder: 'Qwen4-35B-A3B-NVFP4',
         name: 'Qwen4 35B',
+        experimental: false,
         plan: LARGE_PLAN,
-        bytes: LARGE_BYTES,
-        // An 8 GB phone reports a bit under 8 GiB through ProcessInfo.physicalMemory, so the floor is 7 GiB.
-        memory: { kind: 'physical', bytes: 7 * GIB, label: '8 GB' },
+        bytes: MODEL_STATS.large.download.value,
+        memory: MODEL_STATS.large.memory.value,
     },
 };
 
@@ -125,34 +152,23 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
 export const OFFLINE_MODEL_KEYS: readonly OfflineModelKey[] = ['small', 'large'];
 
 /**
- * The one switch for the Small model in the picker, the Runs on sheet and New chat. Off until it passes the phone eval (70%
- * overall, every safety task); its 2026-12-14 dry run scored 38%. The eval runner offers it either way.
+ * The one switch for the Small model in the picker, the Runs on sheet and New chat. On, tagged Experimental, though its
+ * 2026-12-14 dry run scored 38%, below the 70% bar (Rich, 2026-12-23).
  */
-export const SMALL_MODEL_OFFERED = false;
-
-let smallOffered = SMALL_MODEL_OFFERED;
-
-/** Tests and gallery scenes only: shows or hides the Small model as the flag would. */
-export function setSmallModelOfferedForTests(on: boolean = SMALL_MODEL_OFFERED): void {
-    smallOffered = on;
-}
-
-export function smallModelOffered(): boolean {
-    return smallOffered;
-}
+export const SMALL_MODEL_OFFERED = true;
 
 /** The models a person can pick, download or start a chat on. */
 export function offeredModelKeys(): readonly OfflineModelKey[] {
-    return smallOffered ? OFFLINE_MODEL_KEYS : OFFLINE_MODEL_KEYS.filter((key) => key !== 'small');
+    return SMALL_MODEL_OFFERED ? OFFLINE_MODEL_KEYS : OFFLINE_MODEL_KEYS.filter((key) => key !== 'small');
 }
 
 export function isOffered(key: OfflineModelKey): boolean {
     return offeredModelKeys().includes(key);
 }
 
-/** What the picker starts on: the Small model, which most phones can hold, while it is offered. */
+/** What the picker starts on. The Small model is experimental, so it is only ever a person's own pick. */
 export function defaultModelKey(): OfflineModelKey {
-    return smallOffered ? 'small' : 'large';
+    return 'large';
 }
 
 export function isModelKey(value: unknown): value is OfflineModelKey {

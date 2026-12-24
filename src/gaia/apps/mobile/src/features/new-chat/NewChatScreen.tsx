@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { withStarter } from '@webui/components/tryChips.core';
-import { bracketParts } from '@webui/i18n/registry';
+import { bracketParts, isolate } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, View, type ScrollView, TextInput } from 'react-native';
@@ -17,6 +17,8 @@ import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useCom
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
+import { ExperimentalBadge } from '@/features/offline/early';
+import { OFFLINE_MODELS } from '@/features/offline/modelFiles';
 import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
 import { startPhoneChat, useNextChatPlace } from '@/features/offline/placeSwitch';
 import { usePhoneWarmUp } from '@/features/offline/usePhoneWarmUp';
@@ -410,7 +412,17 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
-                                <Notice tone="info" role="note" message={t('mobileApp.offline.lede')} testID="new-chat-phone-lede" />
+                                <Stack gap="xs">
+                                    <Notice tone="info" role="note" message={t('mobileApp.offline.lede')} testID="new-chat-phone-lede" />
+                                    {OFFLINE_MODELS[phoneModel].experimental ? (
+                                        <Row gap="xs" align="center" wrap testID="new-chat-phone-experimental">
+                                            <Text role="caption" tone="secondary">
+                                                {isolate(OFFLINE_MODELS[phoneModel].name, 'ltr')}
+                                            </Text>
+                                            <ExperimentalBadge />
+                                        </Row>
+                                    ) : null}
+                                </Stack>
                             </Stack>
                         </Presence>
                     ) : null}

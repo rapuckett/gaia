@@ -27,7 +27,8 @@ import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloa
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
 import { defaultModelKey, isModelKey, isOffered, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, offeredModelKeys, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
-const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
+// Not '…offlineEngine.model': a Small pick saved under that key was moved to Large while Small was hidden, and stays there.
+const MODEL_KEY = 'gaia.mobile.offlineEngine.pick';
 
 // The dev gallery's stand-in for the native module; null everywhere else.
 let galleryEngine: OfflineEngineNative | null = null;
@@ -654,14 +655,9 @@ export function someModelFits(state: Pick<OfflineState, 'device' | 'models'>): b
     return offeredModelKeys().some((key) => modelFit(OFFLINE_MODELS[key], state.device, state.models[key].download).ok);
 }
 
-/** An offered model on this phone, ready to load: the selected one first. */
+/** A model on this phone, ready to load: the selected one first. An experimental one only when it is the selected one. */
 export function downloadedModel(state: Pick<OfflineState, 'selected' | 'models'>): OfflineModelKey | null {
-    if (isOffered(state.selected) && state.models[state.selected].download?.phase === 'ready') return state.selected;
-    return offeredModelKeys().find((key) => state.models[key].download?.phase === 'ready') ?? null;
-}
-
-/** The Small model's download, finished or not, while the build doesn't offer it: kept, unused, until the person deletes it. */
-export function withdrawnSmallDownload(state: Pick<OfflineState, 'models'>): OfflineDownloadState | null {
-    const download = state.models.small.download;
-    return !isOffered('small') && download && download.phase !== 'none' ? download : null;
+    const ready = (key: OfflineModelKey) => isOffered(key) && state.models[key].download?.phase === 'ready';
+    if (ready(state.selected)) return state.selected;
+    return offeredModelKeys().find((key) => !OFFLINE_MODELS[key].experimental && ready(key)) ?? null;
 }

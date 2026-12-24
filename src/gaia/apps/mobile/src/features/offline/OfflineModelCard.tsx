@@ -14,6 +14,7 @@ import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { backgroundLine, size, spaceNeeded, statusLine } from './downloadText';
 import { isModelKey, OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
+import { modelFacts, modelNote } from './modelText';
 import { useOfflineStore } from './offlineStore';
 
 /** What the engine needs in the model folder before it can load: the GGUF for the Small model, the checkpoint for the Large. */
@@ -37,7 +38,7 @@ function folderProblem(t: Translate, key: OfflineModelKey): string | null {
 }
 
 /**
- * The picker: the offered models (Small and Large, or Large alone while Small is off) as rows above the Model card. A model this phone can't hold stays on the list, disabled,
+ * The picker: the offered models as rows above the Model card, each with its bullets. A model this phone can't hold stays on the list, disabled,
  * with the reason and real numbers under it; nothing is hidden and nothing is chosen for the person.
  */
 export function OfflineModelPicker() {
@@ -54,11 +55,10 @@ export function OfflineModelPicker() {
         const onPhone = models[key].download?.phase === 'ready';
         return {
             value: key,
-            label: t(key === 'small' ? 'mobileApp.offline.picker.small' : 'mobileApp.offline.picker.large'),
-            description:
-                key === 'small'
-                    ? t('mobileApp.offline.picker.smallDetail', { name, size: size(model.bytes) })
-                    : t('mobileApp.offline.picker.largeDetail', { name, size: size(model.bytes), memory: isolate(model.memory.label, 'ltr') }),
+            label: name,
+            tag: model.experimental ? { label: t('setup.label.experimental'), tone: 'warning' as const } : undefined,
+            description: modelNote(t, key),
+            facts: modelFacts(t, key),
             disabled: !fit.ok,
             // A refusal outranks the model being on the phone.
             note: refusal ? { text: refusal, tone: 'warning' as const } : onPhone ? { text: t('mobileApp.offline.model.downloaded'), tone: 'success' as const } : undefined,
@@ -110,7 +110,7 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
     // Memory: the phone can't hold this model at all, so neither Download nor Load is offered.
     const memoryRefusal = !fit.ok && fit.kind !== 'storage' ? fitReason(t, model, fit) : null;
     const spaceLine = free === null ? null : tooFull ? t('mobileApp.offline.download.tooFull', { need: size(need), free: size(free) }) : t('mobileApp.offline.download.free', { free: size(free) });
-    const modelName = t(key === 'small' ? 'mobileApp.offline.picker.small' : 'mobileApp.offline.picker.large');
+    const modelName = isolate(model.name, 'ltr');
     const line = download ? statusLine(download, eta, t, modelName, imported, stalled) : null;
     const leaveLine = phase === 'downloading' || phase === 'waitingWifi' || phase === 'checking' ? backgroundLine(notify, t) : null;
     const notice = () => downloadNotice(t, key);

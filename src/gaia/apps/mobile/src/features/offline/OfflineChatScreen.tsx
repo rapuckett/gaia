@@ -15,7 +15,6 @@ import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-en
 import { crashNoteKey } from './crashNote';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
-import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
 import { WhereChip } from './WhereChip';
 import { OnPhoneChip } from '../composer/OnPhoneChip';
@@ -149,7 +148,6 @@ export function OfflineChatScreen({ onBack, initialAsk, resume = false }: {
                 {phase === 'closed' || phase === 'loading' ? (
                     <Stack gap="md">
                         <OfflineModelPicker />
-                        <SmallWithdrawnNotice manage />
                         <OfflineModelCard initialAsk={initialAsk} />
                     </Stack>
                 ) : (

@@ -13,3 +13,9 @@ export function EarlyBadge({ early = ON_DEVICE_EARLY }: { /** Tests only. */ ear
     if (!early) return null;
     return <Badge label={t('mobileApp.models.early')} accessibilityLabel={t('mobileApp.models.earlyLabel')} tone="neutral" />;
 }
+
+/** The PC's "Experimental" tag, on an on-device model that makes more mistakes. */
+export function ExperimentalBadge() {
+    const t = useT();
+    return <Badge label={t('setup.label.experimental')} tone="warning" />;
+}

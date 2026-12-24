@@ -7,16 +7,16 @@ import { View } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
-import { FirstLine, Icon, Notice, Presence, Pressable, ProgressLine, Row, SmallButton, Stack, Text, useTheme } from '@/ui';
+import { FactList, FirstLine, Icon, Notice, Presence, Pressable, ProgressLine, Row, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { Check, Smartphone } from '@/ui/icons';
 
 import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { size, statusLine } from './downloadText';
-import { EarlyBadge, ON_DEVICE_EARLY } from './early';
+import { EarlyBadge, ExperimentalBadge, ON_DEVICE_EARLY } from './early';
 import { OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
+import { modelFacts, modelNote } from './modelText';
 import { useOfflineStore } from './offlineStore';
-import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 
 const ICON_BOX = 16;
 
@@ -64,12 +64,16 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
         const name = isolate(model.name, 'ltr');
         const picked = current === key;
         const percent = download && download.totalBytes > 0 ? Math.min(100, Math.floor((download.receivedBytes / download.totalBytes) * 100)) : 0;
+        const facts = modelFacts(t, key);
+        const note = modelNote(t, key);
+        const tag = model.experimental ? t('setup.label.experimental') : showEarly ? t('mobileApp.models.earlyLabel') : null;
+        // The bullets say the size; this line is only what has happened to it.
         const meta = ready
-            ? t('mobileApp.models.phone.onPhone', { size: size(download?.totalBytes || model.bytes) })
+            ? t('mobileApp.offline.model.downloaded')
             : refusal
               ? refusal
               : phase === 'none'
-                ? t('mobileApp.models.phone.notDownloaded', { size: size(model.bytes) })
+                ? null
                 : phase === 'downloading' && !stalled
                   ? t('mobileApp.models.phone.downloading', { n: isolate(String(percent), 'ltr') })
                   : (statusLine(download!, eta, t, name, imported, stalled)?.text ?? null);
@@ -98,7 +102,7 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                             onPress={onPress}
                             disabled={!onPress}
                             aria-selected={picked}
-                            accessibilityLabel={[model.name, showEarly ? t('mobileApp.models.earlyLabel') : null, meta].filter(Boolean).join(', ')}
+                            accessibilityLabel={[model.name, tag, note, ...facts.map((f) => `${f.label} ${f.value}`), meta].filter(Boolean).join(', ')}
                             testID={`phone-model-row-${key}`}
                         >
                             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
@@ -113,8 +117,14 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                                             <Text role="ui" weight={picked ? 'semibold' : 'medium'} tone={refusal ? 'muted' : undefined} numberOfLines={2}>
                                                 {model.name}
                                             </Text>
-                                            <EarlyBadge early={showEarly} />
+                                            {model.experimental ? <ExperimentalBadge /> : <EarlyBadge early={showEarly} />}
                                         </Row>
+                                        {note ? (
+                                            <Text role="caption" tone="muted" testID={`phone-model-note-${key}`}>
+                                                {note}
+                                            </Text>
+                                        ) : null}
+                                        <FactList facts={facts} testID={`phone-model-facts-${key}`} />
                                         {meta ? (
                                             <Text role="caption" tone={metaTone} testID={`phone-model-meta-${key}`}>
                                                 {meta}
@@ -172,7 +182,6 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                 </>
             )}
             {keys.map(row)}
-            {keys.includes('small') ? null : <SmallWithdrawnNotice />}
             {pressed && storeError ? (
                 <Presence show kind="height">
                     <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />

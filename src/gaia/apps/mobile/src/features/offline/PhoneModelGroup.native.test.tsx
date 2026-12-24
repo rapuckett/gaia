@@ -11,16 +11,12 @@ import { ThemeProvider } from '@/ui';
 
 import { PhoneModelGroup } from './PhoneModelGroup';
 import { setOfflineNotifier, stopFollowingDownloads, useOfflineStore } from './offlineStore';
-import { OFFLINE_MODEL_KEYS, setSmallModelOfferedForTests } from './modelFiles';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-// These cover the Small model as offered; the flag-off tests turn it back off.
 const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
-beforeEach(() => setSmallModelOfferedForTests(true));
-afterEach(() => setSmallModelOfferedForTests());
 const ISOLATES = /[⁦-⁩]/g;
 const GIB = 1024 ** 3;
 
@@ -57,7 +53,7 @@ describeNative('the model sheet\'s "On this phone" group', () => {
 
     it('chooses a downloaded model in one tap', async () => {
         const { onChoose } = await show({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('ready') });
-        expect(textOf('phone-model-meta-small')).toBe('On this phone · 1.3 GB');
+        expect(textOf('phone-model-meta-small')).toBe('Downloaded');
         await fireEvent.press(screen.getByTestId('phone-model-row-small'));
         expect(onChoose).toHaveBeenCalledWith('small');
     });
@@ -77,7 +73,9 @@ describeNative('the model sheet\'s "On this phone" group', () => {
 
     it('offers Download for a model that fits but is not here, and says so when its row is tapped', async () => {
         const { engine, onChoose } = await show({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none') });
-        expect(textOf('phone-model-meta-small')).toBe('1.3 GB · not downloaded');
+        expect(screen.queryByTestId('phone-model-meta-small')).toBeNull();
+        expect(textOf('phone-model-facts-small')).toBe('•Download:1.3 GB•Memory:needs 2 GB free');
+        expect(textOf('phone-model-facts-large')).toBe('•Download:46.9 GB•Memory:needs an 8 GB phone');
         await fireEvent.press(screen.getByTestId('phone-model-row-small'));
         expect(onChoose).not.toHaveBeenCalled();
         expect(textOf('phone-model-hint-small')).toBe('Download Qwen3.5 2B first.');
@@ -101,10 +99,13 @@ describeNative('the model sheet\'s "On this phone" group', () => {
         expect(screen.getByTestId('phone-model-row-large')).toBeDisabled();
     });
 
-    it('tags every row "Early" with its spoken meaning, adds the Early line, and drops both with the flag off', async () => {
+    it('tags Small "Experimental" with its note and Large "Early", and drops Early and its line with the flag off', async () => {
         await show({ smallDownload: downloadState('ready', {}, 'small') });
-        expect(screen.getAllByText('Early')).toHaveLength(2);
-        expect(screen.getAllByLabelText('Early: still being tested on phones').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText('Experimental')).toHaveLength(1);
+        expect(textOf('phone-model-note-small')).toBe('Smaller and faster, but makes more mistakes than Qwen4 35B. Check important answers.');
+        expect(screen.queryByTestId('phone-model-note-large')).toBeNull();
+        expect(screen.getAllByText('Early')).toHaveLength(1);
+        expect(screen.getAllByLabelText('Early: still being tested on phones').length).toBeGreaterThanOrEqual(1);
         expect(textOf('phone-model-early-lede')).toBe("Early: answers can be slower or less reliable than on your PC while it's being tested.");
         stopFollowingDownloads();
         await show({ smallDownload: downloadState('ready', {}, 'small') }, { early: false });
@@ -115,36 +116,5 @@ describeNative('the model sheet\'s "On this phone" group', () => {
     it('marks the model the chat runs on', async () => {
         await show({ smallDownload: downloadState('ready', {}, 'small') }, { current: 'small' });
         expect(screen.getByTestId('phone-model-row-small').props.accessibilityState).toMatchObject({ selected: true });
-    });
-});
-
-describeNative('the "On this phone" group with the Small model turned off (SMALL_MODEL_OFFERED)', () => {
-    beforeEach(() => {
-        setSmallModelOfferedForTests(false);
-        useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true);
-        setOfflineNotifier(fakeNotifier());
-    });
-    afterEach(() => {
-        stopFollowingDownloads();
-        setOfflineNotifier(null);
-        mockNative = null;
-    });
-
-    it('lists Large alone, and tells a phone with Small why it is gone and where to delete it', async () => {
-        await show({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('ready') });
-        expect(screen.queryByTestId('phone-model-row-small')).toBeNull();
-        expect(screen.getByTestId('phone-model-row-large')).toBeTruthy();
-        expect(textOf('offline-small-withdrawn')).toContain("Qwen3.5 2B is off for now: it didn't pass GAIA's quality checks on phones.");
-        expect(textOf('offline-small-withdrawn')).toContain('open Settings › Models › Run mode and delete it there.');
-    });
-
-    it('lists every model, Small included, where the eval runner asks for all of them', async () => {
-        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
-        mockNative = engine.native;
-        const onChoose = jest.fn();
-        await render(<PhoneModelGroup current="large" onChoose={onChoose} keys={OFFLINE_MODEL_KEYS} />, { wrapper });
-        await fireEvent.press(screen.getByTestId('phone-model-row-small'));
-        expect(onChoose).toHaveBeenCalledWith('small');
-        expect(screen.queryByTestId('offline-small-withdrawn')).toBeNull();
     });
 });
