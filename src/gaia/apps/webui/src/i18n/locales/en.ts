@@ -4745,6 +4745,7 @@ export const enMessages = {
     'settings.advanced.noneLoaded': 'None loaded',
     'settings.advanced.loadsFirst': 'None loaded yet — it loads with the first message.',
     'settings.advanced.loadsWhenBack': 'It loads once the model server is back.',
+    'settings.advanced.placeUnknown': "GAIA can't tell whether this model runs on this PC or with a cloud provider.",
     'settings.advanced.expected': 'Expected: {name}',
     'settings.advanced.disk': 'Disk space free',
     'settings.advanced.diskLow': 'Local models need about {need} — only {size} free',

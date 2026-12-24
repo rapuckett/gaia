@@ -19797,6 +19797,22 @@
         "default": "Gemma-4-E4B-it-GGUF",
         "title": "Default Model Name"
       },
+      "default_model_place": {
+        "anyOf": [
+          {
+            "enum": [
+              "this_pc",
+              "cloud",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Default Model Place"
+      },
       "default_model_size_gb": {
         "anyOf": [
           {

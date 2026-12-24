@@ -67,7 +67,8 @@ struct StdioOptions {
     std::chrono::milliseconds confirmTimeout = std::chrono::minutes(15);
 };
 
-/// "fireworks" or "amd" for a cloud model Lemonade routes to, "" for a local one.
+/// "fireworks" or "amd" when the id names one of them; "" otherwise, which is not proof of local:
+/// Agent::resolveCloudProvider and Agent::provenLocal read the server's catalog for that.
 std::string cloudProviderOf(const std::string& modelId);
 
 /// Point `cfg` at `modelId` the way this transport runs it: cloud models call

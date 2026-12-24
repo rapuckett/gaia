@@ -4770,10 +4770,20 @@ def _agent_location(agent) -> InferenceLocation | None:
     """Where *agent*'s turn was answered, or None when it cannot say.
 
     Only the agent's live client knows its backend; a bare model id would call
-    an agent on a remote backend local.
+    an agent on a remote backend local. A local answer stands only with the
+    proof :func:`model_place` asks for.
     """
     locate = getattr(agent, "_inference_location", None)
-    return locate() if callable(locate) else None
+    if not callable(locate):
+        return None
+    location = locate()
+    if location.remote:
+        return location
+    try:
+        return model_place(location.model)
+    except HybridConfigError as exc:
+        logger.warning("Can't tell where %s ran: %s", location.model, exc)
+        return None
 
 
 def _turn_summary(
@@ -4821,8 +4831,11 @@ def _undo_link_warning_event(message: str) -> str:
 _DEVICE_NAMES = (("npu", "NPU"), ("gpu", "GPU"), ("cpu", "CPU"))
 
 
-def _turn_location(model_id: str) -> InferenceLocation:
-    """Where a turn with *model_id* was answered; needs no Lemonade."""
+def _turn_location(model_id: str) -> InferenceLocation | None:
+    """Where a turn with *model_id* was answered, or None when nothing proves it.
+
+    Needs no Lemonade: local only on :func:`model_place`'s evidence.
+    """
     from gaia.llm.hybrid import start_model
 
     model_id = start_model(model_id)
@@ -4831,9 +4844,7 @@ def _turn_location(model_id: str) -> InferenceLocation:
         return resolve_inference_location(
             provider_kwargs["claude_model"], use_claude=True
         )
-    return resolve_inference_location(
-        model_id, cloud_provider_lookup=_ui_cloud_provider
-    )
+    return model_place(model_id)
 
 
 def _turn_route(result: Any) -> Optional[dict]:
@@ -4852,9 +4863,12 @@ def _ran_on(model_id: Optional[str], route: Optional[dict], agent: Any = None):
     return (route or {}).get("model") or _effective_model(agent, model_id)
 
 
-def _cloud_place(loc: InferenceLocation) -> Optional[str]:
-    """A cloud turn's place, e.g. "via Fireworks AI"; None for a local one."""
-    return f"via {loc.display}" if loc.remote else None
+def _cloud_place(loc: InferenceLocation | None) -> Optional[str]:
+    """A cloud turn's place, e.g. "via Fireworks AI"; None for a local or unknown one.
+
+    Hybrid with more than one cloud names none (an empty provider).
+    """
+    return f"via {loc.display}" if loc and loc.remote and loc.provider else None
 
 
 def turn_takes_the_line(
@@ -4873,7 +4887,8 @@ def turn_takes_the_line(
         model_id, _ctx = resolve_session_model(
             session, agent_type, db.get_setting("custom_model"), _agent_registry
         )
-        return not (model_id and _turn_location(model_id).remote)
+        place = _turn_location(model_id) if model_id else None
+        return not (place and place.remote)
     except Exception as exc:  # pylint: disable=broad-except
         # The turn resolves its model again and reports this error itself.
         logger.warning(
@@ -7359,7 +7374,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                             stats_resp.status_code,
                             redact_url_userinfo(base_url),
                         )
-                    if not turn_location.remote:
+                    if turn_location is not None and not turn_location.remote:
                         turn_place = await _local_place(
                             ran_on, stats_client, base_url, _auth
                         )

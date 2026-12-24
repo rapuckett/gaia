@@ -22,6 +22,7 @@ import { SaveError } from './SaveError';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import '../SettingsModal.css';
 import { Presence } from '../motion';
+import { defaultModelPlace } from '../../utils/modelPlace.core';
 
 /** Model server status and choice, logs, and the custom model id. */
 export function AdvancedSettings() {
@@ -121,7 +122,8 @@ export function AdvancedSettings() {
 
 
     // A cloud model runs off this PC: no device, download, load or context to manage.
-    const cloudModel   = !!status?.default_model_is_cloud;
+    const place        = status ? defaultModelPlace(status) : null;
+    const cloudModel   = place === 'cloud';
     // A model Lemonade doesn't have (e.g. a mistyped custom ID) can't be loaded, so offer no Load.
     const wrongModel   = !cloudModel && !!(status?.lemonade_running && status.model_loaded && status.expected_model_loaded === false && status.model_downloaded !== false);
     const smallContext = !cloudModel && !!(status?.lemonade_running && status.model_loaded && status.context_size_sufficient === false);
@@ -171,10 +173,12 @@ export function AdvancedSettings() {
                                 label={t('settings.section.model')}
                                 value={cloudModel && modelName ? displayModelName(modelName) : status.model_loaded ? displayModelName(status.model_loaded) : t('settings.advanced.noneLoaded')}
                                 ok={cloudModel ? !!modelName : !!status.model_loaded && status.expected_model_loaded !== false}
-                                hint={cloudModel ? undefined : !status.model_loaded
-                                    ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
-                                    : status.expected_model_loaded === false
+                                hint={cloudModel ? undefined
+                                    : status.model_loaded && status.expected_model_loaded === false
                                     ? t('settings.advanced.expected', { name: modelName ?? '' })
+                                    : place === 'unknown' ? t('settings.advanced.placeUnknown')
+                                    : !status.model_loaded
+                                    ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
                                     : undefined}
                             />
                             <StatusRow
