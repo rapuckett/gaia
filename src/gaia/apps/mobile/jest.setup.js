@@ -33,6 +33,7 @@ jest.mock('react-native-reanimated', () => {
         useSharedValue: (value) => require('react').useRef({ value, set(next) { this.value = next; } }).current,
         withRepeat: (value) => value,
         withSequence: (value) => value,
+        withDelay: (ms, value) => value,
         withTiming: (value) => value,
     };
 });

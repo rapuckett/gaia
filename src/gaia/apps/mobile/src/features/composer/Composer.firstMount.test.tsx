@@ -20,6 +20,7 @@ jest.mock('react-native-reanimated', () => {
         default: { View: AnimatedView, createAnimatedComponent: (c: unknown) => c },
         FadeIn: fade,
         FadeOut: fade,
+        ReduceMotion: { Never: 'never', System: 'system' },
         Easing: { bezier: () => undefined },
         LinearTransition: { duration() { return this; }, easing() { return this; } },
         useAnimatedStyle: () => ({}),

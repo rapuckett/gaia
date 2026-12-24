@@ -77,6 +77,7 @@ from ..utils import (
 )
 from .files import device_pick_refusal
 from .memory import _get_store as get_memory_store
+from .providers import provider_network
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +172,12 @@ def _resolved_session_response(
     return session_to_response(session, effective_model=effective_model).model_copy(
         update={
             "inference_remote": loc.remote,
-            "inference_provider": loc.provider,
-            "inference_provider_name": loc.display,
-            "inference_description": loc.notice() if loc.model else None,
+            "inference_provider": loc.provider or None,
+            "inference_provider_name": loc.display or None,
+            "inference_provider_network": provider_network(loc.provider),
+            "inference_description": (
+                loc.notice() if loc.model and loc.provider else None
+            ),
         }
     )
 

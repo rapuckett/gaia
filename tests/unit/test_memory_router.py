@@ -846,6 +846,10 @@ class TestListKnowledgeSensitiveDefault:
 # ===========================================================================
 
 
+def _model_on_this_pc() -> None:
+    """Confirms the model, as an agent on a local one does."""
+
+
 class TestConsolidateEndpoint:
     """Test POST /api/memory/consolidate endpoint."""
 
@@ -853,7 +857,9 @@ class TestConsolidateEndpoint:
     def reset_consolidate_fn(self):
         """Ensure _consolidate_fn is None before and after each test."""
         memory_router_mod._consolidate_fn = None
+        memory_router_mod._confirm_upkeep_fn = _model_on_this_pc
         yield
+        memory_router_mod._confirm_upkeep_fn = None
         memory_router_mod._consolidate_fn = None
 
     def test_consolidate_returns_503_when_no_agent(self, client):
@@ -1044,7 +1050,9 @@ class TestReconcileEndpoint:
     def reset_reconcile_fn(self):
         """Ensure _reconcile_fn is None before and after each test."""
         memory_router_mod._reconcile_fn = None
+        memory_router_mod._confirm_upkeep_fn = _model_on_this_pc
         yield
+        memory_router_mod._confirm_upkeep_fn = None
         memory_router_mod._reconcile_fn = None
 
     def test_reconcile_standalone_derives_dim_from_vectors(self, client, test_store):

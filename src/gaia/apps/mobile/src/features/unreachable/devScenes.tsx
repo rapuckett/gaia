@@ -11,6 +11,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { NAV_ENTRIES } from '@/features/chats/navEntries';
+import { useWaitingScene } from '@/features/composer/queueScenes';
 import { NewChatScreen } from '@/features/new-chat';
 import { ConnectionOverride } from '@/features/pairing/routes';
 import { setPairingService } from '@/features/pairing/registry';
@@ -35,6 +36,8 @@ export interface UnreachableScene {
     tailnet?: boolean;
     /** It never answered this phone, so there is no "Last connected". */
     never?: boolean;
+    /** Messages sent meanwhile, waiting in the new chat. */
+    waiting?: readonly string[];
     /** The real start: "Starting GAIA…" over a PC that says nothing. */
     launch?: boolean;
     /** A check goes unanswered, so "Checking…" stays its full 5 s. */
@@ -51,6 +54,8 @@ export const UNREACHABLE_SCENES = {
     sheet: { screen: 'chat', sheet: true },
     'sheet-tailscale': { screen: 'chat', sheet: true, tailnet: true },
     'sheet-never-connected': { screen: 'chat', sheet: true, never: true },
+    'sheet-waiting': { screen: 'chat', sheet: true, waiting: ['Summarize the board notes for me', 'Then draft the invitation'] },
+    waiting: { screen: 'chat', waiting: ['Summarize the board notes for me', 'Then draft the invitation'] },
     'sheet-checking': { screen: 'chat', sheet: true, slowCheck: true },
     launch: { screen: 'chat', launch: true },
     back: { screen: 'chat', backAfterMs: 5_000 },
@@ -103,6 +108,7 @@ function Body({ scene }: { scene: UnreachableScene }) {
 }
 
 function Hosted({ scene, children }: { scene: UnreachableScene; children: ReactNode }) {
+    useWaitingScene('', scene.waiting);
     useEffect(() => {
         if (scene.sheet) useUnreachableSignStore.setState({ open: true });
     }, [scene]);

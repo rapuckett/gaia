@@ -21,6 +21,7 @@ import { Activity, Check, Download, Ellipsis, Eye, EyeOff, PanelRight, X } from 
 import { DocsBar } from './DocsBar';
 import { failureNotice } from './failureText';
 import { PinnedArea } from './PinnedArea';
+import { useKeyboardUp } from './useKeyboardUp';
 
 /** Below this window width Download and the private toggle move into a More menu, so the title keeps room. */
 const NARROW_WIDTH = 400;
@@ -55,6 +56,8 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     const [exporting, setExporting] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
     const { width } = useWindowDimensions();
+    // At the largest text a second title line would push the message box under the keyboard.
+    const keyboardUp = useKeyboardUp();
     const narrow = width < NARROW_WIDTH;
     const signShown = useUnreachableSignStore((s) => s.shown);
     // On a narrow phone the sign takes the session panel button's place, so the title loses no room to it.
@@ -125,7 +128,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
             accessibilityLabel={shownTitle ? t('row.renameAria', { title: shownTitle }) : undefined}
             testID="chat-title"
         >
-            <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>
+            <Text role="title" weight="semibold" numberOfLines={1} largeLines={keyboardUp ? 1 : 2}>
                 {shownTitle}
             </Text>
         </Pressable>

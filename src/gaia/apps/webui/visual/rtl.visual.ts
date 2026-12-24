@@ -10283,6 +10283,55 @@ test('calendar approval fits a phone (ar)', async ({ page }, info) => {
     await expect(actions).toBeInViewport();
 });
 
+/** A reply that asks one approval and stays open. */
+async function replyWithApproval(page: Page, request: Record<string, unknown>): Promise<void> {
+    const line = JSON.stringify({ type: 'permission_request', confirm_id: 'perm-titles', ...request });
+    await page.addInitScript((data) => {
+        const realFetch = window.fetch;
+        window.fetch = (input, init) => (String(input).endsWith('/chat/send')
+            ? Promise.resolve(new Response(new ReadableStream({
+                start: (out) => out.enqueue(new TextEncoder().encode(`data: ${data}\n\n`)),
+            }), { headers: { 'Content-Type': 'text/event-stream' } }))
+            : realFetch(input, init));
+    }, line);
+}
+
+const TITLE_FOLDER = '/Users/ada/projects/quarterly-reports-2026/regional-breakdowns';
+const TITLE_LONG = `${TITLE_FOLDER}/${'north-west-region-summary-'.repeat(4)}final.md`;
+const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title: RegExp }> = {
+    command: { request: { tool: 'run_shell_command', tool_label: 'Running a command', args: { command: 'git status --short', working_directory: '/Users/ada/projects' }, always_scope: 'git status' }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+    'file-changes': {
+        request: {
+            tool: 'write_files', tool_label: 'write_files', always_scope: `new files in ${TITLE_FOLDER}`,
+            args: { folder: TITLE_FOLDER, files: [...Array.from({ length: 6 }, (_, i) => ({ path: `${TITLE_FOLDER}/section-${i + 1}.md`, content: `row ${i}` })), { path: TITLE_LONG, content: 'long' }], _risk_note: "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back." },
+        },
+        title: /Save 7 new files\?|هل تريد حفظ 7/,
+    },
+    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' }, always_scope: 'mcp:tide:tide_height', always_label: 'tide_height (tide)' }, title: /Let GAIA use Harbour|هل تسمح لـ GAIA/ },
+    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+};
+
+for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
+    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 390, 844]] as const) {
+        test(`approval titles, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
+            await page.locator('textarea').first().fill('Go ahead');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card-title')).toHaveText(title);
+            await expect(page.locator('.perm-card-actions')).toBeVisible();
+            if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
+            if (name === 'file-changes') await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+            if (name === 'connector') {
+                await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
+                await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
+            }
+            await page.locator('.perm-card').screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}.png`) });
+            await page.screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}-page.png`) });
+        });
+    }
+}
+
 /** Colors the desktop window would refuse: main.cjs takes only #rrggbb. */
 const refusedColors = (page: Page): Promise<string[]> =>
     page.evaluate(() =>
@@ -17283,6 +17332,41 @@ for (const locale of ['de', 'ar'] as const) {
             : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في كل المحادثات');
         await shot(page, `permission-always-sentence-everywhere-${locale}`);
     });
+}
+
+const LONG_ALWAYS_CASES = [
+    { id: 'file', tool: 'write_file', scope: 'write_file on quarterly-financial-summary-final-v2.xlsx', args: { file_path: '/private/tmp/plans/quarterly-financial-summary-final-v2.xlsx', content: 'x' } },
+    { id: 'folder', tool: 'write_file', scope: 'write_file on files in /private/tmp/a-very-long-project-folder-name-2026', args: { file_path: '/private/tmp/a-very-long-project-folder-name-2026/a.md', content: 'x' } },
+    { id: 'commands', tool: 'bash_execute', scope: 'bash_execute:cmd:docker compose up --build --force-recreate', args: { command: 'docker compose up --build --force-recreate' } },
+] as const;
+
+for (const locale of ['en', 'de', 'ar'] as const) {
+    for (const c of LONG_ALWAYS_CASES) {
+        test(`a long ${c.id} name is cut on the Always button, which stays within 3 lines at 320 (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: c.tool, tool_label: 'using a tool', confirm_id: `c-long-${c.id}`,
+                args: c.args, always_scope: c.scope, always_label: c.scope,
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('go');
+            await page.keyboard.press('Enter');
+            const always = page.locator('.perm-card').getByTestId('perm-always');
+            await expect(always).toBeVisible();
+            await expect(always).toContainText('…');
+            const text = await always.evaluate((el) => el.textContent ?? '');
+            expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
+            expect(text, 'three dots instead of one ellipsis').not.toContain('...');
+            const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
+            expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
+            const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));
+            expect(lines, 'the Always button runs past 3 lines').toBeLessThanOrEqual(4);
+            const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });
+            const labelPx = await always.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+            if (glossPx !== null) expect(glossPx).toBeLessThan(labelPx);
+            await shot(page, `permission-always-long-${c.id}-${locale}`);
+        });
+    }
 }
 
 /** What the PC sends now: keys and names, never English sentences. */

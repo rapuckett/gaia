@@ -525,6 +525,8 @@ _store_lock = threading.Lock()
 # Set from gaia.ui._chat_helpers when a ChatAgent is created.
 _consolidate_fn = None  # (max_sessions: int) -> Dict
 _reconcile_fn = None  # (max_pairs: int) -> Dict
+# Raises MemoryUpkeepHeld unless that agent's model runs here; registered with them.
+_confirm_upkeep_fn: Optional[Callable[[], None]] = None
 
 
 def _get_store():
@@ -1216,6 +1218,44 @@ def _one_maintenance_job(name: str):
         _maintenance_lock.release()
 
 
+_UPKEEP_NEEDS_THIS_PC = (
+    "Memory cleanup reads your older chats, so it only runs on a model on this "
+    "PC. Switch to one, send a message, then try again."
+)
+
+
+def _upkeep_refused(why: Exception | str) -> HTTPException:
+    logger.warning("[memory router] upkeep refused: %s", why)
+    return HTTPException(409, _UPKEEP_NEEDS_THIS_PC)
+
+
+def _require_model_on_this_pc(model: str) -> None:
+    """409 unless *model* is confirmed to run here; upkeep reads older chats into it."""
+    from gaia.llm.inference_location import runs_on_this_pc
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    try:
+        confirmed = runs_on_this_pc(model)
+    except LemonadeClientError as exc:
+        raise _upkeep_refused(exc) from exc
+    if not confirmed:
+        raise _upkeep_refused(f"{model} isn't confirmed to run here")
+
+
+@contextmanager
+def _agent_upkeep():
+    """Refuse up front, or when the agent's model stops being on this PC mid-run."""
+    from gaia.agents.base.memory import MemoryUpkeepHeld
+
+    if _confirm_upkeep_fn is None:
+        raise _upkeep_refused("no agent can say where its model runs")
+    try:
+        _confirm_upkeep_fn()
+        yield
+    except MemoryUpkeepHeld as exc:
+        raise _upkeep_refused(exc) from exc
+
+
 @router.post(
     "/api/memory/consolidate",
     response_model=MemoryConsolidateResponse,
@@ -1230,7 +1270,9 @@ def trigger_consolidation(
     Distils old conversation sessions into semantic knowledge entries.
     Returns ``{consolidated: int, extracted_items: int}``.
 
-    Requires an active ChatAgent session (start a chat first).
+    Requires an active ChatAgent session (start a chat first). Runs on that
+    session's model: 409 unless it is confirmed to run on this PC, asked again
+    before each model call. Sessions already distilled stay.
     """
     with _one_maintenance_job("consolidation"):
         if _consolidate_fn is None:
@@ -1240,8 +1282,10 @@ def trigger_consolidation(
                 "Send a chat message first to initialize the agent.",
             )
         try:
-            result = _consolidate_fn(max_sessions=max_sessions)
-            return result
+            with _agent_upkeep():
+                return _consolidate_fn(max_sessions=max_sessions)
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.error("[memory router] consolidation failed: %s", exc)
             raise HTTPException(500, f"Consolidation failed: {type(exc).__name__}")
@@ -1288,7 +1332,9 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
     Compares knowledge entries for contradictions and reinforcements using
     vector similarity search + LLM classification.  Works standalone — no
     active ChatAgent session required. Both paths run
-    ``gaia.agents.base.memory.reconcile_memories``, so they agree.
+    ``gaia.agents.base.memory.reconcile_memories``, so they agree, and both
+    return 409 unless the model is confirmed to run on this PC, asked again
+    before each model call. Verdicts already applied stay.
 
     Returns ``{pairs_checked, reinforced, contradicted, weakened, neutral}``.
     """
@@ -1296,7 +1342,10 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
         # If an active agent session is available, prefer it (uses its cached index)
         if _reconcile_fn is not None:
             try:
-                return _reconcile_fn(max_pairs=max_pairs)
+                with _agent_upkeep():
+                    return _reconcile_fn(max_pairs=max_pairs)
+            except HTTPException:
+                raise
             except Exception as exc:
                 logger.error("[memory router] agent reconcile failed: %s", exc)
                 raise HTTPException(
@@ -1324,8 +1373,10 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
                 # Created on first use: a run with no new pairs needs no LLM.
                 if not llm:
                     llm["model"] = resolve_local_chat_model()
-                    llm["client"] = create_client()
                 model = llm["model"]
+                _require_model_on_this_pc(model)
+                if "client" not in llm:
+                    llm["client"] = create_client()
                 raw = llm["client"].chat(
                     [
                         {"role": "system", "content": RECONCILIATION_SYSTEM_PROMPT},

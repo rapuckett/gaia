@@ -15,6 +15,7 @@ import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
+import { useKeepUnsent } from '@/features/composer/keepUnsent';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -29,6 +30,7 @@ import { sweepTempFiles } from '@/features/files/shareTemp';
 import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
+import { WaitingMessagesHost } from '@/features/new-chat/WaitingMessagesHost';
 import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
 import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
@@ -72,6 +74,11 @@ function createQueryClient(): QueryClient {
 // Only the root gate gets the route, so a navigation re-renders it alone; dev scenes that show the gate render their own.
 function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
+}
+
+/** Off in the gallery, whose scenes bring their own: two would each put up a sheet, and this one knows nothing of a scene's PC. */
+function RootUnreachableHost() {
+    return usePathname().startsWith('/dev/') ? null : <UnreachableHost />;
 }
 
 export default function RootLayout() {
@@ -134,7 +141,8 @@ export default function RootLayout() {
                         <PairingGate>
                         <RootSetupGate>
                             <PcReachHost />
-                            <UnreachableHost />
+                            <WaitingMessagesHost />
+                            <RootUnreachableHost />
                             <RoutingEffects />
                             <NotificationFeed />
                             <AppPolls />
@@ -157,5 +165,7 @@ export default function RootLayout() {
 /** Drops what one PC sent once the app talks to another, whatever changed it. */
 function PcDataReset() {
     useDropPcDataOnChange();
+    // After it: what that drop hands back still belongs to the old PC.
+    useKeepUnsent();
     return null;
 }

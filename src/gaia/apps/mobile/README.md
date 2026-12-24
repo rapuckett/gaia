@@ -26,6 +26,7 @@ changing the app.
 | Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |
 | Chat | Cards offer Copy and Share. There is no Print. | The share sheet covers it, and Print would need a new native dependency. |
 | Chat | The features-changed notice after a model switch also shows in Settings › Model, where phone users usually switch; the desktop shows it once at the app level. | Phone users switch models in Settings, and the notice would otherwise wait behind that screen. |
+| Chat | Messages waiting for GAIA to start, or for a PC that can't be reached, come back as Not sent after the app is closed, and go out only on Send again. The desktop keeps them waiting and sends them by itself. | A phone app can be closed for hours, so an old message shouldn't go out unasked when it opens again. |
 | Chat | The notifications list never allows a request. Its buttons are Open chat and Deny; the desktop's panel can answer in place. | The chat's card shows the whole request before you answer. |
 | Chat | Cards under an answer cover documents only (`.md`, `.markdown`, `.mdx`, `.txt`). The desktop also gives pictures and other files a card; on the phone those are in the session panel. | On a small screen, a card for every file would push the answer out of view. |
 | Chat | The composer shows no memory chip; memory is a setting (Settings), and a private chat shows a Private chip. | A chip for the default state ("Remember across chats") told nobody anything; only the unusual state earns a chip. |
@@ -159,6 +160,8 @@ Design conventions:
 - No colored side rails on cards, notices or banners; show severity with an icon and a tint or a
   hairline border.
 - Indent only what a disclosure reveals; content at the same level aligns to the gutter.
+- Nothing pops in or out. `Presence` fades or slides a thing in and out; use it by default. Use `Collapse` when
+  content in the middle of a page leaves and what is around it must slide into its place.
 - Use the tokens in `src/ui/tokens` (generated from the web UI's CSS by `npm run gen:tokens`), never
   new hex values.
 - Check screenshots in dark mode as well as light, in English and Arabic.

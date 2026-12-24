@@ -46,7 +46,7 @@ describe('a re-run of a declined call', () => {
         expect(n.toolArgs).toEqual({ command: 'git fetch origin main' });
         expect(n.risk).toBe('write');
         // The heading is the tool's own, already translated; only the question is the backend's.
-        expect(n.title).toBe('Allow running a shell command?');
+        expect(n.title).toBe('Run this command?');
         expect(n.message).toBe(QUESTION);
     });
 

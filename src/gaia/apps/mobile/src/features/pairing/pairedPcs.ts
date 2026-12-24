@@ -11,6 +11,7 @@ import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connect
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
+import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -60,10 +61,11 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
     if (useConnectionStore.getState().connection?.pcId !== pc.id) useConnectionStore.getState().setConnection(pc.connection);
 }
 
-/** Forgets the PC here, and its unsent new-chat draft with it. */
+/** Forgets the PC here, and the text never sent to it with it. */
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
     await clearNewChatDraft(pcId);
+    await clearUnsent(pcId);
     await clearPcLastReached(pcId);
 }
 

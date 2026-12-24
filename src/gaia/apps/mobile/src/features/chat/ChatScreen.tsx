@@ -20,11 +20,13 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { QueuedMessages } from '@/features/composer/QueuedMessages';
+import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
+import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
+import { useReachToSend } from '@/features/setup/gateReach';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
@@ -38,9 +40,11 @@ import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPromp
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
+import { RefreshFailedNotice } from './messages/RefreshFailedNotice';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { useSessionPanelStore } from './session-panel/panelStore';
+import { useChatRecovery } from './useChatRecovery';
 import { markReplyDone } from './eyes/replyDone';
 import { serverDownReplyId } from './tailState';
 import { DocumentViewHost } from './documents/DocumentView';
@@ -68,7 +72,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -78,7 +82,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const fresh = cardMeasured && card.keyboardUp === keyboardUp && list.keyboardUp === keyboardUp;
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
-    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
+    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below - space.undo - queueRoom) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -97,6 +102,9 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const hold = busy || comparing;
     const context = useContextUsage(sessionId, stream.events, busy);
     const saved = messages.data?.messages ?? NO_MESSAGES;
+    const undecided = useUndecidedSends(sessionId);
+    const hasChat = !!messages.data || undecided.length > 0;
+    const refreshError = hasChat ? (messages.error ?? session.error) : null;
     useChatReadAloud(sessionId, stream, saved);
     useTurnAnnouncer(stream, saved);
     const refreshChanges = useRefreshTurnChanges(sessionId);
@@ -111,7 +119,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const sessionLoading = !session.data;
     // Nothing of this chat is on the phone yet; it opens by itself once the PC answers.
     const pcAway = useWaitsForPc();
-    const waitsForPc = pcAway && (!session.data || !messages.data);
+    const waitsForPc = pcAway && undecided.length === 0 && (!session.data || !messages.data);
 
     const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
@@ -131,14 +139,17 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const question = stream.pendingQuestion && !stream.pendingQuestion.sensitive ? stream.pendingQuestion : null;
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
-    // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = !queue.returning && !queue.busyRetry && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
-    const { flush, restore, returning } = queue;
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
-    const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const { data: systemStatus, dataUpdatedAt: pcAnsweredAt, isPending: statusUnread } = useSystemStatus();
     const starting = isStarting(systemStatus);
-    const [notReady, setNotReady] = useState(false);
-    if (!starting && notReady) setNotReady(false);
+    // Sending now could only fail, or arrive without the phone hearing of it.
+    const away = useReachToSend() !== 'answered';
+    const waits = starting || away;
+    // Messages typed while GAIA starts, the PC can't be reached or a reply runs go out one by one after it; after Stop they return to the box.
+    // Not yet read is not "started", so what waits stays; a failed read lets it try and say why it can't.
+    const sendable = !statusUnread && !waits && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const { flush, restore, returning } = queue;
+    const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
         if (hold) return;
@@ -181,7 +192,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         return true;
     };
 
-    const keepUnsent = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+    const keepUnsent = (text: string, error?: GaiaError, replaceFrom?: number) => queueUnsent(sessionId, text, error, replaceFrom);
 
     const send = (message: string, info?: { dictated: boolean }): boolean | void => {
         setActionError(null);
@@ -190,21 +201,13 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             return false;
         }
         if (question) return answerQuestion(message, question);
-        if (hold) queue.hold(message);
+        if (waits) queue.holdForStart(message);
+        else if (hold) queue.hold(message);
         else {
             markTurn(sessionId, info?.dictated === true);
             // `false` keeps the text in the box.
             if (stream.send(message, keepUnsent) === false) return false;
         }
-    };
-    // The box keeps the text when GAIA is still starting; `false` tells it not to clear.
-    const sendFromBox = (message: string, info?: { dictated: boolean }): boolean | void => {
-        if (starting && !retiredAgent && !question) {
-            setNotReady(true);
-            return false;
-        }
-        setNotReady(false);
-        return send(message, info);
     };
     const sendRef = useRef(send);
     useEffect(() => {
@@ -268,6 +271,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View
                     testID="chat-footer"
+                    style={{ flexShrink: 1, minHeight: 0 }}
                     onLayout={(e) => {
                         drawerDiag('footer-layout', { h: e.nativeEvent.layout.height });
                         promptRearm.current?.();
@@ -319,25 +323,31 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             </Stack>
                         </View>
                     ) : null}
+                    <QueuedMessages
+                        items={queue.held}
+                        replying={busy}
+                        starting={waits}
+                        busyRetry={queue.busyRetry}
+                        onRemove={queue.remove}
+                        onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
+                        onRestore={queue.reinsert}
+                        onRetry={queue.retry}
+                        maxHeight={permission ? QUEUE_ROOM : undefined}
+                        onUndoHeight={(height) => spaceIs('undo', height)}
+                        onSteer={steerable && !queue.returning ? queue.steer : undefined}
+                    />
                     <View onLayout={(e) => spaceIs('below', e.nativeEvent.layout.height)} testID="chat-footer-below">
-                        <QueuedMessages
-                            items={queue.held}
-                            replying={busy}
-                            busyRetry={queue.busyRetry}
-                            onRemove={queue.remove}
-                            onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
-                            onRestore={queue.reinsert}
-                            onRetry={queue.retry}
-                            onSteer={steerable && !queue.returning ? queue.steer : undefined}
-                        />
-                        <OfflineNotice sessionId={sessionId} live={busy} />
-                        <ContextWarning usage={context.usage} sessionId={sessionId} />
+                        <View onLayout={(e) => spaceIs('notices', e.nativeEvent.layout.height)}>
+                            <OfflineNotice sessionId={sessionId} live={busy} />
+                            <ContextWarning usage={context.usage} sessionId={sessionId} />
+                        </View>
                         <Composer
                             value={queue.draft}
                             onChange={queue.setDraft}
-                            onSend={sendFromBox}
-                            notReady={notReady}
+                            onSend={send}
+                            starting={starting && !away}
                             onStop={stop}
+                            room={space.room > 0 ? space.room - space.above - space.undo - space.notices - queueRoom : undefined}
                             running={busy}
                             attachments={attachments}
                             wrap={research.wrap}
@@ -382,11 +392,14 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 }}
                 testID="chat-transcript-area"
             >
+                <Presence show={!!refreshError && !away} kind="height">
+                    {refreshError && !away ? <RefreshFailedNotice error={refreshError} onRetry={refresh} /> : null}
+                </Presence>
                 {waitsForPc ? (
                     <Presence show style={{ flex: 1 }}>
                         <WaitsForPc message="mobileApp.unreachable.chat" fill />
                     </Presence>
-                ) : session.isError ? (
+                ) : session.isError && !session.data && !hasChat ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (
                     <MessageList
@@ -396,6 +409,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                         fixShownBelowId={serverDownReplyId(tail)}
                         continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                         live={live}
+                        waiting={starting && queue.held.length > 0}
                     />
                 )}
             </View>

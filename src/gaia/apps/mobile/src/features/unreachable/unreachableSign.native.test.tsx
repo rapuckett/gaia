@@ -10,6 +10,7 @@ import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import type { SystemStatus } from '@/api/client.types';
 import { GaiaClientProvider } from '@/data';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { ConnectionOverride } from '@/features/pairing/routes';
 import { setPairingService } from '@/features/pairing/registry';
@@ -128,6 +129,23 @@ describeNative('the warning sign', () => {
         expect(screen.queryByTestId('unreachable-offline')).toBeNull();
         await fireEvent.press(screen.getByTestId('unreachable-close'));
         expect(useUnreachableSignStore.getState()).toEqual({ shown: true, open: false });
+    });
+
+    it('says how many messages will go out, counting none that wait for the person, until none is left', async () => {
+        const line = () => screen.queryByTestId('unreachable-waiting');
+        const waiting = (...states: ('queued' | 'failed')[]) => act(async () => useComposerQueueStore.setState({ byChat: { '': states.slice(0, 1).map(row), 'chat-1': states.slice(1).map(row) } }));
+        const row = (state: 'queued' | 'failed', id: number) => ({ id, text: 'Hi', state });
+        await mount('refusing');
+        await fireEvent.press(sign()!);
+        await advance(500);
+        expect(line()).toBeNull();
+        await waiting('queued', 'queued', 'failed');
+        expect(line()).toHaveTextContent('2 messages will send when your PC is back.');
+        await waiting('queued', 'failed');
+        expect(line()).toHaveTextContent('1 message will send when your PC is back.');
+        await waiting('failed');
+        expect(line()).toBeNull();
+        await act(async () => useComposerQueueStore.setState({ byChat: {} }));
     });
 
     it('mentions Tailscale when the PC has such an address', async () => {
