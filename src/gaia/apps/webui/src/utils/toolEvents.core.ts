@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, pathAccessQuestion, pathAccessTitle, isPathAccessFollowUp } from './permissionPrompts.core';
+import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, mcpCall, pathAccessQuestion, pathAccessTitle, isPathAccessFollowUp, plainTitleKey } from './permissionPrompts.core';
 import type { GaiaNotification } from '../types/agent';
 import type { StreamEvent, AgentStep } from '../types';
 import type { Translate } from '../i18n/translator';
@@ -22,6 +22,7 @@ export function permissionRequestNotification(
     const toolName = event.tool || '';
     const toolLabel = event.tool_label || toolName;
     const isPathAccess = toolName === PATH_ACCESS_TOOL;
+    const connector = mcpCall({ tool: toolName, mcpServer: event.mcp_server, mcpServerLabel: event.mcp_server_label, mcpTool: event.mcp_tool });
     const followUp = isPathAccess && isPathAccessFollowUp(notifications, sessionId, event.args);
     // A re-run of a call the user declined (#9855): the backend writes what the card
     // asks. Blank is no question, so an ordinary prompt stays ordinary.
@@ -39,7 +40,7 @@ export function permissionRequestNotification(
         agentName: APP_NAME,
         title: isPathAccess
             ? pathAccessTitle(event.args, followUp, t)
-            : toolName === PROJECT_TRUST_TOOL ? t('prompt.trust.title') : t('prompt.title.tool', { tool: toolLabel }),
+            : toolName === PROJECT_TRUST_TOOL ? t('prompt.trust.title') : connector ? t('prompt.mcp.title', { server: connector.server }) : t(plainTitleKey(toolName)),
         message: isPathAccess
             ? pathAccessQuestion(event.args, followUp, t)
             : rerunQuestion
@@ -60,6 +61,10 @@ export function permissionRequestNotification(
             : event.always_label,
         changesScope: !rerunQuestion && typeof event.changes_scope === 'string' && event.changes_scope ? event.changes_scope : undefined,
         toolLabel: event.tool_label || undefined,
+        // Which connector an MCP call reaches, so the card names it instead of the raw id.
+        mcpServer: event.mcp_server,
+        mcpServerLabel: event.mcp_server_label,
+        mcpTool: event.mcp_tool,
         risk: typeof event.risk === 'string' ? event.risk : undefined,
         rerunQuestion,
         autoReason: typeof event.auto_reason === 'string' && event.auto_reason.trim() ? event.auto_reason.trim() : undefined,
@@ -67,6 +72,7 @@ export function permissionRequestNotification(
         autoReasonDetail: typeof event.auto_reason_detail === 'string' && event.auto_reason_detail.trim() ? event.auto_reason_detail.trim() : undefined,
         // A relayed agent sends a summary of the call instead of its args.
         summary: typeof event.summary === 'string' && event.summary ? event.summary : undefined,
+        argsTruncated: event.args_truncated === true || undefined,
         pathFollowUp: followUp || undefined,
         // No timeout from the backend means it waits; don't invent one.
         timeoutSeconds: event.timeout_seconds,

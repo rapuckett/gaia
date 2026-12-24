@@ -729,6 +729,9 @@ class ChatRequest(BaseModel):
     )
     #: "voice" asks for a spoken summary first; see docs/plans/voice.mdx.
     reply_style: Literal["text", "voice"] = "text"
+    #: Id of the earlier question this message asks again. It and everything after
+    #: it are replaced once this one is answered, and kept if it never is.
+    replace_from: Optional[int] = None
 
 
 class SourceInfo(BaseModel):
@@ -1051,6 +1054,11 @@ class MessageResponse(BaseModel):
     failure: Optional[str] = None
     # Whether asking again could succeed, when the failure was classified; None is unknown.
     retryable: Optional[bool] = None
+    # On a question asked again without getting an answer: the earlier question,
+    # still in the chat with its answer.
+    retry_of: Optional[int] = None
+    # This reply holds only the reason its question got no answer.
+    no_answer: bool = False
     # Set when an automation delivered this message rather than a turn.
     automation: Optional[AutomationOrigin] = None
 
@@ -1469,6 +1477,12 @@ class DeviceAccessStatus(BaseModel):
     pending_expiry_minutes: int
     failed_redemptions: List[FailedRedemption] = Field(default_factory=list)
     routes: List[AwayRouteStatus] = Field(default_factory=list)
+
+
+class DeviceFeature(BaseModel):
+    """Whether phones and tablets may be used with this PC (``device_pairing``)."""
+
+    enabled: bool
 
 
 class DeviceOrigin(BaseModel):

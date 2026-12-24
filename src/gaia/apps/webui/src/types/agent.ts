@@ -45,10 +45,16 @@ export interface GaiaNotification {
   changesScope?: string;
   /** The tool in plain words, e.g. "writing file". */
   toolLabel?: string;
+  /** The connector an MCP call reaches: its raw id, display label and the server's tool name. */
+  mcpServer?: string;
+  mcpServerLabel?: string;
+  mcpTool?: string;
   /** What the call does (read / write / execute / destructive), from the backend's call_risk. */
   risk?: string;
   /** The agent's own one-line description of the call, shown when no args came with it. */
   summary?: string;
+  /** The PC cut part of the call's arguments to send it, so what shows is not all of it. */
+  argsTruncated?: boolean;
   /** A path-access prompt backing the call just allowed, so it reads as a follow-up. */
   pathFollowUp?: boolean;
   /** A re-run of a call the user declined: what the card says, in place of its usual question. */

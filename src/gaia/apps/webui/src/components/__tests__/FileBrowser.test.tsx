@@ -188,7 +188,7 @@ describe('FileBrowser search truncation', () => {
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
         await screen.findByText('report.pdf');
-        const input = screen.getByPlaceholderText('Search files on your PC...');
+        const input = screen.getByPlaceholderText('Search files on your PC…');
         fireEvent.change(input, { target: { value: 'report' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         await screen.findByText(/Found 1 result/);
@@ -415,7 +415,7 @@ describe('FileBrowser hidden selections from search', () => {
         render(<FileBrowser onStartChat={vi.fn()} />);
         await screen.findByText('Documents');
         if (showHidden) fireEvent.click(screen.getByRole('checkbox', { name: 'Show hidden' }));
-        const input = screen.getByPlaceholderText('Search files on your PC...');
+        const input = screen.getByPlaceholderText('Search files on your PC…');
         fireEvent.change(input, { target: { value: 'e' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         await screen.findByText(/Found 2 result/);
@@ -450,7 +450,7 @@ describe('FileBrowser hidden selections from search', () => {
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
         await screen.findByText('Documents');
-        const input = screen.getByPlaceholderText('Search files on your PC...');
+        const input = screen.getByPlaceholderText('Search files on your PC…');
         fireEvent.change(input, { target: { value: 'e' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         await screen.findByText(/Found 1 result/);

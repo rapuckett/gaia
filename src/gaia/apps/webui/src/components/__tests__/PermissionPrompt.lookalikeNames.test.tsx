@@ -52,7 +52,7 @@ describe('a name on an approval card shows every character that could pass it of
             toolArgs: { command: 'gi\u200dt status' }, alwaysScope: 'gi\u200dt status',
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
-        expect(document.querySelector('.perm-card-detail code')?.textContent).toBe('gi[U+200D]t status');
+        expect(screen.getByTestId('perm-command').textContent).toBe('gi[U+200D]t status');
         expect(screen.getByRole('button', { name: 'Always allow gi[U+200D]t status in this chat' })).toBeInTheDocument();
         expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
     });
@@ -62,7 +62,7 @@ describe('a name on an approval card shows every character that could pass it of
             toolArgs: { command: 'echo a\n\tgi\u200ct log' },
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
-        expect(document.querySelector('.perm-card-detail code')?.textContent).toBe('echo a\n\tgi[U+200C]t log');
+        expect(screen.getByTestId('perm-command').textContent).toBe('echo a\n\tgi[U+200C]t log');
     });
 
     it('but code keeps emoji joiner sequences as written', () => {

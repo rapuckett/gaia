@@ -410,6 +410,8 @@ export const MODEL_THINKING = {
 
 const ROUTES: Record<string, unknown> = {
     'GET /setup/plan': VISION_PLAN,
+    // Settings opens Connectors on the way to Messaging and Devices.
+    'GET /connectors/agent-mcps': { agent_mcps: [] },
     'GET /sessions': { sessions: SESSIONS, total: SESSIONS.length },
     // Typing in the sidebar search asks for matches after a short pause.
     'GET /sessions/search': { query: '', results: [], truncated: false },
@@ -484,7 +486,6 @@ const ROUTES: Record<string, unknown> = {
     // Installed, so no screen shows the "GAIA agent isn't installed" notice unless its test asks.
     'GET /agents': { agents: [{ id: 'gaia', name: 'GAIA', description: '', source: 'installed', conversation_starters: [], models: [] }], total: 1 },
     'GET /connectors': { connectors: [] },
-    'GET /connectors/agent-mcps': { agent_mcps: [] },
     'GET /memory/settings': { memory_enabled: true },
     // Nobody has chosen, as on a fresh install.
     'GET /harness': harness('full', {}, { auto: true, auto_reason: 'ram' }),
@@ -534,8 +535,8 @@ const ROUTES: Record<string, unknown> = {
  */
 /** Server-sent event streams the app subscribes to; each opens quiet. */
 const STREAMS = new Set(['GET /sessions/events', 'GET /connectors/events']);
-/** Device pairing is off unless a scene turns it on (`withDevices`): the backend answers 403, which hides it. */
-const PAIRING_OFF = new Set(['GET /devices/status', 'GET /devices']);
+/** Phones and tablets stay hidden unless a scene shows them (`withDevices`, `withDevicesOff`): the backend answers 403, as it does a caller that isn't the PC. */
+const PAIRING_OFF = new Set(['GET /devices/feature', 'GET /devices/status', 'GET /devices']);
 
 /** A tenth of a second of silence: what POST /speech answers when a reply is read aloud. */
 function silentWav(): Buffer {
@@ -564,6 +565,11 @@ export async function mockApi(page: Page): Promise<string[]> {
         }
         if (key === 'POST /speech') {
             await route.fulfill({ status: 200, contentType: 'audio/wav', body: silentWav() });
+            return;
+        }
+        // The pointer resting on any chat's row reads that chat ahead of the click.
+        if (!(key in ROUTES) && /^GET \/sessions\/[^/]+\/messages$/.test(key)) {
+            await route.fulfill({ json: { messages: [], total: 0 } });
             return;
         }
         if (!(key in ROUTES)) {
@@ -911,6 +917,11 @@ export const DEVICE_OFFER = {
 
 export async function withDevices(page: Page, state: { status: Record<string, unknown>; devices: unknown[] }): Promise<void> {
     let status = state.status;
+    await page.route('**/api/devices/feature', (route) => route.fulfill({ json: { enabled: true } }));
+    await page.route('**/api/devices/listener', (route) => {
+        status = { ...status, listening: route.request().method() === 'POST', error_code: null, error_detail: null };
+        return route.fulfill({ json: status });
+    });
     await page.route('**/api/devices/status', (route) => route.fulfill({ json: status }));
     await page.route('**/api/devices/*/changes*', (route) => route.fulfill({ json: IPAD_CHANGES }));
     await page.route('**/api/devices', (route) => route.fulfill({ json: { devices: state.devices } }));
@@ -918,6 +929,15 @@ export async function withDevices(page: Page, state: { status: Record<string, un
         const opening = route.request().method() === 'POST';
         status = { ...status, pairing_open: opening, pairing_expires_at: opening ? new Date(DEVICE_OFFER.exp * 1000).toISOString() : null };
         return route.fulfill({ json: opening ? DEVICE_OFFER : status });
+    });
+}
+
+/** Phones and tablets turned off on the PC; with `failTurnOn`, saving the switch fails as an unwritable config would. */
+export async function withDevicesOff(page: Page, { failTurnOn = false } = {}): Promise<void> {
+    await page.route('**/api/devices/feature', (route) => {
+        if (route.request().method() !== 'POST') return route.fulfill({ json: { enabled: false } });
+        if (failTurnOn) return route.fulfill({ status: 500, json: { detail: '~/.gaia/config.json: Permission denied' } });
+        return route.fulfill({ json: { enabled: true } });
     });
 }
 

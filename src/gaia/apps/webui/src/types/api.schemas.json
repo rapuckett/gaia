@@ -2395,6 +2395,17 @@
         ],
         "title": "Page Elements"
       },
+      "replace_from": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Replace From"
+      },
       "reply_style": {
         "default": "text",
         "enum": [
@@ -4846,6 +4857,20 @@
       "total"
     ],
     "title": "DeviceChangeList",
+    "type": "object"
+  },
+  "DeviceFeature": {
+    "description": "Whether phones and tablets may be used with this PC (``device_pairing``).",
+    "properties": {
+      "enabled": {
+        "title": "Enabled",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "enabled"
+    ],
+    "title": "DeviceFeature",
     "type": "object"
   },
   "DeviceOrigin": {
@@ -11496,6 +11521,11 @@
         ],
         "title": "Library Notices"
       },
+      "no_answer": {
+        "default": false,
+        "title": "No Answer",
+        "type": "boolean"
+      },
       "page_elements": {
         "anyOf": [
           {
@@ -11523,6 +11553,17 @@
           }
         ],
         "title": "Rag Sources"
+      },
+      "retry_of": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Retry Of"
       },
       "retryable": {
         "anyOf": [

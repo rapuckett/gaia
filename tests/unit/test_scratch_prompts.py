@@ -21,6 +21,7 @@ import pytest
 
 from gaia.agents.base.agent import Agent
 from gaia.agents.base.call_risk import RISK_NOTE_ARG
+from gaia.agents.base.script_preview import SCRIPT_SHOWN_LINES
 from gaia.agents.base.tool_grants import SCRATCH_ARG, grant_scope
 from gaia.agents.base.tools import tool
 from gaia.security import PathValidator
@@ -146,6 +147,8 @@ def test_a_write_anywhere_else_still_asks(folders, where):
 def test_a_scratch_script_is_asked_each_run_and_never_offered_always(folders):
     project, scratch = folders
     agent, handler = _agent(folders)
+    (scratch / "explore.py").write_text("print(1)", encoding="utf-8")
+    (project / "tool.py").write_text("print(2)", encoding="utf-8")
     first = str(scratch / "explore.py")
 
     result, prompts = _drive(
@@ -182,6 +185,56 @@ def test_a_scratch_script_is_asked_each_run_and_never_offered_always(folders):
     assert prompts[0]["always_scope"] == "running Python files"
     assert result["status"] == "denied"
     assert agent.ran == [("execute_python_file", first)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [None, "x = 1\n" * (SCRIPT_SHOWN_LINES + 5)],
+    ids=["missing", "over the shown cap"],
+)
+def test_a_script_the_prompt_cannot_show_in_full_can_only_be_denied(folders, body):
+    project, _scratch = folders
+    agent, handler = _agent(folders)
+    script = project / "tool.py"
+    if body is not None:
+        script.write_text(body, encoding="utf-8")
+    outcome = {}
+    worker = threading.Thread(
+        target=lambda: outcome.update(
+            result=agent._execute_tool(
+                "execute_python_file", {"file_path": str(script)}
+            )
+        ),
+        daemon=True,
+    )
+    worker.start()
+    deadline = time.monotonic() + 20
+    request = None
+    while request is None and time.monotonic() < deadline:
+        try:
+            event = handler.event_queue.get(timeout=0.05)
+        except queue.Empty:
+            continue
+        if event.get("type") == "permission_request":
+            request = event
+    assert request is not None
+    assert request["args_truncated"] is True
+
+    for approved, always in ((True, False), (True, True), (False, True)):
+        assert not handler.resolve_tool_confirmation(
+            approved=approved, always=always, confirm_id=request["confirm_id"]
+        )
+    time.sleep(0.2)
+    assert worker.is_alive()
+
+    assert handler.resolve_tool_confirmation(
+        approved=False, confirm_id=request["confirm_id"]
+    )
+    worker.join(timeout=5)
+    assert not worker.is_alive()
+    assert outcome["result"]["status"] == "denied"
+    assert agent.ran == []
+    assert handler.session_grants() == set()
 
 
 def test_run_python_offers_always_for_snippets(folders):

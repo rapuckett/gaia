@@ -5,7 +5,7 @@
 
 import { isMessageKey, isolateUnit, ref, type MessageKey, type MessageRef } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import type { AgentStep } from '../types';
+import type { AgentStep, StageStatus } from '../types';
 import { markStrayDirection, visibleName } from './calendarApproval.core';
 import { commandArg } from './commandArg';
 import { localizeNarration } from './liveStatus';
@@ -86,6 +86,15 @@ export function toolActionLabel(
     return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 }
 
+/** Tools that leave a file behind: only the calls that worked are counted as done. */
+export const FILE_WRITING_TOOLS = new Set(['write_file', 'edit_file', 'download_file']);
+
+/** A call with no outcome, on a turn that is over: it was cut off, maybe before it began. */
+export const neverFinished = (step: AgentStep): boolean => !step.active && step.success == null && !step.result;
+
+/** A save that was cut off: it must not read as done, nor as still going. */
+const cutOffWrite = (step: AgentStep): boolean => !!step.tool && FILE_WRITING_TOOLS.has(bareToolName(step.tool)) && neverFinished(step);
+
 /** Steps GAIA takes itself, not the model: their own label is in the UI's language, unlike a narration. */
 const GAIA_WRITTEN_TOOLS = new Set(['index_documents']);
 
@@ -96,7 +105,7 @@ const COMMAND_TOOLS = new Set(['run_shell_command', 'run_python', 'execute_pytho
 function toolFallbackLabel(step: AgentStep, t: Translate): string {
     const meta = getToolLabels(step.tool, step);
     // The done-label ("Wrote file") would claim a failed, denied or stopped call succeeded.
-    const unfinished = step.success == null && !step.result;
+    const unfinished = neverFinished(step);
     return step.active
         ? say(t, meta.activeLabel)
         : step.skipped ? t('tool.notSaved')
@@ -147,8 +156,8 @@ export function toolRowText(step: AgentStep, t: Translate = tEn): string {
     // GAIA writes this row itself, so it can say it in the UI's language.
     if (step.tool === 'use_skill' && step.detail) return t('activity.usingSkill', { name: visibleName(step.detail) });
     if (GAIA_WRITTEN_TOOLS.has(step.tool ?? '')) return toolFallbackLabel(step, t);
-    // A present-tense narration would read as if a call that never ran had run.
-    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped) && !step.active) return toolFallbackLabel(step, t);
+    // A present-tense narration would read as if a call that never ran had run, or a cut-off save as still going.
+    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped || cutOffWrite(step)) && !step.active) return toolFallbackLabel(step, t);
     // A bare present-tense label from tool_start ("Listing automations") switches to past tense once finished.
     const bare = step.tool ? bareToolName(step.tool) : undefined;
     if (!step.active && bare && isMessageKey(`tool.${bare}.done`) && isMessageKey(`tool.${bare}.active`)) {
@@ -299,6 +308,15 @@ export function planStatuses(
         i < current ? 'done' : i === current ? currentStatus : 'pending');
 }
 
+/** Whether two settled calls ended the same way: a refused save never folds into a kept one as "×2". */
+function sameOutcome(a: AgentStep, b: AgentStep): boolean {
+    return !!a.skipped === !!b.skipped
+        && !!a.declined === !!b.declined
+        && !!a.refused === !!b.refused
+        && !!a.autoDeclined === !!b.autoDeclined
+        && !!a.timedOut === !!b.timedOut;
+}
+
 /**
  * Fold the raw step stream into display rows: merge runs of thinking/status,
  * keep one row per plan (the agent re-sends it before every step), and merge
@@ -325,6 +343,7 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
             if (lastPlan && samePlan(lastPlan.planSteps, step.planSteps)) {
                 if (step.currentStep != null) lastPlan.currentStep = step.currentStep;
                 if (step.planNarrations) lastPlan.planNarrations = step.planNarrations;
+                if (step.stageStatuses) lastPlan.stageStatuses = step.stageStatuses;
                 planSpan.get(lastPlan.id)!.anchor = rawIdx;
                 return;
             }
@@ -342,7 +361,7 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
             const prevTool = j >= 0 ? result[j] : undefined;
             if (prevTool && prevTool.type === 'tool' && !prevTool.active && sameCall(prevTool, step)
                 && (step.active || (prevTool.success === step.success && sameOutcome(prevTool, step)))) {
-                result[j] = { ...step, id: prevTool.id, count: (prevTool.count ?? 1) + 1 };
+                result[j] = { ...step, id: prevTool.id, count: (prevTool.count ?? 1) + 1, autoApproved: step.autoApproved ?? prevTool.autoApproved };
                 return;
             }
             result.push({ ...step });
@@ -381,9 +400,149 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
         const callsSince = steps.slice(span.anchor + 1, span.end).filter((s) => s.type === 'tool');
         // A plan the agent replaced is no longer running, whatever the turn is doing.
         const running = isActive && row === lastPlan;
-        row.planStatuses = planStatuses(row.planSteps.length, row.currentStep, callsSince, running);
+        row.planStatuses = row.stageStatuses
+            ? stageItemStatuses(row.stageStatuses, running, !running && cutShort(callsSince))
+            : planStatuses(row.planSteps.length, row.currentStep, callsSince, running);
     }
     return result;
+}
+
+/** A call with no outcome once the turn ended was cut short (Stop, timeout). */
+function cutShort(calls: AgentStep[]): boolean {
+    const last = calls[calls.length - 1];
+    return !!last && !last.active && last.success == null && !last.result;
+}
+
+/**
+ * The model's stage list as the checklist shows it. Once the turn is over a stage is
+ * done if the model ticked it off, work ran under it (`worked`), or it was the one under
+ * way when the answer came (the answer closes it); the rest were never started. A list
+ * the model posted once and never ticked (`neverTicked`) says nothing about which stages
+ * it did, so an answer closes all of them. A failed stage shows failed, and the stage a
+ * turn stopped on shows stopped.
+ */
+export function stageItemStatuses(
+    statuses: StageStatus[],
+    running: boolean,
+    stoppedShort: boolean,
+    failedIndices?: boolean[],
+    worked?: boolean[],
+    neverTicked = false,
+): PlanItemStatus[] {
+    const activeIndex = stageUnderWay(statuses);
+    const anyFailed = !running && Boolean(failedIndices?.some(Boolean));
+    return statuses.map((s, i) => {
+        if (!running && failedIndices?.[i]) return 'failed';
+        if (s === 'completed') return 'done';
+        if (running) return s === 'in_progress' ? 'running' : 'pending';
+        if (neverTicked && !stoppedShort && !anyFailed) return 'done';
+        if (i === activeIndex && !anyFailed) return stoppedShort ? 'stopped' : 'done';
+        return worked?.[i] ? 'done' : 'pending';
+    });
+}
+
+export const isStageList = (s: AgentStep) => s.type === 'plan' && !!s.stageStatuses?.length && !!s.planSteps?.length;
+
+/** The tool whose lists are the stages; never a step of its own. */
+const PLAN_TOOL = 'update_plan';
+
+/** A list of one stage says nothing a single line doesn't. */
+const MIN_STAGES = 2;
+
+const isStageWork = (s: AgentStep) => s.type === 'tool' && s.tool !== PLAN_TOOL;
+
+const stageTexts = (list: AgentStep) =>
+    list.planNarrations?.length === list.planSteps!.length ? list.planNarrations! : list.planSteps!;
+
+const stageKey = (text: string) => text.trim().toLowerCase();
+
+/** The stage a list has under way: the one in progress, else the first not done, else its last. */
+function stageUnderWay(marks: StageStatus[]): number {
+    const at = marks.indexOf('in_progress');
+    const next = at >= 0 ? at : marks.findIndex((m) => m !== 'completed');
+    return next >= 0 ? next : marks.length - 1;
+}
+
+/** The model's stages (its latest list), each with the steps taken while it was the one in progress. */
+export interface StageView {
+    texts: string[];
+    statuses: PlanItemStatus[];
+    segments: AgentStep[][];
+    /** Whether each stage's segment contains a turn-ending error or policy alert. */
+    failed: boolean[];
+    /** The stage the latest steps fall under: the one in progress, else the first not done. */
+    current: number;
+    /** Steps taken under a stage the model dropped when it changed its plan. */
+    earlier: AgentStep[];
+    /** Whether those steps hit a turn-ending error. */
+    earlierFailed: boolean;
+}
+
+/**
+ * The checklist a turn shows, or null when it shows none: no stage list, a list of
+ * one stage, or a finished turn that did no work under its stages (a plan, then a
+ * direct answer). Steps fall under the stage in progress when they ran; after a
+ * replan, work under a stage the new list kept by name stays with it, and work under
+ * a dropped stage goes to `earlier`.
+ */
+export function stagesOf(steps: AgentStep[], running: boolean, stoppedShort: boolean): StageView | null {
+    const latest = [...steps].reverse().find(isStageList);
+    if (!latest) return null;
+    const texts = stageTexts(latest);
+    if (texts.length < MIN_STAGES) return null;
+    const keys = texts.map(stageKey);
+    // Where the steps after a list land: by place in the latest list, else by the stage's name, else earlier (-1).
+    const placeOf = (list: AgentStep): number => {
+        const at = stageUnderWay(list.stageStatuses!);
+        const own = stageTexts(list);
+        if (own.length === texts.length && own.every((text, i) => stageKey(text) === keys[i])) return Math.min(at, texts.length - 1);
+        return own[at] === undefined ? -1 : keys.indexOf(stageKey(own[at]));
+    };
+    const segments: AgentStep[][] = texts.map(() => []);
+    const earlier: AgentStep[] = [];
+    // Steps before the first list belong to the stage it opened with.
+    let home = placeOf(steps.find(isStageList)!);
+    for (const step of steps) {
+        if (isStageList(step)) {
+            home = placeOf(step);
+            continue;
+        }
+        (home < 0 ? earlier : segments[home]).push(step);
+    }
+    if (!running && !segments.some((segment) => segment.some(isStageWork)) && !earlier.some(isStageWork)) return null;
+    const failedIn = (segment: AgentStep[]) => consolidateSteps(segment, false).some(isTurnError);
+    const failed = segments.map(failedIn);
+    const earlierFailed = failedIn(earlier);
+    const worked = segments.map((segment) => segment.some(isStageWork));
+    const cut = stoppedShort || failed.some(Boolean) || (!running && cutShort(steps.filter((s) => s.type === 'tool')));
+    const lists = steps.filter(isStageList);
+    const neverTicked = lists.length === 1 && !lists[0].stageStatuses!.includes('completed');
+    return {
+        texts,
+        statuses: stageItemStatuses(latest.stageStatuses!, running, cut, failed, worked, neverTicked),
+        segments,
+        failed,
+        current: placeOf(latest),
+        earlier,
+        earlierFailed,
+    };
+}
+
+/** The steps with the model's stage lists left out: those are the checklist, never a step. */
+export function withoutStageLists(steps: AgentStep[]): AgentStep[] {
+    return steps.some(isStageList) ? steps.filter((s) => !isStageList(s)) : steps;
+}
+
+/**
+ * The turn's rows with its stage lists drawn once, as one checklist carrying the marks
+ * the Agent UI's stage list shows. A list it wouldn't draw is left out here too.
+ */
+export function stagedRows(steps: AgentStep[], running: boolean, stoppedShort: boolean): ActivityRow[] {
+    const stages = stagesOf(steps, running, stoppedShort);
+    const rows = consolidateSteps(withoutStageLists(steps), running);
+    if (!stages) return rows;
+    const list = steps.find(isStageList)!;
+    return [{ ...list, planSteps: stages.texts, planNarrations: stages.texts, planStatuses: stages.statuses }, ...rows];
 }
 
 /** `8` -> "8s", `125` -> "2m 05s". */
@@ -449,15 +608,9 @@ export function skillName(row: ActivityRow): string | undefined {
 /** Most kinds of step named in a folded run before "and N more". */
 const SUMMARY_KINDS = 3;
 
-/** Whether two settled calls ended the same way: a refused save never folds into a kept one as "×2". */
-function sameOutcome(a: AgentStep, b: AgentStep): boolean {
-    const flags = (s: AgentStep) => [s.skipped, s.declined, s.refused, s.autoDeclined, s.timedOut].map(Boolean).join();
-    return flags(a) === flags(b);
-}
-
 /** The one line a folded run of steps shows: what it did, in order. */
 export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
-    const kinds: { label: MessageRef; failedLabel?: MessageRef; allFailed: boolean; failures: number; id: string; count: number; tool?: string }[] = [];
+    const kinds: { label: MessageRef; failedLabel?: MessageRef; allFailed: boolean; failures: number; id: string; count: number; tool?: string; writes?: boolean }[] = [];
     // A refused save beside one that went through is counted on it: the two labels contradict.
     const saved = new Set(rows.filter((r) => r.type === 'tool' && !r.skipped && r.success !== false && r.tool).map((r) => r.tool));
     const notSaved = new Map<string, number>();
@@ -473,6 +626,7 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
         else if (row.type === 'tool' && row.skipped) label = ref('tool.notSaved');
         else if (row.type === 'tool' && row.declined) label = ref('activity.youDeclined');
         else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
+        else if (row.type === 'tool' && cutOffWrite(row)) label = ref('tool.unfinished', { label: getToolLabels(row.tool, row).activeLabel });
         else if (row.type === 'tool') {
             const meta = getToolLabels(row.tool, row);
             const skill = skillName(row);
@@ -492,7 +646,10 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
             seen.allFailed &&= failed;
             seen.failures += failed ? n : 0;
         }
-        else kinds.push({ label, failedLabel, allFailed: failed, failures: failed ? n : 0, id, count: n, tool: failedLabel ? row.tool : undefined });
+        else kinds.push({
+            label, failedLabel, allFailed: failed, failures: failed ? n : 0, id, count: n, tool: failedLabel ? row.tool : undefined,
+            writes: row.type === 'tool' && !!row.tool && FILE_WRITING_TOOLS.has(bareToolName(row.tool)),
+        });
     }
     // Written once per language, so a bracketed locale brackets the whole line, not each piece.
     return t.compose((sayIn) => {
@@ -502,7 +659,9 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
             const shown = k.allFailed && k.failedLabel ? k.failedLabel : k.label;
             const label = sayIn(shown.ref, shown.params);
             const text = i === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1);
-            const counted = k.count > 1 ? `${text} ×${k.count}` : text;
+            // "Wrote file ×5, 4 failed" would claim four files nobody has: a save counts only the ones made.
+            const made = k.writes && !k.allFailed ? k.count - k.failures : k.count;
+            const counted = made > 1 ? `${text} ×${made}` : text;
             // "Ran command ×3" over one that failed would hide the failure.
             const some = k.failedLabel && !k.allFailed && k.failures > 0;
             const withFailures = some ? sayIn('activity.someFailed', { text: counted, n: k.failures }) : counted;

@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Bell, Brain, ChevronLeft, ChevronRight, Cpu, Loader2, Plug, ShieldCheck, SlidersHorizontal, Sparkles, Wrench, X, type LucideIcon } from 'lucide-react';
 import { useChatStore, type SettingsJump, type SettingsSection } from '../../stores/chatStore';
 import { CLAIMS_ESCAPE, useEscapeToClose } from '../../hooks/useEscapeToClose';
@@ -32,14 +32,15 @@ import { useDeviceStore } from '../../stores/deviceStore';
 import { searchSettings, type SearchEntry } from './settingsSearch';
 import { groupOf, hasOwnPage, pageLabel, sectionLabel, SETTINGS_GROUPS, type SettingsGroupId } from './settingsGroups';
 import { SettingsLinkRows } from './SettingsLinkRows';
+import { lazyPage } from '../../utils/lazyPage';
 
-// The heaviest panes, and ones most people never open, load on first open.
-const ConnectorsPane = lazy(() => import('./ConnectorsPane').then((m) => ({ default: m.ConnectorsPane })));
-const MessagingPane = lazy(() => import('./MessagingSettings').then((m) => ({ default: m.MessagingSettings })));
-const AutomationsPane = lazy(() => import('./AutomationsSettings').then((m) => ({ default: m.AutomationsSettings })));
-const AdvancedPane = lazy(() => import('./AdvancedSettings').then((m) => ({ default: m.AdvancedSettings })));
-const DevicesPane = lazy(() => import('./DevicesSettings').then((m) => ({ default: m.DevicesSettings })));
-const DeveloperPane = lazy(() => import('./DeveloperSettings').then((m) => ({ default: m.DeveloperSettings })));
+// The heaviest panes, and ones most people never open, stay out of the startup bundle.
+const ConnectorsPane = lazyPage(() => import('./ConnectorsPane').then((m) => m.ConnectorsPane));
+const MessagingPane = lazyPage(() => import('./MessagingSettings').then((m) => m.MessagingSettings));
+const AutomationsPane = lazyPage(() => import('./AutomationsSettings').then((m) => m.AutomationsSettings));
+const AdvancedPane = lazyPage(() => import('./AdvancedSettings').then((m) => m.AdvancedSettings));
+const DevicesPane = lazyPage(() => import('./DevicesSettings').then((m) => m.DevicesSettings));
+const DeveloperPane = lazyPage(() => import('./DeveloperSettings').then((m) => m.DeveloperSettings));
 
 const ICONS: Record<SettingsGroupId, { Icon: LucideIcon; hue?: string }> = {
     general: { Icon: SlidersHorizontal, hue: 'coral' },
@@ -80,7 +81,7 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
     const open = useChatStore((s) => s.openSettings);
     const close = useChatStore((s) => s.closeSettings);
     const jump = useChatStore((s) => s.settingsJump);
-    // Paired devices stay out of sight unless device_pairing is on and this is the PC.
+    // Phones and tablets show on the PC, on or off, and never to anyone else.
     const devicesAvailable = useDeviceStore((s) => s.available === true);
     const jumpToSetting = useChatStore((s) => s.jumpToSetting);
     const showList = useChatStore((s) => s.showSettingsList);

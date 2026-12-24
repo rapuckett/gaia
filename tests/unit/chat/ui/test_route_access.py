@@ -72,15 +72,18 @@ PC = ("127.0.0.1", 50000)
 
 PC_ONLY = {
     "DELETE /api/agents/{agent_id}",
+    "DELETE /api/devices/feature",
     "DELETE /api/devices/listener",
     "DELETE /api/devices/routes/{kind}",
     "GET /api/automations/deliveries",
+    "GET /api/devices/feature",
     "GET /api/connectors/_debug",
     "GET /api/connectors/eval-mailbox",
     "POST /api/auth/launch-code",
     "POST /api/automations/deliveries/{delivery_id}/{mark}",
     "POST /api/connectors/eval-mailbox",
     "POST /api/connectors/{connector_id}/generate",
+    "POST /api/devices/feature",
     "POST /api/devices/listener",
     "POST /api/devices/pairing",
     "POST /api/devices/pairing/reset",
@@ -1208,9 +1211,7 @@ def test_a_paired_device_may_read_provider_summaries(setup, monkeypatch):
         "runtime_key_set": True,
         "models_discovered": True,
     }
-    monkeypatch.setattr(
-        providers, "_cloud_entry", lambda p: entry if p == "amd" else None
-    )
+    monkeypatch.setattr(providers, "_cloud_entries", lambda: {"amd": entry})
     monkeypatch.setattr(
         providers, "_install", lambda *a, **k: pytest.fail("registered a provider")
     )

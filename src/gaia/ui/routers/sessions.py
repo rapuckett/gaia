@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Annotated, Any, Dict, List, Literal, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -57,6 +57,7 @@ from ..models import (
     UpdateSessionRequest,
     WireModel,
 )
+from ..replaced_turns import memory_turns
 from ..run_manager import run_manager
 from ..security import (
     allowed_device,
@@ -400,15 +401,18 @@ async def create_session(
             mail_provider=request.mail_provider,
         )
         session_permissions.seed_new_session(session["id"], start_mode)
+        granted = []
         for folder in request.folders:
-            session_environment.grant_folder(db, session["id"], folder)
-        # Only once every folder is granted: a refused one rolls the chat back.
-        for folder in request.folders:
+            granted.append(session_environment.grant_folder(db, session["id"], folder))
+            # At once: a failed rollback can leave the folder granted.
             audit_approval(
                 http_request, f"folder {folder} given to chat {session['id']}"
             )
-            record_folder_added(http_request, folder)
-        return await _session_response(db, session)
+        response = await _session_response(db, session)
+        # Listed only once the chat is made: a failed one is rolled back.
+        for path in granted:
+            record_folder_added(http_request, path)
+        return response
     except Exception as e:
         if session is not None:
             # A chat is made whole or not at all.
@@ -878,12 +882,6 @@ async def get_messages(
     )
 
 
-def _stored_time(stamp: str) -> datetime:
-    """A message's stored time; the database's own default is naive UTC."""
-    dt = datetime.fromisoformat(stamp)
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
-
-
 async def _forget_deleted_turns(
     db: ChatDatabase, session_id: str, message_id: int, and_below: bool
 ) -> None:
@@ -892,18 +890,9 @@ async def _forget_deleted_turns(
     First, like a chat delete, so a failure leaves the messages in place to
     delete again rather than gone from the chat but still searchable.
     """
-    from gaia.agents.base.memory import MemoryMixin
-
-    # A question with no saved answer has no turn end to match against.
-    turns = [
-        (
-            m["role"],
-            [MemoryMixin._mask_credentials(m["content"] or ""), m["content"] or ""],
-            _stored_time(m["turn_ended_at"]),
-        )
-        for m in db.get_conversation_messages(session_id, message_id, and_below)
-        if m["turn_ended_at"]
-    ]
+    turns = memory_turns(
+        db.get_conversation_messages(session_id, message_id, and_below)
+    )
     if not turns:
         return
     try:
@@ -950,8 +939,8 @@ async def delete_messages_from(
 ):
     """Delete a message and all subsequent messages in the session.
 
-    Used by the "resend" feature: removes the target user message and
-    everything below it so the conversation can be replayed.
+    To ask a question again, send it with ``replace_from`` instead: that keeps
+    these messages until the new answer has arrived.
     """
     session = db.get_session(session_id)
     if not session:

@@ -144,13 +144,13 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"open_url":             RiskWrite,
 	"search_documentation": RiskExecute,
 	// gaiacpp's names for its gated tools.
-	"bash_execute":      RiskDestructive,
-	"file_write":        RiskWrite,
-	"write_files":       RiskWrite,
-	"file_edit":         RiskWrite,
-	"generate_image":    RiskWrite,
-	"take_screenshot":   RiskWrite,
-	"web_fetch":         RiskWrite,
+	"bash_execute":           RiskDestructive,
+	"file_write":             RiskWrite,
+	"write_files":            RiskWrite,
+	"file_edit":              RiskWrite,
+	"generate_image":         RiskWrite,
+	"take_screenshot":        RiskWrite,
+	"web_fetch":              RiskWrite,
 	"browser_open":           RiskWrite,
 	"browser_snapshot":       RiskWrite,
 	"browser_browse":         RiskWrite,
@@ -165,11 +165,11 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"git_diff":               RiskExecute,
 	"git_log":                RiskExecute,
 	"git_show":               RiskExecute,
-	"create_automation": RiskWrite,
-	"edit_automation":   RiskWrite,
-	"pause_automation":  RiskWrite,
-	"resume_automation": RiskWrite,
-	"remove_automation": RiskDestructive,
+	"create_automation":      RiskWrite,
+	"edit_automation":        RiskWrite,
+	"pause_automation":       RiskWrite,
+	"resume_automation":      RiskWrite,
+	"remove_automation":      RiskDestructive,
 	// Not a tool: PathValidator asking to widen this session's scope by one path (reads and changes).
 	"allow_path_access": RiskAccess,
 	// Not a tool: the agent asking whether to read this folder's CLAUDE.md, AGENTS.md and skills.
@@ -181,71 +181,86 @@ var confirmationRiskTiers = map[string]RiskTier{
 // saying "Run 'run_shell_command' with command=…" asked the same thing twice
 // before showing the one thing that mattered.
 var actionTitles = map[string]string{
-	"run_shell_command":    "Run this command?",
-	"run_cli_command":      "Run this command?",
-	"wait_for_condition":   "Poll with this command?",
-	"run_python":           "Run this Python code?",
-	"execute_python_file":  "Run this Python file?",
-	"write_file":           "Write this file?",
-	"write_python_file":    "Write this file?",
-	"write_markdown_file":  "Write this file?",
-	"edit_file":            "Edit this file?",
-	"edit_python_file":     "Edit this file?",
-	"replace_function":     "Edit this file?",
-	"update_gaia_md":       "Update GAIA.md?",
-	"install_skill":        "Install this skill?",
-	"install_cli":          "Install this command line tool?",
-	"remove_skill":         "Remove this skill?",
-	"forget_everything":    "Erase all of GAIA's memory?",
-	"read_clipboard":       "Read your clipboard?",
-	"write_clipboard":      "Replace your clipboard?",
-	"list_windows":         "List your open windows?",
-	"open_url":             "Open this page in your browser?",
-	"search_documentation": "Search documentation online?",
-	"allow_path_access":    "Allow access to this location?",
-	"trust_project_folder": "Trust this folder's instructions and skills?",
-	"continue_long_turn":   "Keep going?",
-	"send_now":             "Send this email?",
-	"send_draft":           "Send this email?",
-	"reply_to_message":     "Send this reply?",
-	"forward_message":      "Forward this email?",
-	"discard_draft":        "Delete this draft?",
-	"update_draft":         "Change this draft?",
+	// Not gated tools of the Agent UI's table: the TUI's own prompts.
+	"run_cli_command":            "Run this command?",
+	"allow_path_access":          "Allow access to this location?",
+	"trust_project_folder":       "Trust this folder's instructions and skills?",
+	"continue_long_turn":         "Keep going?",
+	"write_files":                "Save these new files?",
+	"share_engineering_context":  "Share this with your coding app?",
+	"append_engineering_context": "Add this to your coding app's context?",
+	"approve_engineering_code":   "Approve this code for your coding app?",
 
-	// gaiacpp's names for its gated tools.
-	"bash_execute":      "Run this command?",
-	"file_write":        "Write this file?",
-	"write_files":       "Save these new files?",
-	"file_edit":         "Edit this file?",
-	"take_screenshot":   "Take a screenshot?",
-	"generate_image":    "Create this image?",
-	"forget":            "Forget this memory?",
-	"update_memory":     "Change this memory?",
-	"remember":          "Save this to memory?",
-	"git_status":        "Run git in this repository?",
-	"git_diff":          "Run git in this repository?",
-	"git_log":           "Run git in this repository?",
-	"git_show":          "Run git in this repository?",
-	"web_fetch":         "Open this web page?",
-	"browser_open":           "Open this page in GAIA Browser?",
-	"browser_snapshot":       "Read this page in GAIA Browser?",
-	"browser_browse":         "Browse pages with GAIA Browser?",
-	"browser_click":          "Click this item in GAIA Browser?",
-	"browser_type":           "Type into GAIA Browser?",
-	"browser_upload":         "Upload files in GAIA Browser?",
-	"browser_wait_for_login": "Open this sign-in page in GAIA Browser?",
-	"create_automation":      "Create this automation?",
-	"edit_automation":   "Change this automation?",
-	"pause_automation":  "Pause this automation?",
-	"resume_automation": "Resume this automation?",
-	"remove_automation": "Remove this automation?",
-
-	"send-email/send_now":         "Send this email?",
-	"send-email/send_draft":       "Send this email?",
-	"send-email/reply_to_message": "Send this reply?",
-	"send-email/forward_message":  "Forward this email?",
-	"send-email/discard_draft":    "Delete this draft?",
-	"send-email/update_draft":     "Change this draft?",
+	// The whole-sentence titles the Agent UI asks with (PLAIN_TITLES in
+	// permissionPrompts.core.ts, worded in en.ts); TestActionTitlesMatchTheAgentUI
+	// fails when the two drift.
+	"run_python":                     "Run this Python script?",
+	"execute_python_file":            "Run this Python file?",
+	"run_shell_command":              "Run this command?",
+	"bash_execute":                   "Run this command?",
+	"write_file":                     "Save this file?",
+	"file_write":                     "Save this file?",
+	"write_markdown_file":            "Save this document?",
+	"write_python_file":              "Save this Python file?",
+	"edit_file":                      "Change this file?",
+	"file_edit":                      "Change this file?",
+	"edit_python_file":               "Change this Python file?",
+	"replace_function":               "Replace this function in the file?",
+	"update_gaia_md":                 "Change GAIA's instructions for this folder?",
+	"forget_everything":              "Erase everything GAIA remembers about you?",
+	"forget":                         "Forget this memory?",
+	"remember":                       "Save this to memory?",
+	"update_memory":                  "Change this memory?",
+	"install_cli":                    "Install this program on your PC?",
+	"sign_in_cli":                    "Sign in to this program?",
+	"install_skill":                  "Install this skill?",
+	"capture_skill":                  "Save this as a skill?",
+	"remove_skill":                   "Remove this skill?",
+	"open_url":                       "Open this page?",
+	"web_fetch":                      "Open this web page?",
+	"download_file":                  "Download this file?",
+	"take_screenshot":                "Take a screenshot of your screen?",
+	"list_windows":                   "Look at the windows open on your PC?",
+	"read_clipboard":                 "Read your clipboard?",
+	"write_clipboard":                "Copy this to your clipboard?",
+	"notify_desktop":                 "Show this notification?",
+	"wait_for_condition":             "Wait and watch for this?",
+	"search_documentation":           "Search the documentation online?",
+	"generate_image":                 "Create this image?",
+	"git_status":                     "Run git in this repository?",
+	"git_diff":                       "Run git in this repository?",
+	"git_log":                        "Run git in this repository?",
+	"git_show":                       "Run git in this repository?",
+	"create_automation":              "Create this automation?",
+	"edit_automation":                "Change this automation?",
+	"delete_automation":              "Delete this automation?",
+	"remove_automation":              "Delete this automation?",
+	"pause_automation":               "Pause this automation?",
+	"resume_automation":              "Resume this automation?",
+	"send_now":                       "Send this email now?",
+	"send_draft":                     "Send this email now?",
+	"reply_to_message":               "Send this email now?",
+	"forward_message":                "Send this email now?",
+	"discard_draft":                  "Delete this draft?",
+	"update_draft":                   "Change this draft?",
+	"send-email/send_now":            "Send this email now?",
+	"send-email/send_draft":          "Send this email now?",
+	"send-email/reply_to_message":    "Send this email now?",
+	"send-email/forward_message":     "Send this email now?",
+	"send-email/discard_draft":       "Delete this draft?",
+	"send-email/update_draft":        "Change this draft?",
+	"calendar/create_calendar_event": "Add this event to your calendar?",
+	"calendar/update_calendar_event": "Change this event?",
+	"calendar/cancel_calendar_event": "Delete this event?",
+	"browser_click":                  "Do this on the page?",
+	"browser_press":                  "Do this on the page?",
+	"browser_type":                   "Do this on the page?",
+	"browser_batch":                  "Do this on the page?",
+	"browser_upload":                 "Upload this file to the page?",
+	"browser_open":                   "Open this page in GAIA Browser?",
+	"browser_browse":                 "Open this page in GAIA Browser?",
+	"browser_snapshot":               "Read this page in GAIA Browser?",
+	"browser_wait_for_login":         "Wait for you to sign in on this page?",
 }
 
 // approveLabels names what y grants for a prompt whose yes outlasts the call.
@@ -254,6 +269,9 @@ var approveLabels = map[string]string{
 	"trust_project_folder": "trust this folder",
 }
 
+// unknownToolTitle asks about a tool with no sentence of its own (prompt.title.unknownTool).
+const unknownToolTitle = "Allow GAIA to use this tool?"
+
 // ActionTitle is the prompt's question for a gated action.
 func ActionTitle(action string) string {
 	if title, ok := actionTitles[action]; ok {
@@ -261,9 +279,9 @@ func ActionTitle(action string) string {
 	}
 	// A connector's tools are named at runtime; the body shows the call.
 	if strings.HasPrefix(action, "mcp_") {
-		return "Use this connector tool?"
+		return "Let GAIA use this connector?"
 	}
-	return "Allow " + strings.ReplaceAll(action, "_", " ") + "?"
+	return unknownToolTitle
 }
 
 // unboundedRiskActions are tiered Destructive because their name does not bound
@@ -482,6 +500,12 @@ type ConfirmationModel struct {
 	// fullSummary is the call uncut, when the agent's summary cut part of it.
 	// Shown in its place, and read to the end before y counts.
 	fullSummary string
+	// denyOnly is set when the request was too long to show in full: only a
+	// deny is offered, and the agent refuses any other answer.
+	denyOnly bool
+	// notePressed is set when y or a was pressed on a deny-only prompt, so the
+	// note is drawn emphasized: the key visibly did something.
+	notePressed bool
 	// confirmURL is the resume-model seam (spec §5); deliverable is the
 	// live-channel one (the stdio control channel). Either makes the decision
 	// real; neither makes the modal a record of intent.
@@ -571,6 +595,19 @@ func (m ConfirmationModel) WithRerunQuestion(question string) ConfirmationModel 
 func (m ConfirmationModel) WithFullSummary(full string) ConfirmationModel {
 	if strings.TrimSpace(full) != "" && full != m.summary {
 		m.fullSummary = full
+	}
+	return m
+}
+
+// ArgsTruncatedNote is the line a deny-only prompt shows in place of the allow keys.
+const ArgsTruncatedNote = "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps."
+
+// WithArgsTruncated makes the prompt deny-only: the call was cut even in its
+// full form, so approving it would approve text nobody saw. No "always" either.
+func (m ConfirmationModel) WithArgsTruncated(truncated bool) ConfirmationModel {
+	if truncated {
+		m.denyOnly = true
+		m.alwaysScope = ""
 	}
 	return m
 }
@@ -688,7 +725,7 @@ func (m ConfirmationModel) mustReadWhole() bool {
 
 // windowWarning is the risk sentence a scrolling prompt keeps under its text.
 func (m ConfirmationModel) windowWarning() string {
-	if m.tier != RiskDestructive {
+	if m.tier != RiskDestructive || m.denyOnly {
 		return ""
 	}
 	inner := m.innerWidth()
@@ -706,6 +743,9 @@ func (m ConfirmationModel) windowWarning() string {
 func (m ConfirmationModel) windowLayout() (rows int, title, position bool) {
 	inner := m.innerWidth()
 	rows = m.maxRows - lipgloss.Height(WrapText(m.styledKeyHint(), inner))
+	if n := m.denyNote(inner); n != "" {
+		rows -= lipgloss.Height(n)
+	}
 	if w := m.windowWarning(); w != "" {
 		rows -= lipgloss.Height(w)
 	}
@@ -765,20 +805,27 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 		return m, nil
 	}
 	rows, _, _ := m.windowLayout()
+	m.notePressed = false
 	switch key.String() {
 	case "y", "Y":
+		if m.denyOnly {
+			m.notePressed = true
+			return m, nil
+		}
 		if m.unread() {
 			return m, nil
 		}
 		return m.decide(ConfirmationApproved, false)
 	case "a", "A":
-		if m.allowAlways() && !m.unread() {
+		if m.denyOnly {
+			m.notePressed = true
+		} else if m.allowAlways() && !m.unread() {
 			m.chosen = ConfirmationAlways
 		}
 	case "tab":
 		m.chosen = m.nextChoice()
 	case "enter":
-		if m.chosen == ConfirmationPending || (m.chosen != ConfirmationDenied && m.unread()) {
+		if m.chosen == ConfirmationPending || (m.chosen != ConfirmationDenied && (m.denyOnly || m.unread())) {
 			return m, nil
 		}
 		return m.decide(m.chosen, false)
@@ -806,7 +853,7 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 
 // choices are the answers this prompt offers right now, in the order shown.
 func (m ConfirmationModel) choices() []ConfirmState {
-	if m.unread() {
+	if m.denyOnly || m.unread() {
 		return []ConfirmState{ConfirmationDenied}
 	}
 	if m.allowAlways() {
@@ -831,6 +878,23 @@ func (m ConfirmationModel) Chosen() bool { return m.chosen != ConfirmationPendin
 // ClearChoice drops the highlight, leaving the prompt unanswered.
 func (m *ConfirmationModel) ClearChoice() { m.chosen = ConfirmationPending }
 
+// DenyOnly reports whether this prompt can only be denied.
+func (m ConfirmationModel) DenyOnly() bool { return m.denyOnly }
+
+// denyNote is the reason a deny-only prompt offers no allow key, drawn under the
+// title so a long body can't push it off screen. Empty on any other prompt.
+func (m ConfirmationModel) denyNote(inner int) string {
+	if !m.denyOnly {
+		return ""
+	}
+	text := ArgsTruncatedNote
+	style := confirmationWarnStyle
+	if m.notePressed {
+		style = confirmationWarnStyle.Bold(true).Underline(true)
+	}
+	return style.Render(WrapText(text, inner))
+}
+
 // OffersAlways reports whether a/A does anything on this prompt right now.
 func (m ConfirmationModel) OffersAlways() bool { return m.allowAlways() && !m.unread() }
 
@@ -846,7 +910,7 @@ func (m ConfirmationModel) Scrolls() bool { return m.scrolls() }
 // answers y/n each time, which is the correct outcome for a call too open-
 // ended to describe (a bare `bash -c …`, say).
 func (m ConfirmationModel) allowAlways() bool {
-	return m.deliverable && m.alwaysScope != ""
+	return m.deliverable && m.alwaysScope != "" && !m.denyOnly
 }
 
 // ResolveTimeout applies the auto-deny, but only if this confirmation is still
@@ -940,6 +1004,9 @@ func (m ConfirmationModel) windowView() string {
 	if title {
 		lines = append(lines, WrapText(m.titleLine(), inner))
 	}
+	if n := m.denyNote(inner); n != "" {
+		lines = append(lines, n)
+	}
 	if rows > 0 {
 		end := m.scroll + rows
 		if end > len(text) {
@@ -965,11 +1032,14 @@ func (m ConfirmationModel) positionLine(rows, total int) string {
 		end = total
 	}
 	where := "lines " + strconv.Itoa(m.scroll+1) + "-" + strconv.Itoa(end) + " of " + strconv.Itoa(total)
-	if end < total || m.unread() {
+	if end < total || (!m.denyOnly && m.unread()) {
 		return where + " · ↓ to read the rest"
 	}
 	if !m.mustReadWhole() && m.scroll > 0 {
 		return where + " · ↑ to go back"
+	}
+	if m.denyOnly {
+		return where
 	}
 	return where + " · read to the end"
 }
@@ -992,6 +1062,9 @@ func (m ConfirmationModel) fullView() string {
 	if m.calendarAccount != "" {
 		lines = append(lines, confirmationBodyStyle.Render(WrapText("Calendar: "+m.calendarAccount, inner)))
 	}
+	if n := m.denyNote(inner); n != "" {
+		lines = append(lines, "", n)
+	}
 	if said := m.rerunSaid(); said != "" {
 		// Said first: why this call is unusual, before what it would run.
 		lines = append(lines, "", confirmationBodyStyle.Render(WrapText(said, inner)))
@@ -1006,7 +1079,7 @@ func (m ConfirmationModel) fullView() string {
 		lines = append(lines, "", confirmationBodyStyle.Render(WrapText(summary, inner)))
 	}
 
-	if m.tier == RiskDestructive {
+	if m.tier == RiskDestructive && !m.denyOnly {
 		lines = append(lines, "", confirmationWarnStyle.Render(WrapText(
 			destructiveWarning(m.action, m.riskFromAgent), inner)))
 	}
@@ -1080,6 +1153,9 @@ func (m ConfirmationModel) resultOrHint(inner int) string {
 // the tool: that label is the only account of the grant anyone reads, and an
 // empty scope hides the choice entirely.
 func (m ConfirmationModel) styledKeyHint() string {
+	if m.denyOnly {
+		return m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
+	}
 	approve, ok := approveLabels[m.action]
 	if !ok {
 		approve = "once"

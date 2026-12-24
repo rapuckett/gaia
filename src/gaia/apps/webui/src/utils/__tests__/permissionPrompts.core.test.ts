@@ -8,6 +8,7 @@ import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
 import {
   alwaysScopeText, alwaysScopeWith, APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS, APPROVAL_MOVE_PX, armDelay, buttonsMoved,
+  recipientArgs,
 } from '../permissionPrompts.core';
 
 const grant = (alwaysScope: string) =>
@@ -52,4 +53,11 @@ describe('buttonsMoved and armDelay', () => {
     expect(armDelay(APPROVAL_ARM_CAP_MS)).toBe(0);
     expect(armDelay(APPROVAL_ARM_CAP_MS + 500)).toBe(0);
   });
+});
+
+describe('recipientArgs', () => {
+    it('finds who a call reaches, whatever the key case, and leaves the rest', () => {
+        expect(recipientArgs({ to: 'a@x', ccList: 'no', bcc: ['b@y', 'c@z'], userIds: [7], text: 'Hi', notify_attendees: [] }))
+            .toEqual([['to', 'a@x'], ['bcc', 'b@y, c@z'], ['userIds', '7']]);
+    });
 });

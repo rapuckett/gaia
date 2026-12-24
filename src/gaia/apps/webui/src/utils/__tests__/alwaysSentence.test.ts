@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compose, type MessageRef, type Say } from '../../i18n/registry';
 import type { GaiaNotification } from '../../types/agent';
 import { glossParts } from '../../i18n/registry';
-import { alwaysSentence, capCommandPrefix, capName, exactCommandRef } from '../permissionPrompts.core';
+import { alwaysSentence, capCommandPrefix, capName, exactCommandRef, mcpAlwaysLabel } from '../permissionPrompts.core';
 
 const card = (tool: string, alwaysScope: string, toolArgs: Record<string, unknown> = {}) => ({ id: '1', type: 'permission_request', tool, toolLabel: 'using a tool', alwaysScope, toolArgs }) as unknown as GaiaNotification;
 
@@ -22,6 +22,8 @@ describe('the Always sentence says exactly what the answer grants', () => {
         ['write_file', 'changes to files in /srv/data', 'Always allow changing files in /srv/data'],
         ['bash_execute', 'bash_execute:cmd:git', 'Always allow running git commands'],
         ['bash_execute', 'bash_execute:exact:git status', 'Always allow running git status'],
+        ['browser_click', 'browser_site:site:https://example.com', 'Always allow using GAIA Browser on https://example.com'],
+        ['browser_click', 'Use GAIA Browser on https://example.com', 'Always allow using GAIA Browser on https://example.com'],
     ])('%s, %s', (tool, scope, start) => {
         expect(sentence(card(tool, scope))).toBe(`${start} in this chat`);
         expect(sentence(card(tool, scope), true)).toBe(`${start} in every chat`);
@@ -41,6 +43,19 @@ describe('the Always sentence says exactly what the answer grants', () => {
     ])('per-folder %s, %s', (tool, scope, start) => {
         expect(sentence(card(tool, scope))).toBe(`${start} in this chat`);
         expect(sentence(card(tool, scope), true)).toBe(`${start} in every chat`);
+    });
+
+    it('a browser site goes through the caller\'s wording, so it can be isolated left to right', () => {
+        let made: string | null = null;
+        compose('en', (say: Say) => (made = alwaysSentence(card('browser_click', 'browser_site:site:https://example.com'), false, null, (v) => `\u2066${v}\u2069`, say)) ?? '');
+        expect(made).toBe('Always allow using GAIA Browser on \u2066https://example.com\u2069 in this chat');
+    });
+
+    it.each([['a zero-width space', '\u200b', '[U+200B]'], ['a right-to-left override', '\u202e', '[U+202E]']])('a browser site with %s shows it, never hides it', (_, hidden, code) => {
+        const said = sentence(card('browser_click', `browser_site:site:https://exa${hidden}mple.com`));
+        expect(said).not.toContain(hidden);
+        expect(said).toMatch(/^Always allow using GAIA Browser on https:\/\/exa.+mple\.com in this chat$/);
+        expect(said).toContain(`https://exa${code}mple.com`);
     });
 
     it('a multi-line command is named as this exact one', () => {
@@ -140,5 +155,23 @@ describe('the English gloss stays a gloss when it starts its own line', () => {
         const label = '\u2069 \u2066(Always allow writing a.md)\u2069';
         expect(glossParts(`x${label}`)?.some((p) => p.gloss)).toBe(true);
         expect(glossParts(`x${label.replace(' ', '\n')}`)?.some((p) => p.gloss)).toBe(true);
+    });
+});
+
+describe('a connector grant on the Always button', () => {
+    const mcp = (tool: string, server: string) => ({ tool: `mcp_${server}_${tool}`, mcpServer: server, mcpTool: tool }) as unknown as GaiaNotification;
+
+    it('keeps a short name whole', () => {
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour'))).toBe('tide_height (harbour)');
+    });
+
+    it('caps a long tool and server at the same length as any other name', () => {
+        const label = mcpAlwaysLabel(mcp('get_the_height_of_every_tide_today', 'the_harbour_master_service_of_whitby'))!;
+        expect(label).toContain('…');
+        expect(label.split(' (').every((part) => part.replace(')', '').length <= 24)).toBe(true);
+    });
+
+    it('is null for a call that is not a connector tool', () => {
+        expect(mcpAlwaysLabel(card('write_file', 'write_file on a.txt'))).toBeNull();
     });
 });

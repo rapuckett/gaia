@@ -3,6 +3,7 @@
 
 import { render, screen } from '@testing-library/react-native';
 import type { ActivityRow } from '@webui/utils/agentActivity.core';
+import { StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '@/ui';
 
@@ -23,5 +24,8 @@ describe('PlanChecklist', () => {
         expect(screen.getByLabelText('Done: Find the file')).toBeTruthy();
         expect(screen.getByLabelText('Running: Read it')).toBeTruthy();
         expect(screen.getByLabelText('Not started: Summarize')).toBeTruthy();
+        // The spinner is wider than the icons: one slot for all, so no text shifts when its stage is ticked.
+        const slots = screen.getAllByTestId('plan-mark').map((slot) => StyleSheet.flatten(slot.props.style).width);
+        expect(slots).toEqual([20, 20, 20]);
     });
 });

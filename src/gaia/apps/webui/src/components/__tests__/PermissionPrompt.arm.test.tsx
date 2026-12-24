@@ -112,7 +112,7 @@ describe('PermissionPrompt arm wait', () => {
                 <textarea aria-label="composer" />
             </div>,
         );
-        expect(watched).toEqual([screen.getByRole('alertdialog'), screen.getByTestId('column')]);
+        expect(watched).toEqual(expect.arrayContaining([screen.getByRole('alertdialog'), screen.getByTestId('column')]));
         wait(APPROVAL_ARM_MS);
         top = 120;
         act(() => resized());
@@ -143,14 +143,21 @@ describe('PermissionPrompt arm wait', () => {
         raise();
         render(<PermissionPrompt sessionId="s" />);
         // The slot is there from the start, hidden, so the early tap changes no height.
-        const line = screen.getByText('Read it first. The buttons work in a moment.', { selector: 'p', ignore: '' });
+        const shown = screen.getByText('Read it first.', { ignore: '' });
+        const spoken = screen.getByText('Read it first. The buttons work in a moment.', { ignore: '' });
+        const line = shown.closest('p')!;
+        expect(line.contains(spoken)).toBe(true);
+        // Each is for one reader only: the short line is seen, the full one is heard.
+        expect(shown.getAttribute('aria-hidden')).toBe('true');
+        expect(shown.className).not.toContain('visually-hidden');
+        expect(spoken.className).toBe('visually-hidden');
         expect(line.getAttribute('aria-hidden')).toBe('true');
         expect(line.className).not.toContain('is-shown');
         const allow = screen.getByRole('button', { name: 'Allow once' });
         tap(allow);
         expect(line.className).toContain('is-shown');
-        expect(line.closest('[aria-live="polite"]')).not.toBeNull();
-        expect(line.closest('[aria-hidden="true"]')).toBeNull();
+        expect(spoken.closest('[aria-live="polite"]')).toBe(line);
+        expect(spoken.closest('[aria-hidden="true"]')).toBeNull();
         expect(allow.className).toContain('is-pressed');
         wait(APPROVAL_ARM_MS * 3);
         expect(respond).not.toHaveBeenCalled();
@@ -242,6 +249,74 @@ describe('PermissionPrompt arm wait', () => {
         wait(APPROVAL_ARM_MS - 1);
         expect(armed()).toBe(false);
         wait(1);
+        expect(armed()).toBe(true);
+    });
+});
+
+describe('a card that fits', () => {
+    function raiseTimed() {
+        raise();
+        const [n] = useNotificationStore.getState().notifications;
+        useNotificationStore.setState({ notifications: [{ ...n, timeoutSeconds: 600 }] });
+    }
+    const line = () => screen.getByTestId('perm-card-line');
+    const shownText = () => [...line().querySelectorAll('.presence')].map((el) => el.textContent).join('|');
+
+    it('keeps no caption slot, and its countdown sits in the line under the buttons', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+        expect(screen.getByTestId('perm-card-head').querySelector('.perm-card-timer')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).toHaveTextContent('10:00 left');
+    });
+
+    it('on an early tap cross-fades "read it first" into the countdown line, announced alone', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        const caption = line().querySelector('.perm-card-wait.is-shown');
+        expect(caption).toHaveTextContent('Read it first. The buttons work in a moment.');
+        expect(caption).toHaveAttribute('role', 'status');
+        expect(line().querySelector('[role="status"] .perm-card-timer, .perm-card-timer[role="status"]')).toBeNull();
+        expect(respond).not.toHaveBeenCalled();
+    });
+
+    it('returns to the countdown after about 1.5 s, even before Allow is ready', () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        expect(shownText()).toContain('Read it first');
+        wait(1500);
+        wait(1000);
+        expect(line().querySelector('.perm-card-wait')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).not.toBeNull();
+    });
+
+    it('returns to the countdown as soon as Allow is ready', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        wait(APPROVAL_ARM_CAP_MS);
+        expect(armed()).toBe(true);
+        wait(1000);
+        expect(line().querySelector('.perm-card-wait')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).not.toBeNull();
+    });
+
+    it('gets the caption slot back, and waits again, when its body starts to overflow', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_CAP_MS);
+        expect(armed()).toBe(true);
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+        const head = screen.getByTestId('perm-card-head');
+        Object.defineProperty(head, 'scrollHeight', { configurable: true, get: () => 600 });
+        Object.defineProperty(head, 'clientHeight', { configurable: true, get: () => 200 });
+        act(() => { window.dispatchEvent(new Event('resize')); });
+        expect(screen.getByTestId('perm-more-below')).toHaveClass('is-shown');
+        expect(armed()).toBe(false);
+        wait(APPROVAL_ARM_CAP_MS);
         expect(armed()).toBe(true);
     });
 });

@@ -571,6 +571,11 @@ export interface RequestOptions {
 export interface SendOptions extends RequestOptions {
     /** `voice` asks for a reply that opens with a short `<spoken>` block. */
     replyStyle?: 'voice';
+    /**
+     * Asks this saved question again: it and everything after it give way to the new
+     * turn once that turn is answered, and come back if it never is.
+     */
+    replaceFrom?: number;
 }
 
 /** What `POST /api/voice/models/download` answers once the speech model is on the PC. */

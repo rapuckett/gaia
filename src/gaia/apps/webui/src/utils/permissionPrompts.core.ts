@@ -6,7 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
+import { unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
@@ -81,17 +81,118 @@ export function pathAccessTitle(args: unknown, followUp = false, t: Translate = 
  * A permission prompt's heading and question, worded from the call in the UI
  * language rather than from its stored English title and message.
  */
-/** Calls asked about in the user's words, not as "Allow running python?". */
-const PLAIN_TITLES: Record<string, MessageKey> = {
+/** Every gated tool's whole-sentence title: one key per sentence, never an action phrase put into another sentence. */
+export const PLAIN_TITLES: Record<string, MessageKey> = {
   run_python: 'prompt.title.python',
   execute_python_file: 'prompt.title.pythonFile',
   run_shell_command: 'prompt.title.command',
+  bash_execute: 'prompt.title.command',
+  write_file: 'prompt.title.write_file',
+  file_write: 'prompt.title.write_file',
+  write_markdown_file: 'prompt.title.write_markdown_file',
+  write_python_file: 'prompt.title.write_python_file',
+  edit_file: 'prompt.title.edit_file',
+  file_edit: 'prompt.title.edit_file',
+  edit_python_file: 'prompt.title.edit_python_file',
+  replace_function: 'prompt.title.replace_function',
+  update_gaia_md: 'prompt.title.update_gaia_md',
+  forget_everything: 'prompt.title.forget_everything',
+  forget: 'prompt.title.forget',
+  remember: 'prompt.title.remember',
+  update_memory: 'prompt.title.update_memory',
+  install_cli: 'prompt.title.install_cli',
+  sign_in_cli: 'prompt.title.sign_in_cli',
+  install_skill: 'prompt.title.install_skill',
+  capture_skill: 'prompt.title.capture_skill',
+  remove_skill: 'prompt.title.remove_skill',
+  open_url: 'prompt.title.open_url',
+  web_fetch: 'prompt.title.web_fetch',
+  download_file: 'prompt.title.download_file',
+  take_screenshot: 'prompt.title.take_screenshot',
+  list_windows: 'prompt.title.list_windows',
+  read_clipboard: 'prompt.title.read_clipboard',
+  write_clipboard: 'prompt.title.write_clipboard',
+  notify_desktop: 'prompt.title.notify_desktop',
+  wait_for_condition: 'prompt.title.wait_for_condition',
+  search_documentation: 'prompt.title.search_documentation',
+  generate_image: 'prompt.title.generate_image',
+  git_status: 'prompt.title.git',
+  git_diff: 'prompt.title.git',
+  git_log: 'prompt.title.git',
+  git_show: 'prompt.title.git',
+  create_automation: 'prompt.title.create_automation',
+  edit_automation: 'prompt.title.edit_automation',
+  delete_automation: 'prompt.title.delete_automation',
+  remove_automation: 'prompt.title.delete_automation',
+  pause_automation: 'prompt.title.pause_automation',
+  resume_automation: 'prompt.title.resume_automation',
+  send_now: 'prompt.title.send_now',
+  send_draft: 'prompt.title.send_now',
+  reply_to_message: 'prompt.title.send_now',
+  forward_message: 'prompt.title.send_now',
+  discard_draft: 'prompt.title.discard_draft',
+  update_draft: 'prompt.title.update_draft',
+  'send-email/send_now': 'prompt.title.send_now',
+  'send-email/send_draft': 'prompt.title.send_now',
+  'send-email/reply_to_message': 'prompt.title.send_now',
+  'send-email/forward_message': 'prompt.title.send_now',
+  'send-email/discard_draft': 'prompt.title.discard_draft',
+  'send-email/update_draft': 'prompt.title.update_draft',
+  'calendar/create_calendar_event': 'prompt.title.calendar_create',
+  'calendar/update_calendar_event': 'prompt.title.calendar_update',
+  'calendar/cancel_calendar_event': 'prompt.title.calendar_delete',
+  browser_click: 'prompt.title.browser_do',
+  browser_press: 'prompt.title.browser_do',
+  browser_type: 'prompt.title.browser_do',
+  browser_batch: 'prompt.title.browser_do',
+  browser_upload: 'prompt.title.browser_upload',
+  browser_open: 'prompt.title.browser_open',
+  browser_browse: 'prompt.title.browser_open',
+  browser_snapshot: 'prompt.title.browser_snapshot',
+  browser_wait_for_login: 'prompt.title.browser_wait_for_login',
 };
+
+/** A tool's whole-sentence title key; a connector's tool has its own (`mcpCall`), and an unlisted tool gets `prompt.title.unknownTool`. */
+export function plainTitleKey(tool: string | undefined): MessageKey {
+  return PLAIN_TITLES[tool ?? ''] ?? 'prompt.title.unknownTool';
+}
 
 /** The catalog key of a request's allow button: one wording on the chat card and in the panel. */
 export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
   if (tool === PROJECT_TRUST_TOOL) return 'prompt.trust.allow';
   return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
+}
+
+/** Longest path a notification row shows whole; a longer one is answered from the chat card. */
+export const ROW_TARGET_CHARS = 512;
+
+/**
+ * Nothing can show all of this request, so it may only be denied: the PC cut part of
+ * it to send it, or the script it runs is past the shown cap or couldn't be read.
+ */
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+  if (n.argsTruncated === true) return true;
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+}
+
+/** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+  if (!cutShort(n)) return null;
+  return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
+}
+
+/**
+ * Whether a notification row shows exactly and fully what its Allow allows. Only a request for one
+ * named file or folder does: its question carries the whole path. A command, code, a write, a folder's
+ * instructions or several files read as a heading alone, so they are answered from the chat card.
+ */
+export function rowShowsWholeRequest(n: GaiaNotification): boolean {
+  if (n.tool !== PATH_ACCESS_TOOL || cutShort(n) || n.rerunQuestion) return false;
+  const args = n.toolArgs ?? {};
+  if (askedPaths(args).length) return false;
+  const { target, removed } = pathAccessArgs(args);
+  return !!target && !removed && target.length <= ROW_TARGET_CHARS;
 }
 
 export function permissionPromptText(
@@ -111,15 +212,32 @@ export function permissionPromptText(
   if (n.tool === PROJECT_TRUST_TOOL) {
     return { heading: t('prompt.trust.title'), question: t('prompt.trust.ask') };
   }
-  // The action fills each half of the sentence in its own language, so Arabic never lands in the English gloss.
+  const mcp = mcpCall(n);
+  if (mcp) {
+    const server = mark(mcp.server);
+    const tool = mcp.tool ? mcpToolWords(mcp.tool) : server;
+    return {
+      heading: t('prompt.mcp.title', { server: mark(middleCut(mcp.server)) }),
+      question: t('prompt.mcp.ask', { server, tool }),
+    };
+  }
+  // The action fills each half of the question in its own language, so Arabic never lands in the English gloss.
   const tool = (say: Say) => toolAction(n, say) ?? mark(n.toolLabel ?? n.tool ?? '');
-  const plain = PLAIN_TITLES[n.tool ?? ''];
   return {
-    heading: plain
-      ? t(plain)
-      : t.compose((say) => say(n.toolLabel ? 'prompt.title.tool' : 'prompt.title.toolId', { tool: tool(say) })),
+    heading: t(plainTitleKey(n.tool)),
     question: t.compose((say) => say('prompt.needsOk', { tool: tool(say) })),
   };
+}
+
+/** A server name over this many characters is cut in the middle in a title; the From row has it whole. */
+export const TITLE_SERVER_CHARS = 32;
+
+function middleCut(name: string): string {
+  const chars = Array.from(name);
+  if (chars.length <= TITLE_SERVER_CHARS) return name;
+  const keep = TITLE_SERVER_CHARS - 1;
+  const head = Math.ceil(keep / 2);
+  return `${chars.slice(0, head).join('')}…${chars.slice(chars.length - (keep - head)).join('')}`;
 }
 
 function toolActionKey(n: GaiaNotification): { key: MessageKey; isAction: boolean } | null {
@@ -144,8 +262,12 @@ const FILE_CHANGE_SCOPE = 'changes to files in ';
 /** A chat's grants that also open a folder outside its own (`is_chat_only_scope` in native_tools.py). */
 const NEW_FILES_SCOPE = 'new files in ';
 const READING_SCOPE = 'reading files in ';
+/** A site grant in GAIA Browser: gaiacpp's key for it, or its words in `grantLabel` (cpp/src/approval_text.cpp). */
+const BROWSER_SCOPE = /^(?:browser_site:site:|Use GAIA Browser on )(.+)$/;
 const BASH_EXACT_SCOPE = 'bash_execute:exact:';
 const BASH_CMD_SCOPE = 'bash_execute:cmd:';
+/** A connector's tool grant (`MCP_SCOPE_PREFIX` in tool_grants.py): this chat only. */
+const MCP_SCOPE = "mcp:";
 
 /**
  * Localized message ref for a gaiacpp shell grant (`bash_execute:exact:` / `bash_execute:cmd:`),
@@ -264,6 +386,7 @@ const SENTENCE_FOLDER_TOOLS: Partial<Record<string, SentencePair>> = {
   edit_python_file: EDIT_FOLDER,
   replace_function: REPLACE_FOLDER,
 };
+const BROWSER = sentencePair('browser');
 
 const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
   'prompt.always.changes': sentencePair('changes'),
@@ -277,6 +400,8 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
  * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
  */
 export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say, capNames = true, unit: (capped: string) => string = (v) => v): string | null {
+  const site = exact ? null : alwaysBrowserSite(n);
+  if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(visibleStrict(site)) });
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
   const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? '']
@@ -300,6 +425,14 @@ export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: 
     }
   }
   return say(pair[everywhere ? 1 : 0], params);
+}
+
+/**
+ * The site of a GAIA Browser grant, else null. Its Always button and hint are whole sentences
+ * (`prompt.alwaysSentence.browser` and the others), never a phrase put into "Always allow {scope}".
+ */
+export function alwaysBrowserSite(n: Pick<GaiaNotification, 'alwaysScope'>): string | null {
+  return (n.alwaysScope && BROWSER_SCOPE.exec(n.alwaysScope)?.[1]) || null;
 }
 
 /**
@@ -390,6 +523,24 @@ export function chatOnlyScope(scope: string | undefined): { kind: 'new' | 'readi
   return null;
 }
 
+/**
+ * Whether the lasting answer on this prompt ends with the chat: a folder
+ * outside it, or a connector's tool, whose next call can do something else
+ * entirely (`is_chat_only_scope` in native_tools.py).
+ */
+export function isChatOnlyGrant(
+  n: Pick<
+    GaiaNotification,
+    "tool" | "alwaysScope" | "mcpServer" | "mcpServerLabel" | "mcpTool"
+  >,
+): boolean {
+  return (
+    chatOnlyScope(n.alwaysScope) !== null ||
+    n.alwaysScope?.startsWith(MCP_SCOPE) === true ||
+    mcpCall(n) !== null
+  );
+}
+
 /** The lasting answer a card may offer: none where every call asks afresh, but reading a folder's files is one. */
 export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope'>): string | undefined {
   if (!requiresFreshConsent(n.tool)) return n.alwaysScope;
@@ -422,6 +573,7 @@ export function summarize(n: GaiaNotification): string {
 
 /** `summarize` with the argument it came from, so the card can pick that field's marking rule. */
 export function summarizeField(n: GaiaNotification): { key: string; text: string } {
+  if (mcpCall(n)) return { key: '', text: mcpCallLine(n) };
   const args = n.toolArgs ?? {};
   // _site: the site a browser-pane read would show the model (SITE_ARG in tool_grants.py).
   const key = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name']
@@ -429,10 +581,26 @@ export function summarizeField(n: GaiaNotification): { key: string; text: string
   return key ? { key, text: args[key] as string } : { key: '', text: '' };
 }
 
-/** A command keeps its layout, a search query reads as prose, and anything else is a name. */
+/** Keys naming who a call reaches: approving it sends to them, so they show before Allow. */
+const RECIPIENT_ARG = /^(to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|notify_attendees|notify|emails?|email_addresses|addresses|channels?|channel_ids?|users?|user_ids?|chat_ids?|phone_numbers?|numbers?)$/;
+
+/** Every recipient-like argument, whole: lists joined, anything else as JSON. */
+export function recipientArgs(args: Record<string, unknown>): Array<[string, string]> {
+  return Object.entries(args).flatMap(([key, value]): Array<[string, string]> => {
+    const snake = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    if (!RECIPIENT_ARG.test(snake) || value === null || value === undefined || value === '') return [];
+    if (Array.isArray(value)) {
+      if (!value.length) return [];
+      return [[key, value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(', ')]];
+    }
+    return [[key, typeof value === 'string' ? value : JSON.stringify(value)]];
+  });
+}
+
+/** A command keeps its layout, a search query is shown strictly like code, and anything else is a name. */
 export function shownField(key: string, text: string): { shown: string; coded: boolean } {
   if (COMMAND_ARG.test(key)) return { shown: visibleCommand(text), coded: unseenCommand(text) };
-  if (key === 'query') return { shown: visibleText(text, true), coded: unseen(text) };
+  if (key === 'query') return { shown: visibleCode(text, true), coded: unseenCode(text) };
   return { shown: visibleStrict(text), coded: unseenStrict(text) };
 }
 
@@ -542,6 +710,120 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
     ? unreadable as keyof typeof SCRIPT_UNREADABLE
     : 'unreadable';
   return { text: null, hiddenLines: 0, unreadable: reason };
+}
+
+/**
+ * A connector's tool call: the server it reaches and the tool's own name, as
+ * the backend sent them. Null for anything that is not an MCP tool.
+ */
+export function mcpCall(
+  n: Pick<
+    GaiaNotification,
+    "tool" | "mcpServer" | "mcpServerLabel" | "mcpTool"
+  >,
+): { server: string; tool: string } | null {
+  if (!n.tool?.startsWith("mcp_")) return null;
+  const rest = n.tool.slice("mcp_".length);
+  const tool = (n.mcpTool ?? "").trim();
+  const raw = (n.mcpServer ?? "").trim();
+  const server =
+    (n.mcpServerLabel ?? "").trim() ||
+    raw ||
+    (tool && rest.endsWith(`_${tool}`)
+      ? rest.slice(0, -tool.length - 1)
+      : rest) ||
+    n.tool;
+  return {
+    server,
+    // A prompt saved before the identity travelled: read the tool off the tail.
+    tool:
+      tool ||
+      (raw && rest.startsWith(`${raw}_`) ? rest.slice(raw.length + 1) : ""),
+  };
+}
+
+/** A connector grant's name on an Always button, `tool (server)`, each part capped like any other name; null for a call that isn't one. */
+export function mcpAlwaysLabel(
+  n: Pick<GaiaNotification, "tool" | "mcpServer" | "mcpServerLabel" | "mcpTool">,
+  max = BUTTON_NAME_CHARS,
+): string | null {
+  const call = mcpCall(n);
+  if (!call) return null;
+  return call.tool ? `${capName(call.tool, max)} (${capName(call.server, max)})` : capName(call.server, max);
+}
+
+/** An MCP tool's name for a sentence: `tide_height` -> "tide height". */
+function mcpToolWords(tool: string): string {
+  return tool.replace(/[_-]+/g, " ").trim();
+}
+
+/** Nesting past this depth prints as an ellipsis, the cap `argsText` uses too. */
+const MAX_ARG_DEPTH = 64;
+
+/**
+ * *value* as one line of JSON, built with a stack and a depth cap, never recursion:
+ * an argument nested deeply enough to overflow `JSON.stringify` still renders.
+ */
+function inlineArg(value: unknown): string {
+  type Step = { text: string } | { value: unknown; depth: number };
+  const out: string[] = [];
+  const steps: Step[] = [{ value, depth: 0 }];
+  while (steps.length) {
+    const step = steps.pop()!;
+    if ("text" in step) {
+      out.push(step.text);
+      continue;
+    }
+    const { value: v, depth } = step;
+    if (v === null || typeof v !== "object") {
+      out.push(JSON.stringify(v) ?? String(v));
+      continue;
+    }
+    if (depth >= MAX_ARG_DEPTH) {
+      out.push(Array.isArray(v) ? "[…]" : "{…}");
+      continue;
+    }
+    const list = Array.isArray(v);
+    const entries: Array<[string, unknown]> = list
+      ? (v as unknown[]).map((item, i) => [String(i), item])
+      : Object.entries(v as Record<string, unknown>).filter(
+          ([, x]) => x !== undefined && typeof x !== "function",
+        );
+    // Reading order, then pushed last-to-first below so the stack pops it in
+    // that same order: open, each key and value, close.
+    const next: Step[] = [{ text: list ? "[" : "{" }];
+    entries.forEach(([k, x], i) => {
+      next.push({
+        text: `${i ? "," : ""}${list ? "" : `${JSON.stringify(k)}:`}`,
+      });
+      next.push({ value: x, depth: depth + 1 });
+    });
+    next.push({ text: list ? "]" : "}" });
+    for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
+  }
+  return out.join("");
+}
+
+/** A connector call's arguments on one line, e.g. `harbour: Whitby`. */
+function mcpArgsLine(args: Record<string, unknown>): string {
+  return Object.entries(args)
+    .filter(([, value]) => value !== undefined)
+    .map(
+      ([key, value]) =>
+        `${key}: ${typeof value === "string" ? value : inlineArg(value)}`,
+    )
+    .join(" · ");
+}
+
+/** A connector call in one line: its tool, then the arguments sent, e.g. `tide height · harbour: Whitby`. */
+export function mcpCallLine(n: GaiaNotification): string {
+  const call = mcpCall(n);
+  return [
+    call?.tool ? mcpToolWords(call.tool) : "",
+    mcpArgsLine(n.toolArgs ?? {}),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Tools whose relayed summary is a command and its risk note (`COMMAND_SUMMARY_TOOLS` in sse_translation.py). */

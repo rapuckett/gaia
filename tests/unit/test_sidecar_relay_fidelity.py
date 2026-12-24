@@ -342,6 +342,55 @@ def test_the_relay_hands_the_ui_prompt_its_args_and_label():
     assert "always_scope" not in prompt
 
 
+def test_a_gaiacpp_prompt_marked_cut_reaches_the_ui_marked_cut():
+    """gaiacpp's ``args_truncated`` survives the relay, so the apps offer Deny alone."""
+    handler = SSEOutputHandler()
+    relay._dispatch_one(
+        handler,
+        {
+            "type": "needs_confirmation",
+            "run_id": "r1",
+            "action": "file_write",
+            "summary": "notes.txt\n\nWhat will be saved:\n    x… [+9 more lines not shown]",
+            "confirm_id": "c-cut",
+            "risk": "write",
+            "args": {
+                "path": "notes.txt",
+                "content": "x… [+300000 more characters not shown]",
+            },
+            "args_truncated": True,
+        },
+        GAIA_PROFILE,
+        answers_confirmations=True,
+    )
+    (prompt,) = _drain(handler)
+    assert prompt["type"] == "permission_request"
+    assert prompt["confirm_id"] == "c-cut"
+    assert prompt["args_truncated"] is True
+    # The prompt is the live one the PC answers, so its refusal rules apply to it.
+    assert handler._relay_confirm_id == "c-cut"
+    assert handler.relay_deny_only("c-cut")
+
+
+def test_a_gaiacpp_prompt_not_marked_cut_carries_no_cut_flag():
+    handler = SSEOutputHandler()
+    relay._dispatch_one(
+        handler,
+        {
+            "type": "needs_confirmation",
+            "action": "file_write",
+            "summary": "notes.txt",
+            "confirm_id": "c-whole",
+            "risk": "write",
+            "args": {"path": "notes.txt", "content": "hi"},
+        },
+        GAIA_PROFILE,
+        answers_confirmations=True,
+    )
+    (prompt,) = _drain(handler)
+    assert "args_truncated" not in prompt
+
+
 def test_gaiacpp_folder_card_reaches_the_ui_and_its_path_is_kept():
     """gaiacpp's card has no label or risk; the path is what the panel lists."""
     handler = SSEOutputHandler()
@@ -1162,3 +1211,62 @@ def test_a_script_gaia_read_is_context_and_reaches_the_ui_prompt():
     relay._dispatch_one(handler, event, GAIA_PROFILE, answers_confirmations=True)
     (prompt,) = _drain(handler)
     assert prompt["args"] == {"file_path": "C:\\w\\job.py", SCRIPT_ARG: script}
+
+
+# ── a connector's card ─────────────────────────────────────────────────────
+
+
+def test_an_mcp_prompt_sends_no_folder_and_keeps_its_connector_identity():
+    event = _permission(
+        "mcp_tide_tide_height",
+        {"harbour": "Whitby", "working_directory": "C:\\repo"},
+        call_args={"harbour": "Whitby"},
+        mcp_server="tide",
+        mcp_server_label="Tide",
+        mcp_tool="tide_height",
+    )
+
+    # The connector's server gets `harbour`, never the chat's folder.
+    assert event["args"] == {"harbour": "Whitby"}
+    assert "prompt_context" not in event
+    # The card can name the connector without splitting the packed tool id.
+    assert (
+        event["mcp_server"],
+        event["mcp_server_label"],
+        event["mcp_tool"],
+    ) == ("tide", "Tide", "tide_height")
+
+
+def test_an_mcp_card_offers_the_chat_scope_and_drops_the_folder():
+    handler = SSEOutputHandler()
+    kept = []
+    handler.set_relay_confirmation = (
+        lambda cid, scope=None, path=None, *_rest: kept.append((cid, scope))
+    )
+    relay._dispatch_one(
+        handler,
+        {
+            "type": "needs_confirmation",
+            "action": "mcp_tide_tide_height",
+            "summary": "Use mcp_tide_tide_height",
+            "confirm_id": "c-mcp",
+            "args": {"harbour": "Whitby"},
+            "mcp_server": "tide",
+            "mcp_tool": "tide_height",
+            "always_scope": "mcp:tide:tide_height",
+            "always_label": "tide_height (tide)",
+            "prompt_context": {"working_directory": "C:\\repo"},
+        },
+        GAIA_PROFILE,
+        answers_confirmations=True,
+        offers_always=True,
+    )
+
+    (prompt,) = _drain(handler)
+    assert prompt["type"] == "permission_request"
+    assert prompt["args"] == {"harbour": "Whitby"}
+    assert (prompt["mcp_server"], prompt["mcp_tool"]) == ("tide", "tide_height")
+    assert prompt["always_scope"] == "mcp:tide:tide_height"
+    assert prompt["always_label"] == "tide_height (tide)"
+    # The first entry clears whatever prompt was pending before this one.
+    assert kept[-1] == ("c-mcp", "mcp:tide:tide_height")

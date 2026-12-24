@@ -61,13 +61,15 @@ export interface AssistantBubbleProps {
     fixShownBelow?: boolean;
     /** Continue is offered under this reply, so its cut-off note can name the buttons. */
     continueShown?: boolean;
+    /** This reply is to a question asked again that got no answer, so the earlier answer is still above. */
+    earlierKept?: boolean;
 }
 
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
 // A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
-export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
+export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false, earlierKept = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
     // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
@@ -157,7 +159,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     <MoodEyes mood={mood} />
                 </Row>
             ) : null}
-            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
+            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} stoppedShort={activity.ended !== undefined} /> : null}
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
@@ -173,6 +175,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
+            {!streaming && earlierKept ? (
+                <Text role="caption" tone="secondary" testID="earlier-kept">
+                    {t('msg.earlierKept')}
+                </Text>
+            ) : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}
             {!streaming && !cancelled && !isAgentNotGranted(spoken) && isAuthRequiredMessage(spoken) ? <EmailConnect content={spoken} /> : null}
