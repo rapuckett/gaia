@@ -6446,7 +6446,7 @@ export const enMessages = {
     'mobileApp.pairing.welcome.body': 'GAIA runs on your PC, and your chats stay there. Pair this phone with your PC to use GAIA here.',
     'mobileApp.pairing.welcome.start': 'Pair with your PC',
     'mobileApp.demo.try': "Try a demo",
-    'mobileApp.demo.tryHint': "See how GAIA works with sample chats. Nothing leaves this phone.",
+    'mobileApp.demo.tryHint': "See how GAIA works with sample chats. Nothing you do in the demo leaves this phone.",
     'mobileApp.demo.notWhilePaired': "The demo is for a phone with no PC paired.",
     'mobileApp.demo.startFailed': "The demo couldn't start. Try again, or close GAIA and open it again.",
     'mobileApp.demo.pair': "Pair your PC",
