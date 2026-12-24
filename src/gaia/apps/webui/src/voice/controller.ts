@@ -18,12 +18,13 @@ import { downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettin
 import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore, VOICE_IDLE, type VoiceLogRow, type VoicePhase } from '../stores/voiceStore';
 import { log } from '../utils/logger';
+import { toolResultUpdates } from '../utils/toolEvents';
 import { checkVoiceStatus, VoiceReplyInvalidError } from '../utils/voiceReply.core';
 import { createVoiceContext, MicCapture, micErrorCode, micSupported, SpeechPlayer } from './audio';
 import { isVoiceErrorCode, type ServerEvent, type SpeakKind, type VoiceFailure } from './protocol';
 import { VoiceSocket } from './socket';
-import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from './conversationRules.core';
-import { VoiceTurnTap, type TurnOutcome } from './turnTap';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, spokenApproval, yesOrNo } from './conversationRules.core';
+import { failureLine, VoiceTurnTap, type TurnOutcome } from './turnTap';
 
 export { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo };
 
@@ -60,6 +61,8 @@ interface Live {
     asking: boolean;
     /** The prompt the open yes-or-no is about. */
     askedId: string | undefined;
+    /** A yes was sent to the screen; the card is still open, so a spoken no still denies. */
+    denyOnly: boolean;
     /** The words being heard have begun; what a yes could allow then, and whether GAIA's voice was in the room. */
     begun: boolean;
     begunOn: string | null;
@@ -232,6 +235,7 @@ export function toggleMute(): void {
 function setAsking(on: boolean, id?: string): void {
     if (!live) return;
     if (on) live.askedId = id;
+    live.denyOnly = false;
     if (live.asking === on) return;
     live.asking = on;
     live.socket?.expect(on);
@@ -239,8 +243,9 @@ function setAsking(on: boolean, id?: string): void {
 
 /** Say a fixed line out loud, or caption it when this language has no voice. */
 function say(key: Parameters<ReturnType<typeof getT>>[0]): void {
-    if (speaks()) live?.socket?.speak(tEn(key), 'status');
-    else set({ caption: { kind: 'status', text: getT()(key), lit: Infinity } });
+    if (!speaks()) set({ caption: { kind: 'status', text: getT()(key), lit: Infinity } });
+    else if (key === 'voice.askYesNo') live?.socket?.speakQuestion(tEn(key));
+    else live?.socket?.speak(tEn(key), 'status');
 }
 
 function startTurn(text: string): void {
@@ -251,7 +256,7 @@ function startTurn(text: string): void {
     live.spokeThisTurn = false;
     live.answerRow = null;
     live.pieces = [];
-    set({ turnRunning: true, phase: 'thinking', caption: null });
+    set({ turnRunning: true, waiting: false, phase: 'thinking', caption: null });
     // A turn outlives the screen when voice mode closes mid-answer; it then writes nothing here.
     const mine = live;
     const own = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => { if (live === mine) fn(...args); };
@@ -279,23 +284,40 @@ function startTurn(text: string): void {
             else if (!speaks()) set({ caption: { kind: 'status', text: line, lit: Infinity } });
         }),
         toolStarted: own((step) => {
-            addRow({ kind: 'tool', text: '', tool: step.tool, label: toolRowText(step, getT()), done: false });
-            set((s) => ({ tools: s.tools + 1 }));
+            addRow({ kind: 'tool', text: '', tool: step.tool, step, label: toolRowText(step, getT()), done: false });
+        }),
+        toolDetailed: own((updates) => {
+            const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
+            if (!row?.step) return;
+            const step = { ...row.step, ...updates };
+            patchRow(row.id, { step, label: toolRowText(step, getT()) });
         }),
         needsYou: own((kind, id) => {
             // A permission can be answered out loud; a question card is answered on screen.
             const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
             if (kind === 'permission') setAsking(true, id);
+            set({ waiting: true });
             note(key);
             say(key);
         }),
-        toolFinished: own((result, ok) => {
+        resumed: own(() => set({ waiting: false })),
+        toolFinished: own((result, ok, event) => {
             setAsking(false);
             // A setting GAIA just changed is heard in this very reply.
             if (ok) refreshSettings();
             const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
             const image = ok ? imageIn(result) : undefined;
-            if (row) patchRow(row.id, { done: true, ok, ...(result ? { result } : {}), ...(image ? { image } : {}) });
+            if (!row) return;
+            // Worded from the finished step, so it reads as the chat's row does.
+            const step = row.step && {
+                ...row.step,
+                ...(event.type === 'tool_result' ? toolResultUpdates(event) : { active: false, success: ok }),
+            };
+            patchRow(row.id, {
+                done: true, ok,
+                ...(step ? { step, label: toolRowText(step, getT()) } : {}),
+                ...(result ? { result } : {}), ...(image ? { image } : {}),
+            });
         }),
         detail: own((detail) => {
             if (!live) return;
@@ -323,10 +345,12 @@ function endTurn(outcome: TurnOutcome): void {
     setAsking(false);
     // GAIA may have changed her own settings during the turn.
     refreshSettings();
-    set({ turnRunning: false });
+    set({ turnRunning: false, waiting: false });
     if (outcome.failed) {
-        note('voice.turnFailed');
         bargeIn();
+        const text = outcome.reason ? failureLine(getT(), outcome.reason) : getT()('voice.turnFailed');
+        addRow({ kind: 'note', text });
+        set({ caption: { kind: 'status', text, lit: Infinity } });
     } else if (outcome.stopped) {
         // Stopped by the user's own new words: that turn follows, so no notice.
         if (!live.replacing) note('voice.stopped');
@@ -379,6 +403,7 @@ function yesNotTaken(): void {
         return;
     }
     setAsking(false);
+    live.denyOnly = true;
     note('voice.needsYou');
     say('voice.needsYou');
 }
@@ -445,21 +470,21 @@ function onEvent(event: ServerEvent): void {
                 return;
             }
             if (get().turnRunning && live.asking) {
+                const afterSpeech = event.after_speech === true && !overVoice;
+                const verdict = spokenApproval({ text, afterSpeech, begunOn, now: live.host.allowable(), askedId: live.askedId });
+                // Most likely her own voice, and asking again would answer itself: the card stays, and she keeps listening.
+                if (verdict === 'ignore' || (verdict === 'unclear' && !afterSpeech && !get().pushToTalk)) return;
                 addRow({ kind: 'user', text });
-                const answer = yesOrNo(text);
-                // Neither, over GAIA's own voice: most likely that voice, and asking again would answer itself.
-                if (answer === null && overVoice && !get().pushToTalk) return;
-                if (answer === null) {
+                if (verdict === 'refused') {
+                    // With no start heard, nobody is waiting to be told.
+                    if (begun) yesNotTaken();
+                    return;
+                }
+                if (verdict === 'unclear') {
                     say('voice.yesOrNo');
                     return;
                 }
-                // A yes answers only what was in view, uncovered and ready to allow, from its first word to its last.
-                const now = live.host.allowable();
-                const sameCard = !!begunOn && begunOn === now && (!live.askedId || now.startsWith(`${live.askedId}\u0000`));
-                if (answer && (!begun || !sameCard)) {
-                    yesNotTaken();
-                    return;
-                }
+                const answer = verdict === 'allow';
                 const taken = live.host.answerPermission(answer, live.askedId);
                 if (taken === 'on_screen') {
                     yesNotTaken();
@@ -471,6 +496,13 @@ function onEvent(event: ServerEvent): void {
                 }
                 setAsking(false);
                 note(answer ? 'voice.allowed' : 'voice.denied');
+                set({ phase: 'thinking' });
+                return;
+            }
+            if (get().turnRunning && live.denyOnly && yesOrNo(text) === false && live.host.answerPermission(false, live.askedId) === true) {
+                live.denyOnly = false;
+                addRow({ kind: 'user', text });
+                note('voice.denied');
                 set({ phase: 'thinking' });
                 return;
             }
@@ -677,7 +709,7 @@ export function openVoice(sessionId: string, host: VoiceHost, { phone = false } 
     const player = new SpeechPlayer(ctx);
     const mic = new MicCapture(ctx, (frame) => live?.socket?.sendAudio(frame));
     live = {
-        ctx, mic, player, socket: null, host, status: null, userPaused: false, speechSent: false, pending: [], replacing: false, asking: false, askedId: undefined, begun: false, begunOn: null, overVoice: false, held: false, quietSince: -Infinity, attention: null, playing: false,
+        ctx, mic, player, socket: null, host, status: null, userPaused: false, speechSent: false, pending: [], replacing: false, asking: false, askedId: undefined, denyOnly: false, begun: false, begunOn: null, overVoice: false, held: false, quietSince: -Infinity, attention: null, playing: false,
         pieces: [], spokenSoFar: '', spokeThisTurn: false, answerRow: null, ticker: null, wakeLock: null, phone,
     };
     player.onIdle = () => {
@@ -749,6 +781,8 @@ export function primaryAction(): void {
 export function holdStart(): void {
     if (!live || !get().pushToTalk || get().holding || get().error) return;
     if (get().phase === 'speaking') bargeIn();
+    // The answer starts at the press, as on the phone. One still waiting for its words keeps its earlier start.
+    begin();
     live.userPaused = false; set({ muted: false });
     live.mic.resume();
     set({ holding: true, phase: 'listening', heard: '', heardPartial: true });

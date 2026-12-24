@@ -42,9 +42,9 @@ function asToolStep(step: Call): AgentStep {
 }
 
 /** `line` as a word and what it is about: "Reading · Halden.pdf", "Writing file · notes.txt", "Working · Making the chart". */
-function named(act: RunStepView['act'], line: string, t: Translate): RunStepView {
+function named(act: RunStepView['act'], line: string, t: Translate, english = line): RunStepView {
     const [action, name] = splitToolAction(t, line) ?? [];
-    const read = act === 'read' ? name ?? /^Reading (.+)$/s.exec(line)?.[1] : undefined;
+    const read = act === 'read' ? name ?? /^Reading (.+)$/s.exec(english)?.[1] : undefined;
     if (read) return say(t, act, 'row.status.reading', stripIsolates(read));
     const word = action && stripIsolates(withoutGloss(action));
     if (word && name && word.length <= MAX_WORD) return { act, word, detail: stripIsolates(name) };
@@ -53,9 +53,12 @@ function named(act: RunStepView['act'], line: string, t: Translate): RunStepView
 
 /** The view of a running call; `status` is its latest progress line, from the backend in English. */
 export function toolStepView(step: AgentStep, status: string | null | undefined, t: Translate): RunStepView {
-    const reads = [status ?? '', toolRowText(step, tEn)].some((line) => eyesPhase(line, false) === 'read');
+    const english = toolRowText(step, tEn);
+    const reads = [status ?? '', english].some((line) => eyesPhase(line, false) === 'read');
     const act = reads ? 'read' : 'tool';
-    return named(act, status ? localizeLiveStatus(t, status) : toolRowText(step, t), t);
+    return status
+        ? named(act, localizeLiveStatus(t, status), t)
+        : named(act, toolRowText(step, t), t, english);
 }
 
 /** The view of the step GET /api/chat/active reports for a chat; an unknown step is only "Working". */

@@ -117,7 +117,9 @@ def _stub_agent():
     # A small model with pictures and email not offered: the PC's smallest prompt.
     small = ModelFeatures(not_offered=frozenset({"pictures", "email"}), small=True)
 
-    location = types.SimpleNamespace(remote=False, display="", describe=lambda: "")
+    from gaia.llm.inference_location import InferenceLocation
+
+    location = InferenceLocation("lemonade", "", remote=False)
     return types.SimpleNamespace(
         config=types.SimpleNamespace(prompt_profile="chat"),
         model_features=small,
