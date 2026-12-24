@@ -9,7 +9,6 @@ import {
     requiresFreshConsent,
     repeatedAllowCount,
     PATH_ACCESS_TOOL,
-    PROJECT_TRUST_TOOL,
     allowButtonKey,
     permissionPromptText,
     alwaysCommandScopeRef,
@@ -43,8 +42,9 @@ import {
     SCOPE_COMMAND_CHARS,
     chatOnlyScope,
     exactCommandRef,
+    mailBccOnly,
+    mailFieldEmpty,
     mcpCall,
-    PLAIN_TITLES,
     alwaysSentence,
     formatCountdown,
     isChatOnlyGrant,
@@ -56,6 +56,7 @@ import {
     shownScript,
     splitCommandSummary,
     splitMailHeader,
+    unlistedToolName,
     recipientArgs,
     summarizeField,
     type MailHeader,
@@ -146,13 +147,11 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const key = new Map(MAIL_FIELDS);
-    // Everyone a send reaches by Bcc alone is the unusual case: the To and Cc rows are empty.
-    const people = (label: string) => header.fields.some(([l, v]) => l === label && v.trim() !== '');
-    const bccOnly = people('Bcc') && !people('To') && !people('Cc');
+    const bccOnly = mailBccOnly(header);
     return (
         <dl className="perm-card-facts perm-mail-header" data-testid="perm-mail-header">
             {header.fields.map(([label, value], i) => {
-                const none = (label === 'To' || label === 'Cc') && value.trim() === '';
+                const none = mailFieldEmpty(label, value);
                 return (
                     <Fragment key={i}>
                         <dt>{t(key.get(label)!)}</dt>
@@ -523,10 +522,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ? splitCommandSummary(notification.summary ?? '')
         : null;
     const mail = exactText ? splitMailHeader(exactText) : null;
-    const isPath = notification.tool === PATH_ACCESS_TOOL;
     const connector = mcpCall(notification);
     // Neither a title of its own nor a connector's: the card says so and names the tool.
-    const unlisted = !connector && !asked && !isPath && notification.tool !== PROJECT_TRUST_TOOL && !!notification.tool && !PLAIN_TITLES[notification.tool];
+    const unlisted = unlistedToolName(notification);
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { heading, question } = permissionPromptText(notification, t, (s) => markLtr(visibleStrict(s)));
     // A re-run of a call the user declined (#9855): the backend says what was
@@ -726,7 +724,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <MarkedText text={heading} />
                     </h2>
                     {connector && <ConnectorRows call={connector} />}
-                    {unlisted && <UnknownToolRow name={notification.toolLabel || notification.tool || ''} />}
+                    {unlisted && <UnknownToolRow name={unlisted} />}
                     {/* Deny-only: why, before the part of the call it can't show. */}
                     {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {/* Said first: why this call is unusual, before what it would run.

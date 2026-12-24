@@ -584,7 +584,9 @@ describe('PermissionPrompt shows what code and commands really do', () => {
         );
         expect(shown()).toContain('ada@example.com');
         expect(shown()).toContain('See you at noon.');
-        expect(shown()).not.toContain('Subject: Lunch');
+        // Drawn apart; a screen reader hears the two together.
+        expect(shown()).not.toMatch(/"children":\["[^"]*Subject: Lunch/);
+        expect(shown()).toContain('"accessibilityLabel":"Subject: Lunch"');
     });
     const lines20 = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n');
 

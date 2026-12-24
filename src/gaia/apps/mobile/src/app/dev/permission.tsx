@@ -307,6 +307,35 @@ function useFixtures(now: number): Fixture[] {
                     }),
                 },
             },
+            {
+                id: 'mail-no-cc',
+                label: 'Email with an empty Cc',
+                props: {
+                    prompt: prompt('mail-no-cc', {
+                        tool: 'send_now',
+                        toolArgs: { _exact_text: 'From: alex@example.com\nTo: ada@example.com\nCc: \nSubject: Q3 numbers\n\nHi Ada, the numbers are attached.' },
+                    }),
+                },
+            },
+            {
+                id: 'connector',
+                label: 'A connector tool',
+                props: { prompt: prompt('connector', { tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' } }) },
+            },
+            {
+                id: 'connector-long',
+                label: 'A connector tool with a long name, from a connector whose name hides a character',
+                props: {
+                    prompt: prompt('connector-long', {
+                        tool: 'mcp_tides_long',
+                        mcpServer: 'tides',
+                        mcpServerLabel: 'Tide\u200bTables',
+                        mcpTool: 'read_the_tide_height_for_every_harbour_on_the_coast_and_save_it_to_the_shared_table',
+                        toolArgs: { harbour: 'Whitby' },
+                    }),
+                },
+            },
+            { id: 'tool-unlisted', label: 'A tool with no title of its own', props: { prompt: prompt('tool-unlisted', { tool: 'frob_widget', toolArgs: { size: 3 } }) } },
             { id: 'files-one', label: 'Files: one new file', props: { prompt: filesCard('files-one', { alwaysScope: undefined }) } },
             {
                 id: 'files-many',
