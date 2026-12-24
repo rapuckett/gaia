@@ -17,6 +17,7 @@ import os
 import socket
 import sys
 import tempfile
+import uuid
 import venv
 from pathlib import Path
 
@@ -230,6 +231,17 @@ def _forget_cloud_provider_vision_cache():
     cloud_providers.clear_vision_cache()
     yield
     cloud_providers.clear_vision_cache()
+
+
+@pytest.fixture(autouse=True)
+def _forget_listed_models(tmp_path_factory, monkeypatch):
+    """Where one test's model list said a model runs must not answer in the next."""
+    from gaia.llm import listed_models
+
+    path = tmp_path_factory.getbasetemp() / "listed-models" / f"{uuid.uuid4().hex}.json"
+    monkeypatch.setattr(listed_models, "_path", lambda: path)
+    monkeypatch.setattr(listed_models, "_listed", {})
+    monkeypatch.setattr(listed_models, "_saved", {"key": None, "ids": frozenset()})
 
 
 @pytest.fixture(autouse=True)

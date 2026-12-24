@@ -10,9 +10,6 @@ import { fileUnseen } from './permissionChange.core';
 /** gaiacpp's one card for several new files in one folder (`kWriteFilesPrompt`). */
 export const WRITE_FILES_TOOL = 'write_files';
 
-/** Files a card lists before "Show all". */
-export const FILES_SHOWN = 3;
-
 /** gaiacpp's notes on a write outside the chat's folders (cpp `kOutsideNewNote`, `kOutsideExistingNote`). */
 // english: gaiacpp's notes, matched to drop them, never shown
 const OUTSIDE_NEW = "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.";
