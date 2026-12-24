@@ -385,6 +385,16 @@
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
 }
 
+/* A fade over a whole row, so the last visible file name fades out instead of being cut through. */
+.perm-card-head.has-more:has(.perm-files) {
+    mask-image: linear-gradient(to bottom, black calc(100% - 44px), transparent);
+}
+
+/* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
+.perm-card:has([data-testid="perm-tool-rows"]) {
+    max-height: 75vh;
+}
+
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
 .perm-card-title {
     position: sticky;

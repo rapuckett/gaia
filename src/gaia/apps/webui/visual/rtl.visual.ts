@@ -10307,7 +10307,7 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
         },
         title: /Save 7 new files\?|هل تريد حفظ 7/,
     },
-    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' }, always_scope: 'mcp:tide:tide_height', always_label: 'tide_height' }, title: /Let GAIA use Harbour Authority Tide Tables And Marine Forecasts\?|هل تسمح لـ GAIA/ },
+    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' } }, title: /Let GAIA use Harbour Authority Tide Tables And Marine Forecasts\?|هل تسمح لـ GAIA/ },
     'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
@@ -10321,7 +10321,11 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
-            if (name === 'file-changes') await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+            if (name === 'file-changes') {
+                await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+                // Its explanation is in view under the list, so nothing asks to scroll for it.
+                await expect(page.getByTestId('perm-more-below')).not.toBeVisible();
+            }
             if (name === 'connector') {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
                 await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
@@ -10336,10 +10340,13 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             if (name === 'connector') {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
+                // The body fits: nothing of it scrolls under the fade, and no caption asks to scroll.
+                expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+                await expect(page.getByTestId('perm-more-below')).not.toBeVisible();
                 expect((await from.boundingBox())!.height).toBeGreaterThan(8);
                 await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
                 await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
-                await expect(page.locator('.perm-card-actions .perm-btn', { hasText: /tide_height/ })).not.toContainText(/\(tide\)/);
+                await expect(page.getByTestId('perm-always')).toHaveCount(0);
             }
         });
     }
