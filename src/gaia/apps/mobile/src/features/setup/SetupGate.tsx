@@ -7,9 +7,7 @@ import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { useGaiaClient, useSetupGate } from '@/data';
 import { gateUnreachable } from '@/data/setup';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
-import { hasTailnetRoute } from '@/features/pairing/routes';
 import { describeErrorWith, serverText, technicalDetail, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { Button, Disclosure, Ltr, Notice, ScreenBannerProvider, Stack, useScreenBanner, Presence } from '@/ui';
@@ -60,7 +58,8 @@ function Drawn({ onDrawn }: { onDrawn: () => void }) {
 /**
  * The first-run gate around the app: "Starting GAIA…" for STARTUP_SHOWN_MS at most, then the app, whatever the check
  * still waits for. Its result is applied when it arrives: the setup screen in place of the app when setup is needed,
- * a notice above the app when the PC's model server is down or the check couldn't be answered, nothing when all is well.
+ * the warning sign in the headers when the PC can't be reached, a notice above the app when its model server is down or
+ * the check couldn't be answered, nothing when all is well.
  * With no PC connected the app shows its own state.
  * `route` is the root layout's path: a gallery build lets its `/dev/*` scenes past the gate, which need no PC.
  */
@@ -80,7 +79,6 @@ export function SetupGate({
     const pairAgain = usePairAgain(useCallback(() => void recheck(), [recheck]));
     const ambientBanner = useScreenBanner();
     const serverBanner = isServerDownBanner(useBannerPick().picked);
-    const offline = useOfflineUnreachable();
 
     useEffect(() => registerReopenSetup(open), [open]);
 
@@ -113,7 +111,7 @@ export function SetupGate({
     // These take the app's place, which may already be on screen.
     const instead = (screen: ReactNode) => under(<Presence show style={FILL}>{screen}</Presence>);
     if (passes || gate.state === 'ready') return under(passThrough);
-    if (starting) return under(null);
+    if (starting || gate.state === 'upgrading') return under(null);
     if (gate.state === 'needed') return instead(<SetupScreen onReady={finish} renderStep={renderStep} />);
     if (gate.state === 'addingLocal') return instead(<SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />);
 
@@ -137,21 +135,10 @@ export function SetupGate({
 
     // One cause, one message: the server card in the app banner says it on chat and home, the Model pane on Settings.
     const serverDownSaid = gate.state === 'serverDown' && !gate.modelListUnread && (serverBanner || isSettingsRoute(route));
-    const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck(), busy: rechecking };
-    const notice = pending || serverDownSaid ? null : unreachable ? (
+    // An unreachable PC has the warning sign in the headers, not a notice.
+    const notice = pending || unreachable || serverDownSaid ? null : slow ? (
         <Presence show kind="height">
-            <Notice
-                tone="warning"
-                title={t('mobileApp.pairing.off.title')}
-                message={t(hasTailnetRoute(connection) ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body')}
-                action={offline ? undefined : retry}
-            >
-                {offline ? <OfflineUnreachableLine retry={retry} /> : null}
-            </Notice>
-        </Presence>
-    ) : slow ? (
-        <Presence show kind="height">
-            <Notice tone="warning" title={t('banner.slow')} message={t('banner.slowHint')} action={{ ...retry, label: t('setup.unknown.retry') }} />
+            <Notice tone="warning" title={t('banner.slow')} message={t('banner.slowHint')} action={{ label: t('setup.unknown.retry'), onPress: () => void recheck(), busy: rechecking }} />
         </Presence>
     ) :
         gate.state === 'serverDown' ? (
@@ -187,7 +174,7 @@ export function SetupGate({
     // The notice rides the ambient banner slot, so each main-pane screen shows it above its own header and the sidebar (banner={null}) never does.
     return under(
         <GateReachProvider value={pending ? 'unknown' : unreachable ? 'unreachable' : null}>
-        <GateRecheckProvider value={gate.state === 'serverDown' ? recheck : null}>
+        <GateRecheckProvider value={gate.state === 'serverDown' || unreachable ? recheck : null}>
         <ScreenBannerProvider
             banner={
                 <Stack gap="md">
@@ -196,8 +183,8 @@ export function SetupGate({
                     {gate.state === 'serverDown' && !gate.modelListUnread && !serverDownSaid ? (
                         <Button variant="secondary" label={t('setup.serverDown.setup')} onPress={open} />
                     ) : null}
-                    {/* An unreachable or slow PC is already said by the notice; the connection banner would repeat it. */}
-                    {unreachable || slow ? null : ambientBanner}
+                    {/* A slow PC is already said by the notice; the connection banner would repeat it. */}
+                    {slow ? null : ambientBanner}
                 </Stack>
             }
         >

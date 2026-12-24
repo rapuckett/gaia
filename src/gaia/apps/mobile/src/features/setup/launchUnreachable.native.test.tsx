@@ -14,6 +14,10 @@ import { usePcReachStore } from '@/state/pcReach';
 import { useRouteChoiceStore } from '@/state/routeChoice';
 import { ScreenBannerProvider, ThemeProvider, useScreenBanner } from '@/ui';
 
+import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
+
+import { useGateRecheck } from './gateRecheck';
 import { PcReachHost } from './PcReachHost';
 import { SetupGate } from './SetupGate';
 
@@ -33,7 +37,6 @@ jest.mock('./SetupScreen', () => ({
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const STARTING = 'Starting GAIA…';
-const CANT_REACH = "Can't reach your PC";
 const SLOW = 'GAIA is slow to answer.';
 /** 2 s on screen, less the fade that jest doesn't play. */
 const LIMIT = 1_700;
@@ -74,12 +77,15 @@ function fakePc(start: Pc) {
 /** Stands in for a `Screen` of the app. */
 let mounts = 0;
 const Pane = () => {
+    const recheck = useGateRecheck();
     useEffect(() => {
         mounts += 1;
     }, []);
     return (
         <View>
+            <UnreachableSign />
             <Text>App</Text>
+            {recheck ? <Text onPress={() => void recheck()}>Recheck</Text> : null}
             {useScreenBanner()}
         </View>
     );
@@ -109,6 +115,7 @@ async function launch(start: Pc) {
                         <ScreenBannerProvider banner={<Text>Ambient banner</Text>}>
                             <SetupGate>
                                 <PcReachHost />
+                                <UnreachableHost />
                                 <Pane />
                             </SetupGate>
                         </ScreenBannerProvider>
@@ -168,14 +175,14 @@ describeNative('launching with a paired PC', () => {
         expect(seen).toEqual(['starting', 'starting+app', 'app']);
     });
 
-    it('claims nothing about the PC until it knows, then says it is out of reach', async () => {
+    it('claims nothing about the PC until it knows, then shows the sign', async () => {
         await launch('silent');
         await startupLasts(90_000);
         expect(usePcReachStore.getState().reach).toBe('unknown');
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
+        expect(screen.queryByTestId('unreachable-sign')).toBeNull();
         await advance(5_000);
         expect(usePcReachStore.getState().reach).toBe('unreachable');
-        expect(screen.getByText(CANT_REACH)).toBeTruthy();
+        expect(screen.getByTestId('unreachable-sign')).toBeTruthy();
         expect(mounts).toBe(1);
     });
 
@@ -184,7 +191,7 @@ describeNative('launching with a paired PC', () => {
         const reaches = new Set<string>();
         for (let i = 0; i < 100; i += 1) {
             await advance(100);
-            expect(screen.queryByText(CANT_REACH)).toBeNull();
+            expect(screen.queryByTestId('unreachable-sign')).toBeNull();
             reaches.add(usePcReachStore.getState().reach);
         }
         expect([...reaches]).not.toContain('unreachable');
@@ -192,16 +199,14 @@ describeNative('launching with a paired PC', () => {
         expect(mounts).toBe(1);
     });
 
-    it('never flashes the notice while the address is being picked', async () => {
+    it('never flashes the sign while the address is being picked', async () => {
         useRouteChoiceStore.setState({ choosing: true, last: null });
-        const pc = await launch('silent');
+        await launch('silent');
         await advance(7_000);
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
-        pc.now = 'up';
+        expect(screen.queryByTestId('unreachable-sign')).toBeNull();
         await act(async () => useRouteChoiceStore.setState({ choosing: false, last: 'chosen' }));
-        await advance(3_000);
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
-        expect(usePcReachStore.getState().reach).toBe('answered');
+        await advance(2_000);
+        expect(screen.queryByTestId('unreachable-sign')).toBeNull();
     });
 
     it.each<[string, Pc, string]>([
@@ -228,34 +233,32 @@ describeNative('launching with a paired PC', () => {
         const pc = await launch({ checkMs: 60_000 });
         await advance(22_000);
         expect(screen.getByText(SLOW)).toBeTruthy();
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
+        expect(screen.queryByTestId('unreachable-sign')).toBeNull();
         pc.now = 'up';
         await advance(60_000);
         expect(screen.queryByText(SLOW)).toBeNull();
     });
 
-    it('keeps the screen on "Try again", with only the button busy', async () => {
+    it('keeps the app and the sign on screen while the sheet checks again', async () => {
         await launch('silent');
         await advance(6_000);
-        await fireEvent.press(screen.getByText('Try again'));
-        for (let i = 0; i < 5; i += 1) {
+        await fireEvent.press(screen.getByText('Recheck'));
+        for (let i = 0; i < 7; i += 1) {
             expect(screen.queryByText(STARTING)).toBeNull();
             expect(screen.getByText('App')).toBeTruthy();
-            expect(screen.getByRole('button', { name: 'Try again', busy: true })).toBeTruthy();
+            expect(screen.getByTestId('unreachable-sign')).toBeTruthy();
             await advance(1_000);
         }
-        await advance(1_000);
-        expect(screen.queryByRole('button', { name: 'Try again', busy: true })).toBeNull();
-        expect(screen.getByText(CANT_REACH)).toBeTruthy();
+        expect(mounts).toBe(1);
     });
 
     it('goes on by itself once the PC is back, though the status read still hangs', async () => {
         const pc = await launch('silent');
         await advance(6_000);
-        expect(screen.getByText(CANT_REACH)).toBeTruthy();
+        expect(screen.getByTestId('unreachable-sign')).toBeTruthy();
         pc.now = 'up';
         await advance(11_000);
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
+        expect(screen.queryByTestId('unreachable-sign')).toBeNull();
         expect(usePcReachStore.getState().reach).toBe('answered');
         expect(mounts).toBe(1);
     });

@@ -130,8 +130,6 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     // NTF-12: a send timed out with no start; one failed status read plus the stall shows the slow banner without waiting for the streak.
     'banner-slow-send': { view: 'banner', data: status({}), stalled: true },
     'banner-starting': { view: 'banner', data: status({ init_state: 'initializing', init_tasks: [{ name: 'Loading the model', step: 'load_model', status: 'running' }] } as Partial<SystemStatus>) },
-    'banner-unreachable': { view: 'banner', unreachable: true },
-    'banner-unreachable-offline': { view: 'banner', unreachable: true, offline: true },
     empty: { view: 'center', items: [] },
     'goal-store-error': { view: 'center', items: (t) => [finishedNote(t)], goalStore: true },
     'errors-filter': { view: 'center', items: mixed, filter: 'error' },
@@ -147,9 +145,7 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'setup-check-failed': { view: 'gate', data: { setupChecks: [new GaiaApiError(500, 'The setup check crashed.')] } },
     // NTF-15: the embedded server's update stopped (`Try again`); the restore-model notices are `/dev/model-server?state=restore-failed` and `restore-ok`.
     'setup-upgrading-failed': { view: 'gate', data: { setupChecks: [{ ready: false, stage: 'upgrade', steps: [] } as unknown as SetupCheck], setupStatus: { state: 'failed', error: 'The download was interrupted.' } as never } },
-    // The notices the gate shows after its startup screen, about 5 s in when unreachable and 20 s in when slow.
-    'setup-unreachable': { view: 'gate', unreachable: true },
-    'setup-unreachable-offline': { view: 'gate', unreachable: true, offline: true },
+    // The notice the gate shows about 20 s in; an unreachable PC is `/dev/unreachable`.
     'setup-slow': { view: 'gate', slowCheck: true },
     'setup-server-down': { view: 'gate', data: check({ stage: 'server', initialized: true } as Partial<SetupCheck>) },
     // SD: the gate's server-down state with the app banner mounted: one card, never the gate's notice beside it.
@@ -172,6 +168,5 @@ export function notificationSceneClient(scene: NotificationScene): GaiaClient {
     if (scene.slowCheck) {
         return { ...client, checkSetup: () => new Promise<never>((_, reject) => setTimeout(() => reject(noAnswer()), SETUP_CHECK_HEADER_TIMEOUT_MS)) };
     }
-    if (!scene.unreachable) return client;
-    return { ...client, health: () => new Promise<never>(() => undefined), getSystemStatus: () => Promise.reject(new GaiaNetworkError('http://pc.local:4200', new Error('Network request failed'))) };
+    return client;
 }

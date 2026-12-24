@@ -8,15 +8,12 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SystemStatus } from '@/api/client.types';
-import { STATUS_IDLE_POLL_MS } from '@/api/constants';
 import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, type FakeGaiaClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { shouldRetryQuery } from '@/data/queryRetry';
 import { translator } from '@/i18n/useT';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { usePairAgainCardShown } from '@/state/pairAgainCard';
-import { onRouteWanted, useRouteChoiceStore } from '@/state/routeChoice';
 import { ThemeProvider } from '@/ui';
 
 import { ConnectionBanner } from './ConnectionBanner';
@@ -84,131 +81,14 @@ describeNative('ConnectionBanner', () => {
         expect(await screen.findByTestId('banner-download')).toBeTruthy();
     });
 
-    describe('when a PC that answered goes away', () => {
-        beforeEach(() => jest.useFakeTimers());
-        afterEach(() => jest.useRealTimers());
-
-        it('says the PC can\'t be reached within seconds of the first refused poll, and clears once it answers again', async () => {
-            let up = true;
-            let polls = 0;
-            const client = createFakeClient({ status: healthy });
-            client.getSystemStatus = () => {
-                polls += 1;
-                return up ? Promise.resolve(healthy) : Promise.reject(new GaiaNetworkError('https://pc', new Error('Connection refused')));
-            };
-            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } });
-            await render(<ConnectionBanner />, { wrapper: wrapper(client, queryClient) });
-            await advance(1_000);
-            expect(screen.queryByTestId('banner-unreachable')).toBeNull();
-
-            up = false;
-            // The next idle poll is the first one refused; its two retries take 1 s and 2 s.
-            await advance(STATUS_IDLE_POLL_MS + 5_000);
-            expect(screen.getByTestId('banner-unreachable')).toBeTruthy();
-            expect(screen.getByText(t('mobileApp.pairing.off.title'))).toBeTruthy();
-
-            up = true;
-            await advance(10_000);
-            expect(screen.queryByTestId('banner-unreachable')).toBeNull();
-
-            // Back to the healthy rate once it answers, not the outage's fast one.
-            const before = polls;
-            await advance(2 * STATUS_IDLE_POLL_MS);
-            expect(polls - before).toBe(2);
-            // Fake timers, but the many query re-renders can pass jest's 5 s default on a loaded machine.
-        }, 20_000);
-    });
-
-    describe('"Check again" while the PC can\'t be reached', () => {
-        const label = t('settings.key.checkAgain');
-        const busy = () => screen.queryByRole('button', { name: label, busy: true }) !== null;
-        const step = async (ms: number) => {
-            for (let spent = 0; spent < ms; spent += 100) await act(async () => void (await jest.advanceTimersByTimeAsync(100)));
-        };
-        const lookedForRoute = jest.fn();
-
-        beforeEach(() => {
-            jest.useFakeTimers();
-            useRouteChoiceStore.setState({ choosing: false, last: null });
-            lookedForRoute.mockClear();
-            onRouteWanted(lookedForRoute);
-        });
-        afterEach(() => {
-            onRouteWanted(null);
-            jest.useRealTimers();
-        });
-
-        /** The banner over a PC that refused its first read; `pc.now` is what it does from then on. */
-        async function unreachable(now: 'silent' | 'refusing') {
-            const pc = { now: 'refusing' as 'silent' | 'refusing' | 'up' | 'serverDown', reads: 0 };
-            const client = createFakeClient({ status: healthy });
-            const answer = <T,>(value: T): Promise<T> =>
-                pc.now === 'silent' ? new Promise(() => undefined) : pc.now === 'refusing' ? Promise.reject(new GaiaNetworkError('https://pc', new Error('Connection refused'))) : Promise.resolve(value);
-            client.health = () => answer({ status: 'ok' } as never);
-            client.getSystemStatus = () => {
-                pc.reads += 1;
-                return answer(pc.now === 'serverDown' ? { ...healthy, lemonade_running: false } : healthy);
-            };
-            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-            const view = await render(<ConnectionBanner />, { wrapper: wrapper(client, queryClient) });
-            await step(200);
-            expect(screen.getByTestId('banner-unreachable')).toBeTruthy();
-            expect(busy()).toBe(false);
-            pc.now = now;
-            return { pc, view };
-        }
-
-        it('is busy at once and gives up after about 5 s when the PC is silent, looking for another address meanwhile', async () => {
-            const { pc } = await unreachable('silent');
-            // The next poll goes out to the silent PC and hangs.
-            await step(6_000);
-            expect(pc.reads).toBe(2);
-            await fireEvent.press(screen.getByText(label));
-            expect(busy()).toBe(true);
-            expect(lookedForRoute).toHaveBeenCalled();
-            await step(5_000);
-            expect(busy()).toBe(true);
-            await step(600);
-            expect(busy()).toBe(false);
-            expect(screen.getByTestId('banner-unreachable')).toBeTruthy();
-        });
-
-        it('stays busy long enough to see when the PC refuses', async () => {
-            await unreachable('refusing');
-            await fireEvent.press(screen.getByText(label));
-            await step(400);
-            expect(busy()).toBe(true);
-            await step(400);
-            expect(busy()).toBe(false);
-            expect(screen.getByTestId('banner-unreachable')).toBeTruthy();
-        });
-
-        it('clears the banner once the PC answers, though an older read to it still hangs', async () => {
-            const { pc } = await unreachable('silent');
-            await step(6_000);
-            pc.now = 'up';
-            await fireEvent.press(screen.getByText(label));
-            await step(300);
-            expect(screen.queryByTestId('banner-unreachable')).toBeNull();
-        });
-
-        it('does not carry its busy state over to the banner that replaces it', async () => {
-            const { pc } = await unreachable('refusing');
-            pc.now = 'serverDown';
-            await fireEvent.press(screen.getByText(label));
-            await step(300);
-            expect(screen.getByTestId('banner-serverStopped')).toBeTruthy();
-            expect(busy()).toBe(false);
-        });
-
-        it('stops asking when it unmounts, and starts idle when it is back', async () => {
-            const { view } = await unreachable('silent');
-            await fireEvent.press(screen.getByText(label));
-            expect(busy()).toBe(true);
-            await view.rerender(<></>);
-            await view.rerender(<ConnectionBanner />);
-            expect(busy()).toBe(false);
-        });
+    it('shows nothing for a PC that can\'t be reached: the warning sign in the header says it', async () => {
+        const client = createFakeClient({ status: healthy });
+        client.getSystemStatus = () => Promise.reject(new GaiaNetworkError('https://pc', new Error('Connection refused')));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<ConnectionBanner />, { wrapper: wrapper(client, queryClient) });
+        await waitFor(() => expect(queryClient.getQueryState(['systemStatus'])?.status ?? 'error').toBe('error'));
+        expect(screen.queryByText(t('mobileApp.pairing.off.title'))).toBeNull();
+        expect(screen.queryAllByRole('button')).toEqual([]);
     });
 
     it('names a failed download by its display name once the model list loads, with the PC\'s text on the detail line', async () => {

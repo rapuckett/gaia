@@ -55,6 +55,7 @@ jest.mock('@/ui', () => {
         Spinner: () => null,
         Stack: Pass,
         Surface: Pass,
+        Swap: Pass,
         Text: RNText,
     };
 });

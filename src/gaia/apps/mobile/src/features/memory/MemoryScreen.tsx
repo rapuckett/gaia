@@ -11,6 +11,7 @@ import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
 import { usePcReach } from '@/state/pcReach';
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
@@ -38,6 +39,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const { notice, notify, dismiss } = useMemoryNotice();
     const settings = useMemorySettings();
     const store = useMemoryStore();
+    const reach = usePcReach();
     const gate = useLoadGate([store, settings]);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
@@ -96,6 +98,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                             </View>
                         </Row>
                     </Stack>
+                    <UnreachableSign />
                     <IconButton icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
                     {tab === 'advanced' && store.data ? (
                         <IconButton icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />

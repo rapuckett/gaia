@@ -16,6 +16,7 @@ import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSchedules, useSessions, useSessionSearch, useSetChatIcon, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
+import { UnreachableDrawerLine } from '@/features/unreachable/UnreachableSign';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
 import { NotificationsEntry } from '@/features/notifications';
@@ -53,6 +54,7 @@ import {
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, Settings, SquarePen, X } from '@/ui/icons';
 import { openChat } from '@/features/nav/navigation';
+import { usePcReach } from '@/state/pcReach';
 import { useChatRunsStore } from '@/state/chatRuns';
 import { UndoBar, useUndo } from '@/features/undo';
 
@@ -392,7 +394,12 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             edges={['top', 'bottom', 'start']}
             banner={null}
             footerBleed
-            header={<Header onClose={onClose ? close : undefined} onPcs={onPcs} />}
+            header={
+                <>
+                    <Header onClose={onClose ? close : undefined} onPcs={onPcs} />
+                    <UnreachableDrawerLine />
+                </>
+            }
             footer={largeText ? undefined : footerRows}
         >
             {pcMissing ? null : (

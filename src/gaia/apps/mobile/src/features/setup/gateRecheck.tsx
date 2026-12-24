@@ -7,7 +7,7 @@ type Recheck = () => Promise<void> | void;
 
 const GateRecheckContext = createContext<Recheck | null>(null);
 
-/** Provided by the setup gate while its model-server-down state is up, so the one server card can clear the gate too. */
+/** Provided by the setup gate while its model server is down or the PC can't be reached, so the server card and the sign's sheet can clear the gate too. */
 export const GateRecheckProvider = GateRecheckContext.Provider;
 
 export function useGateRecheck(): Recheck | null {

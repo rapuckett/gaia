@@ -30,6 +30,7 @@ import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
 import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
+import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
 import { LanguageSwitchHost } from '@/features/language/LanguageSwitchCover';
 import { useDirection, useLocaleCode } from '@/i18n/useT';
 import { applyDirection } from '@/platform/direction';
@@ -126,6 +127,7 @@ export default function RootLayout() {
                         <PairingGate>
                         <RootSetupGate>
                             <PcReachHost />
+                            <UnreachableHost />
                             <RoutingEffects />
                             <NotificationFeed />
                             <AppPolls />

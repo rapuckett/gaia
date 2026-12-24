@@ -25,6 +25,8 @@ import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
+import { WaitsForPc } from '@/features/states/WaitsForPc';
+import { usePcReach } from '@/state/pcReach';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';

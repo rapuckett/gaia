@@ -9,7 +9,6 @@ import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
-import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { useLookingAround } from '@/features/pairing/NeedsPc';
 import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
@@ -66,9 +65,10 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const redownload = useModelActions(picked?.downloadRetry ?? null, status.data);
     const { dismissed, dismiss, reconcile } = useBannerDismissedStore();
     useEffect(() => reconcile(picked), [picked?.id, picked?.dismissible, reconcile]); // eslint-disable-line react-hooks/exhaustive-deps
-    // Until the launch check has an answer, nothing says the PC can't be reached.
-    const unsaid = useGateReach() === 'unknown' && picked?.id === 'unreachable';
-    const shown = unsaid || (hideServerDown && isServerDownBanner(picked)) ? null : picked;
+    // The warning sign in the headers says it; and while the gate looks for the PC, its silence isn't slowness either.
+    const gateLooking = useGateReach() !== null;
+    const unsaid = picked?.id === 'unreachable' || (gateLooking && picked?.id === 'slow') || (hideServerDown && isServerDownBanner(picked));
+    const shown = unsaid ? null : picked;
     const cardShown = usePairAgainCardStore((s) => s.shown);
     // The Pair-again card already explains the problem.
     const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;
@@ -89,7 +89,6 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const saveFailed = useSaveFailedStore((s) => Object.keys(s.retries).length > 0);
     const lookingAround = useLookingAround();
-    const offline = useOfflineUnreachable();
     if (lookingAround) return null;
     if (!banner && !alert && !saveFailed) return null;
     const action = !banner
@@ -101,8 +100,6 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
             : banner.retry
               ? { label: t('settings.key.checkAgain'), onPress: checkAgain, busy: checking }
               : undefined;
-    // With offline chat on offer, the retry moves into its row so it stays the first button.
-    const offlineHere = offline && banner?.id === 'unreachable';
     return (
         <Stack gap="sm">
             <Presence show={saveFailed} kind="height">
@@ -132,10 +129,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         detail={banner.detail ?? banner.command}
                         dismissLabel={banner.id === 'download' ? t('download.dismissFailed') : undefined}
                         onDismiss={banner.dismissible ? () => void dismissBanner(banner) : undefined}
-                        action={offlineHere ? undefined : action}
-                    >
-                        {offlineHere ? <OfflineUnreachableLine retry={action} /> : null}
-                    </Notice>
+                        action={action}
+                    />
                     )}
                     {banner.details ? <BannerDetails text={banner.details} /> : null}
                     {banner.progress ? <ProgressLine value={banner.progress.value} label={banner.progress.label} /> : null}
