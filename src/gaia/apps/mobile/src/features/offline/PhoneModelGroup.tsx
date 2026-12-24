@@ -12,7 +12,7 @@ import { Check, Smartphone } from '@/ui/icons';
 
 import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
-import { size, statusLine } from './downloadText';
+import { statusLine } from './downloadText';
 import { ExperimentalBadge, ON_DEVICE_EARLY } from './early';
 import { OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
 import { modelFacts, modelNote } from './modelText';
