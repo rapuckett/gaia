@@ -436,6 +436,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText: sceneText, o
                                 </Stack>
                             </Row>
                         ))}
+                        <Text role="caption" tone="muted">{t('mobileApp.pairing.how.older')}</Text>
                     </Stack>
                 </Card>
                 {canScan ? <Button variant="primary" label={t('mobileApp.pairing.how.scan')} onPress={onScan ?? (() => setView('scan'))} full /> : null}
