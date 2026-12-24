@@ -89,12 +89,18 @@ describeNative('the cloud question', () => {
 
     it.each([
         ['local_network', 'glm runs on Studio server, a server on your network.'],
-        ['this_pc', 'glm runs on Studio server, another server on your PC.'],
+        ['this_pc', 'glm runs on Studio server, a server running on your PC.'],
     ] as const)("never calls the person's own server a cloud (%s)", async (network, line) => {
         await mount();
         await act(async () => void askConsent({ key: 'provider:studio', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'glm', network } }));
         expect(all()).toContain(line);
         expect(all()).not.toMatch(/cloud|'s servers/);
+    });
+
+    it.each([null, 'internet'] as const)("says the provider's servers unless the PC placed it nearer (%s)", async (network) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'provider:studio', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'glm', network } }));
+        expect(all()).toContain("glm runs on Studio server's servers, not on your PC.");
     });
 
     it("shows over a form's own sheet, and outlives it", async () => {
