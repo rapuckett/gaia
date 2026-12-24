@@ -4,7 +4,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@/i18n/useT';
@@ -40,6 +40,13 @@ describeNative('queued message cards', () => {
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
     });
 
+    it('says a waiting message goes out when GAIA is ready, with Edit and Remove', async () => {
+        await render(<QueuedMessages items={items.slice(0, 1)} replying={false} starting onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByTestId('queued-status-1')).toHaveTextContent(t('queue.starting'));
+        expect(screen.getByTestId('queued-edit-1')).toBeTruthy();
+        expect(screen.getByTestId('queued-remove-1')).toBeTruthy();
+    });
+
     it('a removed card leaves the list at once, so it exits through its animated row, and Undo brings it back', async () => {
         function Harness() {
             const [held, setHeld] = useState<HeldMessage[]>(items);
@@ -71,6 +78,26 @@ describeNative('queued message cards', () => {
         expect(onEdit).toHaveBeenCalledWith(1);
         await fireEvent.press(screen.getByTestId('queued-edit-2'));
         expect(onEdit).toHaveBeenCalledWith(2);
+    });
+
+    it('gives way to the message box: it shrinks, scrolls inside itself and shows the newest', async () => {
+        const toEnd = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+        await render(<QueuedMessages items={items} replying={false} maxHeight={112} onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(StyleSheet.flatten(screen.getByTestId('queued-list').props.style)).toMatchObject({ flexShrink: 1, minHeight: 0, maxHeight: 112 });
+        const scroller = screen.getByTestId('queued-list-scroll');
+        const card = (height: number) => fireEvent(screen.getByTestId('queued-2'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height } } });
+        await card(80);
+        expect(scroller.props.keyboardShouldPersistTaps).toBe('handled');
+        await fireEvent(scroller, 'contentSizeChange', 375, 220);
+        await fireEvent(scroller, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 112 } } });
+        expect(toEnd).toHaveBeenLastCalledWith({ y: 108, animated: false });
+        toEnd.mockClear();
+        await fireEvent(scroller, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 90 } } });
+        expect(toEnd).toHaveBeenLastCalledWith({ y: 124, animated: false });
+        // Taller than the room: its text and Remove come first, Edit is a scroll away.
+        await card(140);
+        expect(toEnd).toHaveBeenLastCalledWith({ y: 64, animated: false });
+        toEnd.mockRestore();
     });
 
     it('offers no Edit where the caller gives none', async () => {

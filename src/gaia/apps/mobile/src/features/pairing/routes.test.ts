@@ -1,9 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { pickBanner } from '@/features/banners/pickBanner';
-import { GaiaNetworkError } from '@/api/errors';
-import { translator } from '@/i18n/useT';
 
 import { hasTailnetRoute, routeKindOf } from './routes';
 
@@ -20,14 +17,9 @@ describe('routeKindOf', () => {
     });
 });
 
-describe('the unreachable hint', () => {
-    const t = translator('en');
-    const message = (awayHint: boolean) => pickBanner(undefined, new GaiaNetworkError('https://pc', new Error('x')), t, null, { awayHint })?.message;
-
-    it('mentions Tailscale only when a tailnet address is stored', () => {
+describe('hasTailnetRoute', () => {
+    it('is true only when a tailnet address is stored', () => {
         expect(hasTailnetRoute({ baseUrl: 'https://192.168.1.20:4243', routes })).toBe(true);
         expect(hasTailnetRoute({ baseUrl: 'https://192.168.1.20:4243', routes: [routes[0]] })).toBe(false);
-        expect(message(true)).toBe(t('mobileApp.pairing.unreachable.away'));
-        expect(message(false)).toBe(t('mobileApp.pairing.unreachable.body'));
     });
 });

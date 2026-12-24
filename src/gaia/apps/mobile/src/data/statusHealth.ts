@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { STATUS_LOST_MS, STATUS_SLOW_STREAK } from '@/api/constants';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
 /** How one status request ended, as webui's `StatusOutcome` (services/statusPoll.ts). */
 export type StatusOutcome = 'ok' | 'slow' | 'error' | 'unreachable';
@@ -25,6 +25,12 @@ export function classifyStatusError(error: unknown, timedOut: boolean): StatusOu
     if (timedOut) return 'slow';
     if (error instanceof GaiaApiError) return error.status === 504 ? 'slow' : error.status === 502 ? 'unreachable' : 'error';
     return 'unreachable';
+}
+
+/** Whether a failed status read says the PC can't be reached; a slow, refusing or failing PC does answer. */
+export function statusUnreachable(error: unknown, health: Partial<StatusHealth> = {}): boolean {
+    if (!error || health.slowPending) return false;
+    return !!health.lost || (!health.slow && error instanceof GaiaNetworkError);
 }
 
 /**

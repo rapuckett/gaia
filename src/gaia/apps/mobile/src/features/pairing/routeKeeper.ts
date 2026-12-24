@@ -9,6 +9,7 @@ import { GaiaPinMismatchError } from '@/api/errors';
 import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onNetworkFailure, pinnedFetch } from '@/platform/pinnedFetch';
 import { useConnectionStore } from '@/state/connection';
+import { onRouteWanted, useRouteChoiceStore } from '@/state/routeChoice';
 
 import type { RouteOrigin } from './homeNetwork';
 import { chooseOrigin, type NetworkClass, type ProbeResult } from './originChooser';
@@ -81,6 +82,7 @@ export function createRouteKeeper(deps: RouteKeeperDeps) {
             signal,
         });
         if (signal.aborted || useConnectionStore.getState().connection?.pcId !== pcId) return;
+        useRouteChoiceStore.setState({ choosing: false, last: choice.state === 'unreachable' ? 'unreachable' : 'chosen' });
         if (choice.state === 'gone') return deps.service.deviceGone(pcId);
         // Pointing the app at a mismatched address makes its next request show the hard-fail screen.
         if (choice.state === 'pin_mismatch') return deps.service.chose(pcId, choice.origin);
@@ -100,10 +102,14 @@ export function createRouteKeeper(deps: RouteKeeperDeps) {
         running?.controller.abort();
         const controller = new AbortController();
         const pcId = connection.pcId;
+        // A failure on the same network keeps what the last choice found; anything else starts afresh.
+        useRouteChoiceStore.setState(reason === 'network-failure' ? { choosing: true } : { choosing: true, last: null });
         const done = choose(pcId, reason, controller.signal)
             .catch((err: unknown) => console.error(`Could not choose an address for the paired PC ${pcId} (${reason})`, err))
             .finally(() => {
-                if (running?.controller === controller) running = null;
+                if (running?.controller !== controller) return;
+                running = null;
+                if (useRouteChoiceStore.getState().choosing) useRouteChoiceStore.setState({ choosing: false });
             });
         running = { controller, done };
         return done;
@@ -130,5 +136,6 @@ export function startRouteKeeper(deps: RouteKeeperDeps) {
     });
     Network.addNetworkStateListener(() => void keeper.networkChanged());
     onNetworkFailure(() => void keeper.rechoose('network-failure'));
+    onRouteWanted(() => void keeper.rechoose('network-failure'));
     return keeper;
 }

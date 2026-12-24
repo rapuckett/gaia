@@ -133,10 +133,12 @@ export function Screen({
             {body}
             {footer ? (
                 <View testID="screen-footer" style={[
+                        // Only what a footer lets shrink (a list in it) gives way; the rest keeps its size.
+                        { flexShrink: 1, minHeight: 0 },
                         footerBleed ? undefined : { paddingHorizontal: space.gutter, paddingVertical: footerDivider ? space.md : space.sm },
                         footerDivider ? { borderTopWidth: 1, borderTopColor: colors.border } : undefined,
                     ]}>
-                    <View style={[{ width: '100%', alignSelf: 'center' }, cap ? { maxWidth: cap } : undefined]}>{footer}</View>
+                    <View style={[{ width: '100%', alignSelf: 'center', flexShrink: 1, minHeight: 0 }, cap ? { maxWidth: cap } : undefined]}>{footer}</View>
                 </View>
             ) : null}
         </>

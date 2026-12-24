@@ -6,8 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 
-import { useT } from '@/i18n/useT';
-import { Notice, Screen, SheetScope, Stack, UIProvider } from '@/ui';
+import { Screen, SheetScope, Stack, UIProvider } from '@/ui';
 import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
@@ -16,12 +15,11 @@ import { OFFLINE_MODELS, setSmallModelOfferedForTests, type OfflineModelKey } fr
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { OfflineEngineCard } from './OfflineEngineCard';
 import { setGalleryOfflineEngine, setOfflineNotifier, STALL_MS, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
-import { OfflineUnreachableLine } from './OfflineUnreachable';
 import { PlaceScene, placeSceneClient, type PlaceView } from './placeScenes';
 
 export interface OfflineScene {
     /** developer: the Settings > Developer card; the place views run on a fake PC as well (see placeScenes). */
-    view: 'screen' | 'unreachable' | 'developer' | PlaceView;
+    view: 'screen' | 'developer' | PlaceView;
     /** The model the picker is on; the Large one unless the scene says. */
     selected?: OfflineModelKey;
     /** The selected model's download. */
@@ -104,8 +102,6 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
     'large-ready-small-selected': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('ready') },
     'share-log': { view: 'developer', download: downloadState('ready'), runLog: true },
     'share-log-empty': { view: 'developer', download: downloadState('none') },
-    'unreachable-no-model': { view: 'unreachable', download: downloadState('none') },
-    'unreachable-ready': { view: 'unreachable', download: downloadState('ready') },
     // The model sheet with its three places: Small downloaded, Large downloading.
     'sheet-ready-downloading': { view: 'sheet', selected: 'small', download: small('ready'), other: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }) },
     // Small to download; an iPhone SE's 4 GB can't hold Large, so it stays listed, disabled, with the numbers.
@@ -150,20 +146,6 @@ function Script({ scene, fake }: { scene: OfflineScene; fake: ReturnType<typeof 
         };
     }, [scene, fake]);
     return null;
-}
-
-/** The "Can't reach your PC" notice as the setup gate shows it, on a phone that can hold a model. */
-function UnreachableNotice() {
-    const t = useT();
-    return (
-        <Screen scroll banner={null}>
-            <Stack padding="lg">
-                <Notice tone="warning" title={t('mobileApp.pairing.off.title')} message={t('mobileApp.pairing.unreachable.body')}>
-                    <OfflineUnreachableLine retry={{ label: t('mobileApp.pairing.off.retry'), onPress: () => undefined }} />
-                </Notice>
-            </Stack>
-        </Screen>
-    );
 }
 
 const INITIAL = useOfflineStore.getState();
@@ -216,8 +198,6 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
             <SheetScope>
                 {!seeded ? null : PLACE_VIEWS.includes(scene.view) ? (
                     <PlaceScene view={scene.view as PlaceView} />
-                ) : scene.view === 'unreachable' ? (
-                    <UnreachableNotice />
                 ) : scene.view === 'developer' ? (
                     <Screen scroll banner={null}>
                         <Stack padding="lg">

@@ -6,10 +6,11 @@ import { AppState } from 'react-native';
 
 import type { AgentProblem, StartScreen } from '@webui/types';
 
+import { GaiaNetworkError } from '@/api/errors';
 import { useStartScreen } from '@/data';
 import { folderRefusalNotice } from '@/features/files/folderRefusal';
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { useReachToSend } from '@/features/setup/gateReach';
 import type { Translate } from '@/i18n/useT';
 
 import { createFirstSend, type FirstSendDeps } from './firstSend';
@@ -17,7 +18,7 @@ import { createFirstSend, type FirstSendDeps } from './firstSend';
 // How often the start screen is asked for again while the assistant is unavailable.
 export const START_RETRY_MS = 15_000;
 
-export type NewChatDeps = Pick<FirstSendDeps, 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
+export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
 
 export function useFirstSend(deps: NewChatDeps, initialText: string) {
     const t = useT();
@@ -25,7 +26,6 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
         ...deps,
         describeError: (err) => (folderRefusalNotice(err, t) ?? describeHttpFailure(err, t)).text,
         describeDetail: (err) => (folderRefusalNotice(err, t) ?? describeHttpFailure(err, t)).detail,
-        firstNotSent: t('newChat.firstNotSent'),
     });
     // The controller owns the box text, so it must outlive re-renders.
     const [send] = useState(() => createFirstSend(flowDeps(), initialText));
@@ -33,12 +33,7 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
         send.setDeps(flowDeps());
     });
     const state = useSyncExternalStore(send.subscribe, send.getState);
-    const waiting = state.waiting;
-    const turn = useChatStreamStore((s) => (waiting ? s.turns[waiting] : undefined));
-    useEffect(() => {
-        if (waiting) send.observe(turn);
-    }, [waiting, turn, send]);
-    return { state, setText: send.setText, submit: send.submit };
+    return { state, setText: send.setText, submit: send.submit, sendWaiting: send.sendWaiting, settled: send.settled };
 }
 
 // Why the assistant is unavailable, or null: a failed read, else the reason the agent reported.
@@ -54,13 +49,16 @@ export function agentProblem(data: StartScreen | undefined): AgentProblem | null
     return data?.agent_problem ?? null;
 }
 
-// While a reason is on screen, asks again every 15 s, only while the app is in the foreground.
+// While the start screen can't be read or names a problem, asks again every 15 s, only while the app is in the foreground.
 export function useAssistantNotice() {
     const t = useT();
     const query = useStartScreen();
-    const problem = assistantProblem(query.error, query.data, t);
-    const agent = agentProblem(query.data);
-    const showing = problem !== null || agent !== null;
+    // Only a PC that answers can say its assistant didn't start; a read that never got there says nothing about it.
+    const reachable = useReachToSend() === 'answered';
+    const failed = query.error !== null || !!query.data?.skills_error;
+    const problem = reachable && !(query.error instanceof GaiaNetworkError) ? assistantProblem(query.error, query.data, t) : null;
+    const agent = reachable ? agentProblem(query.data) : null;
+    const showing = reachable && (failed || agent !== null);
     const { refetch } = query;
     useEffect(() => {
         if (!showing) return undefined;

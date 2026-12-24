@@ -9,8 +9,9 @@ import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useLocalModels, useModelActions, useModelDisplayName, useQueryFailure, useSystemStatus } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Stack, Text } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { LogsCard } from '@/features/logs';
@@ -68,12 +69,7 @@ function StatusCard() {
         <Card padding="lg" testID="advanced-status" accessibilityLabel={t('settings.advanced.status')}>
             <Stack gap="md">
                 {query.isPending && !failure.failed ? (
-                    <Row align="start" gap="sm">
-                        <FirstLine role="label">
-                            <Spinner />
-                        </FirstLine>
-                        <Text role="label" tone="muted">{t('settings.advanced.checking')}</Text>
-                    </Row>
+                    <PcLoading label={t('settings.advanced.checking')} />
                 ) : !status && isPcRefusal(query.error) ? (
                     <PcOnlyNotice testID="advanced-status-pc-only" />
                 ) : !status ? (
