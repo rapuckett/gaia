@@ -106,7 +106,7 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
             </Stack>
         );
     }
-    if (!step.result || step.needsModel === 'vision') return null;
+    if (!step.result || step.declined || step.needsModel === 'vision') return null;
     return (
         <Box testID="step-result-box">
             <ScrollView style={{ maxHeight: OUTPUT_MAX_HEIGHT }} nestedScrollEnabled testID="step-result-scroll">

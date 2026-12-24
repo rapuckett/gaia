@@ -13,6 +13,8 @@ function LogRow({ row }: { row: VoiceLogRow }) {
     const t = useT();
     const waiting = useVoiceStore((s) => s.waiting) && row.kind === 'tool' && !row.done;
     const label = waiting ? t('activity.waiting') : row.label;
+    // Your own no is not a failure: the sentence says it all.
+    const declined = !!row.step?.declined;
     if (row.kind === 'answer') {
         return (
             <Surface tone="card" radius="lg" padding="md">
@@ -30,7 +32,7 @@ function LogRow({ row }: { row: VoiceLogRow }) {
                 <Surface tone="card" radius="lg" padding="sm">
                     <Stack gap="xs">
                         <Row gap="xs" align="center">
-                            {row.done ? <Icon icon={row.ok === false ? X : Check} size="sm" tone={row.ok === false ? 'danger' : 'success'} /> : null}
+                            {row.done ? <Icon icon={row.ok === false ? X : Check} size="sm" tone={declined ? 'muted' : row.ok === false ? 'danger' : 'success'} /> : null}
                             {waiting ? <Icon icon={ShieldQuestion} size="sm" tone="muted" /> : null}
                             <Text role="ui" mono dir="ltr">
                                 {row.tool ?? ''}
@@ -41,7 +43,7 @@ function LogRow({ row }: { row: VoiceLogRow }) {
                                 {label}
                             </Text>
                         ) : null}
-                        {row.result ? (
+                        {row.result && !declined ? (
                             <Text role="caption" tone={row.ok === false ? 'danger' : 'success'} dir="auto">
                                 {row.result}
                             </Text>
