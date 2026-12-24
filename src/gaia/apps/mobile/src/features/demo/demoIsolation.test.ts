@@ -10,14 +10,15 @@ import { GaiaError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { diagLine, snapshot } from '@/features/diagnostics/diagLog';
 import { useAlertSettings } from '@/state/alertSettings';
-import { appStorage } from '@/state/appStorage';
+import { appStorage, storageSide } from '@/state/appStorage';
 import { useDemoStore } from '@/state/demo';
 import { useLastChatStore } from '@/state/lastChat';
 import { removeRetiredKeys } from '@/state/retiredKeys';
 import { useNotificationStore } from '@/state/notifications';
-import { useSaveFailedStore } from '@/state/saveFailed';
+import { saveSetting, useSaveFailedStore } from '@/state/saveFailed';
+import { createScheduleAnnouncer } from '@/state/scheduleAlerts';
 
-import { CLEARED_STORES, enterDemoState, leaveDemoState, RESTORED_STORES } from './appState';
+import { CLEARED_STORES, CLEARING, enterDemoState, leaveDemoState, RESTORED_STORES } from './appState';
 import { createDemoClient, STREAM_METHODS } from './demoClient';
 
 const ROOT = resolve(__dirname, '../..');
@@ -186,6 +187,93 @@ describe('app state across the demo', () => {
         leaveDemoState();
         expect(useSaveFailedStore.getState().retries).toEqual({ theme: retry });
         useSaveFailedStore.setState({ retries: {} });
+    });
+
+    describe('when a clear throws', () => {
+        const real = CLEARING.turns!;
+        const quiet = jest.spyOn(console, 'error');
+        beforeEach(() => {
+            quiet.mockImplementation(() => undefined);
+            CLEARING.turns = () => {
+                throw new Error('stuck');
+            };
+        });
+        afterEach(() => {
+            CLEARING.turns = real;
+            quiet.mockReset();
+        });
+
+        it('entering undoes itself and says so to the caller', () => {
+            const device = storageSide();
+            useAlertSettings.setState({ sound: true });
+            expect(enterDemoState).toThrow('stuck');
+            expect(storageSide()).toBe(device);
+            expect(useAlertSettings.getState().sound).toBe(true);
+        });
+
+        it('leaving still clears the rest, puts the choices back and releases storage', () => {
+            const device = storageSide();
+            CLEARING.turns = real;
+            useAlertSettings.setState({ sound: true });
+            enterDemoState();
+            useAlertSettings.setState({ sound: false });
+            useNotificationStore.setState({ items: [{ id: 'n' } as never] });
+            CLEARING.turns = () => {
+                throw new Error('stuck');
+            };
+            leaveDemoState();
+            expect(useNotificationStore.getState().items).toEqual([]);
+            expect(useAlertSettings.getState().sound).toBe(true);
+            expect(storageSide()).toBe(device);
+        });
+    });
+
+    describe('work that outlives the side it began on', () => {
+        const KEY = 'gaia-schedule-announced-errors';
+        const announce = () => createScheduleAnnouncer(jest.fn(), jest.fn());
+        const list = [{ id: 's1', error_count: 2, run_count: 3 }] as never;
+
+        it('begun in the demo, never reaches the phone', async () => {
+            enterDemoState();
+            const late = announce();
+            leaveDemoState();
+            await late(list);
+            expect(await AsyncStorage.getItem(KEY)).toBeNull();
+        });
+
+        it('begun before the demo, is saved on the phone', async () => {
+            const late = announce();
+            enterDemoState();
+            await late(list);
+            expect(await appStorage.getItem(KEY)).toBeNull();
+            leaveDemoState();
+            expect(await AsyncStorage.getItem(KEY)).toBe('{"s1":2}');
+        });
+
+        it('a save that fails in the demo but began before it is offered again after it', async () => {
+            const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            let fail!: (e: Error) => void;
+            saveSetting('notification settings', () => new Promise((_, reject) => (fail = reject)));
+            enterDemoState();
+            fail(new Error('disk full'));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(useSaveFailedStore.getState().retries).toEqual({});
+            leaveDemoState();
+            expect(Object.keys(useSaveFailedStore.getState().retries)).toEqual(['notification settings']);
+            useSaveFailedStore.setState({ retries: {} });
+            quiet.mockRestore();
+        });
+
+        it("a demo save that finishes late can't clear a real failure", async () => {
+            const retry = async () => undefined;
+            useSaveFailedStore.setState({ retries: { 'notification settings': retry } });
+            enterDemoState();
+            saveSetting('notification settings', () => appStorage.setItem('k', 'demo'));
+            leaveDemoState();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(useSaveFailedStore.getState().retries).toEqual({ 'notification settings': retry });
+            useSaveFailedStore.setState({ retries: {} });
+        });
     });
 
     it('writes nothing to the diagnostics log', () => {

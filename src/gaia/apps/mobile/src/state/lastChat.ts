@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 
-import { appStorage } from './appStorage';
+import { appStorage, settleOn, storageSide } from './appStorage';
 import { useConnectionStore } from './connection';
 import { readNewChatDraft } from './newChatDraft';
 
@@ -30,14 +30,19 @@ export const useLastChatStore = create<LastChatState>((set, get) => ({
     choseNewChat: false,
     hasNewChatDraft: false,
     async load() {
+        const side = storageSide();
         const draft = await readNewChatDraft(useConnectionStore.getState().connection?.pcId);
         try {
-            const saved = await appStorage.getItem(LAST_CHAT_KEY);
+            const saved = await side.getItem(LAST_CHAT_KEY);
             // A chat opened while this was reading is newer than the saved one.
-            if (!get().loaded) set({ lastChatId: saved, hasNewChatDraft: draft !== '', loaded: true });
+            settleOn(side, () => {
+                if (!get().loaded) set({ lastChatId: saved, hasNewChatDraft: draft !== '', loaded: true });
+            });
         } catch (err) {
             console.warn('Could not read the chat open at last launch', err);
-            if (!get().loaded) set({ hasNewChatDraft: draft !== '', loaded: true });
+            settleOn(side, () => {
+                if (!get().loaded) set({ hasNewChatDraft: draft !== '', loaded: true });
+            });
         }
     },
     remember(id) {

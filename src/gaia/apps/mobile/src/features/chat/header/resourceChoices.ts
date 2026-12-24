@@ -5,7 +5,7 @@ import { create } from 'zustand';
 
 import * as core from '@webui/utils/resourceChoices.core';
 
-import { appStorage } from '@/state/appStorage';
+import { appStorage, settleOn, storageSide } from '@/state/appStorage';
 import { saveSetting } from '@/state/saveFailed';
 
 const KEY = 'gaia.resourceMonitor.tiles';
@@ -58,11 +58,12 @@ useResourceChoices.subscribe((s, prev) => {
     saveSetting('resource stat choices', () => appStorage.setItem(KEY, JSON.stringify(core.savedOf(useResourceChoices.getState()))));
 });
 
-appStorage.getItem(KEY)
+const side = storageSide();
+side.getItem(KEY)
     .then((raw) => {
         if (!raw) return;
         const saved = core.parseSaved(JSON.parse(raw) as Partial<core.SavedChoices>);
-        useResourceChoices.setState({ ...saved, hint: saved.hintSeen ? 'seen' : useResourceChoices.getState().hint });
+        settleOn(side, () => useResourceChoices.setState({ ...saved, hint: saved.hintSeen ? 'seen' : useResourceChoices.getState().hint }));
     })
     .catch((err: unknown) => {
         console.error(`Could not read the saved resource stat choices; showing stats as they become active: ${err instanceof Error ? err.message : String(err)}`);

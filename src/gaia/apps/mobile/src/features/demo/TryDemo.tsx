@@ -5,18 +5,23 @@ import { useEffect, useState } from 'react';
 
 import { GaiaError } from '@/api/errors';
 import { getPairingService } from '@/features/pairing/registry';
+import type { PairedPc } from '@/features/pairing/service';
 import { describeError, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { beginDemo } from '@/state/demo';
+import { beginDemo, useDemoStore } from '@/state/demo';
 import { Button, Presence, Stack, Text } from '@/ui';
 
 import { FieldLine } from '../states/FieldLine';
 
+/** The one rule for offering and starting it. A PC this phone is forgetting no longer counts. */
+function noPcPaired(pcs: readonly PairedPc[]): boolean {
+    const { connection, restored, forgottenPc } = useConnectionStore.getState();
+    return restored && !connection && pcs.every((pc) => pc.id === forgottenPc?.id);
+}
+
 /** Starts the demo; rejects, changing nothing, while any PC is paired with this phone. */
 export async function startDemo(): Promise<void> {
-    const paired = await getPairingService().list();
-    const { connection, restored } = useConnectionStore.getState();
-    if (paired.length > 0 || connection || !restored) throw new GaiaError('mobileApp.demo.notWhilePaired');
+    if (!noPcPaired(await getPairingService().list())) throw new GaiaError('mobileApp.demo.notWhilePaired');
     beginDemo();
 }
 
@@ -26,12 +31,13 @@ export function TryDemo() {
     const connected = useConnectionStore((s) => s.connection !== null);
     const forgottenId = useConnectionStore((s) => s.forgottenPc?.id ?? null);
     const [free, setFree] = useState(false);
+    const failed = useDemoStore((s) => s.failed);
     const [error, setError] = useState<string>();
     useEffect(() => {
         let live = true;
         getPairingService()
             .list()
-            .then((pcs) => live && setFree(pcs.every((pc) => pc.id === forgottenId)))
+            .then((pcs) => live && setFree(noPcPaired(pcs)))
             .catch((e: unknown) => console.error('Could not tell whether a PC is paired, so the demo is not offered', e));
         return () => {
             live = false;
@@ -48,7 +54,7 @@ export function TryDemo() {
                 <Text role="label" tone="muted" align="center">
                     {t('mobileApp.demo.tryHint')}
                 </Text>
-                <FieldLine message={error} />
+                <FieldLine message={error ?? (failed ? t('mobileApp.demo.startFailed') : undefined)} />
             </Stack>
         </Presence>
     );

@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 
-import { appStorage } from '@/state/appStorage';
+import { appStorage, settleOn, storageSide } from '@/state/appStorage';
 import type { RelayState } from './pushRegistration';
 
 /** The OS's answer: not asked yet, allowed, or refused (then only the phone's Settings can change it). */
@@ -40,7 +40,11 @@ export const usePushStore = create<PushState>((set) => ({
     setPermission: (permission) => set({ permission }),
     setRelay: (relay) => set({ relay }),
     setRefusal: (refusal) => set({ refusal }),
-    loadOffered: async () => set({ offered: (await appStorage.getItem(OFFERED_KEY)) === '1' }),
+    loadOffered: async () => {
+        const side = storageSide();
+        const saved = await side.getItem(OFFERED_KEY);
+        settleOn(side, () => set({ offered: saved === '1' }));
+    },
     openExplainer: (automatic) => {
         set(automatic ? { explainerOpen: true, offered: true } : { explainerOpen: true });
         if (automatic) {

@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 
-import { appStorage } from './appStorage';
+import { appStorage, settleOn, storageSide } from './appStorage';
 
 // The key webui keeps its copy under (components/PermissionPrompt.tsx).
 const KEY = 'gaia:always-allow-everywhere';
@@ -23,8 +23,9 @@ export const useAlwaysEverywhere = create<AlwaysEverywhereState>((set) => ({
     },
 }));
 
-appStorage.getItem(KEY)
+const side = storageSide();
+side.getItem(KEY)
     .then((saved) => {
-        if (saved === '1') useAlwaysEverywhere.setState({ on: true });
+        if (saved === '1') settleOn(side, () => useAlwaysEverywhere.setState({ on: true }));
     })
     .catch((err: unknown) => console.warn('[permissions] could not read the "every chat" choice; it starts unticked', err));

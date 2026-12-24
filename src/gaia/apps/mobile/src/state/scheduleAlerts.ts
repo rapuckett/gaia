@@ -3,7 +3,7 @@
 
 import type { Schedule } from '@webui/types';
 
-import { appStorage } from './appStorage';
+import { storageSide, type AppStorage } from './appStorage';
 
 // The key the web keeps its copy under (stores/scheduleStore.ts).
 const ANNOUNCED_ERRORS_KEY = 'gaia-schedule-announced-errors';
@@ -11,10 +11,10 @@ const ANNOUNCED_ERRORS_KEY = 'gaia-schedule-announced-errors';
 type ErrorCounts = Record<string, number>;
 
 /** error_count per schedule id that an earlier launch already announced. */
-export async function loadAnnouncedErrors(): Promise<ErrorCounts> {
+export async function loadAnnouncedErrors(storage: AppStorage = storageSide()): Promise<ErrorCounts> {
     let raw: string | null;
     try {
-        raw = await appStorage.getItem(ANNOUNCED_ERRORS_KEY);
+        raw = await storage.getItem(ANNOUNCED_ERRORS_KEY);
     } catch (err) {
         console.warn('Could not read the announced schedule failures; ones from before launch may be announced again', err);
         return {};
@@ -32,9 +32,9 @@ export async function loadAnnouncedErrors(): Promise<ErrorCounts> {
     return {};
 }
 
-export async function saveAnnouncedErrors(counts: ErrorCounts): Promise<void> {
+export async function saveAnnouncedErrors(counts: ErrorCounts, storage: AppStorage = storageSide()): Promise<void> {
     try {
-        await appStorage.setItem(ANNOUNCED_ERRORS_KEY, JSON.stringify(counts));
+        await storage.setItem(ANNOUNCED_ERRORS_KEY, JSON.stringify(counts));
     } catch (err) {
         console.warn('Could not save the announced schedule failures; they may be announced again at the next launch', err);
     }
@@ -55,6 +55,8 @@ export function newScheduleFinishes(seenErrors: ErrorCounts, seenFinished: Error
     return list.filter((s) => finishedRuns(s) > (seenFinished[s.id] ?? 0) && s.error_count <= (seenErrors[s.id] ?? 0));
 }
 
+const announcedIn = (storage: AppStorage) => ({ load: () => loadAnnouncedErrors(storage), save: (counts: ErrorCounts) => saveAnnouncedErrors(counts, storage) });
+
 /**
  * Compares each list it is given with the counts announced so far: the first one against the last launch's saved counts,
  * so a failure from while the app was closed is raised once, and later ones against the previous list.
@@ -63,7 +65,7 @@ export function newScheduleFinishes(seenErrors: ErrorCounts, seenFinished: Error
 export function createScheduleAnnouncer(
     raise: (failed: Schedule) => void,
     raiseFinished: (finished: Schedule) => void,
-    io: { load: () => Promise<ErrorCounts>; save: (counts: ErrorCounts) => Promise<void> } = { load: loadAnnouncedErrors, save: saveAnnouncedErrors },
+    io: { load: () => Promise<ErrorCounts>; save: (counts: ErrorCounts) => Promise<void> } = announcedIn(storageSide()),
 ): (list: readonly Schedule[]) => Promise<void> {
     let seen: ErrorCounts | null = null;
     let finished: ErrorCounts | null = null;

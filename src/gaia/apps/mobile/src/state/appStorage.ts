@@ -3,28 +3,56 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-let held: Map<string, string> | null = null;
+export interface AppStorage {
+    getItem(key: string): Promise<string | null>;
+    setItem(key: string, value: string): Promise<void>;
+    removeItem(key: string): Promise<void>;
+}
+
+const device: AppStorage = {
+    getItem: (key) => AsyncStorage.getItem(key),
+    setItem: (key, value) => AsyncStorage.setItem(key, value),
+    removeItem: (key) => AsyncStorage.removeItem(key),
+};
+
+function memory(): AppStorage {
+    const kept = new Map<string, string>();
+    return {
+        getItem: async (key) => kept.get(key) ?? null,
+        setItem: async (key, value) => void kept.set(key, value),
+        removeItem: async (key) => void kept.delete(key),
+    };
+}
+
+let current = device;
+let waiting: (() => void)[] = [];
+
+/** The storage in use now. Work that awaits anything before it writes takes this when it starts, and writes there. */
+export const storageSide = (): AppStorage => current;
 
 /**
  * AsyncStorage for everything the app keeps that is not one of the phone's own settings. While it is held, reads and
  * writes go to memory: nothing saved is seen and nothing is kept. `demoIsolation.test.ts` fails on a new direct importer.
  */
-export const appStorage = {
-    getItem: async (key: string): Promise<string | null> => (held ? (held.get(key) ?? null) : AsyncStorage.getItem(key)),
-    setItem: async (key: string, value: string): Promise<void> => {
-        if (held) held.set(key, value);
-        else await AsyncStorage.setItem(key, value);
-    },
-    removeItem: async (key: string): Promise<void> => {
-        if (held) held.delete(key);
-        else await AsyncStorage.removeItem(key);
-    },
+export const appStorage: AppStorage = {
+    getItem: (key) => current.getItem(key),
+    setItem: (key, value) => current.setItem(key, value),
+    removeItem: (key) => current.removeItem(key),
 };
 
+/** Applies what came of work begun on `side`: now, after the hold when it began before it, never when it began in a hold that is over. */
+export function settleOn(side: AppStorage, apply: () => void): void {
+    if (side === current) apply();
+    else if (side === device) waiting.push(apply);
+}
+
 export function holdAppStorage(): void {
-    held = new Map();
+    current = memory();
 }
 
 export function releaseAppStorage(): void {
-    held = null;
+    current = device;
+    const due = waiting;
+    waiting = [];
+    for (const apply of due) apply();
 }

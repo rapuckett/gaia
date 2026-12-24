@@ -22,14 +22,22 @@ function useDemoTransitions(pcQueries: QueryClient): void {
         // A task later, after the promises the screens left behind have settled.
         const timer = setTimeout(() => {
             if (phase === 'leaving') {
-                leaveDemoState();
-                useDemoStore.setState({ phase: 'off' });
+                try {
+                    leaveDemoState();
+                } finally {
+                    useDemoStore.setState({ phase: 'off' });
+                }
             } else if (useConnectionStore.getState().connection) {
                 useDemoStore.setState({ phase: 'off' });
             } else {
-                pcQueries.clear();
-                enterDemoState();
-                useDemoStore.setState({ phase: 'on' });
+                try {
+                    pcQueries.clear();
+                    enterDemoState();
+                    useDemoStore.setState({ phase: 'on' });
+                } catch (error) {
+                    console.error('The demo could not start', error);
+                    useDemoStore.setState({ phase: 'off', failed: true });
+                }
             }
         }, 0);
         return () => clearTimeout(timer);

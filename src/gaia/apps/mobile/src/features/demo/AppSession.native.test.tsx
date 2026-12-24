@@ -19,6 +19,7 @@ import { endDemo, useDemoStore } from '@/state/demo';
 import { UIProvider } from '@/ui';
 
 import { AppSession } from './AppSession';
+import { CLEARING } from './appState';
 import { PairingRoute } from './leaveDemo';
 import { startDemo } from './TryDemo';
 
@@ -74,7 +75,7 @@ describeNative('the demo, in and out', () => {
         network.mockClear();
         global.fetch = network as never;
         setPairingService(createFakePairingService());
-        useDemoStore.setState({ phase: 'off', pairNext: false });
+        useDemoStore.setState({ phase: 'off', pairNext: false, failed: false });
         useConnectionStore.setState({ connection: null, restored: true, removedFrom: null, forgottenPc: null });
     });
     afterEach(async () => {
@@ -130,6 +131,40 @@ describeNative('the demo, in and out', () => {
         expect(screen.queryByTestId('try-demo')).toBeNull();
         await expect(startDemo()).rejects.toMatchObject({ messageKey: 'mobileApp.demo.notWhilePaired' });
         expect(useDemoStore.getState().phase).toBe('off');
+    });
+
+    it('is offered and starts while the only PC left is being forgotten', async () => {
+        setPairingService(createFakePairingService({ paired: [PAIRED] }));
+        useConnectionStore.setState({ forgottenPc: { id: PAIRED.id, name: PAIRED.name } });
+        await mount();
+        await enter();
+        expect(useDemoStore.getState().phase).toBe('on');
+    });
+
+    it.each(['entering', 'leaving'] as const)('never stays blank when clearing fails while %s', async (when) => {
+        const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const real = CLEARING.turns!;
+        const stuck = () => {
+            throw new Error('stuck');
+        };
+        await mount();
+        try {
+            if (when === 'entering') CLEARING.turns = stuck;
+            await enter();
+            if (when === 'leaving') {
+                CLEARING.turns = stuck;
+                await act(async () => endDemo(false));
+                await tick();
+            }
+            expect(useDemoStore.getState().phase).toBe('off');
+            await screen.findByTestId('try-demo');
+            const said = screen.queryByText(t('mobileApp.demo.startFailed'));
+            if (when === 'entering') expect(said).toBeTruthy();
+            else expect(said).toBeNull();
+        } finally {
+            CLEARING.turns = real;
+            quiet.mockRestore();
+        }
     });
 
     it('does not start with a PC connected or the saved one still being read', async () => {

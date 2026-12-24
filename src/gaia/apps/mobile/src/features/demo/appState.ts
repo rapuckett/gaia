@@ -117,21 +117,38 @@ export const RESTORED_STORES: Record<string, () => () => void> = {
     },
 };
 
-function clearAppState(): void {
-    useReadAloudStore.getState().stop();
-    stopTalkBack();
-    stopPcAudio();
-    dropAllTurns();
-    useModelNeededStore.getState().settle(false);
-    usePickLoadStore.getState().clear();
-    for (const clear of Object.values(CLEARED_STORES)) clear();
-    forgetModelChecks();
-    forgetPromptDeadlines();
-    forgetSettingsReturn();
-    forgetUploadedImages();
-    dropUnsavedDocuments();
-    sheetDrafts.reset();
-    sheetStore.reset();
+/** Every step runs, whatever an earlier one did; the errors come back, logged. */
+function runAll(steps: Record<string, () => void>): unknown[] {
+    return Object.entries(steps).flatMap(([name, step]) => {
+        try {
+            step();
+            return [];
+        } catch (error) {
+            console.error(`Clearing the app's state failed at ${name}`, error);
+            return [error];
+        }
+    });
+}
+
+/** Stops what runs, then clears. Exported for its test. */
+export const CLEARING: Record<string, () => void> = {
+    readAloud: () => useReadAloudStore.getState().stop(),
+    talkBack: stopTalkBack,
+    pcAudio: stopPcAudio,
+    turns: dropAllTurns,
+    modelQuestion: () => useModelNeededStore.getState().settle(false),
+    modelLoad: () => usePickLoadStore.getState().clear(),
+    ...CLEARED_STORES,
+    modelChecks: forgetModelChecks,
+    promptDeadlines: forgetPromptDeadlines,
+    settingsReturn: forgetSettingsReturn,
+    uploadedImages: forgetUploadedImages,
+    unsavedDocuments: dropUnsavedDocuments,
+    sheetDrafts: sheetDrafts.reset,
+    sheets: sheetStore.reset,
+};
+
+function sweepFiles(): void {
     try {
         sweepTempFiles();
     } catch (error) {
@@ -139,18 +156,33 @@ function clearAppState(): void {
     }
 }
 
-let putBack: (() => void)[] = [];
+let putBack: Record<string, () => void> = {};
 
+/** Throws, with everything as it was, when a part of the app's state can't be cleared: the demo must not show it. */
 export function enterDemoState(): void {
     holdAppStorage();
-    putBack = Object.values(RESTORED_STORES).map((set) => set());
-    clearAppState();
+    const failures = runAll(
+        Object.fromEntries(
+            Object.entries(RESTORED_STORES).map(([name, set]) => [
+                name,
+                () => {
+                    putBack[name] = set();
+                },
+            ]),
+        ),
+    );
+    failures.push(...runAll(CLEARING));
+    sweepFiles();
+    if (failures.length === 0) return;
+    leaveDemoState();
+    throw failures[0];
 }
 
-/** Storage is released last, so putting a choice back is never taken for a new one to save. */
+/** Always ends with the person's choices back and storage released; that comes last, so putting a choice back is never taken for a new one to save. */
 export function leaveDemoState(): void {
-    clearAppState();
-    for (const restore of putBack) restore();
-    putBack = [];
+    runAll(CLEARING);
+    sweepFiles();
+    runAll(putBack);
+    putBack = {};
     releaseAppStorage();
 }
