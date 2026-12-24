@@ -689,6 +689,19 @@ describe('PermissionPrompt keeps an Always allow for every chat', () => {
         expect(alwaysLabel()).toBeUndefined();
     });
 
+    const CONNECTOR: Partial<GaiaNotification> = { tool: 'mcp_tides_tide_height', toolLabel: undefined, mcpServer: 'tides', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' } };
+    it.each<[string, Partial<GaiaNotification>]>([
+        ["a connector's tool", { ...CONNECTOR, alwaysScope: 'tide_height (tides)' }],
+        ["a connector's grant named only by its scope", { tool: 'tide_height', toolLabel: undefined, alwaysScope: 'mcp:tides:tide_height' }],
+    ])('keeps Always but offers no every chat for %s, even with the choice on', async (_name, fields) => {
+        const shown = await show(prompt(fields), { everywhere: true, repeats: 1 });
+        expect(shown()).not.toContain(KEEP);
+        expect(shown()).not.toContain('perm-everywhere');
+        expect(alwaysLabel()).toMatch(/ in this chat$/);
+        expect(shown()).not.toContain('every chat');
+        expect(shown()).not.toContain('stops asking about');
+    });
+
     it("isn't offered where the caller gives no way to choose it", async () => {
         const shown = await show(prompt({}), { offer: false });
         expect(shown()).not.toContain(KEEP);

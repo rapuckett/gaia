@@ -96,6 +96,23 @@ describeNative('what an answer sends to the PC', () => {
     });
 });
 
+describeNative("an answer for a connector's tool, with every chat on", () => {
+    const CALL = {
+        type: 'permission_request', tool: 'mcp_tides_tide_height', mcp_server: 'tides', mcp_server_label: 'Tide Tables', mcp_tool: 'tide_height',
+        confirm_id: 'c1', timeout_seconds: 600, args: { harbour: 'Whitby' },
+    };
+    it.each([
+        ["the PC's own agent", 'tide_height (tides)'],
+        ['a relayed agent', 'mcp:tides:tide_height'],
+    ])('sends Always for this chat only, from %s', async (_name, scope) => {
+        useAlwaysEverywhere.setState({ on: true });
+        const { bodies } = await mount(undefined, { ...CALL, always_scope: scope } as unknown as StreamEvent);
+        expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+        await answer('always');
+        expect(bodies()).toEqual([{ session_id: CHAT, confirm_id: 'c1', approved: true, always: true }]);
+    });
+});
+
 describeNative('an answer the PC refuses', () => {
     const PLAIN = 'This request was too long to show whole, so it can only be denied.';
     it.each([

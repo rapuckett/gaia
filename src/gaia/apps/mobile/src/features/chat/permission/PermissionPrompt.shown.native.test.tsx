@@ -1246,7 +1246,7 @@ describeNative('where a line of a command or code starts', () => {
 
     it.each([
         ['a command', { ...shell(PAIR), alwaysScope: `bash_execute:cmd:${PAIR}` }],
-        ['a scope in its own words', prompt({ tool: 'mcp_job', toolArgs: { size: 1 }, alwaysScope: PAIR, alwaysLabel: PAIR })],
+        ['a scope in its own words', prompt({ tool: 'run_job', toolArgs: { size: 1 }, alwaysScope: PAIR, alwaysLabel: PAIR })],
         ['a folder', prompt({ tool: 'edit_file', toolLabel: 'editing file', toolArgs: { file_path: '/srv/a.md' }, alwaysScope: 'edit_file on files in /srv/\u05D0 \u05D1' })],
     ])('keeps it so in what Always allow covers: %s', async (_, p) => {
         await mount(p, { repeats: 1 });

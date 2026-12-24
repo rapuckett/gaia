@@ -323,6 +323,15 @@ function useFixtures(now: number): Fixture[] {
                 props: { prompt: prompt('connector', { tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' } }) },
             },
             {
+                id: 'connector-always',
+                label: "A connector tool that can be allowed for this chat, with every chat's choice saved as on",
+                props: {
+                    prompt: prompt('connector-always', { tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' }, alwaysScope: 'tide_height (tides)' }),
+                    repeats: 1,
+                    everywhere: true,
+                },
+            },
+            {
                 id: 'connector-long',
                 label: 'A connector tool with a long name, from a connector whose name hides a character',
                 props: {

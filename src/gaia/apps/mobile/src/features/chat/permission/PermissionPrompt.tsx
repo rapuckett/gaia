@@ -19,6 +19,7 @@ import {
     alwaysSentence,
     argsText,
     chatOnlyScope,
+    isChatOnlyGrant,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -727,6 +728,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const asked = askedFiles(prompt);
     const paths = askedPaths(args);
     const chatOnly = chatOnlyScope(offeredScope(prompt));
+    // Also a connector's tool: its lasting answer is this chat's only.
+    const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
@@ -838,7 +841,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
         shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -1347,7 +1350,9 @@ export function PermissionPrompt({
     const autoReason = autoKey ? t(autoKey, { detail: asWritten(shownExact(prompt.autoReasonDetail ?? '', false)) }) : prompt.autoReason && asWritten(shownExact(prompt.autoReason, false));
 
     const scope = facts.cut ? undefined : lastingScope(prompt, facts.forwarded);
-    const { asked, chatOnly } = facts;
+    const { asked, chatOnly, chatOnlyAnswer } = facts;
+    // Saved as on or not, a grant that ends with the chat never says every chat.
+    const keeps = everywhere && !chatOnlyAnswer;
     // A second standing answer, for the changes a step makes: offered behind More choices.
     const changes = scope && prompt.changesScope ? { ...prompt, alwaysScope: prompt.changesScope } : null;
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
@@ -1433,8 +1438,8 @@ export function PermissionPrompt({
         const capped = whole ? null : mcpAlwaysLabel(prompt);
         return t.compose(
             (say) =>
-                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
+                alwaysSentence(buttonScope, keeps, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
+                say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
@@ -1472,7 +1477,7 @@ export function PermissionPrompt({
     );
 
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
-    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !chatOnly && !!onEverywhere);
+    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnlyAnswer) || (shortWindow && !!scope && !chatOnlyAnswer && !!onEverywhere);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const roomBeside = (answersH: number) =>
         maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - (showMain ? 3 : 2) * space.md - fixedH.head - answersH - errorRoom;
@@ -1618,7 +1623,7 @@ export function PermissionPrompt({
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 {whole ? <CallMain key={content} facts={facts} sheet /> : null}
                 <CallNotes facts={facts} question={question} autoReason={autoReason} />
-                <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
+                <Presence show={suggestAlways && !chatOnlyAnswer && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
                             (say) =>
@@ -1701,10 +1706,10 @@ export function PermissionPrompt({
             </Pressable>
         </Presence>
     );
-    const everywhereChoice = everywhereBox(!!scope && !chatOnly);
+    const everywhereChoice = everywhereBox(!!scope && !chatOnlyAnswer);
     // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
     const keptCue = (
-        <Presence show={shortWindow && everywhere && !!scope && !chatOnly && !!onEverywhere && !expired} kind="height">
+        <Presence show={shortWindow && keeps && !!scope && !!onEverywhere && !expired} kind="height">
             <Row gap="sm" align="start" testID="perm-kept-cue">
                 <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                     <Icon icon={ShieldAlert} size="sm" tone="warning" />
@@ -1755,7 +1760,7 @@ export function PermissionPrompt({
                     {changes && !typing ? (
                         <Disclosure title={t('prompt.files.more')} open={showMore} maxScale={CARD_MAX_SCALE} onToggle={() => setShowMore((v) => !v)} testID="perm-more">
                             <Stack gap="sm">
-                                {everywhereBox(!!chatOnly)}
+                                {everywhereBox(chatOnlyAnswer)}
                                 {answerButton('always_changes', { full: true, wrap: true })}
                             </Stack>
                         </Disclosure>
