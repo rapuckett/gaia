@@ -3327,7 +3327,7 @@ const messages: Messages = {
     'settings.devices.lede': 'Nutze die GAIA-App auf deinem Smartphone oder Tablet mit diesem PC. Nur Geräte, die du hier koppelst und erlaubst, können sich verbinden.',
     'settings.devices.connect': 'Gekoppelten Geräten die Verbindung erlauben',
     'settings.devices.enable': 'Die GAIA-App auf Smartphones und Tablets verwenden',
-    'settings.devices.enableHint': 'Schalte das ein, um das Koppeln einzurichten. Verbinden kann sich erst ein Gerät, wenn du auch „Gekoppelten Geräten die Verbindung erlauben“ einschaltest.',
+    'settings.devices.enableHint': 'Schalte das ein, um das Koppeln einzurichten. Gekoppelte Geräte verbinden sich nur, solange auch „Gekoppelten Geräten die Verbindung erlauben“ eingeschaltet ist.',
     'settings.devices.enableFailed': 'Konnte nicht eingeschaltet werden. Versuche es erneut oder starte GAIA neu.',
     'settings.devices.disableTitle': 'Die GAIA-App auf Smartphones und Tablets nicht mehr verwenden?',
     'settings.devices.disableBody.one': 'Dein gekoppeltes Gerät kann sich nicht verbinden, solange das aus ist. Es bleibt gekoppelt; schaltest du es wieder ein, kann es sich wieder verbinden. Um ein Gerät endgültig zu entfernen, nutze „Entfernen“ oder „Kopplung zurücksetzen“.',

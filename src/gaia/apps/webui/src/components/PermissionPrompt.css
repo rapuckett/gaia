@@ -53,6 +53,7 @@
     font-size: 14px;
     font-weight: var(--fw-title);
     line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 .perm-card-detail {

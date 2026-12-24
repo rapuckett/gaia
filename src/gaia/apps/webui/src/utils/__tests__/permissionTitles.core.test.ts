@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { enMessages } from '../../i18n/locales/en';
 import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
-import { permissionPromptText, PLAIN_TITLES, plainTitleKey, TITLE_SERVER_CHARS } from '../permissionPrompts.core';
+import { permissionPromptText, PLAIN_TITLES, plainTitleKey } from '../permissionPrompts.core';
 
 const root = path.resolve(__dirname, '../../../../../../..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -88,11 +88,11 @@ describe('a connector tool asks with the server named', () => {
     expect(permissionPromptText({ type: 'permission_request', ...mcp } as GaiaNotification).question).toBe('GAIA needs your OK before Tide Tables runs tide height.');
   });
 
-  it('cuts a long server name in the middle in the title only', () => {
+  it('keeps a long server name whole in the title and the question', () => {
     const long = 'Harbour Authority Tide Tables And Marine Forecasts';
     const { heading, question } = permissionPromptText({ type: 'permission_request', ...mcp, mcpServerLabel: long } as GaiaNotification);
-    expect(heading).toContain('…');
-    expect(Array.from(heading.replace('Let GAIA use ', '').replace('?', '')).length).toBeLessThanOrEqual(TITLE_SERVER_CHARS);
+    expect(heading).toBe(`Let GAIA use ${long}?`);
     expect(question).toContain(long);
   });
+});
 });

@@ -3625,7 +3625,7 @@ export const enMessages = {
     'settings.devices.lede': 'Use the GAIA app on your phone or tablet with this PC. Only devices you pair and allow here can connect.',
     'settings.devices.connect': 'Allow paired devices to connect',
     'settings.devices.enable': 'Use the GAIA app on phones and tablets',
-    'settings.devices.enableHint': 'Turn this on to set up pairing. No device can connect until you also turn on “Allow paired devices to connect.”',
+    'settings.devices.enableHint': 'Turn this on to set up pairing. Paired devices connect only while “Allow paired devices to connect” is also on.',
     'settings.devices.enableFailed': 'Couldn\'t turn this on. Try again, or restart GAIA.',
     'settings.devices.disableTitle': 'Stop using the GAIA app on phones and tablets?',
     'settings.devices.disableBody.one': 'Your paired device can\'t connect while this is off. It stays paired, so turning this back on lets it connect again. To remove a device for good, use Remove or Reset pairing.',
