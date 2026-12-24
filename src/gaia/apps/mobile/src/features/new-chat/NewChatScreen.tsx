@@ -4,7 +4,7 @@
 import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
@@ -25,13 +25,14 @@ import { agentName } from '@/features/settings/panes/model/agentText';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
+import { useStartupHoldStore } from '@/state/startupHold';
 import { useLastChatStore } from '@/state/lastChat';
 import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { usePcReach } from '@/state/pcReach';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { AnimatedRow, AnimatedRows, Disclosure, IconButton, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Swap, Text } from '@/ui';
+import { AnimatedRow, AnimatedRows, Disclosure, IconButton, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Swap, Text, useMotion } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
 import { X } from '@/ui/icons';
 
@@ -42,11 +43,13 @@ import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
 import { greetingKey } from './greeting';
 import { setupError } from './setupFailed';
+import { saveNewChatRoom, useNewChatRoomStore } from './newChatRoom';
 import { StartEyes } from './StartEyes';
 import { showWarmUp, startingReason } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
 import { usePcWarmUp } from './usePcWarmUp';
+import { useSecondTick } from './useSecondTick';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
@@ -76,7 +79,8 @@ export interface NewChatScreenProps {
 
 export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
-    const status = useSystemStatus().data;
+    const statusRead = useSystemStatus();
+    const status = statusRead.data;
     const createSession = useCreateSession();
     const client = useGaiaClient();
     // Looking around before pairing: the screen shows, and everything that reads from or sends to the PC waits.
@@ -127,6 +131,14 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const documentsQuery = useDocuments();
     const [pcParts, setPcParts] = useState(false);
     if (!pcParts && !pcMissing && reach === 'answered' && (startSlow || ![startQuery, memory, documentsQuery].some((q) => q.isPending))) setPcParts(true);
+    // At launch "Starting GAIA…" stays over them until they are in and their fade is over.
+    const partsPending = !pcParts && !pcMissing && !onPhone && reach === 'answered';
+    const { duration } = useMotion();
+    useLayoutEffect(() => {
+        if (!partsPending) return undefined;
+        useStartupHoldStore.setState({ held: true });
+        return () => void setTimeout(() => useStartupHoldStore.setState({ held: false }), duration.standard);
+    }, [partsPending, duration.standard]);
     const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
     // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.
     const makePrivate = isPrivate && !memoryOff;
@@ -346,11 +358,24 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const [examplesShown, setExamplesShown] = useState(false);
     const starters = pcParts && startScreen ? 'tasks' : examplesShown || reach !== 'answered' || pcParts ? 'examples' : 'held';
     if (starters === 'examples' && !examplesShown) setExamplesShown(true);
-    const { fontScale } = useWindowDimensions();
+    const { fontScale, width } = useWindowDimensions();
     const failedSetup = setupError(status);
-    const warming = warmUpProgress(status?.warm_up);
+    const now = useSecondTick(status?.warm_up?.state === 'warming' && reach === 'answered');
+    const warming = warmUpProgress(status?.warm_up, now - statusRead.dataUpdatedAt);
     const modelName = useModelDisplayName();
     const [greeting, gloss] = bracketParts(t(greetingKey(new Date())));
+
+    // The space under the greeting is kept as tall as it was when last complete, so nothing that comes in later moves the greeting.
+    const layoutKey = `${t.locale}:${fontScale}:${Math.round(width)}`;
+    const savedRoom = useNewChatRoomStore((s) => s.room);
+    const room = !pcMissing && !onPhone && !state.sending && savedRoom?.layout === layoutKey ? savedRoom.height : undefined;
+    const restHeight = useRef(0);
+    const complete = starters === 'tasks' && !onPhone && !state.sending && state.error === null && routeNotice === null && failedSetup === null
+        && assistant.problem === null && assistant.agentProblem === null && doneNote === null;
+    const keepRoom = useCallback(() => {
+        if (complete && restHeight.current > 0) saveNewChatRoom({ height: restHeight.current, layout: layoutKey });
+    }, [complete, layoutKey]);
+    useEffect(keepRoom, [keepRoom]);
 
     // Dots dim behind the greeting and composer, as on the desktop; padding matches its 40 and 24 px.
     const gridRef = useRef<DotGridHandle>(null);
@@ -478,6 +503,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         </View>
                     </AnimatedRows>
                 )}
+                <View style={room === undefined ? undefined : { minHeight: room }} testID="new-chat-rest">
+                <View
+                    onLayout={(e) => {
+                        restHeight.current = Math.round(e.nativeEvent.layout.height);
+                        keepRoom();
+                    }}
+                    testID="new-chat-rest-content"
+                >
+                <Stack gap="lg">
                 {onPhone ? null : (
                     <>
                         <FlagshipAgentBanner />
@@ -601,6 +635,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     </Stack>
                     </Presence>
                 )}
+                </Stack>
+                </View>
+                </View>
             </Stack>
             {runsOn.sheet}
         </Screen>
