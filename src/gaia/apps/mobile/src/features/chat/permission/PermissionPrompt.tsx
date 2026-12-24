@@ -1288,7 +1288,7 @@ export function PermissionPrompt({
             shellScope
                 ? (cmd) => mark(button ? shortCommand(countBlanks(cmd)) : countBlanks(cmd))
                 : (name) => `\u2068${heldWords(whole ? countBlanks(name) : shortScope(` ${countBlanks(name)}`).trim())}\u2069`,
-        ) ?? (!whole && mcpAlwaysLabel(prompt) ? mark(mcpAlwaysLabel(prompt)!) : asWritten(short(visibleStrict(prompt.alwaysLabel ?? scope ?? ''))));
+        ) ?? asWritten(short(visibleStrict(prompt.alwaysLabel ?? scope ?? '')));
     // A multi-line command grant that is the card's own command reads "running this exact command".
     const thisCommand = exactCommandRef(prompt);
     const suggestAlways = !!scope && repeats > 0;
@@ -1352,10 +1352,11 @@ export function PermissionPrompt({
             const folder = visibleStrict(chatOnly.folder);
             return t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: whole ? wholeName(folder) : shortName(folder) });
         }
+        const capped = whole ? null : mcpAlwaysLabel(prompt);
         return t.compose(
             (say) =>
                 alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : scopeIn(say, false, false, shortScope) }),
+                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
