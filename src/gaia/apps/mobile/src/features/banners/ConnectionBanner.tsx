@@ -71,6 +71,12 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;
     const queryClient = useQueryClient();
     const recheckGate = useGateRecheck();
+    const [checking, setChecking] = useState(false);
+    const checkServer = async () => {
+        setChecking(true);
+        await Promise.all([refetch(), recheckGate?.()]);
+        setChecking(false);
+    };
     // The PC forgets the failure, so it stays closed after a reload; a refused call brings the banner back.
     const dismissBanner = (b: NonNullable<typeof banner>) => {
         if (b.id === 'pickLoad') return usePickLoadStore.getState().clear();
@@ -117,10 +123,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         <ServerDownCard
                             banner={banner}
                             onDismiss={() => dismiss(banner.id)}
-                            onCheckAgain={() => {
-                                void refetch();
-                                void recheckGate?.();
-                            }}
+                            onCheckAgain={() => void checkServer()}
+                            checking={checking}
                             onOpenSetup={banner.setup ? reopenSetup : undefined}
                         />
                     ) : (

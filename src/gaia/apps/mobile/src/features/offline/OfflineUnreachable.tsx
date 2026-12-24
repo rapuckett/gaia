@@ -12,6 +12,7 @@ import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, someModel
 export interface Retry {
     label: string;
     onPress: () => void;
+    busy?: boolean;
 }
 
 /**
@@ -42,7 +43,7 @@ export function OfflineUnreachableLine({ retry }: { retry?: Retry }) {
                 {t(ready ? 'mobileApp.offline.unreachable.ready' : 'mobileApp.offline.unreachable.notReady')}
             </Text>
             <Row gap="sm" wrap>
-                {retry ? <Button variant="secondary" label={retry.label} onPress={retry.onPress} shrink={false} /> : null}
+                {retry ? <Button variant="secondary" label={retry.label} onPress={retry.onPress} busy={retry.busy} shrink={false} /> : null}
                 <Button
                     variant="secondary"
                     label={t(ready ? 'mobileApp.offline.unreachable.open' : 'mobileApp.offline.unreachable.setUp')}

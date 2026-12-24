@@ -3,8 +3,9 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import { GaiaApiError, GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
+import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { useGaiaClient, useSetupGate } from '@/data';
+import { gateUnreachable } from '@/data/setup';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
@@ -25,6 +26,8 @@ import { StartupScreen } from './StartupScreen';
 
 export { reopenSetup } from './reopenSetup';
 
+const COVER = { position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 } as const;
+
 /**
  * The first-run gate around the app: "Starting GAIA…" until the check answers, the setup screen in
  * place of the app when setup is needed, and the app, with a notice above it, when the PC's model
@@ -43,7 +46,7 @@ export function SetupGate({
     const client = useGaiaClient();
     const t = useT();
     const connection = useConnectionStore((s) => s.connection);
-    const { gate, recheck, finish, open } = useSetupGate(connection?.pcId ?? null);
+    const { gate, recheck, rechecking, finish, open } = useSetupGate(connection?.pcId ?? null);
     const pairAgain = usePairAgain(useCallback(() => void recheck(), [recheck]));
     const ambientBanner = useScreenBanner();
     const serverBanner = isServerDownBanner(useBannerPick().picked);
@@ -59,32 +62,42 @@ export function SetupGate({
             </GateRecheckProvider>
         </GateUnreachableProvider>
     );
-    if (!client || (route?.startsWith('/dev/') && devGalleryEnabled())) return passThrough;
-    if (gate.state === 'checking') return <StartupScreen />;
-    if (gate.state === 'upgrading') return <StartupScreen upgrading />;
-    if (gate.state === 'needed') return <SetupScreen onReady={finish} renderStep={renderStep} />;
-    if (gate.state === 'addingLocal') return <SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />;
-    if (gate.state === 'ready') return passThrough;
+    const passes = !client || (!!route?.startsWith('/dev/') && devGalleryEnabled());
+    const starting = !passes && (gate.state === 'checking' || gate.state === 'upgrading');
+    // The startup screen lies over what replaces it, so it fades out instead of being cut; the app itself is never animated or remounted.
+    const under = (shown: ReactNode) => (
+        <>
+            {shown}
+            <Presence show={starting} style={COVER}>
+                <StartupScreen upgrading={gate.state === 'upgrading'} />
+            </Presence>
+        </>
+    );
+    if (passes || gate.state === 'ready') return under(passThrough);
+    if (gate.state === 'checking' || gate.state === 'upgrading') return under(null);
+    if (gate.state === 'needed') return under(<SetupScreen onReady={finish} renderStep={renderStep} />);
+    if (gate.state === 'addingLocal') return under(<SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />);
 
     // A PC whose certificate changed is a hard stop: the only way on is to pair again.
     if (gate.state === 'unknown' && gate.error instanceof GaiaPinMismatchError) {
-        return (
+        return under(
             <PinMismatchScreen
                 onPairAgain={pairAgain.run}
-                checking={pairAgain.state === 'checking'}
+                checking={pairAgain.state === 'checking' || rechecking}
                 unreachablePc={pairAgain.state === 'unreachable' ? pairAgain.pcName : null}
                 otherDevicePc={pairAgain.otherDevice?.name ?? null}
                 onForget={pairAgain.forget}
                 forgetting={pairAgain.forgetting}
                 forgetError={pairAgain.forgetError}
-            />
+            />,
         );
     }
-    const unreachable = gate.state === 'unknown' && !gate.upgradeFailed && gate.error instanceof GaiaNetworkError;
+    const unreachable = gateUnreachable(gate);
+    const slow = gate.state === 'unknown' && !!gate.slow;
 
     // One cause, one message: the server card in the app banner says it on chat and home, the Model pane on Settings.
     const serverDownSaid = gate.state === 'serverDown' && !gate.modelListUnread && (serverBanner || isSettingsRoute(route));
-    const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck() };
+    const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck(), busy: rechecking };
     const notice = serverDownSaid ? null : unreachable ? (
         <Presence show kind="height">
             <Notice
@@ -96,13 +109,17 @@ export function SetupGate({
                 {offline ? <OfflineUnreachableLine retry={retry} /> : null}
             </Notice>
         </Presence>
+    ) : slow ? (
+        <Presence show kind="height">
+            <Notice tone="warning" title={t('banner.slow')} message={t('banner.slowHint')} action={{ ...retry, label: t('setup.unknown.retry') }} />
+        </Presence>
     ) :
         gate.state === 'serverDown' ? (
             <Presence show kind="height">
                 <Notice
                     tone="warning"
                     message={t(gate.modelListUnread ? 'setup.modelListUnread.notice' : 'setup.serverDown.notice')}
-                    action={{ label: t('setup.unknown.retry'), onPress: () => void recheck({ quiet: true }) }}
+                    action={{ label: t('setup.unknown.retry'), onPress: () => void recheck(), busy: rechecking }}
                 />
             </Presence>
         ) : (
@@ -121,30 +138,31 @@ export function SetupGate({
                 action={{
                     label: t(gate.upgradeFailed ? 'setup.upgrading.retry' : 'setup.unknown.retry'),
                     onPress: () => void recheck(),
+                    busy: rechecking,
                 }}
             />
         );
     // The notice rides the ambient banner slot, so each main-pane screen shows it above its own header and the sidebar (banner={null}) never does.
-    return (
+    return under(
         <GateUnreachableProvider value={unreachable}>
-        <GateRecheckProvider value={gate.state === 'serverDown' ? () => recheck({ quiet: true }) : null}>
+        <GateRecheckProvider value={gate.state === 'serverDown' ? recheck : null}>
         <ScreenBannerProvider
             banner={
                 <Stack gap="md">
                     {notice}
-                    {gate.state === 'unknown' && !unreachable ? <ErrorDetails error={gate.error} /> : null}
+                    {gate.state === 'unknown' && !unreachable && !slow ? <ErrorDetails error={gate.error} /> : null}
                     {gate.state === 'serverDown' && !gate.modelListUnread && !serverDownSaid ? (
                         <Button variant="secondary" label={t('setup.serverDown.setup')} onPress={open} />
                     ) : null}
-                    {/* An unreachable PC is already said by the notice; the connection banner would repeat it. */}
-                    {unreachable ? null : ambientBanner}
+                    {/* An unreachable or slow PC is already said by the notice; the connection banner would repeat it. */}
+                    {unreachable || slow ? null : ambientBanner}
                 </Stack>
             }
         >
             {children}
         </ScreenBannerProvider>
         </GateRecheckProvider>
-        </GateUnreachableProvider>
+        </GateUnreachableProvider>,
     );
 }
 
