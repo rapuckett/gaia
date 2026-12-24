@@ -70,7 +70,13 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
     return (
         <Stack gap="sm" paddingX="lg" paddingY="xs" testID="turn-tail">
             {!tail.live ? <LibraryNotices notices={libraryNotices} /> : null}
-            <ActivityTimeline steps={steps} running={tail.live} awaitingUser={awaitingUser} answer={tail.text} />
+            <ActivityTimeline
+                steps={steps}
+                running={tail.live}
+                awaitingUser={awaitingUser}
+                answer={tail.text}
+                stoppedShort={!tail.live && (!!tail.stop || !!tail.error || !!tail.failedReply)}
+            />
             {tail.live ? <RecordingProgress events={tail.events} /> : null}
             <AnswerCards cards={cards} />
             {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}

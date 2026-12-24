@@ -5,7 +5,7 @@
 
 import { isMessageKey, isolateUnit, ref, type MessageKey, type MessageRef } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import type { AgentStep } from '../types';
+import type { AgentStep, StageStatus } from '../types';
 import { markStrayDirection, visibleName } from './calendarApproval.core';
 import { commandArg } from './commandArg';
 import { localizeNarration } from './liveStatus';
@@ -308,6 +308,15 @@ export function planStatuses(
         i < current ? 'done' : i === current ? currentStatus : 'pending');
 }
 
+/** Whether two settled calls ended the same way: a refused save never folds into a kept one as "×2". */
+function sameOutcome(a: AgentStep, b: AgentStep): boolean {
+    return !!a.skipped === !!b.skipped
+        && !!a.declined === !!b.declined
+        && !!a.refused === !!b.refused
+        && !!a.autoDeclined === !!b.autoDeclined
+        && !!a.timedOut === !!b.timedOut;
+}
+
 /**
  * Fold the raw step stream into display rows: merge runs of thinking/status,
  * keep one row per plan (the agent re-sends it before every step), and merge
@@ -334,6 +343,7 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
             if (lastPlan && samePlan(lastPlan.planSteps, step.planSteps)) {
                 if (step.currentStep != null) lastPlan.currentStep = step.currentStep;
                 if (step.planNarrations) lastPlan.planNarrations = step.planNarrations;
+                if (step.stageStatuses) lastPlan.stageStatuses = step.stageStatuses;
                 planSpan.get(lastPlan.id)!.anchor = rawIdx;
                 return;
             }
@@ -351,7 +361,7 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
             const prevTool = j >= 0 ? result[j] : undefined;
             if (prevTool && prevTool.type === 'tool' && !prevTool.active && sameCall(prevTool, step)
                 && (step.active || (prevTool.success === step.success && sameOutcome(prevTool, step)))) {
-                result[j] = { ...step, id: prevTool.id, count: (prevTool.count ?? 1) + 1 };
+                result[j] = { ...step, id: prevTool.id, count: (prevTool.count ?? 1) + 1, autoApproved: step.autoApproved ?? prevTool.autoApproved };
                 return;
             }
             result.push({ ...step });
@@ -390,9 +400,149 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
         const callsSince = steps.slice(span.anchor + 1, span.end).filter((s) => s.type === 'tool');
         // A plan the agent replaced is no longer running, whatever the turn is doing.
         const running = isActive && row === lastPlan;
-        row.planStatuses = planStatuses(row.planSteps.length, row.currentStep, callsSince, running);
+        row.planStatuses = row.stageStatuses
+            ? stageItemStatuses(row.stageStatuses, running, !running && cutShort(callsSince))
+            : planStatuses(row.planSteps.length, row.currentStep, callsSince, running);
     }
     return result;
+}
+
+/** A call with no outcome once the turn ended was cut short (Stop, timeout). */
+function cutShort(calls: AgentStep[]): boolean {
+    const last = calls[calls.length - 1];
+    return !!last && !last.active && last.success == null && !last.result;
+}
+
+/**
+ * The model's stage list as the checklist shows it. Once the turn is over a stage is
+ * done if the model ticked it off, work ran under it (`worked`), or it was the one under
+ * way when the answer came (the answer closes it); the rest were never started. A list
+ * the model posted once and never ticked (`neverTicked`) says nothing about which stages
+ * it did, so an answer closes all of them. A failed stage shows failed, and the stage a
+ * turn stopped on shows stopped.
+ */
+export function stageItemStatuses(
+    statuses: StageStatus[],
+    running: boolean,
+    stoppedShort: boolean,
+    failedIndices?: boolean[],
+    worked?: boolean[],
+    neverTicked = false,
+): PlanItemStatus[] {
+    const activeIndex = stageUnderWay(statuses);
+    const anyFailed = !running && Boolean(failedIndices?.some(Boolean));
+    return statuses.map((s, i) => {
+        if (!running && failedIndices?.[i]) return 'failed';
+        if (s === 'completed') return 'done';
+        if (running) return s === 'in_progress' ? 'running' : 'pending';
+        if (neverTicked && !stoppedShort && !anyFailed) return 'done';
+        if (i === activeIndex && !anyFailed) return stoppedShort ? 'stopped' : 'done';
+        return worked?.[i] ? 'done' : 'pending';
+    });
+}
+
+export const isStageList = (s: AgentStep) => s.type === 'plan' && !!s.stageStatuses?.length && !!s.planSteps?.length;
+
+/** The tool whose lists are the stages; never a step of its own. */
+const PLAN_TOOL = 'update_plan';
+
+/** A list of one stage says nothing a single line doesn't. */
+const MIN_STAGES = 2;
+
+const isStageWork = (s: AgentStep) => s.type === 'tool' && s.tool !== PLAN_TOOL;
+
+const stageTexts = (list: AgentStep) =>
+    list.planNarrations?.length === list.planSteps!.length ? list.planNarrations! : list.planSteps!;
+
+const stageKey = (text: string) => text.trim().toLowerCase();
+
+/** The stage a list has under way: the one in progress, else the first not done, else its last. */
+function stageUnderWay(marks: StageStatus[]): number {
+    const at = marks.indexOf('in_progress');
+    const next = at >= 0 ? at : marks.findIndex((m) => m !== 'completed');
+    return next >= 0 ? next : marks.length - 1;
+}
+
+/** The model's stages (its latest list), each with the steps taken while it was the one in progress. */
+export interface StageView {
+    texts: string[];
+    statuses: PlanItemStatus[];
+    segments: AgentStep[][];
+    /** Whether each stage's segment contains a turn-ending error or policy alert. */
+    failed: boolean[];
+    /** The stage the latest steps fall under: the one in progress, else the first not done. */
+    current: number;
+    /** Steps taken under a stage the model dropped when it changed its plan. */
+    earlier: AgentStep[];
+    /** Whether those steps hit a turn-ending error. */
+    earlierFailed: boolean;
+}
+
+/**
+ * The checklist a turn shows, or null when it shows none: no stage list, a list of
+ * one stage, or a finished turn that did no work under its stages (a plan, then a
+ * direct answer). Steps fall under the stage in progress when they ran; after a
+ * replan, work under a stage the new list kept by name stays with it, and work under
+ * a dropped stage goes to `earlier`.
+ */
+export function stagesOf(steps: AgentStep[], running: boolean, stoppedShort: boolean): StageView | null {
+    const latest = [...steps].reverse().find(isStageList);
+    if (!latest) return null;
+    const texts = stageTexts(latest);
+    if (texts.length < MIN_STAGES) return null;
+    const keys = texts.map(stageKey);
+    // Where the steps after a list land: by place in the latest list, else by the stage's name, else earlier (-1).
+    const placeOf = (list: AgentStep): number => {
+        const at = stageUnderWay(list.stageStatuses!);
+        const own = stageTexts(list);
+        if (own.length === texts.length && own.every((text, i) => stageKey(text) === keys[i])) return Math.min(at, texts.length - 1);
+        return own[at] === undefined ? -1 : keys.indexOf(stageKey(own[at]));
+    };
+    const segments: AgentStep[][] = texts.map(() => []);
+    const earlier: AgentStep[] = [];
+    // Steps before the first list belong to the stage it opened with.
+    let home = placeOf(steps.find(isStageList)!);
+    for (const step of steps) {
+        if (isStageList(step)) {
+            home = placeOf(step);
+            continue;
+        }
+        (home < 0 ? earlier : segments[home]).push(step);
+    }
+    if (!running && !segments.some((segment) => segment.some(isStageWork)) && !earlier.some(isStageWork)) return null;
+    const failedIn = (segment: AgentStep[]) => consolidateSteps(segment, false).some(isTurnError);
+    const failed = segments.map(failedIn);
+    const earlierFailed = failedIn(earlier);
+    const worked = segments.map((segment) => segment.some(isStageWork));
+    const cut = stoppedShort || failed.some(Boolean) || (!running && cutShort(steps.filter((s) => s.type === 'tool')));
+    const lists = steps.filter(isStageList);
+    const neverTicked = lists.length === 1 && !lists[0].stageStatuses!.includes('completed');
+    return {
+        texts,
+        statuses: stageItemStatuses(latest.stageStatuses!, running, cut, failed, worked, neverTicked),
+        segments,
+        failed,
+        current: placeOf(latest),
+        earlier,
+        earlierFailed,
+    };
+}
+
+/** The steps with the model's stage lists left out: those are the checklist, never a step. */
+export function withoutStageLists(steps: AgentStep[]): AgentStep[] {
+    return steps.some(isStageList) ? steps.filter((s) => !isStageList(s)) : steps;
+}
+
+/**
+ * The turn's rows with its stage lists drawn once, as one checklist carrying the marks
+ * the Agent UI's stage list shows. A list it wouldn't draw is left out here too.
+ */
+export function stagedRows(steps: AgentStep[], running: boolean, stoppedShort: boolean): ActivityRow[] {
+    const stages = stagesOf(steps, running, stoppedShort);
+    const rows = consolidateSteps(withoutStageLists(steps), running);
+    if (!stages) return rows;
+    const list = steps.find(isStageList)!;
+    return [{ ...list, planSteps: stages.texts, planNarrations: stages.texts, planStatuses: stages.statuses }, ...rows];
 }
 
 /** `8` -> "8s", `125` -> "2m 05s". */
@@ -457,12 +607,6 @@ export function skillName(row: ActivityRow): string | undefined {
 
 /** Most kinds of step named in a folded run before "and N more". */
 const SUMMARY_KINDS = 3;
-
-/** Whether two settled calls ended the same way: a refused save never folds into a kept one as "×2". */
-function sameOutcome(a: AgentStep, b: AgentStep): boolean {
-    const flags = (s: AgentStep) => [s.skipped, s.declined, s.refused, s.autoDeclined, s.timedOut].map(Boolean).join();
-    return flags(a) === flags(b);
-}
 
 /** The one line a folded run of steps shows: what it did, in order. */
 export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
