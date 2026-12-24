@@ -85,6 +85,26 @@ const DIRECT_NETWORK: Record<string, string> = {
     'features/push/relayClient.ts': 'PushHost is not mounted in the demo',
 };
 
+/** Every file that can put something on the phone's disk, what it is, and who clears it. */
+const DISK: Record<string, string> = {
+    'features/audio/playPcAudio.ts': 'cache/pc-audio: when playback ends, and sweepTempFiles',
+    'features/chat/cards/ImagePreview.tsx': 'cache/gaia-image-*: when the share sheet closes, and sweepTempFiles',
+    'features/composer/pickFiles.ts': "cache/pasted, through pastedFile; the system pickers' own copies, which the system clears. Neither runs in the demo",
+    'features/diagnostics/diagLog.ts': 'documents/diagnostics: kept, a ring of its own that skips the demo',
+    'features/diagnostics/shareDiagnostics.ts': 'cache/gaia-diagnostics-*: when the share sheet closes',
+    'features/files/cache.ts': 'cache/pc-files: when the viewer closes, and sweepTempFiles',
+    'features/files/shareTemp.ts': 'cache/pasted: sweepTempFiles; never written in the demo',
+    'features/offline/eval/evalExport.ts': 'cache/offline-eval-*: when the share sheet closes; hidden in the demo',
+    'features/share/exportChat.ts': 'cache/chat-exports: sweepTempFiles',
+    'platform/pickers.ts': "the system pickers' own copies, which the system clears; never opened in the demo",
+};
+
+/** Files that only read one the person picked or the app cached. */
+const DISK_READERS = ['features/composer/useAttachments.ts', 'platform/fetch.ts', 'platform/formFile.ts'];
+
+const DISK_USE = /from 'expo-(file-system|image-picker|document-picker|image-manipulator|sqlite)[^']*'/;
+const DISK_WRITE = /\.(write|create|copy|move)\(|downloadFileAsync|launch(ImageLibrary|Camera)Async|getDocumentAsync/;
+
 const NETWORK = /import [^;]*\b(platformFetch|pinnedFetch|GaiaTransport|createHttpClient)\b[^;]*;|from 'expo\/fetch'|require\('expo\/fetch'\)|(?<![\w.'"`/])fetch\(|\b(globalThis|window|global)\.fetch\b|new (WebSocket|XMLHttpRequest|EventSource)\b/;
 
 describe('what the demo has to cover', () => {
@@ -100,6 +120,12 @@ describe('what the demo has to cover', () => {
 
     it('knows every file that can reach a network without the client', () => {
         expect(filesWith(NETWORK)).toEqual(Object.keys(DIRECT_NETWORK).sort());
+    });
+
+    it('knows every file that writes to disk, and who clears what it writes', () => {
+        expect(filesWith(DISK_USE)).toEqual([...Object.keys(DISK), ...DISK_READERS].sort());
+        const readers = sources().filter(({ file }) => DISK_READERS.includes(file));
+        for (const { file, code } of readers) expect(`${file}: ${DISK_WRITE.test(code)}`).toBe(`${file}: false`);
     });
 
     it('imports no transport and no storage of its own', () => {
