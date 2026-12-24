@@ -6946,7 +6946,7 @@ export const enMessages = {
     'mobileApp.cloudConsent.gets.messages': "your messages and GAIA's answers",
     'mobileApp.cloudConsent.gets.memories': "your saved memories",
     'mobileApp.cloudConsent.gets.reads': "anything GAIA reads for you, such as files, email and web pages",
-    'mobileApp.cloudConsent.remembered': "If you continue, GAIA won't ask again for {provider} on this PC. You can change that in Settings › Privacy.",
+    'mobileApp.cloudConsent.remembered': "If you continue, GAIA won't ask again for {provider} on this PC. You can change that in Settings › Safety and privacy.",
     'mobileApp.cloudConsent.chat.unknownTitle': "Send this chat anyway?",
     'mobileApp.cloudConsent.chat.unknownLead': "GAIA can't tell whether this chat is answered on your PC or by a cloud provider. If it's a cloud provider, it gets:",
     'mobileApp.cloudConsent.job.unknownTitle': "Do this anyway?",
