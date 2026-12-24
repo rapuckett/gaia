@@ -203,8 +203,8 @@ function joinsEmoji(chars: string[], at: number): boolean {
     return among(EXTENDED_PICTOGRAPHIC, (styled ? chars[at - 2] : before) ?? '');
 }
 
-/** Code on an approval card: the command rule, but an emoji keeps the marks it is drawn with. */
-export function visibleCode(value: string): string {
+/** Source code on an approval card (the phone's code tools): the command rule, but an emoji keeps the marks it is drawn with. */
+export function visibleSourceCode(value: string): string {
     const chars = [...value.replace(/\r\n/g, '\n')];
     return chars.map((char, at) => {
         const kept = variationSelector(char) ? selectorFits(chars, at) : joinsEmoji(chars, at) || !hidden(char, KEPT_IN_COMMANDS);
@@ -212,9 +212,9 @@ export function visibleCode(value: string): string {
     }).join('');
 }
 
-/** Whether `visibleCode` would show a code. */
-export function unseenCode(value: string): boolean {
-    return visibleCode(value) !== value.replace(/\r\n/g, '\n');
+/** Whether `visibleSourceCode` would show a code. */
+export function unseenSourceCode(value: string): boolean {
+    return visibleSourceCode(value) !== value.replace(/\r\n/g, '\n');
 }
 
 /** Whether `visibleStrict` would show a code. */
