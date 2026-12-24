@@ -108,7 +108,7 @@ function Fading({ away, style, ...rest }: ViewProps & { away: boolean }) {
 
 /** A control's own box; with `locked` it fades as the PC leaves and returns. */
 export function LockBox({ locked, ...rest }: ViewProps & { locked?: Locked }) {
-    return locked ? <Fading away={locked.away === true} {...rest} /> : <View {...rest} />;
+    return locked?.away !== undefined ? <Fading away={locked.away} {...rest} /> : <View {...rest} />;
 }
 
 /** The reason under a tapped locked control: a warning line whose height grows in and collapses out. */
