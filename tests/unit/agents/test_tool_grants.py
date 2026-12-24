@@ -426,9 +426,7 @@ class TestMcpGrants:
                 "_mcp_tool": "forecast",
             }
         try:
-            assert (
-                grant_scope("mcp_tide_forecast", {}).label == "forecast from tide"
-            )
+            assert grant_scope("mcp_tide_forecast", {}).label == "forecast from tide"
         finally:
             _TOOL_REGISTRY.pop("mcp_tide_forecast", None)
             _TOOL_REGISTRY.pop("mcp_harbour_forecast", None)
