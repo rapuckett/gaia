@@ -49,3 +49,11 @@
         min-width: 0;
     }
 }
+
+/* Undo is a real touch target on a phone-width window. */
+@media (max-width: 480px) {
+    .undo-bar-action {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

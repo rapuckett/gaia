@@ -45,3 +45,11 @@
     color: var(--text-secondary);
     line-height: 1.45;
 }
+
+/* The chip that opens a quiet note is a real touch target on a phone-width window. */
+@media (max-width: 480px) {
+    .quiet-note-chip {
+        min-height: 44px;
+        align-items: center;
+    }
+}

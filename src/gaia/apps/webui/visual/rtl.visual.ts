@@ -18172,3 +18172,55 @@ for (const locale of ['en', 'ar']) {
         await expect(dialog).toBeVisible();
     });
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the undo footer chip, its sentence and a conflict's Details fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+        const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+        await expect(chip).toBeVisible();
+        expect(await c390Small(page, '.turn-changes-warning .quiet-note-chip')).toEqual([]);
+        await chip.click();
+        await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
+        await page.locator('.turn-changes').scrollIntoViewIfNeeded();
+        await shot(page, `cover390/undo-footer-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an undo conflict keeps its buttons whole and its raw text inside the panel (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withFullAccessWrite(p);
+            await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
+                route.fulfill({ status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL } } }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant');
+        expect(await c390Small(page, '.turn-changes-btn')).toEqual([]);
+        await answer.locator('.turn-changes-btn').nth(1).click();
+        await answer.locator('.turn-changes-btn.is-primary').click();
+        const message = answer.locator('.turn-changes-message');
+        await expect(message.locator('.turn-changes-confirm')).toBeVisible();
+        const details = message.locator('details.turn-changes-details');
+        await details.locator('summary').click();
+        await expect(details.locator('.turn-changes-detail')).toBeVisible();
+        expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
+        expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
+        await details.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/undo-conflict-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: deleting a chat from the drawer leaves an Undo bar with a 44 px button (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, undefined, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        expect(await c390Small(page, '.undo-bar-action, .sb-row-menu-delete')).toEqual([]);
+        await shot(page, `cover390/undo-bar-${locale}`);
+        expect((await audit(page)).filter((p) => /undo|toast/.test(p))).toEqual([]);
+    });
+}
