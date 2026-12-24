@@ -147,6 +147,7 @@ def _register_agent_memory_ops(agent) -> None:
         return
     # Direct attribute access: a renamed method must fail here, not silently
     # stop memory upkeep.
+    _mem_router._upkeep_location_fn = agent._inference_location
     _mem_router._consolidate_fn = agent.consolidate_old_sessions
     _mem_router._reconcile_fn = agent.reconcile_memory
 

@@ -853,6 +853,7 @@ class TestConsolidateEndpoint:
     def reset_consolidate_fn(self):
         """Ensure _consolidate_fn is None before and after each test."""
         memory_router_mod._consolidate_fn = None
+        memory_router_mod._upkeep_location_fn = None
         yield
         memory_router_mod._consolidate_fn = None
 
@@ -1044,6 +1045,7 @@ class TestReconcileEndpoint:
     def reset_reconcile_fn(self):
         """Ensure _reconcile_fn is None before and after each test."""
         memory_router_mod._reconcile_fn = None
+        memory_router_mod._upkeep_location_fn = None
         yield
         memory_router_mod._reconcile_fn = None
 

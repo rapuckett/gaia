@@ -525,6 +525,8 @@ _store_lock = threading.Lock()
 # Set from gaia.ui._chat_helpers when a ChatAgent is created.
 _consolidate_fn = None  # (max_sessions: int) -> Dict
 _reconcile_fn = None  # (max_pairs: int) -> Dict
+# Where the agent behind those two runs its model; registered with them.
+_upkeep_location_fn: Optional[Callable[[], Any]] = None  # () -> InferenceLocation
 
 
 def _get_store():
@@ -1216,6 +1218,38 @@ def _one_maintenance_job(name: str):
         _maintenance_lock.release()
 
 
+def _refuse_unexpected_cloud(model: str, remote: bool, db: ChatDatabase) -> None:
+    """409 when upkeep would read older chats into a cloud model nobody was told of.
+
+    The person started it knowing where the active model runs, so that model may
+    be a cloud one. Any other must be confirmed to run on this PC.
+    """
+    from gaia.llm.hybrid import candidate_models
+
+    from .._chat_helpers import model_place
+    from .providers import _active_view
+
+    if not remote:
+        place = model_place(model)
+        if place is not None and not place.remote:
+            return
+    active = _active_view(db)["model"]
+    if active and model in (active, *candidate_models(active)):
+        return
+    raise HTTPException(
+        409,
+        f"Memory upkeep would run on {model}, not on the model GAIA uses now, "
+        "and it may send older chats to a cloud provider. Send a message first "
+        "so the model in use takes over, then try again.",
+    )
+
+
+def _refuse_other_cloud_agent(db: ChatDatabase) -> None:
+    if _upkeep_location_fn is not None:
+        location = _upkeep_location_fn()
+        _refuse_unexpected_cloud(location.model, location.remote, db)
+
+
 @router.post(
     "/api/memory/consolidate",
     response_model=MemoryConsolidateResponse,
@@ -1224,13 +1258,15 @@ def _one_maintenance_job(name: str):
 )
 def trigger_consolidation(
     max_sessions: int = Query(5, ge=1, le=50),
+    db: ChatDatabase = Depends(get_db),
 ) -> Dict:
     """Manually trigger conversation consolidation.
 
     Distils old conversation sessions into semantic knowledge entries.
     Returns ``{consolidated: int, extracted_items: int}``.
 
-    Requires an active ChatAgent session (start a chat first).
+    Requires an active ChatAgent session (start a chat first). Runs on that
+    session's model: 409 when it is a cloud model other than the active one.
     """
     with _one_maintenance_job("consolidation"):
         if _consolidate_fn is None:
@@ -1240,8 +1276,11 @@ def trigger_consolidation(
                 "Send a chat message first to initialize the agent.",
             )
         try:
+            _refuse_other_cloud_agent(db)
             result = _consolidate_fn(max_sessions=max_sessions)
             return result
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.error("[memory router] consolidation failed: %s", exc)
             raise HTTPException(500, f"Consolidation failed: {type(exc).__name__}")
@@ -1282,7 +1321,9 @@ def rebuild_embeddings() -> Dict:
     response_model_exclude_unset=True,
     dependencies=[Depends(open_to_devices)],
 )
-def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
+def trigger_reconciliation(
+    max_pairs: int = Query(20, ge=1, le=100), db: ChatDatabase = Depends(get_db)
+) -> Dict:
     """Manually trigger background memory reconciliation.
 
     Compares knowledge entries for contradictions and reinforcements using
@@ -1296,7 +1337,10 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
         # If an active agent session is available, prefer it (uses its cached index)
         if _reconcile_fn is not None:
             try:
+                _refuse_other_cloud_agent(db)
                 return _reconcile_fn(max_pairs=max_pairs)
+            except HTTPException:
+                raise
             except Exception as exc:
                 logger.error("[memory router] agent reconcile failed: %s", exc)
                 raise HTTPException(
@@ -1323,7 +1367,9 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
             def classify(prompt: str) -> str:
                 # Created on first use: a run with no new pairs needs no LLM.
                 if not llm:
-                    llm["model"] = resolve_local_chat_model()
+                    model = resolve_local_chat_model()
+                    _refuse_unexpected_cloud(model, False, db)
+                    llm["model"] = model
                     llm["client"] = create_client()
                 model = llm["model"]
                 raw = llm["client"].chat(

@@ -233,6 +233,7 @@ def memory_router(monkeypatch):
 
     monkeypatch.setattr(mem, "_consolidate_fn", None)
     monkeypatch.setattr(mem, "_reconcile_fn", None)
+    monkeypatch.setattr(mem, "_upkeep_location_fn", None)
     return mem
 
 
@@ -242,6 +243,9 @@ def _memory_agent_class():
     class _Agent(MemoryMixin):
         def __init__(self):  # pylint: disable=super-init-not-called
             pass
+
+        def _inference_location(self):
+            raise AssertionError("asked only when upkeep starts")
 
     return _Agent
 
@@ -254,6 +258,7 @@ def test_memory_agent_registers_upkeep(memory_router):
 
     assert memory_router._consolidate_fn == agent.consolidate_old_sessions
     assert memory_router._reconcile_fn == agent.reconcile_memory
+    assert memory_router._upkeep_location_fn == agent._inference_location
 
 
 def test_agent_without_memory_is_skipped(memory_router):

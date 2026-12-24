@@ -3129,6 +3129,10 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
       "extracted_items": 8
     }
     ```
+
+    Runs on the model of the last chat to start. **409** when that is a cloud
+    model, or one GAIA can't place, other than the active model; send a message
+    first so the active model takes over.
   </Accordion>
 
   <Accordion title="POST /api/memory/reconcile">
@@ -3144,6 +3148,8 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
       "neutral": 9
     }
     ```
+
+    **409** in the same case as `POST /api/memory/consolidate`.
   </Accordion>
 
   <Accordion title="POST /api/memory/rebuild-embeddings">

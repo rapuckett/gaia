@@ -4,17 +4,21 @@
 
 import json
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from gaia.config import GaiaConfig
 from gaia.llm import cloud_providers
 from gaia.llm import lemonade_client as lc
 from gaia.llm import listed_models
+from gaia.llm.inference_location import InferenceLocation
 from gaia.ui import _chat_helpers as chat
 from gaia.ui.database import ChatDatabase
-from gaia.ui.routers import providers
+from gaia.ui.dependencies import get_db
+from gaia.ui.routers import memory, providers
 from gaia.ui.server import create_app
 
 CLOUD = {"id": "opencode.big-model", "recipe": "cloud", "cloud_provider": "opencode"}
@@ -284,3 +288,50 @@ class TestImages:
     def test_images_nobody_reads_leave_nothing(self, monkeypatch):
         monkeypatch.setattr(lc, "resolve_default_vision_model", lambda _m=None: None)
         assert active(GEMMA)["images_remote"] is False
+
+
+class TestUpkeepByHand:
+    @pytest.fixture
+    def run(self, monkeypatch):
+        db = ChatDatabase(":memory:")
+        app = FastAPI()
+        app.include_router(memory.router)
+        app.dependency_overrides[get_db] = lambda: db
+        ran = MagicMock()
+        counts = ("consolidated", "windows", "extracted_items")
+        pairs = ("pairs_checked", "reinforced", "contradicted", "weakened", "neutral")
+
+        def answer(keys):
+            return lambda **_k: ran() and dict.fromkeys(keys, 0)
+
+        monkeypatch.setattr(memory, "_consolidate_fn", answer(counts))
+        monkeypatch.setattr(memory, "_reconcile_fn", answer(pairs))
+
+        def go(agent_model, active_model, remote=False):
+            db.set_setting("custom_model", active_model)
+            loc = InferenceLocation("x", agent_model, remote=remote)
+            monkeypatch.setattr(memory, "_upkeep_location_fn", lambda: loc)
+            with TestClient(app, headers={"X-Gaia-UI": "1"}) as client:
+                codes = {
+                    client.post(f"/api/memory/{job}").status_code
+                    for job in ("consolidate", "reconcile")
+                }
+            return codes, ran.call_count
+
+        yield go
+        db.close()
+
+    def test_another_cloud_model_is_refused(self, run):
+        assert run("fireworks.x", GEMMA, remote=True) == ({409}, 0)
+
+    def test_a_model_nobody_can_place_is_refused(self, run):
+        assert run(CLOUD["id"], GEMMA) == ({409}, 0)
+
+    def test_the_active_cloud_model_runs(self, run):
+        assert run("fireworks.x", "fireworks.x", remote=True) == ({200}, 2)
+
+    def test_a_hybrid_chats_routed_model_runs(self, run):
+        assert run("amd.DeepSeek-V4.1-Flash", "hybrid", remote=True) == ({200}, 2)
+
+    def test_a_local_agent_runs_whatever_is_active(self, run):
+        assert run(QWEN, "fireworks.x") == ({200}, 2)
