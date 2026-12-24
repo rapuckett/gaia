@@ -308,11 +308,7 @@ export function planStatuses(
         i < current ? 'done' : i === current ? currentStatus : 'pending');
 }
 
-/**
- * Fold the raw step stream into display rows: merge runs of thinking/status,
- * keep one row per plan (the agent re-sends it before every step), and merge
- * identical tool calls into one ×N row.
- */
+/** Whether two settled calls ended the same way: a refused save never folds into a kept one as "×2". */
 function sameOutcome(a: AgentStep, b: AgentStep): boolean {
     return !!a.skipped === !!b.skipped
         && !!a.declined === !!b.declined
@@ -321,6 +317,11 @@ function sameOutcome(a: AgentStep, b: AgentStep): boolean {
         && !!a.timedOut === !!b.timedOut;
 }
 
+/**
+ * Fold the raw step stream into display rows: merge runs of thinking/status,
+ * keep one row per plan (the agent re-sends it before every step), and merge
+ * identical tool calls into one ×N row.
+ */
 export function consolidateSteps(steps: AgentStep[], isActive: boolean): ActivityRow[] {
     const result: ActivityRow[] = [];
     // Per plan row: raw index of its latest copy, and where the next different plan starts.
