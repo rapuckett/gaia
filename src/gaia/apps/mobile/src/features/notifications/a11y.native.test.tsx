@@ -25,6 +25,7 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 
+const onOpenChat = jest.fn();
 const mount = async (scene = 'permission-pending', client = createFakeClient({})) => {
     const spec = NOTIFICATION_SCENES[scene]!;
     useNotificationStore.setState({ items: resolveSceneItems(spec, t), filter: spec.filter ?? null });
@@ -36,7 +37,7 @@ const mount = async (scene = 'permission-pending', client = createFakeClient({})
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
                     <ThemeProvider>
-                        <NotificationCenterScreen onBack={jest.fn()} onOpenChat={jest.fn()} />
+                        <NotificationCenterScreen onBack={jest.fn()} onOpenChat={onOpenChat} />
                     </ThemeProvider>
                 </GaiaClientProvider>
             </QueryClientProvider>
@@ -55,28 +56,32 @@ const settle = () =>
     });
 
 describeNative('the notification center approval', () => {
-    it('ignores a tap on Approve or Deny until the row has been still for the arm wait', async () => {
+    it('ignores a tap on Deny until the row has been still for the arm wait', async () => {
         const client = createFakeClient({});
         await mount('permission-pending', client);
-        await fireEvent.press(screen.getByTestId('ntf-approve'));
         await fireEvent.press(screen.getByTestId('ntf-deny'));
         await settle();
         expect(client.confirmations).toEqual([]);
         await fireEvent(screen.getByTestId('ntf-confirm-1'), 'layout', { nativeEvent: { layout: { x: 0, y: 120, width: 390, height: 200 } } });
-        await fireEvent.press(screen.getByTestId('ntf-approve'));
+        await fireEvent.press(screen.getByTestId('ntf-deny'));
         await settle();
         expect(client.confirmations).toEqual([]);
-        await fireEvent.press(screen.getByTestId('ntf-approve'));
-        await waitFor(() => expect(client.confirmations).toEqual([expect.objectContaining({ approved: true, always: false })]));
+        await fireEvent.press(screen.getByTestId('ntf-deny'));
+        await waitFor(() => expect(client.confirmations).toEqual([expect.objectContaining({ approved: false, always: false })]));
     });
 
-    it('takes a screen reader approval at once', async () => {
+    it('takes a screen reader Deny at once, and its Open chat opens the chat', async () => {
         const client = createFakeClient({});
         await mount('permission-pending', client);
-        const row = touchables().find((x) => x.name.includes('GAIA needs your OK'));
-        const onAction = row!.node.props.onAccessibilityAction as (e: { nativeEvent: { actionName: string } }) => void;
-        await act(async () => onAction({ nativeEvent: { actionName: 'approve' } }));
-        await waitFor(() => expect(client.confirmations).toEqual([expect.objectContaining({ approved: true })]));
+        const act1 = (actionName: string) => {
+            const row = touchables().find((x) => x.name.includes('GAIA needs your OK'));
+            return act(async () => (row!.node.props.onAccessibilityAction as (e: object) => void)({ nativeEvent: { actionName } }));
+        };
+        await act1('openChat');
+        expect(onOpenChat).toHaveBeenCalledWith('s-chat');
+        expect(client.confirmations).toEqual([]);
+        await act1('deny');
+        await waitFor(() => expect(client.confirmations).toEqual([expect.objectContaining({ approved: false })]));
     });
 });
 
@@ -99,14 +104,14 @@ describeNative('the notification center accessibility', () => {
         expect(chips().map((c) => c.selected)).toEqual([false, true]);
     });
 
-    it('an approval reads agent, title, message, then Approve and Deny', async () => {
+    it('an approval reads agent, title, message, then Open chat and Deny', async () => {
         await mount();
         const order = walk().map((n) => n.props.testID);
         const card = order.indexOf('ntf-confirm-1');
         expect(card).toBeGreaterThanOrEqual(0);
-        expect(order.indexOf('ntf-approve')).toBeGreaterThan(card);
-        expect(order.indexOf('ntf-approve')).toBeLessThan(order.indexOf('ntf-deny'));
-        expect(touchables().find((x) => x.testID === 'ntf-approve')?.role).toBe('button');
+        expect(order.indexOf('ntf-open-chat')).toBeGreaterThan(card);
+        expect(order.indexOf('ntf-open-chat')).toBeLessThan(order.indexOf('ntf-deny'));
+        expect(touchables().find((x) => x.testID === 'ntf-open-chat')?.role).toBe('button');
     });
 
     it('a notification is read as one element that says when it is unread', async () => {
@@ -119,7 +124,8 @@ describeNative('the notification center accessibility', () => {
         await mount();
         const row = touchables().find((x) => x.name.includes('GAIA needs your OK'));
         const names = ((row!.node.props.accessibilityActions ?? []) as { name: string }[]).map((a) => a.name);
-        expect(names).toEqual(expect.arrayContaining(['dismiss', 'approve', 'deny']));
+        expect(names).toEqual(expect.arrayContaining(['dismiss', 'openChat', 'deny']));
+        expect(names).not.toContain('approve');
     });
 
     it('an answered or expired approval offers only Dismiss', async () => {

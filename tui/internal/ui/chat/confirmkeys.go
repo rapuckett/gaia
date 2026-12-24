@@ -69,6 +69,9 @@ func (m ChatModel) handleConfirmationKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			hold := confirmHoldMsg{seq: m.answer.seq, id: m.answer.id}
 			return m, tea.Tick(confirmAnswerHold, func(time.Time) tea.Msg { return hold })
 		case "a", "A":
+			if m.confirmation.DenyOnly() {
+				return m.forwardToConfirmation(msg)
+			}
 			if m.confirmation.OffersAlways() {
 				m.answer.armed = text
 				return m.forwardToConfirmation(msg)

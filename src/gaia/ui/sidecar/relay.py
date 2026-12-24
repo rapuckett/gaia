@@ -41,7 +41,7 @@ import time
 import uuid
 from typing import Any, Callable, ContextManager, Dict, List, Optional
 
-from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG
+from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
@@ -448,6 +448,29 @@ def _dispatch_one(
             rerun_question = event.get("rerun_question")
             if not (isinstance(rerun_question, str) and rerun_question.strip()):
                 rerun_question = None
+            # The whole call: the summary shortens code, and a path prompt is
+            # worded from the path's kind. The card reads GAIA's folder, risk note
+            # and resolved path from args, as in-process, so prompt_context goes
+            # back there.
+            args = dict(event["args"]) if isinstance(event.get("args"), dict) else {}
+            context = event.get("prompt_context")
+            if isinstance(context, dict):
+                if context.get("working_directory"):
+                    args["working_directory"] = str(context["working_directory"])
+                if context.get("risk_note"):
+                    args[RISK_NOTE_ARG] = str(context["risk_note"])
+                if context.get("site"):
+                    args[SITE_ARG] = str(context["site"])
+                if context.get("file_path"):
+                    args["file_path"] = str(context["file_path"])
+                if isinstance(context.get("script"), dict):
+                    args[SCRIPT_ARG] = context["script"]
+                # What GAIA checked, in place of the model's own spelling.
+                if isinstance(context.get("shown_args"), dict):
+                    args.update(context["shown_args"])
+            _, args = as_flagship_call(tool, args)
+            # Part of the call isn't on the card, so it can be denied and nothing else.
+            deny_only = bool(event.get("args_truncated")) or script_cut(args)
             offered = str(event.get("always_scope") or "")
             # Reading a folder's files for this chat is the one lasting answer to a folder card.
             fresh_consent = tool in _FRESH_CONSENT_TOOLS and not (
@@ -461,6 +484,7 @@ def _dispatch_one(
                 and rerun_question is None
                 and event.get("needs_person") is not True
                 and not _has_risk_note(event)
+                and not deny_only
                 else ""
             )
             # Covered by an "always allow" the person kept for every chat.
@@ -471,7 +495,10 @@ def _dispatch_one(
                     return False
             always_scope = (
                 offered
-                if offers_always and not fresh_consent and rerun_question is None
+                if offers_always
+                and not fresh_consent
+                and rerun_question is None
+                and not deny_only
                 else ""
             )
             # The wider answer beside "new files in <folder>" on the same card.
@@ -520,31 +547,11 @@ def _dispatch_one(
                 sent = str(event["tool_label"])
                 # gaiacpp sends its tool's name as the label.
                 request["tool_label"] = label if sent == tool else sent
-            # The whole call: the summary shortens code, and a path prompt is
-            # worded from the path's kind. The card reads GAIA's folder, risk note
-            # and resolved path from args, as in-process, so prompt_context goes
-            # back there.
-            args = dict(event["args"]) if isinstance(event.get("args"), dict) else {}
-            context = event.get("prompt_context")
-            if isinstance(context, dict):
-                if context.get("working_directory"):
-                    args["working_directory"] = str(context["working_directory"])
-                if context.get("risk_note"):
-                    args[RISK_NOTE_ARG] = str(context["risk_note"])
-                if context.get("site"):
-                    args[SITE_ARG] = str(context["site"])
-                if context.get("file_path"):
-                    args["file_path"] = str(context["file_path"])
-                if isinstance(context.get("script"), dict):
-                    args[SCRIPT_ARG] = context["script"]
-                # What GAIA checked, in place of the model's own spelling.
-                if isinstance(context.get("shown_args"), dict):
-                    args.update(context["shown_args"])
-            _, args = as_flagship_call(tool, args)
             if args:
                 request["args"] = args
-                if event.get("args_truncated"):
-                    request["args_truncated"] = True
+            if deny_only:
+                request["args_truncated"] = True
+                handler.mark_relay_deny_only(confirm_id)
             # Auto: answer what the check clears; say why on the prompt otherwise.
             auto_verdict = getattr(handler, "auto_verdict", None)
             if auto_verdict is not None and "needs_person" not in request:
@@ -552,7 +559,7 @@ def _dispatch_one(
                     shown_tool,
                     args,
                     request.get("risk"),
-                    truncated=bool(event.get("args_truncated")),
+                    truncated=deny_only,
                 )
                 if verdict is not None and verdict.allow:
                     if handler.resolve_relay_confirmation(True, confirm_id):

@@ -15,6 +15,8 @@ export interface IconButtonProps {
     onPress?: () => void;
     variant?: 'ghost' | 'filled' | 'outlined' | 'primary' | 'danger' | 'raised';
     size?: 'md' | 'sm';
+    /** Replaces the variant's icon color, e.g. a warning's amber. */
+    tone?: Tone;
     busy?: boolean;
     disabled?: boolean;
     testID?: string;
@@ -26,6 +28,7 @@ export function IconButton({
     onPress,
     variant = 'ghost',
     size = 'md',
+    tone,
     busy,
     disabled,
     testID,
@@ -39,7 +42,7 @@ export function IconButton({
         danger: { bg: colors.dangerDim, tone: 'danger' },
         raised: { bg: colors.bgSecondary, tone: 'primary' },
     };
-    const v = look[variant];
+    const v = { ...look[variant], ...(tone ? { tone } : null) };
     const box = size === 'sm' ? 36 : variant === 'raised' ? 38 : 44;
     return (
         <View style={{ minWidth: PRESSABLE_MIN_SIZE, minHeight: PRESSABLE_MIN_SIZE, alignItems: 'center', justifyContent: 'center' }}>

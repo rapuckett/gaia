@@ -185,5 +185,5 @@ export function ModelNeededDialog() {
             </div>
         );
     }
-    return createPortal(<Presence show={!!body} className="presence--exit-only">{body}</Presence>, document.body);
+    return createPortal(<Presence show={!!body} className="presence--exit-only" z={1000}>{body}</Presence>, document.body);
 }

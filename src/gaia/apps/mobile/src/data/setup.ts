@@ -16,18 +16,25 @@ import type {
     SetupRunOptions,
     SetupRunStatus,
 } from '@/api/client.types';
+import { SETUP_CHECK_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaError, GaiaNetworkError } from '@/api/errors';
+import { lookForRoute } from '@/state/routeChoice';
 import { downloadsActive } from '@webui/components/setup/downloadModel';
 import { catalogOf, savedImage, savedVision, skipChanges, type Selection } from '@webui/components/setup/selection';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
-import { queryKeys, requireClient, useSystemStatus } from './queries';
+import { queryKeys, requireClient, restartFailedStatus, useSystemStatus } from './queries';
+import { reachPc } from './reachPc';
 
 /** How often to re-read a running setup, as the web UI's setup screen does. */
 export const SETUP_POLL_MS = 1000;
-/** How long a refused setup check counts as "still starting"; webui App.tsx BACKEND_START_WAIT_MS. */
-export const BACKEND_START_WAIT_MS = 60_000;
+/** After this long a PC that answers, but not its setup check, is called slow. */
+export const SLOW_SETUP_MS = SETUP_CHECK_HEADER_TIMEOUT_MS;
+/** How often an unreachable PC is asked again. */
+export const UNREACHABLE_RETRY_MS = 5_000;
+/** The least time "Check again" shows as busy, so a tap is always seen. */
+export const RECHECK_SHOWN_MS = 600;
 /** How long to wait for an embedded model server's update; webui App.tsx UPGRADE_WAIT_MS. */
 export const UPGRADE_WAIT_MS = 5 * 60_000;
 
@@ -35,7 +42,7 @@ export const UPGRADE_WAIT_MS = 5 * 60_000;
  * Where first-run setup stands, as webui's `SetupGate` (App.tsx).
  * `needed` is the first-run flow; `addingLocal` reopens it from Settings; `serverDown`
  * is a PC set up before whose model server isn't answering; `unknown` is a check that
- * could not be answered, which is not the same as "not set up".
+ * could not be answered, which is not the same as "not set up"; `slow` says the PC itself does answer.
  */
 export type SetupGateState =
     | { state: 'checking' }
@@ -44,7 +51,7 @@ export type SetupGateState =
     | { state: 'needed'; check: SetupCheck }
     | { state: 'serverDown'; modelListUnread: boolean }
     | { state: 'addingLocal' }
-    | { state: 'unknown'; error: unknown; upgradeFailed: boolean };
+    | { state: 'unknown'; error: unknown; upgradeFailed: boolean; slow?: boolean };
 
 /** The decision App.tsx makes from a check that answered. */
 export function gateFromCheck(check: SetupCheck): SetupGateState {
@@ -55,11 +62,18 @@ export function gateFromCheck(check: SetupCheck): SetupGateState {
     return { state: 'needed', check };
 }
 
+/** The PC itself can't be reached, as opposed to a check it answered badly or slowly. */
+export function gateUnreachable(gate: SetupGateState): boolean {
+    return gate.state === 'unknown' && !gate.upgradeFailed && !gate.slow && gate.error instanceof GaiaNetworkError;
+}
+
 class UpgradeFailed extends Error {}
 
 export interface SetupCheckOptions {
     /** Only the launch check treats a refused connection as "still starting". */
     waitForStart?: boolean;
+    /** Stops asking; the answer is then nobody's. */
+    signal?: AbortSignal;
     sleep?: (ms: number) => Promise<void>;
     pollMs?: number;
     /** Reports the upgrade wait so the screen can say so. */
@@ -94,18 +108,23 @@ export async function runSetupCheck(client: GaiaClient, options: SetupCheckOptio
     try {
         let check: SetupCheck;
         for (;;) {
+            const reach = await reachPc(client, { retry: options.waitForStart, signal: options.signal });
+            if (!reach.answered) throw reach.error;
             try {
-                check = await client.checkSetup(false);
+                check = await client.checkSetup(false, { signal: options.signal });
                 break;
             } catch (err) {
-                const starting = err instanceof GaiaNetworkError;
-                if (!options.waitForStart || !starting || Math.max(waited, Date.now() - startedAt) >= BACKEND_START_WAIT_MS) throw err;
+                if (!(err instanceof GaiaNetworkError)) throw err;
+                if (!options.waitForStart || Math.max(waited, Date.now() - startedAt) >= SLOW_SETUP_MS) {
+                    const still = await reachPc(client, { signal: options.signal });
+                    return { state: 'unknown', error: still.answered ? err : still.error, upgradeFailed: false, slow: still.answered };
+                }
                 await sleep(pollMs);
                 waited += pollMs;
             }
         }
         // A new pinned embedded server is an update, not first-run setup: the models stay.
-        if (!check.ready && check.stage === 'upgrade') {
+        if (!check.ready && check.stage === 'upgrade' && !options.signal?.aborted) {
             options.onUpgrading?.();
             const run = await client.getSetupStatus();
             const updating = run.upgrade_embedded && (run.state === 'running' || run.state === 'verifying');
@@ -129,8 +148,10 @@ export async function runSetupCheck(client: GaiaClient, options: SetupCheckOptio
  */
 export function useSetupGate(pcId?: string | null) {
     const client = useGaiaClient();
+    const queryClient = useQueryClient();
     const [gate, setGate] = useState<SetupGateState>({ state: 'checking' });
-    const latest = useRef(0);
+    const running = useRef<AbortController | null>(null);
+    const [rechecking, setRechecking] = useState<AbortController | null>(null);
     const [gatePc, setGatePc] = useState(pcId);
     if (gatePc !== pcId) {
         setGatePc(pcId);
@@ -138,21 +159,41 @@ export function useSetupGate(pcId?: string | null) {
     }
     const checkedPc = useRef<{ id: string | null | undefined } | null>(null);
 
-    const recheck = useCallback(
-        async (opts: { quiet?: boolean; waitForStart?: boolean } = {}) => {
-            if (!client) return;
-            const ticket = ++latest.current;
-            if (!opts.quiet) setGate({ state: 'checking' });
-            const next = await runSetupCheck(client, {
-                waitForStart: opts.waitForStart,
+    const stop = useCallback(() => {
+        running.current?.abort();
+        running.current = null;
+    }, []);
+
+    /** One check at a time: a new one replaces the one still out. */
+    const check = useCallback(
+        async (asked: GaiaClient, waitForStart = false) => {
+            stop();
+            const run = new AbortController();
+            running.current = run;
+            const next = await runSetupCheck(asked, {
+                waitForStart,
+                signal: run.signal,
                 onUpgrading: () => {
-                    if (ticket === latest.current) setGate({ state: 'upgrading' });
+                    if (!run.signal.aborted) setGate({ state: 'upgrading' });
                 },
             });
-            if (ticket === latest.current) setGate(next);
+            if (run.signal.aborted) return;
+            running.current = null;
+            if (!gateUnreachable(next)) restartFailedStatus(queryClient);
+            setGate((shown) => (gateUnreachable(shown) && gateUnreachable(next) ? shown : next));
         },
-        [client],
+        [stop, queryClient],
     );
+
+    /** Asks again with what is shown kept; `rechecking` is true meanwhile. */
+    const recheck = useCallback(async () => {
+        if (!client) return;
+        const tap = new AbortController();
+        setRechecking(tap);
+        lookForRoute();
+        await Promise.all([check(client), wait(RECHECK_SHOWN_MS)]);
+        setRechecking((shown) => (shown === tap ? null : shown));
+    }, [client, check]);
 
     // The gate starts as `checking`, so the launch check sets nothing until it has an answer.
     useEffect(() => {
@@ -160,37 +201,38 @@ export function useSetupGate(pcId?: string | null) {
         // Only the launch, or the same PC at another address, waits for a PC that is still starting; a different PC gets one plain check.
         const waitForStart = checkedPc.current === null || checkedPc.current.id === pcId;
         checkedPc.current = { id: pcId };
-        const ticket = ++latest.current;
-        let current = true;
-        void runSetupCheck(client, {
-            waitForStart,
-            onUpgrading: () => {
-                if (current && ticket === latest.current) setGate({ state: 'upgrading' });
-            },
-        }).then((next) => {
-            if (current && ticket === latest.current) setGate(next);
-        });
-        return () => {
-            current = false;
-        };
-    }, [client, pcId]);
+        void check(client, waitForStart);
+        return stop;
+    }, [client, pcId, check, stop]);
 
     // The PC answered its status after the check could not: read now what the launch check could not,
     // as webui's `onBackendBack`. Not after a failed update, which must not start another unasked.
     const { dataUpdatedAt } = useSystemStatus();
     const retryable = gate.state === 'unknown' && !gate.upgradeFailed;
     useEffect(() => {
-        if (!client || !retryable || dataUpdatedAt === 0) return undefined;
-        const ticket = ++latest.current;
-        void runSetupCheck(client).then((next) => {
-            if (ticket === latest.current) setGate(next);
-        });
-        return undefined;
-    }, [client, retryable, dataUpdatedAt]);
+        if (!client || !retryable || dataUpdatedAt === 0 || running.current) return;
+        void check(client);
+    }, [client, retryable, dataUpdatedAt, check]);
 
-    const finish = useCallback(() => setGate({ state: 'ready' }), []);
-    const open = useCallback(() => setGate({ state: 'addingLocal' }), []);
-    return { gate, recheck, finish, open };
+    // A status read to a PC that went silent can hang for a minute, so the PC's return is looked for here too.
+    const unreachable = gateUnreachable(gate);
+    useEffect(() => {
+        if (!client || !unreachable) return undefined;
+        const timer = setInterval(() => {
+            if (!running.current) void check(client);
+        }, UNREACHABLE_RETRY_MS);
+        return () => clearInterval(timer);
+    }, [client, unreachable, check]);
+
+    const finish = useCallback(() => {
+        stop();
+        setGate({ state: 'ready' });
+    }, [stop]);
+    const open = useCallback(() => {
+        stop();
+        setGate({ state: 'addingLocal' });
+    }, [stop]);
+    return { gate, recheck, rechecking: rechecking !== null, finish, open };
 }
 
 /** The setup run: polled every second while it is running or verifying, or a single model is moving. */

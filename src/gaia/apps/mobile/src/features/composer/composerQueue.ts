@@ -347,7 +347,7 @@ export interface ComposerQueue {
     held: HeldMessage[];
     /** Keeps text typed while the chat is being created or a reply runs. */
     hold(text: string): void;
-    /** Keeps text typed while GAIA starts: it goes out then, whatever failed before it. */
+    /** Keeps text typed while GAIA starts or the PC can't be reached: it goes out then, whatever failed before it. */
     holdForStart(text: string): void;
     /** Drops one item. */
     remove(id: number): void;

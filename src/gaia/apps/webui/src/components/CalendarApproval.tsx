@@ -104,7 +104,7 @@ export function CalendarApproval({ tool, args }: { tool: string; args: Record<st
             <dt>{peopleLabel}</dt>
             <dd>
                 {people.length > 0 && (
-                    <div className="perm-card-people" tabIndex={0}>
+                    <div className="perm-card-people">
                         {people.map((person) => <Name key={person} value={person} />)}
                     </div>
                 )}

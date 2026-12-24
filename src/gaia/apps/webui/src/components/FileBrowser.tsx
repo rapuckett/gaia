@@ -521,6 +521,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
         path: pathSegments.slice(0, i + 1).join('/') + (i === 0 && seg.includes(':') ? '/' : ''),
     }));
     const searchScope = formatSearchScope(searchedLocations, t);
+    const searchLabel = isSearching ? t('fileBrowser.searching') : !searchQuery.trim() ? t('fileBrowser.searchEmpty') : t('fileBrowser.search');
 
     // Items to display: search results or browse entries
     const visibleEntries = entries.filter(e => !isHiddenName(e.name));
@@ -539,7 +540,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
     // A long path scrolls, so keep its last folder in view.
     useEffect(() => {
         const strip = crumbsRef.current;
-        if (strip) strip.scrollLeft = getComputedStyle(strip).direction === 'rtl' ? -strip.scrollWidth : strip.scrollWidth;
+        if (strip) strip.scrollLeft = strip.scrollWidth;
     }, [currentPath, searchResults]);
 
     // Nothing the user can't see gets indexed: covers Show hidden turned off and leaving a search.
@@ -581,11 +582,10 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                     {/* Search Bar */}
                     <div className="fb-search-bar">
                         <div className="fb-search-input-wrap">
-                            <Search size={14} className="fb-search-icon" />
                             <input
                                 type="text"
                                 className="fb-search-input"
-                                placeholder={t('fileBrowser.searchPlaceholder')}
+                                placeholder={t.bare('fileBrowser.searchPlaceholder')}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyDown}
@@ -593,6 +593,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             />
                             {searchQuery && (
                                 <button
+                                    type="button"
                                     className="fb-search-clear"
                                     onClick={() => { setSearchQuery(''); setSearchResults(null); setSearchedLocations([]); }}
                                     aria-label={t('fileBrowser.clearSearch')}
@@ -600,6 +601,16 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                     <X size={12} />
                                 </button>
                             )}
+                            <button
+                                type="button"
+                                className="fb-search-btn"
+                                onClick={handleSearch}
+                                disabled={!searchQuery.trim() || isSearching}
+                                aria-label={searchLabel}
+                                title={searchLabel}
+                            >
+                                <Search size={16} aria-hidden="true" />
+                            </button>
                         </div>
                         <select
                             className="fb-type-filter"
@@ -608,29 +619,22 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             aria-label={t('fileBrowser.typeFilter')}
                         >
                             {FILE_TYPE_FILTERS.map(f => (
-                                <option key={f.value} value={f.value}>{t(f.label)}</option>
+                                <option key={f.value} value={f.value}>{t.bare(f.label)}</option>
                             ))}
                         </select>
-                        <button
-                            className="fb-search-btn"
-                            onClick={handleSearch}
-                            disabled={!searchQuery.trim() || isSearching}
-                        >
-                            {isSearching ? t('fileBrowser.searching') : t('fileBrowser.search')}
-                        </button>
                     </div>
 
                     {/* Breadcrumb */}
                     {!searchResults && (
                         <div className="fb-pathbar">
-                            <div className="fb-breadcrumb" ref={crumbsRef}>
-                                <button className="fb-crumb" onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
+                            <div className="fb-breadcrumb" dir="ltr" ref={crumbsRef}>
+                                <button className="fb-crumb" aria-current={breadcrumbs.length === 0 ? 'location' : undefined} onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
                                     <HardDrive size={12} />
                                 </button>
                                 {breadcrumbs.map((crumb, i) => (
                                     <span key={i} className="fb-crumb-item">
                                         <ChevronRight size={12} className="fb-crumb-sep" />
-                                        <button className="fb-crumb" onClick={() => loadDirectory(crumb.path)}>
+                                        <button className="fb-crumb" aria-current={i === breadcrumbs.length - 1 ? 'location' : undefined} onClick={() => loadDirectory(crumb.path)}>
                                             {visibleName(crumb.label)}
                                         </button>
                                     </span>

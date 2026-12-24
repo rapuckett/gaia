@@ -6,8 +6,9 @@ import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
 import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine, Presence } from '@/ui';
+import { Card, Notice, Select, Stack, Switch, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -55,14 +56,7 @@ export default function Voice() {
             {loadFailure ? (
                 <Notice tone="danger" message={loadFailure.text} detail={loadFailure.detail} testID="voice-load-error" />
             ) : !data ? (
-                <Row align="start" gap="sm">
-                    <FirstLine>
-                        <Spinner size="sm" />
-                    </FirstLine>
-                    <Text role="body" tone="secondary">
-                        {t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
             ) : (
                 <>
                     <Group title={t('voice.settings.voiceMode')}>

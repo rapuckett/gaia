@@ -7,7 +7,8 @@ import { GaiaError } from '@/api/errors';
 import type { WaitingFirst } from '@/features/composer/composerQueue';
 
 export interface FirstSendDeps {
-    createSession: () => Promise<{ id: string }>;
+    // Null when the phone turned to another PC meanwhile: nothing may go out there.
+    createSession: () => Promise<{ id: string } | null>;
     // Resolves once GAIA has the message or may have it, which the chat settles; false when the send could not start.
     deliver: (sessionId: string, text: string) => Promise<boolean | void>;
     // Texts typed while the chat was being created; taking them empties that list.
@@ -89,6 +90,10 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
             set({ sending: true, opening: message, unplaced: message, error: null, errorDetail: undefined, text: '' });
             try {
                 const session = await deps.createSession();
+                if (!session) {
+                    set({ sending: false, opening: null, unplaced: null, text: [message, state.text].filter(Boolean).join('\n\n') });
+                    return;
+                }
                 const sending = deps.deliver(session.id, message);
                 // The chat keeps it from here, so it must not come back in the box as well.
                 set({ unplaced: null });
@@ -111,6 +116,11 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
             set({ sending: true, opening: first.text, error: null, errorDetail: undefined });
             try {
                 const session = await deps.createSession();
+                // The first PC's line, this message included, is kept for it.
+                if (!session) {
+                    set({ sending: false, opening: null });
+                    return;
+                }
                 const sending = deps.deliver(session.id, first.text);
                 first.handedOver();
                 if ((await sending) === false) throw new GaiaError('newChat.firstNotSent');

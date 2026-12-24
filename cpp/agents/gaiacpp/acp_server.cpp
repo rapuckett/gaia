@@ -586,7 +586,8 @@ void AcpServer::handleResponse(const json& message) {
         const std::string kind = stringField(outcome, "outcome");
         if (kind == "selected") {
             const std::string option = stringField(outcome, "optionId");
-            if (option == "allow" || option == "deny" || (option == "always" && asked.offeredAlways)) {
+            const bool offered = option == "allow" || (option == "always" && asked.offeredAlways);
+            if (option == "deny" || (offered && !asked.denyOnly)) {
                 decision = option;
             }
         } else if (kind == "cancelled") {
@@ -750,10 +751,14 @@ void AcpServer::onConfirmation(Session& s, const json& event) {
         update(s, std::move(card));
     }
 
+    // A request too long to show in full can only be denied.
+    const bool denyOnly = event.contains("args_truncated") && event["args_truncated"] != false;
     json options = json::array();
-    options.push_back({{"optionId", "allow"}, {"name", "Allow"}, {"kind", "allow_once"}});
-    if (!scope.empty()) {
-        options.push_back({{"optionId", "always"}, {"name", "Always allow " + scope}, {"kind", "allow_always"}});
+    if (!denyOnly) {
+        options.push_back({{"optionId", "allow"}, {"name", "Allow"}, {"kind", "allow_once"}});
+        if (!scope.empty()) {
+            options.push_back({{"optionId", "always"}, {"name", "Always allow " + scope}, {"kind", "allow_always"}});
+        }
     }
     options.push_back({{"optionId", "deny"}, {"name", "Deny"}, {"kind", "reject_once"}});
 
@@ -765,7 +770,8 @@ void AcpServer::onConfirmation(Session& s, const json& event) {
     asked.confirmId = confirmId;
     asked.callId = callId;
     asked.folderPrompt = folderPrompt;
-    asked.offeredAlways = !scope.empty();
+    asked.offeredAlways = !denyOnly && !scope.empty();
+    asked.denyOnly = denyOnly;
     asked.wasRunning = wasRunning;
     s.permissions[requestId] = asked;
 

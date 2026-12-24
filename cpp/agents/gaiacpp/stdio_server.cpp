@@ -3,6 +3,8 @@
 
 #include "stdio_server.h"
 
+#include "learning.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>

@@ -32,6 +32,8 @@ export interface ScreenProps {
     /** Shown above `header`. Unset uses the app's banner (`ScreenBannerProvider`); `null` shows none. */
     banner?: ReactNode | null;
     footer?: ReactNode;
+    /** Told the height the body and the footer share, whatever is in them. */
+    onRoom?(height: number): void;
     /** The footer spans the full width, with no gutter; its content pads itself. */
     footerBleed?: boolean;
     /** A hairline above the footer, as the desktop setup bar has. */
@@ -59,6 +61,7 @@ export function Screen({
     header,
     banner,
     footer,
+    onRoom,
     footerBleed = false,
     footerDivider = false,
     width = 'reading',
@@ -125,10 +128,8 @@ export function Screen({
         <View style={{ flex: 1 }}>{column(children)}</View>
     );
 
-    const content = (
+    const main = (
         <>
-            {shownBanner ? <ScreenBannerSlot banner={shownBanner} cap={cap} /> : null}
-            {header}
             {body}
             {footer ? (
                 <View testID="screen-footer" style={[
@@ -138,6 +139,19 @@ export function Screen({
                     <View style={[{ width: '100%', alignSelf: 'center' }, cap ? { maxWidth: cap } : undefined]}>{footer}</View>
                 </View>
             ) : null}
+        </>
+    );
+    const content = (
+        <>
+            {shownBanner ? <ScreenBannerSlot banner={shownBanner} cap={cap} /> : null}
+            {header}
+            {onRoom ? (
+                <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => onRoom(e.nativeEvent.layout.height)} testID="screen-room">
+                    {main}
+                </View>
+            ) : (
+                main
+            )}
         </>
     );
 

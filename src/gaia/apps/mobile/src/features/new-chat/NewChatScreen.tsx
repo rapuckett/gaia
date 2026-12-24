@@ -6,7 +6,7 @@ import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, View, type ScrollView, TextInput } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
 import { isStarting, useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
@@ -31,8 +31,9 @@ import { useLastChatStore } from '@/state/lastChat';
 import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
+import { usePcReach } from '@/state/pcReach';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { Collapse, Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text, useTheme } from '@/ui';
+import { AnimatedRow, AnimatedRows, Collapse, Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Swap, Text, useTheme } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
 
 import { AgentFallbackLine } from './AgentFallbackLine';
@@ -51,6 +52,8 @@ import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
 const STARTERS_WAIT_MS = 3_000;
+// The warm-up line's height at normal text size: one caption line, a gap and the bar.
+const WARM_UP_ROOM = 28;
 // How long "All chats now use Full-featured." stays up.
 const DONE_NOTE_MS = 4_000;
 
@@ -81,10 +84,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const startScreen = startQuery.data;
     // A start screen that never answers must not leave the starter row blank for good.
     const [startSlow, setStartSlow] = useState(false);
+    const reach = usePcReach();
     useEffect(() => {
+        if (reach !== 'answered') return undefined;
         const timer = setTimeout(() => setStartSlow(true), STARTERS_WAIT_MS);
         return () => clearTimeout(timer);
-    }, []);
+    }, [reach]);
     const attachments = useAttachments();
     // New chat chosen while this screen is open: attached files go, as on the desktop.
     const resetRequests = useNewChatReset((s) => s.count);
@@ -112,11 +117,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const onPhone = phoneModel !== null;
     // The first message's model starts loading now, not when it is sent.
     usePhoneWarmUp(phoneModel);
-    usePcWarmUp(!onPhone && !pcLost);
+    usePcWarmUp(!onPhone && !pcLost && reach === 'answered');
     const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
     const memory = useMemorySettings();
+    // What the PC adds to this screen comes in together, once, so the greeting moves at most once.
+    const documentsQuery = useDocuments();
+    const [pcParts, setPcParts] = useState(false);
+    if (!pcParts && !pcMissing && reach === 'answered' && (startSlow || ![startQuery, memory, documentsQuery].some((q) => q.isPending))) setPcParts(true);
     const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
     // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.
     const makePrivate = isPrivate && !memoryOff;
@@ -124,12 +133,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         on: makePrivate,
         onChange: setPrivate,
         disabled: memoryOff,
-        memory: memoryOff ? 'off' : memory.isError ? 'unknown' : memory.data ? 'on' : undefined,
+        memory: !pcParts ? undefined : memoryOff ? 'off' : memory.isError ? 'unknown' : memory.data ? 'on' : undefined,
         note: memoryOff ? t('composer.memoryOffTitle') : memory.isError ? t('composer.memoryUnknownTitle') : undefined,
     };
     const [mode, setMode] = useState<PermissionMode>('ask');
     const [internet, setInternet] = useState(!initialInternetOff);
-    const documents = useDocuments().data?.documents;
+    const documents = pcParts ? documentsQuery.data?.documents : undefined;
     const attachedIds = useNextChatDocs((s) => s.ids);
     const holdDocuments = useNextChatDocs((s) => s.add);
     const dropDocument = useNextChatDocs((s) => s.remove);
@@ -139,6 +148,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const { state, setText, submit, sendWaiting } = useFirstSend(
         {
             createSession: async () => {
+                const pc = useConnectionStore.getState().connection?.pcId;
                 const folder = useNextChatFolder.getState().path;
                 const session = await createSession.mutateAsync({ document_ids: useNextChatDocs.getState().ids, private: makePrivate, folders: folder ? [folder] : [] });
                 useNextChatDocs.getState().clear();
@@ -146,7 +156,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 if (mode !== 'ask') await client?.setPermissionMode(session.id, mode);
                 // Off before the first turn, so not even that one goes online.
                 if (!internet) await client?.setInternet(session.id, false);
-                return session;
+                return useConnectionStore.getState().connection?.pcId === pc ? session : null;
             },
             deliver: (sessionId, text) => {
                 useResearchStore.getState().adoptDraft(sessionId, text);
@@ -172,8 +182,11 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const dismissRouteNotice = useRouteNoticeStore((s) => s.dismiss);
     const [detailsOpen, setDetailsOpen] = useState(false);
 
-    // Messages sent while GAIA is still starting wait in line, then go out on their own.
+    // Messages sent while GAIA is still starting, or the PC can't be reached, wait in line, then go out on their own.
     const starting = isStarting(status);
+    // Known only once the PC answers, so a chat isn't made, and maybe made twice, over a line that may be down.
+    const away = reach !== 'answered';
+    const waits = starting || away;
     // While the chosen agent can't start a send would only fail: the text stays in the box, and nothing is held or queued.
     // The PC runs one agent program for every chat, so using the available one is saved only when the person taps Use Full-featured.
     const chosenProblem = assistant.agentProblem;
@@ -254,10 +267,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 return;
             }
             useNextChatPlace.getState().clear();
-            if (starting) holdForStart(message);
+            if (waits) holdForStart(message);
             else void submit(message, hold);
         },
-        [agentProblem, fallback, handled, showCard, starting, submit, hold, holdForStart, phoneModel, router, setText],
+        [agentProblem, fallback, handled, showCard, waits, submit, hold, holdForStart, phoneModel, router, setText],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -273,9 +286,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [doneNote]);
     useEffect(() => {
         // Status unknown is not "started": a waiting message waits for GAIA's answer.
-        if (starting || !status || state.sending || !waiting) return;
+        if (waits || !status || state.sending || !waiting) return;
         void sendWaiting(takeFirst);
-    }, [starting, status, state.sending, waiting, sendWaiting]);
+    }, [waits, status, state.sending, waiting, sendWaiting]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -340,6 +353,11 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         if (briefCard.needs_input || send(briefCard.prompt) === false) setText(briefCard.prompt);
     };
     const briefShown = !!briefCard && indexed.length > 0 && !state.sending;
+    // Examples on screen stay until the tasks replace them; only a PC that answers from the start keeps the row unseen for a moment.
+    const [examplesShown, setExamplesShown] = useState(false);
+    const starters = pcParts && startScreen ? 'tasks' : examplesShown || reach !== 'answered' || pcParts ? 'examples' : 'held';
+    if (starters === 'examples' && !examplesShown) setExamplesShown(true);
+    const { fontScale } = useWindowDimensions();
     const failedSetup = setupError(status);
     const warming = warmUpProgress(status?.warm_up);
     const modelName = useModelDisplayName();
@@ -388,7 +406,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             header={<ScreenHeader />}
             footer={
                 <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
@@ -401,7 +419,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        starting={starting && !onPhone && agentProblem === null}
+                        starting={starting && !away && !onPhone && agentProblem === null}
                         disabledReason={onPhone ? undefined : agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined}
                         onDisabledPress={!onPhone && agentProblem !== null ? attendToCard : undefined}
                         attachments={pcMissing || onPhone ? undefined : attachments}
@@ -430,7 +448,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 {onPhone ? null : <HarnessNotice />}
                 {onPhone ? null : <FeaturesChangedNotice />}
                 {!state.sending && (
-                    <View>
+                    <AnimatedRows>
                         <StartEyes text={state.text} />
                         <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
                             <Stack gap="xs">
@@ -444,7 +462,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                 )}
                             </Stack>
                         </View>
-                    </View>
+                    </AnimatedRows>
                 )}
                 {onPhone ? null : (
                     <>
@@ -461,28 +479,29 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         action={{ label: t('newChat.setupFailed.choose'), onPress: () => openSettings('model') }}
                     />
                 )}
-                {!state.sending && !pcMissing && !onPhone && (
-                    <Row gap="sm" wrap align="start">
-                        <FolderChip folder={startScreen?.working_folder} initialPicking={initialPicking} />
-                        <AgentChip line />
-                    </Row>
+                {pcParts && !state.sending && !pcMissing && !onPhone && (
+                    <AnimatedRow>
+                        <Row gap="sm" wrap align="start">
+                            <FolderChip folder={startScreen?.working_folder} initialPicking={initialPicking} />
+                            <AgentChip line />
+                        </Row>
+                    </AnimatedRow>
                 )}
                 {documents && !state.sending && !onPhone && (
-                    <LibraryDocuments
-                        documents={documents}
-                        attachedIds={attachedIds}
-                        onAttach={holdDocuments}
-                        onRemove={dropDocument}
-                        onChoose={onChooseDocuments}
-                    />
+                    <AnimatedRow>
+                        <LibraryDocuments
+                            documents={documents}
+                            attachedIds={attachedIds}
+                            onAttach={holdDocuments}
+                            onRemove={dropDocument}
+                            onChoose={onChooseDocuments}
+                        />
+                    </AnimatedRow>
                 )}
                 {briefShown && briefCard && !onPhone && (
-                    <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
-                )}
-                {warming !== null && !onPhone && showWarmUp(status) && (
-                    <Presence show kind="height">
-                        <ProgressLine label={warmUpLine(warming, t, modelName)} />
-                    </Presence>
+                    <AnimatedRow>
+                        <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
+                    </AnimatedRow>
                 )}
                 {routeNotice !== null && (
                     <Notice
@@ -503,7 +522,18 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {/* Messages in line need the room, and are what the person is working on. */}
                 <Collapse show={!state.sending && !pcMissing && !starting && queue.held.length === 0} gap={space.lg} onSettled={measureDim}>
-                    <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />
+                    {/* The examples need no PC, so they show at once unless the PC's own tasks are about to. */}
+                    <Swap keyed={starters}>
+                        <TryChips cards={starters === 'tasks' ? startScreen?.cards : undefined} leave={briefShown ? ['document-brief'] : undefined} pending={starters === 'held'} onPick={fillExample} />
+                    </Swap>
+                    {onPhone ? null : (
+                        // Its space is kept with the examples: the line comes and goes within the first seconds.
+                        <View style={{ marginTop: space.lg, minHeight: WARM_UP_ROOM * Math.min(fontScale, 2) }}>
+                            <Presence show={warming !== null && showWarmUp(status)}>
+                                {warming !== null ? <ProgressLine label={warmUpLine(warming, t, modelName)} /> : null}
+                            </Presence>
+                        </View>
+                    )}
                 </Collapse>
                 {fallback !== null && !handled && !state.sending && !onPhone ? (
                     <Presence show kind="height">
@@ -536,6 +566,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     </View>
                 )}
                 {assistant.problem !== null && !onPhone && (
+                    <Presence show kind="height">
                     <Stack gap="sm">
                         <Notice
                             tone="warning"
@@ -553,6 +584,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Text>
                         </Disclosure>
                     </Stack>
+                    </Presence>
                 )}
             </Stack>
             {runsOn.sheet}

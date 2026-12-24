@@ -49,6 +49,23 @@ if (Platform.OS !== 'web') {
     Dimensions.set({ window: { ...Dimensions.get('window'), fontScale: 1 }, screen: { ...Dimensions.get('screen'), fontScale: 1 } });
 }
 
+// Nothing is laid out in Jest, and an approval waits until its preview is: answer as a phone would, at once and at the top. A test
+// that sends its own layout events overrides this; `globalThis.holdPreviewLayout = true` leaves the preview unmeasured.
+jest.mock('./src/features/chat/permission/Measured', () => {
+    const { createElement, useLayoutEffect } = require('react');
+    const { Measured } = jest.requireActual('./src/features/chat/permission/Measured');
+    return {
+        Measured: (props) => {
+            const { onMeasured } = props;
+            useLayoutEffect(() => {
+                if (!globalThis.holdPreviewLayout) onMeasured({ y: 0, height: 0 });
+                // eslint-disable-next-line react-hooks/exhaustive-deps
+            }, []);
+            return createElement(Measured, props);
+        },
+    };
+});
+
 // A query's cache timer (5 min after its screen unmounts) must not hold Jest open; a run of a few suites is in band.
 const { timeoutManager } = require('@tanstack/react-query');
 const unref = (timer) => {
