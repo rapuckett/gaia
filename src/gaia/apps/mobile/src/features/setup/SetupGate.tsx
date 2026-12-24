@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { useGaiaClient, useSetupGate } from '@/data';
@@ -10,7 +11,9 @@ import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
 import { describeErrorWith, serverText, technicalDetail, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
+import { useStartupHoldStore } from '@/state/startupHold';
 import { Button, Disclosure, Ltr, Notice, ScreenBannerProvider, Stack, useScreenBanner, Presence } from '@/ui';
+import { a11yVisibility } from '@/ui/theme/a11y';
 
 import { isServerDownBanner } from '@/features/banners/pickBanner';
 import { isSettingsRoute } from '@/features/banners/settingsRoute';
@@ -20,20 +23,21 @@ import { registerReopenSetup } from './reopenSetup';
 import { GateRecheckProvider } from './gateRecheck';
 import { GateReachProvider } from './gateReach';
 import { SetupScreen, type SetupScreenProps } from './SetupScreen';
-import { StartupScreen } from './StartupScreen';
+import { StartupCover, WhenSmooth } from './StartupCover';
 
 export { reopenSetup } from './reopenSetup';
 
-const COVER = { position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 } as const;
 const FILL = { flex: 1 } as const;
 
-/** When "Starting GAIA…" gives way without an answer: early enough that the app is up and the fade is over within 2 s of its first frame. */
-export const STARTUP_SHOWN_MS = 1_300;
+/** When "Starting GAIA…" gives way without an answer: early enough that a slow phone has drawn the app and faded to it within 2 s. */
+export const STARTUP_SHOWN_MS = 900;
+/** How long it may also wait for the first screen's last parts from a PC that has answered. */
+export const STARTUP_HELD_MS = 1_200;
 
-/** True once `active` has lasted `ms`. */
+/** True once `active` has lasted `ms`, counted from the commit that started it, before its first frame. */
 function useLasted(active: boolean, ms: number): boolean {
     const [lasted, setLasted] = useState(false);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!active) return undefined;
         const timer = setTimeout(() => setLasted(true), ms);
         return () => {
@@ -44,20 +48,9 @@ function useLasted(active: boolean, ms: number): boolean {
     return active && lasted;
 }
 
-/** Tells its parent once what mounted beside it is on screen: the second frame after the commit can only run when the first was drawn. */
-function Drawn({ onDrawn }: { onDrawn: () => void }) {
-    useEffect(() => {
-        let frame = requestAnimationFrame(() => {
-            frame = requestAnimationFrame(onDrawn);
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [onDrawn]);
-    return null;
-}
-
 /**
- * The first-run gate around the app: "Starting GAIA…" for STARTUP_SHOWN_MS at most, then the app, whatever the check
- * still waits for. Its result is applied when it arrives: the setup screen in place of the app when setup is needed,
+ * The first-run gate around the app: "Starting GAIA…" for STARTUP_SHOWN_MS while the app mounts beneath it, then the app, whatever
+ * the check still waits for. Its result is applied when it arrives: the setup screen in place of the app when setup is needed,
  * the warning sign in the headers when the PC can't be reached, a notice above the app when its model server is down or
  * the check couldn't be answered, nothing when all is well.
  * With no PC connected the app shows its own state.
@@ -94,24 +87,40 @@ export function SetupGate({
     const waitedOut = useLasted(!passes && gate.state === 'checking', STARTUP_SHOWN_MS);
     const upgrading = gate.state === 'upgrading';
     const starting = !passes && ((gate.state === 'checking' && !waitedOut) || upgrading);
-    // The startup screen stays until what replaces it is drawn beneath: mounting the app takes longer than the fade does.
-    const [cover, setCover] = useState<{ upgrading: boolean } | null>(null);
-    if (starting && cover?.upgrading !== upgrading) setCover({ upgrading });
+    // `laid` once the startup screen is on screen and solid; `leaving` while it fades.
+    const [cover, setCover] = useState<{ upgrading: boolean; instant: boolean; laid: boolean; leaving: boolean } | null>(null);
+    const [started, setStarted] = useState(false);
+    if (starting && !cover) {
+        setCover({ upgrading, instant: !started, laid: false, leaving: false });
+        setStarted(true);
+    } else if (starting && cover && (cover.upgrading !== upgrading || cover.leaving)) setCover({ ...cover, upgrading, leaving: false });
+    else if (!starting && !started) setStarted(true);
+    const laid = useCallback(() => setCover((c) => c && { ...c, laid: true }), []);
+    const leave = useCallback(() => setCover((c) => c && { ...c, leaving: true }), []);
     const uncover = useCallback(() => setCover(null), []);
-    // The startup screen lies over what replaces it, so it fades out instead of being cut; the app itself is never animated or remounted.
+    const heldTooLong = useLasted(cover !== null, STARTUP_HELD_MS);
+    const held = useStartupHoldStore((s) => s.held) && !heldTooLong;
+    const covered = cover !== null && !cover.leaving;
+    // The app mounts beneath the startup screen, which takes a slow phone a second: neither the limit nor the fade waits for it then.
     const under = (shown: ReactNode) => (
         <>
-            {shown}
-            {cover && !starting ? <Drawn onDrawn={uncover} /> : null}
-            <Presence show={starting || cover !== null} style={COVER}>
-                <StartupScreen upgrading={starting ? upgrading : !!cover?.upgrading} />
-            </Presence>
+            <View
+                style={FILL}
+                collapsable={false}
+                pointerEvents={covered ? 'none' : 'auto'}
+                {...a11yVisibility({ accessibilityElementsHidden: covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' })}
+            >
+                {cover && !cover.laid ? null : shown}
+            </View>
+            {cover?.laid && !cover.leaving && !starting && !held ? <WhenSmooth onSmooth={leave} /> : null}
+            {cover ? <StartupCover upgrading={cover.upgrading} instant={cover.instant} leaving={cover.leaving} onLaid={laid} onGone={uncover} /> : null}
         </>
     );
     // These take the app's place, which may already be on screen.
     const instead = (screen: ReactNode) => under(<Presence show style={FILL}>{screen}</Presence>);
     if (passes || gate.state === 'ready') return under(passThrough);
-    if (starting || gate.state === 'upgrading') return under(null);
+    // An update may still end in setup, so nothing of the app runs meanwhile.
+    if (gate.state === 'upgrading') return under(null);
     if (gate.state === 'needed') return instead(<SetupScreen onReady={finish} renderStep={renderStep} />);
     if (gate.state === 'addingLocal') return instead(<SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />);
 

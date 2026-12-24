@@ -11,15 +11,18 @@ import type { GaiaClient, RequestOptions, SetupCheck, SystemStatus } from '@/api
 import { GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { usePcReachStore } from '@/state/pcReach';
+import { useStartupHoldStore } from '@/state/startupHold';
 import { useRouteChoiceStore } from '@/state/routeChoice';
 import { ScreenBannerProvider, ThemeProvider, useScreenBanner } from '@/ui';
 
 import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 
+import { useGateReach } from './gateReach';
 import { useGateRecheck } from './gateRecheck';
 import { PcReachHost } from './PcReachHost';
 import { SetupGate } from './SetupGate';
+import { WhenSmooth } from './StartupCover';
 
 jest.mock('@/features/banners/useBannerPick', () => ({ useBannerPick: () => ({ picked: null, refetch: jest.fn(), status: {} }) }));
 jest.mock('@/features/pairing', () => ({ PinMismatchScreen: () => {
@@ -38,8 +41,9 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const STARTING = 'Starting GAIA…';
 const SLOW = 'GAIA is slow to answer.';
-/** 2 s on screen, less the fade that jest doesn't play. */
-const LIMIT = 1_700;
+/** 2 s with the fade, less the second a slow phone may take to draw the app. */
+const LIMIT = 1_400;
+const HIDDEN = { includeHiddenElements: true };
 
 const refused = () => Promise.reject(new GaiaNetworkError('http://pc', new Error('refused')));
 /** A request nothing answers: it ends when it is given up, or after `ms` as the setup check's own limit does. */
@@ -76,8 +80,12 @@ function fakePc(start: Pc) {
 
 /** Stands in for a `Screen` of the app. */
 let mounts = 0;
+/** What `useGateReach` told the app, in every render: a sender may only act on null. */
+let reaches: (string | null)[] = [];
 const Pane = () => {
     const recheck = useGateRecheck();
+    const reach = useGateReach();
+    useEffect(() => void reaches.push(reach));
     useEffect(() => {
         mounts += 1;
     }, []);
@@ -131,7 +139,9 @@ describeNative('launching with a paired PC', () => {
     beforeEach(() => {
         jest.useFakeTimers();
         mounts = 0;
+        reaches = [];
         useRouteChoiceStore.setState({ choosing: false, last: null });
+        useStartupHoldStore.setState({ held: false });
     });
     afterEach(async () => {
         await screen.unmount();
@@ -160,19 +170,100 @@ describeNative('launching with a paired PC', () => {
 
     it('opens the app at once when the PC answers', async () => {
         await launch('up');
-        expect(await startupLasts(5_000)).toBeLessThanOrEqual(200);
+        expect(await startupLasts(5_000)).toBeLessThanOrEqual(500);
         expect(screen.getByText('App')).toBeTruthy();
     });
 
-    it('keeps the startup screen over the app until the app is drawn, then lets it fade', async () => {
-        await launch('silent');
+    /** What is mounted over time, in 8 ms steps: `app` counts while it is still covered too. */
+    async function sequence(ms: number, app = 'App'): Promise<string[]> {
         const seen: string[] = [];
-        for (let i = 0; i < 200; i += 1) {
-            const now = [screen.queryByText(STARTING) && 'starting', screen.queryByText('App') && 'app'].filter(Boolean).join('+');
+        for (let spent = 0; spent < ms; spent += 8) {
+            const covered = !!screen.queryByText(app, HIDDEN) && !screen.queryByText(app);
+            const now = [screen.queryByText(STARTING) && 'starting', covered && `${app} covered`, screen.queryByText(app) && app].filter(Boolean).join('+');
             if (seen.at(-1) !== now) seen.push(now);
             await act(async () => void (await jest.advanceTimersByTimeAsync(8)));
         }
-        expect(seen).toEqual(['starting', 'starting+app', 'app']);
+        return seen;
+    }
+
+    it('mounts the app beneath the startup screen, out of reach, then fades to it', async () => {
+        await launch('silent');
+        expect(await sequence(1_600)).toEqual(['starting', 'starting+App covered', 'starting+App', 'App']);
+        expect(mounts).toBe(1);
+    });
+
+    it('has the app mounted long before the limit, so drawing it does not add to the wait', async () => {
+        await launch('silent');
+        await advance(200);
+        expect(screen.getByText('App', HIDDEN)).toBeTruthy();
+        expect(screen.getByText(STARTING)).toBeTruthy();
+        expect(screen.getByTestId('startup-cover').props.pointerEvents).toBe('auto');
+    });
+
+    it('never uncovers the app on a PC that needs setup', async () => {
+        await launch({ checkMs: 300, check: { ready: false, stage: 'models' } as Partial<SetupCheck> });
+        const seen = await sequence(1_600);
+        expect(seen).not.toContain('App');
+        expect(seen).not.toContain('starting+App');
+        expect(screen.getByText('Setup')).toBeTruthy();
+        expect(screen.queryByText('App', HIDDEN)).toBeNull();
+    });
+
+    it('tells the covered app the PC is unknown until the check is done, so nothing is sent from beneath', async () => {
+        const pc = await launch({ checkMs: 500 });
+        await advance(400);
+        expect(screen.getByText('App', HIDDEN)).toBeTruthy();
+        expect(new Set(reaches)).toEqual(new Set(['unknown']));
+        await advance(1_500);
+        expect(reaches.at(-1)).toBeNull();
+        expect(pc.checks).toBe(1);
+    });
+
+    it.each<[string, Pc]>([
+        ['needs setup', { checkMs: 500, check: { ready: false, stage: 'models' } as Partial<SetupCheck> }],
+        ['has another certificate', { checkMs: 500, error: new GaiaPinMismatchError() }],
+        ['never answers', 'silent'],
+    ])('never tells the app it may act on a PC that %s', async (_, state) => {
+        await launch(state);
+        await advance(4_000);
+        expect(reaches.length).toBeGreaterThan(0);
+        expect(reaches).not.toContain(null);
+    });
+
+    it('waits for the first screen to be complete on a PC that answered, but not for long', async () => {
+        useStartupHoldStore.setState({ held: true });
+        await launch('up');
+        await advance(700);
+        expect(screen.getByText(STARTING)).toBeTruthy();
+        await act(async () => useStartupHoldStore.setState({ held: false }));
+        await advance(500);
+        expect(screen.queryByText(STARTING)).toBeNull();
+        await screen.unmount();
+        useStartupHoldStore.setState({ held: true });
+        await launch('up');
+        expect(await startupLasts(5_000)).toBeLessThanOrEqual(1_700);
+    });
+
+    it('fades only once frames run again, and not later than its limit', async () => {
+        let gap = 120;
+        const real = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), gap)) as unknown as typeof requestAnimationFrame;
+        try {
+            const smooth = jest.fn();
+            const view = await render(<WhenSmooth onSmooth={smooth} />);
+            await advance(200);
+            expect(smooth).not.toHaveBeenCalled();
+            await advance(200);
+            expect(smooth).toHaveBeenCalledTimes(1);
+            await view.unmount();
+            gap = 16;
+            smooth.mockClear();
+            await render(<WhenSmooth onSmooth={smooth} />);
+            await advance(100);
+            expect(smooth).toHaveBeenCalledTimes(1);
+        } finally {
+            globalThis.requestAnimationFrame = real;
+        }
     });
 
     it('claims nothing about the PC until it knows, then shows the sign', async () => {
@@ -188,13 +279,13 @@ describeNative('launching with a paired PC', () => {
 
     it('changes nothing on screen when the PC answers after 3 s', async () => {
         await launch({ checkMs: 3_000 });
-        const reaches = new Set<string>();
+        const said = new Set<string>();
         for (let i = 0; i < 100; i += 1) {
             await advance(100);
             expect(screen.queryByTestId('unreachable-sign')).toBeNull();
-            reaches.add(usePcReachStore.getState().reach);
+            said.add(usePcReachStore.getState().reach);
         }
-        expect([...reaches]).not.toContain('unreachable');
+        expect([...said]).not.toContain('unreachable');
         expect(usePcReachStore.getState().reach).toBe('answered');
         expect(mounts).toBe(1);
     });
