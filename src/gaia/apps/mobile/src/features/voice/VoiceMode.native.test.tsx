@@ -36,7 +36,7 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
-import { ECHO_TAIL_MS } from './voiceLoop';
+import { ANSWER_TAIL_MS } from './voiceLoop';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
 import { STEP_TIMEOUT_MS } from './voiceSteps';
@@ -118,7 +118,7 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
 
 /** Long enough for the card's wait, and for GAIA's voice to have left the room. */
 const still = async () => {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ECHO_TAIL_MS) + 50)); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ANSWER_TAIL_MS) + 50)); });
 };
 
 const say = async (speech: FakeSpeech, text: string) => {
@@ -666,6 +666,31 @@ describeNative('the voice screen on Android back', () => {
         });
         expect(closedSheet).toBe(true);
         expect(backStepRef.current?.()).toBe(false);
+    });
+});
+
+describeNative('a tool call waiting for your OK', () => {
+    it('says so in the state word and the work sheet, with no running words', async () => {
+        useVoiceStore.setState({
+            ...VOICE_START,
+            phase: 'thinking',
+            waiting: true,
+            log: [{ id: 1, kind: 'tool', text: '', tool: 'run_shell_command', label: 'Running command', done: false }],
+        });
+        const actions = new Proxy({}, { get: (_t, name) => (name === 'onLevels' ? () => () => undefined : () => undefined) }) as VoiceScreenActions;
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetScope>
+                        <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} initialSheet="work" />
+                    </SheetScope>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        expect(screen.getByTestId('voice-state', { includeHiddenElements: true }).props.children).toBe('Waiting for you');
+        expect(screen.getAllByText('Waiting for you', { includeHiddenElements: true })).toHaveLength(2);
+        expect(screen.queryByText('Running command', { includeHiddenElements: true })).toBeNull();
+        await act(() => sheetStore.reset());
     });
 });
 

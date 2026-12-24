@@ -217,7 +217,7 @@ export function permissionPromptText(
     const server = mark(mcp.server);
     const tool = mcp.tool ? mcpToolWords(mcp.tool) : server;
     return {
-      heading: t('prompt.mcp.title', { server: mark(middleCut(mcp.server)) }),
+      heading: t('prompt.mcp.title', { server: server }),
       question: t('prompt.mcp.ask', { server, tool }),
     };
   }
@@ -227,17 +227,6 @@ export function permissionPromptText(
     heading: t(plainTitleKey(n.tool)),
     question: t.compose((say) => say('prompt.needsOk', { tool: tool(say) })),
   };
-}
-
-/** A server name over this many characters is cut in the middle in a title; the From row has it whole. */
-export const TITLE_SERVER_CHARS = 32;
-
-function middleCut(name: string): string {
-  const chars = Array.from(name);
-  if (chars.length <= TITLE_SERVER_CHARS) return name;
-  const keep = TITLE_SERVER_CHARS - 1;
-  const head = Math.ceil(keep / 2);
-  return `${chars.slice(0, head).join('')}…${chars.slice(chars.length - (keep - head)).join('')}`;
 }
 
 function toolActionKey(n: GaiaNotification): { key: MessageKey; isAction: boolean } | null {
@@ -742,6 +731,12 @@ export function mcpCall(
   };
 }
 
+/** The name to show for a tool with no title of its own that isn't a connector's either, or null. */
+export function unlistedToolName(n: GaiaNotification): string | null {
+  if (!n.tool || n.tool === PATH_ACCESS_TOOL || n.tool === PROJECT_TRUST_TOOL || PLAIN_TITLES[n.tool]) return null;
+  return mcpCall(n) || askedFiles(n) ? null : n.toolLabel || n.tool;
+}
+
 /** A connector grant's name on an Always button, `tool (server)`, each part capped like any other name; null for a call that isn't one. */
 export function mcpAlwaysLabel(
   n: Pick<GaiaNotification, "tool" | "mcpServer" | "mcpServerLabel" | "mcpTool">,
@@ -815,15 +810,9 @@ function mcpArgsLine(args: Record<string, unknown>): string {
     .join(" · ");
 }
 
-/** A connector call in one line: its tool, then the arguments sent, e.g. `tide height · harbour: Whitby`. */
+/** A connector call's arguments on one line, e.g. `harbour: Whitby`: the tool is on the card's rows already. */
 export function mcpCallLine(n: GaiaNotification): string {
-  const call = mcpCall(n);
-  return [
-    call?.tool ? mcpToolWords(call.tool) : "",
-    mcpArgsLine(n.toolArgs ?? {}),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return mcpArgsLine(n.toolArgs ?? {});
 }
 
 /** Tools whose relayed summary is a command and its risk note (`COMMAND_SUMMARY_TOOLS` in sse_translation.py). */
@@ -852,6 +841,15 @@ export interface MailHeader {
   before: string;
   fields: Array<[label: string, value: string]>;
   body: string;
+}
+
+/** A To or Cc with nobody in it, which the card says in words. A character that doesn't show is not nobody. */
+export const mailFieldEmpty = (label: string, value: string): boolean => (label === 'To' || label === 'Cc') && /^[ \t]*$/.test(value);
+
+/** Whether a send reaches people by Bcc alone, the unusual case. */
+export function mailBccOnly(header: MailHeader): boolean {
+  const people = (label: string) => header.fields.some(([l, value]) => l === label && !/^[ \t]*$/.test(value));
+  return people('Bcc') && !people('To') && !people('Cc');
 }
 
 /**

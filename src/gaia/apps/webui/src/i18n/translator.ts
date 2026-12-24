@@ -44,3 +44,22 @@ export function dateLocale(t: Translate): string | undefined {
     const region = Intl.DateTimeFormat().resolvedOptions().locale;
     return /^en(-|$)/i.test(region) ? undefined : DEFAULT_LOCALE;
 }
+
+const plainCache = new Map<string, Translate>();
+
+/** One language only, never bracketed: for building each language's half of a `compose`d line. */
+export function plainTranslator(code: string): Translate {
+    let t = plainCache.get(code);
+    if (!t) {
+        const say = (key: MessageKey, params?: Params) => translateBare(code, key, params);
+        const fn = say as Translate;
+        fn.plural = (base, n, params) => say(pluralKey(base, n), { n, ...params });
+        fn.hint = (label, hint) => withHint(code, label, hint);
+        fn.compose = (build) => build(say, code);
+        fn.bare = say;
+        fn.locale = code;
+        t = fn;
+        plainCache.set(code, t);
+    }
+    return t;
+}

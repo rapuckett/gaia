@@ -3,6 +3,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { pluralKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { askedFilesUnseen, type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
@@ -60,11 +61,15 @@ function FileRow({ file }: { file: AskedFile }) {
 /** Exactly what each answer covers. `folder` is the one a lasting answer is offered for. */
 export function FilesCover({ asked, folder }: { asked: AskedFiles | null; folder?: string }) {
     const t = useT();
+    // One paragraph per language, bracketed once: the whole Arabic first, then one English gloss.
+    const text = t.compose((say) => [
+        asked && say(pluralKey('prompt.files.covers', asked.files.length), { n: asked.files.length }),
+        asked?.outside && !asked.exists && say('prompt.files.readBack'),
+        folder && say(asked ? 'prompt.files.folderCovers' : 'prompt.files.readingCovers', { folder: markLtr(folder) }),
+    ].filter(Boolean).join(' '));
     return (
         <p className="perm-card-detail perm-files-covers" data-testid="perm-files-covers">
-            {asked && t.plural('prompt.files.covers', asked.files.length)}
-            {asked?.outside && !asked.exists && <>{' '}{t('prompt.files.readBack')}</>}
-            {folder && <>{' '}<MarkedText text={t(asked ? 'prompt.files.folderCovers' : 'prompt.files.readingCovers', { folder: markLtr(folder) })} /></>}
+            <MarkedText text={text} />
         </p>
     );
 }

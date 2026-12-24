@@ -1254,7 +1254,7 @@ def test_an_mcp_card_offers_the_chat_scope_and_drops_the_folder():
             "mcp_server": "tide",
             "mcp_tool": "tide_height",
             "always_scope": "mcp:tide:tide_height",
-            "always_label": "tide_height (tide)",
+            "always_label": "tide_height",
             "prompt_context": {"working_directory": "C:\\repo"},
         },
         GAIA_PROFILE,
@@ -1267,6 +1267,6 @@ def test_an_mcp_card_offers_the_chat_scope_and_drops_the_folder():
     assert prompt["args"] == {"harbour": "Whitby"}
     assert (prompt["mcp_server"], prompt["mcp_tool"]) == ("tide", "tide_height")
     assert prompt["always_scope"] == "mcp:tide:tide_height"
-    assert prompt["always_label"] == "tide_height (tide)"
+    assert prompt["always_label"] == "tide_height"
     # The first entry clears whatever prompt was pending before this one.
     assert kept[-1] == ("c-mcp", "mcp:tide:tide_height")

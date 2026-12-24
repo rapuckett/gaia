@@ -77,4 +77,11 @@ describe('ToolStepRow failure reason', () => {
         await render(<ToolStepRow step={{ ...failed, declined: true }} now={0} testID="row" />, { wrapper: ThemeProvider });
         expect(screen.queryByText('Permission denied')).toBeNull();
     });
+
+    it('a declined step opens to no denial text, and is not labelled failed', async () => {
+        await render(<ToolStepRow step={{ ...failed, declined: true, result: 'denied: declined by the user' }} now={0} testID="row" />, { wrapper: ThemeProvider });
+        expect(screen.getByTestId('row').props.accessibilityLabel ?? '').not.toMatch(/failed/i);
+        await fireEvent.press(screen.getByTestId('row'));
+        expect(screen.queryByText('denied: declined by the user')).toBeNull();
+    });
 });
