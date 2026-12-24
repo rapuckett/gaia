@@ -406,7 +406,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     const headRef = useRef<HTMLDivElement>(null);
-    const headMore = useMoreBelow(headRef, [notification]);
+    const bodyMore = useMoreBelow(headRef, [notification]);
+    // A file card's explanation sits below its scrolling list, in view, so only its fade says the list goes on.
+    const filesCard = !!askedFiles(notification);
+    const headMore = bodyMore && !filesCard;
     // The "scroll" caption's slot is kept only for a body that overflows once the card has settled, measured once.
     // A body that overflows later gets it then, growing in, and the buttons wait again.
     const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
@@ -414,7 +417,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     useLayoutEffect(() => {
         const head = headRef.current;
         if (!head) return;
-        const overflows = () => head.scrollHeight - head.clientHeight > 1;
+        const overflows = () => !filesCard && head.scrollHeight - head.clientHeight > 1;
         // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
         const entering = enteringAnimations(cardRef.current);
         if (!entering.length) {
@@ -732,7 +735,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
         >
-            <div ref={headRef} className={`perm-card-head${headMore ? ' has-more' : ''}`} data-testid="perm-card-head">
+            <div ref={headRef} className={`perm-card-head${bodyMore ? ' has-more' : ''}`} data-testid="perm-card-head">
                 <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
                 <div className="perm-card-text">
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
