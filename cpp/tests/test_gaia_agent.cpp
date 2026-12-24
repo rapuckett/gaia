@@ -354,9 +354,63 @@ TEST(GaiaAgentTest, EveryHostedProviderIsNamedAsCloud) {
     EXPECT_NE(venice.find("runs on Venice via Lemonade — a cloud provider"), std::string::npos) << venice;
     EXPECT_EQ(venice.find("not sending this conversation"), std::string::npos) << venice;
 
-    const std::string local = GaiaAgent::inferenceLocation("Qwen3.5-4B-GGUF", "http://localhost:13305/api/v1");
+    const std::string local =
+        GaiaAgent::inferenceLocation("Qwen3.5-4B-GGUF", "http://localhost:13305/api/v1", "", /*provenLocal=*/true);
     EXPECT_NE(local.find("runs through Lemonade on this machine"), std::string::npos) << local;
     EXPECT_EQ(local.find("cloud provider —"), std::string::npos);
+
+    // The user's own Lemonade on another computer is theirs, but not "this machine".
+    const std::string lan =
+        GaiaAgent::inferenceLocation("Qwen3.5-4B-GGUF", "http://192.168.1.20:13305/api/v1", "", true);
+    EXPECT_NE(lan.find("the user's own Lemonade server on another computer"), std::string::npos) << lan;
+    EXPECT_NE(lan.find("not sending this conversation to any cloud provider"), std::string::npos) << lan;
+}
+
+// Local only with proof: a model nothing places is neither local nor cloud.
+TEST(GaiaAgentTest, AnUnplacedModelIsNotCalledLocal) {
+    const std::string where = GaiaAgent::inferenceLocation("opencode-big", "http://localhost:13305/api/v1");
+    EXPECT_NE(where.find("GAIA can't tell whether it is answered on this PC or by a cloud provider"),
+              std::string::npos)
+        << where;
+    EXPECT_EQ(where.find("not sending this conversation"), std::string::npos) << where;
+    EXPECT_EQ(where.find("on this machine"), std::string::npos) << where;
+    EXPECT_EQ(where.find("— a cloud provider —"), std::string::npos) << where;
+}
+
+TEST(GaiaAgentTest, ThePromptPlacesAModelOnlyFromTheCatalogOrGaiasOwnList) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    mock.setModelsList(R"({"data":[)"
+                       R"({"id":"relay-model","recipe":"cloud","labels":["cloud","chat"]},)"
+                       R"({"id":"my-finetune-GGUF","recipe":"llamacpp","labels":["chat"]},)"
+                       R"({"id":"router-model","recipe":"collection.router","labels":["chat"]}]})");
+    const auto promptFor = [&](const std::string& model) {
+        AgentConfig cfg = cfgFor(mock);
+        cfg.modelId = model;
+        GaiaAgent agent(cfg, optionsFor(w));
+        agent.settleModelPlace(agent.config());
+        return agent.systemPrompt();
+    };
+
+    // Known cloud: the catalog's recipe says so, whatever the name looks like.
+    const std::string cloud = promptFor("relay-model");
+    EXPECT_NE(cloud.find("a cloud provider via Lemonade — a cloud provider"), std::string::npos) << cloud;
+    EXPECT_EQ(cloud.find("not sending this conversation"), std::string::npos);
+
+    // Proven local: listed with a recipe that runs on the server's own machine, or GAIA declares it.
+    for (const std::string model : {"my-finetune-GGUF", "Gemma-4-E4B-it-GGUF"}) {
+        const std::string local = promptFor(model);
+        EXPECT_NE(local.find("running locally on the user's PC"), std::string::npos) << model;
+        EXPECT_NE(local.find("Lemonade on this machine, model `" + model + "`"), std::string::npos) << local;
+    }
+
+    // Unknown: not listed, or listed with a recipe that can forward to a cloud.
+    for (const std::string model : {"never-listed", "router-model"}) {
+        const std::string unknown = promptFor(model);
+        EXPECT_EQ(unknown.find("running locally"), std::string::npos) << model;
+        EXPECT_EQ(unknown.find("not sending this conversation"), std::string::npos) << model;
+        EXPECT_NE(unknown.find("GAIA can't tell whether it is answered on this PC"), std::string::npos) << unknown;
+    }
 }
 
 TEST(GaiaAgentTest, CustomCloudProviderGetsNativeToolsAndCloudPrompt) {

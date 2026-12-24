@@ -106,7 +106,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
     const t = useT();
     useLocalModels(true);
     const displayName = useModelDisplayName();
-    const { cloud, wrongModel, smallContext, notDownloaded } = statusFlags(status);
+    const { cloud, placeUnknown, wrongModel, smallContext, notDownloaded } = statusFlags(status);
     const needsLoad = (wrongModel || smallContext) && modelName !== null;
     const setupNeeded = needsLocalSetup(status);
     const downloading = actions.pending === 'download';
@@ -146,11 +146,13 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                     hint={
                         cloud
                             ? undefined
-                            : !status.model_loaded
-                              ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
-                              : status.expected_model_loaded === false
-                                ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
-                                : undefined
+                            : status.model_loaded && status.expected_model_loaded === false
+                              ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
+                              : placeUnknown
+                                ? t('settings.advanced.placeUnknown')
+                                : !status.model_loaded
+                                  ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
+                                  : undefined
                     }
                 />
                 <StatusRow

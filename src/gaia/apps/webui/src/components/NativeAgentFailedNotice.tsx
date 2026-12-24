@@ -10,6 +10,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useActiveAgentStore } from '../stores/activeAgentStore';
 import { requestErrorParam } from '../utils/requestErrors';
 import { pageLabel } from './settings/settingsGroups';
+import { defaultModelPlace } from '../utils/modelPlace.core';
 
 const NAME = 'gaiacpp';
 
@@ -22,7 +23,7 @@ export function NativeAgentFailedNotice() {
     const openSettings = useChatStore((s) => s.openSettings);
     // A stopped model server fails Full-featured too, and the panel beside the chat already says so.
     const serverDown = useChatStore((s) => s.systemStatus?.lemonade_running === false
-        && !s.systemStatus.default_model_is_cloud);
+        && defaultModelPlace(s.systemStatus) !== 'cloud');
     const [switching, setSwitching] = useState(false);
     const [switched, setSwitched] = useState(false);
     const [error, setError] = useState<Param | null>(null);

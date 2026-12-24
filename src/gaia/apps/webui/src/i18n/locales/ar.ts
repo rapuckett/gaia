@@ -4754,6 +4754,7 @@ const messages: Messages = {
     'settings.advanced.noneLoaded': 'لا يوجد نموذج محمّل',
     'settings.advanced.loadsFirst': 'لم يُحمَّل بعد — يُحمَّل مع أول رسالة.',
     'settings.advanced.loadsWhenBack': 'يُحمَّل عند عودة خادم النماذج.',
+    'settings.advanced.placeUnknown': 'لا يستطيع GAIA تحديد ما إذا كان هذا النموذج يعمل على هذا الجهاز أم لدى مزوّد سحابي.',
     'settings.advanced.expected': 'المتوقع: {name}',
     'settings.advanced.disk': 'مساحة القرص الحرة',
     'settings.advanced.diskLow': 'تحتاج النماذج المحلية إلى نحو {need} — المتاح {size} فقط',

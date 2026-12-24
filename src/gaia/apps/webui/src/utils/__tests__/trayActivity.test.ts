@@ -134,6 +134,17 @@ describe('buildTrayActivity', () => {
         expect(a.model).toEqual({ name: 'big-model', where: 'cloud' });
     });
 
+    it('a model nothing places is not called cloud, and still needs the model server', () => {
+        const a = buildTrayActivity(input({
+            systemStatus: {
+                ...STATUS, lemonade_running: false, default_model_place: 'unknown', default_model_is_cloud: true,
+                default_model_name: 'mystery-model', model_loaded: null,
+            },
+        }));
+        expect(a.modelServerRunning).toBe(false);
+        expect(a.model).toBeNull();
+    });
+
     it('a stopped local model server is reported', () => {
         expect(buildTrayActivity(input({ systemStatus: { ...STATUS, lemonade_running: false } })).modelServerRunning).toBe(false);
     });
