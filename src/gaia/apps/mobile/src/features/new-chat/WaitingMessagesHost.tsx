@@ -10,6 +10,7 @@ import { isStarting, useChatActions, useGaiaClient, useSessions, useSystemStatus
 import { useChatRecovery } from '@/features/chat/useChatRecovery';
 import { useComposerQueue } from '@/features/composer';
 import { NEW_CHAT, takeFirst, useComposerQueueStore, wasDeclined } from '@/features/composer/composerQueue';
+import { carryCursorTo } from '@/features/composer/keepKeyboard';
 import { useNewChatLine } from '@/features/composer/newChatLine';
 import { activeChatId, isStartPage, liveTurnsKey, openChat } from '@/features/nav/navigation';
 import { useReachToSend } from '@/features/setup/gateReach';
@@ -128,7 +129,10 @@ function useWaitingNewChat(pcReady: boolean, pathname: string, onMade: (chat: st
         if (!state.open) return;
         onMade(state.open);
         // Someone who came back to the start page meanwhile sees where their message went; nobody else is moved.
-        if (pageNow.current) openChat(router, state.open);
+        if (pageNow.current) {
+            carryCursorTo(state.open);
+            openChat(router, state.open);
+        }
         settled();
     }, [state.open, onMade, router, settled]);
 }

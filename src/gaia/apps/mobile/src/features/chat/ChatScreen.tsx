@@ -5,7 +5,7 @@ import { connectCardProviders, hasConnectCard } from '@webui/utils/connectAccoun
 import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
@@ -20,6 +20,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
+import { takeCursor } from '@/features/composer/keepKeyboard';
 import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
@@ -90,6 +91,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
     const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
+    // Before the page it came from is taken down, so the keyboard never has a reason to close.
+    useLayoutEffect(() => {
+        if (takeCursor(sessionId)) composerInput.current?.focus();
+    }, [sessionId]);
     const showEnvironment = () => setPanelOpen(true);
     const revealPanelSection = useSessionPanelStore((s) => s.reveal);
     const changeContextSize = () => {
@@ -150,14 +155,14 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const nextUp = !statusUnread && !waits && !queue.returning && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const sendable = nextUp && !queue.busyRetry;
     const { flush, restore, returning, notSent } = queue;
+    // Between two queued messages the chat is idle for a moment; to the person it is still working through them.
+    const draining = nextUp && !comparing;
+    const working = busy || draining;
     useEffect(() => {
         if (notSent) AccessibilityInfo.announceForAccessibility(t('mobileApp.cloudConsent.voiceNotSent'));
     }, [notSent, t]);
     const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
-    // Between two queued messages the chat is idle for a moment; to the person it is still working through them.
-    const draining = nextUp && !comparing;
-    const working = busy || draining;
     useEffect(() => {
         if (hold) return;
         if (returning) {

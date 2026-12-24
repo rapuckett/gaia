@@ -16,6 +16,7 @@ import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/Harness
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { carryCursorTo } from '@/features/composer/keepKeyboard';
 import { useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
 import { useKeyboardUp } from '@/features/chat/header/useKeyboardUp';
@@ -379,6 +380,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     useEffect(() => {
         if (!state.open) return undefined;
         const stop = onLeft?.(settled);
+        carryCursorTo(state.open);
         onOpen(state.open);
         if (!stop) settled();
         return stop;
