@@ -58,6 +58,7 @@ from gaia.agents.base.call_risk import (
     RISK_NOTE_ARG,
     SCRIPT_ARG,
     SHELL_TOOLS,
+    script_cut,
 )
 from gaia.agents.base.chunk_index import OUTPUT_TOOLS
 from gaia.agents.base.completion import (
@@ -10901,11 +10902,13 @@ Do NOT wrap conversational replies in JSON.
         prompt_args = Agent._note_grant_runs_edit(self, tool_name, prompt_args)
         # A one-time call is approved on its own prompt, which carries its
         # risk note. So is a call only a person may approve, one approved on
-        # its exact text, and a re-run of a declined call.
+        # its exact text, a re-run of a declined call, and a script the prompt
+        # can't show in full, which no grant covers.
         one_time = isinstance(prompt_args, dict) and bool(
             prompt_args.get(RISK_NOTE_ARG)
             or prompt_args.get(NEEDS_PERSON_ARG)
             or prompt_args.get(EXACT_TEXT_ARG)
+            or script_cut(prompt_args)
         )
         if one_time or self._tool_requires_confirmation(tool_name, tool_args):
             # Handed-over text asks for no command or file change; a person
