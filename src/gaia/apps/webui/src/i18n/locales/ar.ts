@@ -6869,6 +6869,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.fileStopped': "لم تتم الإضافة. لم يُرسَل شيء.",
     'mobileApp.cloudConsent.filesAdded': "تمت إضافة: {names}.",
     'mobileApp.cloudConsent.filesNotAdded': "لم تتم إضافة: {names}.",
+    'mobileApp.cloudConsent.filesMore.one': "{names} و{n} آخر",
+    'mobileApp.cloudConsent.filesMore.other': "{names} و{n} أخرى",
     'mobileApp.cloudConsent.memoryLocalOnly': "يقرأ تنظيف الذاكرة محادثاتك القديمة، لذلك لا يعمل إلا على نموذج على الكمبيوتر لديك. انتقل إلى نموذج منها أولًا.",
     'mobileApp.cloudConsent.runsLater': "يعمل بالنموذج الذي يستخدمه الكمبيوتر لديك في ذلك الوقت، وقد يكون نموذجًا سحابيًا.",
     'mobileApp.cloudConsent.allowedTitle': "المزوّدون الذين سمحت بهم",

@@ -6875,6 +6875,8 @@ export const enMessages = {
     'mobileApp.cloudConsent.fileStopped': "Not added. Nothing was sent.",
     'mobileApp.cloudConsent.filesAdded': "Added: {names}.",
     'mobileApp.cloudConsent.filesNotAdded': "Not added: {names}.",
+    'mobileApp.cloudConsent.filesMore.one': "{names} and {n} more",
+    'mobileApp.cloudConsent.filesMore.other': "{names} and {n} more",
     'mobileApp.cloudConsent.memoryLocalOnly': "Memory cleanup reads your older chats, so it only runs on a model on your PC. Switch to one first.",
     'mobileApp.cloudConsent.runsLater': "Runs on the model your PC uses at that time, which may be a cloud model.",
     'mobileApp.cloudConsent.allowedTitle': "Providers you allowed",

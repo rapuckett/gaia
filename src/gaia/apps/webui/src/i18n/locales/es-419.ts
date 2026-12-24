@@ -7037,6 +7037,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.fileStopped': "No se agregó. No se envió nada.",
     'mobileApp.cloudConsent.filesAdded': "Agregados: {names}.",
     'mobileApp.cloudConsent.filesNotAdded': "No agregados: {names}.",
+    'mobileApp.cloudConsent.filesMore.one': "{names} y {n} más",
+    'mobileApp.cloudConsent.filesMore.other': "{names} y {n} más",
     'mobileApp.cloudConsent.memoryLocalOnly': "La limpieza de la memoria lee tus chats anteriores, por eso solo funciona con un modelo en tu PC. Cambia primero a uno.",
     'mobileApp.cloudConsent.runsLater': "Se ejecuta con el modelo que tu PC use en ese momento, que puede ser un modelo en la nube.",
     'mobileApp.cloudConsent.allowedTitle': "Proveedores que permitiste",
