@@ -12,7 +12,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
-from gaia.agents.base.call_risk import EXACT_TEXT_ARG, RISK_NOTE_ARG
+from gaia.agents.base.call_risk import EXACT_TEXT_ARG, RISK_NOTE_ARG, script_cut
 from gaia.agents.base.person_approval import visible, visible_strict
 from gaia.agents.base.tool_grants import (
     NAME_ARGS,
@@ -824,6 +824,9 @@ class OutputHandler(ABC):
 
     def call_is_granted(self, tool_name: str, tool_args: Any) -> bool:
         """True when an earlier "always" already covers THIS exact call."""
+        # A script the prompt can't show in full is asked about every time.
+        if script_cut(tool_args):
+            return False
         scope = grant_scope(tool_name, tool_args)
         grants = self.session_grants()
         return scope is not None and all(key in grants for key in scope.keys)

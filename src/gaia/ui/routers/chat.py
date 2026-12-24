@@ -496,7 +496,7 @@ APPROVAL_NEEDS_ID = {
 REQUEST_CUT_SHORT = {
     "code": "request_cut_short",
     "message": (
-        "This request was too long to show in full, so it can only be denied. "
+        "Part of this request is too long to show, so it can't be allowed. "
         "Deny it and ask GAIA to do it in smaller steps."
     ),
 }
