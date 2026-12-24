@@ -7103,7 +7103,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.gets.messages': "suas mensagens e as respostas do GAIA",
     'mobileApp.cloudConsent.gets.memories': "suas memórias salvas",
     'mobileApp.cloudConsent.gets.reads': "tudo o que o GAIA lê para você, como arquivos, e-mails e páginas da web",
-    'mobileApp.cloudConsent.remembered': "Se você continuar, o GAIA não vai perguntar de novo sobre {provider} neste PC. Você pode mudar isso em Configurações › Privacidade.",
+    'mobileApp.cloudConsent.remembered': "Se você continuar, o GAIA não vai perguntar de novo sobre {provider} neste PC. Você pode mudar isso em Configurações › Segurança e privacidade.",
     'mobileApp.cloudConsent.chat.unknownTitle': "Enviar este chat mesmo assim?",
     'mobileApp.cloudConsent.chat.unknownLead': "O GAIA não consegue saber se este chat é respondido no seu PC ou por um provedor na nuvem. Se for um provedor na nuvem, ele recebe:",
     'mobileApp.cloudConsent.job.unknownTitle': "Fazer isto mesmo assim?",

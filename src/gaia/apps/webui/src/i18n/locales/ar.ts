@@ -6935,7 +6935,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.gets.messages': "رسائلك وإجابات GAIA",
     'mobileApp.cloudConsent.gets.memories': "ذكرياتك المحفوظة",
     'mobileApp.cloudConsent.gets.reads': "كل ما يقرؤه GAIA من أجلك، مثل الملفات والبريد الإلكتروني وصفحات الويب",
-    'mobileApp.cloudConsent.remembered': "إذا تابعت، فلن يسألك GAIA مجددًا عن {provider} على هذا الكمبيوتر. يمكنك تغيير ذلك من الإعدادات › الخصوصية.",
+    'mobileApp.cloudConsent.remembered': "إذا تابعت، فلن يسألك GAIA مجددًا عن {provider} على هذا الكمبيوتر. يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.",
     'mobileApp.cloudConsent.chat.unknownTitle': "هل تريد إرسال هذه المحادثة رغم ذلك؟",
     'mobileApp.cloudConsent.chat.unknownLead': "لا يستطيع GAIA معرفة ما إذا كانت الإجابة عن هذه المحادثة تتم على الكمبيوتر لديك أم لدى مزوّد سحابي. إذا كان مزوّدًا سحابيًا، فإنه يتلقى:",
     'mobileApp.cloudConsent.job.unknownTitle': "هل تريد تنفيذ هذا رغم ذلك؟",
