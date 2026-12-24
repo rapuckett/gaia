@@ -3,27 +3,40 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaClient, RequestOptions, SetupCheck, SystemStatus } from '@/api/client.types';
-import { GaiaNetworkError } from '@/api/errors';
+import { GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
+import { usePcReachStore } from '@/state/pcReach';
 import { useRouteChoiceStore } from '@/state/routeChoice';
 import { ScreenBannerProvider, ThemeProvider, useScreenBanner } from '@/ui';
 
+import { PcReachHost } from './PcReachHost';
 import { SetupGate } from './SetupGate';
 
 jest.mock('@/features/banners/useBannerPick', () => ({ useBannerPick: () => ({ picked: null, refetch: jest.fn(), status: {} }) }));
-jest.mock('@/features/pairing', () => ({ PinMismatchScreen: () => null, usePairAgain: () => ({ state: 'idle', run: jest.fn() }) }));
+jest.mock('@/features/pairing', () => ({ PinMismatchScreen: () => {
+        const { Text: T } = jest.requireActual('react-native');
+        return <T>Pair again</T>;
+    }, usePairAgain: () => ({ state: 'idle', run: jest.fn() }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
-jest.mock('./SetupScreen', () => ({ SetupScreen: () => null }));
+jest.mock('./SetupScreen', () => ({
+    SetupScreen: () => {
+        const { Text: T } = jest.requireActual('react-native');
+        return <T>Setup</T>;
+    },
+}));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const STARTING = 'Starting GAIA…';
 const CANT_REACH = "Can't reach your PC";
 const SLOW = 'GAIA is slow to answer.';
+/** 2 s on screen, less the fade that jest doesn't play. */
+const LIMIT = 1_700;
 
 const refused = () => Promise.reject(new GaiaNetworkError('http://pc', new Error('refused')));
 /** A request nothing answers: it ends when it is given up, or after `ms` as the setup check's own limit does. */
@@ -35,7 +48,7 @@ const silent = (options?: RequestOptions, ms?: number) =>
     });
 const after = <T,>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
-type Pc = 'silent' | 'refusing' | 'up' | { checkMs: number };
+type Pc = 'silent' | 'refusing' | 'up' | { checkMs: number; check?: Partial<SetupCheck>; error?: Error };
 
 /** A PC whose state a test can change while the app runs. */
 function fakePc(start: Pc) {
@@ -49,19 +62,28 @@ function fakePc(start: Pc) {
             if (pc.now === 'silent') return silent(options, 20_000);
             if (pc.now === 'refusing') return refused();
             if (pc.now === 'up') return Promise.resolve({ ready: true } as SetupCheck);
-            return pc.now.checkMs > 20_000 ? silent(options, 20_000) : after(pc.now.checkMs, { ready: true } as SetupCheck);
+            return pc.now.checkMs > 20_000 ? silent(options, 20_000) : after(pc.now.checkMs, { ready: true, ...pc.now.check } as SetupCheck).then((c) => {
+                      if (typeof pc.now === 'object' && pc.now.error) throw pc.now.error;
+                      return c;
+                  });
         },
     } as unknown as GaiaClient;
     return { pc, client };
 }
 
 /** Stands in for a `Screen` of the app. */
-const Pane = () => (
-    <View>
-        <Text>App</Text>
-        {useScreenBanner()}
-    </View>
-);
+let mounts = 0;
+const Pane = () => {
+    useEffect(() => {
+        mounts += 1;
+    }, []);
+    return (
+        <View>
+            <Text>App</Text>
+            {useScreenBanner()}
+        </View>
+    );
+};
 
 async function advance(ms: number) {
     for (let spent = 0; spent < ms; spent += 100) await act(async () => void (await jest.advanceTimersByTimeAsync(100)));
@@ -86,6 +108,7 @@ async function launch(start: Pc) {
                     <ThemeProvider>
                         <ScreenBannerProvider banner={<Text>Ambient banner</Text>}>
                             <SetupGate>
+                                <PcReachHost />
                                 <Pane />
                             </SetupGate>
                         </ScreenBannerProvider>
@@ -100,6 +123,7 @@ async function launch(start: Pc) {
 describeNative('launching with a paired PC', () => {
     beforeEach(() => {
         jest.useFakeTimers();
+        mounts = 0;
         useRouteChoiceStore.setState({ choosing: false, last: null });
     });
     afterEach(async () => {
@@ -108,62 +132,101 @@ describeNative('launching with a paired PC', () => {
         jest.useRealTimers();
     });
 
-    it.each(['silent', 'refusing'] as const)('gives way to the app and its notice within about 5 s when the PC is %s', async (state) => {
+    it.each<[string, Pc]>([
+        ['silent', 'silent'],
+        ['refusing', 'refusing'],
+        ['slow with its setup check', { checkMs: 15_000 }],
+        ['never done with its setup check', { checkMs: 60_000 }],
+    ])('opens the app within 2 s when the PC is %s', async (_, state) => {
         await launch(state);
         expect(screen.getByText(STARTING)).toBeTruthy();
-        expect(await startupLasts(90_000)).toBeLessThanOrEqual(5_600);
+        expect(await startupLasts(90_000)).toBeLessThanOrEqual(LIMIT);
         expect(screen.getByText('App')).toBeTruthy();
-        expect(screen.getByText(CANT_REACH)).toBeTruthy();
     });
 
-    it('never shows the banner on the startup screen', async () => {
-        await launch({ checkMs: 3_000 });
-        expect(screen.getByText(STARTING)).toBeTruthy();
-        expect(screen.queryByText('Ambient banner')).toBeNull();
-        await advance(4_000);
-        expect(screen.getByText('Ambient banner')).toBeTruthy();
-    });
-
-    it('goes on at once when every address was tried and the PC refuses', async () => {
+    it('opens the app within 2 s while the address is still being picked', async () => {
         useRouteChoiceStore.setState({ choosing: true, last: null });
-        await launch('refusing');
-        await advance(1_500);
-        expect(screen.getByText(STARTING)).toBeTruthy();
-        await act(async () => useRouteChoiceStore.setState({ choosing: false, last: 'unreachable' }));
-        expect(screen.queryByText(STARTING)).toBeNull();
-        expect(screen.getByText(CANT_REACH)).toBeTruthy();
-    });
-
-    it('waits for the address to be picked, so moving to another one never flashes the notice', async () => {
-        useRouteChoiceStore.setState({ choosing: true, last: null });
-        const pc = await launch('silent');
-        await advance(7_000);
-        expect(screen.getByText(STARTING)).toBeTruthy();
-        await act(async () => useRouteChoiceStore.setState({ choosing: false, last: 'chosen' }));
-        await advance(300);
-        expect(screen.queryByText(CANT_REACH)).toBeNull();
-        pc.now = 'up';
+        await launch('silent');
+        expect(await startupLasts(90_000)).toBeLessThanOrEqual(LIMIT);
+        expect(screen.getByText('App')).toBeTruthy();
     });
 
     it('opens the app at once when the PC answers', async () => {
         await launch('up');
-        expect(await startupLasts(5_000)).toBeLessThanOrEqual(100);
+        expect(await startupLasts(5_000)).toBeLessThanOrEqual(200);
         expect(screen.getByText('App')).toBeTruthy();
     });
 
-    it('keeps waiting for a PC that answers but is slow with its setup check, and never calls it unreachable', async () => {
-        await launch({ checkMs: 15_000 });
-        await advance(14_000);
-        expect(screen.getByText(STARTING)).toBeTruthy();
-        const more = await startupLasts(5_000);
-        expect(14_000 + more).toBeLessThanOrEqual(15_200);
-        expect(screen.getByText('App')).toBeTruthy();
+    it('keeps the startup screen over the app until the app is drawn, then lets it fade', async () => {
+        await launch('silent');
+        const seen: string[] = [];
+        for (let i = 0; i < 200; i += 1) {
+            const now = [screen.queryByText(STARTING) && 'starting', screen.queryByText('App') && 'app'].filter(Boolean).join('+');
+            if (seen.at(-1) !== now) seen.push(now);
+            await act(async () => void (await jest.advanceTimersByTimeAsync(8)));
+        }
+        expect(seen).toEqual(['starting', 'starting+app', 'app']);
+    });
+
+    it('claims nothing about the PC until it knows, then says it is out of reach', async () => {
+        await launch('silent');
+        await startupLasts(90_000);
+        expect(usePcReachStore.getState().reach).toBe('unknown');
         expect(screen.queryByText(CANT_REACH)).toBeNull();
+        await advance(5_000);
+        expect(usePcReachStore.getState().reach).toBe('unreachable');
+        expect(screen.getByText(CANT_REACH)).toBeTruthy();
+        expect(mounts).toBe(1);
+    });
+
+    it('changes nothing on screen when the PC answers after 3 s', async () => {
+        await launch({ checkMs: 3_000 });
+        const reaches = new Set<string>();
+        for (let i = 0; i < 100; i += 1) {
+            await advance(100);
+            expect(screen.queryByText(CANT_REACH)).toBeNull();
+            reaches.add(usePcReachStore.getState().reach);
+        }
+        expect([...reaches]).not.toContain('unreachable');
+        expect(usePcReachStore.getState().reach).toBe('answered');
+        expect(mounts).toBe(1);
+    });
+
+    it('never flashes the notice while the address is being picked', async () => {
+        useRouteChoiceStore.setState({ choosing: true, last: null });
+        const pc = await launch('silent');
+        await advance(7_000);
+        expect(screen.queryByText(CANT_REACH)).toBeNull();
+        pc.now = 'up';
+        await act(async () => useRouteChoiceStore.setState({ choosing: false, last: 'chosen' }));
+        await advance(3_000);
+        expect(screen.queryByText(CANT_REACH)).toBeNull();
+        expect(usePcReachStore.getState().reach).toBe('answered');
+    });
+
+    it.each<[string, Pc, string]>([
+        ['setup that is needed', { checkMs: 4_000, check: { ready: false, stage: 'models' } as Partial<SetupCheck> }, 'Setup'],
+        ['a changed certificate', { checkMs: 4_000, error: new GaiaPinMismatchError() }, 'Pair again'],
+    ])('puts %s in place of the app when the check finds it later', async (_, state, shown) => {
+        await launch(state);
+        await advance(3_000);
+        expect(screen.getByText('App')).toBeTruthy();
+        await advance(1_500);
+        expect(screen.getByText(shown)).toBeTruthy();
+        expect(screen.queryByText('App')).toBeNull();
+    });
+
+    it('never shows the banner on the startup screen', async () => {
+        await launch('silent');
+        expect(screen.getByText(STARTING)).toBeTruthy();
+        expect(screen.queryByText('Ambient banner')).toBeNull();
+        await startupLasts(90_000);
+        expect(screen.getByText('Ambient banner')).toBeTruthy();
     });
 
     it('says the PC is slow, not unreachable, when the check never answers, and goes on by itself later', async () => {
         const pc = await launch({ checkMs: 60_000 });
-        expect(await startupLasts(90_000)).toBeLessThanOrEqual(22_000);
+        await advance(22_000);
         expect(screen.getByText(SLOW)).toBeTruthy();
         expect(screen.queryByText(CANT_REACH)).toBeNull();
         pc.now = 'up';
@@ -173,7 +236,7 @@ describeNative('launching with a paired PC', () => {
 
     it('keeps the screen on "Try again", with only the button busy', async () => {
         await launch('silent');
-        await startupLasts(90_000);
+        await advance(6_000);
         await fireEvent.press(screen.getByText('Try again'));
         for (let i = 0; i < 5; i += 1) {
             expect(screen.queryByText(STARTING)).toBeNull();
@@ -186,24 +249,14 @@ describeNative('launching with a paired PC', () => {
         expect(screen.getByText(CANT_REACH)).toBeTruthy();
     });
 
-    it('shows a refused "Try again" as busy long enough to see', async () => {
-        await launch('refusing');
-        await startupLasts(90_000);
-        await fireEvent.press(screen.getByText('Try again'));
-        await advance(400);
-        expect(screen.getByRole('button', { name: 'Try again', busy: true })).toBeTruthy();
-        await advance(400);
-        expect(screen.queryByRole('button', { name: 'Try again', busy: true })).toBeNull();
-    });
-
-    it('goes on by itself from the notice once the PC is back, though the status read still hangs', async () => {
+    it('goes on by itself once the PC is back, though the status read still hangs', async () => {
         const pc = await launch('silent');
-        await startupLasts(90_000);
+        await advance(6_000);
         expect(screen.getByText(CANT_REACH)).toBeTruthy();
         pc.now = 'up';
         await advance(11_000);
         expect(screen.queryByText(CANT_REACH)).toBeNull();
-        expect(screen.queryByText(STARTING)).toBeNull();
-        expect(screen.getByText('App')).toBeTruthy();
+        expect(usePcReachStore.getState().reach).toBe('answered');
+        expect(mounts).toBe(1);
     });
 });

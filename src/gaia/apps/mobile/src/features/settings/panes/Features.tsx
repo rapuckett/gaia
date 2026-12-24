@@ -9,8 +9,9 @@ import { overridesFor, partReasons } from '@webui/utils/harnessParts.core';
 import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
-import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, FirstLine, Presence } from '@/ui';
+import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -103,14 +104,7 @@ export default function Features() {
     if (!view) {
         return (
             <Stack padding="lg">
-                <Row align="start" gap="sm">
-                    <FirstLine>
-                        <Spinner size="sm" />
-                    </FirstLine>
-                    <Text role="body" tone="secondary">
-                        {t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
             </Stack>
         );
     }

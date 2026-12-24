@@ -21,8 +21,8 @@ export interface DrawerScene {
     activeId?: string;
     error?: ChatListError;
     unreadNotifications?: number;
-    /** The setup gate is already saying the PC is unreachable in the main pane. */
-    gateUnreachable?: boolean;
+    /** The PC can't be reached. */
+    unreachable?: boolean;
     /** The saved "show background runs" choice the drawer opens with. */
     automatedShown?: boolean;
     dev?: { query?: string; sheet?: { rowId: string; mode: RowSheet['mode'] } };
@@ -107,7 +107,7 @@ export const DRAWER_SCENES = {
     'search-failed': scene({ data: { searchError: 'Search is unavailable' }, dev: { query: 'revenue' } }),
     empty: scene({ data: { sessions: [] } }),
     'list-error': scene({ data: { sessionsError: new GaiaApiError(500, 'database is locked') } }),
-    'list-unavailable': scene({ data: { sessionsError: new GaiaNetworkError('http://pc.local:4200', 'timed out') }, gateUnreachable: true }),
+    'list-unavailable': scene({ data: { sessionsError: new GaiaNetworkError('http://pc.local:4200', 'timed out') }, unreachable: true }),
     'error-delete': scene({ error: { kind: 'delete', error: new GaiaApiError(409, 'Chat is running') } }),
     'error-rename': scene({ error: { kind: 'rename', error: new GaiaApiError(500, 'database is locked') } }),
     'error-pin': scene({ error: { kind: 'pin', error: new Error('') } }),

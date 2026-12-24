@@ -16,7 +16,7 @@ import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSchedules, useSessions, useSessionSearch, useSetChatIcon, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
-import { useGateUnreachable } from '@/features/setup/gateUnreachable';
+import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
 import { NotificationsEntry } from '@/features/notifications';
 import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
@@ -266,8 +266,12 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     useMarkReadWhenSeen(activeId, sessions.data?.sessions.find((s) => s.id === activeId)?.unread, markSeen);
     const alert = failure ?? error;
     const largeText = useLargeText();
-    const gateUnreachable = useGateUnreachable();
     const pcMissing = useLookingAround();
+    const reach = usePcReach();
+    // No chats on the phone and no answer from the PC: loading until that is known, then one calm line.
+    const unread = state === 'loading' || state === 'error';
+    const waitsForPc = unread && !pcMissing && reach === 'unreachable';
+    const loading = unread && (reach === 'unknown' || (state === 'loading' && !timedOut)) && !waitsForPc;
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.
     const navRows = q !== '' ? null : (
@@ -328,8 +332,9 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {state === 'loading' && !pcMissing && !timedOut ? <ListSkeleton rows={8} /> : null}
-            {state === 'error' || timedOut ? <ListError error={sessions.error ?? gate.error} unavailable={gateUnreachable} onRetry={gate.retry} /> : null}
+            {loading && !pcMissing ? <ListSkeleton rows={8} /> : null}
+            {waitsForPc ? <Presence show><WaitsForPc message="mobileApp.chats.listUnavailable" /></Presence> : null}
+            {(state === 'error' || timedOut) && !loading && !waitsForPc ? <ListError error={sessions.error ?? gate.error} onRetry={gate.retry} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
             {q !== '' && searchFailed ? (
                 <Notice
@@ -452,24 +457,22 @@ function Flash({ on, children }: { on: boolean; children: ReactNode }) {
     );
 }
 
-/** The chat list's failure, list-sized: it scrolls with the rows and is never clipped. While the main pane already says the PC is unreachable, one muted line with no retry. */
-function ListError({ error, unavailable, onRetry }: { error: unknown; unavailable: boolean; onRetry: () => void }) {
+/** The chat list's failure, list-sized: it scrolls with the rows and is never clipped. */
+function ListError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
     const t = useT();
-    const failure = unavailable ? { text: t('mobileApp.chats.listUnavailable'), detail: undefined } : describeHttpFailure(error, t);
+    const failure = describeHttpFailure(error, t);
     return (
         <Stack paddingX="lg" paddingY="sm" gap="sm" align="start">
             <Row gap="sm" align="start">
-                {unavailable ? null : (
-                    <FirstLine role="label">
-                        <Icon icon={CircleAlert} size="sm" tone="danger" />
-                    </FirstLine>
-                )}
+                <FirstLine role="label">
+                    <Icon icon={CircleAlert} size="sm" tone="danger" />
+                </FirstLine>
                 <Stack flex={1} gap="xs">
-                    <Text role="label" tone="muted" accessibilityRole={unavailable ? undefined : 'alert'}>{failure.text}</Text>
+                    <Text role="label" tone="muted" accessibilityRole="alert">{failure.text}</Text>
                     {failure.detail ? <Text role="caption" tone="muted" dir="ltr">{failure.detail}</Text> : null}
                 </Stack>
             </Row>
-            {unavailable ? null : <Button size="sm" label={t('msg.tryAgain')} onPress={onRetry} />}
+            <Button size="sm" label={t('msg.tryAgain')} onPress={onRetry} />
         </Stack>
     );
 }

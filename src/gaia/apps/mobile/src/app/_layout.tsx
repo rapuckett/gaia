@@ -9,7 +9,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { createHttpClient } from '@/api/http';
-import { shouldRetryQuery } from '@/data/queryRetry';
+import { queryKeys } from '@/data/queries';
+import { retryUntilPcAnswers, shouldRetryQuery } from '@/data/queryRetry';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
@@ -27,6 +28,7 @@ import { sweepTempFiles } from '@/features/files/shareTemp';
 import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
+import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
 import { LanguageSwitchHost } from '@/features/language/LanguageSwitchCover';
 import { useDirection, useLocaleCode } from '@/i18n/useT';
@@ -55,13 +57,20 @@ if (Platform.OS !== 'web') {
 // A chat opened cold (deep link, notification) has the home screen beneath it.
 export const unstable_settings = { anchor: INITIAL_ROUTE };
 
+function createQueryClient(): QueryClient {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: retryUntilPcAnswers } } });
+    // The status read's failure is what says the PC can't be reached, so it doesn't wait for the PC.
+    queryClient.setQueryDefaults(queryKeys.systemStatus, { retry: shouldRetryQuery });
+    return queryClient;
+}
+
 // Only the root gate gets the route, so a navigation re-renders it alone; dev scenes that show the gate render their own.
 function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
 }
 
 export default function RootLayout() {
-    const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } }));
+    const [queryClient] = useState(createQueryClient);
     const dir = useDirection();
     const lang = useLocaleCode();
     const connection = useConnectionStore((s) => s.connection);
@@ -116,6 +125,7 @@ export default function RootLayout() {
                     <ScreenBannerProvider banner={<AppBanner />}>
                         <PairingGate>
                         <RootSetupGate>
+                            <PcReachHost />
                             <RoutingEffects />
                             <NotificationFeed />
                             <AppPolls />

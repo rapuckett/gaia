@@ -20,18 +20,48 @@ import { useBannerPick } from '@/features/banners/useBannerPick';
 
 import { registerReopenSetup } from './reopenSetup';
 import { GateRecheckProvider } from './gateRecheck';
-import { GateUnreachableProvider } from './gateUnreachable';
+import { GateReachProvider } from './gateReach';
 import { SetupScreen, type SetupScreenProps } from './SetupScreen';
 import { StartupScreen } from './StartupScreen';
 
 export { reopenSetup } from './reopenSetup';
 
 const COVER = { position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 } as const;
+const FILL = { flex: 1 } as const;
+
+/** When "Starting GAIA…" gives way without an answer: early enough that the app is up and the fade is over within 2 s of its first frame. */
+export const STARTUP_SHOWN_MS = 1_300;
+
+/** True once `active` has lasted `ms`. */
+function useLasted(active: boolean, ms: number): boolean {
+    const [lasted, setLasted] = useState(false);
+    useEffect(() => {
+        if (!active) return undefined;
+        const timer = setTimeout(() => setLasted(true), ms);
+        return () => {
+            clearTimeout(timer);
+            setLasted(false);
+        };
+    }, [active, ms]);
+    return active && lasted;
+}
+
+/** Tells its parent once what mounted beside it is on screen: the second frame after the commit can only run when the first was drawn. */
+function Drawn({ onDrawn }: { onDrawn: () => void }) {
+    useEffect(() => {
+        let frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(onDrawn);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [onDrawn]);
+    return null;
+}
 
 /**
- * The first-run gate around the app: "Starting GAIA…" until the check answers, the setup screen in
- * place of the app when setup is needed, and the app, with a notice above it, when the PC's model
- * server is down or the check couldn't be answered. With no PC connected the app shows its own state.
+ * The first-run gate around the app: "Starting GAIA…" for STARTUP_SHOWN_MS at most, then the app, whatever the check
+ * still waits for. Its result is applied when it arrives: the setup screen in place of the app when setup is needed,
+ * a notice above the app when the PC's model server is down or the check couldn't be answered, nothing when all is well.
+ * With no PC connected the app shows its own state.
  * `route` is the root layout's path: a gallery build lets its `/dev/*` scenes past the gate, which need no PC.
  */
 export function SetupGate({
@@ -56,31 +86,40 @@ export function SetupGate({
 
     // Same provider stack as the notice path below, so the navigator never remounts when the gate changes state.
     const passThrough = (
-        <GateUnreachableProvider value={false}>
+        <GateReachProvider value={null}>
             <GateRecheckProvider value={null}>
                 <ScreenBannerProvider banner={ambientBanner}>{children}</ScreenBannerProvider>
             </GateRecheckProvider>
-        </GateUnreachableProvider>
+        </GateReachProvider>
     );
     const passes = !client || (!!route?.startsWith('/dev/') && devGalleryEnabled());
-    const starting = !passes && (gate.state === 'checking' || gate.state === 'upgrading');
+    const waitedOut = useLasted(!passes && gate.state === 'checking', STARTUP_SHOWN_MS);
+    const upgrading = gate.state === 'upgrading';
+    const starting = !passes && ((gate.state === 'checking' && !waitedOut) || upgrading);
+    // The startup screen stays until what replaces it is drawn beneath: mounting the app takes longer than the fade does.
+    const [cover, setCover] = useState<{ upgrading: boolean } | null>(null);
+    if (starting && cover?.upgrading !== upgrading) setCover({ upgrading });
+    const uncover = useCallback(() => setCover(null), []);
     // The startup screen lies over what replaces it, so it fades out instead of being cut; the app itself is never animated or remounted.
     const under = (shown: ReactNode) => (
         <>
             {shown}
-            <Presence show={starting} style={COVER}>
-                <StartupScreen upgrading={gate.state === 'upgrading'} />
+            {cover && !starting ? <Drawn onDrawn={uncover} /> : null}
+            <Presence show={starting || cover !== null} style={COVER}>
+                <StartupScreen upgrading={starting ? upgrading : !!cover?.upgrading} />
             </Presence>
         </>
     );
+    // These take the app's place, which may already be on screen.
+    const instead = (screen: ReactNode) => under(<Presence show style={FILL}>{screen}</Presence>);
     if (passes || gate.state === 'ready') return under(passThrough);
-    if (gate.state === 'checking' || gate.state === 'upgrading') return under(null);
-    if (gate.state === 'needed') return under(<SetupScreen onReady={finish} renderStep={renderStep} />);
-    if (gate.state === 'addingLocal') return under(<SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />);
+    if (starting) return under(null);
+    if (gate.state === 'needed') return instead(<SetupScreen onReady={finish} renderStep={renderStep} />);
+    if (gate.state === 'addingLocal') return instead(<SetupScreen onReady={finish} onClose={finish} renderStep={renderStep} />);
 
     // A PC whose certificate changed is a hard stop: the only way on is to pair again.
     if (gate.state === 'unknown' && gate.error instanceof GaiaPinMismatchError) {
-        return under(
+        return instead(
             <PinMismatchScreen
                 onPairAgain={pairAgain.run}
                 checking={pairAgain.state === 'checking' || rechecking}
@@ -92,13 +131,14 @@ export function SetupGate({
             />,
         );
     }
+    const pending = gate.state === 'checking';
     const unreachable = gateUnreachable(gate);
     const slow = gate.state === 'unknown' && !!gate.slow;
 
     // One cause, one message: the server card in the app banner says it on chat and home, the Model pane on Settings.
     const serverDownSaid = gate.state === 'serverDown' && !gate.modelListUnread && (serverBanner || isSettingsRoute(route));
     const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck(), busy: rechecking };
-    const notice = serverDownSaid ? null : unreachable ? (
+    const notice = pending || serverDownSaid ? null : unreachable ? (
         <Presence show kind="height">
             <Notice
                 tone="warning"
@@ -123,6 +163,7 @@ export function SetupGate({
                 />
             </Presence>
         ) : (
+            <Presence show kind="height">
             <Notice
                 tone="danger"
                 message={
@@ -141,10 +182,11 @@ export function SetupGate({
                     busy: rechecking,
                 }}
             />
+            </Presence>
         );
     // The notice rides the ambient banner slot, so each main-pane screen shows it above its own header and the sidebar (banner={null}) never does.
     return under(
-        <GateUnreachableProvider value={unreachable}>
+        <GateReachProvider value={pending ? 'unknown' : unreachable ? 'unreachable' : null}>
         <GateRecheckProvider value={gate.state === 'serverDown' ? recheck : null}>
         <ScreenBannerProvider
             banner={
@@ -162,7 +204,7 @@ export function SetupGate({
             {children}
         </ScreenBannerProvider>
         </GateRecheckProvider>
-        </GateUnreachableProvider>,
+        </GateReachProvider>,
     );
 }
 

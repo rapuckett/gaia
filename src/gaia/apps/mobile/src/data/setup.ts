@@ -24,7 +24,7 @@ import { catalogOf, savedImage, savedVision, skipChanges, type Selection } from 
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
-import { queryKeys, requireClient, useSystemStatus } from './queries';
+import { queryKeys, requireClient, restartFailedStatus, useSystemStatus } from './queries';
 import { reachPc } from './reachPc';
 
 /** How often to re-read a running setup, as the web UI's setup screen does. */
@@ -148,6 +148,7 @@ export async function runSetupCheck(client: GaiaClient, options: SetupCheckOptio
  */
 export function useSetupGate(pcId?: string | null) {
     const client = useGaiaClient();
+    const queryClient = useQueryClient();
     const [gate, setGate] = useState<SetupGateState>({ state: 'checking' });
     const running = useRef<AbortController | null>(null);
     const [rechecking, setRechecking] = useState<AbortController | null>(null);
@@ -178,9 +179,10 @@ export function useSetupGate(pcId?: string | null) {
             });
             if (run.signal.aborted) return;
             running.current = null;
+            if (!gateUnreachable(next)) restartFailedStatus(queryClient);
             setGate((shown) => (gateUnreachable(shown) && gateUnreachable(next) ? shown : next));
         },
-        [stop],
+        [stop, queryClient],
     );
 
     /** Asks again with what is shown kept; `rechecking` is true meanwhile. */

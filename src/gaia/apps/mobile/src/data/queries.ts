@@ -205,6 +205,14 @@ export function resetBackendHealth(queryClient: QueryClient): void {
     statusHealthFor(queryClient).reset();
 }
 
+/** The PC has just answered: a status read that failed before that must not still say it's unreachable. */
+export function restartFailedStatus(queryClient: QueryClient): void {
+    const status = queryClient.getQueryState(queryKeys.systemStatus);
+    if (!status || (status.error === null && status.fetchFailureCount === 0)) return;
+    resetBackendHealth(queryClient);
+    void queryClient.resetQueries({ queryKey: queryKeys.systemStatus });
+}
+
 const statusHealthByClient = new WeakMap<QueryClient, StatusHealthTracker>();
 
 /** One tracker per query client, so every screen reading the status sees the same streak. */

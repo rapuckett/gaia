@@ -11,6 +11,7 @@ import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
 import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { useLookingAround } from '@/features/pairing/NeedsPc';
+import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
@@ -65,7 +66,9 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const redownload = useModelActions(picked?.downloadRetry ?? null, status.data);
     const { dismissed, dismiss, reconcile } = useBannerDismissedStore();
     useEffect(() => reconcile(picked), [picked?.id, picked?.dismissible, reconcile]); // eslint-disable-line react-hooks/exhaustive-deps
-    const shown = hideServerDown && isServerDownBanner(picked) ? null : picked;
+    // Until the launch check has an answer, nothing says the PC can't be reached.
+    const unsaid = useGateReach() === 'unknown' && picked?.id === 'unreachable';
+    const shown = unsaid || (hideServerDown && isServerDownBanner(picked)) ? null : picked;
     const cardShown = usePairAgainCardStore((s) => s.shown);
     // The Pair-again card already explains the problem.
     const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;

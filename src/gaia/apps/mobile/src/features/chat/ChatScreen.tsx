@@ -107,6 +107,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;
     // Until the chat's agent is known, nothing in it may be deleted to be asked again.
     const sessionLoading = !session.data;
+    // Nothing of this chat is on the phone yet; it opens by itself once the PC answers.
+    const waitsForPc = usePcReach() === 'unreachable' && (!session.data || !messages.data);
 
     const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
@@ -377,7 +379,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 }}
                 testID="chat-transcript-area"
             >
-                {session.isError ? (
+                {waitsForPc ? (
+                    <Presence show style={{ flex: 1 }}>
+                        <WaitsForPc message="mobileApp.unreachable.chat" fill />
+                    </Presence>
+                ) : session.isError ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (
                     <MessageList
