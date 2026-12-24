@@ -2714,9 +2714,12 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
-         "\n"
-         "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+     "The question appears above the message box with three answers. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
          "\n"
          "The answers:",
      "",
@@ -2778,7 +2781,7 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
      "When GAIA saves files in a folder this chat can't use yet, one question covers\n"
          "them. If it writes them in one step, the card lists every file: open a name to\n"
-         "read what will be saved, and **Show all 8 files** to see the whole list.\n"
+         "read what will be saved. Every file is listed by its whole path, never cut.\n"
          "\n"
          "| Button | What it covers |\n"
          "|---|---|\n"

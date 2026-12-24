@@ -247,7 +247,7 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         const dialog = screen.getByRole('alertdialog');
-        expect(screen.getByRole('heading')).toHaveTextContent('Allow writing a file?');
+        expect(screen.getByRole('heading')).toHaveTextContent('Save this file?');
         expect(screen.getByRole('button', { name: 'Always allow writing prompt-test.txt in this chat' })).toBeInTheDocument();
         expect(dialog).not.toHaveTextContent('write_file on');
     });
@@ -539,17 +539,22 @@ describe('PermissionPrompt heading and question in the UI language', () => {
     const path = { tool: PATH_ACCESS_TOOL, toolArgs: { path: 'C:\\Users\\me\\sales.csv', kind: 'file' } };
 
     it.each([
-        ['en', tool, 'Allow editing file?', 'editing file'],
-        ['ar', tool, 'هل تسمح بـ', 'editing file'],
-        ['en', { tool: 'write_file', toolArgs: {} }, 'Allow GAIA to use write_file?', 'write_file'],
-        ['ar', { tool: 'write_file', toolArgs: {} }, 'هل تسمح لـ GAIA باستخدام', 'write_file'],
-    ] as const)('words a tool prompt\'s heading in %s, the tool left to right', (locale, over, heading, ltr) => {
+        ['en', tool, 'Allow GAIA to use this tool?', 'editing file'],
+        ['ar', tool, 'هل تسمح لـ GAIA باستخدام هذه الأداة؟', 'editing file'],
+        ['en', { tool: 'write_file', toolArgs: {} }, 'Save this file?', null],
+        ['ar', { tool: 'write_file', toolArgs: {} }, 'هل تريد حفظ هذا الملف؟', null],
+    ] as const)('words a tool prompt\'s heading in %s as one sentence, a tool with none named in a row', (locale, over, heading, row) => {
         useChatStore.setState({ locale });
         useNotificationStore.getState().addNotification(request(over));
         render(<PermissionPrompt sessionId="chat-1" />);
         const title = screen.getByRole('heading');
         expect(title).toHaveTextContent(heading);
-        expect(title.querySelector('bdi[dir="ltr"]')).toHaveTextContent(ltr);
+        if (row) {
+            expect(screen.getByTestId('perm-row-tool')).toHaveTextContent(row);
+            expect(screen.getByTestId('perm-row-tool')).toHaveAttribute('dir', 'ltr');
+        } else {
+            expect(screen.queryByTestId('perm-row-tool')).toBeNull();
+        }
         if (locale === 'en') expect(title.textContent).toBe(heading);
     });
 
@@ -587,7 +592,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
         // The UI's bracketed English gloss sits in <small>; the sentence itself must be Arabic.
         const title = screen.getByRole('heading').cloneNode(true) as HTMLElement;
         title.querySelectorAll('small').forEach((g) => g.remove());
-        expect(stripIsolates(title.textContent!).trim()).toBe('هل تسمح بـ كتابة ملف؟');
+        expect(stripIsolates(title.textContent!).trim()).toBe('هل تريد حفظ هذا الملف؟');
         const always = screen.getAllByRole('button').map((b) => { const c = b.cloneNode(true) as HTMLElement; c.querySelectorAll('small').forEach((g) => g.remove()); return stripIsolates(c.textContent!).trim(); }).find((x) => x.startsWith('السماح دائمًا'));
         expect(always).toBe(button);
     });
@@ -604,7 +609,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
         render(<PermissionPrompt sessionId="chat-1" />);
         const heading = screen.getByRole('heading');
         const headingGloss = stripIsolates(heading.querySelector('small')?.textContent ?? '').trim();
-        expect(headingGloss).toBe('(Allow editing a file?)');
+        expect(headingGloss).toBe('(Change this file?)');
         expect(headingGloss).not.toMatch(/[\u0600-\u06FF]/);
 
         const { question } = permissionPromptText(notice, translator('ar'));
@@ -628,7 +633,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
         });
         useNotificationStore.getState().addNotification(notice);
         render(<PermissionPrompt sessionId="chat-1" />);
-        expect(screen.getByRole('heading')).toHaveTextContent('Permitir gravar um arquivo?');
+        expect(screen.getByRole('heading')).toHaveTextContent('Salvar este arquivo?');
         expect(permissionPromptText(notice, translator('pt-BR')).question).toBe(
             'O GAIA precisa da sua autorização antes de gravar um arquivo.',
         );
@@ -638,9 +643,9 @@ describe('PermissionPrompt heading and question in the UI language', () => {
     });
 
     it.each([
-        ['en', 'Allow creating an automation?', 'GAIA needs your OK before creating an automation.'],
-        ['es-419', '¿Permitir crear una automatización?', 'GAIA necesita tu aprobación antes de crear una automatización.'],
-        ['pt-BR', 'Permitir criar uma automação?', 'O GAIA precisa da sua autorização antes de criar uma automação.'],
+        ['en', 'Create this automation?', 'GAIA needs your OK before creating an automation.'],
+        ['es-419', '¿Crear esta automatización?', 'GAIA necesita tu aprobación antes de crear una automatización.'],
+        ['pt-BR', 'Criar esta automação?', 'O GAIA precisa da sua autorização antes de criar uma automação.'],
     ] as const)('asks to create an automation in plain words in %s, not with the backend label', (locale, heading, question) => {
         const notice = request({ tool: 'create_automation', toolLabel: 'Creating automation', toolArgs: {} });
         expect(permissionPromptText(notice, translator(locale))).toEqual({ heading, question });
@@ -649,7 +654,7 @@ describe('PermissionPrompt heading and question in the UI language', () => {
     it('asks about an automation in Arabic with no English in the sentence', () => {
         const notice = request({ tool: 'pause_automation', toolLabel: 'Pausing automation', toolArgs: {} });
         const heading = stripIsolates(permissionPromptText(notice, translator('ar')).heading).replace(/\([^)]*\)/g, '').trim();
-        expect(heading).toBe('هل تسمح بـ إيقاف مهمة تلقائية مؤقتًا؟');
+        expect(heading).toBe('هل تريد إيقاف هذه الأتمتة مؤقتًا؟');
     });
 
     it('gives every tool with a live step label an approval phrase too', () => {

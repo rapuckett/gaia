@@ -18,10 +18,10 @@ describe('notificationText', () => {
     it('codes a hidden character in an approval name inside its left-to-right isolate, as the card does', () => {
         const ask = { id: 'p1', type: 'permission_request', agentId: 'gaia', agentName: 'GAIA', title: '', message: '', tool: 'some_tool', toolLabel: 'inv\u200Doice' } as GaiaNotification;
         const { title, message } = notificationText(ask, translator('en'));
-        for (const line of [title, message]) {
-            expect(line).toContain(isolate('inv[U+200D]oice', 'ltr'));
-            expect(line).not.toContain('\u200D');
-        }
+        // A tool with no sentence of its own keeps a generic title; the name rides in the message.
+        expect(title).not.toContain('\u200D');
+        expect(message).toContain(isolate('inv[U+200D]oice', 'ltr'));
+        expect(message).not.toContain('\u200D');
     });
 
     it('codes an override in an error while keeping its isolate', () => {
