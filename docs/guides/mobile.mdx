@@ -47,8 +47,8 @@ the phone when you switch to another PC or forget that one.
 
 ## What the phone does
 
-- Read and continue your chats, start new ones, attach photos, and stop a reply. A first message
-  sent while GAIA is still starting waits, then goes out on its own.
+- Read and continue your chats, start new ones, attach photos, and stop a reply. Messages
+  sent while GAIA is still starting wait, then go out on their own.
 - Approve or deny permission requests, answer GAIA's questions, and see notifications.
 - See which chats are running, waiting for you or done, including ones you started on the PC. While
   the app is open, a banner tells you when one needs your approval, asks a question or finishes.
@@ -66,7 +66,25 @@ Answers show formulas as their TeX source, and HTML as the text it was written a
 audio GAIA made show a note instead: open the chat in GAIA on your PC to see or play them.
 
 If a chat you have open can't be refreshed, its messages stay on screen under a note that says so,
-with **Try again**.
+with **Try again**. The chat catches up by itself once your PC answers again.
+
+A message you send while your PC can't be reached stays in the chat, with a note that GAIA can't
+tell yet whether your PC got it. When your PC is back, GAIA checks. If your PC has the message, the
+chat goes on as usual. If it doesn't, the message shows as **Not sent** with **Send again**: GAIA
+never sends it by itself. If the chat hadn't loaded on the phone and already has a message with the
+same text, GAIA asks you to check the chat first. Unsent messages stay on the phone if you close the app, until you send or
+remove them, delete the chat, or forget that PC.
+
+You can also send while GAIA on your PC is still starting, in a new chat or an open one. Your
+messages wait above the box, marked **Sends when GAIA is ready.**, then go out by themselves, in
+order and once each. **Edit** takes one back into the box, and the X removes it. If GAIA can't start, they
+show as **Not sent** with the reason. If you close the app while they wait, they come back as
+**Not sent** and go out only when you press **Send again**. Attaching files and voice mode
+turn on once GAIA is ready.
+
+If you ask a question again and the new try fails, the earlier answer stays in the chat. If the
+question then shows as **Not sent**, **Send again** still replaces the earlier question and answer,
+unless the chat has gone on since: then it's sent as a new message.
 
 ## What stays on the PC
 

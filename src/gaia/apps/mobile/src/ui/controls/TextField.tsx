@@ -36,6 +36,8 @@ export interface TextFieldProps {
     errorTone?: 'danger' | 'warning';
     multiline?: boolean;
     maxLines?: number;
+    /** Points the text may take where less than `maxLines` fits; at least one line stays. */
+    maxHeight?: number;
     returnKeyType?: ReturnKeyTypeOptions;
     /** `number-pad` for whole numbers. */
     keyboardType?: KeyboardTypeOptions;
@@ -80,6 +82,7 @@ export function TextField({
     errorTone = 'danger',
     multiline,
     maxLines = 6,
+    maxHeight: roomHeight = Infinity,
     returnKeyType,
     keyboardType,
     onSubmitEditing,
@@ -139,7 +142,9 @@ export function TextField({
     const largeText = fontScale >= LARGE_TEXT_SCALE;
     const grownHeight = lineHeight * maxLines * Math.min(fontScale, maxFontSizeMultiplier ?? fontScale) + 24;
     // At large sizes a tall field would push everything else off screen, so it scrolls sooner.
-    const maxHeight = largeText ? Math.min(grownHeight, windowHeight * 0.25) : grownHeight;
+    const usualHeight = largeText ? Math.min(grownHeight, windowHeight * 0.25) : grownHeight;
+    const oneLine = lineHeight * Math.min(fontScale, maxFontSizeMultiplier ?? fontScale) + 16;
+    const maxHeight = Math.min(usualHeight, Math.max(oneLine, bare ? 40 : 48, roomHeight));
     // A programmatic value (a restored or prefilled draft) fires no change event, so the box is sized from its own line breaks and, where the platform reports it, the measured text.
     const paddingV = bare ? 8 : 12;
     const [contentHeight, setContentHeight] = useState(0);

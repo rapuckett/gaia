@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
-import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError } from '@/api/errors';
 import type { DeviceChange } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -15,7 +15,7 @@ import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { NewChatScreen } from '@/features/new-chat';
 import { useT } from '@/i18n/useT';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
-import { Screen, ScreenBannerProvider, Stack, UIProvider } from '@/ui';
+import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 import type { RouteOrigin } from './homeNetwork';
 import { NeedsPcScreen } from './NeedsPcRoute';
@@ -37,7 +37,6 @@ const LONG_NAME = 'The big workstation in the upstairs office next to the printe
 export interface PairingScene {
     name: string;
     chosen: RouteOrigin;
-    banner?: boolean;
     /** A second paired PC with the same name, on the same host at another port. */
     twin?: boolean;
     /** What the PC answers for "Changes made from this phone"; the list starts open. */
@@ -94,7 +93,6 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     'route-tailnet': { name: 'Studio PC', chosen: TAILNET },
     'route-tailnet-long-name': { name: LONG_NAME, chosen: TAILNET },
     'two-pcs-same-host': { name: 'air', chosen: HOME, twin: true },
-    'unreachable-away': { name: 'Studio PC', chosen: TAILNET, banner: true },
     'changes-loading': { name: 'Studio PC', chosen: HOME, changes: 'loading' },
     'changes-empty': { name: 'Studio PC', chosen: HOME, changes: [] },
     'changes-few': { name: 'Studio PC', chosen: HOME, changes: CHANGES },
@@ -133,7 +131,7 @@ function connectionOf(scene: PairingScene): ConnectionConfig {
     };
 }
 
-/** The real Your PCs screen, or the connection banner, on a fake paired PC whose chosen address is the scene's. */
+/** The real Your PCs screen on a fake paired PC whose chosen address is the scene's. */
 export function PairingSceneView({ scene }: { scene: PairingScene }) {
     if (scene.localNetwork) {
         return (
@@ -255,33 +253,16 @@ function PairedPcSceneView({ scene }: { scene: PairingScene }) {
         };
         setPairingService({ list: async () => (scene.twin ? [pc, twin] : [pc]) } as never);
         const fake = createFakeClient({ deviceChanges: scene.changes });
-        return scene.banner
-            ? {
-                  ...fake,
-                  getSystemStatus: async () => {
-                      throw new GaiaNetworkError(scene.chosen.origin, new Error('no answer'));
-                  },
-              }
-            : fake;
+        return fake;
     });
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ConnectionOverride.Provider value={connectionOf(scene)}>
-                        {scene.banner ? (
-                            <ScreenBannerProvider banner={null}>
-                                <Screen scroll>
-                                    <Stack padding="lg">
-                                        <ConnectionBanner />
-                                    </Stack>
-                                </Screen>
-                            </ScreenBannerProvider>
-                        ) : (
-                            <ScreenBannerProvider banner={null}>
-                                <PairedPcsScreen onAdd={() => undefined} changesInitial={scene.changesAll ? 'all' : scene.changes ? 'open' : undefined} />
-                            </ScreenBannerProvider>
-                        )}
+                        <ScreenBannerProvider banner={null}>
+                            <PairedPcsScreen onAdd={() => undefined} changesInitial={scene.changesAll ? 'all' : scene.changes ? 'open' : undefined} />
+                        </ScreenBannerProvider>
                     </ConnectionOverride.Provider>
                 </UIProvider>
             </GaiaClientProvider>

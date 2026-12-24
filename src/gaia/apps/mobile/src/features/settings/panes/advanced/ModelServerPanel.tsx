@@ -8,8 +8,9 @@ import { isolate } from '@webui/i18n/registry';
 import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn } from '@webui/utils/modelServer.core';
 
 import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBackend } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Button, LabelValueRow, Ltr, Notice, SegmentedControl, Stack, Text, Presence } from '@/ui';
 
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
@@ -54,12 +55,7 @@ export function ModelServerPanel() {
 
     if (query.isPending) {
         return (
-            <Row align="start" gap="sm">
-                <FirstLine role="label">
-                    <Spinner />
-                </FirstLine>
-                <Text role="label" tone="muted">{t('settings.server.checkingServer')}</Text>
-            </Row>
+            <PcLoading label={t('settings.server.checkingServer')} />
         );
     }
     if (!info && isPcRefusal(query.error)) return <PcOnlyNotice testID="advanced-server-pc-only" />;

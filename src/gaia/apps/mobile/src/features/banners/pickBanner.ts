@@ -46,7 +46,8 @@ const gb = (bytes: number, digits: number) => (bytes / 1e9).toFixed(digits);
 
 const SLOW = (t: Translate): Banner => ({ id: 'slow', tone: 'warning', title: t('banner.slow'), message: t('banner.slowHint'), retry: true });
 
-const UNREACHABLE = (t: Translate): Banner => ({ id: 'unreachable', tone: 'danger', title: t('banner.unreachable'), message: t('banner.unreachableHint'), retry: true });
+/** Shown as the warning sign in the headers, never as a banner. */
+const UNREACHABLE = (t: Translate): Banner => ({ id: 'unreachable', tone: 'warning', title: t('mobileApp.pairing.off.title') });
 
 /**
  * The one banner the app shows, in the web's ConnectionBanner order (NTF-08..13):
@@ -60,7 +61,7 @@ export function pickBanner(
     fetchError: unknown,
     t: Translate,
     goalStoreError?: string | null,
-    pick?: { load?: PickLoad | null; name?: string | null; awayHint?: boolean; slow?: boolean; slowPending?: boolean; lost?: boolean; stalled?: boolean; modelNames?: Record<string, string> },
+    pick?: { load?: PickLoad | null; name?: string | null; slow?: boolean; slowPending?: boolean; lost?: boolean; stalled?: boolean; modelNames?: Record<string, string> },
 ): Banner | null {
     // An unreachable PC's last status is stale; the web drops it too (App.tsx applyStatus).
     if (fetchError && !pick?.slowPending && (pick?.lost || fetchError instanceof GaiaNetworkError)) status = undefined;
@@ -119,11 +120,9 @@ export function pickBanner(
                 retry: true,
             };
         }
-        // The PC itself not answering reads as the setup gate does; the assistant wording is for a PC that answers.
-        if (fetchError instanceof GaiaNetworkError) {
-            return { id: 'unreachable', tone: 'danger', title: t('mobileApp.pairing.off.title'), message: t(pick?.awayHint ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body'), retry: true };
-        }
-        return UNREACHABLE(t);
+        if (fetchError instanceof GaiaNetworkError) return UNREACHABLE(t);
+        // A PC that answers, but not with its status.
+        return { id: 'backendError', tone: 'danger', title: t('banner.unreachable'), message: t('banner.unreachableHint'), retry: true };
     }
     if (!status) return pick?.stalled ? SLOW(t) : null;
 

@@ -29,7 +29,6 @@ const EXPECTED: Record<string, string> = {
     'route-tailnet': t('mobileApp.pairing.route.tailnet'),
     'route-tailnet-long-name': t('mobileApp.pairing.route.tailnet'),
     'two-pcs-same-host': t('mobileApp.pairing.pcs.use'),
-    'unreachable-away': t('mobileApp.pairing.unreachable.away'),
     'changes-loading': t('mobileApp.devices.changesTitle'),
     'changes-empty': t('settings.devices.changesNone'),
     'changes-few': t('settings.devices.change.localOnlyOff'),

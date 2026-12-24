@@ -79,10 +79,12 @@ async function queuedThenPcGone() {
     await type('Fourth one.');
     await screen.findByText(/Working on Fourth one/);
     await type('Fifth one.');
-    const queued = useComposerQueueStore.getState().byChat[CHAT]![0]!;
     pcUp = false;
     await act(async () => drop());
     await advance(0);
+    // It is Not sent once the chat, read again, shows the PC doesn't have it.
+    await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]).toEqual([expect.objectContaining({ text: 'Fifth one.', state: 'failed' })]));
+    const queued = useComposerQueueStore.getState().byChat[CHAT]![0]!;
     return {
         client,
         queued,
@@ -164,7 +166,6 @@ describe('ChatScreen: a queued message when the PC goes away', () => {
 
     it('shows the message as Not sent with Send again, instead of losing it', async () => {
         const { queued, teardown } = await queuedThenPcGone();
-        await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]).toEqual([expect.objectContaining({ id: queued.id, text: 'Fifth one.', state: 'failed' })]));
         expect(await screen.findByTestId(`queued-${queued.id}`)).toBeTruthy();
         expect(screen.getByText('Fifth one.')).toBeTruthy();
         expect(screen.getAllByText(/Not sent/).length).toBeGreaterThan(0);

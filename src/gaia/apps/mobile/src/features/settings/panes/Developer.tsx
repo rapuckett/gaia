@@ -11,8 +11,9 @@ import type { Settings } from '@webui/types';
 import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
 import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
 import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Badge, Card, Ltr, Notice, Row, Spinner, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
+import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { openSettings } from '../openSettings';
@@ -34,7 +35,7 @@ export default function Developer() {
                         <CoderCard settings={data} />
                     </>
                 ) : settings.isPending ? (
-                    <Spinner />
+                    <PcLoading label={t('settings.loading')} />
                 ) : isPcRefusal(settings.error) ? (
                     <PcOnlyNotice testID="developer-pc-only" />
                 ) : (

@@ -362,10 +362,11 @@ public:
     /// Files the answer says were created or saved, as written in it.
     static std::vector<std::string> claimedFiles(const std::string& answer);
 
-    /// Where chat for `modelId` at `baseUrl` is answered, as the prompt states it: this
-    /// machine, or the named cloud provider and what is sent there.
+    /// Where chat for `modelId` at `baseUrl` is answered, as the prompt states it: the named cloud
+    /// provider and what is sent there; the user's own computer only when `provenLocal`
+    /// (Agent::provenLocal); otherwise that GAIA can't tell.
     static std::string inferenceLocation(const std::string& modelId, const std::string& baseUrl,
-                                         const std::string& cloudProvider = "");
+                                         const std::string& cloudProvider = "", bool provenLocal = false);
 
     /// Whether the user's own words this turn forbid acting ("use no tools", "plan only").
     static bool asksForNoAction(const std::string& request);

@@ -614,6 +614,14 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     ```
 
     `lemonade_probe` tells clients why Lemonade is or isn't reachable: `ok`, `down` (nothing listening, so it needs starting), `timed_out` (running but busy, or the probes ran past their 20-second budget), or `error` (Lemonade answered with an error, or the probe failed some other way; see `lemonade_error`).
+
+    `default_model_place` says where `default_model_name` runs: `this_pc` only for
+    a model GAIA declares or one Lemonade has listed with a recipe that runs on its
+    own machine (a Lemonade you run on another computer counts as yours), `cloud`,
+    or `unknown` when nothing read so far proves either. It is `null` when no model
+    is named. For an unplaced model the probe reads Lemonade's full model list once,
+    which can settle it. `default_model_is_cloud` is `true` unless the place is
+    `this_pc`, so a client that reads only it never treats an unknown model as local.
   </Accordion>
 
   <Accordion title="GET /api/health">
