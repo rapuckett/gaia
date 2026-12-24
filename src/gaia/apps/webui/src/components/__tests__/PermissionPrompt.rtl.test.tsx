@@ -60,6 +60,15 @@ describe('permission prompt in Arabic', () => {
         expect(permCss).toMatch(/\.perm-card-command\s*{[^}]*display:\s*block;[^}]*text-align:\s*start/);
     });
 
+    it('draws each right-to-left word of a command in its own isolate, in written order', () => {
+        prompt({ tool: 'run_shell_command', toolArgs: { command: 'cp \u05D0 \u05D1 && echo "\u0645\u0644\u0641\u0661"' } });
+        const command = screen.getByTestId('perm-command');
+        expect(command).toHaveAttribute('dir', 'ltr');
+        expect([...command.querySelectorAll('bdi[data-run="rtl"]')].map((el) => [el.getAttribute('dir'), el.textContent]))
+            .toEqual([['rtl', '\u05D0'], ['rtl', '\u05D1'], ['rtl', '\u0645\u0644\u0641']]);
+        expect(command.textContent).toBe('cp \u05D0 \u05D1 && echo "\u0645\u0644\u0641\u0661"');
+    });
+
     it('asks in Arabic, the tool kept left to right', () => {
         prompt({ tool: 'some_new_tool', toolLabel: 'editing file', toolArgs: { file_path: 'a.txt', old_content: 'a', new_content: 'b' } });
         const title = screen.getByRole('heading');
