@@ -152,7 +152,8 @@ describeNative('the cloud question for messages the phone sends', () => {
         await cancel();
         expect(states('a')).toEqual(['A1:failed', 'A2:queued']);
         expect(undecided()).toEqual([]);
-        expect(banner()).toMatchObject({ sessionId: 'a', event: 'notSent', title: t('queue.notSentBare') });
+        expect(banner()).toMatchObject({ sessionId: 'a', event: 'notSent', title: 'A message in \u2068Chat a\u2069 wasn\'t sent.' });
+        expect(banner()!.message).toBeUndefined();
         await advance(POLLED_MS);
         await advance(POLLED_MS);
         expect(asks()).toEqual([]);

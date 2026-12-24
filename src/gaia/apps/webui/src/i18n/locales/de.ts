@@ -6393,6 +6393,7 @@ const messages: Messages = {
     'mobileApp.skills.shareLink': 'Link teilen',
     'mobileApp.skills.trustBody': 'Skills aus einem Link stammen von jemand anderem. Die Anweisungen eines Skills steuern, was GAIA mit deinen Dateien, deiner Shell und deinen Konten macht, und ein Skill mit Code führt ihn auf deinem PC aus. GAIA prüft jeden Skill und lehnt ab, was die Prüfung blockt, aber eine Prüfung ist keine Garantie. Lies zuerst, was sie tun.',
     'mobileApp.spend.limitInvalid': 'Gib einen Betrag über null ein, etwa 20.',
+    'mobileApp.banner.notSentIn': 'Eine Nachricht in \u2068{chat}\u2069 wurde nicht gesendet.',
     'mobileApp.banner.openChat': 'Chat öffnen',
     'mobileApp.settings.languageSwitch.androidBody': 'Tippe auf Schließen und öffne GAIA dann erneut. Es startet auf {language}.',
     'mobileApp.settings.languageSwitch.androidTitle': 'GAIA schließen, um zu {language} zu wechseln',

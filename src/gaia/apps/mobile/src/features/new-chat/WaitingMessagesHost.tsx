@@ -99,11 +99,10 @@ function useNotSentNotice(pathname: string): void {
                 });
                 if (chat === undefined) return;
                 const now = live.current;
-                const title = now.t('queue.notSentBare');
                 // Its chat shows the message under that line.
-                if (chat === (isStartPage(now.pathname) ? NEW_CHAT : activeChatId(now.pathname))) return AccessibilityInfo.announceForAccessibility(title);
-                const message = chat === NEW_CHAT ? now.t('mobileApp.cloudConsent.jobStopped') : now.sessions?.find((s) => s.id === chat)?.title || now.t('docs.untitledChat');
-                useChatAlertBannerStore.getState().show({ sessionId: chat || null, event: 'notSent', tone: 'warning', title, message });
+                if (chat === (isStartPage(now.pathname) ? NEW_CHAT : activeChatId(now.pathname))) return AccessibilityInfo.announceForAccessibility(now.t('queue.notSentBare'));
+                const name = chat === NEW_CHAT ? now.t('sidebar.newChat') : now.sessions?.find((s) => s.id === chat)?.title || now.t('docs.untitledChat');
+                useChatAlertBannerStore.getState().show({ sessionId: chat || null, event: 'notSent', tone: 'warning', title: now.t('mobileApp.banner.notSentIn', { chat: name }) });
             }),
         [],
     );
