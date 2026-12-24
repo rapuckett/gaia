@@ -30,7 +30,8 @@ function wrapper({ children }: { children: ReactNode }) {
 
 type Node = ReturnType<typeof screen.getByTestId> | string;
 const flat = (node: Node): string => (typeof node === 'string' ? node : node.children.map(flat).join(''));
-const textOf = (testID: string) => flat(screen.getByTestId(testID)).replace(ISOLATES, '');
+// The facts are hidden from screen readers inside a row that reads them.
+const textOf = (testID: string) => flat(screen.getByTestId(testID, { includeHiddenElements: true })).replace(ISOLATES, '');
 
 async function show(options: Parameters<typeof fakeOfflineEngine>[1], props: { current?: 'small' | 'large' | null; early?: boolean } = {}) {
     const engine = fakeOfflineEngine(READY_FOLDER, options);
@@ -99,17 +100,16 @@ describeNative('the model sheet\'s "On this phone" group', () => {
         expect(screen.getByTestId('phone-model-row-large')).toBeDisabled();
     });
 
-    it('tags Small "Experimental" with its note and Large "Early", and drops Early and its line with the flag off', async () => {
+    it('tags Small "Experimental" with its note, Large with nothing, and says Early in the lede unless the flag is off', async () => {
         await show({ smallDownload: downloadState('ready', {}, 'small') });
         expect(screen.getAllByText('Experimental')).toHaveLength(1);
-        expect(textOf('phone-model-note-small')).toBe('Smaller and faster, but makes more mistakes than Qwen4 35B. Check important answers.');
+        expect(textOf('phone-model-note-small')).toBe('Smaller, but makes more mistakes than Qwen4 35B. Check important answers.');
         expect(screen.queryByTestId('phone-model-note-large')).toBeNull();
-        expect(screen.getAllByText('Early')).toHaveLength(1);
-        expect(screen.getAllByLabelText('Early: still being tested on phones').length).toBeGreaterThanOrEqual(1);
+        expect(screen.queryByText('Early')).toBeNull();
+        expect(screen.getByTestId('phone-model-row-large').props.accessibilityLabel).not.toContain('Early');
         expect(textOf('phone-model-early-lede')).toBe("Early: answers can be slower or less reliable than on your PC while it's being tested.");
         stopFollowingDownloads();
         await show({ smallDownload: downloadState('ready', {}, 'small') }, { early: false });
-        expect(screen.queryAllByText('Early')).toHaveLength(0);
         expect(screen.queryByTestId('phone-model-early-lede')).toBeNull();
     });
 

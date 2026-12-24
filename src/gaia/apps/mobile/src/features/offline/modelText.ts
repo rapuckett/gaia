@@ -9,13 +9,13 @@ import type { Fact } from '@/ui';
 import { size } from './downloadText';
 import { OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
 
-/** A model row's bullets. Bare, so each stays one line in Arabic too. */
+/** A model row's bullets. Only the label carries the English, and the value is bare, so each stays one line in Arabic too. */
 export function modelFacts(t: Translate, key: OfflineModelKey): Fact[] {
     const { bytes, memory } = OFFLINE_MODELS[key];
     const need = memory.kind === 'physical' ? 'mobileApp.offline.stat.needsPhone' : 'mobileApp.offline.stat.needsFree';
     return [
-        { label: t.bare('mobileApp.offline.stat.download'), value: size(bytes) },
-        { label: t.bare('mobileApp.offline.stat.memory'), value: t.bare(need, { size: isolate(memory.label, 'ltr') }) },
+        { label: `${t('mobileApp.offline.stat.download')}:`, value: size(bytes) },
+        { label: `${t('mobileApp.offline.stat.memory')}:`, value: t.bare(need, { size: isolate(memory.label, 'ltr') }) },
     ];
 }
 

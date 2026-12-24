@@ -305,7 +305,7 @@ describeNative('the Small and Large picker', () => {
 
     it('lists both by name with their bullets, tags Small alone Experimental and notes why', async () => {
         await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') });
-        expect(rowText('small')).toBe('Qwen3.5 2BExperimentalSmaller and faster, but makes more mistakes than Qwen4 35B. Check important answers.•Download:1.3 GB•Memory:needs 2 GB free');
+        expect(rowText('small')).toBe('Qwen3.5 2BExperimentalSmaller, but makes more mistakes than Qwen4 35B. Check important answers.•Download:1.3 GB•Memory:needs 2 GB free');
         expect(rowText('large')).toBe('Qwen4 35B•Download:46.9 GB•Memory:needs an 8 GB phone');
         expect(screen.getByRole('radio', { name: /^Qwen3\.5 2B.*Experimental.*Download: .*1\.3 GB/, checked: true })).toBeTruthy();
         expect(screen.getByRole('radio', { name: /^.?Qwen4 35B/, checked: false })).toBeTruthy();

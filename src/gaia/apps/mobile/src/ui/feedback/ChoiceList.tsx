@@ -133,7 +133,7 @@ export function ChoiceList(props: ChoiceListProps) {
                                         {second}
                                     </Text>
                                 ) : null}
-                                {o.facts ? <FactList facts={o.facts} testID={props.testID ? `${props.testID}-option-${o.value}-facts` : undefined} /> : null}
+                                {o.facts ? <FactList facts={o.facts} spaced={!!second} silent testID={props.testID ? `${props.testID}-option-${o.value}-facts` : undefined} /> : null}
                                 {o.note ? (
                                     <Text role="caption" tone={o.note.tone} testID={props.testID ? `${props.testID}-option-${o.value}-note` : undefined}>
                                         {o.note.text}

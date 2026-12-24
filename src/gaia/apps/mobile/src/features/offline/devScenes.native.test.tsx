@@ -59,7 +59,7 @@ const SAYS: Record<string, RegExp> = {
     'import-checking': /^Checking the copied files \(12 of 37\)\.$/,
     'import-bad-hash': /^model-00006-of-00011\.safetensors from the copied folder didn't match, so GAIA is downloading just that file again over Wi\u2011Fi\.$/,
     'import-done': /^The copied model folder is in place\.$/,
-    picker: /^Smaller and faster, but makes more mistakes than Qwen4 35B\. Check important answers\.$/,
+    picker: /^Smaller, but makes more mistakes than Qwen4 35B\. Check important answers\.$/,
     'picker-large-refused-memory': /^Needs 8 GB of memory; this phone has 4 GB\.$/,
     'picker-large-refused-storage': /^Needs 48\.9 GB free; this phone has 10\.2 GB\.$/,
     'small-downloading': /^700 MB of 1\.3 GB · about 8 min left$/,

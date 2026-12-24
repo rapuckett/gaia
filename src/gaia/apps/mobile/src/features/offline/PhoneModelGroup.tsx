@@ -13,7 +13,7 @@ import { Check, Smartphone } from '@/ui/icons';
 import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { size, statusLine } from './downloadText';
-import { EarlyBadge, ExperimentalBadge, ON_DEVICE_EARLY } from './early';
+import { ExperimentalBadge, ON_DEVICE_EARLY } from './early';
 import { OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
 import { modelFacts, modelNote } from './modelText';
 import { useOfflineStore } from './offlineStore';
@@ -66,7 +66,7 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
         const percent = download && download.totalBytes > 0 ? Math.min(100, Math.floor((download.receivedBytes / download.totalBytes) * 100)) : 0;
         const facts = modelFacts(t, key);
         const note = modelNote(t, key);
-        const tag = model.experimental ? t('setup.label.experimental') : showEarly ? t('mobileApp.models.earlyLabel') : null;
+        const tag = model.experimental ? t('setup.label.experimental') : null;
         // The bullets say the size; this line is only what has happened to it.
         const meta = ready
             ? t('mobileApp.offline.model.downloaded')
@@ -118,14 +118,14 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                                             <Text role="ui" weight={picked ? 'semibold' : 'medium'} tone={refusal ? 'muted' : undefined} numberOfLines={2}>
                                                 {model.name}
                                             </Text>
-                                            {model.experimental ? <ExperimentalBadge /> : <EarlyBadge early={showEarly} />}
+                                            {model.experimental ? <ExperimentalBadge /> : null}
                                         </Row>
                                         {note ? (
                                             <Text role="caption" tone="muted" testID={`phone-model-note-${key}`}>
                                                 {note}
                                             </Text>
                                         ) : null}
-                                        <FactList facts={facts} testID={`phone-model-facts-${key}`} />
+                                        <FactList facts={facts} spaced={!!note} silent testID={`phone-model-facts-${key}`} />
                                         {meta ? (
                                             <Text role="caption" tone={metaTone} testID={`phone-model-meta-${key}`}>
                                                 {meta}
