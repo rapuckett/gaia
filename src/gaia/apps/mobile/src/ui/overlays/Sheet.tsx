@@ -21,15 +21,17 @@ export interface SheetProps {
     scrollToEnd?: boolean;
     /** Caps how far the title grows with the system text size. */
     maxScale?: number;
+    /** Shows over a sheet already open here instead of waiting for it to close: for a question that sheet's own action waits on. */
+    over?: boolean;
 }
 
 // Renders nothing in place: the content shows in the SheetHost, one sheet at a time, except that a sheet opened from inside another shows over it.
-export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, maxScale }: SheetProps) {
+export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, maxScale, over }: SheetProps) {
     const id = useId();
     const scope = useSheetScope();
     const parent = useParentSheet();
     useEffect(() => {
-        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, maxScale, scope, parent });
+        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, maxScale, scope, parent, over });
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);

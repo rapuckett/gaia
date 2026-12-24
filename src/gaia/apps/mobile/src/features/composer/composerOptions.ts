@@ -15,6 +15,6 @@ export interface ComposerOptions {
     internet?: { kind: 'switch'; on: boolean; onChange(on: boolean): void } | { kind: 'chat'; sessionId: string; onDetails(): void };
     /** A new chat can be private: not saved to memory, not even its first message. A disabled row says why in `note`. */
     private?: { on: boolean; onChange(on: boolean): void; disabled?: boolean; note?: string; memory?: 'on' | 'off' | 'unknown' };
-    /** Where the chat runs, for the "Runs on" row; pressing it opens Settings › Run mode. */
-    runsOn?: { place: string | MessageRef; onOpen(): void };
+    /** Where the chat runs, for the "Runs on" row, or only the model when the PC can't say where; pressing it opens Settings › Run mode. */
+    runsOn?: { place: string | MessageRef; onOpen(): void } | { place: null; model: string; onOpen(): void };
 }

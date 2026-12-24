@@ -65,6 +65,13 @@ describeNative('the composer menu', () => {
         expect(screen.getByLabelText('Runs on: your PC · Local', opts)).toBeTruthy();
     });
 
+    it('names only the model when the PC cannot say where it runs', async () => {
+        await mount({ options: { runsOn: { place: null, model: 'Gemma 4 E4B', onOpen: noop } }, attachments: ATTACHMENTS });
+        await fireEvent.press(screen.getByTestId('composer-attach', opts));
+        expect(screen.getByLabelText(/^Model: .*Gemma 4 E4B/, opts)).toBeTruthy();
+        expect(screen.queryByText(/Runs on|Unknown|Not known/, opts)).toBeNull();
+    });
+
     it('Runs on opens Settings › Run mode', async () => {
         await mount({ options: { runsOn: RUNS_ON }, attachments: ATTACHMENTS });
         await fireEvent.press(screen.getByTestId('composer-attach', opts));

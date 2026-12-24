@@ -10,6 +10,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useClearAllMemory, useReinitializeMemory, useUpdateMemorySettings } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { plainFailureText, useT } from '@/i18n/useT';
 import { Badge, Button, Card, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Shield } from '@/ui/icons';
@@ -104,6 +105,8 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
         }
     };
 
+    // Only builds with the on-phone engine (TestFlight) call memory a beta; the store build never does.
+    const showBeta = offlineEngineAvailable();
     const toggle = (kind: Beta, on: boolean) => (on ? turnOff(kind) : setBeta(kind));
     const betaConfig = beta ? BETA[beta] : null;
     const dangerConfig = danger ? DANGER[danger] : null;
@@ -112,7 +115,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
         <Stack gap="md" testID="memory-admin">
             <Row gap="sm" wrap>
                 <SectionTitle icon={Shield} title={t('mem.settings.title')} />
-                <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
+                {showBeta ? <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /> : null}
             </Row>
             <Card>
                 <Stack gap="md">
@@ -184,7 +187,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 }
             >
                 <Stack gap="sm">
-                    <Row><Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /></Row>
+                    {showBeta ? <Row><Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /></Row> : null}
                     <Text role="body">{t(betaConfig?.description ?? 'mem.beta.memory.desc')}</Text>
                     {betaConfig?.bullets.map((key) => (
                         <Text key={key} role="body" tone="secondary">{`• ${t(key)}`}</Text>

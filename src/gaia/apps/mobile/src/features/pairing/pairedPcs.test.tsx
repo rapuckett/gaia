@@ -11,7 +11,7 @@ import { useConnectionStore } from '@/state/connection';
 import { markPcReached, readLastReached } from '@/state/pcLastReached';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 
-import { useForgetPc } from './pairedPcs';
+import { forgetPc, useForgetPc } from './pairedPcs';
 import { setPairingService } from './registry';
 import type { PairedPc, PairingService } from './service';
 
@@ -49,6 +49,17 @@ describe('useForgetPc', () => {
         await act(async () => { await result.current.mutateAsync(pc('pc-a', 'https://192.168.1.20:4243')); });
         expect(await readNewChatDraft('pc-a')).toBe('');
         expect(await readNewChatDraft('pc-b')).toBe('for B');
+    });
+
+    it('still clears the draft when what was allowed for the PC could not be saved', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await AsyncStorage.clear();
+        setPairingService({ forget: jest.fn(async () => {}) } as unknown as PairingService);
+        writeNewChatDraft('pc-a', 'for A');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
+        await forgetPc('pc-a');
+        expect(await readNewChatDraft('pc-a')).toBe('');
     });
 
     it("removes the forgotten PC's last-reached time and keeps the others'", async () => {
