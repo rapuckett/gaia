@@ -32,7 +32,7 @@ changing the app.
 | Chat | A reply's ⋯ menu has Report this answer, which opens a draft in the phone's own mail app. | The whole report is in the draft, to read and change before sending; the app sends nothing itself. |
 | Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
 | Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
-| Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No audio goes to the PC, and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The "your voice never leaves this phone" promise has to stay true. |
+| Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No voice audio goes to the PC (a video you attach is a file, and goes with its sound), and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The promise that speech is turned into text on this phone has to stay true. |
 | Voice | Settings › Models › Voice lists the phone's languages and voices, with a preview, not the PC's speech models and Kokoro voices. | The phone speaks and listens with its own engine, so the PC's models don't apply. |
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
@@ -55,6 +55,7 @@ changing the app.
 | Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
 | Documents | The library shows files, not a folder's background indexing job with per-file progress. | The index-job routes stay closed to phones until a security review. |
 | Permissions | An approval card shows what will run in its own box above the answers, wrapped, with a count of the lines below its edge. Above the keyboard, a card with no room for that box offers "Hide the keyboard to answer" in place of the answers. Where notes come first and leave no room for the first lines of what runs, Allow waits until they have been scrolled to, clear of the faded edge, and says so. A running screen reader needs no scroll. Long runs of blanks are counted (`[␣ ×40]`), and arguments the card names nowhere else are listed. | A phone has room for one or the other, and an answer must never show without what it answers. |
+| Permissions | A request over 500 lines, or 1,000 rows once wrapped to the phone, offers only Deny. The PC can still allow it. | It is too long to read on a phone. |
 | Permissions | After Full access, the note sits at the top of the waiting card (PRM-12). | The permission sheet closes, so the card is all that's on screen. |
 
 ## Quick start
@@ -218,6 +219,8 @@ the native fingerprint needs a new build.
   Apple team, set `GAIA_IOS_BUNDLE_ID` (production) and `GAIA_IOS_BUNDLE_ID_DEV` (development) to
   your App IDs; they change the iOS bundle id only, and fastlane checks the generated project
   against them.
+- **iPad.** Builds support the iPad unless `GAIA_IOS_TABLET=0`, which makes an iPhone-only build
+  (unset, empty or `1` keeps the iPad).
 - **`ios/` and `android/` are generated** by `npx expo prebuild` from `app.config.ts` and
   `plugins/`, and never committed.
 - **Plain HTTP is for development only, and stays local:** iOS allows the local network, Android

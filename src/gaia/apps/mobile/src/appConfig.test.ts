@@ -10,7 +10,7 @@ import { DEVELOPMENT_SCHEME } from '@/features/dev/devGallery';
 import { LOCALES } from '@webui/i18n/registry';
 import { colors } from '@/ui/tokens/generated';
 
-import appConfig, { readAndroidAppId, readApsEnvironment, readIosBundleId, readAppEnv, readPushConfig, type AppEnv } from '../app.config';
+import appConfig, { readAndroidAppId, readApsEnvironment, readIosBundleId, readIosTablet, readAppEnv, readPushConfig, type AppEnv } from '../app.config';
 
 function configFor(env: AppEnv): ExpoConfig {
     const saved = process.env.APP_ENV;
@@ -84,6 +84,21 @@ describe('app config', () => {
         expect(readAndroidAppId('production', {})).toBe('ai.amd.gaia.mobile');
         expect(readAndroidAppId('development', { GAIA_ANDROID_APP_ID_DEV: 'com.example.dev' })).toBe('com.example.dev');
         expect(() => readAndroidAppId('production', { GAIA_ANDROID_APP_ID: '1bad' })).toThrow(/GAIA_ANDROID_APP_ID .* "1bad"/);
+    });
+
+    it('supports the iPad unless GAIA_IOS_TABLET is 0', () => {
+        expect([undefined, '', '1'].map(readIosTablet)).toEqual([true, true, true]);
+        expect(readIosTablet('0')).toBe(false);
+        expect(() => readIosTablet('false')).toThrow(/GAIA_IOS_TABLET .* "false"/);
+
+        const saved = process.env.GAIA_IOS_TABLET;
+        process.env.GAIA_IOS_TABLET = '0';
+        try {
+            expect(configFor('production').ios?.supportsTablet).toBe(false);
+        } finally {
+            if (saved === undefined) delete process.env.GAIA_IOS_TABLET;
+            else process.env.GAIA_IOS_TABLET = saved;
+        }
     });
 
     it('gives the development build the scheme a gallery build checks for', () => {
@@ -170,7 +185,7 @@ describe('app config', () => {
         expect(splash.dark.backgroundColor).toBe(colors.dark.bgPrimary);
     });
 
-    it('asks for speech recognition in every build, saying it stays on the phone', () => {
+    it('asks for speech recognition in every build, saying it runs on the phone', () => {
         for (const env of ['development', 'production'] as const) {
             const text = configFor(env).ios?.infoPlist?.NSSpeechRecognitionUsageDescription as string | undefined;
             expect(text).toMatch(/on this phone/);
@@ -178,14 +193,15 @@ describe('app config', () => {
         }
     });
 
-    it('asks for the microphone saying the voice stays on the phone, in every plugin that asks', () => {
+    it('asks for the microphone saying speech becomes text on the phone and an attached video goes to the PC, in every plugin that asks', () => {
         for (const env of ['development', 'production'] as const) {
             const config = configFor(env);
             const asks = ['expo-camera', 'expo-image-picker', 'expo-audio'].map((plugin) => pluginOptions(config, plugin).microphonePermission).filter((v) => v !== undefined);
             expect(asks.length).toBeGreaterThan(0);
             for (const text of asks) {
-                expect(text).toMatch(/on this phone/);
-                expect(text).not.toMatch(/\bPC\b|server/i);
+                expect(text).toMatch(/turned into text on this phone/);
+                expect(text).toMatch(/video you attach goes to your PC with its sound/);
+                expect(text).not.toMatch(/never leaves|server/i);
             }
         }
     });
