@@ -66,8 +66,8 @@ export function SheetHost({ children, scope }: { children: ReactNode; scope?: st
     // A host that goes away mid-sheet can't finish the exit, and the store would hold every later sheet behind it.
     useEffect(
         () => () => {
-            const { active: id, entries } = sheetStore.getState();
-            if (id && entries[id]?.scope === scope) sheetStore.finished(id);
+            // Again while the next one belongs here too: one shown over another takes its place.
+            for (let s = sheetStore.getState(); s.active && s.entries[s.active]?.scope === scope; s = sheetStore.getState()) sheetStore.finished(s.active);
         },
         [scope],
     );
@@ -80,7 +80,7 @@ export function SheetHost({ children, scope }: { children: ReactNode; scope?: st
                 {children}
             </View>
             {layers.map((entry, i) => (
-                <ActiveSheet key={entry.id} entry={entry} covered={i < layers.length - 1} />
+                <ActiveSheet key={entry.id} entry={entry} covered={i < layers.length - 1} shaded={layers.slice(i + 1).some((over) => over.open)} />
             ))}
         </View>
     );
@@ -96,7 +96,8 @@ export function backFromSheet(entry: Pick<SheetEntry, 'open' | 'dismissible' | '
     return true;
 }
 
-function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }) {
+/** `covered`: another sheet is drawn over this one. `shaded`: that sheet is open, so its scrim darkens the screen and this one's steps back. */
+function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: boolean; shaded: boolean }) {
     const t = useT();
     const { colors, radius, space, shadows } = useTheme();
     const { width, height } = useWindowDimensions();
@@ -152,6 +153,21 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
         focusFirst();
     }, [focusFirst]);
 
+    // Once the sheet over this one has gone, focus comes back: on the web to the control that had it, else to this sheet's title.
+    const returnTo = useRef<Element | null>(null);
+    const wasCovered = useRef(false);
+    useEffect(() => {
+        const uncovered = wasCovered.current && !covered;
+        wasCovered.current = covered;
+        if (Platform.OS === 'web') {
+            if (covered) returnTo.current = document.activeElement;
+            else if (uncovered) (returnTo.current as HTMLElement | null)?.focus?.();
+        } else if (uncovered) {
+            focus.current.done = false;
+            focusFirst();
+        }
+    }, [covered, focusFirst]);
+
     const dismiss = () => {
         if (latest.current.dismissible && latest.current.open) latest.current.onClose();
     };
@@ -192,7 +208,11 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
         },
     });
 
-    const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+    const scrim = useSharedValue(shaded ? 0 : 1);
+    useEffect(() => {
+        scrim.value = withTiming(shaded ? 0 : 1, { duration: reduced ? 0 : motion.duration.standard });
+    }, [shaded, reduced, scrim]);
+    const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * scrim.value }));
     const panelStyle = useAnimatedStyle(() =>
         wide
             ? { opacity: progress.value, transform: [{ scale: 0.96 + 0.04 * progress.value }] }
@@ -226,6 +246,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
         <SheetScrollContext.Provider value={scrollHandle}>
         <View
             style={StyleSheet.absoluteFill}
+            pointerEvents={covered ? 'none' : 'auto'}
             accessibilityViewIsModal={!covered}
             onAccessibilityEscape={dismiss}
             testID="sheet-host-overlay"

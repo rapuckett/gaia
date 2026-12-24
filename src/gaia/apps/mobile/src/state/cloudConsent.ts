@@ -1,0 +1,101 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+
+// Phone-only: the cloud providers the person allowed for each paired PC. Never sent anywhere or logged.
+const KEY = 'gaia:cloud-consent';
+
+/** Provider names by provider id, by PC (`pcOf`). */
+type Allowed = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+interface CloudConsentState {
+    allowed: Allowed;
+    loaded: boolean;
+}
+
+export const useCloudConsentStore = create<CloudConsentState>(() => ({ allowed: {}, loaded: false }));
+
+function parse(raw: string | null): Allowed {
+    if (!raw) return {};
+    const all: unknown = JSON.parse(raw);
+    if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('not a list of allowed providers');
+    const clean: Record<string, Record<string, string>> = {};
+    for (const [pc, providers] of Object.entries(all)) {
+        if (!providers || typeof providers !== 'object') continue;
+        clean[pc] = Object.fromEntries(Object.entries(providers).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    }
+    return clean;
+}
+
+let loading: Promise<void> | null = null;
+
+/** Reads what was allowed on an earlier launch; an answer that can't be read counts as not given, so it is asked again. */
+export function loadCloudConsent(): Promise<void> {
+    loading ??= (async () => {
+        let allowed: Allowed = {};
+        try {
+            allowed = parse(await AsyncStorage.getItem(KEY));
+        } catch (err) {
+            console.warn('Could not read which cloud providers were allowed; asking again', err);
+        }
+        useCloudConsentStore.setState({ allowed, loaded: true });
+    })();
+    return loading;
+}
+
+let writes: Promise<unknown> = Promise.resolve();
+
+/** One change at a time, on the loaded list; rejects when it could not be saved, which `keepUnsaved` says still counts until the app closes. */
+function change(edit: (allowed: Allowed) => Allowed, { keepUnsaved }: { keepUnsaved: boolean }): Promise<void> {
+    const run = writes.then(async () => {
+        await loadCloudConsent();
+        const next = edit(useCloudConsentStore.getState().allowed);
+        if (keepUnsaved) useCloudConsentStore.setState({ allowed: next });
+        await AsyncStorage.setItem(KEY, JSON.stringify(next));
+        if (!keepUnsaved) useCloudConsentStore.setState({ allowed: next });
+    });
+    writes = run.catch(() => undefined);
+    return run;
+}
+
+const own = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
+    record && Object.hasOwn(record, key) ? record[key] : undefined;
+
+export function isCloudAllowed(pc: string, provider: string): boolean {
+    return own(own(useCloudConsentStore.getState().allowed, pc), provider) !== undefined;
+}
+
+/** Remembers a yes for this provider on this PC; one that can't be saved holds until the app closes. */
+export async function allowCloud(pc: string, provider: string, name: string): Promise<void> {
+    try {
+        await change((all) => ({ ...all, [pc]: { ...all[pc], [provider]: name } }), { keepUnsaved: true });
+    } catch (err) {
+        console.warn('Could not save that a cloud provider was allowed; it is asked again at the next launch', err);
+    }
+}
+
+/** "Ask again": rejects when it could not be saved, and the provider stays in the list to try again. */
+export function forgetCloudProvider(pc: string, provider: string): Promise<void> {
+    return change((all) => {
+        const { [provider]: _gone, ...rest } = all[pc] ?? {};
+        return { ...all, [pc]: rest };
+    }, { keepUnsaved: false });
+}
+
+/** The PC was removed from this phone. Its answers stop counting even when that can't be saved: asking once more is the safe side. */
+export function forgetPcConsent(pc: string): Promise<void> {
+    return change(({ [pc]: _gone, ...rest }) => rest, { keepUnsaved: true });
+}
+
+export function wipeCloudConsent(): Promise<void> {
+    return change(() => ({}), { keepUnsaved: true });
+}
+
+/** Test seam: as at launch. */
+export function resetCloudConsentForTest(): void {
+    loading = null;
+    writes = Promise.resolve();
+    useCloudConsentStore.setState({ allowed: {}, loaded: false });
+}

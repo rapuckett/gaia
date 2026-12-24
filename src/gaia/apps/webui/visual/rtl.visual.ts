@@ -1132,7 +1132,7 @@ for (const locale of ['en', 'ar']) {
             await shot(page, `${hash ? 'chat' : 'new-chat'}-agent-menu-${width}-${locale}`);
             if (width > 480) expect(await audit(page)).toEqual([]);
             await menu.getByRole('button', { name: locale === 'ar' ? 'إعدادات الوكيل…' : 'Agent settings…' }).click();
-            await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
+            await expect(page.locator('.settings-pane-title').filter({ hasText: locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/ })).toHaveCount(1);
         });
     }
 }
@@ -1693,6 +1693,7 @@ test("a reply that makes the chat's first file opens the session panel beside it
             }],
         }));
         await p.route('**/api/files/status', json({ files: [{ path, exists: true, mtime: null }] }));
+        await p.route(`**/api/sessions/${ANSWER_SESSION}/artifacts/previews*`, json({ items: [] }));
     });
     await expect(page.locator('.session-panel')).toHaveCount(0);
     const box = page.getByRole('textbox').first();
@@ -6478,7 +6479,7 @@ for (const locale of ['ar', 'en']) {
                         expect(await name.evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
                     }
                     await expectSnugTags(agent);
-                    await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
+                    await expect(page.locator('.settings-pane-title').filter({ hasText: locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/ })).toHaveCount(1);
                     await shot(page, `model-${locale}-agent-${state}`);
                     expect(await audit(page)).toEqual([]);
                 });
@@ -8523,7 +8524,7 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await openSection(page.getByRole('dialog'), 'notifications');
         await page.getByRole('button', { name: locale === 'ar' ? 'إرسال إشعار تجريبي' : 'Send a test banner' }).click();
-        await expect(page.locator('.settings-pane [role="status"]')).toContainText('GAIA');
+        await expect(page.locator('.settings-pane .settings-hint[role="status"]')).toContainText('GAIA');
         await shot(page, `notifications-${locale}-test-sent`);
         expect(await audit(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
@@ -9302,10 +9303,8 @@ for (const locale of ['ar', 'en']) {
         await expect(notice.getByRole('button', { name: locale === 'ar' ? /تشغيل خادم النماذج/ : /Start the model server/ })).toBeVisible();
         await expect(notice).not.toContainText('gaia ');
         const reply = page.locator('.msg-assistant').last();
-        const replyRaw = await reply.innerText();
-        const replyText = stripIsolates(replyRaw);
         // The failed-turn card says it in one sentence; the server's own reply sits behind its details.
-        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
+        await expect.poll(async () => stripIsolates(await reply.innerText())).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -9320,9 +9319,7 @@ for (const locale of ['ar', 'en']) {
         const notice = page.locator('.server-down-notice');
         await expect(notice).toHaveCount(1);
         const reply = page.locator('.msg-assistant').last();
-        const replyRaw = await reply.innerText();
-        const replyText = stripIsolates(replyRaw);
-        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
+        await expect.poll(async () => stripIsolates(await reply.innerText())).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-tools-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -10313,12 +10310,12 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
         },
         title: /Save 7 new files\?|هل تريد حفظ 7/,
     },
-    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' }, always_scope: 'mcp:tide:tide_height', always_label: 'tide_height (tide)' }, title: /Let GAIA use Harbour|هل تسمح لـ GAIA/ },
+    connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' } }, title: /Let GAIA use Harbour Authority Tide Tables And Marine Forecasts\?|هل تسمح لـ GAIA/ },
     'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
 for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
-    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 390, 844]] as const) {
+    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 390, 844], ['ar', 1440, 900]] as const) {
         test(`approval titles, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
             await page.setViewportSize({ width, height });
             await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
@@ -10327,13 +10324,32 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
-            if (name === 'file-changes') await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+            if (name === 'file-changes') {
+                await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
+                // Its explanation is in view under the list, so nothing asks to scroll for it.
+                await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
+            }
             if (name === 'connector') {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
                 await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
             }
-            await page.locator('.perm-card').screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}.png`) });
-            await page.screenshot({ path: info.outputPath(`titles-${name}-${locale}-${width}-page.png`) });
+            // The caption is only for a body that overflows: when the card's body fits, it stays hidden.
+            const fits = await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight <= 1);
+            if (fits) await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            const at = (suffix: string) => (shots ? `${shots}/titles-${name}-${locale}-${width}${suffix}.png` : info.outputPath(`titles-${name}-${locale}-${width}${suffix}.png`));
+            await page.locator('.perm-card').screenshot({ path: at('') });
+            await page.screenshot({ path: at('-page') });
+            if (name === 'connector') {
+                const from = page.getByTestId('perm-row-from');
+                await expect(from).toBeVisible();
+                // The body fits: nothing of it scrolls under the fade, and no caption asks to scroll.
+                expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+                await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
+                expect((await from.boundingBox())!.height).toBeGreaterThan(8);
+                await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
+                await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
+            }
         });
     }
 }
@@ -10989,13 +11005,13 @@ for (const locale of ['ar', 'en']) {
         });
         expect(style.direction).toBe('ltr');
         expect(['left', 'start']).toContain(style.textAlign);
-        // The first line's text starts at the block's left edge, not its right.
+        // The first line's text starts at the block's left edge, after the "›" marker, not at its right.
         const gap = await code.evaluate((el) => {
             const range = document.createRange();
             range.selectNodeContents(el.firstChild!);
             return range.getClientRects()[0].left - el.getBoundingClientRect().left;
         });
-        expect(gap).toBeLessThan(16);
+        expect(gap).toBeLessThan(32);
         const title = page.locator('.perm-card-title');
         if (locale === 'ar') await expect(title).toContainText('هل تريد تشغيل نص Python');
         else await expect(title).toHaveText('Run this Python script?');
@@ -11306,11 +11322,11 @@ for (const locale of ['ar', 'en'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
         if (locale === 'ar') {
-            await expect(card.locator('.perm-card-title')).toContainText('كتابة ملف');
-            await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بـ');
+            await expect(card.locator('.perm-card-title')).toContainText('هل تريد حفظ هذا الملف؟');
+            await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بتغيير الملفات');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
-            await expect(card.locator('.perm-card-title')).toHaveText('Allow writing a file?');
+            await expect(card.locator('.perm-card-title')).toHaveText('Save this file?');
         }
         await shot(page, `permission-always-${locale}`);
         // "Keep for every chat" rewords the always button; it is never left in English.
@@ -11338,7 +11354,7 @@ for (const locale of ['ar', 'en'] as const) {
         await shot(page, `structured-warning-${locale}`);
     });
 
-    // Read "Allow Creating an automation?" from the backend's step label (#9585).
+    // Plain title for the create_automation tool (#9585).
     test(`an automation prompt asks in plain words (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'create_automation', tool_label: 'Creating automation', confirm_id: 'c-automation',
@@ -11350,10 +11366,10 @@ for (const locale of ['ar', 'en'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
         if (locale === 'ar') {
-            await expect(card.locator('.perm-card-title')).toContainText('إنشاء مهمة تلقائية');
+            await expect(card.locator('.perm-card-title')).toContainText('هل تريد إنشاء هذه الأتمتة؟');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
-            await expect(card.locator('.perm-card-title')).toHaveText('Allow creating an automation?');
+            await expect(card.locator('.perm-card-title')).toHaveText('Create this automation?');
         }
         await shot(page, `permission-automation-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -11596,6 +11612,7 @@ for (const theme of ['light', 'dark'] as const) {
         for (const locale of theme === 'light' ? ['en', 'ar'] : ['en']) {
             test(`one permission card for files, ${kind} (${theme}, ${locale})`, async ({ page }) => {
                 await page.setViewportSize({ width: 1200, height: 820 });
+                await page.route('**/api/chat/attach*', (route) => route.fulfill({ status: 404, json: { detail: 'No run to attach to.' } }));
                 await page.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: `c-${kind}`, risk: 'write', ...event }]);
                 await open(page, `#${ANSWER_SESSION}`, locale, undefined, theme);
                 await page.locator('textarea').first().fill('write the reports');
@@ -11606,8 +11623,7 @@ for (const theme of ['light', 'dark'] as const) {
                 expect(await audit(page)).toEqual([]);
                 await shot(page, `permission-files-${kind}-${theme}-${locale}`);
                 if (kind === 'list') {
-                    // Every file and its text is reachable, and the buttons stay on screen.
-                    await card.locator('.perm-files + .perm-card-args-toggle').click();
+                    // Every file is listed without a toggle, its text is reachable, and the buttons stay on screen.
                     await expect(card.locator('.perm-file')).toHaveCount(8);
                     await card.locator('.perm-file').nth(1).click();
                     await expect(card.getByTestId('perm-file-content')).toContainText('Written from the harbour notes.');
@@ -17541,9 +17557,9 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
         const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
         expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
-        // With no countdown, no line box under the buttons either: the early-tap caption sits in the padding.
+        // With no countdown, no line box under the buttons either: the caption sits in a padding one caption line plus 14px tall.
         const [actions, cardBox] = [(await card.locator('.perm-card-actions').boundingBox())!, (await card.boundingBox())!];
-        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(30);
+        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(36);
         await expect(card.locator('.perm-card-wait')).toHaveCSS('position', 'absolute');
         await expect(card.getByTestId('perm-card-line')).toHaveCount(0);
         expect(await audit(page)).toEqual([]);

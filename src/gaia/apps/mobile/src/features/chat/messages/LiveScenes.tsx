@@ -50,7 +50,7 @@ import { TurnTail } from '../TurnTail';
  * `activity-auto-approved` (CV-60): one finished group per permission mode, its calls folded into one "ran without asking" chip (Full access, then Auto); `#tap=auto-approved-full-chip` opens the list.
  * `activity-workspace-approved` (PRM-34): one finished group with calls Workspace ran and one Auto ran, each folded into its own chip; `#tap=auto-approved-workspace-chip` opens Workspace's list.
  * `activity-steps-window` (CV-77): a running turn with twelve calls in a window about seven rows tall that follows the newest, then a finished turn of twelve opened with `#tap=steps-summary`.
- * `activity-not-saved` (CV-41): one memory save kept and another refused, folded as "Saved to memory (1 not saved)".
+ * `activity-not-saved` (CV-41): one memory save kept and another refused, folded as "Saved 1 thing to memory (1 not saved)".
  * `activity-vision` (CV-49): the vision offer under a tool step. `many-scrolled-up` (CV-09): the many-messages list with the jump button showing.
  */
 export const LIVE_SCENES = [

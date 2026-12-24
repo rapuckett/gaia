@@ -32,7 +32,7 @@ import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -167,7 +167,7 @@ const LOCAL_STATUS: LocalModelStatus = {
     display_name: 'Gemma 4 E4B', placement: null, ctx_size: 65536, memory: null, memory_error: null, error: null, base_url: null, owner: 'gaia', busy: false, restarting: false, restart_error: null,
 };
 
-const OPTION_SCENES: readonly string[] = ['options-open', 'options-open-chat', 'private-on', 'private-memoryOff', 'private-menu', 'attachment-undo', 'queued-undo'];
+const OPTION_SCENES: readonly string[] = ['options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'private-on', 'private-memoryOff', 'private-menu', 'attachment-undo', 'queued-undo'];
 const att = (id: string, name: string): Attachment => ({ id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'uploaded' });
 const HELD: HeldMessage[] = [
     { id: 1, text: 'Check the budget numbers once you are done', state: 'queued' },
@@ -192,11 +192,15 @@ function OptionsScene({ state }: { state: ComposerMenuState }) {
         restore: (item, index) => setItems((prev) => [...prev.slice(0, index), item, ...prev.slice(index)]),
         hasUploaded: items.length > 0,
     };
+    const openRunMode = () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } });
     const options: ComposerOptions = {
         research: { on: research, onChange: setResearch },
         internet: state === 'options-open-chat' ? { kind: 'chat', sessionId: 'dev', onDetails: () => undefined } : { kind: 'switch', on: internet, onChange: setInternet },
         private: state.startsWith('private-') ? { on: priv, onChange: setPriv, disabled: state === 'private-memoryOff', note: state === 'private-memoryOff' ? t('composer.memoryOffTitle') : undefined } : undefined,
-        runsOn: { place: ref('mobileApp.composer.runsOnPlace', { mode: ref('runMode.local') }), onOpen: () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } }) },
+        runsOn:
+            state === 'options-open-no-place'
+                ? { place: null, model: 'Gemma 4 E4B', onOpen: openRunMode }
+                : { place: ref('mobileApp.composer.runsOnPlace', { mode: ref(state === 'options-open-hybrid' ? 'runMode.cloud' : 'runMode.local') }), onOpen: openRunMode },
     };
     return (
         <Stack gap="md">
@@ -253,12 +257,12 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const cloud = cloudRow || state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
     const spendScene = cloud;
     // The product composer has no run mode chip; only the scenes about its menu keep it.
-    const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet';
+    const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet' || state === 'chipHybrid' || state === 'chipNoPlace';
     const chipScene = state.startsWith('permission') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
         const noKey = ['menu', 'menuInfo', 'menuSwitching', 'menuNeverStarted', 'menuNoKey', 'menuKeyNotWorking'].includes(state);
         const localId = state === 'menuDownload' ? 'Qwen3.6-35B-A3B-GGUF' : state === 'menuDownloading' ? 'Qwen3-VL-4B-Instruct-GGUF' : 'Gemma-4-E4B-it-GGUF';
-        const active = { provider: cloud ? 'fireworks' : 'local', model: cloud ? SPEND.model : 'Gemma-4-E4B-it-GGUF', display_name: cloud ? 'Qwen3.6' : 'Gemma 4 E4B', label: null, remote: cloud, is_default: true, downloaded: true } as ActiveModel;
+        const active = { provider: cloud ? 'fireworks' : 'local', model: cloud ? SPEND.model : 'Gemma-4-E4B-it-GGUF', display_name: cloud ? 'Qwen3.6' : 'Gemma 4 E4B', label: null, remote: cloud, inference_remote: state === 'chipHybrid' ? true : state === 'chipNoPlace' ? null : cloud, ...(state === 'chipHybrid' ? { display_name: 'Hybrid', inference_provider: null } : {}), is_default: true, downloaded: true } as ActiveModel;
         const base = createFakeClient({
             activeModel: active,
             localModel: cloud ? { ...LOCAL_STATUS, active_remote: true, active_display_name: 'Qwen3.6' } : LOCAL_STATUS,

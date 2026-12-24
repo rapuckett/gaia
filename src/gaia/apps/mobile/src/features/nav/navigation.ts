@@ -71,6 +71,8 @@ export function openNewChat(router: Navigator): void {
     router.replace('/new');
 }
 
+export const isStartPage = (pathname: string): boolean => pathname === '/' || pathname === '/new';
+
 export function activeChatId(pathname: string): string | null {
     const match = /^\/chat\/([^/]+)\/?$/.exec(pathname);
     return match ? decodeURIComponent(match[1]) : null;

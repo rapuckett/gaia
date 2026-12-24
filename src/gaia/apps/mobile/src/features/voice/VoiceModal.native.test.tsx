@@ -4,6 +4,9 @@
 import { act, render } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import { cancelConsentAsks, askConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
+import { ThemeProvider } from '@/ui';
+
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import { VoiceModal } from './VoiceModal';
@@ -20,6 +23,7 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
 }));
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('./VoiceMode', () => ({
     VoiceMode: (props: { backStepRef: { current: (() => boolean) | null }; onClose: () => void }) => {
         mockScreen.onClose = props.onClose;
@@ -39,7 +43,9 @@ async function mount() {
     const composer = { current: { focus: jest.fn() } };
     await render(
         <SpeechOverride.Provider value={{ speech: new FakeSpeech(), os: 'ios' }}>
-            <VoiceModal chatId="c1" open onClose={onClose} composer={composer} />
+            <ThemeProvider>
+                <VoiceModal chatId="c1" open onClose={onClose} composer={composer} />
+            </ThemeProvider>
         </SpeechOverride.Provider>,
     );
     const modal = () => {
@@ -67,6 +73,20 @@ describeNative('voice mode as a modal', () => {
         expect(onClose).not.toHaveBeenCalled();
         await act(async () => modal().onRequestClose());
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('Android back on the cloud question answers no and leaves voice mode and its sheet open', async () => {
+        const { onClose, modal } = await mount();
+        mockScreen.sheetOpen = true;
+        let go: boolean | undefined;
+        await act(async () => void askConsent({ key: 'k', about: 'chat', place: { where: 'unknown' } }).then((v) => (go = v)));
+        await act(async () => modal().onRequestClose());
+        expect(go).toBe(false);
+        expect(useCloudConsentPrompt.getState().asks).toEqual([]);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(mockScreen.sheetOpen).toBe(true);
+        mockScreen.sheetOpen = false;
+        await act(async () => cancelConsentAsks());
     });
 
     it('closing voice mode puts the cursor in the message box', async () => {

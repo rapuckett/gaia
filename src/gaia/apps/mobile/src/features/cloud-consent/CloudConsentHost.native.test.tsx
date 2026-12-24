@@ -1,0 +1,218 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
+
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
+import { allowCloud, isCloudAllowed, resetCloudConsentForTest } from '@/state/cloudConsent';
+import { useLocaleStore } from '@/state/locale';
+import { setAppActivity } from '@/state/appActivity';
+import { askConsent, cancelConsentAsks, type ConsentAsk } from '@/state/cloudConsentPrompt';
+import { useConnectionStore } from '@/state/connection';
+import { Sheet, Text, ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+import { sheetStore } from '@/ui/overlays/sheetStore';
+
+import { AllowedProviders } from './AllowedProviders';
+import { CloudConsentHost } from './CloudConsentHost';
+
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+const mockOpen = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) => mockOpen(...args) }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const HIDDEN = { includeHiddenElements: true };
+const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm', network: null } };
+const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
+const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
+
+const armed = () => act(async () => new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)));
+
+const mount = (extra?: React.ReactNode) =>
+    render(
+        <ThemeProvider>
+            <SheetHost>
+                {extra}
+                <CloudConsentHost />
+            </SheetHost>
+        </ThemeProvider>,
+    );
+
+describeNative('the cloud question', () => {
+    beforeEach(() => {
+        sheetStore.reset();
+        setAppActivity({ voiceOpen: false });
+        mockOpen.mockClear();
+    });
+    afterEach(() => act(async () => cancelConsentAsks()));
+
+    it('names the provider and model, links the policy, and Continue answers yes', async () => {
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain("glm runs on Fireworks AI's servers, not on your PC. While you use it, Fireworks AI gets:");
+        for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you']) expect(all()).toContain(what);
+        expect(all()).toContain("GAIA won't ask again for Fireworks AI on this PC");
+        expect(all()).toContain('You can switch this chat');
+        await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));
+        expect(mockOpen).toHaveBeenCalledWith('https://fireworks.ai/privacy-policy');
+        expect(go).toBeUndefined();
+        await armed();
+        await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+        expect(go).toBe(true);
+    });
+
+    it('names the chat the message is in', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: 'Costs' } }));
+        expect(all()).toContain('Chat: Costs');
+    });
+
+    it('an untitled chat reads in English inside the English half of an Arabic line', async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: '' } }));
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/\(Chat: Untitled chat\)/);
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
+    it("says so when the PC can't tell, with no policy link", async () => {
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent({ key: 'unknown:c', about: 'chat', place: { where: 'unknown' } }).then((v) => (go = v)));
+        expect(all()).toContain("GAIA can't tell whether this chat is answered on your PC or by a cloud provider.");
+        expect(all()).toContain('your saved memories');
+        expect(all()).not.toContain("won't ask again");
+        expect(all()).not.toContain('privacy policy');
+        await fireEvent.press(screen.getByTestId('cloud-consent-cancel', HIDDEN));
+        expect(go).toBe(false);
+    });
+
+    it('gives a file the full list for a named provider, without the line about a chat', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, about: 'file' }));
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain('your saved memories');
+        expect(all()).not.toContain('You can switch this chat');
+    });
+
+    it("says what a file would send when the PC can't tell, and promises nothing", async () => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:file1', about: 'file', adding: 'file', place: { where: 'unknown' } }));
+        expect(all()).toContain("GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in this file go to that model's provider.");
+        expect(all()).not.toMatch(/won't ask again|saved memories|switch this chat/);
+    });
+
+    it.each([
+        ['files', 'Add these files anyway?'],
+        ['folder', 'Add this folder anyway?'],
+        [undefined, 'Add this anyway?'],
+    ] as const)('names what is being added (%s)', async (adding, title) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:file2', about: 'file', adding, place: { where: 'unknown' } }));
+        expect(all()).toContain(title);
+        expect(all()).toContain("the images and scanned pages in what you're adding go to that model's provider.");
+        expect(all()).not.toContain('this file');
+    });
+
+    it.each([
+        ['local_network', 'glm runs on Studio server, a server on your network.'],
+        ['this_pc', 'glm runs on Studio server, a server running on your PC.'],
+    ] as const)("never calls the person's own server a cloud (%s)", async (network, line) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'provider:studio', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'glm', network } }));
+        expect(all()).toContain(line);
+        expect(all()).not.toMatch(/cloud|'s servers/);
+    });
+
+    it.each([
+        ['studio', 'internet', "glm runs on Studio server's servers, not on your PC. While"],
+        ['studio', null, 'glm runs on Studio server, a server you added. While'],
+        ['fireworks', null, "glm runs on Studio server's servers, not on your PC. While"],
+    ] as const)('says no more about a place than the PC does (%s, %s)', async (provider, network, line) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'provider', about: 'chat', place: { where: 'cloud', provider, name: 'Studio server', model: 'glm', network } }));
+        expect(all()).toContain(line);
+    });
+
+    it("shows over a form's own sheet, and outlives it", async () => {
+        const form = (open: boolean) => <Sheet open={open} onClose={() => undefined}><Text>the form</Text></Sheet>;
+        const view = await mount(form(true));
+        expect(all()).toContain('the form');
+        await act(async () => void askConsent(FIREWORKS));
+        expect(sheetStore.getState()).toMatchObject({ stacked: [expect.any(String)], queue: [] });
+        await act(async () => sheetStore.finished(sheetStore.getState().active!));
+        expect(sheetStore.getState().stacked).toEqual([]);
+        expect(all()).toContain('Send to Fireworks AI?');
+        await view.unmount();
+    });
+
+    it('two quick taps answer only the first of two questions; Cancel counts at once', async () => {
+        await mount();
+        const answers: Record<string, boolean> = {};
+        await act(async () => {
+            void askConsent(FIREWORKS).then((go) => (answers.first = go));
+            void askConsent({ key: 'unknown:other', about: 'chat', place: { where: 'unknown' } }).then((go) => (answers.second = go));
+        });
+        const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
+        await tap();
+        expect(answers).toEqual({});
+        await armed();
+        await tap();
+        expect(answers).toEqual({ first: true });
+        await waitFor(() => expect(all()).toContain('Send this chat anyway?'), { interval: 5 });
+        await tap();
+        expect(answers).toEqual({ first: true });
+        await fireEvent.press(screen.getAllByTestId('cloud-consent-cancel', HIDDEN).at(-1)!);
+        expect(answers).toEqual({ first: true, second: false });
+    });
+
+    it('leaves it to voice mode while that covers the app', async () => {
+        setAppActivity({ voiceOpen: true });
+        await mount();
+        await act(async () => void askConsent(FIREWORKS));
+        expect(sheetStore.getState().active).toBeUndefined();
+    });
+});
+
+describeNative('Providers you allowed', () => {
+    it('keeps the row when Ask again could not be saved, so it can be tapped again', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await AsyncStorage.clear();
+        resetCloudConsentForTest();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        await render(<ThemeProvider><AllowedProviders /></ThemeProvider>);
+        await act(async () => undefined);
+        expect(all()).toContain('Schedules you already made keep running.');
+        jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
+        await fireEvent.press(screen.getByText('Ask again'));
+        await act(async () => undefined);
+        expect(all()).toContain("That didn't save. Try again.");
+        expect(all()).toContain('Fireworks AI');
+        await fireEvent.press(screen.getByText('Ask again'));
+        await act(async () => undefined);
+        expect(all()).toContain('None yet.');
+    });
+
+    it("lists this PC's providers, and Ask again removes one", async () => {
+        await AsyncStorage.clear();
+        resetCloudConsentForTest();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        await allowCloud('pc-2', 'claude', 'Anthropic Claude');
+        await render(<ThemeProvider><AllowedProviders /></ThemeProvider>);
+        await act(async () => undefined);
+        expect(all()).toContain('Fireworks AI');
+        expect(all()).not.toContain('Anthropic');
+        await fireEvent.press(screen.getByText('Ask again'));
+        await act(async () => undefined);
+        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
+        expect(isCloudAllowed('pc-2', 'claude')).toBe(true);
+        expect(all()).toContain('None yet.');
+    });
+});

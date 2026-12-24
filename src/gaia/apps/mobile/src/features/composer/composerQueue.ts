@@ -23,7 +23,7 @@ import {
 } from '@webui/utils/messageQueue';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaConfigError, GaiaError } from '@/api/errors';
+import { GaiaApiError, GaiaConfigError, GaiaConsentDeclinedError, GaiaError } from '@/api/errors';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 import { folderRefusalKey } from '@/features/files/folderRefusal';
 import { sendTurn, stillReplaces, useGaiaClient } from '@/data';
@@ -44,6 +44,7 @@ export interface QueueFailure {
 export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean; replaceFrom?: number; handed?: boolean };
 
 const NONE: HeldMessage[] = [];
+const DECLINED_KEY = new GaiaConsentDeclinedError('chat').messageKey;
 
 /** Our own errors keep their key and params; any other error is just its message, shown as the detail. */
 export function failureOf(err: unknown): { error: string; failure?: QueueFailure } {
@@ -68,9 +69,26 @@ interface QueueState {
     returning?: readonly string[];
     /** Chats whose queued message found them busy, waiting a moment before trying again. */
     busy?: readonly string[];
+    /** Chats whose spoken message came back to the box because its cloud provider was declined, until the box is edited or sent. */
+    notSent?: readonly string[];
 }
 
-export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [] }));
+export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [], notSent: [] }));
+
+const withoutNotSent = (state: QueueState, chat: string) => (state.notSent ?? []).filter((id) => id !== chat);
+
+/** What was said went to no one because its cloud provider was declined: it goes in the box. Those waiting behind it would only ask again, so they wait for the person. */
+export function returnToDraft(chat: string, text: string): void {
+    const why = failureOf(new GaiaConsentDeclinedError('chat'));
+    useComposerQueueStore.setState((state) => {
+        const items = state.byChat[chat] ?? NONE;
+        return {
+            drafts: { ...state.drafts, [chat]: draftWithEdited(text, state.drafts[chat] ?? '') },
+            byChat: { ...state.byChat, [chat]: items.map((m) => (m.state === 'queued' ? { ...m, ...why, state: 'failed' } : m)) },
+            notSent: [...withoutNotSent(state, chat), chat],
+        };
+    });
+}
 
 const isBusy = (chat: string) => (useComposerQueueStore.getState().busy ?? []).includes(chat);
 
@@ -87,8 +105,11 @@ function holdBusy(chat: string): void {
     setTimeout(() => setBusy(chat, false), QUEUE_BUSY_WAIT_MS);
 }
 
+/** Not sent because the person declined its cloud provider, in this launch. */
+export const wasDeclined = (m: HeldMessage) => m.state === 'failed' && !m.kept && m.failure?.messageKey === DECLINED_KEY;
+
 /** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
-const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
+export const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
 const isChatGone = (err: unknown) => err instanceof GaiaApiError && err.status === 404;
 
 export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);
@@ -365,6 +386,8 @@ export interface ComposerQueue {
     /** The chat's box text. */
     draft: string;
     setDraft(next: string | ((prev: string) => string)): void;
+    /** The box holds a spoken message that came back because its cloud provider was declined. */
+    notSent: boolean;
     /** Stop is returning this chat's queue to its box, so nothing in it sends. */
     returning: boolean;
     /** The chat refused the last try as busy, so the queue waits and tries again. */
@@ -394,6 +417,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const key = sessionId ?? NEW_CHAT;
     const held = useComposerQueueStore((state) => state.byChat[key] ?? NONE);
     const draft = useComposerQueueStore((state) => state.drafts[key] ?? '');
+    const notSent = useComposerQueueStore((state) => (state.notSent ?? []).includes(key));
     const returning = useComposerQueueStore((state) => (state.returning ?? []).includes(key));
     const busyRetry = useComposerQueueStore((state) => (state.busy ?? []).includes(key));
 
@@ -454,7 +478,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         (next: string | ((prev: string) => string)) =>
             useComposerQueueStore.setState((state) => {
                 const prev = state.drafts[key] ?? '';
-                return { drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
+                return { notSent: withoutNotSent(state, key), drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
             }),
         [key],
     );
@@ -476,7 +500,10 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
             change(key, (items) => promote(items, id, 'queued', 'sending'));
             client.sendFollowUp(key, item.text).then(
                 () => change(key, (items) => promote(items, id, 'sending', 'delivered')),
-                () => change(key, (items) => steerRefused(items, id)),
+                (err: unknown) => {
+                    if (!(err instanceof GaiaConsentDeclinedError)) return change(key, (items) => steerRefused(items, id));
+                    change(key, (items) => items.map((m) => (m.id === id ? { ...m, ...failureOf(err), state: 'failed' } : m)));
+                },
             );
         },
         [client, key],
@@ -491,7 +518,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return waiting;
     }, []);
 
-    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, notSent, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */
