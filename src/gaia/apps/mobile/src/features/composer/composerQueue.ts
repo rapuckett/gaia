@@ -109,7 +109,7 @@ function holdBusy(chat: string): void {
 export const wasDeclined = (m: HeldMessage) => m.state === 'failed' && !m.kept && m.failure?.messageKey === DECLINED_KEY;
 
 /** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
-const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
+export const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
 const isChatGone = (err: unknown) => err instanceof GaiaApiError && err.status === 404;
 
 export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);

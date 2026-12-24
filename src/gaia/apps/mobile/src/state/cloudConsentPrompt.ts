@@ -40,7 +40,8 @@ export interface ConsentAsk {
     about: ConsentSubject;
     /** For files: what is being added, as far as the phone knows. */
     adding?: Adding;
-    chats?: readonly AskingChat[];
+    /** For a chat's message: the chat, and the only one the answer covers. */
+    chat?: AskingChat;
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 
@@ -82,8 +83,6 @@ export function askConsent(ask: ConsentAsk, signal?: AbortSignal): Promise<boole
         const waiters = waiting.get(ask.key);
         if (waiters) {
             waiters.add(answer);
-            const joining = (a: ConsentAsk) => (ask.chats ?? []).filter(({ id }) => !a.chats?.some((c) => c.id === id));
-            useCloudConsentPrompt.setState((s) => ({ asks: s.asks.map((a) => (a.key === ask.key && joining(a).length ? { ...a, chats: [...(a.chats ?? []), ...joining(a)] } : a)) }));
             return;
         }
         waiting.set(ask.key, new Set([answer]));
@@ -91,14 +90,67 @@ export function askConsent(ask: ConsentAsk, signal?: AbortSignal): Promise<boole
     });
 }
 
+/** The question being settled: open, or its yes still being saved. `calls` counts the sends that share it. */
+let settling: { key: string; calls: number; done: Promise<void>; end: () => void } | null = null;
+let dropped = 0;
+let sentByItself: (chat: string) => boolean = () => false;
+
+/** Tells which chats' messages the app is sending without the person having just asked for it. */
+export function setSentByItself(is: (chat: string) => boolean): () => void {
+    sentByItself = is;
+    return () => {
+        if (sentByItself === is) sentByItself = () => false;
+    };
+}
+
+/** Takes the turn to ask, shared only by sends with the same key; null when another question is still being settled. */
+export function takeTurn(key: string): (() => void) | null {
+    if (settling && !(settling.key === key && waiting.has(key))) return null;
+    if (!settling) {
+        let end = () => undefined as void;
+        const done = new Promise<void>((resolve) => (end = resolve));
+        settling = { key, calls: 0, done, end };
+    }
+    const mine = settling;
+    mine.calls++;
+    return () => {
+        if (--mine.calls > 0) return;
+        if (settling === mine) settling = null;
+        mine.end();
+    };
+}
+
+/**
+ * Waits until the question ahead is settled. False when this send must not go on: it was abandoned, the app moved to
+ * another PC, or the person canceled a message and this chat's is one the app sends by itself, which would only ask at once.
+ */
+export async function waitTurn(chat?: string, signal?: AbortSignal): Promise<boolean> {
+    const { canceled } = useCloudConsentPrompt.getState();
+    const before = dropped;
+    if (settling && !signal?.aborted) {
+        const { done } = settling;
+        await new Promise<void>((resolve) => {
+            const over = () => {
+                signal?.removeEventListener('abort', over);
+                resolve();
+            };
+            signal?.addEventListener('abort', over);
+            void done.then(over);
+        });
+    }
+    if (signal?.aborted || dropped !== before) return false;
+    return chat === undefined || canceled === useCloudConsentPrompt.getState().canceled || !sentByItself(chat);
+}
+
 /** The person's answer to the sheet on screen. */
 export function answerConsent(key: string, go: boolean): void {
-    const aboutChat = useCloudConsentPrompt.getState().asks.some((a) => a.key === key && a.chats?.length);
+    const aboutChat = useCloudConsentPrompt.getState().asks.some((a) => a.key === key && a.chat);
     close(key, go, !go && aboutChat ? 1 : 0);
 }
 
 /** The app moved to another PC: nothing asked for the last one goes out. */
 export function cancelConsentAsks(): void {
+    dropped++;
     for (const key of [...waiting.keys()]) close(key, false);
 }
 

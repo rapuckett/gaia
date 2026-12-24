@@ -43,6 +43,7 @@ async function mount() {
     const doc = { id: 'd', filename: 'a.pdf', indexing_status: 'complete' };
     const upload = jest.spyOn(base, 'uploadDocument').mockResolvedValue(doc as never);
     const byPath = jest.spyOn(base, 'uploadDocumentByPath').mockRejectedValue(new GaiaApiError(400, 'folder', undefined, undefined, { status: 'is_folder' }));
+    const browse = jest.spyOn(base, 'browseFiles');
     const folder = jest.spyOn(base, 'indexFolder').mockResolvedValue({ indexed: 1, failed: 0, documents: [doc], errors: [] } as never);
     const attach = jest.spyOn(base, 'attachDocument').mockResolvedValue(undefined);
     const active = jest.spyOn(base, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false } as never);
@@ -59,7 +60,7 @@ async function mount() {
             </GaiaClientProvider>
         </QueryClientProvider>,
     );
-    return { upload, byPath, folder, attach, active };
+    return { upload, byPath, browse, folder, attach, active };
 }
 
 const settle = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 5)); });
@@ -132,11 +133,13 @@ const answer = async (go: boolean) => {
     });
 
     it('asks once for a typed path that turns out to be a folder', async () => {
-        const { byPath, folder } = await mount();
+        const { byPath, browse, folder } = await mount();
+        browse.mockResolvedValue({ entries: [] } as never);
         await fireEvent.press(await screen.findByTestId('docs-add-path'));
         await fireEvent.changeText(await screen.findByTestId('docs-path'), '/Users/Shared/reports');
         await fireEvent.press(await screen.findByTestId('docs-path-add'));
         await settle();
+        expect(asks()[0]!.adding).toBe('folder');
         await answer(true);
         expect(asks()).toEqual([]);
         expect([byPath.mock.calls.length, folder.mock.calls.length]).toEqual([1, 1]);

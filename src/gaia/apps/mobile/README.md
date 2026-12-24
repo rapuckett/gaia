@@ -260,6 +260,12 @@ the native fingerprint needs a new build.
   xcframework named by `GAIA_OFFLINE_LLAMA_DIR`, and adds the increased-memory-limit entitlement. Without it the build is unchanged. See
   [`optional-modules/gaia-offline-engine/README.md`](optional-modules/gaia-offline-engine/README.md).
 - **Android C++ compiles** run at most `GAIA_BUILD_JOBS` (default 4) at a time in each module.
+- **Privacy manifests (iOS):** Apple requires one for SDWebImage and one for Hermes, and neither
+  prebuilt framework has it. `package.json` builds `expo-image` and SDWebImage from source
+  (`expo.autolinking.ios.buildFromSource`), so SDWebImage's own manifest comes along.
+  `plugins/withPrivacyManifests.js` puts `plugins/privacyManifests/hermes/PrivacyInfo.xcprivacy` in
+  the Hermes framework before it is signed. The build fails if either is missing from the app, or
+  if a new Hermes uses an API its manifest doesn't declare.
 - **iOS builds with fastlane:** `bundle exec fastlane ios check` (an unsigned simulator build),
   `ios device` and `ios sideload` (a signed build on your own iPhone). Every account value comes
   from environment variables; see [`fastlane/README.md`](fastlane/README.md).

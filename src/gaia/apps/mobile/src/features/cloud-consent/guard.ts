@@ -7,7 +7,7 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -67,10 +67,15 @@ const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>
 interface BatchAnswer {
     key: string;
     agreed: string | null;
+    /** What the question named when it was agreed to. */
+    adding?: Adding;
     declined: boolean;
 }
 const batches = new WeakMap<object, BatchAnswer>();
 let batchCount = 0;
+let callCount = 0;
+/** For a call whose question no other call may share. */
+const ownScope = (what: string) => `${what}${++callCount}`;
 
 /** The answer shared by one add's files; a call that names no batch is its own. */
 function batchAnswer(batch: object = {}): BatchAnswer {
@@ -113,9 +118,9 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         scope: string,
         read: (options: RequestOptions) => Promise<ModelPlace>,
         signal?: AbortSignal,
-        batch: Pick<BatchAnswer, 'agreed' | 'declined'> = { agreed: null, declined: false },
+        batch: Omit<BatchAnswer, 'key'> = { agreed: null, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
-        chats?: () => AskingChat[],
+        chatAsking?: () => AskingChat,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
@@ -128,27 +133,40 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             if (place.where === 'local') return;
             const id = identity(place);
             const remembered = rememberedAs(place);
-            if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id) return;
-            // An unnamed place is asked for each chat, job or batch of files on its own; a named provider's answer covers them all.
-            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, adding, chats: chats?.() }, signal))) {
-                batch.declined = true;
-                throw declined();
+            if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id && !(batch.adding === 'file' && adding === 'folder')) return;
+            // Each chat, job or batch of files has its own question: an answer covers only what the sheet names.
+            const key = `${id}:${about}:${scope}:${adding ?? ''}`;
+            const chat = chatAsking?.();
+            const endTurn = takeTurn(key);
+            if (!endTurn) {
+                if (!(await waitTurn(chat?.id, signal))) throw declined();
+                // The answer ahead may have allowed this provider too.
+                continue;
             }
-            batch.agreed = id;
-            if (remembered && place.where === 'cloud') await allowCloud(pc, remembered, place.name ?? remembered);
+            try {
+                if (!(await askConsent({ key, about, place, adding, chat }, signal))) {
+                    batch.declined = true;
+                    throw declined();
+                }
+                batch.agreed = id;
+                batch.adding = adding;
+                if (remembered && place.where === 'cloud') await allowCloud(pc, remembered, place.name ?? remembered);
+            } finally {
+                endTurn();
+            }
         }
     }
 
-    const forChat = (sessionId: string, options?: RequestOptions, placeOf?: (session: Session, o: RequestOptions) => Promise<ModelPlace>) => {
+    const forChat = (sessionId: string, options?: RequestOptions, placeOf?: (session: Session, o: RequestOptions) => Promise<ModelPlace>, scope = sessionId) => {
         let title = '';
         const read = async (o: RequestOptions) => {
             const session = await client.getSession(sessionId, o);
             title = session.title ?? '';
             return placeOf ? placeOf(session, o) : placeOfChat(session);
         };
-        return clear('chat', sessionId, read, options?.signal, undefined, undefined, () => [{ id: sessionId, title }]);
+        return clear('chat', scope, read, options?.signal, undefined, undefined, () => ({ id: sessionId, title }));
     };
-    const forJob = (options?: RequestOptions) => clear('job', 'job', async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
+    const forJob = (options?: RequestOptions) => clear('job', ownScope('job'), async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
         return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch, adding);
@@ -204,11 +222,11 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.sendUserInput(request, options);
         },
         async compactChat(sessionId, ctxSize, options) {
-            await forChat(sessionId, options);
+            await forChat(sessionId, options, undefined, ownScope('compact'));
             return client.compactChat(sessionId, ctxSize, options);
         },
         async retryWith(sessionId, messageId, model, options) {
-            await forChat(sessionId, options, placeOfRetry(model));
+            await forChat(sessionId, options, placeOfRetry(model), ownScope('retry'));
             return client.retryWith(sessionId, messageId, model, options);
         },
         async uploadDocument(file, options) {

@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
 
-import { isolate, isolateUnit } from '@webui/i18n/registry';
+import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { useT } from '@/i18n/useT';
@@ -46,7 +45,7 @@ const GETS = ['messages', 'memories', 'reads'] as const;
 export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go: boolean) => void }) {
     const t = useT();
     const [linkFailed, setLinkFailed] = useState(false);
-    const { about, place } = ask;
+    const { about, chat, place } = ask;
     const added = ask.adding ?? 'adding';
     const cloud = place.where === 'cloud' ? place : null;
     const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
@@ -76,14 +75,10 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             }
         >
             <Stack gap="md">
-                {ask.chats?.length ? (
-                    <View testID="cloud-consent-chats">
-                        {ask.chats.map((c) => (
-                            <Text key={c.id} role="label" tone="secondary">
-                                {t('mobileApp.cloudConsent.fromChat', { title: isolateUnit(c.title || t.bare('docs.untitledChat')) })}
-                            </Text>
-                        ))}
-                    </View>
+                {chat ? (
+                    <Text role="label" tone="secondary" testID="cloud-consent-chat">
+                        {t('mobileApp.cloudConsent.fromChat', { title: chat.title ? isolateUnit(chat.title) : ref('docs.untitledChat') })}
+                    </Text>
                 ) : null}
                 <Text role="body">{lead}</Text>
                 {cloud || about !== 'file' ? (

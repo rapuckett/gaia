@@ -3,7 +3,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -12,17 +12,21 @@ import type { GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/clie
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
-import { GaiaClientProvider } from '@/data';
+import { dropAllTurns, GaiaClientProvider } from '@/data';
 import { soundSince } from '@/features/audio/appSound';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { useTalkBack } from '@/features/audio/talkBack';
 import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
 import { withCloudConsent } from '@/features/cloud-consent';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
+import { keepUnsent } from '@/features/composer/keepUnsent';
+import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { translator } from '@/i18n/useT';
 import { resetCloudConsentForTest } from '@/state/cloudConsent';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
+import { useUndecidedStore } from '@/state/undecidedSends';
+import { readUnsent } from '@/state/unsentMessages';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 import { createRecordingFetch, streamResponse } from '@/test-support/fakeFetch';
 import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
@@ -717,6 +721,7 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
         await AsyncStorage.clear();
         resetCloudConsentForTest();
         useComposerQueueStore.setState({ byChat: {}, drafts: {}, notSent: [] });
+        useUndecidedStore.setState({ byChat: {}, gone: [] });
         useVoiceStore.setState({ ...VOICE_START });
         useConnectionStore.setState({ connection: PAIRED });
         const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt' } as Session;
@@ -746,7 +751,29 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
         await flush();
         expect(m.net).toEqual([]);
         expect(useComposerQueueStore.getState().drafts.c1).toBe('Read my notes');
+        // In the box only, not also as a Not sent row.
+        expect(useComposerQueueStore.getState().byChat.c1 ?? []).toEqual([]);
+        expect(useUndecidedStore.getState().byChat.c1 ?? []).toEqual([]);
         expect(useVoiceStore.getState().log.at(-1)?.text).toBe(translator('en')('mobileApp.cloudConsent.voiceNotSent'));
         expect(m.speech.listens.length).toBe(listens + 1);
+    });
+
+    it.each([
+        ['the app is killed', () => undefined],
+        ['the phone moves to another PC', () => useConnectionStore.setState({ connection: { ...PAIRED, pcId: 'pc-2' } })],
+    ])('keeps the words for that PC when %s while it asks', async (_what, leave) => {
+        const stopKeeping = keepUnsent();
+        const { result } = await renderHook(() => useDropPcDataOnChange(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>,
+        });
+        expect(result.current).toBeUndefined();
+        const m = await open();
+        await act(async () => leave());
+        await flush();
+        expect(m.net).toEqual([]);
+        // What the next launch, or coming back to this PC, reads.
+        expect((await readUnsent('pc-1')).undecided).toEqual({ c1: [expect.objectContaining({ text: 'Read my notes' })] });
+        await act(async () => stopKeeping());
+        await act(async () => dropAllTurns());
     });
 });

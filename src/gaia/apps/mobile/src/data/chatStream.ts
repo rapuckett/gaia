@@ -80,6 +80,10 @@ interface Run {
     queued?: QueuedSend;
     /** A sent message no event has acknowledged; the transcript decides if the run ends first. */
     unsure?: UnsureSend;
+    /** A send still being put on screen: its request hasn't started. */
+    preparing?: boolean;
+    /** Its screen closed while the message was still on this phone; the turn is let go of once GAIA has it. */
+    left?: boolean;
     /** A send that wants to hear that the person declined its cloud provider. */
     declined?: { readonly before: ChatTurn; shownId?: number; tell(): void };
     /** What asking again took off this phone's transcript; gone once GAIA answers, or a read after the turn shows what it kept. */
@@ -256,6 +260,7 @@ function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Ru
         tapSkip: tapFrom?.tapSeen ?? 0,
         unsure: tapFrom?.unsure,
         aside: tapFrom?.aside,
+        left: tapFrom?.left,
     };
 }
 
@@ -488,6 +493,10 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
+                if (run.left && !subscribers.has(sessionId)) {
+                    detachTurn(sessionId);
+                    return;
+                }
             }
             if (event.type === 'done' || event.type === 'error') expirePendingPrompts(sessionId);
             if (event.type === 'done' && typeof event.message_id === 'number') {
@@ -536,6 +545,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
         if (run.declined && error instanceof GaiaConsentDeclinedError) {
             // Told first: the turn going idle is what its sender ends on.
             run.declined.tell();
+            // Its sender has the text now, so `keep` must not get it too.
+            clearUnsure(sessionId, run);
             unsendQueued(deps, sessionId, run.declined);
             finishRun(sessionId);
             return;
@@ -617,7 +628,7 @@ export interface SendTurnOptions {
     waitWhenUndecided?: boolean;
     /** Gets the text back if the turn fails and the transcript doesn't hold it. */
     keep?: KeepUnsent;
-    /** Gets the text back when the person declined the cloud provider it would have gone to; for a send without `keep`. */
+    /** Gets the text back when the person declined the cloud provider it would have gone to, in place of `keep`. */
     onDeclined?: (text: string) => void;
     /** The saved question this one asks again: it and what follows give way only to an answered turn. */
     replaceFrom?: number;
@@ -639,6 +650,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     const recordId = options.keep && noteUndecided(sessionId, message, known, options.replaceFrom);
     const run: Run = {
         ...newRun('send'),
+        preparing: true,
         declined: onDeclined ? { before: readTurn(sessionId), tell: () => onDeclined(message) } : undefined,
         tap: options.tap,
         queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
@@ -664,6 +676,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
             for (const { id } of aside) unsure.known?.add(id);
         }
         if (!isCurrent(sessionId, run)) return;
+        run.preparing = false;
         await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, {
             signal: run.view.signal,
             replyStyle: options.replyStyle,
@@ -845,11 +858,19 @@ export async function refreshAfterReconnect(deps: ChatStreamDeps, sessionId: str
     });
 }
 
+/** The run's message is still on this phone, being checked or waiting on the cloud question: the PC has no turn for it. */
+const isStillHere = (sessionId: string, run: Run) => run.kind === 'send' && (!!run.preparing || isHeldForConsent(sessionId));
+
 /** Stops following the chat's turn on this phone; the turn goes on on the PC. */
 export function detachTurn(sessionId: string): void {
     const run = runs.get(sessionId);
     // Its stream already closed; the turn ends on its own once the transcript is read.
     if (run?.ending) return;
+    // Only this phone has the message: letting go now would drop it.
+    if (run && isStillHere(sessionId, run)) {
+        run.left = true;
+        return;
+    }
     run?.view.abort();
     finishRun(sessionId);
     // An ended turn keeps its answer until the transcript holds the saved copy.
@@ -867,8 +888,7 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     const old = runs.get(sessionId);
     // Its stream already closed; the turn ends on its own once the transcript is read.
     if (old?.ending) return;
-    // Still on this phone, waiting on the cloud question: there is no turn on the PC to follow.
-    if (old?.kind === 'send' && isHeldForConsent(sessionId)) return;
+    if (old && isStillHere(sessionId, old)) return;
     if (!old || readTurn(sessionId).status === 'idle') {
         detachTurn(sessionId);
         attachTurn(deps, sessionId);

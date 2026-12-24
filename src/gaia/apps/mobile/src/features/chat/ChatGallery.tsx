@@ -27,7 +27,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `question-answered`, `question-answer-failed` (CMP-10): the same question with "Downloads" typed in the box; tap Send answer, and the answer goes through (the card resolves) or the PC refuses it (the error shows and the text returns to the box).
  * `permission-scrolled`: a tool approval card is pinned and the transcript is scrolled up, so the jump button rides above the card. `permission-room`: a short card with room above it, so the button shows. `permission-tall`: a card so tall the list is too short for the button, which hides. `permission-tall-mid` / `-end`: the tall card's preview box scrolled to the middle or the end (web only).
  * `queue` (CMP-12, CMP-13): a queued text with Add to this reply, a failed one with Send again.
- * `not-sent`: the cloud question was canceled, so the message shows as Not sent. `not-sent-voice`: what was said is back in the box under "Not sent.".
+ * `not-sent`: the cloud question was canceled, so the message shows as Not sent. `not-sent-voice`: what was said is back in the box under a line that says so.
  * `queue-starting`: GAIA is still starting, so two messages wait for it and the box stays open.
  * `env-offline` (SP-17): the chat's internet is off and the session panel is closed, so the offline notice shows above the composer.
  * `agent-fast`, `agent-recovery` (CMP-32): gaiacpp is the agent, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
@@ -283,7 +283,7 @@ function seedScene(state: ChatGalleryState) {
         });
     }
     if (state === 'queue' || state === 'queue-stop') useComposerQueueStore.setState({ byChat: { dev: QUEUED }, drafts: {} });
-    if (state === 'not-sent') queueUnsent('dev', 'Summarize the sales figures for last quarter.', new GaiaConsentDeclinedError('chat'));
+    if (state === 'not-sent') queueUnsent('dev', 'Summarize the sales figures for last quarter, compare them with the same quarter a year ago, and list the three regions that changed the most.', new GaiaConsentDeclinedError('chat'));
     if (state === 'not-sent-voice') useComposerQueueStore.setState({ byChat: {}, drafts: { dev: 'Summarize the sales figures for last quarter.' }, notSent: ['dev'] });
     if (state === 'queue-starting') useComposerQueueStore.setState({ byChat: { dev: WAITING }, drafts: {} });
     if (state === 'question-answered' || state === 'question-answer-failed') useComposerQueueStore.setState({ byChat: {}, drafts: { dev: 'Downloads' } });
