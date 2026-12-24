@@ -156,6 +156,20 @@ describeNative('Text with a long English gloss', () => {
         expect(screen.getByTestId('t')).not.toHaveTextContent('(');
     });
 
+    it('keeps the layout of a cut gloss while only its numbers change, and measures a new wording again', async () => {
+        const left = (time: string, words = 'left') => <Text testID="t">{glossed(`\u0645\u062A\u0628\u0642 ${time}`, `${time} ${words}`)}</Text>;
+        await render(left('10:00'), { wrapper: wrap });
+        await act(() => fireEvent(screen.getByTestId('t'), 'textLayout', { nativeEvent: { lines: [{ text: '(10:00' }, { text: 'left)' }] } }));
+        for (const time of ['10:00', '9:59', '9:58']) {
+            await screen.rerender(left(time));
+            expect(screen.getByTestId('t-gloss').props.children).toBe(`${time} left`);
+            expect(screen.getByTestId('t')).not.toHaveTextContent('(');
+        }
+        await screen.rerender(left('9:58', 'to go'));
+        expect(screen.queryByTestId('t-gloss')).toBeNull();
+        expect(screen.getByTestId('t')).toHaveTextContent('(', { exact: false });
+    });
+
     it('stays inline when the gloss fits a line whole', async () => {
         await render(<Text testID="t">{glossed('إضافة مهارات', SHORT)}</Text>, { wrapper: wrap });
         await act(() => fireEvent(screen.getByTestId('t'), 'textLayout', { nativeEvent: { lines: [{ text: 'إضافة مهارات ' }, { text: '(Add\u00A0skills)' }] } }));

@@ -16,7 +16,7 @@ public class GaiaSpeechModule: Module {
   public func definition() -> ModuleDefinition {
     Name("GaiaSpeech")
 
-    Events("partial", "final", "listenError", "level", "speakStart", "speakEnd")
+    Events("speechStart", "partial", "final", "listenError", "level", "speakStart", "speakEnd")
 
     Function("logStep") { (line: String) in
       voiceStep(line)

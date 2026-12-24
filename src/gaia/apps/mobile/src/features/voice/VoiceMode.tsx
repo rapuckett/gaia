@@ -11,9 +11,12 @@ import { agentEventToStep } from '@webui/utils/streamSteps.core';
 import type { StreamEvent } from '@/api/client.types';
 import { fetchVoiceSettings, saveVoiceSettings, useGaiaClient, useSpeechSettings } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
+import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
+import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useVoiceStore } from '@/state/voice';
@@ -31,7 +34,7 @@ import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
 import { timedStep, VoiceNotInBuild, voiceStep } from './voiceSteps';
 import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
 import { useVoicePrefs } from './voicePrefs';
-import { VoiceScreen } from './VoiceScreen';
+import { VoiceScreen, type PromptRoom } from './VoiceScreen';
 
 const AWAKE_TAG = 'gaia-voice';
 
@@ -91,6 +94,9 @@ export function offlineHost(): VoiceHost {
         },
         // The offline engine runs no tools, so it never asks.
         answerPermission: () => false,
+        allowable: () => null,
+        screenReader: () => false,
+        notAllowed: () => false,
     };
 }
 
@@ -242,6 +248,22 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     useEffect(() => {
         permissionRef.current = permission;
     });
+    const allowableRef = useRef<(() => string | null) | null>(null);
+    const rearmRef = useRef<(() => void) | null>(null);
+    // What hides the card: a sheet of voice mode's own, or another app or a system alert over this one.
+    const covers = useRef({ sheet: false, away: false });
+    const cover = useCallback((by: 'sheet' | 'away', on: boolean) => {
+        const was = covers.current[by];
+        covers.current[by] = on;
+        if (was && !on) rearmRef.current?.();
+    }, []);
+    const onSheet = useCallback((open: boolean) => cover('sheet', open), [cover]);
+    // Taken as running until the phone says otherwise.
+    const reader = useScreenReader(true);
+    const screenReader = useRef(reader);
+    useEffect(() => {
+        screenReader.current = reader;
+    }, [reader]);
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const offlinePhase = useOfflineStore((s) => s.phase);
@@ -268,6 +290,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     },
                 });
                 if (!sent) return false;
+                markVoiced(chatId);
                 // A stream that fails outright never sends done or error; the turn still has to end here.
                 const unwatch = useChatStreamStore.subscribe((s) => {
                     if ((s.turns[chatId]?.status ?? 'idle') !== 'idle') return;
@@ -283,12 +306,15 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             stopTurn() {
                 if (client) stopTurn({ client, queryClient }, chatId);
             },
-            answerPermission(allow) {
+            answerPermission(allow, settled) {
                 const open = permissionRef.current;
                 if (!open) return false;
-                open.onAnswer(allow ? 'once' : 'deny');
+                open.onAnswer(allow ? 'once' : 'deny', settled);
                 return true;
             },
+            allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),
+            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet'),
+            screenReader: () => screenReader.current,
         };
         const onPc = target === 'pc' && client;
         return createVoiceLoop({
@@ -310,19 +336,23 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }, [speech, target, tag, chatId, client, queryClient, t]);
 
     useEffect(() => {
-        // Read-aloud and voice mode share the phone's voice.
+        // The microphone would hear anything else that plays.
         useReadAloudStore.getState().stop();
+        stopTalkBack();
+        stopPcAudio();
         if (target === 'offline' && useOfflineStore.getState().phase === 'closed') void useOfflineStore.getState().load();
         loop.start();
         return () => loop.close();
     }, [loop, target]);
 
+    // Android's `blur` can't help here: this modal's own window already has the focus it reports on.
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {
+            cover('away', state !== 'active');
             if (state === 'background') loop.pauseFor('background');
         });
         return () => sub.remove();
-    }, [loop]);
+    }, [loop, cover]);
 
     // A typed turn ended, or the offline model finished loading: what was said meanwhile goes now.
     useEffect(() => {
@@ -337,10 +367,10 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }
 
     const prompt = permission ? (
-        <PermissionPrompt {...permission} />
+        ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={permission.prompt.id} {...permission} maxHeight={maxHeight} fit={fit} rearmRef={rearmRef} allowableRef={allowableRef} />
     ) : question && !question.sensitive ? (
         <ChatPrompts sessionId={chatId} question={question} />
     ) : null;
 
-    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} />;
+    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} onSheet={onSheet} />;
 }

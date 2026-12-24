@@ -54,3 +54,6 @@
 
 /* An overlay that already animates in on its own wants only the exit from its Presence. */
 .presence--exit-only.is-entering { animation: none; }
+
+/* While it fades the wrapper is a stacking context: it takes the dialog's own z-index so nothing sits between. */
+.presence--z { position: relative; z-index: var(--presence-z); }

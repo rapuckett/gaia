@@ -521,6 +521,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
         path: pathSegments.slice(0, i + 1).join('/') + (i === 0 && seg.includes(':') ? '/' : ''),
     }));
     const searchScope = formatSearchScope(searchedLocations, t);
+    const searchLabel = isSearching ? t('fileBrowser.searching') : !searchQuery.trim() ? t('fileBrowser.searchEmpty') : t('fileBrowser.search');
 
     // Items to display: search results or browse entries
     const visibleEntries = entries.filter(e => !isHiddenName(e.name));
@@ -581,7 +582,6 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                     {/* Search Bar */}
                     <div className="fb-search-bar">
                         <div className="fb-search-input-wrap">
-                            <Search size={14} className="fb-search-icon" />
                             <input
                                 type="text"
                                 className="fb-search-input"
@@ -593,6 +593,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             />
                             {searchQuery && (
                                 <button
+                                    type="button"
                                     className="fb-search-clear"
                                     onClick={() => { setSearchQuery(''); setSearchResults(null); setSearchedLocations([]); }}
                                     aria-label={t('fileBrowser.clearSearch')}
@@ -600,6 +601,16 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                     <X size={12} />
                                 </button>
                             )}
+                            <button
+                                type="button"
+                                className="fb-search-btn"
+                                onClick={handleSearch}
+                                disabled={!searchQuery.trim() || isSearching}
+                                aria-label={searchLabel}
+                                title={searchLabel}
+                            >
+                                <Search size={16} aria-hidden="true" />
+                            </button>
                         </div>
                         <select
                             className="fb-type-filter"
@@ -611,26 +622,19 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                 <option key={f.value} value={f.value}>{t.bare(f.label)}</option>
                             ))}
                         </select>
-                        <button
-                            className="fb-search-btn"
-                            onClick={handleSearch}
-                            disabled={!searchQuery.trim() || isSearching}
-                        >
-                            {isSearching ? t('fileBrowser.searching') : t('fileBrowser.search')}
-                        </button>
                     </div>
 
                     {/* Breadcrumb */}
                     {!searchResults && (
                         <div className="fb-pathbar">
                             <div className="fb-breadcrumb" dir="ltr" ref={crumbsRef}>
-                                <button className="fb-crumb" onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
+                                <button className="fb-crumb" aria-current={breadcrumbs.length === 0 ? 'location' : undefined} onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
                                     <HardDrive size={12} />
                                 </button>
                                 {breadcrumbs.map((crumb, i) => (
                                     <span key={i} className="fb-crumb-item">
                                         <ChevronRight size={12} className="fb-crumb-sep" />
-                                        <button className="fb-crumb" onClick={() => loadDirectory(crumb.path)}>
+                                        <button className="fb-crumb" aria-current={i === breadcrumbs.length - 1 ? 'location' : undefined} onClick={() => loadDirectory(crumb.path)}>
                                             {visibleName(crumb.label)}
                                         </button>
                                     </span>

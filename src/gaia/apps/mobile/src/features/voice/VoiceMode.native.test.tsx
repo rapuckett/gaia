@@ -2,12 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
+
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { soundSince } from '@/features/audio/appSound';
+import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { useTalkBack } from '@/features/audio/talkBack';
 import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
@@ -19,6 +25,7 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
+import { ECHO_TAIL_MS } from './voiceLoop';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
 import { STEP_TIMEOUT_MS } from './voiceSteps';
@@ -98,6 +105,11 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
     await flush();
 }
 
+/** Long enough for the card's wait, and for GAIA's voice to have left the room. */
+const still = async () => {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ECHO_TAIL_MS) + 50)); });
+};
+
 const say = async (speech: FakeSpeech, text: string) => {
     await act(async () => speech.emitPartial(text));
     await act(async () => speech.emitFinal(text));
@@ -121,6 +133,20 @@ describeNative('voice mode on the phone', () => {
         expect(m.speech.listens).toEqual([{ tag: 'en-US', partials: true }]);
         expect(useVoiceStore.getState().phase).toBe('listening');
         expect(m.pcVoiceCalls).toEqual([]);
+    });
+
+    it('stops a reply being read and talk-back when it opens', async () => {
+        const speech = new FakeSpeech();
+        speech.holdSpeech = true;
+        const voice = { language: 'en-US', voiceId: null, appLocale: 'en', rate: 1 };
+        await act(async () => useReadAloudStore.getState().read(speech, 'c1:7', 'Yes.', voice));
+        useTalkBack.setState({ readingId: 'c1:7' });
+        expect(soundSince(Infinity)).toBe(true);
+        const m = await mount(speech);
+        await granted(m);
+        expect(useReadAloudStore.getState().messageId).toBeNull();
+        expect(useTalkBack.getState().readingId).toBeNull();
+        expect(soundSince(Infinity)).toBe(false);
     });
 
     it('Not now on the explainer closes voice mode without listening', async () => {
@@ -185,9 +211,280 @@ describeNative('voice mode on the phone', () => {
         await say(speech, 'Delete the old build logs');
         expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('voice.askYesNo'));
 
+        await still();
         await say(speech, 'yes, go ahead');
         expect(m.client.confirmations).toEqual([expect.objectContaining({ session_id: 'c1', approved: true, always: false, confirm_id: 'c-77' })]);
         expect(m.pcVoiceCalls).toEqual([]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    const request = (id: string, command: string, more: object = {}) =>
+        event({ type: 'permission_request', tool: 'run_shell_command', args: { command }, confirm_id: id, timeout_seconds: 600, ...more });
+
+    it('a second approval gets a card of its own, whose wait starts over', async () => {
+        const reply = scriptedReplies([request('c-1', 'ls')], [request('c-2', 'ls -la')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.getByText('ls -la')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(m.client.confirmations).toEqual([]);
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        await flush();
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: true, confirm_id: 'c-2' })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it.each([
+        ['once', 'yes', 'voice.allowed' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
+        ['deny', 'no', 'voice.denied' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
+        ['too long', 'yes', 'voice.allowed' as const, { code: 'request_cut_short', message: 'Not this one.' }, 'mobileApp.voice.tooLong' as const, translator('en')('prompt.cutShort')],
+    ])('a spoken answer the PC refuses is said to have failed, not confirmed, and can be given again: %s', async (name, word, confirmed, body, line, shown) => {
+        // Answered requests are remembered by id, across tests too.
+        const id = `c-9 ${name}`;
+        const reply = scriptedReplies([request(id, 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        const confirmTool = m.client.confirmTool;
+        m.client.confirmTool = async () => {
+            throw new GaiaApiError(409, 'Not this one.', undefined, undefined, body);
+        };
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await say(speech, word);
+        const notes = () => useVoiceStore.getState().log.filter((row) => row.kind === 'note').map((row) => row.text);
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line)));
+        await flush();
+        expect(notes()).not.toContain(translator('en')(confirmed));
+        expect(screen.getByText(shown)).toBeTruthy();
+        m.client.confirmTool = confirmTool;
+        await still();
+        await say(speech, 'no');
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
+        expect(notes()).toContain(translator('en')('voice.denied'));
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it('a yes whose reply was lost, then a no the PC refuses, is not said to be denied', async () => {
+        const reply = scriptedReplies([request('c-lost', 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        const errors = [new GaiaNetworkError('http://192.168.1.20:4200', new Error('lost')), new GaiaApiError(409, 'No longer waiting.')];
+        m.client.confirmTool = async () => {
+            throw errors.shift() ?? new GaiaApiError(409, 'No longer waiting.');
+        };
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await say(speech, 'yes');
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.network')));
+        await still();
+        await say(speech, 'no');
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.httpNoDetail')));
+        await flush();
+        const notes = useVoiceStore.getState().log.filter((row) => row.kind === 'note').map((row) => row.text);
+        for (const key of ['voice.allowed', 'voice.denied'] as const) expect(notes).not.toContain(translator('en')(key));
+        expect(screen.getByText('No longer waiting.')).toBeTruthy();
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it.each([
+        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'mobileApp.voice.tooLong' as const, 'c-3'],
+        ['is still being drawn', request('c-5', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'mobileApp.voice.notYet' as const, 'c-5'],
+    ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line, id) => {
+        const reply = scriptedReplies([ask], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'Do it');
+        await still();
+        await say(speech, 'yes');
+        expect(m.client.confirmations).toEqual([]);
+        expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line));
+        await say(speech, 'no');
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    describe('a spoken yes counts only for the request on screen since it was begun', () => {
+        const onScreen = translator('en').bare('mobileApp.voice.notYet');
+        const again = translator('en').bare('mobileApp.voice.answerAgain');
+        const spokenLines = (speech: FakeSpeech) => speech.spoken.map((s) => s.text);
+        const end = async (speech: FakeSpeech, text: string) => {
+            await act(async () => speech.emitFinal(text));
+            await flush();
+        };
+        /** A turn whose first request is `id`; `next` holds what the reply sends after it. */
+        async function asked(id: string, next: StreamEvent[] = []) {
+            const reply = scriptedReplies([], [request(id, 'ls')], ...(next.length ? [next] : []), [event({ type: 'done' })]);
+            const speech = new FakeSpeech();
+            const m = await mount(speech, reply.replies);
+            await granted(m);
+            await say(speech, 'List the files');
+            const step = async () => {
+                await act(async () => reply.next());
+                await flush();
+            };
+            return { m, speech, step };
+        }
+        /** Closes the open sheet the way a tap outside it does. */
+        const closeSheet = () => act(async () => Object.values(sheetStore.getState().entries).forEach((e) => e.open && e.onClose()));
+        const approvals = (m: Awaited<ReturnType<typeof mount>>) => m.client.confirmations.map((c) => [c.confirm_id, c.approved]);
+
+        it('not one begun before the card came', async () => {
+            const { m, speech, step } = await asked('y-1');
+            await act(async () => speech.emitPartial('well'));
+            await step();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(again);
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-1', true]]);
+            await step();
+        });
+
+        it('not one begun while another request was on screen', async () => {
+            const { m, speech, step } = await asked('y-2', [request('y-3', 'ls -la')]);
+            await step();
+            await still();
+            await act(async () => speech.emitPartial('well'));
+            await step();
+            expect(screen.getByText('ls -la')).toBeTruthy();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(again);
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-3', true]]);
+            await step();
+        });
+
+        it('not one whose beginning was never reported', async () => {
+            const { m, speech, step } = await asked('y-4');
+            await step();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(again);
+            await step();
+        });
+
+        it.each([
+            ['what GAIA did', 'voice-work-open'],
+            ['the voice settings', 'voice-quick-open'],
+        ])('not one said over %s, open or closed since', async (_, button) => {
+            const id = `y-${button}`;
+            const { m, speech, step } = await asked(id);
+            await step();
+            await still();
+            await fireEvent.press(screen.getByTestId(button));
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(onScreen);
+
+            await act(async () => speech.emitPartial('well'));
+            await closeSheet();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+
+            await say(speech, 'no');
+            expect(approvals(m)).toEqual([[id, false]]);
+            await step();
+        });
+
+        it('waits again after a sheet closes, for a tap too', async () => {
+            const { m, speech, step } = await asked('y-6');
+            await step();
+            await still();
+            await fireEvent.press(screen.getByTestId('voice-quick-open'));
+            await still();
+            await closeSheet();
+            await fireEvent.press(screen.getByTestId('perm-allow', { includeHiddenElements: true }));
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-6', true]]);
+            await step();
+        });
+
+        it('not one said hands-free while a screen reader runs', async () => {
+            const enabled = AccessibilityInfo.isScreenReaderEnabled as jest.Mock;
+            const before = enabled.getMockImplementation();
+            enabled.mockImplementation(async () => true);
+            try {
+                const { m, speech, step } = await asked('y-8');
+                await step();
+                await still();
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                expect(spokenLines(speech)).toContain(translator('en').bare('mobileApp.voice.answerOnScreen'));
+                await say(speech, 'no');
+                expect(approvals(m)).toEqual([['y-8', false]]);
+                await step();
+            } finally {
+                enabled.mockImplementation(before);
+            }
+        });
+
+        it('not one said while the app is out of view', async () => {
+            const listeners: ((state: AppStateStatus) => void)[] = [];
+            // Already jest's own mock, whose behavior mockRestore would drop for the tests after this one.
+            const spy = AppState.addEventListener as jest.Mock;
+            const before = spy.getMockImplementation();
+            spy.mockImplementation((_: string, listener: (state: AppStateStatus) => void) => {
+                listeners.push(listener);
+                return { remove: () => undefined };
+            });
+            try {
+                const { m, speech, step } = await asked('y-7');
+                await step();
+                await still();
+                await act(async () => listeners.forEach((l) => l('inactive')));
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                await act(async () => listeners.forEach((l) => l('active')));
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                await still();
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([['y-7', true]]);
+                await step();
+            } finally {
+                spy.mockImplementation(before);
+            }
+        });
+    });
+
+    it('an approval too tall for the room above the controls opens full screen, Deny fixed below it', async () => {
+        const reply = scriptedReplies([request('c-4', 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 288, height } } });
+        await layout('voice-body', 220);
+        await layout('perm-head', 60);
+        await layout('perm-answers', 300);
+        await still();
+        expect(screen.getByTestId('perm-modal-bar')).toBeTruthy();
+        expect(screen.getByTestId('perm-deny')).toBeTruthy();
         await act(async () => reply.next());
         await flush();
     });

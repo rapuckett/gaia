@@ -2692,8 +2692,11 @@ class SSEOutputHandler(OutputHandler):
         # than the invocation-scoped grant actually on offer. A re-run of a
         # call the user just declined is approved once or not at all, so it
         # is never on offer there.
+        # Nor on a prompt that can only be denied.
         scope = (
-            None if rerun_question is not None else grant_scope(tool_name, tool_args)
+            None
+            if rerun_question is not None or script_cut(tool_args)
+            else grant_scope(tool_name, tool_args)
         )
         if scope is not None:
             request["always_scope"] = scope.label

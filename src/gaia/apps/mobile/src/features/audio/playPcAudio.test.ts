@@ -3,7 +3,10 @@
 
 import type { AudioStatus } from 'expo-audio';
 
-import { playPcAudio } from './playPcAudio';
+import { setAppActivity } from '@/state/appActivity';
+
+import { soundSince } from './appSound';
+import { playPcAudio, stopPcAudio } from './playPcAudio';
 
 type MockListener = (status: Partial<AudioStatus>) => void;
 const mockFiles = new Map<string, Uint8Array>();
@@ -77,4 +80,24 @@ it('plays the PC audio from a cache file and deletes the file when playback ends
     await done;
     expect(mockFiles.size).toBe(0);
     expect(player.removed).toBe(true);
+});
+
+it('counts as app sound while it plays, and stops on request', async () => {
+    mockPlayers.length = 0;
+    const done = playPcAudio(WAV);
+    while (mockPlayers.length === 0) await new Promise((r) => setTimeout(r, 0));
+    expect(soundSince(Infinity)).toBe(true);
+    stopPcAudio();
+    await done;
+    expect(mockPlayers[0]!.removed).toBe(true);
+    expect(soundSince(Infinity)).toBe(false);
+});
+
+it('plays nothing while voice mode is open, as if stopped', async () => {
+    mockPlayers.length = 0;
+    setAppActivity({ voiceOpen: true });
+    await playPcAudio(WAV);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockPlayers).toHaveLength(0);
+    setAppActivity({ voiceOpen: false });
 });

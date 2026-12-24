@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { EXIT_MARGIN } from './spec';
 import type { PresenceKind } from './spec';
 import { useMotion } from './useMotion';
@@ -14,6 +14,8 @@ export interface PresenceProps {
     /** The wrapper's tag, for children of a list (`li`); `div` by default. */
     as?: 'div' | 'li' | 'span';
     className?: string;
+    /** The z-index of the dialog inside, for a wrapper that is a stacking context while it fades: it must not drop the dialog below what its own z-index clears. */
+    z?: number;
     /** Animate in when first mounted shown; false for something that was already there. */
     appear?: boolean;
     /** Called once the exit has finished and the children are gone. */
@@ -27,7 +29,7 @@ export interface PresenceProps {
  * short opacity-only fade. The children shown during the exit are the last ones
  * given while `show` was true, so they may be null once `show` turns false.
  */
-export function Presence({ show, kind = 'fade', as = 'div', className, appear = true, onExited, children }: PresenceProps) {
+export function Presence({ show, kind = 'fade', as = 'div', className, z, appear = true, onExited, children }: PresenceProps) {
     const { reduced, exit } = useMotion();
     const [mounted, setMounted] = useState(show);
     const [prevShow, setPrevShow] = useState(show);
@@ -74,6 +76,7 @@ export function Presence({ show, kind = 'fade', as = 'div', className, appear = 
         `presence--${kind}`,
         show ? (entering ? 'is-entering' : '') : 'is-exiting',
         reduced ? 'presence--reduced' : '',
+        z === undefined ? '' : 'presence--z',
         className ?? '',
     ].filter(Boolean).join(' ');
     const body = show ? children : last.current;
@@ -82,6 +85,7 @@ export function Presence({ show, kind = 'fade', as = 'div', className, appear = 
         {
             className: classes,
             ref: node,
+            style: z === undefined ? undefined : ({ '--presence-z': z } as CSSProperties),
             'aria-hidden': show ? undefined : true,
             inert: show ? undefined : true,
         },

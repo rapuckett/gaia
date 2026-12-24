@@ -254,7 +254,7 @@ describe('voice mode turn loop', () => {
         serve({ type: 'ready', speech: true });
         serve({ type: 'final', text: 'clean up my downloads' });
         tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command' } as StreamEvent);
-        expect(socket().speak).toHaveBeenCalledWith('I need your OK for that. Yes or no?', 'status');
+        expect(socket().speak).toHaveBeenCalledWith('I need your answer to the request on screen.', 'status');
         expect(socket().expect).toHaveBeenLastCalledWith(true);
         serve({ type: 'speech_started' });
         serve({ type: 'final', text: 'Yes, go ahead.' });
@@ -282,7 +282,7 @@ describe('voice mode turn loop', () => {
         serve({ type: 'final', text: 'what was that' });
         expect(h.answerPermission).not.toHaveBeenCalled();
         expect(h.stopTurn).not.toHaveBeenCalled();
-        expect(socket().speak).toHaveBeenLastCalledWith('Sorry, was that a yes or a no?', 'status');
+        expect(socket().speak).toHaveBeenLastCalledWith("Sorry, I didn't catch your answer. The request is on screen.", 'status');
     });
 
     describe('a spoken yes counts only for the card as it was when the yes began', () => {
@@ -303,7 +303,7 @@ describe('voice mode turn loop', () => {
             card = CARD;
             serve({ type: 'final', text: 'yes' });
             expect(h.answerPermission).not.toHaveBeenCalled();
-            expect(socket().speak).toHaveBeenLastCalledWith('Sorry, was that a yes or a no?', 'status');
+            expect(socket().speak).toHaveBeenLastCalledWith("Sorry, I didn't catch your answer. The request is on screen.", 'status');
             serve({ type: 'speech_started' });
             serve({ type: 'final', text: 'yes' });
             expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
@@ -372,7 +372,7 @@ describe('voice mode turn loop', () => {
             card = null;
             serve({ type: 'final', text: 'yes' });
             expect(h.answerPermission).not.toHaveBeenCalled();
-            expect(socket().speak).toHaveBeenLastCalledWith("I need your OK to go on. It's on screen.", 'status');
+            expect(socket().speak).toHaveBeenLastCalledWith('I need your answer to the request on screen.', 'status');
             expect(socket().expect).toHaveBeenLastCalledWith(false);
         });
 
@@ -383,7 +383,7 @@ describe('voice mode turn loop', () => {
             serve({ type: 'speech_started' });
             serve({ type: 'final', text: 'yes' });
             expect(h.answerPermission).toHaveBeenCalledWith(true, 'c1');
-            expect(socket().speak).toHaveBeenLastCalledWith("I need your OK to go on. It's on screen.", 'status');
+            expect(socket().speak).toHaveBeenLastCalledWith('I need your answer to the request on screen.', 'status');
             expect(state().log.some((r) => r.kind === 'note' && r.text === 'Allowed.')).toBe(false);
         });
 
@@ -401,7 +401,7 @@ describe('voice mode turn loop', () => {
         serve({ type: 'ready', speech: true });
         serve({ type: 'final', text: 'book it' });
         tap!.agentEvent({ type: 'needs_input', request_id: 'q1' } as StreamEvent);
-        expect(socket().speak).toHaveBeenCalledWith("I need your OK to go on. It's on screen.", 'status');
+        expect(socket().speak).toHaveBeenCalledWith('I need your answer to the request on screen.', 'status');
         expect(socket().expect).not.toHaveBeenCalled();
     });
 

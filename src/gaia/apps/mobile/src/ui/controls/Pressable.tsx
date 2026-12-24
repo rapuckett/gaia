@@ -33,6 +33,8 @@ export interface PressableProps {
     locked?: boolean;
     /** Dims the control; defaults to `disabled`. False keeps a disabled control at full strength, like the desktop's not-yet-downloaded agent row. */
     dimmed?: boolean;
+    /** Shows no press look, for a tap that doesn't count yet; it still reaches `onPress` so the caller can say why. */
+    quiet?: boolean;
     accessibilityLabel?: string;
     accessibilityHint?: string;
     /** The current value a screen reader announces after the label, e.g. a header's summary. */
@@ -75,6 +77,7 @@ export function Pressable({
     disabled,
     locked,
     dimmed = disabled || locked,
+    quiet,
     accessibilityLabel,
     accessibilityHint,
     accessibilityValue,
@@ -131,7 +134,7 @@ export function Pressable({
             testID={testID}
             hitSlop={hitSlop}
             android_ripple={
-                RIPPLE
+                RIPPLE && !quiet
                     ? round
                         ? { color: colors.ripple, borderless: true, radius: minSize / 2, foreground: true }
                         : { color: colors.ripple, borderless: false, foreground: true }
@@ -143,10 +146,10 @@ export function Pressable({
                 minHeight: clip || (inline && hugHeight) ? undefined : minSize,
                 maxWidth: hugHeight ? '100%' : undefined,
                 justifyContent: 'center',
-                opacity: dimmed ? 0.45 : pressed && !RIPPLE ? 0.72 : 1,
+                opacity: dimmed ? 0.45 : pressed && !quiet && !RIPPLE ? 0.72 : 1,
             })}
         >
-            {({ pressed }) => (typeof children === 'function' ? children({ pressed, highlight: pressed && !RIPPLE }) : children)}
+            {({ pressed }) => (typeof children === 'function' ? children({ pressed, highlight: pressed && !quiet && !RIPPLE }) : children)}
         </RNPressable>
     );
     if (!clip) return pressable;
