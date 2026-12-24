@@ -21,6 +21,7 @@ import { ModelStatusSheet } from '@/features/model/ModelStatusSheet';
 import { MODEL_SCENES, modelSceneClient, type ModelScene } from '@/features/model/devScenes';
 import { WhatsNewSheet } from '@/features/whatsnew';
 import { loadCloudConsent, useCloudConsentStore } from '@/state/cloudConsent';
+import { useLocaleStore } from '@/state/locale';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider, useAppearance } from '@/ui';
 
 const noop = () => undefined;
@@ -100,7 +101,13 @@ function Body({ scene }: { scene: ModelScene }) {
     }
 }
 
-function ModelServerView({ found }: { found: ModelScene }) {
+function ModelServerView({ found, lang }: { found: ModelScene; lang?: string }) {
+    useEffect(() => {
+        if (!lang) return;
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale: lang });
+        return () => useLocaleStore.setState({ locale: before });
+    }, [lang]);
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => modelSceneClient(found));
     return (
@@ -118,9 +125,9 @@ function ModelServerView({ found }: { found: ModelScene }) {
     );
 }
 
-/** Model status, server-down, resource, agent and error states on a fake PC; `?state=<name>` (see MODEL_SCENES). */
+/** Model status, server-down, resource, agent and error states on a fake PC; `?state=<name>` (see MODEL_SCENES), `&lang=ar` for another language. */
 export default function ModelServerGalleryRoute() {
-    const { state = 'sheet-loaded' } = useLocalSearchParams<{ state?: string }>();
+    const { state = 'sheet-loaded', lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     const found = MODEL_SCENES[state];
     if (!found) {
@@ -135,5 +142,5 @@ export default function ModelServerGalleryRoute() {
             </UIProvider>
         );
     }
-    return <KeyedScene sceneKey={state} scene={ModelServerView} props={{ found }} />;
+    return <KeyedScene sceneKey={`${state}/${lang ?? ''}`} scene={ModelServerView} props={{ found, lang }} />;
 }
