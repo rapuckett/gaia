@@ -15,6 +15,7 @@ import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { PAGE_SCENES } from '@/features/unreachable/pageScene';
 import { usePcReachStore } from '@/state/pcReach';
 import { walk } from '@/test-support/a11y';
+import { exitFor } from '@/ui/motion/spec';
 import { AWAY_OPACITY, Button, LOCK_REASON_MS, LockBox, SearchField, tapAway, ThemeProvider } from '@/ui';
 import { motion } from '@/ui/tokens/generated';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -264,10 +265,9 @@ describeNative('controls that need the PC', () => {
         await fireEvent.press(screen.getByTestId('run'));
         let node = screen.getByText(REASON).parent;
         while (node && !node.props.exiting) node = node.parent;
-        const timing = jest.spyOn(Reanimated, 'withTiming');
-        (node!.props.exiting as (values: object) => unknown)({ currentHeight: 24 });
-        expect(timing.mock.calls.map(([to, config]) => [to, config?.duration])).toContainEqual([0, motion.duration.Fast]);
-        timing.mockRestore();
+        const exiting = node!.props.exiting as (values: object) => { animations: object };
+        expect(exiting({ currentHeight: 24 }).animations).toMatchObject({ opacity: 0 });
+        expect(exitFor('height', false).duration).toBe(motion.duration.Fast);
         if (by === 'the 5 s timer') await act(async () => void (await jest.advanceTimersByTimeAsync(LOCK_REASON_MS)));
         else {
             await fireEvent(screen.getByTestId('root'), 'touchStart', { nativeEvent: { pageX: 0, pageY: 0 } });
