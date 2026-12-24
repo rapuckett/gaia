@@ -130,8 +130,7 @@ describe('NotificationCenter permission prompts follow the interface language', 
         });
         const { container } = render(<NotificationCenter onClose={vi.fn()} />);
         const title = container.querySelector('.notification-title')!;
-        expect(title.textContent).toContain('هل تسمح بـ');
-        expect(title.querySelector('bdi[dir="ltr"]')).toHaveTextContent(/^editing file$/);
+        expect(title.textContent).toContain('هل تسمح لـ GAIA باستخدام هذه الأداة');
         expect(container.querySelector('.notification-message')).toHaveTextContent('يحتاج GAIA إلى موافقتك قبل');
     });
 
@@ -156,7 +155,7 @@ describe('NotificationCenter permission prompts follow the interface language', 
             notifications: [prompt({ tool: 'some_new_tool', toolLabel: 'editing file', toolArgs: { file_path: 'a.txt' } })],
         });
         const { container } = render(<NotificationCenter onClose={vi.fn()} />);
-        expect(stripIsolates(container.querySelector('.notification-title')!.textContent!)).toBe('Allow editing file?');
+        expect(stripIsolates(container.querySelector('.notification-title')!.textContent!)).toBe('Allow GAIA to use this tool?');
         expect(stripIsolates(container.querySelector('.notification-message')!.textContent!)).toBe('GAIA needs your OK before editing file.');
     });
 });
