@@ -13,16 +13,20 @@ import { useReplyDone } from '@/features/chat/eyes/replyDone';
 import { useResourceChoices } from '@/features/chat/header/resourceChoices';
 import { forgetUploadedImages } from '@/features/chat/messages/uploadedImage';
 import { useSessionPanelStore } from '@/features/chat/session-panel/panelStore';
-import { useComposerQueueStore } from '@/features/composer/composerQueue';
+import { forgetUnsettled, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { useNewChatSwitches } from '@/features/composer/newChatChoices';
+import { useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatFolder } from '@/features/composer/nextChatFolder';
 import { useDevicePromptStore } from '@/features/devices/devicePrompts';
 import { useNextChatDocs } from '@/features/documents/nextChatDocs';
 import { usePreviewStore } from '@/features/files/previewStore';
 import { sweepTempFiles } from '@/features/files/shareTemp';
 import { forgetSettingsReturn } from '@/features/nav/settingsReturn';
+import { useNewChatRoomStore } from '@/features/new-chat/newChatRoom';
 import { useNextChatPlace } from '@/features/offline/placeSwitch';
 import { usePushStore } from '@/features/push/pushStore';
 import { useDownloadQueue } from '@/features/settings/panes/model/downloadQueue';
+import { rememberSection } from '@/features/settings/lastSection';
 import { useKeyAccepted } from '@/features/setup/keyAccepted';
 import { useQueuedModels } from '@/features/setup/optionalModels';
 import { useAgentPickStore } from '@/features/setup/steps/agentPick';
@@ -37,6 +41,7 @@ import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { useChatRunsStore } from '@/state/chatRuns';
 import { useChatStreamStore } from '@/state/chatStreams';
+import { cancelConsentAsks, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { useLastChatStore } from '@/state/lastChat';
 import { forgetModelChecks, useModelNeededStore } from '@/state/modelNeeded';
@@ -44,10 +49,14 @@ import { useNewChatReset } from '@/state/newChatReset';
 import { useNotificationStore } from '@/state/notifications';
 import { usePairAgainCardStore } from '@/state/pairAgainCard';
 import { forgetPromptDeadlines, usePermissionPromptStore } from '@/state/permissionPrompts';
+import { usePcReachStore } from '@/state/pcReach';
 import { usePickLoadStore } from '@/state/pickLoad';
 import { useResearchStore } from '@/state/research';
 import { useRouteNoticeStore } from '@/state/routeNotice';
 import { useSaveFailedStore } from '@/state/saveFailed';
+import { useStartupHoldStore } from '@/state/startupHold';
+import { useUndecidedStore } from '@/state/undecidedSends';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { useVoiceStore } from '@/state/voice';
 import { sheetDrafts } from '@/ui/overlays/sheetDrafts';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -68,6 +77,7 @@ export const CLEARED_STORES: Record<string, () => void> = {
     useBannerDismissedStore: restart(useBannerDismissedStore),
     useChatAlertBannerStore: restart(useChatAlertBannerStore),
     useChatRunsStore: restart(useChatRunsStore),
+    useCloudConsentPrompt: restart(useCloudConsentPrompt),
     useComparisonStore: restart(useComparisonStore),
     useComposerQueueStore: restart(useComposerQueueStore),
     useDevicePromptStore: restart(useDevicePromptStore),
@@ -77,12 +87,16 @@ export const CLEARED_STORES: Record<string, () => void> = {
     useLastChatStore: restart(useLastChatStore),
     useModelNeededStore: restart(useModelNeededStore),
     useNewChatReset: restart(useNewChatReset),
+    // The first message's switches, full access among them, must not reach a chat on the other side.
+    useNewChatLine: restart(useNewChatLine),
+    useNewChatSwitches: restart(useNewChatSwitches),
     useNextChatDocs: restart(useNextChatDocs),
     useNextChatFolder: restart(useNextChatFolder),
     useNextChatPlace: restart(useNextChatPlace),
     useNotificationStore: restart(useNotificationStore),
     useOpenDocument: restart(useOpenDocument),
     usePairAgainCardStore: restart(usePairAgainCardStore),
+    usePcReachStore: restart(usePcReachStore),
     usePermissionPromptStore: restart(usePermissionPromptStore),
     usePickLoadStore: restart(usePickLoadStore),
     usePlanScreenRequest: restart(usePlanScreenRequest),
@@ -94,7 +108,10 @@ export const CLEARED_STORES: Record<string, () => void> = {
     useResearchStore: restart(useResearchStore),
     useRouteNoticeStore: restart(useRouteNoticeStore),
     useSessionPanelStore: restart(useSessionPanelStore),
+    useStartupHoldStore: restart(useStartupHoldStore),
     useTalkBack: restart(useTalkBack),
+    useUndecidedStore: restart(useUndecidedStore),
+    useUnreachableSignStore: restart(useUnreachableSignStore),
     useVoiceStore: restart(useVoiceStore),
 };
 
@@ -109,6 +126,12 @@ const keep =
 export const RESTORED_STORES: Record<string, () => () => void> = {
     useAlertSettings: keep(useAlertSettings),
     useAlwaysEverywhere: keep(useAlwaysEverywhere),
+    // Measured from what the PC adds to New chat, so the demo starts without it.
+    useNewChatRoomStore: () => {
+        const { room } = useNewChatRoomStore.getState();
+        useNewChatRoomStore.setState({ room: null });
+        return () => useNewChatRoomStore.setState({ room });
+    },
     usePushStore: keep(usePushStore),
     useResourceChoices: keep(useResourceChoices),
     // A save that failed before the demo is retried after it, never into the demo's memory.
@@ -137,6 +160,8 @@ export const CLEARING: Record<string, () => void> = {
     readAloud: () => useReadAloudStore.getState().stop(),
     talkBack: stopTalkBack,
     pcAudio: stopPcAudio,
+    // Before the turns: a question let go of ends its send, whose text must not come back on the other side.
+    consentAsks: cancelConsentAsks,
     turns: dropAllTurns,
     modelQuestion: () => useModelNeededStore.getState().settle(false),
     modelLoad: () => usePickLoadStore.getState().clear(),
@@ -144,6 +169,8 @@ export const CLEARING: Record<string, () => void> = {
     modelChecks: forgetModelChecks,
     promptDeadlines: forgetPromptDeadlines,
     settingsReturn: forgetSettingsReturn,
+    settingsSection: () => rememberSection(null),
+    unsettledMessages: forgetUnsettled,
     uploadedImages: forgetUploadedImages,
     unsavedDocuments: dropUnsavedDocuments,
     sheetDrafts: sheetDrafts.reset,

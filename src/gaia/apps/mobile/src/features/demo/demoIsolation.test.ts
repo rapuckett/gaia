@@ -45,6 +45,8 @@ const PHONE_STORES: Record<string, string> = {
     useDirectionNotice: 'follows the language setting',
     useConnectionStore: 'null for as long as the demo runs',
     useDemoStore: 'the demo itself',
+    useCloudConsentStore: 'the answers stay under their PC: none is read without one, and the demo client never asks',
+    useRouteChoiceStore: "which of a paired PC's addresses answers; nothing is chosen without a PC",
     useForgetNoticeStore: 'shown only on Your PCs, which leaves the demo',
     useOfflineStore: 'on-device chat is hidden in the demo',
     useOfflineEvalStore: 'on-device chat is hidden in the demo',
@@ -58,9 +60,11 @@ const DIRECT_STORAGE: Record<string, string> = {
     'state/systemLanguage.ts': "the phone's own setting",
     'ui/theme/appearanceStore.ts': "the phone's own setting",
     'features/voice/voicePrefs.ts': "the phone's own setting",
-    'state/newChatDraft.ts': 'keyed by the paired PC; writes nothing without one',
-    'state/pcLastReached.ts': 'keyed by the paired PC; writes nothing without one',
-    'features/setup/steps/agentPick.ts': 'keyed by the paired PC; writes nothing without one',
+    'state/newChatDraft.ts': 'keyed by the paired PC; writes nothing in the demo',
+    'state/unsentMessages.ts': 'keyed by the paired PC; writes nothing in the demo',
+    'state/pcLastReached.ts': 'keyed by the paired PC; writes nothing in the demo',
+    'features/setup/steps/agentPick.ts': 'keyed by the paired PC; writes nothing in the demo',
+    'state/cloudConsent.ts': 'keyed by the paired PC; only the PC client asks and saves an answer',
     'features/pairing/pinnedPairingService.ts': 'pairing, which leaves the demo',
     'features/pairing/localNetwork.ts': 'pairing, which leaves the demo',
     'features/offline/offlineStore.ts': 'on-device chat is hidden in the demo',
@@ -105,13 +109,97 @@ const DISK_READERS = ['features/composer/useAttachments.ts', 'platform/fetch.ts'
 const DISK_USE = /from 'expo-(file-system|image-picker|document-picker|image-manipulator|sqlite)[^']*'/;
 const DISK_WRITE = /\.(write|create|copy|move)\(|downloadFileAsync|launch(ImageLibrary|Camera)Async|getDocumentAsync/;
 
+/** What else outlives a screen: every variable, Map and Set a file keeps for itself, and why none carries anything between the demo and a PC. */
+const MODULE_STATE: Record<string, [names: string, why: string]> = {
+    'data/chatStream.ts': ['runs subscribers foregroundListeners awaitingReply watches retrying', 'dropAllTurns ends every turn both ways; the rest ends with its screen or its call'],
+    'data/queries.ts': ['statusHealthByClient', 'by query cache, and the demo has its own'],
+    'features/audio/appSound.ts': ['playing lastEnded', 'only when a sound last played'],
+    'features/audio/playPcAudio.ts': ['current calls audioModeSet', 'stopPcAudio, both ways'],
+    'features/audio/readAloudStore.ts': ['run', 'stopped both ways'],
+    'features/chat/ChatGallery.tsx': ['sceneTimers', 'the dev gallery'],
+    'features/chat/documents/useArtifact.ts': ['unsaved', 'dropUnsavedDocuments, both ways'],
+    'features/chat/markdown/math/texToSvg.ts': ['cache', 'a drawing by its formula, seen only by a message with that formula'],
+    'features/chat/messages/jumpToMessage.ts': ['current', 'the mounted chat, let go with it'],
+    'features/chat/messages/uploadedImage.ts': ['cache', 'forgetUploadedImages, both ways'],
+    'features/chat/sendToOpenChat.ts': ['open', 'the mounted chat, let go with it'],
+    'features/cloud-consent/guard.ts': ['batches batchCount callCount', "the PC client's own; the demo client has no guard"],
+    'features/composer/composerQueue.ts': ['checking restoring unsettledSince', 'end with their call, which writes nothing on the other side; forgetUnsettled, both ways'],
+    'features/connectors/browserSignIn.ts': ['slots', 'a sign-in ends with its screen; the demo starts none'],
+    'features/demo/appState.ts': ['putBack', 'the demo itself'],
+    'features/devices/changeText.ts': ['warned', 'which console warnings were given'],
+    'features/devices/devicePrompts.ts': ['tooSoonTimers', 'each only ends a "too soon" note'],
+    'features/diagnostics/diagLog.ts': ['lines store loading saveTimer watchingAppState saveProblem', 'the log skips the demo'],
+    'features/model/ModelRestoreNotice.tsx': ['dismissedThisLaunch', "a PC's own notices, closed; the demo has none"],
+    'features/nav/settingsReturn.tsx': ['outside within', 'forgetSettingsReturn, both ways'],
+    'features/offline/eval/evalRunner.ts': ['session nextId', 'on-device chat is hidden in the demo'],
+    'features/offline/modelFiles.ts': ['smallOffered', 'on-device chat is hidden in the demo'],
+    'features/offline/offlineStore.ts': ['galleryEngine galleryListeners following notifierOverride nextId idleRelease', 'on-device chat is hidden in the demo'],
+    'features/pairing/registry.ts': ['current', 'the pairing service'],
+    'features/pairing/unpairListeners.ts': ['listeners wipeListeners', 'who is told of an unpairing'],
+    'features/push/pushService.ts': ['queue installed', 'PushHost is not mounted in the demo'],
+    'features/settings/lastSection.ts': ['current', 'rememberSection(null), both ways'],
+    'features/setup/reopenSetup.ts': ['reopen', 'the mounted setup gate, let go with it'],
+    'features/voice/dictation.ts': ['lastRun', 'a counter'],
+    'features/voice/voiceLoop.ts': ['sessionCount', 'a counter'],
+    'platform/hardwareKeyboard.ts': ['source soft inUse softUp subscriptions keys watchers keyListeners', "the phone's keyboard"],
+    'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
+    'state/appStorage.ts': ['current waiting', 'which side is in use'],
+    'state/cloudConsent.ts': ['loading writes', 'answers under their PC, in order'],
+    'state/cloudConsentPrompt.ts': ['waiting settling dropped sentByItself', 'cancelConsentAsks, both ways'],
+    'state/eventArrival.ts': ['ARRIVED', 'by event object'],
+    'state/modelNeeded.ts': ['waiting ready', 'settled, and forgetModelChecks, both ways'],
+    'state/notifications.ts': ['feeding', 'on once the feed runs'],
+    'state/pcLastReached.ts': ['lastWrite queue', 'by PC; written by none of the demo'],
+    'state/permissionPrompts.ts': ['deadlines', 'forgetPromptDeadlines, both ways'],
+    'state/pickLoad.ts': ['generation', 'a counter'],
+    'state/routeChoice.ts': ['wanted', 'the route keeper, which does nothing without a PC'],
+    'state/systemLanguage.ts': ['firstCheck giveUp', "the phone's own setting"],
+    'state/undecidedSends.ts': ['lastId', 'a counter'],
+    'state/unsentMessages.ts': ['queue', 'saves by PC, in order'],
+    'ui/controls/NumberPadDoneBar.tsx': ['focused listeners', 'the focused field'],
+    'ui/overlays/sheetDrafts.ts': ['drafts', 'reset, both ways'],
+    'ui/overlays/sheetStore.ts': ['state listeners', 'reset, both ways'],
+};
+
+/** At the top of a file: `let x`, or an empty Map, Set or WeakMap to fill. */
+const KEPT = /^(?:export )?(?:let (\w+)|const (\w+)(?:: [^=\n]+)? = new (?:Weak)?(?:Map|Set)(?:<.*>)?\(\);)/gm;
+
+/** A store however it is declared, so one that isn't exported or is named otherwise is seen too. */
+const STORE = /\bconst (\w+) = create(?:Store)?(?:<|\()/g;
+
+const stores = () => sources().flatMap(({ file, code }) => (/from 'zustand/.test(code) ? [...code.matchAll(STORE)].map((m) => ({ file, name: m[1]! })) : []));
+
 const NETWORK = /import [^;]*\b(platformFetch|pinnedFetch|GaiaTransport|createHttpClient)\b[^;]*;|from 'expo\/fetch'|require\('expo\/fetch'\)|(?<![\w.'"`/])fetch\(|\b(globalThis|window|global)\.fetch\b|new (WebSocket|XMLHttpRequest|EventSource)\b/;
 
 describe('what the demo has to cover', () => {
     it('decides for every store whether the demo clears it, puts it back or leaves it', () => {
-        const stores = sources().flatMap(({ code }) => [...code.matchAll(/export const (use\w+) = create[<(]/g)].map((m) => m[1]));
-        expect(stores.length).toBeGreaterThan(30);
-        expect([...Object.keys(CLEARED_STORES), ...Object.keys(RESTORED_STORES), ...Object.keys(PHONE_STORES)].sort()).toEqual(stores.sort());
+        const names = stores().map(({ name }) => name);
+        expect(names.length).toBeGreaterThan(30);
+        expect([...Object.keys(CLEARED_STORES), ...Object.keys(RESTORED_STORES), ...Object.keys(PHONE_STORES)].sort()).toEqual(names.sort());
+    });
+
+    it('decides for everything a file keeps outside a store', () => {
+        const kept = Object.fromEntries(sources().map(({ file, code }) => [file, [...code.matchAll(KEPT)].map((m) => m[1] ?? m[2]).join(' ')]).filter(([, names]) => names));
+        expect(kept).toEqual(Object.fromEntries(Object.entries(MODULE_STATE).map(([file, [names]]) => [file, names])));
+    });
+
+    it('lets nothing in any store cross, in or out', () => {
+        type Store = { getState(): Record<string, unknown>; setState(next: Record<string, unknown>): void };
+        const all = stores().map(({ file, name }) => ({ name, store: (jest.requireActual(join(ROOT, file)) as Record<string, Store>)[name]! }));
+        const holding = (mark: string) => all.filter(({ store }) => mark in store.getState()).map(({ name }) => name).sort();
+        const mark = (key: string, names: string[]) => all.filter(({ name }) => names.includes(name)).forEach(({ store }) => store.setState({ [key]: true }));
+        const own = [...Object.keys(CLEARED_STORES), ...Object.keys(RESTORED_STORES)];
+        // These two start the demo without what they hold, by field, so a made-up field says nothing of them.
+        const byField = ['useSaveFailedStore', 'useNewChatRoomStore'];
+        const back = Object.keys(RESTORED_STORES).filter((name) => !byField.includes(name)).sort();
+        mark('fromPc', own.filter((name) => !byField.includes(name)));
+        enterDemoState();
+        expect(holding('fromPc')).toEqual(back);
+        mark('fromDemo', own.filter((name) => !byField.includes(name)));
+        leaveDemoState();
+        expect(holding('fromDemo')).toEqual([]);
+        expect(holding('fromPc')).toEqual(back);
+        for (const { name, store } of all) if (back.includes(name)) (store as unknown as { setState(s: unknown, replace: true): void; getInitialState(): unknown }).setState((store as unknown as { getInitialState(): unknown }).getInitialState(), true);
     });
 
     it('knows every file that saves without going through appStorage', () => {

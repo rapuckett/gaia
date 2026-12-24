@@ -30,6 +30,20 @@ let waiting: (() => void)[] = [];
 /** The storage in use now. Work that awaits anything before it writes takes this when it starts, and writes there. */
 export const storageSide = (): AppStorage => current;
 
+/** Taken when work begins; false once the demo has begun or ended since, so what came of it belongs to the other side. */
+export function sameSide(): () => boolean {
+    const side = current;
+    return () => side === current;
+}
+
+/** `run`, made silent once the demo has begun or ended since. */
+export function onThisSide<A extends unknown[]>(run: (...args: A) => void): (...args: A) => void {
+    const here = sameSide();
+    return (...args) => {
+        if (here()) run(...args);
+    };
+}
+
 /**
  * AsyncStorage for everything the app keeps that is not one of the phone's own settings. While it is held, reads and
  * writes go to memory: nothing saved is seen and nothing is kept. `demoIsolation.test.ts` fails on a new direct importer.

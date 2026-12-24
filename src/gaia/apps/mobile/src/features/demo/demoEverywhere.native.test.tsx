@@ -13,6 +13,10 @@ import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AttachButton } from '@/features/composer/AttachButton';
 import { LIBRARY_ROUTE, PAIRING_ROUTES, ROUTES } from '@/features/nav/routes';
 import { SECTION_ORDER } from '@/features/settings/sections';
+import { GaiaNetworkError } from '@/api/errors';
+import { useWaitsForPc, usePcReach, usePcReachStore } from '@/state/pcReach';
+import { GateReachProvider, useReachToSend } from '@/features/setup/gateReach';
+import { PcReachHost } from '@/features/setup/PcReachHost';
 import { useDemoStore } from '@/state/demo';
 import { CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
 import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
@@ -324,5 +328,42 @@ describe('what the demo says', () => {
         expect(useDemoStore.getState().changed).toBe(false);
         await client.deleteSession('demo-garden');
         expect(useDemoStore.getState().changed).toBe(true);
+    });
+});
+
+describe('the PC in the demo', () => {
+    function Reach() {
+        return <Text>{JSON.stringify([usePcReach(), useWaitsForPc(), useReachToSend()])}</Text>;
+    }
+
+    it('counts as there, even if a sample read fails or the launch check says otherwise', async () => {
+        const client = createDemoClient(NO_WAIT);
+        const lost = Object.create(client, { getSystemStatus: { value: () => Promise.reject(new GaiaNetworkError('/api/system/status', new Error('gone'))) } }) as typeof client;
+        await render(
+            <App>
+                <GaiaClientProvider client={lost}>
+                    <GateReachProvider value="unreachable">
+                        <PcReachHost />
+                        <Reach />
+                    </GateReachProvider>
+                </GaiaClientProvider>
+            </App>,
+        );
+        await settle();
+        expect(screen.getByText('["answered",false,"answered"]')).toBeTruthy();
+        expect(usePcReachStore.getState()).toEqual({ reach: 'answered', catchingUp: false });
+    });
+});
+
+describe('Safety and privacy in the demo', () => {
+    it('says the chats are made up, not that a PC stores them or answers, and lists no allowed provider', async () => {
+        mockParams = { section: 'privacy' };
+        const Page = PAGES.settings![1 + SECTION_ORDER.indexOf('privacy')]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        expect(screen.getByText(t('mobileApp.demo.bodyShort'))).toBeTruthy();
+        for (const key of ['settings.privacy.stays', 'settings.privacy.local', 'settings.privacy.unknown', 'cloudConsent.allowedTitle'] as const) {
+            expect(screen.queryByText(t(`mobileApp.${key}`))).toBeNull();
+        }
     });
 });

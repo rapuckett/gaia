@@ -14,7 +14,7 @@ import { Button, ErrorState, IconButton, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, 
 import { ArrowLeft, X } from '@/ui/icons';
 
 import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
-import { rememberSection } from './SettingsListScreen';
+import { rememberSection } from './lastSection';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTargets } from './targets';

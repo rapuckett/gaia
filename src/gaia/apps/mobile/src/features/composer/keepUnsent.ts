@@ -7,6 +7,7 @@ import { isMessageKey } from '@webui/i18n/registry';
 import { restore } from '@webui/utils/messageQueue';
 
 import { useConnectionStore } from '@/state/connection';
+import { inDemo } from '@/state/demo';
 import { useUndecidedStore, type UndecidedSend } from '@/state/undecidedSends';
 import { readUnsent, writeUnsent, type UnsentMessages } from '@/state/unsentMessages';
 
@@ -112,10 +113,13 @@ export function keepUnsent(): () => void {
         });
     };
 
-    open(useConnectionStore.getState().connection?.pcId);
+    // A PC connected during the demo is opened once the demo is over, when the app mounts again.
+    const pcInUse = () => (inDemo() ? undefined : useConnectionStore.getState().connection?.pcId);
+    open(pcInUse());
     const stops = [
-        useConnectionStore.subscribe(({ connection }) => {
-            if (connection?.pcId !== pcId) open(connection?.pcId);
+        useConnectionStore.subscribe(() => {
+            const next = pcInUse();
+            if (next !== pcId) open(next);
         }),
         useUndecidedStore.subscribe(save),
         useComposerQueueStore.subscribe((s, prev) => {

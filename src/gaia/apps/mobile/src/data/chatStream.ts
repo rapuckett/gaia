@@ -40,6 +40,7 @@ import {
 } from '@/state/chatStreams';
 import { useChatTurn } from '@/state/chatStreamSelectors';
 import { isHeldForConsent } from '@/state/cloudConsentPrompt';
+import { onThisSide, sameSide } from '@/state/appStorage';
 import { noteUndecided, settleUndecided, undecidedOf } from '@/state/undecidedSends';
 
 import { useGaiaClient } from './GaiaClientProvider';
@@ -636,7 +637,7 @@ export interface SendTurnOptions {
     newChat?: boolean;
 }
 
-/** Starts a turn; false when the text is empty or a turn is already running in this chat. */
+/** Starts a turn; false when the text is empty or a turn is already running in this chat. Once the demo has begun or ended, it tells its sender nothing more. */
 export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, options: SendTurnOptions = {}): boolean {
     const message = text.trim();
     if (!message) return false;
@@ -644,17 +645,19 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     // A reattach that hasn't found a running turn gives way to a new one; a resumed turn is running until the PC says it ended.
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
-    const { onDeclined } = options;
+    const onDeclined = options.onDeclined && onThisSide(options.onDeclined);
+    const onQueuedOutcome = options.onQueuedOutcome && onThisSide(options.onQueuedOutcome);
+    const keep = options.keep && onThisSide(options.keep);
     const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
     const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : options.newChat ? [] : null;
-    const recordId = options.keep && noteUndecided(sessionId, message, known, options.replaceFrom);
+    const recordId = keep && noteUndecided(sessionId, message, known, options.replaceFrom);
     const run: Run = {
         ...newRun('send'),
         preparing: true,
         declined: onDeclined ? { before: readTurn(sessionId), tell: () => onDeclined(message) } : undefined,
         tap: options.tap,
-        queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
-        unsure: options.keep && recordId ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: known && new Set(known), recordId, replaceFrom: options.replaceFrom } : undefined,
+        queued: onQueuedOutcome ? { before: readTurn(sessionId), settle: onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
+        unsure: keep && recordId ? { deps, text: message, keep, before: readTurn(sessionId), known: known && new Set(known), recordId, replaceFrom: options.replaceFrom } : undefined,
     };
     const { unsure } = run;
     runs.set(sessionId, run);
@@ -788,8 +791,10 @@ const retrying = new Set<string>();
 export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, replyId: number | null, keep: KeepUnsent): Promise<boolean> {
     if (runs.has(sessionId) || retrying.has(sessionId)) return false;
     retrying.add(sessionId);
+    const here = sameSide();
     try {
         const { messages } = await deps.client.getMessages(sessionId);
+        if (!here()) return false;
         // A message sent while the chat was read is newer than what was read.
         if (runs.has(sessionId)) return false;
         // A message still unaccounted for isn't the older question this would replace and ask again.
@@ -849,10 +854,11 @@ export function isUnanswered(error: unknown): boolean {
 /** The PC answers again: re-reads the chat, then drops the old "can't reach" note and follows any turn still running. */
 export async function refreshAfterReconnect(deps: ChatStreamDeps, sessionId: string): Promise<void> {
     const key = queryKeys.messages(sessionId);
+    const here = sameSide();
     await refreshChat(deps.queryClient, sessionId);
     // In the batch after the read's own, so a send it settles is settled first.
     notifyManager.schedule(() => {
-        if (deps.queryClient.getQueryState(key)?.status !== 'success' || !isUnanswered(readTurn(sessionId).error) || runs.has(sessionId)) return;
+        if (!here() || deps.queryClient.getQueryState(key)?.status !== 'success' || !isUnanswered(readTurn(sessionId).error) || runs.has(sessionId)) return;
         writeTurn(sessionId, null);
         attachTurn(deps, sessionId);
     });

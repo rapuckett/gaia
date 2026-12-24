@@ -20,6 +20,7 @@ import { Archive, Check, Copy, ExternalLink } from '@/ui/icons';
 import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
 import { AllowedProviders } from '@/features/cloud-consent';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
+import { useInDemo } from '@/state/demo';
 import { groupOfSection } from '../groups';
 import { PcOnlyNotice } from '../PcOnlyNotice';
 import { modelLabel } from './model/modelText';
@@ -186,18 +187,21 @@ function WhereYourDataIs() {
     const t = useT();
     const answers = useAnswersFrom();
     const dataDir = useSystemStatus().data?.data_dir;
+    const demo = useInDemo();
     return (
         <Card>
             <Stack gap="sm">
                 <Text role="label" weight="medium" accessibilityRole="header">
                     {t('settings.privacy.whereTitle')}
                 </Text>
-                <Text role="label">{t('mobileApp.settings.privacy.stays')}</Text>
-                <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
-                    {answers.state === 'remote'
-                        ? t('settings.privacy.remote', { name: answers.name })
-                        : t(answers.state === 'local' ? 'mobileApp.settings.privacy.local' : 'mobileApp.settings.privacy.unknown')}
-                </Text>
+                <Text role="label">{t(demo ? 'mobileApp.demo.bodyShort' : 'mobileApp.settings.privacy.stays')}</Text>
+                {demo ? null : (
+                    <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
+                        {answers.state === 'remote'
+                            ? t('settings.privacy.remote', { name: answers.name })
+                            : t(answers.state === 'local' ? 'mobileApp.settings.privacy.local' : 'mobileApp.settings.privacy.unknown')}
+                    </Text>
+                )}
                 {dataDir ? <DataFolder path={dataDir} /> : null}
             </Stack>
         </Card>

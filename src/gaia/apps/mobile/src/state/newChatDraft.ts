@@ -3,6 +3,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { inDemo } from './demo';
+
 // webui's key for the unsent new-chat text (utils/savedDraft.ts), one per paired PC so text typed for one never shows in another's chat.
 const newChatDraftKey = (pcId: string) => `gaia:draft:new-chat:${pcId}`;
 
@@ -17,9 +19,9 @@ export async function readNewChatDraft(pcId: string | null | undefined): Promise
     }
 }
 
-/** Keeps `text` for this PC's next launch; empty text forgets it. Nothing is saved without a PC. */
+/** Keeps `text` for this PC's next launch; empty text forgets it. Nothing is saved without a PC or from the demo. */
 export function writeNewChatDraft(pcId: string | null | undefined, text: string): void {
-    if (!pcId) return;
+    if (!pcId || inDemo()) return;
     const saving = text ? AsyncStorage.setItem(newChatDraftKey(pcId), text) : AsyncStorage.removeItem(newChatDraftKey(pcId));
     saving.catch((err: unknown) => console.warn('Could not save the unsent new-chat draft', err));
 }
