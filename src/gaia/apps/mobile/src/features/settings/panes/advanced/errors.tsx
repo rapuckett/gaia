@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { isServerDown } from '@webui/utils/serverDown';
 
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { describeError, technicalDetail, useT } from '@/i18n/useT';
 import { Button, Disclosure, Ltr, Notice, Sheet, Stack, Text } from '@/ui';
 import { isolate } from '@webui/i18n/registry';
@@ -32,7 +32,8 @@ export function ActionError({ error, title }: { error: unknown; title?: string }
     return (
         <Stack gap="sm">
             <Notice tone="danger" title={title} message={isServerDown(raw) ? t('settings.errors.serverDown') : t('mobileApp.settings.modelActionFailed')} />
-            <RawDetails text={technicalDetail(error)} />
+            {/* A request nothing answered has only its address to add. */}
+            {error instanceof GaiaNetworkError ? null : <RawDetails text={technicalDetail(error)} />}
         </Stack>
     );
 }

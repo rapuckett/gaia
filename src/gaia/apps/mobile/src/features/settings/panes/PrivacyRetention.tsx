@@ -9,7 +9,9 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChatRetention, useSetChatRetention } from '@/data';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -39,7 +41,9 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
     // The days the person is being asked about; set only for a save that can delete chats.
     const [asking, setAsking] = useState<number | null>(null);
 
-    const failure = retention.error && !isPcRefusal(retention.error) ? describeHttpFailure(retention.error, t) : null;
+    const readError = useReadError(retention.error);
+    const away = useWaitsForPc();
+    const failure = readError && !isPcRefusal(readError) ? describeHttpFailure(readError, t) : null;
     const saved = retention.data?.days;
     const enabled = enabledDraft ?? (saved !== undefined && saved > 0);
     const daysText = daysDraft ?? (saved !== undefined && saved > 0 ? String(saved) : FIRST_DAYS);
@@ -86,6 +90,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                     ) : failure ? (
                         <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="retention-read-error" /></Presence>
                     ) : null}
+                    {away && saved === undefined ? <WaitsForPc /> : null}
                     {saved === undefined ? null : refused ? (
                         <Text role="body" weight="medium" testID="retention-value">
                             {saved > 0 ? `${t('settings.retention.enable')} ${isolate(`${saved} ${t('settings.retention.daysUnit')}`, 'ltr')}` : t('mobileApp.settings.off')}

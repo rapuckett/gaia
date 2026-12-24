@@ -11,8 +11,8 @@ import type { Settings } from '@webui/types';
 import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
 import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
 import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
-import { PcLoading } from '@/features/states/WaitsForPc';
-import { technicalDetail, useT } from '@/i18n/useT';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
+import { describeError, useT } from '@/i18n/useT';
 import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -25,6 +25,7 @@ export default function Developer() {
     const t = useT();
     const settings = useSettings();
     const data = settings.data;
+    const loadError = useReadError(settings.error);
     return (
         <SettingsAnchor name="pane">
             <Stack gap="lg" paddingX="lg" paddingY="md">
@@ -34,15 +35,15 @@ export default function Developer() {
                         <ModeCard settings={data} />
                         <CoderCard settings={data} />
                     </>
-                ) : settings.isPending ? (
+                ) : !loadError ? (
                     <PcLoading label={t('settings.loading')} />
-                ) : isPcRefusal(settings.error) ? (
+                ) : isPcRefusal(loadError) ? (
                     <PcOnlyNotice testID="developer-pc-only" />
                 ) : (
                     <Stack gap="sm">
                         <Notice
                             tone="warning"
-                            message={t('settings.developer.loadFailed', { reason: technicalDetail(settings.error) })}
+                            message={t('settings.developer.loadFailed', { reason: describeError(loadError, t) })}
                             action={{ label: t('settings.key.checkAgain'), onPress: () => void settings.refetch() }}
                             testID="developer-load-failed"
                         />

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 
 import { useActiveModel, useGpuMemory } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { ChoiceList, Disclosure, Notice, Row, Stack, Text, Presence } from '@/ui';
 
@@ -25,7 +26,7 @@ export function GpuMemory() {
     const needPick = useNeedPick();
     const chatInCloud = !!useActiveModel().data?.remote;
     const status = read.data;
-    const failed = read.error;
+    const failed = useReadError(read.error);
     const failureText = failed ? describeHttpFailure(failed, t) : null;
 
     if (!status?.applies && !failed) return null;

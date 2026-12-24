@@ -10,7 +10,7 @@ import { readLimitDraft } from '@webui/utils/spendingLimit.core';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useAllowSpendingMonth, useSetSpendingLimit, useSpending } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Button, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
@@ -28,14 +28,15 @@ export function CloudSpending() {
     const [needed, setNeeded] = useState(false);
     const amountField = useRef<ComponentRef<typeof TextInput>>(null);
     const report = spending.data;
+    const readError = useReadError(spending.error);
 
     if (!report) {
-        return isPcRefusal(spending.error) ? (
+        return isPcRefusal(readError) ? (
             <PcOnlyNotice testID="spending-pc-only" />
-        ) : spending.error ? (
+        ) : readError ? (
             <Notice
                 tone="danger"
-                message={errorText(spending.error, t)}
+                message={errorText(readError, t)}
                 action={{ label: t('settings.key.checkAgain'), onPress: () => void spending.refetch() }}
             />
         ) : (

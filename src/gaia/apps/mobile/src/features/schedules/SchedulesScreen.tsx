@@ -7,6 +7,7 @@ import type { Automation, Schedule } from '@/api/client.types';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useLoadGate, useQueryFailure, useRunSchedule, useSchedules, useUpdateScheduleStatus } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { SCHEDULES_POLL_MS } from '@/api/constants';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useScreenFocused } from '@/platform/useScreenFocused';
 import { LoadGateView } from '@/features/states/LoadGateView';
@@ -93,6 +94,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const remove = useDeleteSchedule();
     const automationsQuery = useAutomations(focused ? SCHEDULES_POLL_MS : undefined);
     const automationsFailure = useQueryFailure(automationsQuery);
+    const automationsError = useReadError(automationsFailure.failed ? automationsFailure.error : null);
     const automationAction = useAutomationAction();
     const removeAutomation = useDeleteAutomation();
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(dev?.error ? { text: dev.error } : null);
@@ -251,12 +253,12 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                     <IconButton icon={X} label={t('schedules.dismissError')} onPress={() => setActionError(null)} />
                                 </Row>
                             ) : null}
-                            {automationsFailure.failed && isPcRefusal(automationsFailure.error) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
-                            {automationsFailure.failed && !isPcRefusal(automationsFailure.error) ? (
+                            {automationsError && isPcRefusal(automationsError) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
+                            {automationsError && !isPcRefusal(automationsError) ? (
                                 <Notice
                                     tone="danger"
                                     message={t('mobileApp.settings.automations.loadFailed')}
-                                    detail={describeHttpFailure(automationsFailure.error, t).text}
+                                    detail={describeHttpFailure(automationsError, t).text}
                                     testID="schedules-chat-load-failed"
                                 />
                             ) : null}

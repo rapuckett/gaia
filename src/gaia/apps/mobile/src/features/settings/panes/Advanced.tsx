@@ -9,7 +9,7 @@ import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useLocalModels, useModelActions, useModelDisplayName, useQueryFailure, useSystemStatus } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Stack, Text } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
@@ -61,6 +61,7 @@ function StatusCard() {
     const query = useSystemStatus();
     const failure = useQueryFailure(query);
     const status = query.data;
+    const readError = useReadError(failure.error ?? query.error);
     const modelName = status ? status.default_model_name : null;
     const actions = useModelActions(modelName, status);
     const [detailsOpen, setDetailsOpen] = useState(false);
@@ -68,7 +69,7 @@ function StatusCard() {
     return (
         <Card padding="lg" testID="advanced-status" accessibilityLabel={t('settings.advanced.status')}>
             <Stack gap="md">
-                {query.isPending && !failure.failed ? (
+                {!status && !readError ? (
                     <PcLoading label={t('settings.advanced.checking')} />
                 ) : !status && isPcRefusal(query.error) ? (
                     <PcOnlyNotice testID="advanced-status-pc-only" />

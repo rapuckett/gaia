@@ -11,6 +11,7 @@ import type { DocumentListResponse } from '@/api/client.types';
 import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, useLoadGate, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { plainOr, useT } from '@/i18n/useT';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { Icon, ListSkeleton, Notice, Row, Screen, SearchField, SectionHeader, SectionList, Stack, Text, useTheme } from '@/ui';
@@ -87,6 +88,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const { space } = useTheme();
     const query = useDocuments();
     const gate = useLoadGate([query]);
+    const readError = useReadError(query.error);
     // Document search off under Settings › Features: the PC refuses adds, so none are offered.
     const docsOff = useHarness().data?.parts.document_search === false;
     const [target, setTarget] = useState<LibraryTarget>(initial?.target ?? 'chat');
@@ -144,7 +146,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const attachedIds = targetChat ? targetChat.documentIds : nextIds;
     const sections = documentGroups(shown, attachedIds, !!targetChat, t);
-    const loadFailed = query.isError ? loadFailedText(t, query.error) : null;
+    const loadFailed = readError ? loadFailedText(t, readError) : null;
     const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
     const empty = documents.length === 0;
     const adder = <AddDocuments showButton={!empty} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} chatId={targetChat?.id ?? null} chatName={chat?.name ?? null} onStart={action.dismiss} onBrowse={onBrowseFiles} pcChatId={chat?.id ?? null} initialLine={initial?.add} initialPath={initial?.path} />;

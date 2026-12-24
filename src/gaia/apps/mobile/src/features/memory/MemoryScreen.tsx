@@ -12,7 +12,7 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
-import { WaitsForPc } from '@/features/states/WaitsForPc';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
@@ -41,6 +41,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const store = useMemoryStore();
     const pcAway = useWaitsForPc();
     const gate = useLoadGate([store, settings]);
+    const gateError = useReadError(gate.phase === 'failed' ? gate.error : null);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
     const maintenance = useMemoryMaintenance();
@@ -121,7 +122,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                 <NeedsPc />
             ) : !store.data && pcAway ? (
                 <WaitsForPc />
-            ) : gate.phase === 'failed' ? (
+            ) : gateError ? (
                 <ErrorState
                     title={storeUnknown ? t('mem.store.unknown') : storeFailure!.text}
                     detail={storeUnknown ? undefined : storeFailure!.detail}

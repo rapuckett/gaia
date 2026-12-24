@@ -12,6 +12,8 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useClearUsage, useLoadGate, useUsage } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { plainFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Swap, Text, useTheme } from '@/ui';
 import { ChartColumn, Trash2 } from '@/ui/icons';
@@ -48,6 +50,8 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
     const [confirming, setConfirming] = useState(false);
     const usage = useUsage(days);
     const gate = useLoadGate([usage]);
+    const gateError = useReadError(gate.phase === 'failed' ? gate.error : null);
+    const away = useWaitsForPc();
     const clear = useClearUsage();
     const clearRefused = useDeviceRefused('DELETE', ENDPOINTS.usage);
     const timeLegend = useTimeLegend();
@@ -65,11 +69,13 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
         .join(', ');
 
     let body;
-    if (gate.phase === 'failed') {
-        const plain = plainFailure(t, 'usage.error', undefined, gate.error, 'reason');
+    if (gateError) {
+        const plain = plainFailure(t, 'usage.error', undefined, gateError, 'reason');
         body = <ErrorState title={plain.text} detail={plain.detail} onRetry={gate.retry} />;
     } else if (gate.phase === 'noPc') {
         body = <NeedsPc />;
+    } else if (!report && away) {
+        body = <WaitsForPc />;
     } else if (!report) {
         body = <Loading label={t('usage.loading')} />;
     } else if (answers === 0) {
@@ -173,7 +179,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
                         testID="usage-price-as"
                     />
                 ) : null}
-                <Swap keyed={gate.phase === 'ready' ? (answers === 0 ? 'empty' : 'data') : gate.phase}>{body}</Swap>
+                <Swap keyed={gateError ? 'failed' : gate.phase === 'noPc' ? 'noPc' : report ? (answers === 0 ? 'empty' : 'data') : away ? 'away' : 'loading'}>{body}</Swap>
             </Stack>
             <ActionSheet
                 open={confirming}

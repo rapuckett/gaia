@@ -15,6 +15,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useConnectDiscord, useDiscordAction, useDiscordStatus, type DiscordAction } from '@/data';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
@@ -582,6 +583,7 @@ export default function Messaging() {
     const status = useDiscordStatus(!readRefused);
     const refused = readRefused || (status.error instanceof GaiaApiError && status.error.status === 403);
     const s = status.data;
+    const loadError = useReadError(status.error);
 
     return (
         <Stack gap="lg" padding="lg">
@@ -601,18 +603,15 @@ export default function Messaging() {
                         <StatusView s={s} />
                     ) : refused ? (
                         <Refused />
-                    ) : status.error ? (
+                    ) : loadError ? (
                         <Notice
                             tone="danger"
-                            message={loadFailedText(t, status.error)}
+                            message={loadFailedText(t, loadError)}
                             action={{ label: t('settings.messaging.retry'), onPress: () => void status.refetch() }}
                             testID="messaging-load-failed"
                         />
                     ) : (
-                        <Row gap="sm">
-                            <Spinner size="sm" />
-                            <Hint>{t('settings.loading')}</Hint>
-                        </Row>
+                        <PcLoading label={t('settings.loading')} />
                     )}
                 </Stack>
             </Card>

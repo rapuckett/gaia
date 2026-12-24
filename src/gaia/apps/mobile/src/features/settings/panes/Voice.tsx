@@ -6,7 +6,7 @@ import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
 import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Select, Stack, Switch, Text, Presence } from '@/ui';
 
@@ -26,9 +26,10 @@ export default function Voice() {
     const update = useUpdateVoiceSettings();
     const saving = update.isPending;
     const data = settings.data;
+    const readError = useReadError(settings.error);
 
     const save = (change: VoiceSettingsUpdate) => update.mutate(change);
-    const loadFailure = settings.error ? plainFailure(t, 'voice.settings.loadFailed', {}, settings.error, 'reason') : null;
+    const loadFailure = readError ? plainFailure(t, 'voice.settings.loadFailed', {}, readError, 'reason') : null;
     const failure = update.error && !isPcRefusal(update.error) ? plainFailure(t, 'voice.settings.saveFailed', {}, update.error, 'reason') : null;
 
     return (

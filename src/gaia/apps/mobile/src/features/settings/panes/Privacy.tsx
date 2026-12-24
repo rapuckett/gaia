@@ -12,7 +12,9 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useActiveModel, useLocalModels, useSessions, useSetNetworkPolicy, useSettings, useSystemStatus } from '@/data';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
 import { Archive, Check, Copy } from '@/ui/icons';
 
@@ -58,7 +60,9 @@ function LocalOnly() {
     const [detailsOpen, setDetailsOpen] = useState(false);
     // Local only is a PUT of the settings; the PC lets an allowed device make it and answers 403 to the rest.
     const pinned = useDeviceRefused('PUT', ENDPOINTS.settings);
-    const error = set.error ?? settings.error;
+    const readError = useReadError(settings.error);
+    const error = set.error ?? readError;
+    const away = useWaitsForPc();
     const refused = error instanceof GaiaApiError && error.status === 403;
     const on = set.isPending ? set.variables === 'local_ai_only' : settings.data?.network_policy === 'local_ai_only';
 
@@ -109,6 +113,7 @@ function LocalOnly() {
                             testID="privacy-local-only"
                         />
                     )}
+                    {away && !settings.data ? <WaitsForPc /> : null}
                     {refused ? (
                         <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="privacy-pc-only" /></Presence>
                     ) : error ? (

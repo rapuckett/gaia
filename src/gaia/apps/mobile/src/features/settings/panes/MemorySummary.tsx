@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useSettings, useSetHistoryCompaction } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Notice, Stack, Switch, Text, Presence } from '@/ui';
 
@@ -13,7 +14,8 @@ export default function MemorySummary() {
     const settings = useSettings();
     const save = useSetHistoryCompaction();
     const view = settings.data;
-    const error = save.error ?? settings.error;
+    const readError = useReadError(settings.error);
+    const error = save.error ?? readError;
     const failure = error && !isPcRefusal(error) ? describeHttpFailure(error, t) : null;
 
     return (

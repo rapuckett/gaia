@@ -14,8 +14,9 @@ import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { isPcAwayError, PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, Presence, useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { RotateCcw } from '@/ui/icons';
@@ -43,6 +44,8 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
     const t = useT();
     const { colors } = useTheme();
     const modes = useRunModes();
+    const modesError = useReadError(modes.error);
+    const away = useWaitsForPc();
     const providers = useProviders();
     const rows = providers.data?.providers;
     const lists = useProviderLists(rows);
@@ -69,7 +72,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
         send(next);
     };
 
-    if (modes.error && !modes.data) {
+    if (modesError && !modes.data) {
         const line = { text: t.compose((say) => say('runMode.settings.loadFailed', { reason: reasonFreeWith(modes.error, say) })), detail: serverText(modes.error) };
         return (
             <Stack gap="lg" padding="lg">
@@ -219,7 +222,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Presence>
                     ) : null}
                     {modeLists
-                        .filter((l) => l.error)
+                        .filter((l) => l.error && !(away && isPcAwayError(l.error)))
                         .map((l) => {
                             const line = describeHttpFailure(l.error, t);
                             return <Notice key={l.provider.id} tone="danger" message={line.text} detail={line.detail} />;

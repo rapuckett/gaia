@@ -3,6 +3,8 @@
 
 import { useMemorySettings, useMemoryStats } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { EmptyState, ErrorState, LoadingState, Stack } from '@/ui';
 import { Brain } from '@/ui/icons';
@@ -20,6 +22,9 @@ export function AdvancedPane({ notify, onOpenChat }: MemoryPaneProps) {
 
     const failed = (stats.isError && !stats.data) || (settings.isError && !settings.data);
     const loading = !failed && (!stats.data || !settings.data);
+    const readError = useReadError(stats.error ?? settings.error);
+    const away = useWaitsForPc();
+    const waiting = away && (!stats.data || !settings.data) && (!failed || !readError);
     const failure = describeHttpFailure(stats.error ?? settings.error, t);
     const retry = () => {
         if (stats.isError) void stats.refetch();
@@ -29,7 +34,9 @@ export function AdvancedPane({ notify, onOpenChat }: MemoryPaneProps) {
     return (
         <Stack flex={1}>
             <CoveragePill />
-            {loading ? (
+            {waiting ? (
+                <WaitsForPc />
+            ) : loading ? (
                 <LoadingState title={t('mem.loadingData')} />
             ) : failed && isPcRefusal(stats.error ?? settings.error) ? (
                 <Stack paddingX="lg" paddingY="md">

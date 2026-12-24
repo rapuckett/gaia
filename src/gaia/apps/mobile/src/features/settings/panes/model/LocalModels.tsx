@@ -11,8 +11,9 @@ import {
 import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/types';
 
 import { useRemoveSetupModel, useSaveModelChoices, useSelectModel, useSetupPlan, useSetupStatus } from '@/data';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainOr, serverText, useLocaleCode, useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Stack, Text, Presence } from '@/ui';
 
 import { SelectionSummary } from '../../../setup/steps/Checklist';
 import { MarkedRow, Warn } from '../../../setup/steps/ModelRows';
@@ -88,6 +89,7 @@ export function LocalModels() {
     const t = useT();
     const locale = useLocaleCode();
     const planQuery = useSetupPlan();
+    const planError = useReadError(planQuery.error);
     const plan = planQuery.data;
     const statusQuery = useSetupStatus();
     const save = useSaveModelChoices();
@@ -219,24 +221,19 @@ export function LocalModels() {
             <SettingsGroup title={t.bare('settings.models.manage')} hint={t('mobileApp.settings.models.manageHint')} open={open} onToggle={() => setPicked(!open)} headerTestID="local-models-toggle">
                 <Stack gap="md">
                     <Text role="caption" tone="muted">{t('mobileApp.settings.models.lede')}</Text>
-                    {planQuery.error ? (
+                    {planError ? (
                         <Presence show kind="height">
                             <Notice
                                 tone="danger"
-                                message={plainOr(t, 'setup.models.listFailed', {}, planQuery.error, 'reason')}
-                                detail={serverText(planQuery.error)}
+                                message={plainOr(t, 'setup.models.listFailed', {}, planError, 'reason')}
+                                detail={serverText(planError)}
                                 action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
                             />
                         </Presence>
                     ) : null}
                     {plan && !plan.lemonade.reachable ? <Text role="caption" tone="muted">{t('mobileApp.settings.models.unavailable')}</Text> : null}
-                    {!plan && !planQuery.error ? (
-                        <Row align="start" gap="sm">
-                            <FirstLine role="caption">
-                                <Spinner size="sm" />
-                            </FirstLine>
-                            <Text role="caption" tone="muted">{t('mobileApp.setup.models.loading')}</Text>
-                        </Row>
+                    {!plan && !planError ? (
+                        <PcLoading role="caption" label={t('mobileApp.setup.models.loading')} />
                     ) : null}
                     {plan && plan.lemonade.reachable && selection ? (
                         <>

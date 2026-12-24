@@ -11,8 +11,10 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { useActiveModel, useGpuMemory, useLocalModels, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence } from '@/ui';
 import { ChevronRight } from '@/ui/icons';
 
@@ -59,7 +61,10 @@ export default function Setup() {
     // Everything else setup downloaded (search, speech and image models), named so the disk use adds up.
     const others = onThisPc ? (catalog ?? []).filter((e) => e.downloaded && !onThisPc.some((m) => sameModelId(m.id, e.id))) : [];
     const othersGb = others.reduce((sum, e) => sum + (e.full_size_gb ?? 0), 0);
-    const error = plan.error ?? hardware.error;
+    const planError = useReadError(plan.error);
+    const hardwareError = useReadError(hardware.error);
+    const error = planError ?? hardwareError;
+    const away = useWaitsForPc();
     const local = !!active.data?.model && !active.data.remote && active.data.downloaded !== false;
 
     // As on the web: where the split can change, or where reading it failed for a reason Model explains.
@@ -119,6 +124,15 @@ export default function Setup() {
         router.replace('/');
         reopenSetup();
     };
+
+    // Nothing was read, so nothing may be claimed as set up.
+    if (away && !plan.data) {
+        return (
+            <SettingsAnchor name="pane">
+                <WaitsForPc />
+            </SettingsAnchor>
+        );
+    }
 
     return (
         <SettingsAnchor name="pane">

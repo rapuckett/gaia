@@ -6,6 +6,7 @@ import type { SetupCatalogEntry } from '@webui/types';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChooseVisionModel, useSetupPlan } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Notice, Select, Stack, Text, Presence } from '@/ui';
 
@@ -23,12 +24,13 @@ export function VisionSetting() {
     const choose = useChooseVisionModel();
     const refused = useDeviceRefused('POST', ENDPOINTS.setupVisionModel);
     const plan = query.data;
+    const readError = useReadError(query.error);
 
     if (!plan) {
         return isPcRefusal(query.error) ? (
             <PcOnlyNotice testID="vision-pc-only" />
-        ) : query.error ? (
-            <Notice tone="danger" message={errorText(query.error, t)} testID="vision-error" />
+        ) : readError ? (
+            <Notice tone="danger" message={errorText(readError, t)} testID="vision-error" />
         ) : null;
     }
 

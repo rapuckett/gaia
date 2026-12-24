@@ -10,6 +10,9 @@ import { useGaiaClient, useLoadGate, useSkills } from '@/data';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { useReadError } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
+import { GaiaNetworkError } from '@/api/errors';
 import { technicalDetail, useT } from '@/i18n/useT';
 import {
     Button,
@@ -65,18 +68,23 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const [read, setRead] = useState<{ key: number; link: string } | null>(null);
     const client = useGaiaClient();
     const [featured, setFeatured] = useState<FeaturedLibrary[]>([]);
-    const [featuredError, setFeaturedError] = useState<string | null>(null);
+    const [featuredFailure, setFeaturedFailure] = useState<unknown>(null);
+    const featuredError = useReadError(featuredFailure);
+    const away = useWaitsForPc();
     useEffect(() => {
         if (!client) return;
         const controller = new AbortController();
         client
             .listFeaturedSkillLibraries({ signal: controller.signal })
-            .then((r) => setFeatured(r.libraries))
-            .catch((err) => {
-                if (!controller.signal.aborted) setFeaturedError(technicalDetail(err));
+            .then((r) => {
+                setFeatured(r.libraries);
+                setFeaturedFailure(null);
+            })
+            .catch((err: unknown) => {
+                if (!controller.signal.aborted) setFeaturedFailure(err);
             });
         return () => controller.abort();
-    }, [client]);
+    }, [client, away]);
     const readLink = (value: string) => {
         if (!value.trim()) {
             typeFirst.flag();
@@ -129,7 +137,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                         ) : null}
                         {featuredError ? (
                             <Presence show kind="height">
-                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
+                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError instanceof GaiaNetworkError ? undefined : technicalDetail(featuredError)} />
                             </Presence>
                         ) : null}
                         <TextField

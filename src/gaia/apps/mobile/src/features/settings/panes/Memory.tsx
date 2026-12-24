@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 
 import { GaiaApiError } from '@/api/errors';
 import { useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Notice, SmallButton, Stack, Switch, Text, Presence } from '@/ui';
 
@@ -21,7 +22,8 @@ export default function Memory() {
     const settings = useMemorySettings();
     const update = useUpdateMemorySettings();
     const fast = useIsFastAgent();
-    const error = update.error ?? settings.error;
+    const readError = useReadError(settings.error);
+    const error = update.error ?? readError;
     const refused = error instanceof GaiaApiError && error.status === 403;
     // Only the notice depends on it; the memory switch's own state still loads.
     const offInFeatures = useHarness().data?.parts.memory === false;

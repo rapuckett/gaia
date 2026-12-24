@@ -14,6 +14,8 @@ import { isolate } from '@webui/i18n/registry';
 import type { AgentProgram, FlagshipAgent } from '@/api/client.types';
 import { useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useSetFlagshipAgent } from '@/data';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
+import { useReadError } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { useT } from '@/i18n/useT';
 import type { MessageKey } from '@webui/i18n/registry';
 import { Badge, Button, Card, Disclosure, Pressable, Row, Spinner, Stack, Surface, Text } from '@/ui';
@@ -125,6 +127,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const [savePcOnly, setSavePcOnly] = useState(false);
     const router = useRouter();
     const listing = programs.data;
+    const readError = useReadError(programs.error);
+    const away = useWaitsForPc();
 
     const switchTo = (id: FlagshipAgent) => {
         setSaveFailure(null);
@@ -175,9 +179,10 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     );
     const card = (children: ReactNode) => (inSettings ? <Card padding="md">{frame(children)}</Card> : frame(children));
 
-    if (refused || isPcRefusal(programs.error)) return card(<PcOnlyNotice testID="agent-choice-pc-only" />);
-    if (programs.error) return card(<Line line={failureLine('setup.agent.loadFailed', programs.error, t)} tone="danger" />);
-    if (!listing) return card(null);
+    if (refused || isPcRefusal(readError)) return card(<PcOnlyNotice testID="agent-choice-pc-only" />);
+    if (readError) return card(<Line line={failureLine('setup.agent.loadFailed', readError, t)} tone="danger" />);
+    // The model card beside this one already says the PC is away.
+    if (!listing) return away ? null : card(null);
 
     // A Download the PC refused for this phone puts the row back as it was, with "Change this on the PC".
     const downloadPcOnly = isPcRefusal(download.failure);

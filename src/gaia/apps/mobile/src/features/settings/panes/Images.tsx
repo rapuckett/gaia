@@ -12,7 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
 import { isDownloading, useDownloadImageModel, useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Button, Card, Notice, Select, Stack, Text, Presence } from '@/ui';
 
@@ -27,6 +27,7 @@ import { VisionSetting } from './VisionSetting';
 export default function Images() {
     const t = useT();
     const settings = useImageSettings();
+    const loadError = useReadError(settings.error);
     const update = useUpdateImageSettings();
     const localModels = useLocalModels(true);
     const download = useDownloadImageModel();
@@ -43,8 +44,8 @@ export default function Images() {
 
     const save = (change: ImageSettingsUpdate) => update.mutate(change);
 
-    if (settings.error) {
-        const err = settings.error;
+    if (loadError) {
+        const err = loadError;
         const unreachable = err instanceof GaiaApiError && err.status === 503;
         const line = unreachable
             ? { text: t('images.settings.unreachable'), detail: err.detail || undefined }

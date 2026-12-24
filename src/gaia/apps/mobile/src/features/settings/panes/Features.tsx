@@ -9,7 +9,7 @@ import { overridesFor, partReasons } from '@webui/utils/harnessParts.core';
 import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
 import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
@@ -85,8 +85,9 @@ export default function Features() {
     const [customizeOpen, setCustomizeOpen] = useState<boolean | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const view = harness.data;
+    const loadError = useReadError(harness.error);
 
-    if (harness.error && !view) {
+    if (loadError && !view) {
         if (isPcRefusal(harness.error)) {
             return (
                 <Stack gap="lg" padding="lg">
