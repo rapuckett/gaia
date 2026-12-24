@@ -76,6 +76,11 @@ function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
 }
 
+/** Off in the gallery, whose scenes bring their own: two would each put up a sheet, and this one knows nothing of a scene's PC. */
+function RootUnreachableHost() {
+    return usePathname().startsWith('/dev/') ? null : <UnreachableHost />;
+}
+
 export default function RootLayout() {
     const [queryClient] = useState(createQueryClient);
     const dir = useDirection();
@@ -137,7 +142,7 @@ export default function RootLayout() {
                         <RootSetupGate>
                             <PcReachHost />
                             <WaitingMessagesHost />
-                            <UnreachableHost />
+                            <RootUnreachableHost />
                             <RoutingEffects />
                             <NotificationFeed />
                             <AppPolls />
