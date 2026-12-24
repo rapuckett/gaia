@@ -6,6 +6,8 @@ import { create } from 'zustand';
 /** What would leave the PC: a chat's messages, a job (a schedule, a goal), or files being read. */
 export type ConsentSubject = 'chat' | 'job' | 'file';
 
+export type Adding = 'file' | 'files' | 'folder';
+
 /** Where a provider the person added has its server, as the PC reads it from the address; null for a built-in provider, and for an added one whose address is a name. */
 export type ProviderNetwork = 'this_pc' | 'local_network' | 'internet' | null;
 
@@ -29,8 +31,8 @@ export interface ConsentAsk {
     /** Asks with the same key share one sheet and one answer. */
     key: string;
     about: ConsentSubject;
-    /** For files: exactly one is being added, so the question can say "this file". */
-    oneFile?: boolean;
+    /** For files: what is being added, as far as the phone knows. */
+    adding?: Adding;
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 

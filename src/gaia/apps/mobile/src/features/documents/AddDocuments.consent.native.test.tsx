@@ -77,7 +77,7 @@ const answer = async (go: boolean) => {
         await fireEvent.press(await screen.findByTestId('docs-add-file'));
         await settle();
         expect(asks()).toHaveLength(1);
-        expect(asks()[0]!.oneFile).toBe(false);
+        expect(asks()[0]!.adding).toBe('files');
         expect(upload).not.toHaveBeenCalled();
         await answer(true);
         expect(asks()).toEqual([]);
@@ -88,7 +88,7 @@ const answer = async (go: boolean) => {
         await mount();
         await fireEvent.press(await screen.findByTestId('docs-add-photos'));
         await settle();
-        expect(asks()[0]!.oneFile).toBe(true);
+        expect(asks()[0]!.adding).toBe('file');
         await answer(false);
     });
 

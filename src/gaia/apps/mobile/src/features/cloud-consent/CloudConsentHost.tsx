@@ -46,7 +46,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const t = useT();
     const [linkFailed, setLinkFailed] = useState(false);
     const { about, place } = ask;
-    const added = ask.oneFile ? 'file' : 'files';
+    const added = ask.adding ?? 'adding';
     const cloud = place.where === 'cloud' ? place : null;
     const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
     const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.theModel');
@@ -60,7 +60,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     };
     const lead = cloud
         ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
-        : t(about === 'file' ? `mobileApp.cloudConsent.${added}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
+        : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
     return (
         <Sheet
             open

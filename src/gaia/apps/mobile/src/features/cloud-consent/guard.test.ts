@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ts from 'typescript';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
-import { GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, wipeCloudConsent } from '@/state/cloudConsent';
 import { answerConsent, cancelConsentAsks, isHeldForConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
@@ -29,7 +29,7 @@ const ACTIVE = {
 /** Every guarded call, stubbed to record that it went out. */
 const GUARDED = ['sendFollowUp', 'sendUserInput', 'retryWith', 'createSchedule', 'editSchedule', 'runSchedule', 'updateScheduleStatus', 'automationAction', 'createGoal', 'approveGoal', 'retryGoal', 'consolidateMemory', 'reconcileMemory', 'uploadDocument', 'uploadDocumentByPath', 'indexFolder', 'reindexDocument'] as const;
 
-function pc(session: object = LOCAL, active: object = ACTIVE.local, key = 'pc-1') {
+function pc(session: object = LOCAL, active: object = ACTIVE.local, key = 'pc-1', extra: Partial<GaiaClient> = {}) {
     const out: string[] = [];
     const state = { session, active };
     const base = {
@@ -42,6 +42,7 @@ function pc(session: object = LOCAL, active: object = ACTIVE.local, key = 'pc-1'
             yield { type: 'done' } as StreamEvent;
         },
         ...Object.fromEntries(GUARDED.map((name) => [name, async () => void out.push(name)])),
+        ...extra,
     } as unknown as GaiaClient;
     useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: key } });
     return { client: withCloudConsent(base, key), out, state };
@@ -390,6 +391,31 @@ describe('adding files', () => {
         await adding;
         await send(client);
         expect(out).toEqual(['uploadDocument', 'sendMessage']);
+    });
+});
+
+describe('what the question says is being added', () => {
+    it.each([
+        ['a folder the PC lists', async () => ({ entries: [] }), 'folder'],
+        ['a path that is no folder', async () => Promise.reject(new GaiaApiError(404, 'Directory not found')), 'file'],
+        ['a path the PC could not look at', async () => Promise.reject(new GaiaApiError(403, 'Access denied')), undefined],
+    ] as const)('a typed path: %s', async (_case, browseFiles, adding) => {
+        const { client, out } = pc(LOCAL, ACTIVE.local, 'pc-1', { browseFiles } as never);
+        const done = expect(client.uploadDocumentByPath('/a', 'c', { batch: {} })).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()[0]!.adding).toBe(adding);
+        await answer(false);
+        await done;
+        expect(out).toEqual([]);
+    });
+
+    it('a re-read is one file', async () => {
+        const { client } = pc();
+        const done = expect(client.reindexDocument('d')).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()[0]!.adding).toBe('file');
+        await answer(false);
+        await done;
     });
 });
 

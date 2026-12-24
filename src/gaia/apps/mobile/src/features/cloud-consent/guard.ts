@@ -5,9 +5,9 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session } from '@/api/client.types';
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
-import { GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, type Adding, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -96,7 +96,7 @@ function batchAnswer(batch: object = {}): BatchAnswer {
     return fresh;
 }
 
-async function readInTime(read: (options: RequestOptions) => Promise<ModelPlace>, signal?: AbortSignal): Promise<ModelPlace> {
+async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const controller = new AbortController();
     let late = false;
     const limit = setTimeout(() => {
@@ -129,21 +129,22 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         read: (options: RequestOptions) => Promise<ModelPlace>,
         signal?: AbortSignal,
         batch: Pick<BatchAnswer, 'agreed' | 'declined'> = { agreed: null, declined: false },
-        oneFile = false,
+        whatIsAdded?: () => Promise<Adding | undefined>,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
         await loadCloudConsent();
         // Read again after every yes: the model may have changed on the PC while the sheet was open.
         for (;;) {
-            const place = await readInTime(read, signal);
+            const place = await inTime(read, signal);
+            const adding = place.where === 'unknown' ? await whatIsAdded?.() : undefined;
             if (signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw declined();
             if (place.where === 'local') return;
             const id = identity(place);
             const remembered = rememberedAs(place);
             if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id) return;
             // An unnamed place is asked for each chat, job or batch of files on its own; a named provider's answer covers them all.
-            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, oneFile }, signal))) {
+            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, adding }, signal))) {
                 batch.declined = true;
                 throw declined();
             }
@@ -155,14 +156,28 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
     const readChat = (sessionId: string) => async (options: RequestOptions) => placeOfChat(await client.getSession(sessionId, options));
     const forChat = (sessionId: string, options?: RequestOptions) => clear('chat', sessionId, readChat(sessionId), options?.signal);
     const forJob = (options?: RequestOptions) => clear('job', 'job', async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
-    const forFile = (options?: AddFileOptions) => {
+    const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
-        return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch, options?.batch?.files === 1);
+        return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch, adding);
+    };
+    const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
+        const files = options?.batch?.files;
+        return files === undefined ? undefined : files === 1 ? 'file' : 'files';
+    };
+    /** Only the PC knows whether a typed path is a folder: it lists one, and answers 404 for anything else. Not knowing only makes the question less exact. */
+    const typed = (path: string, sessionId: string, options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
+        if (options?.batch?.files !== undefined) return picked(options)();
+        try {
+            await inTime((o) => client.browseFiles(sessionId, path, o), options?.signal);
+            return 'folder';
+        } catch (err) {
+            return err instanceof GaiaApiError && err.status === 404 ? 'file' : undefined;
+        }
     };
 
     /** Memory cleanup reads older chats, which are promised to stay on the PC: refused, never asked about, whatever was allowed. */
     const forMemory = async (options?: RequestOptions) => {
-        const place = await readInTime(async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
+        const place = await inTime(async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
         if (options?.signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw new GaiaConsentDeclinedError('job');
         if (place.where !== 'local') throw new GaiaMemoryLocalOnlyError();
     };
@@ -200,19 +215,19 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.retryWith(sessionId, messageId, model, options);
         },
         async uploadDocument(file, options) {
-            await forFile(options);
+            await forFile(options, picked(options));
             return client.uploadDocument(file, options);
         },
         async uploadDocumentByPath(filepath, sessionId, options) {
-            await forFile(options);
+            await forFile(options, typed(filepath, sessionId, options));
             return client.uploadDocumentByPath(filepath, sessionId, options);
         },
         async indexFolder(folderPath, recursive, sessionId, options) {
-            await forFile(options);
+            await forFile(options, async () => 'folder');
             return client.indexFolder(folderPath, recursive, sessionId, options);
         },
         async reindexDocument(docId, options) {
-            await forFile(options);
+            await forFile(options, async () => 'file');
             return client.reindexDocument(docId, options);
         },
         async createSchedule(request, options) {
