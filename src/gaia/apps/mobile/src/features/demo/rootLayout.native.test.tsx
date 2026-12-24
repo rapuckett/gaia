@@ -1,13 +1,19 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, render, screen } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
+import { GaiaPinMismatchError } from '@/api/errors';
 import RootLayout from '@/app/_layout';
+import { createFakePairingService } from '@/features/pairing/fakePairingService';
+import { getPairingService, setPairingService } from '@/features/pairing/registry';
+import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { endDemo, useDemoStore } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
+import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
+import { useAppearance } from '@/ui/theme/appearanceStore';
 
 const mockReached: string[] = [];
 
@@ -85,6 +91,8 @@ jest.mock('expo-router', () => {
 });
 
 const PC = { baseUrl: 'https://192.168.1.20:4243', pcId: 'a1'.repeat(16), pinned: true as const };
+const t = translator('en');
+const INVITE = JSON.stringify({ v: 1, name: 'Studio PC', pc_id: PC.pcId, origins: [PC.baseUrl], pin: 'ab'.repeat(32), invite: 'abc123_-xyz', exp: Math.floor(Date.now() / 1000) + 600 });
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
 
 beforeEach(async () => {
@@ -122,4 +130,37 @@ it('gives a paired phone push, and no pill or calm failures', async () => {
     expect(screen.getByTestId('push-host', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByTestId('demo-pill')).toBeNull();
     expect(mockReached).not.toEqual([]);
+});
+
+it('shows a real pairing failure in red once the person left the demo to pair', async () => {
+    await render(<View><RootLayout /></View>);
+    await settle();
+    await act(async () => useDemoStore.setState({ phase: 'entering' }));
+    await settle();
+    expect(screen.getByText(/calm true/)).toBeTruthy();
+    const real = getPairingService();
+    setPairingService({
+        ...createFakePairingService(),
+        redeem: async () => {
+            throw new GaiaPinMismatchError();
+        },
+    });
+    try {
+        await act(async () => endDemo(true));
+        await settle();
+        await fireEvent.press(screen.getByTestId('pairing-paste'));
+        await fireEvent.changeText(await screen.findByTestId('pairing-input'), INVITE);
+        await fireEvent.press(screen.getByText(t('mobileApp.pairing.manual.submit')));
+        await fireEvent.press(await screen.findByTestId('pairing-confirm'));
+        if (Platform.OS === 'ios') await fireEvent.press(await screen.findByTestId('local-network-continue'));
+        const failure = await screen.findByText(t('mobileApp.pairing.pinMismatch.first'));
+        const behind: unknown[] = [];
+        for (let n: typeof failure | null = failure; n; n = n.parent) behind.push(StyleSheet.flatten(n.props.style)?.backgroundColor);
+        const { palette, custom } = useAppearance.getState();
+        const reds = (['light', 'dark'] as const).map((scheme) => withDerivedColors(themeColors(scheme, palette, custom)).dangerDim);
+        expect(behind.some((color) => reds.includes(color as string))).toBe(true);
+        expect(screen.queryByTestId('demo-pill')).toBeNull();
+    } finally {
+        setPairingService(real);
+    }
 });
