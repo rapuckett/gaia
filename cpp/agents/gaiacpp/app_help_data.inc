@@ -2738,9 +2738,12 @@ constexpr SectionEntry kSections[] = {
          "- **Deny**\n"
          "\n"
          "For files outside the chat's folders, the buttons say what they do instead (see\n"
-         "**Several files in one question** below).\n"
-         "\n"
-         "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
+         "**Several files in one question** below).",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
          "remembers the tick for the next question, so you set it once. It covers exactly\n"
@@ -2749,19 +2752,22 @@ constexpr SectionEntry kSections[] = {
          "asks when it warns about a call, or when it asks again about one you declined.\n"
          "Answers for every chat are made on the PC running GAIA, not over mobile access.\n"
          "For a folder outside the chat's own, the answer covers this chat right away. A later\n"
-         "chat still asks before it uses that folder.",
-     "",
-     ""},
-    {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "When the same question comes back after you allowed it once, the prompt says\n"
+         "chat still asks before it uses that folder.\n"
+         "A connector's tool is also only ever allowed for this chat, on the PC and on a\n"
+         "phone: its next call could do something different, so its card has no **Keep for\n"
+         "every chat**.\n"
+         "\n"
+         "When the same question comes back after you allowed it once, the prompt says\n"
          "so and highlights **Always allow**. It never answers for you, and a different\n"
          "tool or a riskier call gets no hint.\n"
          "\n"
          "Some questions have no **Always allow**, on purpose, because a standing yes\n"
-         "would defeat the reason for asking. Each of these asks every time:\n"
-         "\n"
-         "- letting the chat use a folder it can't reach yet (a yes covers this chat\n"
+         "would defeat the reason for asking. Each of these asks every time:",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "- letting the chat use a folder it can't reach yet (a yes covers this chat\n"
          "  only). For a file, you can also allow reading the files beside it in this chat;\n"
          "- a call GAIA warns about (one that could delete, overwrite or reach outside\n"
          "  what you asked);\n"
