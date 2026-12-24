@@ -35,7 +35,7 @@ changing the app.
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Voice | A spoken yes to an approval counts only if its card was in view, ready to allow, from the first word, and the app was quiet. Read aloud and audio cards stop when voice mode opens; a reply that finishes behind it is read once it closes. With a screen reader running, a yes is given on screen or with push to talk. On Android, an answer spoken while the notification shade is over the card still counts. | The phone's microphone hears its own speaker, and Android doesn't tell the app when the shade covers it. |
-| Setup | At launch, "Starting GAIA…" gives way to the app and its "Can't reach your PC" notice after about 5 seconds, and the app goes on by itself when the PC answers. The desktop waits up to a minute. | The desktop starts its own backend, so waiting helps. A phone away from its PC would only look stuck. |
+| Setup | "Starting GAIA…" shows for 2 seconds at most, then the app opens and looks for the PC behind it. A PC that can't be reached is a small amber warning sign in the headers and the drawer; tap it for the likely reason and "Check again". Screens that need the PC say they fill in when it is back, and they do so by themselves. The desktop waits up to a minute. | The desktop starts its own backend, so waiting helps. A phone away from its PC would only look stuck, and a large notice would cover what still works. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
 | Setup | "Logs and report" is a button under the step rail that opens a sheet. It never opens by itself: when a step fails the button turns red instead. The download line says the download runs on your PC and you can close the app, and the eyes fold away while the keyboard is up. | A sheet opening on its own would cover the failure you're reading, closing the phone app never stops the PC's download, and the keyboard leaves no room for the eyes. |
 | Settings | The phone's Voice section (under Models) covers dictation, voice mode and sending when you stop talking, as well as read aloud; the PC's section is Read aloud. | The phone's own speech is set up on the phone, and it is more than reading aloud. |
@@ -260,7 +260,7 @@ the native fingerprint needs a new build.
 
 - **"APP_ENV must be "development" or "production"".** Set `APP_ENV` on the command, for example
   `APP_ENV=development npx expo start`. `app.config.ts` refuses to load without it.
-- **"Can't reach your PC".** The PC answers phones only on the network its IPv4 default route uses
+- **"Can't reach" and an amber warning sign.** The PC answers phones only on the network its IPv4 default route uses
   (not Docker, WSL or VPN networks), and phone access must be on. Put the phone or simulator on
   that network, then show a new pairing code. Away from home, turn on Tailscale on the phone.
 - **A cleartext request is refused.** Plain HTTP works only in a development build, and on Android
