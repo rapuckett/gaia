@@ -82,9 +82,7 @@ def test_a_turn_on_an_unplaced_model_is_neither_local_nor_cloud():
 async def test_an_unplaced_turn_claims_no_place_even_with_lemonade_up():
     """The footer's "on your GPU" needs proof the model runs on this PC."""
     client = _client([{"model_name": "somewhere-model", "device": "gpu"}])
-    done, saved = await _done_stats(
-        "somewhere-model", http=lambda *a, **k: _Up(client)
-    )
+    done, saved = await _done_stats("somewhere-model", http=lambda *a, **k: _Up(client))
     assert "place" not in done
     assert "place" not in saved
 

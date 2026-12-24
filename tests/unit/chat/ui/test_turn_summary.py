@@ -472,7 +472,9 @@ def test_an_agents_local_answer_needs_proof():
     known = SimpleNamespace(_inference_location=lambda: LOCAL)
     assert _agent_location(known).remote is False
     unplaced = InferenceLocation("lemonade", "somewhere-model", remote=False)
-    assert _agent_location(SimpleNamespace(_inference_location=lambda: unplaced)) is None
+    assert (
+        _agent_location(SimpleNamespace(_inference_location=lambda: unplaced)) is None
+    )
     summary = _turn_summary(
         SSEOutputHandler(),
         SimpleNamespace(_inference_location=lambda: unplaced),

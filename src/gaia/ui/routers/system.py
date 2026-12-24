@@ -674,6 +674,7 @@ def _set_default_model_place(status: SystemStatus) -> None:
         status.default_model_place = "cloud" if place.remote else "this_pc"
     status.default_model_is_cloud = status.default_model_place != "this_pc"
 
+
 # Addresses a model server answered at since this backend started.
 _answered_urls: set = set()
 
@@ -951,7 +952,9 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
                             # Records where each listed model runs (listed_models).
                             record_cloud_models(catalog)
                             default_lower = _norm_model_id(_target)
-                            for m in _catalog_entries(catalog) if expected_missing else ():
+                            for m in (
+                                _catalog_entries(catalog) if expected_missing else ()
+                            ):
                                 if _norm_model_id(m.get("id") or "") == default_lower:
                                     status.model_downloaded = m.get("downloaded", False)
                                     # Capture the catalog size so the
