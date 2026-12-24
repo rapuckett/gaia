@@ -489,6 +489,13 @@ a:hover { text-decoration: underline; }
     z-index: 120;
 }
 
+/* The phone sheet is the window's full width, so it starts at the edge. */
+@media (max-width: 480px) {
+    .notification-center-popover {
+        inset-inline-start: 0;
+    }
+}
+
 /* Focus indicators for keyboard accessibility — the accent marks focus. */
 :focus-visible {
     outline: 2px solid var(--accent);

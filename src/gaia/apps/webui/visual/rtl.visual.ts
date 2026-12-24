@@ -18350,3 +18350,83 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: m14 agent switch refused, retryable failed turn and unpair failure fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
+            ? route.fulfill({ status: 409, json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } } })
+            : route.fallback()));
+        const agent = page.locator('.agent-choice');
+        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
+        const alert = agent.locator('.agent-choice-error[role="alert"]');
+        await expect(alert).toBeVisible();
+        await alert.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/m14-agent-switch-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 a failed turn after the server stopped answering keeps Try again whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the minutes', created_at: NOW.toISOString(), rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, failed: true, retryable: true,
+                            content: "The model server isn't answering, so GAIA couldn't reply. Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.",
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply).toBeVisible();
+        expect(await c390Small(page, '.msg-error .msg-try-again')).toEqual([]);
+        await shot(page, `cover390/m14-failed-turn-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the start hint in the banner fits the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        }, 'dark');
+        await expect(page.locator('.connection-banner')).toContainText('systemctl --user start lemond');
+        expect(await c390Small(page, '.connection-banner button')).toEqual([]);
+        await shot(page, `cover390/m14-start-hint-banner-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the notification center when unpairing failed keeps Deny and the error whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDevices(p, DEVICE_STATES.waiting);
+            const event = { type: 'device_paired', device: { id: 'dev-new', name: 'iPad Pro', platform: 'ipados' }, actions: ['review', 'deny'] };
+            await p.route('**/api/sessions/events', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` }));
+            await p.route('**/api/devices/dev-new', (route) => (route.request().method() === 'DELETE'
+                ? route.fulfill({ status: 500, json: { detail: 'The device store is locked.' } })
+                : route.fallback()));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        const item = panel.locator('.notification-item', { has: page.locator('.notification-action-deny') });
+        await expect(item).toHaveCount(1);
+        expect(await c390Small(page, '.notification-item button')).toEqual([]);
+        await item.locator('.notification-action-deny').click();
+        await expect(item.locator('.notification-action-error')).toBeVisible();
+        await settled(panel);
+        await shot(page, `cover390/m14-notification-deny-failed-${locale}`);
+        expect((await audit(page)).filter((p) => /notification|scrolls sideways/.test(p))).toEqual([]);
+    });
+}
