@@ -289,6 +289,7 @@ export default function appConfig(): ExpoConfig {
             './plugins/withBackupExclusions',
             ['./plugins/withRelayDomain', { domain: relayDomain || null }],
             './plugins/withNinjaJobs',
+            './plugins/withPrivacyManifests',
             './plugins/withWorkManagerKeep',
             ['./plugins/withPush', { ios: push?.ios ? { bundleId: iosId } : null, android: push?.android ? { scheme: id } : null }],
             ...(offlineEngine ? [['./plugins/withOfflineEngine', { iosDeploymentTarget: OFFLINE_ENGINE_IOS }] as [string, unknown]] : []),
