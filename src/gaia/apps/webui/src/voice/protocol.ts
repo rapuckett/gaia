@@ -35,7 +35,8 @@ export type ServerEvent =
     | { type: 'speech_started' }
     | { type: 'speech_stopped' }
     | { type: 'partial'; text: string }
-    | { type: 'final'; text: string }
+    /** `after_speech`: said after GAIA finished asking. A spoken yes counts only when true. */
+    | { type: 'final'; text: string; after_speech?: boolean }
     | { type: 'level'; source: 'mic' | 'speech'; value: number }
     | { type: 'speaking'; kind: SpeakKind }
     | { type: 'spoken_piece'; kind: SpeakKind; text: string }
@@ -60,7 +61,8 @@ export type ServerEvent =
 
 export type ClientMessage =
     | { type: 'start'; purpose: VoicePurpose; language: string }
-    | { type: 'speak'; text: string; kind: SpeakKind }
+    /** A status line is cut to its first sentence unless it is a `question` awaiting an answer. */
+    | { type: 'speak'; text: string; kind: SpeakKind; question?: boolean }
     | { type: 'speak_end' }
     | { type: 'interrupt' }
     | { type: 'commit' }

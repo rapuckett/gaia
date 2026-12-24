@@ -13,9 +13,10 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useLemonadeTarget, useSetLemonadeTarget, useSwitchToYourServer } from '@/data';
 import { reopenSetup } from '@/features/setup/SetupGate';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
-import { Button, Notice, Presence, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Notice, Presence, Stack, Text, TextField } from '@/ui';
 
 import { PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, RawDetails, SwitchError } from './errors';
@@ -113,7 +114,7 @@ export function LemonadeTarget() {
     const saveRefused = useDeviceRefused('POST', ENDPOINTS.lemonadeTarget);
     const target = query.data;
 
-    if (query.isPending) return <Spinner />;
+    if (query.isPending) return <PcLoading quiet label={t('settings.loading')} />;
     if (!target && query.error instanceof GaiaApiError && query.error.status === 403) {
         return <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="advanced-lemonade-pc-only" />;
     }

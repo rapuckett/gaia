@@ -8,10 +8,9 @@ import { useEffect, useState } from 'react';
 import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
-import { openChat } from '@/features/nav/navigation';
-import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
+import { openChat, openNewChat } from '@/features/nav/navigation';
+import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
-import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore, type ChatAlertBanner } from '@/state/chatAlertBanner';
@@ -23,6 +22,7 @@ import { Disclosure, Ltr, Notice, Presence, ProgressLine, Stack } from '@/ui';
 import { isServerDownBanner } from './pickBanner';
 import { ServerDownCard } from './ServerDownCard';
 import { useBannerPick } from './useBannerPick';
+import { useCheckAgain } from './useCheckAgain';
 
 export function ChatAlertNotice({ alert }: { alert: ChatAlertBanner }) {
     const t = useT();
@@ -35,10 +35,11 @@ export function ChatAlertNotice({ alert }: { alert: ChatAlertBanner }) {
             message={alert.message}
             onDismiss={dismiss}
             action={{
-                label: t('mobileApp.banner.openChat'),
+                label: t(alert.sessionId === null ? 'sidebar.newChat' : 'mobileApp.banner.openChat'),
                 onPress: () => {
                         dismiss();
-                        openChat(router, alert.sessionId);
+                        if (alert.sessionId === null) openNewChat(router);
+                        else openChat(router, alert.sessionId);
                     },
                 }}
             testID="banner-chat-alert"
@@ -64,12 +65,15 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const redownload = useModelActions(picked?.downloadRetry ?? null, status.data);
     const { dismissed, dismiss, reconcile } = useBannerDismissedStore();
     useEffect(() => reconcile(picked), [picked?.id, picked?.dismissible, reconcile]); // eslint-disable-line react-hooks/exhaustive-deps
-    const shown = hideServerDown && isServerDownBanner(picked) ? null : picked;
+    // The warning sign in the headers says it; and while the gate looks for the PC, its silence isn't slowness either.
+    const gateLooking = useGateReach() !== null;
+    const unsaid = picked?.id === 'unreachable' || (gateLooking && picked?.id === 'slow') || (hideServerDown && isServerDownBanner(picked));
+    const shown = unsaid ? null : picked;
     const cardShown = usePairAgainCardStore((s) => s.shown);
     // The Pair-again card already explains the problem.
     const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;
     const queryClient = useQueryClient();
-    const recheckGate = useGateRecheck();
+    const { checking, checkAgain } = useCheckAgain(banner?.id, refetch);
     // The PC forgets the failure, so it stays closed after a reload; a refused call brings the banner back.
     const dismissBanner = (b: NonNullable<typeof banner>) => {
         if (b.id === 'pickLoad') return usePickLoadStore.getState().clear();
@@ -84,7 +88,6 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const saveFailed = useSaveFailedStore((s) => Object.keys(s.retries).length > 0);
-    const offline = useOfflineUnreachable();
     if (!banner && !alert && !saveFailed) return null;
     const action = !banner
         ? undefined
@@ -93,10 +96,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
           : banner.pickRetry && client
             ? { label: t('banner.pickLoad.retry'), onPress: () => void usePickLoadStore.getState().retry(client) }
             : banner.retry
-              ? { label: t('settings.key.checkAgain'), onPress: () => void refetch() }
+              ? { label: t('settings.key.checkAgain'), onPress: checkAgain, busy: checking }
               : undefined;
-    // With offline chat on offer, the retry moves into its row so it stays the first button.
-    const offlineHere = offline && banner?.id === 'unreachable';
     return (
         <Stack gap="sm">
             <Presence show={saveFailed} kind="height">
@@ -114,10 +115,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         <ServerDownCard
                             banner={banner}
                             onDismiss={() => dismiss(banner.id)}
-                            onCheckAgain={() => {
-                                void refetch();
-                                void recheckGate?.();
-                            }}
+                            onCheckAgain={checkAgain}
+                            checking={checking}
                             onOpenSetup={banner.setup ? reopenSetup : undefined}
                         />
                     ) : (
@@ -128,10 +127,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         detail={banner.detail ?? banner.command}
                         dismissLabel={banner.id === 'download' ? t('download.dismissFailed') : undefined}
                         onDismiss={banner.dismissible ? () => void dismissBanner(banner) : undefined}
-                        action={offlineHere ? undefined : action}
-                    >
-                        {offlineHere ? <OfflineUnreachableLine retry={action} /> : null}
-                    </Notice>
+                        action={action}
+                    />
                     )}
                     {banner.details ? <BannerDetails text={banner.details} /> : null}
                     {banner.progress ? <ProgressLine value={banner.progress.value} label={banner.progress.label} /> : null}

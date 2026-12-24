@@ -5,7 +5,7 @@ import { createFakeClient } from '@/api/fake';
 import type { ModelServerInfo, SetupCheck } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 
-import { applyTestedBackend, BACKEND_START_WAIT_MS, gateFromCheck, runSetupCheck } from './setup';
+import { applyTestedBackend, gateFromCheck, gateUnreachable, runSetupCheck, SLOW_SETUP_MS } from './setup';
 
 const check = (c: Partial<SetupCheck>): SetupCheck => ({ ready: false, steps: [], ...c });
 const instant = async () => {};
@@ -38,19 +38,20 @@ describe('runSetupCheck', () => {
         expect((await runSetupCheck(again, { sleep: instant })).state).toBe('unknown');
     });
 
-    it('counts a check that timed out against the launch wait, so the wait stays bounded', async () => {
+    it('calls a PC that answers but whose check timed out slow, not unreachable, after one limit', async () => {
         jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
         try {
             const hung = new GaiaNetworkError('http://pc', new Error('no answer within 20 s'));
-            const client = createFakeClient({ setupChecks: Array.from({ length: 50 }, () => hung) });
+            const client = createFakeClient({});
             const spy = jest.spyOn(client, 'checkSetup').mockImplementation(
-                () => new Promise((_, reject) => setTimeout(() => reject(hung), 20_000)),
+                () => new Promise((_, reject) => setTimeout(() => reject(hung), SLOW_SETUP_MS)),
             );
             const outcome = runSetupCheck(client, { waitForStart: true, sleep: instant });
-            await jest.advanceTimersByTimeAsync(BACKEND_START_WAIT_MS + 20_000);
-            expect(await outcome).toMatchObject({ state: 'unknown', upgradeFailed: false });
-            expect((await outcome as { error: unknown }).error).toBe(hung);
-            expect(spy.mock.calls.length).toBeLessThanOrEqual(4);
+            await jest.advanceTimersByTimeAsync(SLOW_SETUP_MS + 1_000);
+            const gate = await outcome;
+            expect(gate).toEqual({ state: 'unknown', error: hung, upgradeFailed: false, slow: true });
+            expect(gateUnreachable(gate)).toBe(false);
+            expect(spy).toHaveBeenCalledTimes(1);
         } finally {
             jest.clearAllTimers();
             jest.useRealTimers();

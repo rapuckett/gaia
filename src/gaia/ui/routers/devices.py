@@ -7,7 +7,8 @@ allowed device may also list and unpair devices and close the pairing window;
 opening it and allowing a device stay at the PC.
 
 Every route answers 403 while ``device_pairing`` is off in
-``~/.gaia/config.json``. Responses are never cached. The invitation appears
+``~/.gaia/config.json``, except ``/api/devices/feature``: there the PC, and
+only the PC, reads and sets that switch. Responses are never cached. The invitation appears
 only in the response that opens the pairing window, and a device's token only
 in the response that pairs it.
 """
@@ -29,8 +30,12 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from starlette.background import BackgroundTask
+from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Message, Receive, Scope, Send
 
 from gaia.config import GaiaConfig, GaiaConfigError
 from gaia.logger import get_logger
@@ -80,6 +85,7 @@ from ..devices.store import PushRecord
 from ..models import (
     DeviceAccessStatus,
     DeviceChangeList,
+    DeviceFeature,
     DevicePairingOffer,
     DevicePairRequest,
     DevicePairResponse,
@@ -120,19 +126,42 @@ def require_device_pairing() -> None:
     if not enabled:
         raise HTTPException(
             status_code=403,
-            detail="Device pairing is off: it is still in development. Set "
-            '"device_pairing": true in ~/.gaia/config.json to try it.',
+            detail="Phones and tablets are off on this PC (device_pairing). Turn "
+            'on "Use the GAIA app on phones and tablets" in Settings › '
+            "Connectors › Phones and tablets on the PC.",
         )
 
 
-def _no_store(response: Response) -> None:
-    response.headers["Cache-Control"] = "no-store"
+class _NoStoreRoute(APIRoute):
+    """``no-store`` on everything a route answers, refusals and 422s included."""
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def no_store(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        try:
+            await super().handle(scope, receive, no_store)
+        except StarletteHTTPException as e:
+            # A wrong method is raised past ``send``.
+            e.headers = {**(e.headers or {}), "Cache-Control": "no-store"}
+            raise
 
 
 router = APIRouter(
     prefix="/api/devices",
     tags=["devices"],
-    dependencies=[Depends(require_device_pairing), Depends(_no_store)],
+    dependencies=[Depends(require_device_pairing)],
+    route_class=_NoStoreRoute,
+)
+
+#: The feature switch itself: never behind ``require_device_pairing``, and the PC only.
+feature_router = APIRouter(
+    prefix="/api/devices",
+    tags=["devices"],
+    dependencies=[Depends(require_local_pc)],
+    route_class=_NoStoreRoute,
 )
 
 _AT_THE_PC = [Depends(require_local_pc)]
@@ -169,7 +198,6 @@ def _discord_kept(request: Request, e: Exception, end_device: str = "") -> JSONR
             "detail": "The device was unpaired, but the Discord bot or pairing it set "
             f"up was not reset. {reason} Then set up Discord again."
         },
-        headers={"Cache-Control": "no-store"},
         background=(
             BackgroundTask(_access(request).requests.end, end_device)
             if end_device
@@ -205,6 +233,59 @@ def _status_for(request: Request) -> Dict[str, Any]:
     if status["error_detail"] and not is_local_pc(request):
         status["error_detail"] = DEVICE_ACCESS_ERROR
     return status
+
+
+def _feature_enabled() -> bool:
+    try:
+        return GaiaConfig.load().device_pairing
+    except GaiaConfigError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@feature_router.get("/feature", response_model=DeviceFeature)
+def device_feature() -> Dict[str, Any]:
+    """Whether phones and tablets may be used with this PC at all."""
+    return {"enabled": _feature_enabled()}
+
+
+async def _set_feature(request: Request, enabled: bool) -> Dict[str, Any]:
+    access = _access(request)
+    try:
+        await asyncio.to_thread(GaiaConfig.save_key, "device_pairing", enabled)
+    except GaiaConfigError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except OSError as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"{GaiaConfig.config_path()}: {e.strerror or e}",
+        ) from e
+    logger.info("Phones and tablets turned %s", "on" if enabled else "off")
+    if enabled:
+        await access.resume()
+    else:
+        with _folder_checked(request):
+            await access.disable()
+    return {"enabled": enabled}
+
+
+@feature_router.post("/feature", response_model=DeviceFeature)
+async def turn_on_feature(request: Request) -> Dict[str, Any]:
+    """Turn phones and tablets on, without a restart.
+
+    Opens no port: the listener starts only if the PC left "Allow paired
+    devices to connect" on.
+    """
+    return await _set_feature(request, True)
+
+
+@feature_router.delete("/feature", response_model=DeviceFeature)
+async def turn_off_feature(request: Request) -> Dict[str, Any]:
+    """Turn phones and tablets off, without a restart.
+
+    Stops the listener, ends open device requests, voids the pairing code and
+    denies devices waiting for the PC's OK; paired devices stay paired.
+    """
+    return await _set_feature(request, False)
 
 
 @router.get("/status", response_model=DeviceAccessStatus, dependencies=_PC_OR_DEVICE)
@@ -505,7 +586,7 @@ def send_test_push(
                 "detail": f"A test banner was just sent. Try again in {e.retry_after} s.",
                 "retry_after": e.retry_after,
             },
-            headers={"Retry-After": str(e.retry_after), "Cache-Control": "no-store"},
+            headers={"Retry-After": str(e.retry_after)},
         )
     reason, change = _TEST_PUSH_OUTCOMES[status]
     record_device_change(request, change)
@@ -531,7 +612,6 @@ def unpair_this_device(
     # Its other streams end once this answer is sent.
     return Response(
         status_code=204,
-        headers={"Cache-Control": "no-store"},
         background=BackgroundTask(access.requests.end, device_id),
     )
 

@@ -198,7 +198,8 @@
 
     /* Inter has no Arabic; the system faces after it supply the glyphs, offline. */
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Noto Sans Arabic', 'Noto Naskh Arabic', Roboto, Helvetica, Arial, Tahoma, sans-serif;
-    --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', 'Monaco', monospace;
+    /* The mono faces have no Arabic; a sans before `monospace` keeps Arabic in a command joined, in any language. */
+    --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', 'Monaco', 'Segoe UI', 'Noto Sans Arabic', 'Noto Naskh Arabic', Tahoma, monospace;
     --font-display: var(--font-sans);
     --font-greeting: 'Fraunces', Georgia, 'Times New Roman', serif;
 
@@ -419,13 +420,10 @@ a:hover { text-decoration: underline; }
 :root[lang="ar"] #root { line-height: 1.7; }
 /* Arabic letters join: tracking set for Latin caps pulls a word apart into separate letters. */
 :root[lang="ar"] body * { letter-spacing: normal; }
-/* The mono faces have no Arabic; without a sans before `monospace`, Arabic falls to a
-   fixed-width face and its letters come apart. Latin keeps the mono face. */
 :root[lang="ar"] {
     /* The system Arabic faces have no Medium: 500 draws as Regular and a heading would vanish. */
     --fw-title: 600;
     --fw-strong: 700;
-    --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', 'Monaco', 'Segoe UI', 'Noto Sans Arabic', 'Noto Naskh Arabic', Tahoma, monospace;
 }
 /* The system faces that draw Arabic have a Semilight a lighter weight would pick. */
 .md-content :is(p, li, blockquote, td):dir(rtl) { font-weight: max(var(--read-weight), 400); }
@@ -542,7 +540,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 .btn-primary { background: var(--action-fill); color: var(--action-fill-text); }
 .btn-primary:hover { background: var(--action-fill-hover); }
 /* On an ink fill the gloss's own lightened colour would vanish into the button, so it takes the label's. */
-:is(.btn-primary, .perm-btn.is-primary, .compare-keep, .vp-btn-confirm, .fb-action-btn.primary, .composer-send,
+:is(.btn-primary, .perm-btn, .perm-btn.is-primary, .compare-keep, .vp-btn-confirm, .fb-action-btn.primary, .composer-send,
     .render-needs-input__free-text-submit, .render-connect__button, .render-guide__start, .email-connect-cta__button, .vs-row.is-status .vs-row-ic)
     .i18n-gloss.i18n-gloss { color: inherit; }
 /* So does the gloss on a selected pill: dimmed, it falls below 4.5:1 on some palettes' fills. */

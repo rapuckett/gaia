@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ChatAlertEvent } from '@webui/utils/alertSettings.core';
 import { alertText } from '@webui/utils/chatAlerts.core';
 import type { Translate } from '@webui/i18n/translator';
 import type { Session } from '@webui/types';
@@ -8,6 +9,7 @@ import type { GaiaNotification, NotificationType } from '@webui/types/agent';
 
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import type { GaiaClient, SetupCheck, SystemStatus } from '@/api/client.types';
+import { SETUP_CHECK_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { ChatAlertBanner } from '@/state/chatAlertBanner';
 import { GOAL_STORE_NOTIFICATION_ID } from '@/state/goalAlerts';
@@ -23,8 +25,12 @@ export interface NotificationScene {
     /** Approvals whose chat is still blocked on the answer, by confirm id. */
     waiting?: string[];
     chatAlert?: ChatAlertSpec;
-    /** The status request fails like a PC that doesn't answer. */
+    /** The status request fails like a PC that doesn't answer, and nothing else gets an answer. */
     unreachable?: boolean;
+    /** The PC answers, but not its setup check. */
+    slowCheck?: boolean;
+    /** The phone has an offline model ready, so the notices offer it. */
+    offline?: boolean;
     /** The gate scene also mounts the app's connection banner above its screen, as the root layout does. */
     ambient?: boolean;
     /** The status request answers a gateway 504, the phone's only "slow to answer" signal. */
@@ -35,7 +41,7 @@ export interface NotificationScene {
 }
 
 export interface ChatAlertSpec {
-    event: ChatAlertBanner['event'];
+    event: ChatAlertEvent | 'notSent';
     tone: ChatAlertBanner['tone'];
     title: string;
     status?: Session['last_run_status'];
@@ -43,6 +49,7 @@ export interface ChatAlertSpec {
 
 /** The banner the chat-alert feed raises, in the viewer's language: the catalog's headline, with the chat's own title as the body. */
 export const chatAlertBanner = (spec: ChatAlertSpec, t: Translate): ChatAlertBanner => {
+    if (spec.event === 'notSent') return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: t('queue.notSentBare'), message: spec.title };
     const { title: headline, body } = alertText(spec.event, { title: spec.title, last_run_status: spec.status } as Session, t);
     return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: headline, message: body };
 };
@@ -102,6 +109,7 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'banner-chat-finished': { view: 'banner', data: status({}), chatAlert: { event: 'finished', tone: 'success', title: 'Quarterly plan', status: 'done' } },
     'banner-chat-failed': { view: 'banner', data: status({}), chatAlert: { event: 'finished', tone: 'danger', title: 'Quarterly plan', status: 'failed' } },
     'banner-chat-needs-approval': { view: 'banner', data: status({}), chatAlert: { event: 'needs_approval', tone: 'warning', title: 'Weekly report' } },
+    'banner-chat-not-sent': { view: 'banner', data: status({}), chatAlert: { event: 'notSent', tone: 'warning', title: 'Quarterly reports' } },
     'banner-config-error': { view: 'banner', data: status({ config_error: 'The settings file is not valid JSON (line 12).' } as Partial<SystemStatus>) },
     'banner-context-small': { view: 'banner', data: status({ context_size_sufficient: false, model_context_size: 4096 }) },
     'banner-download': { view: 'banner', data: status({ download_progress: DOWNLOAD }) },
@@ -125,7 +133,6 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     // NTF-12: a send timed out with no start; one failed status read plus the stall shows the slow banner without waiting for the streak.
     'banner-slow-send': { view: 'banner', data: status({}), stalled: true },
     'banner-starting': { view: 'banner', data: status({ init_state: 'initializing', init_tasks: [{ name: 'Loading the model', step: 'load_model', status: 'running' }] } as Partial<SystemStatus>) },
-    'banner-unreachable': { view: 'banner', unreachable: true },
     empty: { view: 'center', items: [] },
     'goal-store-error': { view: 'center', items: (t) => [finishedNote(t)], goalStore: true },
     'errors-filter': { view: 'center', items: mixed, filter: 'error' },
@@ -141,6 +148,8 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'setup-check-failed': { view: 'gate', data: { setupChecks: [new GaiaApiError(500, 'The setup check crashed.')] } },
     // NTF-15: the embedded server's update stopped (`Try again`); the restore-model notices are `/dev/model-server?state=restore-failed` and `restore-ok`.
     'setup-upgrading-failed': { view: 'gate', data: { setupChecks: [{ ready: false, stage: 'upgrade', steps: [] } as unknown as SetupCheck], setupStatus: { state: 'failed', error: 'The download was interrupted.' } as never } },
+    // The notice the gate shows about 20 s in; an unreachable PC is `/dev/unreachable`.
+    'setup-slow': { view: 'gate', slowCheck: true },
     'setup-server-down': { view: 'gate', data: check({ stage: 'server', initialized: true } as Partial<SetupCheck>) },
     // SD: the gate's server-down state with the app banner mounted: one card, never the gate's notice beside it.
     'setup-server-down-banner-own': { view: 'gate', ambient: true, data: { ...check({ stage: 'server', initialized: true } as Partial<SetupCheck>), ...status({ lemonade_running: false, start_command: null, start_instruction: null }) } },
@@ -158,6 +167,9 @@ export function notificationSceneClient(scene: NotificationScene): GaiaClient {
         return { ...client, getSystemStatus: (...args) => (reads++ === 0 ? client.getSystemStatus(...args) : new Promise<never>(() => undefined)) };
     }
     if (scene.slow) return { ...client, getSystemStatus: () => Promise.reject(new GaiaApiError(504, 'The PC did not answer in time.')) };
-    if (!scene.unreachable) return client;
-    return { ...client, getSystemStatus: () => Promise.reject(new GaiaNetworkError('http://pc.local:4200', new Error('Network request failed'))) };
+    const noAnswer = () => new GaiaNetworkError('http://pc.local:4200', new Error('no answer in time'));
+    if (scene.slowCheck) {
+        return { ...client, checkSetup: () => new Promise<never>((_, reject) => setTimeout(() => reject(noAnswer()), SETUP_CHECK_HEADER_TIMEOUT_MS)) };
+    }
+    return client;
 }

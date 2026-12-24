@@ -736,8 +736,8 @@ Distill old conversation sessions into durable knowledge before they age out, pr
 
 ### Trigger
 
-- **Automatic:** on the first query after startup (deferred from `init_memory()`), before `prune()` -- max 5 sessions per run, up to 10 windows of 20 turns per session
-- **Manual:** `POST /api/memory/consolidate` REST endpoint
+- **Automatic:** on the first query after startup to a chat model confirmed to run on this PC (deferred from `init_memory()`), checked again before each model call; if the model changes to one that isn't, the rest waits for a later turn. Runs before `prune()` -- max 5 sessions per run, up to 10 windows of 20 turns per session
+- **Manual:** `POST /api/memory/consolidate` REST endpoint; 409 under the same rule (`POST /api/memory/reconcile` too)
 
 ### Criteria for Consolidation
 
@@ -805,7 +805,7 @@ The Mem0-style extraction only sees the current conversation + top-10 existing i
 
 ### Solution: Periodic Reconciliation
 
-On startup, after confidence decay and before consolidation, run a reconciliation pass over `EXTRACTABLE_CATEGORIES` only. Trusted system, profile, and permission rows are excluded before model classification; recall confidence bookkeeping is unchanged:
+On the first query to a local chat model, after confidence decay and before consolidation, run a reconciliation pass over `EXTRACTABLE_CATEGORIES` only. Trusted system, profile, and permission rows are excluded before model classification; recall confidence bookkeeping is unchanged:
 
 1. **Find high-similarity pairs**: For each context, compute pairwise embedding similarity among active items. Flag pairs with cosine similarity > 0.85.
 2. **Classify relationship**: For each flagged pair, a single LLM call classifies the relationship:
@@ -859,7 +859,7 @@ init_memory()
   5. apply_confidence_decay()                          [30-day decay]
   6. Generate session UUID
 
-First query: _run_memory_post_init() [deferred until the LLM is available]
+First query to a local chat model: _run_memory_post_init()
   7. reconcile_memory()                                [max 20 pairs]
   8. consolidate_old_sessions()                        [max 5 calls, 10s between calls]
   9. start_skill_synthesis()                           [background thread; max 2 distill calls,
@@ -1490,7 +1490,7 @@ Wake-up path (no agent change needed):
 ### Conversation Consolidation: Long-running agent accumulates months of history
 ```
 After 3 months of daily use, conversations table has ~10,000 turns.
-Sessions older than 14 days are consolidated automatically on startup:
+Sessions older than 14 days are consolidated on the first query to a local chat model:
 
   -> consolidate_old_sessions() finds sessions > 14 days, >= 5 turns, not yet consolidated
   -> For each session, window by window (oldest 20 unconsolidated turns), calls local LLM:

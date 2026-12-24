@@ -3,9 +3,9 @@
 
 import { createFakeClient, type ProfileScript } from '@/api/fake';
 import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryStore, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError, GaiaError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
 
-export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileSensitive' | 'profileSensitiveShown' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeUnknown' | 'storeFailed';
+export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'cleanupRefused' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileSensitive' | 'profileSensitiveShown' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeUnknown' | 'storeFailed';
 
 export const SAMPLE_MEMORY_STATS: MemoryStats = {
     knowledge: {
@@ -269,7 +269,7 @@ export const sceneIsPaired = (scene: MemoryScene): boolean => scene === 'profile
 
 /** The stats scenes read what only the Advanced tab shows, so they open there unless the URL names a tab. */
 export const sceneDefaultTab = (scene: MemoryScene): 'advanced' | undefined =>
-    scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'statsEmpty' || scene === 'statsNulls' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
+    scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'cleanupRefused' || scene === 'statsEmpty' || scene === 'statsNulls' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
 
 /** Fast and light as the agent: the same memory, without goals. */
 const NATIVE_STORE: MemoryStore = { agent: 'gaiacpp', supports: { goals: false } };
@@ -294,7 +294,7 @@ export function memoryScene(scene: MemoryScene): GaiaClient {
         goalStoreDamaged: scene === 'goalsStoreDamaged',
         embeddingCoverage: { total_items: 42, with_embedding: 36, without_embedding: 6, coverage_pct: 85.7 },
         memoryActionResults: {
-            consolidate: scene === 'actionFails' ? new GaiaApiError(500, 'Database is locked') : { status: 'ok', consolidated: 3, extracted_items: 12 },
+            consolidate: scene === 'actionFails' ? new GaiaApiError(500, 'Database is locked') : scene === 'cleanupRefused' ? new GaiaMemoryLocalOnlyError() : { status: 'ok', consolidated: 3, extracted_items: 12 },
         },
     });
     return scene === 'loading' ? { ...client, getMemoryStats: () => new Promise<never>(() => undefined) } : client;

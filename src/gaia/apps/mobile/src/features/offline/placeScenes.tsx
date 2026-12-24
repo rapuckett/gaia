@@ -19,7 +19,7 @@ export type PlaceView = 'sheet' | 'confirmPhone' | 'confirmPc' | 'newChat' | 'dr
 const noop = () => undefined;
 
 /** The fake PC's model for these scenes: Gemma on Local. */
-const PLACE_ACTIVE_MODEL: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true };
+const PLACE_ACTIVE_MODEL: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, inference_remote: false, is_default: true, downloaded: true };
 
 const chat = (model: string, display_name: string, provider: 'local' | 'fireworks') => ({ model, display_name, provider, provider_name: null, default_model: model, default_display_name: display_name, customized: false });
 const RUN_MODES: RunModesView = {

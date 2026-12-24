@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { isolate } from '@webui/i18n/registry';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 
@@ -8,7 +9,7 @@ import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
 import { Button, Divider, FirstLine, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
-import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
+import { Bot, Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
 import type { ComposerOptions } from './composerOptions';
 import { CameraDeniedError, clipboardHasImage, pasteImage, pickCamera, pickDocuments, pickPhotos, type PickedFile } from './pickFiles';
@@ -96,6 +97,7 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
         if (onPick && onError) act(onPick, onError);
     };
     const { research, internet, runsOn, private: priv } = options ?? {};
+    const runsOnText = !runsOn ? '' : runsOn.place === null ? t('mobileApp.runMode.modelOnly', { name: isolate(runsOn.model, 'ltr') }) : t('mobileApp.composer.runsOn', { place: runsOn.place });
     const toggled = (label: string, on: boolean) => announce(`${label}: ${t(on ? 'env.on' : 'env.off')}`);
     const chatRows: ReactNode[] = [];
     if (research) {
@@ -197,7 +199,7 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                         <>
                             <Divider />
                             <Pressable
-                                accessibilityLabel={t('mobileApp.composer.runsOn', { place: runsOn.place })}
+                                accessibilityLabel={runsOnText}
                                 accessibilityHint={t('mobileApp.composer.runsOnHint')}
                                 onPress={() => {
                                     setOpen(false);
@@ -207,10 +209,10 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                             >
                                 <Row gap="md" align="start">
                                     <FirstLine>
-                                        <Icon icon={Monitor} size="md" tone="secondary" />
+                                        <Icon icon={runsOn.place === null ? Bot : Monitor} size="md" tone="secondary" />
                                     </FirstLine>
                                     <Stack flex={1}>
-                                        <Text role="body">{t('mobileApp.composer.runsOn', { place: runsOn.place })}</Text>
+                                        <Text role="body">{runsOnText}</Text>
                                     </Stack>
                                     <FirstLine>
                                         <Icon icon={ChevronRight} size="sm" tone="muted" />

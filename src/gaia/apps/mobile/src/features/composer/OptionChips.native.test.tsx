@@ -23,18 +23,19 @@ async function mount(options: ComposerOptions) {
     );
 }
 
-describeNative('The new chat memory chip', () => {
-    it('opens Memory for this chat and picks Remember or Private', async () => {
-        const onChange = jest.fn();
-        await mount({ private: { on: false, onChange, memory: 'on' } });
-        await fireEvent.press(screen.getByTestId('memory-chip', opts));
-        expect(screen.getByText('Memory for this chat', opts)).toBeTruthy();
-        await fireEvent.press(screen.getByTestId('memory-private', opts));
-        expect(onChange).toHaveBeenLastCalledWith(true);
+describeNative('The composer option chips', () => {
+    it('shows no memory chip: memory on or unknown leaves the row empty', () => {
+        expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), memory: 'on' } })).toBe(false);
+        expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), memory: 'unknown' } })).toBe(false);
+        expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), disabled: true, memory: 'off' } })).toBe(false);
     });
 
-    it('is not shown with memory off, or while the chat is private', () => {
-        expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), disabled: true, memory: 'off' } })).toBe(false);
-        expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), memory: 'on' } })).toBe(true);
+    it('shows a Private chip while the chat is private, and one tap ends it', async () => {
+        const onChange = jest.fn();
+        await mount({ private: { on: true, onChange, memory: 'on' } });
+        expect(hasOptionChips({ private: { on: true, onChange, memory: 'on' } })).toBe(true);
+        expect(screen.queryByTestId('memory-chip', opts)).toBeNull();
+        await fireEvent.press(screen.getByTestId('private-chip', opts));
+        expect(onChange).toHaveBeenLastCalledWith(false);
     });
 });

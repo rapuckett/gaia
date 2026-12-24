@@ -14,6 +14,7 @@ import { useNextChatFolder } from '@/features/composer';
 import { useResearchStore } from '@/state/research';
 import { useNextChatDocs } from '@/features/documents';
 import { useT } from '@/i18n/useT';
+import { useWaitingScene } from '@/features/composer/queueScenes';
 import { SheetScope, UIProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
@@ -21,7 +22,7 @@ import { NewChatScreen } from './NewChatScreen';
 /**
  * Developer scenes (`/dev/composer?state=`) for the new-chat screen.
  * `new-chat-setup-failed` (NC-03), `new-chat-library` (NC-08: two documents attached, the rest of the library offered),
- * `new-chat-warmup` (NC-09), `new-chat-send-error` (NC-10: the opening message fails to start a chat),
+ * `new-chat-warmup` (NC-09), `new-chat-send-error` (NC-10: the chat can't be made, so both waiting messages stay as Not sent),
  * `new-chat-assistant` (NC-13: `#tap=new-chat-details` opens Details for the reason; Try again asks again).
  * DOC-23 `new-chat-doc-brief`: the library has documents and the PC offers the "Ask about your documents" card (`document-brief-card`).
  * APP-20 `create-failed`: a draft in the box and a PC that can't be reached; `#tap=composer-send` shows the failure notice.
@@ -182,11 +183,15 @@ function clientFor(state: NewChatScene) {
     return { ...fake, createSession: () => Promise.reject(new GaiaApiError(500, 'database is locked')) };
 }
 
+const SEND_ERROR = ['Summarize the board notes for me', 'Then draft the invitation'];
+const REFUSED = ['Review the site copy for typos'];
+
 export function NewChatScenes({ state }: { state: NewChatScene }) {
     const t = useT();
     const client = useMemo(() => clientFor(state), [state]);
     const queryClient = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
     const noop = () => undefined;
+    useWaitingScene('', state === 'new-chat-send-error' ? SEND_ERROR : REFUSALS[state] ? REFUSED : undefined);
     useEffect(() => {
         if (state !== 'new-chat-library') return undefined;
         useNextChatDocs.getState().add(['d1', 'd2']);
@@ -209,7 +214,6 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
                         <NewChatScreen
                             onOpen={noop}
                             onChooseDocuments={noop}
-                            initialHeld={state === 'new-chat-send-error' ? 'Summarize the board notes for me' : REFUSALS[state] ? 'Review the site copy for typos' : undefined}
                             initialPicking={state === 'new-chat-folder-picker'}
                             initialInternetOff={state === 'new-chat-internet-off' || state === 'new-chat-research-internet-off'}
                             initialText={state === 'create-failed' ? 'Draft a status update for the team' : state === 'new-chat-agent-ready' ? 'Plan my week' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}

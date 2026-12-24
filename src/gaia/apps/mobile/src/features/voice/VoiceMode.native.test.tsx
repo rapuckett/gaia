@@ -1,23 +1,34 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import type { StreamEvent, VoiceSettings } from '@/api/client.types';
+import type { GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { GaiaClientProvider } from '@/data';
+import { createHttpClient } from '@/api/http';
+import { dropAllTurns, GaiaClientProvider } from '@/data';
 import { soundSince } from '@/features/audio/appSound';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { useTalkBack } from '@/features/audio/talkBack';
 import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
+import { withCloudConsent } from '@/features/cloud-consent';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
+import { keepUnsent } from '@/features/composer/keepUnsent';
+import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { translator } from '@/i18n/useT';
+import { resetCloudConsentForTest } from '@/state/cloudConsent';
+import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
+import { useUndecidedStore } from '@/state/undecidedSends';
+import { readUnsent } from '@/state/unsentMessages';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
+import { createRecordingFetch, streamResponse } from '@/test-support/fakeFetch';
 import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
 import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -25,7 +36,7 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
-import { ECHO_TAIL_MS } from './voiceLoop';
+import { ANSWER_TAIL_MS } from './voiceLoop';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
 import { STEP_TIMEOUT_MS } from './voiceSteps';
@@ -71,7 +82,7 @@ function scriptedReplies(...steps: StreamEvent[][]) {
     return { replies, next: () => gates.shift()?.() };
 }
 
-async function mount(speech = new FakeSpeech(), replies?: (message: string) => AsyncIterable<StreamEvent>) {
+async function mount(speech = new FakeSpeech(), replies?: (message: string) => AsyncIterable<StreamEvent>, guard: (client: GaiaClient) => GaiaClient = (c) => c) {
     const client = createFakeClient({ voiceSettings: SETTINGS, ...(replies ? { replies } : {}) });
     const pcVoiceCalls: string[] = [];
     for (const name of PC_VOICE_CALLS) {
@@ -85,7 +96,7 @@ async function mount(speech = new FakeSpeech(), replies?: (message: string) => A
     const onClose = jest.fn();
     const view = await render(
         <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>
+            <GaiaClientProvider client={guard(client)}>
                 <ThemeProvider>
                     <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
                         <SheetScope>
@@ -107,7 +118,7 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
 
 /** Long enough for the card's wait, and for GAIA's voice to have left the room. */
 const still = async () => {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ECHO_TAIL_MS) + 50)); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ANSWER_TAIL_MS) + 50)); });
 };
 
 const say = async (speech: FakeSpeech, text: string) => {
@@ -658,6 +669,31 @@ describeNative('the voice screen on Android back', () => {
     });
 });
 
+describeNative('a tool call waiting for your OK', () => {
+    it('says so in the state word and the work sheet, with no running words', async () => {
+        useVoiceStore.setState({
+            ...VOICE_START,
+            phase: 'thinking',
+            waiting: true,
+            log: [{ id: 1, kind: 'tool', text: '', tool: 'run_shell_command', label: 'Running command', done: false }],
+        });
+        const actions = new Proxy({}, { get: (_t, name) => (name === 'onLevels' ? () => () => undefined : () => undefined) }) as VoiceScreenActions;
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetScope>
+                        <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} initialSheet="work" />
+                    </SheetScope>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        expect(screen.getByTestId('voice-state', { includeHiddenElements: true }).props.children).toBe('Waiting for you');
+        expect(screen.getAllByText('Waiting for you', { includeHiddenElements: true })).toHaveLength(2);
+        expect(screen.queryByText('Running command', { includeHiddenElements: true })).toBeNull();
+        await act(() => sheetStore.reset());
+    });
+});
+
 describeNative('the push-to-talk button', () => {
     const mount = async () => {
         useVoiceStore.setState({ pushToTalk: true, phase: 'ptt_idle' });
@@ -702,5 +738,67 @@ describeNative('the push-to-talk button', () => {
         expect(calls.holdEnd).toHaveBeenCalledTimes(1);
         expect(calls.holdCancel).not.toHaveBeenCalled();
         expect(screen.queryByTestId('voice-hold-hint')).toBeNull();
+    });
+});
+
+describeNative('voice mode on a cloud model not allowed yet', () => {
+    const open = async () => {
+        await AsyncStorage.clear();
+        resetCloudConsentForTest();
+        useComposerQueueStore.setState({ byChat: {}, drafts: {}, notSent: [] });
+        useUndecidedStore.setState({ byChat: {}, gone: [] });
+        useVoiceStore.setState({ ...VOICE_START });
+        useConnectionStore.setState({ connection: PAIRED });
+        const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt' } as Session;
+        const { fetch, calls } = createRecordingFetch(() => streamResponse(['data: {"type":"done","message_id":9,"content":"Yes."}\n\n']));
+        const { sendMessage } = createHttpClient({ baseUrl: PAIRED.baseUrl, fetch });
+        const m = { ...(await mount(undefined, undefined, (client) => withCloudConsent({ ...client, sendMessage, getSession: async () => cloud }, 'pc-1'))), net: calls };
+        await granted(m);
+        await say(m.speech, 'Read my notes');
+        expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
+        return m;
+    };
+
+    it('stops listening while it asks, and takes no spoken yes for the answer', async () => {
+        const m = await open();
+        await say(m.speech, 'yes');
+        expect(m.net).toEqual([]);
+        expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
+        await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, true));
+        await flush();
+        expect(m.net.map((c) => JSON.parse(c.body as string).message)).toEqual(['Read my notes']);
+    });
+
+    it("Cancel puts the words in the chat's message box, says so, and listens again", async () => {
+        const m = await open();
+        const listens = m.speech.listens.length;
+        await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, false));
+        await flush();
+        expect(m.net).toEqual([]);
+        expect(useComposerQueueStore.getState().drafts.c1).toBe('Read my notes');
+        // In the box only, not also as a Not sent row.
+        expect(useComposerQueueStore.getState().byChat.c1 ?? []).toEqual([]);
+        expect(useUndecidedStore.getState().byChat.c1 ?? []).toEqual([]);
+        expect(useVoiceStore.getState().log.at(-1)?.text).toBe(translator('en')('mobileApp.cloudConsent.voiceNotSent'));
+        expect(m.speech.listens.length).toBe(listens + 1);
+    });
+
+    it.each([
+        ['the app is killed', () => undefined],
+        ['the phone moves to another PC', () => useConnectionStore.setState({ connection: { ...PAIRED, pcId: 'pc-2' } })],
+    ])('keeps the words for that PC when %s while it asks', async (_what, leave) => {
+        const stopKeeping = keepUnsent();
+        const { result } = await renderHook(() => useDropPcDataOnChange(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>,
+        });
+        expect(result.current).toBeUndefined();
+        const m = await open();
+        await act(async () => leave());
+        await flush();
+        expect(m.net).toEqual([]);
+        // What the next launch, or coming back to this PC, reads.
+        expect((await readUnsent('pc-1')).undecided).toEqual({ c1: [expect.objectContaining({ text: 'Read my notes' })] });
+        await act(async () => stopKeeping());
+        await act(async () => dropAllTurns());
     });
 });

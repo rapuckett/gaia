@@ -4961,6 +4961,9 @@ def record_cloud_models(models_payload: Optional[Dict[str, Any]]) -> None:
         _CLOUD_PROVIDERS = frozenset(
             mid.split(".", 1)[0] for mid in discovered if "." in mid
         )
+    from gaia.llm import listed_models
+
+    listed_models.record(entries)
 
 
 def is_cloud_model(model_id: Optional[str]) -> bool:

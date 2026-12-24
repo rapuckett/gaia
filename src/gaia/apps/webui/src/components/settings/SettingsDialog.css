@@ -88,26 +88,8 @@
 .settings-nav-label {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.settings-nav-group {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    font-size: 14px;
-}
-
-.settings-nav-icon {
-    flex: none;
-}
-
-.settings-nav-label {
-    flex: 1;
-    min-width: 0;
-    /* Breaks between words; a word longer than the capped column is hyphenated (the document carries lang). */
-    hyphens: auto;
+    /* Breaks between words. Not hyphens: auto, whose break points shrink the column's min-content and split long words. */
+    overflow-wrap: break-word;
 }
 
 /* flex: none, over .settings-input, or the column would stretch the field. */

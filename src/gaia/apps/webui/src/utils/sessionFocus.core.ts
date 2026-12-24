@@ -8,8 +8,10 @@
  * and no stores, so the phone reads a chat the same way.
  */
 
-import { consolidateSteps, type PlanItemStatus } from './agentActivity.core';
+import { consolidateSteps, stagesOf, withoutStageLists, type PlanItemStatus } from './agentActivity.core';
+import { isErrorContent } from './answerErrors.core';
 import { commandArg } from './commandArg';
+import { SERVER_CANCELLED_TEXT, turnEnding } from './turnEnding.core';
 import type { AgentStep, CommandOutput, Document, Message, Schedule, TurnSummary } from '../types';
 import type { ScopeEntry } from '../types/sessionPanel';
 import type { PanelSectionId } from '../stores/sessionPanelStore';
@@ -59,8 +61,11 @@ export function sameFile(a: string, b: string): boolean {
 }
 
 /** The latest plan among *steps* and how far it got; *running* says whether its turn is still going. */
-function planOf(steps: AgentStep[], running: boolean): LivePlan | null {
-    const rows = consolidateSteps(steps, running);
+function planOf(steps: AgentStep[], running: boolean, stoppedShort = false): LivePlan | null {
+    const stages = stagesOf(steps, running, stoppedShort);
+    if (stages) return { steps: stages.texts, statuses: stages.statuses };
+    // A stage list the transcript doesn't draw (one stage, or no work done under it) is no plan here either.
+    const rows = consolidateSteps(withoutStageLists(steps), running);
     for (let i = rows.length - 1; i >= 0; i--) {
         const row = rows[i];
         if (row.type !== 'plan' || !row.planSteps || row.planSteps.length === 0) continue;
@@ -85,7 +90,10 @@ export function livePlan(steps: AgentStep[]): LivePlan | null {
 export function finishedPlan(messages: Message[]): LivePlan | null {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant') return null;
-    const plan = planOf(last.agentSteps ?? [], false);
+    const stopState = last.stopState ?? (last.content.trim() === SERVER_CANCELLED_TEXT ? 'stopped' : undefined);
+    const failed = last.failed === true || last.stalled === true || isErrorContent(last.content);
+    const endedShort = turnEnding(last.content, stopState, failed) !== undefined;
+    const plan = planOf(last.agentSteps ?? [], false, endedShort);
     return plan ? { ...plan, finished: true } : null;
 }
 

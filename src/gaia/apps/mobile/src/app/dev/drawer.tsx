@@ -13,8 +13,8 @@ import { DRAWER_SCENES, drawerSceneClient, sceneNotifications, type DrawerSceneN
 import { NAV_ENTRIES } from '@/features/chats/navEntries';
 import { SHOW_AUTOMATED_KEY } from '@/features/chats/showAutomated';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { GateUnreachableProvider } from '@/features/setup/gateUnreachable';
 import { KeyedScene } from '@/features/dev/KeyedScene';
+import { usePcReachStore } from '@/state/pcReach';
 import { addNotification, clearNotifications } from '@/state/notifications';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider } from '@/ui';
 
@@ -40,6 +40,11 @@ function DrawerView({ state }: { state: string }) {
             (err) => console.warn('Scene could not save the background-runs choice.', err),
         );
     }, [found]);
+    const reach = found?.unreachable ? 'unreachable' : 'answered';
+    useEffect(() => {
+        usePcReachStore.setState({ reach });
+        return () => usePcReachStore.setState({ reach: 'answered' });
+    }, [reach]);
     if (found && !seeded) return null;
     if (!found || !client) {
         return (
@@ -59,7 +64,6 @@ function DrawerView({ state }: { state: string }) {
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <UIProvider>
-                    <GateUnreachableProvider value={found.gateUnreachable ?? false}>
                     <ScreenBannerProvider banner={null}>
                         <View style={{ height }}>
                             <ChatDrawerContent
@@ -76,7 +80,6 @@ function DrawerView({ state }: { state: string }) {
                             />
                         </View>
                     </ScreenBannerProvider>
-                    </GateUnreachableProvider>
                 </UIProvider>
             </GaiaClientProvider>
         </QueryClientProvider>

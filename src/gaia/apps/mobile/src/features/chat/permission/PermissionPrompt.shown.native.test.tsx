@@ -175,7 +175,7 @@ describeNative('the approval card shows what will run beside its answers', () =>
     });
 
     it('and shows the arguments no other part of the card names', async () => {
-        await mount(prompt({ tool: 'mcp_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
+        await mount(prompt({ tool: 'frob_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
         const shown = screen.getByText(/make clean/);
         expect(within(shown, 'perm-preview')).toBe(true);
         expect(screen.getByText(/"depth": 3/)).toBeTruthy();
@@ -1246,7 +1246,7 @@ describeNative('where a line of a command or code starts', () => {
 
     it.each([
         ['a command', { ...shell(PAIR), alwaysScope: `bash_execute:cmd:${PAIR}` }],
-        ['a scope in its own words', prompt({ tool: 'mcp_job', toolArgs: { size: 1 }, alwaysScope: PAIR, alwaysLabel: PAIR })],
+        ['a scope in its own words', prompt({ tool: 'run_job', toolArgs: { size: 1 }, alwaysScope: PAIR, alwaysLabel: PAIR })],
         ['a folder', prompt({ tool: 'edit_file', toolLabel: 'editing file', toolArgs: { file_path: '/srv/a.md' }, alwaysScope: 'edit_file on files in /srv/\u05D0 \u05D1' })],
     ])('keeps it so in what Always allow covers: %s', async (_, p) => {
         await mount(p, { repeats: 1 });
@@ -1431,5 +1431,101 @@ describeNative('the wait before an answer counts', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describeNative.each(['en', 'ar'] as const)('the rows that name a tool and who an email goes to, in %s', (locale) => {
+    const t = translator(locale);
+    beforeEach(() => useLocaleStore.getState().setLocale(locale === 'en' ? null : locale));
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    const connector = (more: Partial<GaiaNotification> = {}) =>
+        prompt({ tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' }, ...more });
+    const label = (id: string) => screen.getByTestId(id).props.accessibilityLabel;
+    const mail = (header: string) => prompt({ tool: 'send_now', toolArgs: { _exact_text: `${header}\nSubject: Hi\n\nHello` } });
+    const colorOf = (text: string | RegExp, row: string) => StyleSheet.flatten(queriesWithin(screen.getByTestId(row)).getByText(text).props.style).color;
+
+    it("names a connector's tool and the connector above the call", async () => {
+        await mount(connector(), { maxHeight: 560 });
+        expect(label('perm-row-tool')).toBe(`${t.bare('prompt.row.tool')}: tide_height`);
+        expect(label('perm-row-from')).toBe(`${t.bare('prompt.row.from')}: Tide Tables`);
+        for (const id of ['perm-row-tool', 'perm-row-from']) {
+            expect(screen.getByTestId(id).props.accessible).toBe(true);
+            expect(within(screen.getByTestId(id), 'perm-preview')).toBe(true);
+        }
+        const json = tree();
+        expect(json.indexOf('"tide_height"')).toBeLessThan(json.indexOf('harbour'));
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+    });
+
+    it('names a connector with nothing else to show', async () => {
+        await mount(prompt({ tool: 'mcp_tides' }), { maxHeight: 560 });
+        expect(screen.queryByTestId('perm-row-tool')).toBeNull();
+        expect(label('perm-row-from')).toBe(`${t.bare('prompt.row.from')}: tides`);
+        expect(within(screen.getByTestId('perm-row-from'), 'perm-lead-row')).toBe(true);
+    });
+
+    it('names a tool with no title of its own, and no other', async () => {
+        await mount(prompt({ tool: 'frob_widget' }), { maxHeight: 560 });
+        expect(label('perm-row-tool')).toBe(`${t.bare('prompt.row.tool')}: frob_widget`);
+        expect(screen.queryByTestId('perm-row-from')).toBeNull();
+        await screen.rerender(<Card p={{ ...shell('ls'), id: 'p2' }} maxHeight={560} />);
+        expect(screen.queryByTestId('perm-tool-rows')).toBeNull();
+    });
+
+    it('shows what does not show in a name as a code, explained by the note', async () => {
+        await mount(connector({ mcpServerLabel: 'Tide\u202eselbaT\u200b', mcpTool: 'tide\u2066height' }), { maxHeight: 560 });
+        expect(label('perm-row-from')).toBe(`${t.bare('prompt.row.from')}: Tide[U+202E]selbaT[U+200B]`);
+        expect(label('perm-row-tool')).toBe(`${t.bare('prompt.row.tool')}: tide[U+2066]height`);
+        expect(within(screen.getByTestId('perm-hidden-note'), 'perm-warnings')).toBe(true);
+        expect(JSON.stringify(screen.toJSON())).not.toMatch(/\u202e|tide\u2066/);
+    });
+
+    it('explains a code in the name of a tool with no title of its own', async () => {
+        await mount(prompt({ tool: 'frob\u200bwidget' }), { maxHeight: 560 });
+        expect(label('perm-row-tool')).toContain('frob[U+200B]widget');
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it('keeps an Arabic name whole, with what follows it in its place', async () => {
+        const name = '\u062E\u0631\u0627\u0626\u0637 \u0627\u0644\u0645\u062F (10 - 3)';
+        await mount(connector({ mcpServerLabel: name }), { maxHeight: 560 });
+        expect(queriesWithin(screen.getByTestId('perm-row-from')).getByText('\u200E\u2066\u2068\u062E\u0631\u0627\u0626\u0637 \u0627\u0644\u0645\u062F\u2069 (10 - 3)\u2069')).toBeTruthy();
+        expect(label('perm-row-from')).toBe(`${t.bare('prompt.row.from')}: ${name}`);
+    });
+
+    it('shows a very long tool name whole, in the part that scrolls', async () => {
+        const name = `read_${'every_harbour_'.repeat(60)}end`;
+        await mount(connector({ mcpTool: name }), { maxHeight: 560 });
+        const shown = queriesWithin(screen.getByTestId('perm-row-tool')).getByText(name);
+        expect(within(shown, 'perm-preview')).toBe(true);
+        expect(inside(shown, (p) => p.numberOfLines !== undefined)).toBe(false);
+        expect(shown.props.numberOfLines).toBeUndefined();
+        for (const id of ['perm-allow', 'perm-deny']) expect(screen.getByTestId(id)).toBeTruthy();
+    });
+
+    it('says None for an empty To or Cc', async () => {
+        await mount(mail('From: me@example.com\nTo: ana@example.com\nCc: '), { maxHeight: 560 });
+        expect(label('perm-mail-cc')).toBe(`${t.bare('permission.mail.cc')}: ${t.bare('prompt.email.none')}`);
+        expect(label('perm-mail-to')).toBe(`${t.bare('permission.mail.to')}: ana@example.com`);
+        expect(screen.getAllByTestId('perm-lead-row')).toHaveLength(1);
+        await screen.rerender(<Card p={{ ...mail('From: me@example.com\nTo: \nCc: ben@example.com'), id: 'p2' }} maxHeight={560} />);
+        expect(label('perm-mail-to')).toBe(`${t.bare('permission.mail.to')}: ${t.bare('prompt.email.none')}`);
+        expect(label('perm-mail-cc')).toBe(`${t.bare('permission.mail.cc')}: ben@example.com`);
+    });
+
+    it('and shows a To that only holds a character that does not show', async () => {
+        await mount(mail('From: me@example.com\nTo: \ufeff\nCc: ben@example.com'), { maxHeight: 560 });
+        expect(label('perm-mail-to')).toBe(`${t.bare('permission.mail.to')}: [U+FEFF]`);
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it('sets a Bcc apart when nobody else gets the email', async () => {
+        await mount(mail('From: me@example.com\nTo: \nCc: \nBcc: cy@example.com'), { maxHeight: 560 });
+        const alone = colorOf('cy@example.com', 'perm-mail-bcc');
+        await screen.rerender(<Card p={{ ...mail('From: me@example.com\nTo: ana@example.com\nBcc: cy@example.com'), id: 'p2' }} maxHeight={560} />);
+        const beside = colorOf('cy@example.com', 'perm-mail-bcc');
+        expect(beside).toBe(colorOf('ana@example.com', 'perm-mail-to'));
+        expect(alone).not.toBe(beside);
     });
 });

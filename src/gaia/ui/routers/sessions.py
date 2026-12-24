@@ -77,6 +77,7 @@ from ..utils import (
 )
 from .files import device_pick_refusal
 from .memory import _get_store as get_memory_store
+from .providers import provider_network
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +172,12 @@ def _resolved_session_response(
     return session_to_response(session, effective_model=effective_model).model_copy(
         update={
             "inference_remote": loc.remote,
-            "inference_provider": loc.provider,
-            "inference_provider_name": loc.display,
-            "inference_description": loc.notice() if loc.model else None,
+            "inference_provider": loc.provider or None,
+            "inference_provider_name": loc.display or None,
+            "inference_provider_network": provider_network(loc.provider),
+            "inference_description": (
+                loc.notice() if loc.model and loc.provider else None
+            ),
         }
     )
 
@@ -401,15 +405,18 @@ async def create_session(
             mail_provider=request.mail_provider,
         )
         session_permissions.seed_new_session(session["id"], start_mode)
+        granted = []
         for folder in request.folders:
-            session_environment.grant_folder(db, session["id"], folder)
-        # Only once every folder is granted: a refused one rolls the chat back.
-        for folder in request.folders:
+            granted.append(session_environment.grant_folder(db, session["id"], folder))
+            # At once: a failed rollback can leave the folder granted.
             audit_approval(
                 http_request, f"folder {folder} given to chat {session['id']}"
             )
-            record_folder_added(http_request, folder)
-        return await _session_response(db, session)
+        response = await _session_response(db, session)
+        # Listed only once the chat is made: a failed one is rolled back.
+        for path in granted:
+            record_folder_added(http_request, path)
+        return response
     except Exception as e:
         if session is not None:
             # A chat is made whole or not at all.

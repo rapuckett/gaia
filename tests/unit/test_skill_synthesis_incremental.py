@@ -93,6 +93,9 @@ class _SynthesisHost(ProceduralMemoryMixin):
         self.chat = chat
         self._embed_text = _embed
 
+    def _confirm_upkeep_model(self):
+        """The chat model runs on this PC (test_memory_upkeep_place.py covers the rest)."""
+
 
 def _seed_episode(store, session_id: str, goal: str, steps: int = 3) -> None:
     """One qualifying episode: a user goal turn plus successful tool calls."""

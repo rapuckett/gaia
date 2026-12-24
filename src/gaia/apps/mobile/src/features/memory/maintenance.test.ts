@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaMemoryLocalOnlyError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
 
 import { failureNotice, MAINTENANCE_ACTIONS } from './maintenance';
@@ -17,5 +17,12 @@ describe('maintenance failureNotice', () => {
             expect(n.text).not.toContain('locked');
             expect(n.text).toMatch(/^Couldn't .*\.$/);
         }
+    });
+
+    it('reads the same whether the phone or the PC refuses cleanup on a cloud model', () => {
+        const sentence = 'Memory cleanup reads your older chats, so it only runs on a model on your PC. Switch to one first.';
+        const byPhone = failureNotice('consolidate', new GaiaMemoryLocalOnlyError(), t);
+        expect(byPhone).toEqual({ tone: 'danger', text: "Couldn't consolidate sessions.", detail: sentence });
+        expect(failureNotice('consolidate', new GaiaApiError(409, sentence), t)).toEqual(byPhone);
     });
 });

@@ -14,8 +14,9 @@ import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
-import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence, useTheme } from '@/ui';
+import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, Presence, useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { RotateCcw } from '@/ui/icons';
 
@@ -84,14 +85,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
     if (!modes.data) {
         return (
             <Stack padding="lg" gap="lg">
-                <Row align="start" gap="sm">
-                    <FirstLine>
-                        <Spinner size="sm" />
-                    </FirstLine>
-                    <Text role="body" tone="secondary">
-                        {t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
                 {after}
             </Stack>
         );

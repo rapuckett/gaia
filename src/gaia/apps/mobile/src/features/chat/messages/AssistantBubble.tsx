@@ -14,8 +14,8 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
-import { Check, Copy, Ellipsis, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
+import { IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
+import { Check, Copy, Ellipsis, Flag, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
 import { useSpeech } from '@/features/voice/speech';
@@ -40,6 +40,7 @@ import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { sameRowProps } from './sameRow';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
+import { useReportAnswer } from './useReportAnswer';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 import { serverMessageText } from '@webui/utils/failedTurn';
 import { localizeReplyCut, splitReplyCut } from '@webui/utils/replyCut.core';
@@ -105,15 +106,19 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     useEffect(() => {
         if (statsOpen && statsLine) AccessibilityInfo.announceForAccessibility(statsLine);
     }, [statsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+    const { report, copied: reportCopied } = useReportAnswer(text, message.stats?.model);
     const actions = useMessageActions(
         message,
         cancelled ? stoppedNotes : text,
         context,
         undefined,
         readable && speechAvailable ? [{ label: readAloud.label, icon: readAloud.active ? Square : Volume2, onPress: readAloud.toggle }] : undefined,
-        statsLine && !showAllStats
-            ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }]
-            : undefined,
+        [
+            ...(statsLine && !showAllStats
+                ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }]
+                : []),
+            ...(!streaming && !cancelled && text.trim() ? [{ label: t('mobileApp.answerReport.action'), icon: Flag, onPress: report }] : []),
+        ],
     );
     // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
     const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
@@ -159,7 +164,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     <MoodEyes mood={mood} />
                 </Row>
             ) : null}
-            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
+            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} stoppedShort={activity.ended !== undefined} /> : null}
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
@@ -195,11 +200,14 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     {!cancelled && actions.regenerate ? (
                         <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={actions.regenerate} testID="regenerate" />
                     ) : null}
-                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />}
+                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} testID="reply-more" />}
                 </Row>
             ) : null}
             <ReadAloudErrorNotice messageId={speakId} />
             {actions.notice}
+            <Presence show={reportCopied}>
+                <Notice tone="success" role="status" message={t('msg.copiedAria')} testID="report-copied" />
+            </Presence>
             {actions.sheet}
             {compare.comparison?.messageId === message.id ? (
                 <AnswerComparison

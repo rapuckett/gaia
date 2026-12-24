@@ -117,7 +117,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const error = useVoiceStore((s) => s.error);
     const status = useVoiceStore((s) => s.status);
     const captions = useVoiceStore((s) => s.captions);
-    const tools = useVoiceStore((s) => s.tools);
+    const waiting = useVoiceStore((s) => s.waiting);
     const hasLog = useVoiceStore((s) => s.log.length > 0);
     const pushToTalk = useVoiceStore((s) => s.pushToTalk);
     const holding = useVoiceStore((s) => s.holding);
@@ -160,7 +160,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const prompting = !!prompt && !failed;
     const room: PromptRoom = bodyH > 0 ? { maxHeight: bodyH, fit: 'measured' } : { maxHeight: Math.round(windowHeight / 2), fit: 'guess' };
     const shown: VoicePhase = failed ? 'paused' : phase;
-    const stateKey: MessageKey = `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
+    const onHold = waiting && shown === 'thinking';
+    const stateKey: MessageKey = onHold ? 'activity.waiting' : `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
     // No offline voice for the language: answers are captioned, not spoken.
     const unspoken = !!status && !status.speaks;
     const pressedAt = useRef(0);
@@ -215,7 +216,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                 {/* A prompt takes this room when it needs it: the shape goes first, then the state's word. */}
                 <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: space.md, paddingHorizontal: space.gutter }} onLayout={(e) => setAboveH(Math.round(e.nativeEvent.layout.height))}>
                     <Presence show={!prompting || aboveH >= SHAPE_SIZE + space.md + stateH} kind="fade">
-                        <VoiceShape state={shapeState(phase, failed)} level={level} />
+                        <VoiceShape state={onHold ? 'paused' : shapeState(phase, failed)} level={level} />
                     </Presence>
                     <Presence show={!prompting || aboveH >= stateH} kind="fade">
                         <View onLayout={(e) => setStateH(Math.round(e.nativeEvent.layout.height))}>
@@ -271,11 +272,6 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                                 <Text role="ui" weight="medium">
                                     {t('voice.did')}
                                 </Text>
-                                <View style={{ minWidth: 22, minHeight: 22, paddingHorizontal: space.xs, borderRadius: 11, backgroundColor: colors.bgTertiary, alignItems: 'center', justifyContent: 'center' }}>
-                                    <Text role="caption" tone="secondary" dir="ltr">
-                                        {String(tools)}
-                                    </Text>
-                                </View>
                             </View>
                         </Pressable>
                     </Row>

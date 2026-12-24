@@ -10,7 +10,10 @@
  * listens alongside it.
  */
 
+import { toolArgsUpdates } from '../utils/toolEvents.core';
+import type { Translate } from '../i18n/useT';
 import type { AgentStep, StreamEvent } from '../types';
+import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp, serverMessageText } from '../utils/failedTurn';
 import { SpokenSplitter, splitSpoken } from './spoken';
 
 /** Builds a step from a tool_start event; injected so this file needs no i18n. */
@@ -23,8 +26,18 @@ export interface TurnOutcome {
     missing: boolean;
     /** The turn ended in an error instead of an answer. */
     failed: boolean;
+    /** Why it failed, as the server or the stream said it. */
+    reason?: string;
     /** The user stopped it. */
     stopped: boolean;
+}
+
+/** A failed turn's reason, worded as the chat words it. */
+export function failureLine(t: Translate, reason: string): string {
+    const failure = describeFailedTurn(reason);
+    return failure.raw
+        ? t(failedTurnBodyKey(failure.kind, !retryWontHelp(reason)))
+        : serverMessageText(t, failedTurnDetails(reason));
 }
 
 export interface TurnTapOutput {
@@ -35,9 +48,13 @@ export interface TurnTapOutput {
     /** The line the model wrote before a tool call. */
     statusLine: (text: string) => void;
     toolStarted: (step: AgentStep) => void;
-    toolFinished: (result: string, ok: boolean) => void;
+    /** The running call's arguments arrived: what they add to its step. */
+    toolDetailed: (updates: Partial<AgentStep>) => void;
+    toolFinished: (result: string, ok: boolean, event: StreamEvent) => void;
     /** The turn is waiting on a permission prompt or a question card; `id` is the prompt's confirm id. */
     needsYou: (kind: 'permission' | 'question', id?: string) => void;
+    /** The turn moved on from that wait. */
+    resumed: () => void;
     /** The answer's detail so far, without the spoken block. */
     detail: (text: string) => void;
     finished: (outcome: TurnOutcome) => void;
@@ -51,6 +68,9 @@ export class VoiceTurnTap {
     private spokenSent = false;
     private completed = false;
     private ended = false;
+    private waiting = false;
+    private fatalError = '';
+    private refusal = '';
     private stepIds = { current: 0 };
 
     constructor(private out: TurnTapOutput, private buildStep: StepBuilder) {}
@@ -83,8 +103,16 @@ export class VoiceTurnTap {
         if (detailGrew) this.out.detail(this.detailText);
     }
 
+    /** The agent sends nothing while it waits on the user, so the next event ends the wait. */
+    private resume(): void {
+        if (!this.waiting) return;
+        this.waiting = false;
+        this.out.resumed();
+    }
+
     chunk(event: StreamEvent): void {
         if (this.ended) return;
+        this.resume();
         const content = event.content || '';
         if (!content) return;
         if (event.type !== 'answer') {
@@ -108,6 +136,13 @@ export class VoiceTurnTap {
 
     agentEvent(event: StreamEvent): void {
         if (this.ended) return;
+        // A recoverable error is one the agent carried on from.
+        if (event.type === 'agent_error' && !event.recoverable) {
+            if (event.fatal) this.fatalError = event.content || '';
+            else this.refusal = event.content || '';
+        }
+        const asks = event.type === 'permission_request' || event.type === 'needs_input';
+        if (!asks) this.resume();
         if (event.type === 'commentary') {
             this.restart();
             const line = (event.content || '').trim();
@@ -120,15 +155,20 @@ export class VoiceTurnTap {
             if (step) this.out.toolStarted(step);
             return;
         }
+        if (event.type === 'tool_args') {
+            this.out.toolDetailed(toolArgsUpdates(event));
+            return;
+        }
         if (event.type === 'tool_result') {
-            this.out.toolFinished(event.summary || event.title || '', event.success !== false);
+            this.out.toolFinished(event.summary || event.title || '', event.success !== false, event);
             return;
         }
         if (event.type === 'tool_end') {
-            this.out.toolFinished('', event.success !== false);
+            this.out.toolFinished('', event.success !== false, event);
             return;
         }
-        if (event.type === 'permission_request' || event.type === 'needs_input') {
+        if (asks) {
+            this.waiting = true;
             if (event.type === 'permission_request') this.out.needsYou('permission', event.confirm_id || undefined);
             else this.out.needsYou('question');
             return;
@@ -152,17 +192,26 @@ export class VoiceTurnTap {
             this.completed = true;
             this.out.spokenComplete();
         }
+        const stopped = event.cancelled === true;
+        // A stream cut before its `done` carries no message_id and no verdict.
+        const failed = !stopped && (event.failed === true
+            || (event.message_id == null && !!(this.fatalError || this.refusal)));
+        const reason = this.fatalError || splitSpoken(event.content || '').detail.trim() || this.refusal;
         this.out.finished({
             spoken: this.splitter.spokenText,
             missing: this.splitter.missing,
-            failed: false,
-            stopped: event.cancelled === true,
+            failed,
+            ...(failed && reason ? { reason } : {}),
+            stopped,
         });
     }
 
-    error(): void {
+    error(reason?: string): void {
         if (this.ended) return;
         this.ended = true;
-        this.out.finished({ spoken: this.splitter.spokenText, missing: true, failed: true, stopped: false });
+        this.out.finished({
+            spoken: this.splitter.spokenText, missing: true, failed: true, stopped: false,
+            reason: this.fatalError || reason || this.refusal || undefined,
+        });
     }
 }

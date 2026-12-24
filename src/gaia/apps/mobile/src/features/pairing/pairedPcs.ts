@@ -8,10 +8,13 @@ import { dropAllTurns, resetBackendHealth } from '@/data';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { resetChatRuns } from '@/state/chatRuns';
 import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { cancelConsentAsks } from '@/state/cloudConsentPrompt';
+import { forgetPcConsent } from '@/state/cloudConsent';
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
 import { usePickLoadStore } from '@/state/pickLoad';
+import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -45,6 +48,7 @@ export function useDropPcDataOnChange(): void {
                 if (pcOf(state.connection) === pcOf(prev.connection)) return;
                 queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'pairing' });
                 resetBackendHealth(queryClient);
+                cancelConsentAsks();
                 dropAllTurns();
                 resetChatRuns();
                 useChatAlertBannerStore.getState().dismiss();
@@ -62,10 +66,13 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
     if (useConnectionStore.getState().connection?.pcId !== pc.id) useConnectionStore.getState().setConnection(pc.connection);
 }
 
-/** Forgets the PC here, and its unsent new-chat draft with it. */
+/** Forgets the PC here, and with it the text never sent to it and the cloud providers allowed for it. */
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
+    // The PC is gone either way, so a failed save here must not keep its draft and the rest.
+    await forgetPcConsent(pcId).catch((err: unknown) => console.error('Could not save that a forgotten PC has no allowed providers', err));
     await clearNewChatDraft(pcId);
+    await clearUnsent(pcId);
     await clearPcLastReached(pcId);
 }
 

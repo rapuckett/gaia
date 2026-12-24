@@ -3,7 +3,7 @@
 
 /**
  * The activity timeline's shared logic, which the phone app renders from. The
- * Agent UI keeps its own copy in AgentActivity.tsx, so these are tested here.
+ * Agent UI keeps its own row wording in AgentActivity.tsx, so it is tested here too.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -62,10 +62,10 @@ describe('toolRowText', () => {
 
     it('says what happened to a call that never ran', () => {
         const narration = 'Reading file: a.txt';
-        expect(toolRowText(tool('read_file', { narration, declined: true }))).toBe('You declined: Reading file');
-        expect(toolRowText(tool('read_file', { narration, timedOut: true }))).toBe('Timed out, nothing ran: Reading file');
-        expect(toolRowText(tool('read_file', { narration, refused: true }))).toBe('Blocked by GAIA: Reading file');
-        expect(toolRowText(tool('read_file', { narration, autoDeclined: true }))).toBe('Not run, not needed for this request: Reading file');
+        expect(toolRowText(tool('read_file', { narration, declined: true }))).toBe('You declined: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, timedOut: true }))).toBe('Timed out, nothing ran: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, refused: true }))).toBe('Blocked by GAIA: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, autoDeclined: true }))).toBe('Not run, not needed for this request: Reading file: a.txt');
         expect(toolRowText(tool('remember', { narration, skipped: true }))).toBe('Nothing was saved to memory');
     });
 
@@ -92,9 +92,9 @@ describe('toolRowText', () => {
     });
 
     it('shows the narration, shortened to the part that differs', () => {
-        expect(toolRowText(done('search_web', { narration: 'Searching web: cats' }))).toBe('Searching web: cats');
+        expect(toolRowText(done('search_web', { narration: 'Searching web: cats' }))).toBe('Searched web: cats');
         const url = 'https://www.example.com/docs/guides/very/long/path/more/page.html';
-        expect(toolRowText(done('fetch_page', { narration: `Reading web page: ${url}` }))).toBe('Reading web page: example.com/…/page.html');
+        expect(toolRowText(done('fetch_page', { narration: `Reading web page: ${url}` }))).toBe('Read web page: example.com/…/page.html');
     });
 });
 
@@ -302,7 +302,7 @@ describe('stepsSummary', () => {
         expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote file ×2 (1 failed)');
         expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed ×2');
         expect(stepsSummary([tool('write_file')])).toBe("Writing file didn't finish");
-        expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file didn't finish");
+        expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file: a.txt didn't finish");
         expect(toolRowText(tool('read_file', { narration: 'Reading file: a.txt' }))).toBe('Reading file: a.txt');
     });
 

@@ -7,9 +7,13 @@ import { View, type ScrollView } from 'react-native';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
+import { useWaitsForPc } from '@/state/pcReach';
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
+import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { ActionSheet, Badge, ErrorState, HeaderTag, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
@@ -38,6 +42,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const { notice, notify, dismiss } = useMemoryNotice();
     const settings = useMemorySettings();
     const store = useMemoryStore();
+    const pcAway = useWaitsForPc();
     const gate = useLoadGate([store, settings]);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
@@ -93,11 +98,14 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t('mem.title')}
                             </Text>
-                            <View style={{ alignSelf: 'center' }}>
-                                <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
-                            </View>
+                            {offlineEngineAvailable() ? (
+                                <View style={{ alignSelf: 'center' }}>
+                                    <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
+                                </View>
+                            ) : null}
                         </Row>
                     </Stack>
+                    <UnreachableSign />
                     <IconButton icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
                     {tab === 'advanced' && store.data ? (
                         <IconButton icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
@@ -118,6 +126,8 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
             <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('mem.maint.label')} actions={actions} />
             {gate.phase === 'noPc' ? (
                 <NeedsPc />
+            ) : !store.data && pcAway ? (
+                <WaitsForPc />
             ) : gate.phase === 'failed' ? (
                 <ErrorState
                     title={storeUnknown ? t('mem.store.unknown') : storeFailure!.text}

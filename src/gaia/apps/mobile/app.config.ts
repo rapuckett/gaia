@@ -21,11 +21,11 @@ const DEV_HTTP_HOSTS = ['10.0.2.2', '127.0.0.1', 'localhost'];
 const LOCALE_CODES = ['en', 'ar', 'pt-BR', 'es-419', 'de'];
 
 // One text per permission, passed to every plugin that writes it, so plugin order can't change it.
-const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and to take photos you attach to a chat.';
-const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it. What you say is turned into text on this phone, and your voice never leaves it.';
-const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos to a chat.';
+const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and to take photos and videos you attach to a chat.';
+const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it, and to record the sound of videos you attach. What you say to GAIA is turned into text on this phone. A video you attach goes to your PC with its sound.';
+const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos and videos to a chat.';
 const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.';
-const SPEECH_RECOGNITION_USE = 'GAIA turns what you say into text with speech recognition that runs on this phone. Your voice never leaves it.';
+const SPEECH_RECOGNITION_USE = 'GAIA turns what you say to it into text with speech recognition that runs on this phone.';
 // bgPrimary light and dark in src/ui/tokens/generated.ts; Expo's config loader can't import it, so src/appConfig.test.ts checks the copies.
 const BACKGROUND_LIGHT = '#F2F1EE';
 const BACKGROUND_DARK = '#20201E';
@@ -76,6 +76,16 @@ export function readOfflineEngine(value: string | undefined): boolean {
     throw new Error(
         `GAIA_OFFLINE_ENGINE must be "1" or unset, but it is "${value}". ` +
             'Set it only for the offline-engine spike build; see src/gaia/apps/mobile/optional-modules/gaia-offline-engine/README.md.',
+    );
+}
+
+/** GAIA_IOS_TABLET=0 makes an iPhone-only build; unset, empty or 1 supports the iPad too. */
+export function readIosTablet(value: string | undefined): boolean {
+    if (value === undefined || value === '' || value === '1') return true;
+    if (value === '0') return false;
+    throw new Error(
+        `GAIA_IOS_TABLET must be "0", "1" or unset, but it is "${value}". ` +
+            'Set "0" for an iPhone-only build; see src/gaia/apps/mobile/README.md.',
     );
 }
 
@@ -197,7 +207,7 @@ export default function appConfig(): ExpoConfig {
     return {
         name: 'GAIA',
         slug: 'gaia-mobile',
-        version: '0.1.0',
+        version: '1.0',
         scheme: id,
         userInterfaceStyle: 'automatic',
         icon: './assets/icon.png',
@@ -206,7 +216,7 @@ export default function appConfig(): ExpoConfig {
         ios: {
             icon: './assets/icon.png',
             bundleIdentifier: iosId,
-            supportsTablet: true,
+            supportsTablet: readIosTablet(process.env.GAIA_IOS_TABLET),
             infoPlist: {
                 // Only the dev client needs plain HTTP (Metro on the home network); the paired PC is pinned https in every build.
                 NSAppTransportSecurity: dev
@@ -279,6 +289,7 @@ export default function appConfig(): ExpoConfig {
             './plugins/withBackupExclusions',
             ['./plugins/withRelayDomain', { domain: relayDomain || null }],
             './plugins/withNinjaJobs',
+            './plugins/withPrivacyManifests',
             './plugins/withWorkManagerKeep',
             ['./plugins/withPush', { ios: push?.ios ? { bundleId: iosId } : null, android: push?.android ? { scheme: id } : null }],
             ...(offlineEngine ? [['./plugins/withOfflineEngine', { iosDeploymentTarget: OFFLINE_ENGINE_IOS }] as [string, unknown]] : []),

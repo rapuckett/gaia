@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, pathAccessQuestion, pathAccessTitle, isPathAccessFollowUp } from './permissionPrompts.core';
+import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, mcpCall, pathAccessQuestion, pathAccessTitle, isPathAccessFollowUp, plainTitleKey } from './permissionPrompts.core';
 import type { GaiaNotification } from '../types/agent';
 import type { StreamEvent, AgentStep } from '../types';
 import type { Translate } from '../i18n/translator';
@@ -10,6 +10,18 @@ import { APP_NAME } from './constants';
 /** The prompt a re-attach replays for a `permission_request` already known, if any. */
 export function knownPermissionPrompt(event: StreamEvent, notifications: readonly GaiaNotification[]): GaiaNotification | undefined {
     return event.confirm_id ? notifications.find((n) => n.id === event.confirm_id) : undefined;
+}
+
+/** What a `tool_args` adds to the tool step of its call. */
+export function toolArgsUpdates(event: StreamEvent): Partial<AgentStep> {
+    // A call with no arguments keeps its tool_start label, not "{}".
+    const hasArgs = !!event.args && Object.keys(event.args).length > 0;
+    const detail = event.detail || (hasArgs ? JSON.stringify(event.args) : '');
+    return {
+        ...(detail ? { detail } : {}),
+        ...(event.narration ? { narration: event.narration } : {}),
+        ...(event.model_title ? { modelTitle: true } : {}),
+    };
 }
 
 /** The notification for a `permission_request` that is not already known. */
@@ -22,6 +34,7 @@ export function permissionRequestNotification(
     const toolName = event.tool || '';
     const toolLabel = event.tool_label || toolName;
     const isPathAccess = toolName === PATH_ACCESS_TOOL;
+    const connector = mcpCall({ tool: toolName, mcpServer: event.mcp_server, mcpServerLabel: event.mcp_server_label, mcpTool: event.mcp_tool });
     const followUp = isPathAccess && isPathAccessFollowUp(notifications, sessionId, event.args);
     // A re-run of a call the user declined (#9855): the backend writes what the card
     // asks. Blank is no question, so an ordinary prompt stays ordinary.
@@ -39,7 +52,7 @@ export function permissionRequestNotification(
         agentName: APP_NAME,
         title: isPathAccess
             ? pathAccessTitle(event.args, followUp, t)
-            : toolName === PROJECT_TRUST_TOOL ? t('prompt.trust.title') : t('prompt.title.tool', { tool: toolLabel }),
+            : toolName === PROJECT_TRUST_TOOL ? t('prompt.trust.title') : connector ? t('prompt.mcp.title', { server: connector.server }) : t(plainTitleKey(toolName)),
         message: isPathAccess
             ? pathAccessQuestion(event.args, followUp, t)
             : rerunQuestion
@@ -60,6 +73,10 @@ export function permissionRequestNotification(
             : event.always_label,
         changesScope: !rerunQuestion && typeof event.changes_scope === 'string' && event.changes_scope ? event.changes_scope : undefined,
         toolLabel: event.tool_label || undefined,
+        // Which connector an MCP call reaches, so the card names it instead of the raw id.
+        mcpServer: event.mcp_server,
+        mcpServerLabel: event.mcp_server_label,
+        mcpTool: event.mcp_tool,
         risk: typeof event.risk === 'string' ? event.risk : undefined,
         rerunQuestion,
         autoReason: typeof event.auto_reason === 'string' && event.auto_reason.trim() ? event.auto_reason.trim() : undefined,

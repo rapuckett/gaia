@@ -51,10 +51,8 @@ describe('one card for several new files', () => {
     it('reaches every file and all of its text, from the first few', () => {
         show();
         const list = screen.getByTestId('perm-files');
-        expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-        fireEvent.click(button('Show all 8 files'));
         expect(within(list).getAllByRole('listitem')).toHaveLength(8);
-        for (let i = 1; i <= 8; i++) fireEvent.click(button(`note${i}.md`));
+        for (let i = 1; i <= 8; i++) fireEvent.click(within(list).getByRole('button', { name: new RegExp(`note${i}\\.md$`) }));
         expect(screen.getAllByTestId('perm-file-content').map((el) => el.textContent)).toEqual(files(8).map((f) => f.content));
     });
 
@@ -132,8 +130,7 @@ describe('reading several files', () => {
         const paths = files(8).map((f) => f.path);
         show({ tool: PATH_ACCESS_TOOL, toolArgs: { kind: 'files', paths }, alwaysScope: `reading files in ${FOLDER}`, changesScope: undefined });
         expect(screen.getByRole('heading')).toHaveTextContent('Let GAIA use these files?');
-        fireEvent.click(button('Show all 8 files'));
-        for (const path of paths) expect(screen.getByText(path)).toBeInTheDocument();
+        expect(screen.getAllByTestId('perm-path').map((el) => el.textContent)).toEqual(paths);
         expect(button('Allow for this chat')).toBeInTheDocument();
         expect(screen.getByTestId('perm-files-covers')).toHaveTextContent('Changing a file there still asks');
         fireEvent.click(button('Allow reading files in reports for this chat'));

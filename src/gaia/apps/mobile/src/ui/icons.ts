@@ -40,6 +40,7 @@ export {
   Dumbbell,
   Ellipsis,
   ExternalLink,
+  Flag,
   Eye,
   EyeOff,
   Feather,

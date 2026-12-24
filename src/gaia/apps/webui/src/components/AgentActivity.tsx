@@ -37,7 +37,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { SAFE_DISALLOWED_ELEMENTS, rehypeRemoteImageLinks, safeUrlTransform } from '../utils/markdown';
-import type { AgentStep, StageStatus } from '../types';
+import type { AgentStep } from '../types';
 import { CodeBlock } from './PermissionPrompt';
 import { useFollowScroll } from '../hooks/useFollowScroll';
 import { StepResult } from './LongContent';
@@ -46,19 +46,19 @@ import { Presence, Swap } from './motion';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import {
     AUTO_APPROVAL, FILE_WRITING_TOOLS, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, neverFinished, stepInput,
-    formatToolLatency, getToolLabels, isBackgroundStep, matchesStepFilter, readableListValue,
-    skillName, thoughtLabel, toTimeline,
-    type TimelineItem, type ToolLabels,
+    formatToolLatency, getToolLabels, matchesStepFilter, readableListValue,
+    skillName, thoughtLabel, toTimeline, toolRowText, consolidateSteps, stagesOf, withoutStageLists,
+    type ActivityRow, type PlanItemStatus, type StageView, type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
-import { plainTranslator, tEn, useT, type Translate } from '../i18n/useT';
-import { TOOL_ACTION_ALIASES, localizeCommandTitle, localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
+import { tEn, useT, type Translate } from '../i18n/useT';
+import { localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
 import { warningText } from '../utils/streamSteps';
 import { ensureModel } from '../stores/modelNeededStore';
 import './AgentActivity.css';
 import { StatusRing, type RingStatus } from './StatusRing';
 import { MoodHostContext, StepGlyph } from './StepGlyph';
 import { eyesPhase, type EyesGlyph, type EyesPhase } from '../utils/gaiaEyes';
-import { visibleName, markStrayDirection } from './CalendarApproval';
+import { markStrayDirection } from './CalendarApproval';
 import {
     ChunksView,
     CommandOutputView,
@@ -201,129 +201,6 @@ export function toolActionLabel(
     return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 }
 
-/** Steps GAIA takes itself, not the model: their own label is in the UI's language, unlike a narration. */
-const GAIA_WRITTEN_TOOLS = new Set(['index_documents']);
-
-/** Tools that run a command or script; their rows read "Running command: <it>", then "Ran command: <it>". */
-const COMMAND_TOOLS = new Set(['run_shell_command', 'run_python', 'execute_python_file', 'wait_for_condition']);
-
-/** The fallback line for a tool row that arrived without a narration (older saved turns); `title` names a call that never ran. */
-function toolFallbackLabel(step: AgentStep, t: Translate, title?: string): string {
-    const meta = getToolMeta(step.tool, step);
-    const label = title ?? meta.activeLabel;
-    // The done-label ("Wrote file") would claim a failed, denied or stopped call succeeded.
-    const unfinished = neverFinished(step);
-    return step.active
-        ? say(t, meta.activeLabel)
-        : step.skipped ? t('tool.notSaved')
-        : step.timedOut ? t('tool.timedOut', { label })
-        : step.autoDeclined ? t('tool.autoDeclined', { label })
-        : step.declined ? t('tool.declined', { label })
-        : step.refused ? t('tool.refused', { label })
-        : step.success === false ? t('tool.failed', { label: meta.activeLabel })
-        : unfinished ? t('tool.unfinished', { label }) : say(t, meta.label);
-}
-
-/** The detail of a narration that only spells out the tool's id ("Running calculators/show tip calculator"), or null. */
-function nameOnlyNarration(step: AgentStep): { detail?: string } | null {
-    if (!step.narration || !step.tool) return null;
-    // Mirrors _humanize_tool in event_narration.py for a tool whose name opens with no known verb.
-    const guess = `Running ${step.tool.split(/[_\-.\s]+/).filter(Boolean).join(' ').toLowerCase()}`;
-    if (step.narration === guess) return {};
-    return step.narration.startsWith(`${guess}: `) ? { detail: step.narration.slice(guess.length + 2) } : null;
-}
-
-const MEMORY_WRITE_ROWS = new Set(['remember', 'update_memory', 'forget']);
-
-/** "Saving to memory: <fact>" once the save succeeded: "Saved to memory: <fact>". Null for any other row. */
-function finishedMemoryRow(step: AgentStep, bare: string | undefined, t: Translate): string | null {
-    if (step.active || step.success !== true || !step.narration || !bare || !MEMORY_WRITE_ROWS.has(bare)) return null;
-    const activeKey = `tool.${bare}.active` as MessageKey;
-    const doneKey = `tool.${bare}.done` as MessageKey;
-    const prefix = `${tEn(activeKey)}: `;
-    if (!step.narration.startsWith(prefix)) return null;
-    const detail = step.narration.slice(prefix.length);
-    if (bare === 'forget' && detail === '[private]') return t('tool.forget.doneSensitive');
-    return t.bare('live.toolAction', { action: t(doneKey), detail });
-}
-
-/** The one plain line a tool row shows by default, and the live line while it runs. */
-/** `settled` words a finished step in the past tense; the live line keeps its words while the next step starts. */
-export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true): string {
-    // The server only knew the tool's id; GAIA's own label says it in the chosen language.
-    const guessed = nameOnlyNarration(step);
-    if (guessed) {
-        const label = toolFallbackLabel(step, t);
-        return guessed.detail ? t.bare('live.toolAction', { action: label, detail: compactDetail(guessed.detail) }) : label;
-    }
-    // Narration can only humanize the prefixed tool id; the connector's own name says more.
-    if (step.mcpServerLabel) return toolFallbackLabel(step, t);
-    // GAIA writes this row itself, so it can say it in the UI's language.
-    if (step.tool === 'use_skill' && step.detail) return t('activity.usingSkill', { name: visibleName(step.detail) });
-    if (GAIA_WRITTEN_TOOLS.has(step.tool ?? '')) return toolFallbackLabel(step, t);
-    const bare = step.tool?.slice(step.tool.lastIndexOf('/') + 1);
-    // A present-tense narration alone would read as if a call that never ran had run; it says what was turned down.
-    // Nor may a save that was cut off read as one that is still going.
-    const cutOff = FILE_WRITING_TOOLS.has(bare ?? '') && neverFinished(step);
-    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped || cutOff) && !step.active) {
-        // Each language gets its own title, so a bracketed line brackets once.
-        return t.compose((_, code) => {
-            const own = plainTranslator(code);
-            return toolFallbackLabel(step, own, notRunTitle(step, bare, own));
-        });
-    }
-    // A bare present-tense label from tool_start ("Listing automations") switches to past tense once finished.
-    const saved = finishedMemoryRow(step, bare, t);
-    if (saved) return saved;
-    if (!step.active && bare && isMessageKey(`tool.${bare}.done`) && isMessageKey(`tool.${bare}.active`)) {
-        const present = tEn(`tool.${bare}.active` as MessageKey);
-        if (step.narration === present) return toolFallbackLabel(step, t);
-        // A command row names what it ran, and says "Ran" once it has.
-        if (COMMAND_TOOLS.has(bare) && step.narration?.startsWith(`${present}: `)) {
-            const detail = markStrayDirection(step.narration.slice(present.length + 2));
-            return t.bare('live.toolAction', { action: toolFallbackLabel(step, t), detail: compactDetail(detail) });
-        }
-        // "Searching web: q" says "Searched web: q" once it worked; a failed call keeps its words.
-        if (settled && ranFine(step) && step.narration && !step.modelTitle) {
-            const doneKey = `tool.${bare}.done` as MessageKey;
-            for (const said of presentForms(present)) {
-                if (step.narration === said) return t(doneKey);
-                if (step.narration.startsWith(`${said}: `)) {
-                    const detail = markStrayDirection(step.narration.slice(said.length + 2));
-                    return t.bare('live.toolAction', { action: t(doneKey), detail: compactDetail(detail) });
-                }
-            }
-        }
-    }
-    // GAIA's own plain title for a command, in the chosen language; a model's own title stays as written.
-    if (bare === 'run_shell_command' && step.narration && !step.modelTitle) {
-        const titled = localizeCommandTitle(t, step.narration, settled && !step.active && ranFine(step));
-        if (titled) return titled;
-    }
-    return step.narration ? localizeNarration(t, compactNarration(markStrayDirection(step.narration))) : toolFallbackLabel(step, t);
-}
-
-/** A finished call that worked: its row can say what it did, in the past tense. */
-function ranFine(step: AgentStep): boolean {
-    return step.success === true || (step.success == null && !!step.result);
-}
-
-/** A tool's present-tense label as GAIA's UI writes it, and as the backend may ("Searching the web"). */
-function presentForms(present: string): string[] {
-    return [present, ...Object.entries(TOOL_ACTION_ALIASES).filter(([, key]) => tEn(key) === present).map(([said]) => said)];
-}
-
-/** What a call that never ran would have done, in plain words ("Running command: ls -la", "Listing files in src"); none for a bare tool label. */
-function notRunTitle(step: AgentStep, bare: string | undefined, t: Translate): string | undefined {
-    if (!step.narration) return undefined;
-    if (bare && isMessageKey(`tool.${bare}.active`) && step.narration === tEn(`tool.${bare}.active` as MessageKey)) return undefined;
-    if (bare === 'run_shell_command' && !step.modelTitle) {
-        const titled = localizeCommandTitle(t, step.narration);
-        if (titled) return titled;
-    }
-    return localizeNarration(t, compactNarration(markStrayDirection(step.narration)));
-}
-
 const COMPACT_DETAIL_CHARS = 48;
 
 /** Lines of an MCP tool's output shown before "Show all". */
@@ -376,18 +253,6 @@ function compactDetail(detail: string): string {
     return detail;
 }
 
-export type PlanItemStatus = 'done' | 'running' | 'failed' | 'stopped' | 'pending';
-
-/** A display row: an agent step, plus how many identical calls it stands for. */
-export interface ActivityRow extends AgentStep {
-    /** Identical tool calls merged into this row (absent for a single call). */
-    count?: number;
-    /** Per-plan-step status, parallel to planSteps (plan rows with a known current step). */
-    planStatuses?: PlanItemStatus[];
-    /** The finished reasoning that led to this call, opened from the call's row. */
-    thought?: ActivityRow;
-}
-
 /**
  * Fold each finished thought into the call it led to, so the list reads as steps
  * instead of "Thought" between every one. A thought still streaming, or one that
@@ -415,256 +280,6 @@ export function foldThoughts(rows: ActivityRow[]): ActivityRow[] {
     return out;
 }
 
-/** The agent's own bookkeeping lines while it walks a plan; the checklist already says this. */
-const PLAN_BOOKKEEPING_RE = /^(?:Executing step \d+ of the plan\.?|Following the plan to [\s\S]*)$/;
-
-function samePlan(a?: string[], b?: string[]): boolean {
-    return !!a && !!b && a.length === b.length && a.every((s, i) => s === b[i]);
-}
-
-function sameCall(a: AgentStep, b: AgentStep): boolean {
-    return a.tool === b.tool && (a.detail ?? '') === (b.detail ?? '') && a.mcpServer === b.mcpServer;
-}
-
-/** Status of each plan step, from the step being executed and the calls made since. */
-export function planStatuses(
-    stepCount: number,
-    current: number | undefined,
-    callsSince: AgentStep[],
-    isActive: boolean,
-): PlanItemStatus[] | undefined {
-    if (current == null || current < 0) return undefined;
-    const last = callsSince[callsSince.length - 1];
-    let currentStatus: PlanItemStatus;
-    if (last?.active) currentStatus = 'running';
-    else if (last?.success === false) currentStatus = 'failed';
-    else if (last && (last.success === true || last.result)) currentStatus = 'done';
-    else if (isActive) currentStatus = 'running';
-    // A call with no outcome after the turn ended was cut short (Stop, timeout).
-    else currentStatus = last ? 'stopped' : 'pending';
-    return Array.from({ length: stepCount }, (_, i) =>
-        i < current ? 'done' : i === current ? currentStatus : 'pending');
-}
-
-/**
- * Fold the raw step stream into display rows: merge runs of thinking/status,
- * keep one row per plan (the agent re-sends it before every step), and merge
- * identical tool calls into one ×N row.
- */
-function sameOutcome(a: AgentStep, b: AgentStep): boolean {
-    return !!a.skipped === !!b.skipped
-        && !!a.declined === !!b.declined
-        && !!a.refused === !!b.refused
-        && !!a.autoDeclined === !!b.autoDeclined
-        && !!a.timedOut === !!b.timedOut;
-}
-
-export function consolidateSteps(steps: AgentStep[], isActive: boolean): ActivityRow[] {
-    const result: ActivityRow[] = [];
-    // Per plan row: raw index of its latest copy, and where the next different plan starts.
-    const planSpan = new Map<number, { anchor: number; end: number }>();
-    let lastPlan: ActivityRow | undefined;
-    let seenPlan = false;
-
-    steps.forEach((step, rawIdx) => {
-        if (isBackgroundStep(step)) return;
-        const prev = result[result.length - 1];
-
-        if (seenPlan && (step.type === 'thinking' || step.type === 'status')) {
-            if (PLAN_BOOKKEEPING_RE.test((step.detail || step.label || '').trim())) return;
-        }
-
-        if (step.type === 'plan') {
-            seenPlan = true;
-            // Only a re-send of the latest plan folds in; a replan gets its own checklist.
-            if (lastPlan && samePlan(lastPlan.planSteps, step.planSteps)) {
-                if (step.currentStep != null) lastPlan.currentStep = step.currentStep;
-                if (step.planNarrations) lastPlan.planNarrations = step.planNarrations;
-                if (step.stageStatuses) lastPlan.stageStatuses = step.stageStatuses;
-                planSpan.get(lastPlan.id)!.anchor = rawIdx;
-                return;
-            }
-            if (lastPlan) planSpan.get(lastPlan.id)!.end = rawIdx;
-            lastPlan = { ...step };
-            result.push(lastPlan);
-            planSpan.set(step.id, { anchor: rawIdx, end: steps.length });
-            return;
-        }
-
-        if (step.type === 'tool') {
-            // Look back past thinking/status only: a plan or error between two calls keeps them apart.
-            let j = result.length - 1;
-            while (j >= 0 && (result[j].type === 'thinking' || result[j].type === 'status')) j--;
-            const prevTool = j >= 0 ? result[j] : undefined;
-            if (prevTool && prevTool.type === 'tool' && !prevTool.active && sameCall(prevTool, step)
-                && (step.active || (prevTool.success === step.success && sameOutcome(prevTool, step)))) {
-                result[j] = { ...step, id: prevTool.id, count: (prevTool.count ?? 1) + 1, autoApproved: step.autoApproved ?? prevTool.autoApproved };
-                return;
-            }
-            result.push({ ...step });
-            return;
-        }
-
-        // Merge consecutive thinking steps; concatenate so accumulated text survives. A step
-        // that has a duration ends a thought; saved token pieces have none until their last.
-        if (step.type === 'thinking' && prev && prev.type === 'thinking') {
-            const gap = prev.latencyMs != null && /\S$/.test(prev.detail || '') && /^\S/.test(step.detail || '') ? '\n\n' : '';
-            const merged = (prev.detail || '') + gap + (step.detail || '');
-            result[result.length - 1] = { ...step, timestamp: prev.timestamp, detail: merged || prev.detail };
-            return;
-        }
-        // Merge consecutive status steps, never over a warning
-        if (step.type === 'status' && prev && prev.type === 'status' && prev.success !== false && step.active !== false && !prev.kept && !step.kept) {
-            result[result.length - 1] = { ...step, label: step.label || prev.label };
-            return;
-        }
-        // Absorb thinking into adjacent status — keep thinking detail
-        if (step.type === 'thinking' && prev && prev.type === 'status' && prev.active !== false) {
-            result[result.length - 1] = { ...prev, type: 'thinking', detail: step.detail || prev.detail, active: step.active };
-            return;
-        }
-        // Absorb status into adjacent thinking — preserve thinking detail
-        if (step.type === 'status' && step.success !== false && !step.kept && prev && prev.type === 'thinking') {
-            result[result.length - 1] = { ...prev, label: step.label || prev.label, active: step.active ?? prev.active };
-            return;
-        }
-        result.push({ ...step });
-    });
-
-    for (const row of result) {
-        const span = planSpan.get(row.id);
-        if (row.type !== 'plan' || !row.planSteps || !span) continue;
-        const callsSince = steps.slice(span.anchor + 1, span.end).filter((s) => s.type === 'tool');
-        // A plan the agent replaced is no longer running, whatever the turn is doing.
-        const running = isActive && row === lastPlan;
-        row.planStatuses = row.stageStatuses
-            ? stageItemStatuses(row.stageStatuses, running, !running && cutShort(callsSince))
-            : planStatuses(row.planSteps.length, row.currentStep, callsSince, running);
-    }
-    return result;
-}
-
-/** A call with no outcome once the turn ended was cut short (Stop, timeout). */
-function cutShort(calls: AgentStep[]): boolean {
-    const last = calls[calls.length - 1];
-    return !!last && !last.active && last.success == null && !last.result;
-}
-
-/**
- * The model's stage list as the checklist shows it. Once the turn is over a stage is
- * done if the model ticked it off, work ran under it (`worked`), or it was the one under
- * way when the answer came (the answer closes it); the rest were never started. A list
- * the model posted once and never ticked (`neverTicked`) says nothing about which stages
- * it did, so an answer closes all of them. A failed stage shows failed, and the stage a
- * turn stopped on shows stopped.
- */
-export function stageItemStatuses(
-    statuses: StageStatus[],
-    running: boolean,
-    stoppedShort: boolean,
-    failedIndices?: boolean[],
-    worked?: boolean[],
-    neverTicked = false,
-): PlanItemStatus[] {
-    const activeIndex = stageUnderWay(statuses);
-    const anyFailed = !running && Boolean(failedIndices?.some(Boolean));
-    return statuses.map((s, i) => {
-        if (!running && failedIndices?.[i]) return 'failed';
-        if (s === 'completed') return 'done';
-        if (running) return s === 'in_progress' ? 'running' : 'pending';
-        if (neverTicked && !stoppedShort && !anyFailed) return 'done';
-        if (i === activeIndex && !anyFailed) return stoppedShort ? 'stopped' : 'done';
-        return worked?.[i] ? 'done' : 'pending';
-    });
-}
-
-export const isStageList = (s: AgentStep) => s.type === 'plan' && !!s.stageStatuses?.length && !!s.planSteps?.length;
-
-/** The tool whose lists are the stages; never a step of its own. */
-const PLAN_TOOL = 'update_plan';
-
-/** A list of one stage says nothing a single line doesn't. */
-const MIN_STAGES = 2;
-
-const isStageWork = (s: AgentStep) => s.type === 'tool' && s.tool !== PLAN_TOOL;
-
-const stageTexts = (list: AgentStep) =>
-    list.planNarrations?.length === list.planSteps!.length ? list.planNarrations! : list.planSteps!;
-
-const stageKey = (text: string) => text.trim().toLowerCase();
-
-/** The stage a list has under way: the one in progress, else the first not done, else its last. */
-function stageUnderWay(marks: StageStatus[]): number {
-    const at = marks.indexOf('in_progress');
-    const next = at >= 0 ? at : marks.findIndex((m) => m !== 'completed');
-    return next >= 0 ? next : marks.length - 1;
-}
-
-/** The model's stages (its latest list), each with the steps taken while it was the one in progress. */
-export interface StageView {
-    texts: string[];
-    statuses: PlanItemStatus[];
-    segments: AgentStep[][];
-    /** Whether each stage's segment contains a turn-ending error or policy alert. */
-    failed: boolean[];
-    /** The stage the latest steps fall under: the one in progress, else the first not done. */
-    current: number;
-    /** Steps taken under a stage the model dropped when it changed its plan. */
-    earlier: AgentStep[];
-    /** Whether those steps hit a turn-ending error. */
-    earlierFailed: boolean;
-}
-
-/**
- * The checklist a turn shows, or null when it shows none: no stage list, a list of
- * one stage, or a finished turn that did no work under its stages (a plan, then a
- * direct answer). Steps fall under the stage in progress when they ran; after a
- * replan, work under a stage the new list kept by name stays with it, and work under
- * a dropped stage goes to `earlier`.
- */
-export function stagesOf(steps: AgentStep[], running: boolean, stoppedShort: boolean): StageView | null {
-    const latest = [...steps].reverse().find(isStageList);
-    if (!latest) return null;
-    const texts = stageTexts(latest);
-    if (texts.length < MIN_STAGES) return null;
-    const keys = texts.map(stageKey);
-    // Where the steps after a list land: by place in the latest list, else by the stage's name, else earlier (-1).
-    const placeOf = (list: AgentStep): number => {
-        const at = stageUnderWay(list.stageStatuses!);
-        const own = stageTexts(list);
-        if (own.length === texts.length && own.every((text, i) => stageKey(text) === keys[i])) return Math.min(at, texts.length - 1);
-        return own[at] === undefined ? -1 : keys.indexOf(stageKey(own[at]));
-    };
-    const segments: AgentStep[][] = texts.map(() => []);
-    const earlier: AgentStep[] = [];
-    // Steps before the first list belong to the stage it opened with.
-    let home = placeOf(steps.find(isStageList)!);
-    for (const step of steps) {
-        if (isStageList(step)) {
-            home = placeOf(step);
-            continue;
-        }
-        (home < 0 ? earlier : segments[home]).push(step);
-    }
-    if (!running && !segments.some((segment) => segment.some(isStageWork)) && !earlier.some(isStageWork)) return null;
-    const failedIn = (segment: AgentStep[]) => consolidateSteps(segment, false).some(isTurnError);
-    const failed = segments.map(failedIn);
-    const earlierFailed = failedIn(earlier);
-    const worked = segments.map((segment) => segment.some(isStageWork));
-    const cut = stoppedShort || failed.some(Boolean) || (!running && cutShort(steps.filter((s) => s.type === 'tool')));
-    const lists = steps.filter(isStageList);
-    const neverTicked = lists.length === 1 && !lists[0].stageStatuses!.includes('completed');
-    return {
-        texts,
-        statuses: stageItemStatuses(latest.stageStatuses!, running, cut, failed, worked, neverTicked),
-        segments,
-        failed,
-        current: placeOf(latest),
-        earlier,
-        earlierFailed,
-    };
-}
-
 /** `8` -> "8s", `125` -> "2m 05s". */
 export function formatElapsed(seconds: number): string {
     const s = Math.max(0, Math.floor(seconds));
@@ -673,8 +288,10 @@ export function formatElapsed(seconds: number): string {
 }
 
 export {
-    argRows, autoApprovalMode, formatToolLatency, readableListValue, thoughtLabel, toTimeline,
+    argRows, autoApprovalMode, consolidateSteps, formatToolLatency, isStageList, planStatuses, readableListValue,
+    stageItemStatuses, stagesOf, thoughtLabel, toTimeline, toolRowText, withoutStageLists,
 } from '../utils/agentActivity.core';
+export type { ActivityRow, PlanItemStatus, StageView } from '../utils/agentActivity.core';
 export type { TimelineItem } from '../utils/agentActivity.core';
 
 /** Wall-clock milliseconds, re-rendering once a second while `ticking`. */
@@ -868,11 +485,6 @@ export function finalGlyphSpot(rows: ActivityRow[], timeline: TimelineItem[], ru
     if (all.some(isTurnError)) return {};
     if (!foldsWhenDone(timeline, flat)) return { rowId: end.id };
     return all.some(declinedCall) ? {} : { summary: true };
-}
-
-/** The steps with the model's stage lists left out: those are the checklist, never a step. */
-export function withoutStageLists(steps: AgentStep[]): AgentStep[] {
-    return steps.some(isStageList) ? steps.filter((s) => !isStageList(s)) : steps;
 }
 
 /** Where a finished turn's final icon goes, staged or not; the timeline and the message share this one answer. */

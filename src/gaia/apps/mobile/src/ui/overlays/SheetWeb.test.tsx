@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, type ReactNode } from 'react';
-import { Platform, Text as RNText } from 'react-native';
+import { Platform, Pressable, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -83,6 +83,42 @@ describeWeb('a sheet on the web', () => {
         });
         expect(container.textContent).toContain('Pick a model');
         expect(container.textContent).toContain('Sheet body');
+        await act(async () => root.unmount());
+        container.remove();
+    });
+
+    it('gives focus back to the control that opened a sheet over this one', async () => {
+        sheetStore.reset();
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { createRoot } = require('react-dom/client') as { createRoot(node: Element): { render(tree: ReactNode): void; unmount(): void } };
+        const root = createRoot(container);
+        const show = (over: boolean) =>
+            act(async () => {
+                root.render(
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>
+                                <Sheet open title="The form" onClose={() => undefined}>
+                                    <Pressable testID="opener"><RNText>Save</RNText></Pressable>
+                                </Sheet>
+                                <Sheet open={over} over title="The question" onClose={() => undefined}>
+                                    <Pressable testID="answer"><RNText>Continue</RNText></Pressable>
+                                </Sheet>
+                            </SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>,
+                );
+            });
+        const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+        await show(false);
+        control('opener').focus();
+        await show(true);
+        control('answer').focus();
+        await show(false);
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(document.activeElement).toBe(control('opener'));
         await act(async () => root.unmount());
         container.remove();
     });

@@ -34,6 +34,7 @@ function status(overrides: Partial<SystemStatus>): SystemStatus {
         default_model_name: 'amd.DeepSeek-V4.1-Flash', default_model_size_gb: null,
         lemonade_url: 'http://localhost:13305', expected_model_loaded: false,
         download_progress: null, active_profile: 'gaia',
+        default_model_place: overrides.default_model_is_cloud ? 'cloud' : 'this_pc',
         ...overrides,
     } as SystemStatus;
 }
@@ -339,6 +340,18 @@ describe('AdvancedSettings', () => {
         expect(screen.getByText('It loads once the model server is back.')).toBeInTheDocument();
         expect(screen.queryByText(/first message/)).not.toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(/gaia lemonade|run:/i);
+    });
+
+    it('says GAIA cannot tell where a model runs when nothing proves it', async () => {
+        mockedApi.getSystemStatus.mockResolvedValue(status({
+            default_model_place: 'unknown', default_model_is_cloud: true, model_loaded: null,
+            default_model_name: 'mystery-model', model_labels: null,
+        }));
+        render(<AdvancedSettings />);
+
+        expect(await screen.findByText("GAIA can't tell whether this model runs on this PC or with a cloud provider."))
+            .toBeInTheDocument();
+        expect(screen.queryByText(/first message/)).not.toBeInTheDocument();
     });
 
     it('says a model loads with the first message only while the server answers', async () => {

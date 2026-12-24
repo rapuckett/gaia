@@ -63,10 +63,8 @@ export interface ComposerProps {
     onDisabledPress?: () => void;
     /** GAIA waits on a question: Send answers it instead of queueing. */
     answering?: boolean;
-    /** The chat is being created: the text stays editable and Send waits. */
+    /** GAIA is still starting: typing and Send work, and what is sent waits for it; attaching and voice mode wait too. */
     starting?: boolean;
-    /** A send was refused because GAIA is still starting; the text stays in the box and a line says so. */
-    notReady?: boolean;
     /** Files attached to the message: the + button, a chip each, and their links go out with the text. */
     attachments?: Attachments;
     /** The chat options the + menu offers (Research, Internet, where it runs); one that is on or unusual shows as a chip under the input. */
@@ -75,6 +73,8 @@ export interface ComposerProps {
     attachMenu?: { open?: boolean; paste?: boolean };
     /** Developer gallery: removes this attachment id on mount, so its Undo bar shows. */
     seedRemoveAttachment?: string;
+    /** Points the whole composer may take; its text scrolls sooner to stay within them. */
+    room?: number;
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     /** Turns the typed text into the message to send (research mode's `/research` prefix); attachments' links are added after. */
@@ -136,12 +136,12 @@ export function Composer({
     pairFirst = false,
     initialAskedToPair = false,
     starting = false,
-    notReady = false,
     onVoice,
     attachments,
     attachMenu,
     seedRemoveAttachment,
     options,
+    room,
     inputRef,
     wrap,
     prepare,
@@ -161,6 +161,21 @@ export function Composer({
     const [largePaste, setLargePaste] = useState<LargePaste | null>(null);
     const preparing = useRef(false);
     const latest = useRef('');
+    // Everything in the composer but its text: read after both have been laid out, so the two sizes belong together.
+    const [chrome, setChrome] = useState(0);
+    const sizes = useRef({ all: 0, text: 0, frame: 0 });
+    const sized = (part: 'all' | 'text', height: number) => {
+        sizes.current[part] = height;
+        cancelAnimationFrame(sizes.current.frame);
+        sizes.current.frame = requestAnimationFrame(() => {
+            const { all, text: typedHeight } = sizes.current;
+            if (all > 0 && typedHeight > 0) setChrome(Math.ceil(all - typedHeight));
+        });
+    };
+    useEffect(() => {
+        const now = sizes.current;
+        return () => cancelAnimationFrame(now.frame);
+    }, []);
     const [chipsWidth, setChipsWidth] = useState(0);
     const [chipsContent, setChipsContent] = useState(0);
     const [fullWidths, setFullWidths] = useState<Partial<Record<RoomId, number>>>({});
@@ -341,11 +356,13 @@ export function Composer({
     const refused = attachments?.items.filter((a) => a.error) ?? [];
     // First-strong isolates keep a Latin file name in one piece inside Arabic text.
     const refusedNames = refused.map((a) => `\u2068${a.name}\u2069`).join(t.bare('composer.refusedJoin'));
-    const canSend = !disabledReason && !starting && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
+    const canSend = !disabledReason && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
     // Send stays tappable during an upload so the tap can say to wait.
-    const waitUpload = !!attachments?.uploading && !disabledReason && !starting && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
+    const waitUpload = !!attachments?.uploading && !disabledReason && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
     const [uploadTapped, setUploadTapped] = useState(false);
     if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
+    const [voiceTapped, setVoiceTapped] = useState(false);
+    if (!starting && voiceTapped) setVoiceTapped(false);
 
     // Clears without blurring, so the keyboard stays up for the next message.
     const deliver = (message: string) => {
@@ -413,18 +430,21 @@ export function Composer({
     const kind = actionKind({ running, hasContent, answering: !!answering });
     // A reply that is running with text to queue or a question to answer keeps a small Stop beside the word.
     const showStopToo = running && kind !== 'stop';
-    const showVoice = !!onVoice && !dictating && !running && !hasContent && !answering && !disabledReason && !starting;
+    const showVoice = !!onVoice && !dictating && !running && !hasContent && !answering && !disabledReason;
     const word = actionWordKey({ running, hasContent, answering: !!answering, stopping });
     // At 320 pt the word shrinks, never clips.
     const narrow = useWindowDimensions().width < 360;
     const sendLabel = dictation.state.sending ? t('mobileApp.dictation.sending') : answering ? t('composer.sendAnswer') : running && message ? t('composer.queue') : t('composer.send');
-    const spoken = disabledReason ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
+    const waitsForStart = starting && !answering && !disabledReason;
+    const spoken = disabledReason ?? (waitsForStart ? t('composer.startingPlaceholder') : undefined) ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
     // A placeholder can't draw the muted English half, so it shows the Arabic alone; screen readers get both.
     // A blocked box leaves it empty: the hint line below carries the reason in full.
     // A reason with a tap target reads inside the dimmed box; any other shows under it.
-    const placeholder = disabledReason && !onDisabledPress ? '' : bracketParts(spoken)[0];
+    // The full start-up sentence wraps on a phone, and the box would shrink as GAIA gets ready; the waiting rows say the rest.
+    const placeholder = disabledReason && !onDisabledPress ? '' : bracketParts(waitsForStart ? t('composer.starting') : spoken)[0];
 
     return (
+        <View onLayout={(e) => sized('all', e.nativeEvent.layout.height)} testID="composer">
         <Stack gap="sm" paddingX="gutter" paddingY="md">
             {tooLong ? (
                 <Presence show kind="height">
@@ -464,9 +484,9 @@ export function Composer({
                     <Notice tone="info" message={t('composer.waitUpload')} testID="composer-wait-upload" />
                 </Presence>
             ) : null}
-            {notReady && hasContent ? (
+            {voiceTapped && showVoice ? (
                 <Presence show kind="height">
-                    <Notice tone="info" message={t('composer.notReadyYet')} testID="composer-not-ready" />
+                    <Notice tone="info" message={t('composer.starting')} testID="composer-voice-starting" />
                 </Presence>
             ) : null}
             {pairFirst && askedToPair ? (
@@ -500,6 +520,7 @@ export function Composer({
                         </Pressable>
                     ) : (
                         <TapWhenDisabled onPress={disabledReason ? onDisabledPress : undefined}>
+                        <View onLayout={(e) => sized('text', e.nativeEvent.layout.height)}>
                         <TextField
                             value={text}
                             onChangeText={typed}
@@ -509,6 +530,7 @@ export function Composer({
                             accessibilityLabel={t('composer.message')}
                             multiline
                             maxLines={MAX_LINES}
+                            maxHeight={room && chrome ? room - chrome : undefined}
                             disabled={!!disabledReason}
                             bare
                             inputRef={fieldRef}
@@ -518,6 +540,7 @@ export function Composer({
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
                         />
+                        </View>
                         </TapWhenDisabled>
                     )}
                     </Swap>
@@ -529,7 +552,7 @@ export function Composer({
                     <Row gap="sm" align="center">
                         <View style={FIXED}>
                             {attachments || options ? (
-                                <AttachButton attach={{ onPick: attachments?.add, onError: attachments?.addFailed, unavailable: disabledReason }} options={options} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} />
+                                <AttachButton attach={{ onPick: attachments?.add, onError: attachments?.addFailed, unavailable: disabledReason ?? (starting ? t('composer.starting') : undefined) }} options={options} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} />
                             ) : null}
                         </View>
                         {micShown ? (
@@ -574,7 +597,7 @@ export function Composer({
                                 />
                             ) : null}
                             {showVoice ? (
-                                <IconButton variant="primary" icon={AudioLines} label={t('voice.open')} onPress={onVoice} testID="composer-voice" />
+                                <IconButton variant="primary" icon={AudioLines} label={t('voice.open')} onPress={starting ? () => setVoiceTapped(true) : onVoice} testID="composer-voice" />
                             ) : kind === 'stop' ? (
                                 <ActionButton
                                     variant="danger"
@@ -593,7 +616,6 @@ export function Composer({
                                         label={t.bare(word)}
                                         accessibilityLabel={sendLabel}
                                         onPress={send}
-                                        busy={starting}
                                         disabled={!canSend && !dictating && !waitUpload}
                                         dense={narrow}
                                         testID="composer-send"
@@ -609,6 +631,7 @@ export function Composer({
                 <MicModal onClose={mic.dismiss}>{mic.element}</MicModal>
             ) : null}
         </Stack>
+        </View>
     );
 }
 

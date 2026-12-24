@@ -144,13 +144,13 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"open_url":             RiskWrite,
 	"search_documentation": RiskExecute,
 	// gaiacpp's names for its gated tools.
-	"bash_execute":      RiskDestructive,
-	"file_write":        RiskWrite,
-	"write_files":       RiskWrite,
-	"file_edit":         RiskWrite,
-	"generate_image":    RiskWrite,
-	"take_screenshot":   RiskWrite,
-	"web_fetch":         RiskWrite,
+	"bash_execute":           RiskDestructive,
+	"file_write":             RiskWrite,
+	"write_files":            RiskWrite,
+	"file_edit":              RiskWrite,
+	"generate_image":         RiskWrite,
+	"take_screenshot":        RiskWrite,
+	"web_fetch":              RiskWrite,
 	"browser_open":           RiskWrite,
 	"browser_snapshot":       RiskWrite,
 	"browser_browse":         RiskWrite,
@@ -165,11 +165,11 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"git_diff":               RiskExecute,
 	"git_log":                RiskExecute,
 	"git_show":               RiskExecute,
-	"create_automation": RiskWrite,
-	"edit_automation":   RiskWrite,
-	"pause_automation":  RiskWrite,
-	"resume_automation": RiskWrite,
-	"remove_automation": RiskDestructive,
+	"create_automation":      RiskWrite,
+	"edit_automation":        RiskWrite,
+	"pause_automation":       RiskWrite,
+	"resume_automation":      RiskWrite,
+	"remove_automation":      RiskDestructive,
 	// Not a tool: PathValidator asking to widen this session's scope by one path (reads and changes).
 	"allow_path_access": RiskAccess,
 	// Not a tool: the agent asking whether to read this folder's CLAUDE.md, AGENTS.md and skills.
@@ -181,71 +181,86 @@ var confirmationRiskTiers = map[string]RiskTier{
 // saying "Run 'run_shell_command' with command=…" asked the same thing twice
 // before showing the one thing that mattered.
 var actionTitles = map[string]string{
-	"run_shell_command":    "Run this command?",
-	"run_cli_command":      "Run this command?",
-	"wait_for_condition":   "Poll with this command?",
-	"run_python":           "Run this Python code?",
-	"execute_python_file":  "Run this Python file?",
-	"write_file":           "Write this file?",
-	"write_python_file":    "Write this file?",
-	"write_markdown_file":  "Write this file?",
-	"edit_file":            "Edit this file?",
-	"edit_python_file":     "Edit this file?",
-	"replace_function":     "Edit this file?",
-	"update_gaia_md":       "Update GAIA.md?",
-	"install_skill":        "Install this skill?",
-	"install_cli":          "Install this command line tool?",
-	"remove_skill":         "Remove this skill?",
-	"forget_everything":    "Erase all of GAIA's memory?",
-	"read_clipboard":       "Read your clipboard?",
-	"write_clipboard":      "Replace your clipboard?",
-	"list_windows":         "List your open windows?",
-	"open_url":             "Open this page in your browser?",
-	"search_documentation": "Search documentation online?",
-	"allow_path_access":    "Allow access to this location?",
-	"trust_project_folder": "Trust this folder's instructions and skills?",
-	"continue_long_turn":   "Keep going?",
-	"send_now":             "Send this email?",
-	"send_draft":           "Send this email?",
-	"reply_to_message":     "Send this reply?",
-	"forward_message":      "Forward this email?",
-	"discard_draft":        "Delete this draft?",
-	"update_draft":         "Change this draft?",
+	// Not gated tools of the Agent UI's table: the TUI's own prompts.
+	"run_cli_command":            "Run this command?",
+	"allow_path_access":          "Allow access to this location?",
+	"trust_project_folder":       "Trust this folder's instructions and skills?",
+	"continue_long_turn":         "Keep going?",
+	"write_files":                "Save these new files?",
+	"share_engineering_context":  "Share this with your coding app?",
+	"append_engineering_context": "Add this to your coding app's context?",
+	"approve_engineering_code":   "Approve this code for your coding app?",
 
-	// gaiacpp's names for its gated tools.
-	"bash_execute":      "Run this command?",
-	"file_write":        "Write this file?",
-	"write_files":       "Save these new files?",
-	"file_edit":         "Edit this file?",
-	"take_screenshot":   "Take a screenshot?",
-	"generate_image":    "Create this image?",
-	"forget":            "Forget this memory?",
-	"update_memory":     "Change this memory?",
-	"remember":          "Save this to memory?",
-	"git_status":        "Run git in this repository?",
-	"git_diff":          "Run git in this repository?",
-	"git_log":           "Run git in this repository?",
-	"git_show":          "Run git in this repository?",
-	"web_fetch":         "Open this web page?",
-	"browser_open":           "Open this page in GAIA Browser?",
-	"browser_snapshot":       "Read this page in GAIA Browser?",
-	"browser_browse":         "Browse pages with GAIA Browser?",
-	"browser_click":          "Click this item in GAIA Browser?",
-	"browser_type":           "Type into GAIA Browser?",
-	"browser_upload":         "Upload files in GAIA Browser?",
-	"browser_wait_for_login": "Open this sign-in page in GAIA Browser?",
-	"create_automation":      "Create this automation?",
-	"edit_automation":   "Change this automation?",
-	"pause_automation":  "Pause this automation?",
-	"resume_automation": "Resume this automation?",
-	"remove_automation": "Remove this automation?",
-
-	"send-email/send_now":         "Send this email?",
-	"send-email/send_draft":       "Send this email?",
-	"send-email/reply_to_message": "Send this reply?",
-	"send-email/forward_message":  "Forward this email?",
-	"send-email/discard_draft":    "Delete this draft?",
-	"send-email/update_draft":     "Change this draft?",
+	// The whole-sentence titles the Agent UI asks with (PLAIN_TITLES in
+	// permissionPrompts.core.ts, worded in en.ts); TestActionTitlesMatchTheAgentUI
+	// fails when the two drift.
+	"run_python":                     "Run this Python script?",
+	"execute_python_file":            "Run this Python file?",
+	"run_shell_command":              "Run this command?",
+	"bash_execute":                   "Run this command?",
+	"write_file":                     "Save this file?",
+	"file_write":                     "Save this file?",
+	"write_markdown_file":            "Save this document?",
+	"write_python_file":              "Save this Python file?",
+	"edit_file":                      "Change this file?",
+	"file_edit":                      "Change this file?",
+	"edit_python_file":               "Change this Python file?",
+	"replace_function":               "Replace this function in the file?",
+	"update_gaia_md":                 "Change GAIA's instructions for this folder?",
+	"forget_everything":              "Erase everything GAIA remembers about you?",
+	"forget":                         "Forget this memory?",
+	"remember":                       "Save this to memory?",
+	"update_memory":                  "Change this memory?",
+	"install_cli":                    "Install this program on your PC?",
+	"sign_in_cli":                    "Sign in to this program?",
+	"install_skill":                  "Install this skill?",
+	"capture_skill":                  "Save this as a skill?",
+	"remove_skill":                   "Remove this skill?",
+	"open_url":                       "Open this page?",
+	"web_fetch":                      "Open this web page?",
+	"download_file":                  "Download this file?",
+	"take_screenshot":                "Take a screenshot of your screen?",
+	"list_windows":                   "Look at the windows open on your PC?",
+	"read_clipboard":                 "Read your clipboard?",
+	"write_clipboard":                "Copy this to your clipboard?",
+	"notify_desktop":                 "Show this notification?",
+	"wait_for_condition":             "Wait and watch for this?",
+	"search_documentation":           "Search the documentation online?",
+	"generate_image":                 "Create this image?",
+	"git_status":                     "Run git in this repository?",
+	"git_diff":                       "Run git in this repository?",
+	"git_log":                        "Run git in this repository?",
+	"git_show":                       "Run git in this repository?",
+	"create_automation":              "Create this automation?",
+	"edit_automation":                "Change this automation?",
+	"delete_automation":              "Delete this automation?",
+	"remove_automation":              "Delete this automation?",
+	"pause_automation":               "Pause this automation?",
+	"resume_automation":              "Resume this automation?",
+	"send_now":                       "Send this email now?",
+	"send_draft":                     "Send this email now?",
+	"reply_to_message":               "Send this email now?",
+	"forward_message":                "Send this email now?",
+	"discard_draft":                  "Delete this draft?",
+	"update_draft":                   "Change this draft?",
+	"send-email/send_now":            "Send this email now?",
+	"send-email/send_draft":          "Send this email now?",
+	"send-email/reply_to_message":    "Send this email now?",
+	"send-email/forward_message":     "Send this email now?",
+	"send-email/discard_draft":       "Delete this draft?",
+	"send-email/update_draft":        "Change this draft?",
+	"calendar/create_calendar_event": "Add this event to your calendar?",
+	"calendar/update_calendar_event": "Change this event?",
+	"calendar/cancel_calendar_event": "Delete this event?",
+	"browser_click":                  "Do this on the page?",
+	"browser_press":                  "Do this on the page?",
+	"browser_type":                   "Do this on the page?",
+	"browser_batch":                  "Do this on the page?",
+	"browser_upload":                 "Upload this file to the page?",
+	"browser_open":                   "Open this page in GAIA Browser?",
+	"browser_browse":                 "Open this page in GAIA Browser?",
+	"browser_snapshot":               "Read this page in GAIA Browser?",
+	"browser_wait_for_login":         "Wait for you to sign in on this page?",
 }
 
 // approveLabels names what y grants for a prompt whose yes outlasts the call.
@@ -254,6 +269,9 @@ var approveLabels = map[string]string{
 	"trust_project_folder": "trust this folder",
 }
 
+// unknownToolTitle asks about a tool with no sentence of its own (prompt.title.unknownTool).
+const unknownToolTitle = "Allow GAIA to use this tool?"
+
 // ActionTitle is the prompt's question for a gated action.
 func ActionTitle(action string) string {
 	if title, ok := actionTitles[action]; ok {
@@ -261,9 +279,9 @@ func ActionTitle(action string) string {
 	}
 	// A connector's tools are named at runtime; the body shows the call.
 	if strings.HasPrefix(action, "mcp_") {
-		return "Use this connector tool?"
+		return "Let GAIA use this connector?"
 	}
-	return "Allow " + strings.ReplaceAll(action, "_", " ") + "?"
+	return unknownToolTitle
 }
 
 // unboundedRiskActions are tiered Destructive because their name does not bound
@@ -707,7 +725,7 @@ func (m ConfirmationModel) mustReadWhole() bool {
 
 // windowWarning is the risk sentence a scrolling prompt keeps under its text.
 func (m ConfirmationModel) windowWarning() string {
-	if m.tier != RiskDestructive {
+	if m.tier != RiskDestructive || m.denyOnly {
 		return ""
 	}
 	inner := m.innerWidth()
@@ -872,7 +890,6 @@ func (m ConfirmationModel) denyNote(inner int) string {
 	text := ArgsTruncatedNote
 	style := confirmationWarnStyle
 	if m.notePressed {
-		text = "▸ " + text
 		style = confirmationWarnStyle.Bold(true).Underline(true)
 	}
 	return style.Render(WrapText(text, inner))
@@ -1015,11 +1032,14 @@ func (m ConfirmationModel) positionLine(rows, total int) string {
 		end = total
 	}
 	where := "lines " + strconv.Itoa(m.scroll+1) + "-" + strconv.Itoa(end) + " of " + strconv.Itoa(total)
-	if end < total || m.unread() {
+	if end < total || (!m.denyOnly && m.unread()) {
 		return where + " · ↓ to read the rest"
 	}
 	if !m.mustReadWhole() && m.scroll > 0 {
 		return where + " · ↑ to go back"
+	}
+	if m.denyOnly {
+		return where
 	}
 	return where + " · read to the end"
 }
@@ -1059,7 +1079,7 @@ func (m ConfirmationModel) fullView() string {
 		lines = append(lines, "", confirmationBodyStyle.Render(WrapText(summary, inner)))
 	}
 
-	if m.tier == RiskDestructive {
+	if m.tier == RiskDestructive && !m.denyOnly {
 		lines = append(lines, "", confirmationWarnStyle.Render(WrapText(
 			destructiveWarning(m.action, m.riskFromAgent), inner)))
 	}

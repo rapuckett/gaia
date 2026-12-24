@@ -9,16 +9,20 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { createHttpClient } from '@/api/http';
-import { shouldRetryQuery } from '@/data/queryRetry';
+import { queryKeys } from '@/data/queries';
+import { retryUntilPcAnswers, shouldRetryQuery } from '@/data/queryRetry';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
+import { CloudConsentHost, installCloudConsent, withCloudConsent } from '@/features/cloud-consent';
+import { useKeepUnsent } from '@/features/composer/keepUnsent';
 import { AppSession } from '@/features/demo/AppSession';
 import { DemoPill } from '@/features/demo/DemoPill';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
 import { NotificationFeed } from '@/features/notifications';
+import { loadNewChatRoom } from '@/features/new-chat/newChatRoom';
 import { followOfflineDownloads, runOfflineSmokeIfAsked } from '@/features/offline';
 import { AppNavigator } from '@/features/nav/AppNavigator';
 import { RoutingEffects } from '@/features/nav/RoutingEffects';
@@ -28,14 +32,18 @@ import { sweepTempFiles } from '@/features/files/shareTemp';
 import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
+import { WaitingMessagesHost } from '@/features/new-chat/WaitingMessagesHost';
+import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
+import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
 import { LanguageSwitchHost } from '@/features/language/LanguageSwitchCover';
 import { useDirection, useLocaleCode } from '@/i18n/useT';
 import { applyDirection } from '@/platform/direction';
 import { checkSystemLanguage } from '@/state/systemLanguage';
 import { platformFetch } from '@/platform/fetch';
+import { holdSplash, useSplashHandOver } from '@/platform/splash';
 import { preloadFonts } from '@/platform/preloadFonts';
-import { useConnectionStore } from '@/state/connection';
+import { pcOf, useConnectionStore } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
 import { removeRetiredKeys } from '@/state/retiredKeys';
@@ -44,8 +52,11 @@ import { CalmFailures, HeaderTagProvider, ScreenBannerProvider, UIProvider } fro
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 installPush();
+installCloudConsent();
+holdSplash();
 preloadFonts();
 void removeRetiredKeys();
+void loadNewChatRoom();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
 if (Platform.OS !== 'web') {
@@ -59,21 +70,33 @@ if (Platform.OS !== 'web') {
 // A chat opened cold (deep link, notification) has the home screen beneath it.
 export const unstable_settings = { anchor: INITIAL_ROUTE };
 
+function createQueryClient(): QueryClient {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: retryUntilPcAnswers } } });
+    // The status read's failure is what says the PC can't be reached, so it doesn't wait for the PC.
+    queryClient.setQueryDefaults(queryKeys.systemStatus, { retry: shouldRetryQuery });
+    return queryClient;
+}
+
 // Only the root gate gets the route, so a navigation re-renders it alone; dev scenes that show the gate render their own.
 function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
 }
 
 const DEMO_TAG = <DemoPill />;
+/** Off in the gallery, whose scenes bring their own: two would each put up a sheet, and this one knows nothing of a scene's PC. */
+function RootUnreachableHost() {
+    return usePathname().startsWith('/dev/') ? null : <UnreachableHost />;
+}
 
 export default function RootLayout() {
-    const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } }));
+    const [queryClient] = useState(createQueryClient);
     const dir = useDirection();
     const lang = useLocaleCode();
     const connection = useConnectionStore((s) => s.connection);
     const demo = useInDemo();
     const client = useMemo(
-        () => (connection ? createHttpClient({ ...connection, fetch: platformFetch }) : null),
+        // The one place the app's client is made, so nothing reaches a model without passing the cloud question.
+        () => (connection ? withCloudConsent(createHttpClient({ ...connection, fetch: platformFetch }), pcOf(connection)!) : null),
         [connection],
     );
 
@@ -94,6 +117,9 @@ export default function RootLayout() {
     }, []);
 
     const localeLoaded = useLocaleStore((s) => s.hydrated);
+    // Until both are read there is nothing to draw but a blank root or a spinner.
+    const pcRead = useConnectionStore((s) => s.restored || s.connection !== null) || Platform.OS === 'web';
+    useSplashHandOver(localeLoaded && pcRead);
     const picked = useLocaleStore((s) => s.locale !== null);
     useQuickActionItems(localeLoaded ? lang : null);
 
@@ -124,6 +150,9 @@ export default function RootLayout() {
                 <ScreenBannerProvider banner={<AppBanner />}>
                     <PairingGate>
                     <RootSetupGate>
+                        <PcReachHost />
+                        <WaitingMessagesHost />
+                        <RootUnreachableHost />
                         <RoutingEffects />
                         <NotificationFeed />
                         <AppPolls />
@@ -131,6 +160,7 @@ export default function RootLayout() {
                         {demo ? null : <PushHost />}
                         <AppNavigator />
                         <ModelNeededHost />
+                        <CloudConsentHost />
                         <WhatsNewHost />
                     </RootSetupGate>
                     </PairingGate>
@@ -147,5 +177,7 @@ export default function RootLayout() {
 /** Drops what one PC sent once the app talks to another, whatever changed it. */
 function PcDataReset() {
     useDropPcDataOnChange();
+    // After it: what that drop hands back still belongs to the old PC.
+    useKeepUnsent();
     return null;
 }

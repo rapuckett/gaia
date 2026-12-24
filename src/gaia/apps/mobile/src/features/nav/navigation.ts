@@ -32,7 +32,7 @@ export function drawerPosition(permanent: boolean, webRtl: boolean) {
 }
 
 /** Setup and the startup wait are full screen at every width: no sidebar, no swipe-in drawer. */
-export const FULL_SCREEN_ROUTES: readonly string[] = ['dev/boot', 'dev/setup'];
+export const FULL_SCREEN_ROUTES: readonly string[] = ['dev/boot', 'dev/setup', 'dev/unreachable'];
 
 /** A closed front drawer must take the overlay's side: the permanent side would park it off the wrong edge and widen an rtl web page. */
 export function fullScreenOptions(webRtl: boolean) {
@@ -70,6 +70,8 @@ export function openChat(router: Navigator, sessionId: string): void {
 export function openNewChat(router: Navigator): void {
     router.replace('/new');
 }
+
+export const isStartPage = (pathname: string): boolean => pathname === '/' || pathname === '/new';
 
 export function activeChatId(pathname: string): string | null {
     const match = /^\/chat\/([^/]+)\/?$/.exec(pathname);

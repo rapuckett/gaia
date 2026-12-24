@@ -4,6 +4,8 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { HeaderTag, Row, Spacer, Stack, Text, UpButton, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
@@ -11,17 +13,24 @@ import { useLargeText } from '@/ui/theme/a11y';
 export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { title: string; backLabel?: string; onBack?: () => void; titleEnd?: ReactNode; end?: ReactNode }) {
     const largeText = useLargeText();
     const tag = useHeaderTag();
+    const signShown = useUnreachableSignStore((s) => s.shown);
+    const trailing = (
+        <Row>
+            <UnreachableSign />
+            {end}
+        </Row>
+    );
     const back = onBack && backLabel ? <UpButton label={backLabel} onPress={onBack} /> : null;
     const titleText = <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>{title}</Text>;
     if (largeText) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {back || tag || end ? (
+                {back || tag || end || signShown ? (
                     <Row gap="sm">
                         {back}
                         <HeaderTag />
                         <Spacer />
-                        {end}
+                        {trailing}
                     </Row>
                 ) : null}
                 <Row gap="sm" wrap>
@@ -40,7 +49,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
                     <View style={{ flexShrink: 1, minWidth: 0 }}>{titleText}</View>
                     {titleEnd}
                 </Row>
-                {end}
+                {trailing}
             </Row>
         </Stack>
     );

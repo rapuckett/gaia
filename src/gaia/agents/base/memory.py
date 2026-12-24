@@ -108,6 +108,7 @@ from gaia.home import gaia_home
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
+    LemonadeClientError,
     ModelDownloadCancelledError,
     _endpoint_label,
     backend_crash_remedy,
@@ -1722,6 +1723,10 @@ def _reconcile_metadata(item: Dict) -> Dict[str, Any]:
         )
     meta["reconciled_with"] = list(reconciled)
     return meta
+
+
+class MemoryUpkeepHeld(RuntimeError):
+    """Upkeep stopped: the chat model isn't confirmed to run on this PC."""
 
 
 def reconcile_memories(
@@ -4070,27 +4075,49 @@ class MemoryMixin(ProceduralMemoryMixin):
             return "owner"
         return "none"
 
-    def _memory_upkeep_held_for_cloud(self) -> bool:
-        """True when upkeep must wait because the chat model runs in the cloud.
+    def _confirm_upkeep_model(self) -> None:
+        """Raise unless the chat model is confirmed to run on this PC now.
 
         Upkeep reads older chats and stored memories into the model; the cloud
-        notice covers only the conversation at hand, so it stays pending until
-        a turn runs on a local model.
+        notice covers only the conversation at hand. Asked before every upkeep
+        call, since the model can change during a run.
+
+        Raises:
+            MemoryUpkeepHeld: the model is a cloud one, or can't be confirmed.
         """
+        from gaia.llm.inference_location import runs_on_this_pc
+
         locate = getattr(self, "_inference_location", None)
         if not callable(locate):
-            return False
+            return  # not an Agent: nothing here says which model would run
         location = locate()
-        if not location.remote:
-            return False
-        if not getattr(self, "_memory_upkeep_cloud_logged", False):
-            self._memory_upkeep_cloud_logged = True
+        if location.remote:
+            raise MemoryUpkeepHeld(f"chat runs on {location.display}")
+        try:
+            confirmed = runs_on_this_pc(location.model)
+        except LemonadeClientError as e:
+            raise MemoryUpkeepHeld(f"can't tell where {location.model} runs") from e
+        if not confirmed:
+            raise MemoryUpkeepHeld(f"{location.model} isn't confirmed to run here")
+        # Reading the model list can take seconds; the model may have changed.
+        if locate() != location:
+            raise MemoryUpkeepHeld("the chat model changed during the check")
+
+    def _memory_upkeep_held(self) -> bool:
+        """True when upkeep must wait; it stays pending for a later turn."""
+        try:
+            self._confirm_upkeep_model()
+        except MemoryUpkeepHeld as e:
+            self._log_upkeep_held(e)
+            return True
+        return False
+
+    def _log_upkeep_held(self, why: "MemoryUpkeepHeld") -> None:
+        if not getattr(self, "_memory_upkeep_held_logged", False):
+            self._memory_upkeep_held_logged = True
             logger.info(
-                "[MemoryMixin] memory upkeep held: chat runs on %s, a cloud "
-                "provider; it runs on the next turn with a local model",
-                location.display,
+                "[MemoryMixin] memory upkeep waits for a model on this PC: %s", why
             )
-        return True
 
     def _run_memory_post_init(self) -> None:
         """Run LLM-dependent startup steps deferred from init_memory().
@@ -4101,10 +4128,26 @@ class MemoryMixin(ProceduralMemoryMixin):
         start_skill_synthesis (procedural memory, #887 — runs in the background
         so it is not in front of the first answer), then prune() — pruning is
         last so old turns are distilled before anything is deleted.
+
+        When the chat model stops being one on this PC partway, what is done
+        stays and the rest is pending again.
         """
+        try:
+            self._run_upkeep_steps()
+        except MemoryUpkeepHeld as e:
+            self._log_upkeep_held(e)
+            self._memory_post_init_pending = True
+
+        # The session's frozen memory section is taken after upkeep, before the
+        # first request that carries it.
+        self._refresh_stable_memory_prompt(share=True)
+
+    def _run_upkeep_steps(self) -> None:
         # Step 6: reconcile_memory() (max 20 pairs)
         try:
             self.reconcile_memory(max_pairs=20)
+        except MemoryUpkeepHeld:
+            raise
         except Exception as e:
             logger.warning("[MemoryMixin] post-init reconciliation failed: %s", e)
 
@@ -4113,6 +4156,8 @@ class MemoryMixin(ProceduralMemoryMixin):
             consol = self.consolidate_old_sessions(max_sessions=5)
             if consol.get("consolidated", 0) > 0:
                 logger.info("[MemoryMixin] post-init consolidation: %s", consol)
+        except MemoryUpkeepHeld:
+            raise
         except Exception as e:
             logger.warning("[MemoryMixin] post-init consolidation failed: %s", e)
 
@@ -4132,10 +4177,6 @@ class MemoryMixin(ProceduralMemoryMixin):
             self._memory_store.prune()
         except Exception as e:
             logger.warning("[MemoryMixin] post-init prune failed: %s", e)
-
-        # The session's frozen memory section is taken after upkeep, before the
-        # first request that carries it.
-        self._refresh_stable_memory_prompt(share=True)
 
     # ==================================================================
     # Conversation Consolidation
@@ -4163,6 +4204,10 @@ class MemoryMixin(ProceduralMemoryMixin):
             Dict with {consolidated: int, windows: int, extracted_items: int} —
             ``consolidated`` counts sessions that made progress, ``windows`` the
             turn-windows distilled across them.
+
+        Raises:
+            MemoryUpkeepHeld: the chat model isn't confirmed to run on this PC,
+                asked before each window. Windows already distilled stay.
         """
         self._finish_deferred_memory_init()
         store = self._memory_store
@@ -4244,6 +4289,7 @@ class MemoryMixin(ProceduralMemoryMixin):
                     )
 
                     calls += 1
+                    self._confirm_upkeep_model()
                     response = self.chat.send_messages(
                         messages=[{"role": "user", "content": prompt}],
                         system_prompt="You are a conversation summarizer. Return valid JSON only.",
@@ -4382,6 +4428,8 @@ class MemoryMixin(ProceduralMemoryMixin):
                     windows += 1
                     result["windows"] += 1
 
+                except MemoryUpkeepHeld:
+                    raise
                 except json.JSONDecodeError as e:
                     logger.warning(
                         "[MemoryMixin] consolidation JSON parse failed for %s: %s",
@@ -4424,12 +4472,17 @@ class MemoryMixin(ProceduralMemoryMixin):
 
         Returns:
             Dict with {pairs_checked, reinforced, contradicted, weakened, neutral}.
+
+        Raises:
+            MemoryUpkeepHeld: the chat model isn't confirmed to run on this PC,
+                asked before each pair. Verdicts already applied stay.
         """
         self._finish_deferred_memory_init()
         if self._vector_index is None or self._vector_index.ntotal < 2:
             return empty_reconcile_result()
 
         def classify(prompt: str) -> str:
+            self._confirm_upkeep_model()
             response = self.chat.send_messages(
                 messages=[{"role": "user", "content": prompt}],
                 system_prompt=RECONCILIATION_SYSTEM_PROMPT,
@@ -5163,12 +5216,7 @@ class MemoryMixin(ProceduralMemoryMixin):
         # memory-off agent keeps it pending for its first memory-on turn.
         stopped = cancel is not None and cancel.is_set()
         pending = getattr(self, "_memory_post_init_pending", False)
-        if (
-            not incognito
-            and pending
-            and not stopped
-            and not self._memory_upkeep_held_for_cloud()
-        ):
+        if not incognito and pending and not stopped and not self._memory_upkeep_held():
             if progress:
                 progress("Tidying memory")
             self._memory_post_init_pending = False
@@ -5210,13 +5258,13 @@ class MemoryMixin(ProceduralMemoryMixin):
             self._turn_erase_count = store.erase_count() if store else None
 
             # Run deferred LLM startup tasks on first real query (after self.chat
-            # exists). Not in a private or memory-off turn, nor on a cloud model:
-            # upkeep sends older chats and memories to this turn's model, so it
-            # waits for a memory-on turn on a local model.
+            # exists). Not in a private or memory-off turn, nor on a model not
+            # confirmed to run here: upkeep sends it older chats and memories, so
+            # it waits for a memory-on turn on a model on this PC.
             if (
                 not memory_writes_refused(self)
                 and getattr(self, "_memory_post_init_pending", False)
-                and not self._memory_upkeep_held_for_cloud()
+                and not self._memory_upkeep_held()
             ):
                 self._memory_post_init_pending = False
                 with turn_metrics.pre_turn_span(self, "memory_post_init"):

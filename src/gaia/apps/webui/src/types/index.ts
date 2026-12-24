@@ -48,6 +48,8 @@ export interface Session {
     inference_provider?: string | null;
     /** Human name for that backend, e.g. "Fireworks AI". */
     inference_provider_name?: string | null;
+    /** Where a provider the user added is; null for any other. */
+    inference_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     /** One sentence on where chat runs and what is sent there. */
     inference_description?: string | null;
     /** Pinned to the top of the chat list. */
@@ -819,7 +821,9 @@ export interface SystemStatus {
     context_size_sufficient: boolean;
     model_downloaded: boolean | null;
     default_model_name: string | null;
-    /** A cloud model: nothing to download, load or resize on this PC. */
+    /** Where `default_model_name` runs; `this_pc` only with proof. Read it through `defaultModelPlace`. */
+    default_model_place?: 'this_pc' | 'cloud' | 'unknown' | null;
+    /** True unless the model is proven to run on this PC. */
     default_model_is_cloud?: boolean;
     /**
      * Catalog-reported size of ``default_model_name`` (GB). Used by the
@@ -1039,7 +1043,17 @@ export interface ActiveModel {
     config_error?: string | null;
     /** Where a new chat would be answered, as the backend resolves it; null when it can't tell. */
     inference_remote?: boolean | null;
+    /** Null while `inference_remote` is true when more than one provider may read the chat. */
+    inference_provider?: string | null;
+    inference_provider_name?: string | null;
+    /** Where a provider the user added is; null for any other. */
+    inference_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     inference_description?: string | null;
+    /** Where images and scanned pages are read when a document is indexed; null when it can't tell. */
+    images_remote?: boolean | null;
+    images_provider?: string | null;
+    images_provider_name?: string | null;
+    images_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     /** A switch only: what Settings › Abilities › Features changed to suit the new model. */
     features_changed?: import('./harness').FeaturesChanged | null;
     /** `pending` while the model server is still starting; ask again. */

@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ChatRetention, ChatRetentionSaved, Settings, UndoSettings } from '@/api/client.types';
+import { markChatGone } from '@/state/undecidedSends';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
@@ -105,6 +106,7 @@ export function useDeleteAllChats() {
                     result.deleted += 1;
                     queryClient.removeQueries({ queryKey: queryKeys.session(chat.id) });
                     queryClient.removeQueries({ queryKey: queryKeys.messages(chat.id) });
+                    markChatGone(chat.id);
                 } catch (error) {
                     result.failed.push({ title: chat.title, error });
                 }

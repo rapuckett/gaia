@@ -124,10 +124,10 @@ describeNative('drawer gallery route', () => {
         expect(screen.getByRole('alert')).toBeTruthy();
     });
 
-    it('says one muted line, with no retry, while the setup gate already shows the PC unreachable', async () => {
+    it('says one muted line, with no retry, while the PC can\'t be reached', async () => {
         mockState = 'list-unavailable';
         await render(<DrawerGalleryRoute />);
-        expect(await screen.findByText('Chats show up once your PC is reachable.')).toBeTruthy();
+        expect(await screen.findByText('Your chats will show here when your PC is back.')).toBeTruthy();
         expect(screen.queryByText('Try again')).toBeNull();
     });
 

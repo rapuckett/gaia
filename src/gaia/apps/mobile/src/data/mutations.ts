@@ -17,6 +17,7 @@ import type {
     UserInputResult,
 } from '@/api/client.types';
 import { markPromptResolved, permissionAnswered, questionAnswered, readTurn, updateTurn } from '@/state/chatStreams';
+import { markChatGone } from '@/state/undecidedSends';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { queryKeys, requireClient } from './queries';
@@ -157,6 +158,7 @@ export function useDeleteSession(openId?: string | null, onDeletedOpenChat?: () 
             // The open chat's screen would refetch a chat that is gone.
             queryClient.removeQueries({ queryKey: queryKeys.session(id) });
             queryClient.removeQueries({ queryKey: queryKeys.messages(id) });
+            markChatGone(id);
             if (id === openId) onDeletedOpenChat?.();
         },
         onSettled: () => void queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
@@ -217,6 +219,8 @@ export interface AddDocumentRequest {
     file: PickedFile;
     /** The chat to attach to once indexed; null leaves it in the library for the next new chat. */
     chatId: string | null;
+    /** Shared by the files picked together, so they are asked about once. */
+    batch?: { files?: number };
 }
 
 export interface AddDocumentResult {
@@ -230,9 +234,9 @@ export function useAddDocument() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useMutation<AddDocumentResult, Error, AddDocumentRequest>({
-        mutationFn: async ({ file, chatId }) => {
+        mutationFn: async ({ file, chatId, batch }) => {
             const api = requireClient(client);
-            const document = await api.uploadDocument(file);
+            const document = await api.uploadDocument(file, { batch });
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.
             if (!chatId || document.indexing_status === 'failed') return { document, attachError: null };
             try {

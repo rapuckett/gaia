@@ -2676,6 +2676,9 @@ class SSEOutputHandler(OutputHandler):
             "args": tool_args,
             "confirm_id": confirm_id,
         }
+        # Which connector an MCP tool belongs to, so the card can name it
+        # rather than repeat the packed registry id.
+        request.update(_mcp_identity(tool_name))
         if call_args is not None and call_args != tool_args:
             request["call_args"] = call_args
         if script_cut(tool_args):
@@ -2692,8 +2695,11 @@ class SSEOutputHandler(OutputHandler):
         # than the invocation-scoped grant actually on offer. A re-run of a
         # call the user just declined is approved once or not at all, so it
         # is never on offer there.
+        # Nor on a prompt that can only be denied.
         scope = (
-            None if rerun_question is not None else grant_scope(tool_name, tool_args)
+            None
+            if rerun_question is not None or script_cut(tool_args)
+            else grant_scope(tool_name, tool_args)
         )
         if scope is not None:
             request["always_scope"] = scope.label
