@@ -559,6 +559,8 @@ def _cost(
     """What the turn cost: nothing on this PC, a list-price estimate in the cloud."""
     if location is None:
         return {"kind": "unknown"}
+    if location.unknown:
+        return {"kind": "unknown"}
     if not location.remote:
         return {"kind": "local"}
     # Only Fireworks publishes a rate card GAIA carries.

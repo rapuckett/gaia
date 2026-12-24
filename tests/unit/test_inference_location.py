@@ -38,8 +38,6 @@ from gaiapy.chat_agent import ChatAgent, ChatAgentConfig  # noqa: E402
 BACKENDS = [
     # (id, kwargs, provider, remote)
     ("local_gemma", {"model": "Gemma-4-E4B-it-GGUF"}, "lemonade", False),
-    ("local_user_ns", {"model": "user.my-finetune-GGUF"}, "lemonade", False),
-    ("local_dotted_version", {"model": "Qwen3-4B-v0.2-GGUF"}, "lemonade", False),
     (
         "fireworks",
         {"model": "fireworks.accounts/fireworks/models/glm-4p6"},
@@ -65,6 +63,93 @@ def test_backend_classification(kwargs, provider, remote):
     location = resolve_inference_location(**kwargs)
     assert location.provider == provider
     assert location.remote is remote
+
+
+def _catalog(*entries):
+    return {"data": [{"id": i, "recipe": r} for i, r in entries]}
+
+
+def test_an_unlisted_model_is_unknown_not_local(monkeypatch):
+    from gaia.llm.lemonade_client import LemonadeClient
+
+    monkeypatch.setattr(
+        LemonadeClient, "list_models", lambda self, **kw: _catalog()
+    )
+    location = resolve_inference_location("user.my-finetune-GGUF")
+    assert (location.remote, location.unknown, location.place) == (
+        False,
+        True,
+        "unknown",
+    )
+    prompt = location.describe()
+    assert "GAIA can't tell whether it is answered on this PC or by a cloud provider" in prompt
+    assert "stays on this PC" in prompt  # only inside the "never tell" instruction
+    assert "GAIA is not sending this conversation" not in prompt
+    assert "Lemonade on this machine" not in location.display
+    assert location.notice() == (
+        "Using user.my-finetune-GGUF (GAIA can't tell whether it runs on this "
+        "PC or with a cloud provider)."
+    )
+
+
+def test_a_listed_local_recipe_is_proof(monkeypatch):
+    from gaia.llm.lemonade_client import LemonadeClient
+
+    monkeypatch.setattr(
+        LemonadeClient,
+        "list_models",
+        lambda self, **kw: _catalog(("user.my-finetune-GGUF", "llamacpp")),
+    )
+    location = resolve_inference_location("user.my-finetune-GGUF")
+    assert (location.place, location.unknown) == ("this_pc", False)
+
+
+def test_an_id_also_listed_as_cloud_is_not_local(monkeypatch):
+    from gaia.llm.lemonade_client import LemonadeClient
+
+    monkeypatch.setattr(
+        LemonadeClient,
+        "list_models",
+        lambda self, **kw: _catalog(("collection.router", "collection")),
+    )
+    assert resolve_inference_location("collection.router").place == "unknown"
+
+
+def test_an_unreadable_catalog_is_unknown_and_logged(monkeypatch, caplog):
+    from gaia.llm.lemonade_client import LemonadeClient, LemonadeClientError
+
+    def boom(self, **kw):
+        raise LemonadeClientError("no server")
+
+    monkeypatch.setattr(LemonadeClient, "list_models", boom)
+    with caplog.at_level("WARNING"):
+        location = resolve_inference_location("some-unlisted-model")
+    assert location.place == "unknown"
+    assert "Can't tell where some-unlisted-model runs" in caplog.text
+
+
+def test_a_declared_model_is_this_pc_without_the_network(monkeypatch):
+    from gaia.llm.lemonade_client import LemonadeClient
+
+    def no_network(self, **kw):
+        raise AssertionError("a declared model needs no catalog read")
+
+    monkeypatch.setattr(LemonadeClient, "list_models", no_network)
+    assert resolve_inference_location("Gemma-4-E4B-it-GGUF").place == "this_pc"
+
+
+def test_a_cloud_id_is_cloud():
+    assert resolve_inference_location("fireworks.accounts/x/models/y").place == "cloud"
+
+
+def test_an_unknown_models_prompt_claims_neither_place(monkeypatch):
+    from gaia.llm.lemonade_client import LemonadeClient
+
+    monkeypatch.setattr(LemonadeClient, "list_models", lambda self, **kw: _catalog())
+    prompt = _agent("some-unlisted-model")._get_system_prompt()
+    assert "running locally on the user's machine" not in prompt
+    assert "GAIA can't tell whether it is answered on this PC" in prompt
+    assert "GAIA is not sending this conversation" not in prompt
 
 
 def test_a_local_session_says_nothing_is_sent_to_a_cloud():
