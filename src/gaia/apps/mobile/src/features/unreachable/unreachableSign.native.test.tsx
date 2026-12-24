@@ -168,6 +168,17 @@ describeNative('the warning sign', () => {
         expect(screen.getByText('Check again')).toBeTruthy();
     });
 
+    it('points at the PC\'s two phone switches, by their names, only once a check has failed', async () => {
+        await mount('refusing');
+        await fireEvent.press(sign()!);
+        expect(screen.queryByTestId('unreachable-switch-hint')).toBeNull();
+        await fireEvent.press(screen.getByTestId('unreachable-check'));
+        await advance(1_000);
+        expect(plain(textOf(walk().find((n) => n.props.testID === 'unreachable-switch-hint')!))).toBe(
+            "On your PC, open GAIA's Settings, then Connectors, then Phones and tablets, and check that “Use the GAIA app on phones and tablets” and “Allow paired devices to connect” are both on.",
+        );
+    });
+
     it('keeps the answer to Check again beside the button, never down in the scrolled text', async () => {
         await mount('refusing');
         await fireEvent.press(sign()!);

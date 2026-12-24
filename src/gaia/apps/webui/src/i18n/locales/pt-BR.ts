@@ -6307,6 +6307,7 @@ const messages: Messages = {
     'mobileApp.unreachable.waiting.other': '{n} mensagens serão enviadas quando seu PC estiver de volta.',
     'mobileApp.unreachable.checking': "Verificando…",
     'mobileApp.unreachable.still': "Ainda não é possível acessá-lo.",
+    'mobileApp.unreachable.switchHint': "No seu PC, abra as Configurações do GAIA, depois Conectores, depois Celulares e tablets, e confira se “{enable}” e “{connect}” estão ativadas.",
     'mobileApp.unreachable.yourPc': "seu PC",
     'mobileApp.unreachable.needsPc': "Precisa do seu PC, que não pode ser acessado agora.",
     'mobileApp.unreachable.chat': 'Esta conversa será aberta quando seu PC estiver de volta.',

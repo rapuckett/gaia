@@ -86,6 +86,7 @@ const messages: Messages = {
     'mobileApp.unreachable.waiting.other': 'ستُرسل {n} رسائل عند عودة حاسوبك.',
     'mobileApp.unreachable.checking': "جارٍ التحقق…",
     'mobileApp.unreachable.still': "لا يزال الوصول متعذرًا.",
+    'mobileApp.unreachable.switchHint': "على حاسوبك، افتح إعدادات GAIA، ثم الموصلات، ثم الهواتف والأجهزة اللوحية، وتأكد أن «{enable}» و«{connect}» مفعّلان كلاهما.",
     'mobileApp.unreachable.yourPc': "حاسوبك",
     'mobileApp.unreachable.needsPc': "يتطلب حاسوبك، وتعذّر الوصول إليه الآن.",
     'mobileApp.unreachable.chat': 'ستُفتح هذه المحادثة عند عودة الكمبيوتر لديك.',

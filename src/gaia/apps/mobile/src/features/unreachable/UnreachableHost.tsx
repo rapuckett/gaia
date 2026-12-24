@@ -105,6 +105,9 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
                     <Presence show={still} kind="height">
                         <View accessibilityLiveRegion="polite">
                             <Text role="body" align="center">{t('mobileApp.unreachable.still')}</Text>
+                            <Text role="label" tone="muted" align="center" testID="unreachable-switch-hint">
+                                {t.compose((say) => say('mobileApp.unreachable.switchHint', { enable: say('settings.devices.enable'), connect: say('settings.devices.connect') }))}
+                            </Text>
                         </View>
                     </Presence>
                     <Button

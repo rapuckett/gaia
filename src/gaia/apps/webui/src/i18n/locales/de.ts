@@ -83,6 +83,7 @@ const messages: Messages = {
     'mobileApp.unreachable.waiting.other': '{n} Nachrichten werden gesendet, sobald dein PC wieder da ist.',
     'mobileApp.unreachable.checking': "Wird geprüft…",
     'mobileApp.unreachable.still': "Immer noch nicht erreichbar.",
+    'mobileApp.unreachable.switchHint': "Öffne auf deinem PC in GAIA die Einstellungen, dann Connectors, dann Smartphones und Tablets, und prüfe, ob „{enable}“ und „{connect}“ beide eingeschaltet sind.",
     'mobileApp.unreachable.yourPc': "PC",
     'mobileApp.unreachable.needsPc': "Braucht deinen PC, der gerade nicht erreichbar ist.",
     'mobileApp.unreachable.chat': 'Dieser Chat öffnet sich, sobald dein PC wieder da ist.',

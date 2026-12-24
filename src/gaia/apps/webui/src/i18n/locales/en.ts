@@ -87,6 +87,7 @@ export const enMessages = {
     'mobileApp.unreachable.waiting.other': '{n} messages will send when your PC is back.',
     'mobileApp.unreachable.checking': "Checking…",
     'mobileApp.unreachable.still': "Still can't reach it.",
+    'mobileApp.unreachable.switchHint': "On your PC, open GAIA's Settings, then Connectors, then Phones and tablets, and check that “{enable}” and “{connect}” are both on.",
     'mobileApp.unreachable.yourPc': "your PC",
     'mobileApp.unreachable.needsPc': "Needs your PC, which can't be reached right now.",
     'mobileApp.unreachable.chat': 'This chat will open when your PC is back.',
