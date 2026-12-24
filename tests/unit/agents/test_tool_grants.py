@@ -389,7 +389,7 @@ class TestMcpGrants:
 
         assert scope is not None
         assert scope.key == "mcp:tide:tide_height"
-        assert scope.label == "tide_height (tide)"
+        assert scope.label == "tide_height"
 
     def test_arguments_do_not_split_the_grant(self, _tool):
         whitby = grant_scope(_tool, {"harbour": "Whitby"})
@@ -413,6 +413,20 @@ class TestMcpGrants:
                 grant_scope("mcp_tide_forecast", {}).key
                 != grant_scope("mcp_harbour_forecast", {}).key
             )
+        finally:
+            _TOOL_REGISTRY.pop("mcp_tide_forecast", None)
+            _TOOL_REGISTRY.pop("mcp_harbour_forecast", None)
+
+    def test_the_label_names_the_server_only_when_two_share_a_tool(self):
+        from gaia.agents.base.tools import _TOOL_REGISTRY
+
+        for server in ("tide", "harbour"):
+            _TOOL_REGISTRY[f"mcp_{server}_forecast"] = {
+                "_mcp_server": server,
+                "_mcp_tool": "forecast",
+            }
+        try:
+            assert grant_scope("mcp_tide_forecast", {}).label == "forecast from tide"
         finally:
             _TOOL_REGISTRY.pop("mcp_tide_forecast", None)
             _TOOL_REGISTRY.pop("mcp_harbour_forecast", None)
