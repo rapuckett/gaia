@@ -856,6 +856,8 @@ for (const locale of ['en', 'ar']) {
             await box.fill('/');
             const menu = page.locator('.skill-menu');
             await expect(menu.getByRole('option')).toHaveCount(24);
+            // The menu is placed from the composer's box after layout; on a loaded runner that lands frames later.
+            await settled(menu);
             await shot(page, `skill-menu-long-${width}x${height}-${locale}`);
 
             const [menuBox, composerBox] = [(await menu.boundingBox())!, (await page.locator('.new-chat .composer').boundingBox())!];
@@ -1207,6 +1209,8 @@ for (const locale of ['en', 'ar']) {
             toast.textContent = 'Probe';
             document.getElementById('toast-dock')?.append(toast);
         });
+        // The dock slides between floors; read where it rests, not a frame of the slide.
+        await page.locator('#toast-dock').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
         await settled(page.locator('#probe-toast'));
         await shot(page, `settings-toast-foot-${locale}`);
         const below = await page.evaluate(() => window.innerHeight - document.getElementById('probe-toast')!.getBoundingClientRect().bottom);
@@ -1551,7 +1555,9 @@ for (const locale of ['en', 'ar']) {
         await page.locator('textarea').first().focus();
         await page.keyboard.press('Control+/');
         await expect(page.locator('.shortcuts-dialog')).toBeVisible();
-        await expect(page.locator('.shortcuts-dialog kbd', { hasText: 'Ctrl++' })).toBeVisible();
+        // Ctrl++ on Linux and Windows, ⌘+ on a Mac: the sheet names the keys of the PC it runs on.
+        const mac = await page.evaluate(() => /Mac/i.test(navigator.platform));
+        await expect(page.locator('.shortcuts-dialog kbd', { hasText: mac ? '⌘+' : 'Ctrl++' })).toBeVisible();
         await shot(page, `shortcuts-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -13867,6 +13873,9 @@ for (const locale of ['ar', 'en'] as const) {
             extra.textContent = 'A second toast';
             document.querySelector('.toast-dismissible')!.parentElement!.append(extra);
         });
+        // As the single-toast checks do: measure where the toasts rest, once the dock has followed the composer.
+        await settled(page.locator('.toast').first());
+        await settled(page.locator('.toast').last());
         const boxes = await page.locator('.toast').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
         expect(boxes).toHaveLength(2);
         const [a, b] = boxes.sort((x, y) => x[0] - y[0]);
@@ -14564,8 +14573,9 @@ test('fifty documents scroll inside the group instead of filling the chat', asyn
     expect(size.shown).toBeLessThanOrEqual(520);
     expect(size.whole).toBeGreaterThan(size.shown * 2);
     const faded = () => window.evaluate((el) => getComputedStyle(el).maskImage !== 'none');
-    expect(await faded(), 'the cut row fades').toBe(true);
+    // While the pages still fly in from the stack the window doesn't clip, so the fade is read once they have landed.
     await groupSettled(page);
+    expect(await faded(), 'the cut row fades').toBe(true);
     await shot(page, 'document-group-fifty');
     expect(await audit(page)).toEqual([]);
     await page.locator('.doc-card').last().focus();
@@ -16748,28 +16758,17 @@ test("GAIA's eyes turn amber while GAIA waits for an answer", async ({ page }) =
     await shot(page, 'eyes-waiting');
 });
 
-test('the document pane fades in over several frames and out again instead of popping', async ({ page }) => {
+test('the document pane fades in and out again instead of popping', async ({ page }) => {
     await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocument(p); });
     await expect(page.locator('.doc-card')).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const sample = (selector: string, act: string) =>
-        page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
-            const seen: number[] = [];
-            (document.querySelector(action) as HTMLElement).click();
-            const timer = setInterval(() => {
-                const el = document.querySelector(sel);
-                seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
-                if (seen.length >= 60) {
-                    clearInterval(timer);
-                    done(seen);
-                }
-            }, 5);
-        }), [selector, act]);
-    const opening = await sample('.document-pane', '.doc-card');
-    expect(opening.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    // Read from the Web Animations API: a 5 ms opacity sampler only sees the frames a loaded runner draws.
+    await watchFades(page, '.document-pane');
+    await page.locator('.doc-card').click();
+    await expectFade(page, 'dp-pane-in', 'the pane opens');
     await expect(page.locator('.document-pane')).toBeVisible();
-    const closing = await sample('.document-pane', '.document-pane .dp-header > .btn-icon-sm');
-    expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await page.locator('.document-pane .dp-header > .btn-icon-sm').click();
+    await expectFade(page, 'dp-pane-out', 'the pane closes');
     await expect(page.locator('.document-pane')).toHaveCount(0);
 });
 
@@ -16895,23 +16894,39 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-/** Records each animation that starts on an element matching *selector*, read back by `fadesOn`. */
+/**
+ * Records each CSS animation an element matching *selector* takes on, read back by `fadesOn`. Read when its class
+ * changes or it is added, not only on animationstart: a starved runner can draw no frame before a 120 ms exit ends
+ * and the element is removed, so that event never fires.
+ */
 const watchFades = (page: Page, selector: string) => page.evaluate((sel) => {
     type Seen = { name: string; duration: number; opacity: boolean };
     const w = window as unknown as { __fades?: Seen[] };
     w.__fades = [];
-    document.addEventListener('animationstart', (e) => {
-        const el = e.target as Element;
+    const known = new WeakSet<Animation>();
+    const note = (el: Element) => {
         if (!el.matches(sel)) return;
         for (const a of el.getAnimations()) {
-            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            if (known.has(a) || !('animationName' in a)) continue;
+            known.add(a);
             w.__fades!.push({
-                name: e.animationName,
+                name: (a as CSSAnimation).animationName,
                 duration: Number(a.effect?.getTiming().duration ?? 0),
                 opacity: (a.effect as KeyframeEffect).getKeyframes().some((k) => 'opacity' in k),
             });
         }
-    }, true);
+    };
+    document.addEventListener('animationstart', (e) => note(e.target as Element), true);
+    new MutationObserver((changes) => {
+        for (const change of changes) {
+            if (change.type === 'attributes') note(change.target as Element);
+            for (const node of change.addedNodes) {
+                if (!(node instanceof Element)) continue;
+                note(node);
+                node.querySelectorAll(sel).forEach(note);
+            }
+        }
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 }, selector);
 const fadesOn = (page: Page) => page.evaluate(() => (window as unknown as { __fades: { name: string; duration: number; opacity: boolean }[] }).__fades);
 /** An opacity animation called *name*, at least as long as the shortest motion token, began: it faded, it didn't pop. */
@@ -17062,7 +17077,8 @@ test('a picture card holds the type icon while its picture loads, then fades the
     });
     release();
     await expect(card.locator('.doc-page-picture')).toHaveClass(/is-loaded/);
-    expect(await page.evaluate(() => (window as unknown as { fades: number }).fades), 'the swap runs as opacity transitions').toBeGreaterThanOrEqual(2);
+    // transitionrun is dispatched on the frame after the class changes, so wait for that frame instead of reading at once.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { fades: number }).fades), { message: 'the swap runs as opacity transitions' }).toBeGreaterThanOrEqual(2);
     await card.locator('.doc-page').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     expect(await card.locator('.doc-page-picture').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
     await shot(page, 'file-card-picture-loaded-en');
@@ -17083,20 +17099,33 @@ test('a picture card that cannot load keeps its type icon', async ({ page }) => 
 // The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
 const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;
 
-/** Clicks the Pages row and records the group's height and opacity on every frame for 600 ms. */
-const foldFrames = (page: Page) => page.evaluate(() => new Promise<string[]>((done) => {
+/**
+ * Clicks the Pages row and lists each transition that ran on the group, as `property duration-in-ms`, once they
+ * have all ended. Read from the Web Animations API: sampling every frame for 600 ms only sees the frames a loaded
+ * runner draws, and once saw a 200 ms fold as two frames.
+ */
+const foldTransitions = (page: Page) => page.evaluate(() => new Promise<string[]>((done, fail) => {
     const group = document.getElementById('sb-pages')!;
     const seen: string[] = [];
+    const ran = (e: TransitionEvent) => {
+        if (e.target !== group) return;
+        const t = group.getAnimations().find((a) => (a as CSSTransition).transitionProperty === e.propertyName);
+        seen.push(`${e.propertyName} ${Math.round(Number(t?.effect?.getTiming().duration ?? 0))}`);
+    };
+    group.addEventListener('transitionrun', ran);
     (document.querySelector('.sb-pages-toggle') as HTMLButtonElement).click();
     const start = performance.now();
-    const frame = () => {
-        seen.push(`${Math.round(group.getBoundingClientRect().height)}/${Number(getComputedStyle(group).opacity).toFixed(2)}`);
-        if (performance.now() - start < 600) requestAnimationFrame(frame); else done(seen);
+    const check = () => {
+        if (seen.length && !group.getAnimations().length) {
+            group.removeEventListener('transitionrun', ran);
+            done(seen);
+        } else if (performance.now() - start > 5000) fail(new Error(`the fold never settled: ${seen.join(', ') || 'no transition ran'}`));
+        else requestAnimationFrame(check);
     };
-    requestAnimationFrame(frame);
+    requestAnimationFrame(check);
 }));
-/** How many in-between states a fold passed through: neither the first nor the last. */
-const between = (frames: string[]) => new Set(frames.filter((f) => f !== frames[0] && f !== frames[frames.length - 1])).size;
+/** The properties in *seen* that moved for at least *min* ms. */
+const moved = (seen: string[], min: number) => seen.filter((t) => Number(t.split(' ')[1]) >= min).map((t) => t.split(' ')[0]);
 
 for (const locale of ['en', 'ar']) {
     const names = SIDEBAR_PAGE_KEYS.map((key) => translateBare(locale, key));
@@ -17114,16 +17143,17 @@ for (const locale of ['en', 'ar']) {
 
             if (width === 1440) {
                 await page.emulateMedia({ reducedMotion: 'no-preference' });
-                const fold = await foldFrames(page);
-                expect(fold[fold.length - 1], 'folded, the group is gone').toMatch(/^0\//);
-                expect(between(fold), `folding jumped: ${fold.join(' ')}`).toBeGreaterThanOrEqual(3);
-                const unfold = await foldFrames(page);
-                expect(between(unfold), `unfolding jumped: ${unfold.join(' ')}`).toBeGreaterThanOrEqual(3);
+                const min = await durationFast(page);
+                // The group's height and its opacity both move, for at least the shortest motion token.
+                const fold = await foldTransitions(page);
+                expect(moved(fold, min), `folding jumped: ${fold.join(', ')}`).toEqual(expect.arrayContaining(['grid-template-rows', 'opacity']));
+                expect((await group.boundingBox())?.height ?? 0, 'folded, the group is gone').toBe(0);
+                const unfold = await foldTransitions(page);
+                expect(moved(unfold, min), `unfolding jumped: ${unfold.join(', ')}`).toEqual(expect.arrayContaining(['grid-template-rows', 'opacity']));
                 // Reduce Motion: a short fade, never an instant change.
                 await page.emulateMedia({ reducedMotion: 'reduce' });
-                const quiet = await foldFrames(page);
-                const fades = new Set(quiet.map((f) => f.split('/')[1]).filter((o) => o !== '1.00' && o !== '0.00'));
-                expect(fades.size, `with Reduce Motion the fold popped: ${quiet.join(' ')}`).toBeGreaterThanOrEqual(2);
+                const quiet = await foldTransitions(page);
+                expect(moved(quiet, min), `with Reduce Motion the fold popped: ${quiet.join(', ')}`).toContain('opacity');
                 await expect(toggle).toHaveAttribute('aria-expanded', 'false');
             } else {
                 await toggle.click();
