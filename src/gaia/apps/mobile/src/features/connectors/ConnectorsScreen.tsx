@@ -34,6 +34,7 @@ import { ChipButton } from '@/features/schedules/ChipButton';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
 import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
@@ -86,9 +87,12 @@ interface ConnectorsBodyProps {
 export function ConnectorsScreen(props: ConnectorsBodyProps) {
     const t = useT();
     return (
-        <Screen scroll header={<ScreenHeader title={t('settings.section.connectors')} />}>
-            <ConnectorsBody {...props} />
-        </Screen>
+        <PageReads>
+            <Screen scroll header={<ScreenHeader title={t('settings.section.connectors')} />}>
+                <ShownAsOf />
+                <ConnectorsBody {...props} />
+            </Screen>
+        </PageReads>
     );
 }
 

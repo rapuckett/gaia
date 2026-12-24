@@ -52,11 +52,11 @@ function clientOf(answer: () => Promise<unknown>): GaiaClient {
     });
 }
 
-async function mount(node: ReactElement, answer: () => Promise<unknown>) {
+async function mount(node: ReactElement, answer: () => Promise<unknown>, client: GaiaClient = clientOf(answer)) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
         <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={clientOf(answer)}>
+            <GaiaClientProvider client={client}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                     <ThemeProvider>
                         <SheetHost>{node}</SheetHost>
@@ -114,6 +114,52 @@ describeNative('with the PC away', () => {
         const Pane = SETTINGS_SECTIONS.images.pane;
         const queryClient = await mount(<Pane />, failing);
         expect(screen.getByTestId('images-load-error')).toBeTruthy();
+        queryClient.clear();
+    });
+
+    /** A client that answers until the PC is taken away. */
+    function goingAway() {
+        const pc = { away: false };
+        const client = new Proxy(createFakeClient({}), {
+            get(target, key, receiver) {
+                const value = Reflect.get(target, key, receiver);
+                return typeof value === 'function' ? (...args: unknown[]) => (pc.away ? refused() : (value as (...a: unknown[]) => unknown).apply(target, args)) : value;
+            },
+        });
+        return { pc, client };
+    }
+
+    async function takeAway(pc: { away: boolean }, queryClient: QueryClient) {
+        pc.away = true;
+        await act(async () => {
+            usePcReachStore.setState({ reach: 'unreachable' });
+            void queryClient.invalidateQueries();
+            await jest.advanceTimersByTimeAsync(LIST_LOAD_TIMEOUT_MS);
+        });
+    }
+
+    it.each([
+        ['Documents', 'No documents yet', () => <DocumentsScreen />],
+        ['Schedules', 'No scheduled tasks yet', () => <SchedulesScreen onOpenChat={jest.fn()} onOpenAutomations={jest.fn()} />],
+        ['Connectors', 'No connectors yet', () => <ConnectorsScreen />],
+    ])('%s keeps what it read, says as of when, and counts on', async (_name, known, node) => {
+        usePcReachStore.setState({ reach: 'answered' });
+        const { pc, client } = goingAway();
+        const queryClient = await mount(node(), refused, client);
+        expect(screen.getByText(known)).toBeTruthy();
+        expect(screen.queryByTestId('shown-as-of')).toBeNull();
+        await takeAway(pc, queryClient);
+        expect(screen.getByText(known)).toBeTruthy();
+        expect(screen.queryByTestId('waits-for-pc')).toBeNull();
+        expect(screen.getByTestId('shown-as-of').props.children).toBe('Shown as of just now');
+        await act(async () => void (await jest.advanceTimersByTimeAsync(5 * 60_000)));
+        expect(screen.getByTestId('shown-as-of').props.children).toBe('Shown as of 5 minutes ago');
+        queryClient.clear();
+    });
+
+    it('says as of when on no page that holds nothing', async () => {
+        const queryClient = await mount(<ConnectorsScreen />, refused);
+        expect(screen.queryByTestId('shown-as-of')).toBeNull();
         queryClient.clear();
     });
 });

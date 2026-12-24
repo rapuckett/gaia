@@ -8,6 +8,7 @@ import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSche
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { SCHEDULES_POLL_MS } from '@/api/constants';
 import { useReadError } from '@/features/states/WaitsForPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useScreenFocused } from '@/platform/useScreenFocused';
 import { LoadGateView } from '@/features/states/LoadGateView';
@@ -83,7 +84,15 @@ export interface SchedulesScreenProps {
     dev?: SchedulesDevStart;
 }
 
-export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
+export function SchedulesScreen(props: SchedulesScreenProps) {
+    return (
+        <PageReads>
+            <SchedulesScreenPage {...props} />
+        </PageReads>
+    );
+}
+
+function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
     const t = useT();
     const { space } = useTheme();
     const focused = useScreenFocused();
@@ -201,6 +210,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                 <Text role="label" tone="secondary" testID="schedules-purpose">
                     {t('schedules.purpose')}
                 </Text>
+                <ShownAsOf />
                 <Row gap="sm" wrap>
                     {hasRows ? (
                         <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />

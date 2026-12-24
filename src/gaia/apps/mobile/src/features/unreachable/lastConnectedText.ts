@@ -5,20 +5,38 @@
 
 import { pluralCategory } from '@/i18n/plural';
 import { timeWords } from '@/i18n/useT';
-import type { MessageKey } from '@webui/i18n/registry';
+import type { MessageKey, Say } from '@webui/i18n/registry';
 import { translator, type Translate } from '@webui/i18n/translator';
 import { formatRelativeDate } from '@webui/utils/memoryFormat.core';
 
+type Age = { kind: 'now' } | { kind: 'date' } | { kind: 'span'; unit: 'minute' | 'hour' | 'day'; n: number };
+
+function age(at: number, now: number): Age {
+    const minutes = Math.floor((now - at) / 60_000);
+    // Also a clock that runs ahead, which puts the time in the future.
+    if (minutes < 1) return { kind: 'now' };
+    const days = Math.floor(minutes / 1440);
+    if (days >= 30) return { kind: 'date' };
+    if (days >= 1) return { kind: 'span', unit: 'day', n: days };
+    return minutes >= 60 ? { kind: 'span', unit: 'hour', n: Math.floor(minutes / 60) } : { kind: 'span', unit: 'minute', n: minutes };
+}
+
+const dateText = (at: number, code: string) => formatRelativeDate(new Date(at).toISOString(), timeWords(translator(code)));
+
+/** "5 minutes ago", for a line that puts it after a colon or "as of". */
+export function agoPhrase(say: Say, code: string, at: number, now: number): string {
+    const a = age(at, now);
+    if (a.kind === 'now') return say('time.justNow');
+    if (a.kind === 'date') return dateText(at, code);
+    return say(`mobileApp.unreachable.ago.${a.unit}.${pluralCategory(code, a.n)}` as MessageKey, { n: a.n });
+}
+
 /** "Last connected 5 minutes ago"; from 30 days on, the date. */
 export function lastConnectedText(t: Translate, iso: string, now: number = Date.now()): string {
+    const at = new Date(iso).getTime();
     return t.compose((say, code) => {
-        const line = (time: string) => say('mobileApp.unreachable.lastConnected', { time });
-        const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
-        // Also a clock that runs ahead, which puts the time in the future.
-        if (minutes < 1) return line(say('time.justNow'));
-        const days = Math.floor(minutes / 1440);
-        if (days >= 30) return line(formatRelativeDate(iso, timeWords(translator(code))));
-        const [unit, n] = days >= 1 ? ['day', days] : minutes >= 60 ? ['hour', Math.floor(minutes / 60)] : ['minute', minutes];
-        return say(`mobileApp.unreachable.lastConnected.${unit}.${pluralCategory(code, n as number)}` as MessageKey, { n });
+        const a = age(at, now);
+        if (a.kind !== 'span') return say('mobileApp.unreachable.lastConnected', { time: agoPhrase(say, code, at, now) });
+        return say(`mobileApp.unreachable.lastConnected.${a.unit}.${pluralCategory(code, a.n)}` as MessageKey, { n: a.n });
     });
 }

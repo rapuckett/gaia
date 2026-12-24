@@ -14,6 +14,7 @@ import { useClearUsage, useLoadGate, useUsage } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { plainFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Swap, Text, useTheme } from '@/ui';
 import { ChartColumn, Trash2 } from '@/ui/icons';
@@ -40,8 +41,16 @@ function Loading({ label }: { label: string }) {
     );
 }
 
+export function UsageScreen(props: Parameters<typeof UsageScreenPage>[0]) {
+    return (
+        <PageReads>
+            <UsageScreenPage {...props} />
+        </PageReads>
+    );
+}
+
 /** The PC's usage on the phone: answers, tokens, speed and cost over 7, 30 or 90 days. */
-export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
+function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
     const t = useT();
     const { colors } = useTheme();
     const [days, setDays] = useState<(typeof WINDOWS)[number]>(initialDays);
@@ -160,6 +169,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
             }
         >
             <Stack gap="lg" paddingX="gutter" paddingY="md">
+                <ShownAsOf />
                 <SegmentedControl
                     options={WINDOWS.map((n) => ({ value: String(n), label: t.bare('usage.days', { n }), accessibilityLabel: t('usage.days', { n }) }))}
                     value={String(days)}

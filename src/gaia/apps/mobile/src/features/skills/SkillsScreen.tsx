@@ -13,6 +13,7 @@ import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { useReadError } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { GaiaNetworkError } from '@/api/errors';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { technicalDetail, useT } from '@/i18n/useT';
 import {
     Button,
@@ -43,9 +44,12 @@ import { filterSkills, GROUPS, isGrouped, SEARCH_ABOVE, SKILLS_HOW_PARAMS, skipp
 export function SkillsScreen({ onTry }: { onTry: (name: string, prompt: string) => void }) {
     const t = useT();
     return (
-        <Screen scroll header={<ScreenHeader title={t('settings.section.skills')} />}>
-            <SkillsBody onTry={onTry} />
-        </Screen>
+        <PageReads>
+            <Screen scroll header={<ScreenHeader title={t('settings.section.skills')} />}>
+                <ShownAsOf />
+                <SkillsBody onTry={onTry} />
+            </Screen>
+        </PageReads>
     );
 }
 

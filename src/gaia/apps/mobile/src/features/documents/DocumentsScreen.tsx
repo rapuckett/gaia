@@ -12,6 +12,7 @@ import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments,
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
 import { useReadError } from '@/features/states/WaitsForPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { plainOr, useT } from '@/i18n/useT';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { Icon, ListSkeleton, Notice, Row, Screen, SearchField, SectionHeader, SectionList, Stack, Text, useTheme } from '@/ui';
@@ -72,7 +73,15 @@ interface OpenChat {
     loaded: boolean;
 }
 
-export function DocumentsScreen({ chatId, onBrowseFiles, onPreview, initial }: DocumentsScreenProps) {
+export function DocumentsScreen(props: DocumentsScreenProps) {
+    return (
+        <PageReads>
+            <DocumentsScreenPage {...props} />
+        </PageReads>
+    );
+}
+
+function DocumentsScreenPage({ chatId, onBrowseFiles, onPreview, initial }: DocumentsScreenProps) {
     return chatId ? <ChatLibrary chatId={chatId} onBrowseFiles={onBrowseFiles} onPreview={onPreview} initial={initial} /> : <Library chat={null} initial={initial} />;
 }
 
@@ -220,6 +229,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                 }
                 ListHeaderComponent={
                     <>
+                        <ShownAsOf />
                         {top}
                         <Stack gap="sm" paddingX="gutter" paddingY="sm">
                             {note ? <Notice tone="success" role="note" message={note} onDismiss={() => setNote(null)} /> : null}

@@ -181,3 +181,8 @@ export function parseErrorBody(errorText: string): Record<string, unknown> | nul
         return null;
     }
 }
+
+/** No answer from the PC: nothing came back, or a relay in front of it says so. Anything else is the PC's own word. */
+export function isPcAwayError(error: unknown): boolean {
+    return error instanceof GaiaNetworkError || (error instanceof GaiaApiError && (error.status === 502 || error.status === 504));
+}

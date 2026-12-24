@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
+import { isPcAwayError } from '@/api/errors';
 import { useT } from '@/i18n/useT';
 import { useWaitsForPc } from '@/state/pcReach';
 import { FirstLine, Row, Spinner, Stack, Swap, Text, type TextProps } from '@/ui';
@@ -16,11 +16,6 @@ export function WaitsForPc({ message = 'mobileApp.unreachable.waits', fill = fal
             <Text role="label" tone="muted" align="center">{t(message)}</Text>
         </Stack>
     );
-}
-
-/** No answer from the PC: nothing came back, or a relay in front of it says so. Anything else is the PC's own word. */
-export function isPcAwayError(error: unknown): boolean {
-    return error instanceof GaiaNetworkError || (error instanceof GaiaApiError && (error.status === 502 || error.status === 504));
 }
 
 /** A read's failure to show: null while it is only the PC being away, so the screen waits for it instead. */

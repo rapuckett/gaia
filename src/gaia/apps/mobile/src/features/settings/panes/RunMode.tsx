@@ -9,12 +9,13 @@ import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
+import { isPcAwayError } from '@/api/errors';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
 import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
-import { isPcAwayError, PcLoading, useReadError } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
 import { useWaitsForPc } from '@/state/pcReach';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, Presence, useTheme } from '@/ui';

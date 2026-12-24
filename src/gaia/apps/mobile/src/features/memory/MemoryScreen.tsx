@@ -8,6 +8,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
@@ -30,7 +31,15 @@ export interface MemoryScreenProps {
     initialTab?: MemoryTabKey;
 }
 
-export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
+export function MemoryScreen(props: MemoryScreenProps) {
+    return (
+        <PageReads>
+            <MemoryScreenPage {...props} />
+        </PageReads>
+    );
+}
+
+function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
     const t = useT();
     const [tab, setTab] = useState<MemoryTabKey>(initialTab);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -107,6 +116,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                 </Row>
             </Stack>
             <MemoryTabs value={tab} onChange={setTab} />
+            <ShownAsOf />
             {notice ? (
                 <Stack paddingX="lg">
                     <Notice tone={notice.tone} message={notice.text} detail={notice.detail} action={notice.action} onDismiss={dismiss} testID="memory-notice" />
