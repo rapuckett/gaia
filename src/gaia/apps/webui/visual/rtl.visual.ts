@@ -17334,6 +17334,41 @@ for (const locale of ['de', 'ar'] as const) {
     });
 }
 
+const LONG_ALWAYS_CASES = [
+    { id: 'file', tool: 'write_file', scope: 'write_file on quarterly-financial-summary-final-v2.xlsx', args: { file_path: '/private/tmp/plans/quarterly-financial-summary-final-v2.xlsx', content: 'x' } },
+    { id: 'folder', tool: 'write_file', scope: 'write_file on files in /private/tmp/a-very-long-project-folder-name-2026', args: { file_path: '/private/tmp/a-very-long-project-folder-name-2026/a.md', content: 'x' } },
+    { id: 'commands', tool: 'bash_execute', scope: 'bash_execute:cmd:docker compose up --build --force-recreate', args: { command: 'docker compose up --build --force-recreate' } },
+] as const;
+
+for (const locale of ['en', 'de', 'ar'] as const) {
+    for (const c of LONG_ALWAYS_CASES) {
+        test(`a long ${c.id} name is cut on the Always button, which stays within 3 lines at 320 (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: c.tool, tool_label: 'using a tool', confirm_id: `c-long-${c.id}`,
+                args: c.args, always_scope: c.scope, always_label: c.scope,
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('go');
+            await page.keyboard.press('Enter');
+            const always = page.locator('.perm-card').getByTestId('perm-always');
+            await expect(always).toBeVisible();
+            await expect(always).toContainText('…');
+            const text = await always.evaluate((el) => el.textContent ?? '');
+            expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
+            expect(text, 'three dots instead of one ellipsis').not.toContain('...');
+            const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
+            expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
+            const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));
+            expect(lines, 'the Always button runs past 3 lines').toBeLessThanOrEqual(4);
+            const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });
+            const labelPx = await always.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+            if (glossPx !== null) expect(glossPx).toBeLessThan(labelPx);
+            await shot(page, `permission-always-long-${c.id}-${locale}`);
+        });
+    }
+}
+
 /** What the PC sends now: keys and names, never English sentences. */
 const KEYED_LIBRARY_NOTICES = [
     { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
