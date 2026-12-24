@@ -164,6 +164,21 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         expect(gone()).toBe(false);
     });
 
+    it('count the notices above the greeting when deciding whether it fits', async () => {
+        await open();
+        const size = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+        const gone = () => screen.getByTestId('new-chat-greeting', { includeHiddenElements: true }).props.importantForAccessibility === 'no-hide-descendants';
+        await size('new-chat-greeting-text', 88);
+        await size('screen-room', 436);
+        await type('First');
+        await size('new-chat-footer', 300);
+        expect(gone()).toBe(false);
+        await size('new-chat-notices', 90);
+        expect(gone()).toBe(true);
+        await size('new-chat-notices', 0);
+        expect(gone()).toBe(false);
+    });
+
     it('can be edited and removed, and the box stays open', async () => {
         const { pc } = await open();
         await type('First');
