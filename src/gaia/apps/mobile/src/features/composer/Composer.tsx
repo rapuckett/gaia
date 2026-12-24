@@ -557,7 +557,7 @@ export function Composer({
                                         <TalkBackChip />
                                         {leftControls}
                                     </View>
-                                    <View style={GROUP}>{rightControls}</View>
+                                    {rightControls ? <View style={GROUP}>{rightControls}</View> : null}
                                 </ChipFitContext.Provider>
                             </ScrollFade>
                         </View>

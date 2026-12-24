@@ -41,7 +41,7 @@ export function OnPhoneChip({ onPress, onClear }: { onPress: () => void; onClear
                         {iconShown ? <Icon icon={Smartphone} size="sm" tone="secondary" /> : null}
                         <View style={{ flexShrink: 1, minWidth: 0 }}>
                             <Text role="caption" weight="medium" tone="secondary" numberOfLines={1} compact>
-                                {t('mobileApp.composer.chip.onPhone')}
+                                {t.bare('mobileApp.composer.chip.onPhone')}
                             </Text>
                         </View>
                     </View>
