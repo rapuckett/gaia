@@ -10,7 +10,7 @@ import { formatSize } from '@webui/utils/format';
 import { isExtensionSupported } from '@webui/utils/uploadErrors.core';
 
 import type { FileEntry, QuickLink } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
 import { useAddPcFiles, useBrowseFiles, useLoadGate, useSearchFiles, useSetupPreflight } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { describeHttpFailure, useDirection, useT, timeWords } from '@/i18n/useT';
@@ -38,6 +38,7 @@ import {
 import { ArrowUp, Brain, Check, ChevronDown, ChevronRight, Code, Eye, File, FileText, Folder, House, Monitor, Download, Table, X } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
+import { partlyAdded } from '../cloud-consent/partlyAdded';
 import { FieldLine } from '../states/FieldLine';
 import { askPrompt, breadcrumbs, canAct, emptyKey, FILE_TYPE_FILTERS, folderName, QUICK_LINK_LABELS, searchScopeText, visibleEntries } from './fileBrowserModel';
 
@@ -114,7 +115,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
     const [showHidden, setShowHidden] = useState(false);
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initial?.selected));
     const [quickLinks, setQuickLinks] = useState<QuickLink[]>([]);
-    const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning'; message: string; detail?: string } | null>(null);
+    const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning' | 'info'; message: string; detail?: string } | null>(null);
 
     const browse = useBrowseFiles(chatId, path);
     const search = useSearchFiles(chatId, submitted, typeFilter);
@@ -169,6 +170,16 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
             {
                 onSuccess: ({ added, unreadable, failures }) => {
                     const bad = unreadable.length + failures.length;
+                    const canceled = failures.filter((f) => f.error instanceof GaiaConsentDeclinedError);
+                    if (canceled.length > 0) {
+                        // The model can change partway: a Cancel then stops only the files that hadn't gone yet, and asks nothing.
+                        const all = canceled.length === bad && added.length === 0;
+                        const inLibrary = [...added, ...failures.flatMap((f) => f.document ?? [])].map((d) => d.filename);
+                        const left = [...unreadable.map((d) => d.filename), ...failures.filter((f) => !f.document).map((f) => folderName(f.path))];
+                        setResult({ tone: 'info', message: all ? t('mobileApp.cloudConsent.fileStopped') : partlyAdded(t, inLibrary, left) });
+                        setSelected(new Set(canceled.map((f) => f.path)));
+                        return;
+                    }
                     if (ask) {
                         if (added.length === 0) {
                             setResult({ tone: 'danger', message: t('fileBrowser.addedWithFailures', { added: 0, failed: bad }) });

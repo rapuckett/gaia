@@ -3,12 +3,12 @@
 
 /** The agent activity timeline's pure logic, shared by the Agent UI and the phone app. */
 
-import { isMessageKey, isolateUnit, ref, type MessageKey, type MessageRef } from '../i18n/registry';
-import { tEn, type Translate } from '../i18n/translator';
+import { isMessageKey, isolateUnit, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
+import { plainTranslator, tEn, type Translate } from '../i18n/translator';
 import type { AgentStep, StageStatus } from '../types';
 import { markStrayDirection, visibleName } from './calendarApproval.core';
 import { commandArg } from './commandArg';
-import { localizeNarration } from './liveStatus';
+import { TOOL_ACTION_ALIASES, localizeCommandTitle, localizeNarration } from './liveStatus';
 import { spokenDuration, type Mark, type Variant } from './spokenDuration.core';
 
 export const SKILL_USE_TOOLS = new Set(['load_skill', 'use_skill']);
@@ -101,20 +101,21 @@ const GAIA_WRITTEN_TOOLS = new Set(['index_documents']);
 /** Tools that run a command or script; their rows read "Running command: <it>", then "Ran command: <it>". */
 const COMMAND_TOOLS = new Set(['run_shell_command', 'run_python', 'execute_python_file', 'wait_for_condition']);
 
-/** The fallback line for a tool row that arrived without a narration (older saved turns). */
-function toolFallbackLabel(step: AgentStep, t: Translate): string {
+/** The fallback line for a tool row that arrived without a narration (older saved turns); `title` names a call that never ran. */
+function toolFallbackLabel(step: AgentStep, t: Translate, title?: string): string {
     const meta = getToolLabels(step.tool, step);
+    const label = title ?? meta.activeLabel;
     // The done-label ("Wrote file") would claim a failed, denied or stopped call succeeded.
     const unfinished = neverFinished(step);
     return step.active
         ? say(t, meta.activeLabel)
         : step.skipped ? t('tool.notSaved')
-        : step.timedOut ? t('tool.timedOut', { label: meta.activeLabel })
-        : step.autoDeclined ? t('tool.autoDeclined', { label: meta.activeLabel })
-        : step.declined ? t('tool.declined', { label: meta.activeLabel })
-        : step.refused ? t('tool.refused', { label: meta.activeLabel })
+        : step.timedOut ? t('tool.timedOut', { label })
+        : step.autoDeclined ? t('tool.autoDeclined', { label })
+        : step.declined ? t('tool.declined', { label })
+        : step.refused ? t('tool.refused', { label })
         : step.success === false ? t('tool.failed', { label: meta.activeLabel })
-        : unfinished ? t('tool.unfinished', { label: meta.activeLabel }) : say(t, meta.label);
+        : unfinished ? t('tool.unfinished', { label }) : say(t, meta.label);
 }
 
 /** The detail of a narration that only spells out the tool's id ("Running calculators/show tip calculator"), or null. */
@@ -143,8 +144,11 @@ function finishedMemoryRow(step: AgentStep, bare: string | undefined, t: Transla
     return t.bare('live.toolAction', { action: t(doneKey), detail });
 }
 
-/** The one plain line a tool row shows by default, and the live line while it runs. */
-export function toolRowText(step: AgentStep, t: Translate = tEn): string {
+/**
+ * The one plain line a tool row shows by default, and the live line while it runs.
+ * `settled` words a finished step in the past tense; the live line keeps its words while the next step starts.
+ */
+export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true): string {
     // The server only knew the tool's id; GAIA's own label says it in the chosen language.
     const guessed = nameOnlyNarration(step);
     if (guessed) {
@@ -156,10 +160,19 @@ export function toolRowText(step: AgentStep, t: Translate = tEn): string {
     // GAIA writes this row itself, so it can say it in the UI's language.
     if (step.tool === 'use_skill' && step.detail) return t('activity.usingSkill', { name: visibleName(step.detail) });
     if (GAIA_WRITTEN_TOOLS.has(step.tool ?? '')) return toolFallbackLabel(step, t);
-    // A present-tense narration would read as if a call that never ran had run, or a cut-off save as still going.
-    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped || cutOffWrite(step)) && !step.active) return toolFallbackLabel(step, t);
+    const bare = step.tool?.slice(step.tool.lastIndexOf('/') + 1);
+    // A present-tense narration alone would read as if a call that never ran had run; it says what was turned down.
+    // Nor may a save that was cut off read as one that is still going.
+    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped || cutOffWrite(step)) && !step.active) {
+        // Each language gets its own title, so a bracketed line brackets once.
+        return t.compose((_, code) => {
+            const own = plainTranslator(code);
+            return toolFallbackLabel(step, own, notRunTitle(step, bare, own));
+        });
+    }
     // A bare present-tense label from tool_start ("Listing automations") switches to past tense once finished.
-    const bare = step.tool ? bareToolName(step.tool) : undefined;
+    const saved = finishedMemoryRow(step, bare, t);
+    if (saved) return saved;
     if (!step.active && bare && isMessageKey(`tool.${bare}.done`) && isMessageKey(`tool.${bare}.active`)) {
         const present = tEn(`tool.${bare}.active` as MessageKey);
         if (step.narration === present) return toolFallbackLabel(step, t);
@@ -168,10 +181,45 @@ export function toolRowText(step: AgentStep, t: Translate = tEn): string {
             const detail = markStrayDirection(step.narration.slice(present.length + 2));
             return t.bare('live.toolAction', { action: toolFallbackLabel(step, t), detail: compactDetail(detail) });
         }
+        // "Searching web: q" says "Searched web: q" once it worked; a failed call keeps its words.
+        if (settled && ranFine(step) && step.narration && !step.modelTitle) {
+            const doneKey = `tool.${bare}.done` as MessageKey;
+            for (const said of presentForms(present)) {
+                if (step.narration === said) return t(doneKey);
+                if (step.narration.startsWith(`${said}: `)) {
+                    const detail = markStrayDirection(step.narration.slice(said.length + 2));
+                    return t.bare('live.toolAction', { action: t(doneKey), detail: compactDetail(detail) });
+                }
+            }
+        }
     }
-    const saved = finishedMemoryRow(step, bare, t);
-    if (saved) return saved;
+    // GAIA's own plain title for a command, in the chosen language; a model's own title stays as written.
+    if (bare === 'run_shell_command' && step.narration && !step.modelTitle) {
+        const titled = localizeCommandTitle(t, step.narration, settled && !step.active && ranFine(step));
+        if (titled) return titled;
+    }
     return step.narration ? localizeNarration(t, compactNarration(markStrayDirection(step.narration))) : toolFallbackLabel(step, t);
+}
+
+/** A finished call that worked: its row can say what it did, in the past tense. */
+function ranFine(step: AgentStep): boolean {
+    return step.success === true || (step.success == null && !!step.result);
+}
+
+/** A tool's present-tense label as GAIA's UI writes it, and as the backend may ("Searching the web"). */
+function presentForms(present: string): string[] {
+    return [present, ...Object.entries(TOOL_ACTION_ALIASES).filter(([, key]) => tEn(key) === present).map(([said]) => said)];
+}
+
+/** What a call that never ran would have done, in plain words ("Running command: ls -la", "Listing files in src"); none for a bare tool label. */
+function notRunTitle(step: AgentStep, bare: string | undefined, t: Translate): string | undefined {
+    if (!step.narration) return undefined;
+    if (bare && isMessageKey(`tool.${bare}.active`) && step.narration === tEn(`tool.${bare}.active` as MessageKey)) return undefined;
+    if (bare === 'run_shell_command' && !step.modelTitle) {
+        const titled = localizeCommandTitle(t, step.narration);
+        if (titled) return titled;
+    }
+    return localizeNarration(t, compactNarration(markStrayDirection(step.narration)));
 }
 
 const COMPACT_DETAIL_CHARS = 48;
@@ -608,15 +656,46 @@ export function skillName(row: ActivityRow): string | undefined {
 /** Most kinds of step named in a folded run before "and N more". */
 const SUMMARY_KINDS = 3;
 
-/** The one line a folded run of steps shows: what it did, in order. */
-export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
-    const kinds: { label: MessageRef; failedLabel?: MessageRef; allFailed: boolean; failures: number; id: string; count: number; tool?: string; writes?: boolean }[] = [];
+/**
+ * The one line a folded turn shows: what it did, in order, then how many calls failed.
+ * On a turn that went on and `answered`, a call that failed is said calmly ("1 didn't work",
+ * "Tried searching web 3 times"); the row itself still says it failed.
+ */
+export function stepsSummary(rows: ActivityRow[], t: Translate = tEn, answered = false): string {
+    // Written once per language, so a bracketed locale brackets the whole line, not each piece.
+    return t.compose((sayIn) => summaryIn(rows, sayIn, answered));
+}
+
+/** Tools whose count names things ("Read 3 web pages"), so calls on the same thing count once. */
+const TARGET_COUNTED_TOOLS = new Set([
+    'fetch_page', 'fetch_webpage', 'read_file', 'write_file', 'edit_file', 'list_directory', 'browse_directory',
+    'tree', 'get_file_info', 'file_info', 'query_specific_file', 'index_document', 'read_email', 'analyze_image',
+    'answer_question_about_image', 'download_file', 'browser_open',
+]);
+
+/** "searching web": a tool's action in the middle of a sentence. */
+function actionRef(tool: string | undefined, meta: ToolLabels): MessageRef {
+    const bare = (tool ?? '').slice((tool ?? '').lastIndexOf('/') + 1);
+    return isMessageKey(`tool.${bare}.action`) ? ref(`tool.${bare}.action` as MessageKey) : meta.activeLabel;
+}
+
+/** "Ran 3 commands" where a step has a counted phrase, else "Checked this PC 2 times". */
+function countedPhrase(label: MessageRef, n: number, sayIn: Say): string {
+    const done = /^tool\.(.+)\.done$/.exec(label.ref)?.[1];
+    const counted = done && `tool.${done}.count.other`;
+    if (counted && isMessageKey(counted)) return sayIn(counted, { n });
+    return sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n });
+}
+
+function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
+    const kinds: { label: MessageRef; failedLabel?: MessageRef; id: string; count: number; failures: number; targets?: Set<string>; made?: Set<string>; tool?: string }[] = [];
     // A refused save beside one that went through is counted on it: the two labels contradict.
     const saved = new Set(rows.filter((r) => r.type === 'tool' && !r.skipped && r.success !== false && r.tool).map((r) => r.tool));
     const notSaved = new Map<string, number>();
     for (const row of rows) {
         let label: MessageRef;
         let failedLabel: MessageRef | undefined;
+        let counted = false;
         if (row.type === 'tool' && row.skipped && row.tool && saved.has(row.tool)) {
             notSaved.set(row.tool, (notSaved.get(row.tool) ?? 0) + (row.count ?? 1));
             continue;
@@ -628,50 +707,69 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
         else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
         else if (row.type === 'tool' && cutOffWrite(row)) label = ref('tool.unfinished', { label: getToolLabels(row.tool, row).activeLabel });
         else if (row.type === 'tool') {
-            const meta = getToolLabels(row.tool, row);
             const skill = skillName(row);
-            label = skill ? ref('activity.usedSkill', { name: skill }) : meta.label;
-            failedLabel = skill ? ref('activity.skillFailed', { name: skill }) : ref('tool.failed', { label: meta.activeLabel });
+            const meta = getToolLabels(row.tool, row);
+            // Git's read tools (log, status, diff…) are one kind of looking: "Checked git", not "Used git log, used git status".
+            const gitLook = !skill && /^git_/.test((row.tool ?? '').slice((row.tool ?? '').lastIndexOf('/') + 1));
+            label = skill ? ref('activity.usedSkill', { name: skill }) : gitLook ? ref('activity.checkedGit') : meta.label;
+            failedLabel = skill ? ref('activity.skillFailed', { name: skill })
+                : answered ? ref('activity.summaryTried', { label: actionRef(row.tool, meta) })
+                : ref('tool.failed', { label: meta.activeLabel });
+            counted = !skill && !gitLook && TARGET_COUNTED_TOOLS.has((row.tool ?? '').slice((row.tool ?? '').lastIndexOf('/') + 1));
         }
         else if (row.type === 'policy_alert') label = ref('activity.blocked');
         else if (row.type === 'error') label = ref('activity.hitError');
         else if (row.type === 'plan') label = ref('activity.madePlan');
         else continue;
+        // "Checked git" is said once however many looks it took.
+        const n = label.ref === 'activity.checkedGit' ? 0 : row.count ?? 1;
+        const failures = row.type === 'tool' && row.success === false && !declinedCall(row) && !row.timedOut ? n : 0;
         const id = `${label.ref}:${JSON.stringify(label.params ?? {})}`;
-        const failed = row.type === 'tool' && row.success === false;
+        // The same page read four times is one page: what it was read for is in the row.
+        const target = counted ? (row.narration ?? row.detail ?? `#${row.id}`) : undefined;
+        const made = target && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) ? new Set(failures ? [] : [target]) : undefined;
         const seen = kinds.find((k) => k.id === id);
-        const n = row.count ?? 1;
         if (seen) {
             seen.count += n;
-            seen.allFailed &&= failed;
-            seen.failures += failed ? n : 0;
+            seen.failures += failures;
+            if (target) seen.targets?.add(target);
+            made?.forEach((file) => seen.made?.add(file));
         }
-        else kinds.push({
-            label, failedLabel, allFailed: failed, failures: failed ? n : 0, id, count: n, tool: failedLabel ? row.tool : undefined,
-            writes: row.type === 'tool' && !!row.tool && FILE_WRITING_TOOLS.has(bareToolName(row.tool)),
-        });
+        else kinds.push({ label, failedLabel, id, count: Math.max(n, 1), failures, targets: target ? new Set([target]) : undefined, made, tool: failedLabel ? row.tool : undefined });
     }
-    // Written once per language, so a bracketed locale brackets the whole line, not each piece.
-    return t.compose((sayIn) => {
-        if (kinds.length === 0) return sayIn('activity.thoughtThrough');
-        const parts = kinds.slice(0, SUMMARY_KINDS).map((k, i) => {
-            // "Saved to memory" over calls that all failed would claim they worked.
-            const shown = k.allFailed && k.failedLabel ? k.failedLabel : k.label;
-            const label = sayIn(shown.ref, shown.params);
-            const text = i === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1);
-            // "Wrote file ×5, 4 failed" would claim four files nobody has: a save counts only the ones made.
-            const made = k.writes && !k.allFailed ? k.count - k.failures : k.count;
-            const counted = made > 1 ? `${text} ×${made}` : text;
-            // "Ran command ×3" over one that failed would hide the failure.
-            const some = k.failedLabel && !k.allFailed && k.failures > 0;
-            const withFailures = some ? sayIn('activity.someFailed', { text: counted, n: k.failures }) : counted;
-            const refused = k.tool ? notSaved.get(k.tool) : undefined;
-            return refused ? sayIn('activity.someNotSaved', { text: withFailures, n: refused }) : withFailures;
-        });
-        const list = parts.join(sayIn('activity.summarySep'));
-        const rest = kinds.length - parts.length;
-        return rest > 0 ? sayIn('activity.summaryMore', { list, n: rest }) : list;
+    // "Saved 1 thing to memory, 1 failed" would claim it saved; a kind that only failed says so in its own words.
+    const allFailed = (k: (typeof kinds)[number]) => !!k.failedLabel && k.failures === k.count;
+    const failed = kinds.reduce((n, k) => n + (allFailed(k) ? 0 : k.failures), 0);
+    const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+    if (kinds.length === 0) return sayIn('activity.thoughtThrough');
+    const phrase = (k: (typeof kinds)[number]): string => {
+        const label = allFailed(k) ? k.failedLabel! : k.label;
+        // "Wrote 5 files, 4 failed" would claim four files nobody has.
+        const onlyMade = !!k.made && !allFailed(k);
+        const count = onlyMade ? k.count - k.failures : k.count;
+        const things = (onlyMade ? k.made : k.targets)?.size ?? count;
+        let text: string;
+        if (things >= count) text = countedPhrase(label, count, sayIn);
+        // "Read web page 4 times", not "Read 4 web pages", when it was one page.
+        else if (things === 1) text = sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n: count });
+        else text = countedPhrase(label, things, sayIn);
+        const refused = k.tool ? notSaved.get(k.tool) : undefined;
+        return refused ? sayIn('activity.someNotSaved', { text, n: refused }) : text;
+    };
+    const parts = kinds.slice(0, SUMMARY_KINDS).map((k, i) => {
+        const text = phrase(k);
+        return i === 0 ? text : lower(text);
     });
+    const list = parts.join(sayIn('activity.summarySep'));
+    const rest = kinds.length - parts.length;
+    const said = rest > 0 ? sayIn('activity.summaryMore', { list, n: rest }) : list;
+    // "Ran 3 commands" alone would hide that one of them failed.
+    if (failed === 0) return said;
+    return `${said}${sayIn('activity.summarySep')}${sayIn(answered ? 'activity.summaryUnworked.other' : 'activity.summaryFailed.other', { n: failed })}`;
+}
+
+export function declinedCall(r: ActivityRow): boolean {
+    return r.type === 'tool' && !!(r.declined || r.refused || r.autoDeclined || r.skipped);
 }
 
 /** A failed call the agent recovered from stays folded; a turn-level error never hides behind a click. */

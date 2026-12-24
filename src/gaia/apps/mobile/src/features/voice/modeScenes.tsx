@@ -14,11 +14,13 @@ import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
+import type { ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useVoiceStore } from '@/state/voice';
 import { Screen, SheetScope, UIProvider } from '@/ui';
 
 import { AssistantBubble } from '../chat/messages/AssistantBubble';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
+import { ConsentSheet } from '../cloud-consent/CloudConsentHost';
 import { FakeSpeech } from './fakeSpeech';
 import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
@@ -60,6 +62,8 @@ interface VoiceScene {
     readSettingsFails?: unknown;
     prompt?: boolean | 'long';
     sheet?: 'work' | 'settings';
+    /** The cloud question, over voice mode or its open sheet. */
+    consent?: boolean;
     /** Five minutes of standby, without waiting five minutes. */
     standbyPauseMs?: number;
     /** Stops at warming: the settings never arrive. */
@@ -107,6 +111,8 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
     muted: { play: (_stage, c) => c.toggleMute() },
     'work-sheet': { sheet: 'work', play: (stage) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' }))) },
     'quick-settings': { sheet: 'settings' },
+    'cloud-ask': { consent: true, play: ({ speech }) => (speech.emitPartial(ASK), speech.emitFinal(ASK)) },
+    'cloud-ask-over-sheet': { consent: true, sheet: 'settings' },
     approval: {
         prompt: true,
         play: (stage) => {
@@ -132,6 +138,7 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
 
 export const VOICE_SCENE_NAMES = Object.keys(VOICE_SCENES);
 
+const CLOUD_ASK: ConsentAsk = { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm-5p2', network: null } };
 const NOW = Date.now();
 const PROMPT: GaiaNotification = {
     id: 'c1', type: 'permission_request', agentId: 'gaia', agentName: 'GAIA', title: '', message: '', timestamp: NOW, read: false, dismissed: false,
@@ -192,7 +199,7 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
         standbyPauseMs: scene.standbyPauseMs,
     });
     const feed = (...events: StreamEvent[]) => {
-        for (const e of events) if (tap) feedTap(tap, e);
+        for (const e of events) if (tap) feedTap(tap, e, t);
     };
     return { speech, loop: { ...loop, feed } };
 }
@@ -227,6 +234,7 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
                         {/* The sheets render under this scene's fake PC, not the app's. */}
                         <SheetScope>
                             <VoiceScreen key={name} actions={actions} prompt={prompt} onBackToChat={() => undefined} onClose={() => undefined} initialSheet={scene.sheet} />
+                            {scene.consent ? <ConsentSheet ask={CLOUD_ASK} onAnswer={() => undefined} /> : null}
                         </SheetScope>
                     </UIProvider>
                 </SpeechOverride.Provider>

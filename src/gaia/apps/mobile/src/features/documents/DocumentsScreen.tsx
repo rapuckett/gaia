@@ -8,6 +8,7 @@ import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 
 import type { DocumentListResponse } from '@/api/client.types';
+import { GaiaConsentDeclinedError } from '@/api/errors';
 import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, useLoadGate, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
@@ -131,7 +132,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const onRetry = (id: string) => {
         action.dismiss();
-        reindex.mutate(id, { onError: (e) => action.report(plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
+        reindex.mutate(id, { onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
     };
     const onRemove = (id: string) => {
         action.dismiss();

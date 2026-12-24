@@ -919,6 +919,7 @@ def test_a_scratch_script_named_another_way_is_still_asked_about(folders):
     if not spellings:
         pytest.skip("this host has no other spelling of a local path")
     agent, handler = scratch_mod._agent(folders)
+    (project / "tool.py").write_text("print(1)", encoding="utf-8")
     # A broader grant from outside scratch must not reach it either.
     scratch_mod._drive(
         agent,

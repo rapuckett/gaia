@@ -9,7 +9,7 @@ import { ref } from '@webui/i18n/registry';
 import type { GoalPriority } from '@/api/client.types';
 import { useCreateGoal } from '@/data';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Button, Notice, Row, SegmentedControl, Sheet, Stack, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { Button, Notice, Row, SegmentedControl, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 
 import { PRIORITY_CHOICES } from './goalText';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -111,6 +111,9 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
                     }))}
                     testID="goals-create-priority"
                 />
+                <Text role="caption" tone="muted">
+                    {t('mobileApp.cloudConsent.runsLater')}
+                </Text>
                 {createFailure ? <Notice tone="danger" message={createFailure.text} detail={createFailure.detail} /> : null}
             </Stack>
         </Sheet>

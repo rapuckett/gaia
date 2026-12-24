@@ -14,10 +14,13 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useActiveModel, useLocalModels, useSessions, useSetNetworkPolicy, useSettings, useSystemStatus } from '@/data';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { openLinkFromPress } from '@/platform/openLink';
 import { useWaitsForPc } from '@/state/pcReach';
-import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
-import { Archive, Check, Copy } from '@/ui/icons';
+import { Card, Disclosure, Icon, IconButton, ListRow, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
+import { Archive, Check, Copy, ExternalLink } from '@/ui/icons';
 
+import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
+import { AllowedProviders } from '@/features/cloud-consent';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { groupOfSection } from '../groups';
 import { PcOnlyNotice } from '../PcOnlyNotice';
@@ -243,14 +246,24 @@ function TroubleshootingReport() {
 
 /** Where data lives and goes, and how to delete it. */
 export default function Privacy() {
+    const t = useT();
     return (
-        <Stack gap="lg" padding="lg">
-            <LocalOnly />
-            <WhereYourDataIs />
-            <TroubleshootingReport />
-            <PrivacyUndo />
-            <PrivacyRetention />
-            <DeleteChats />
-        </Stack>
+        <>
+            <Stack gap="lg" padding="lg">
+                <LocalOnly />
+                <WhereYourDataIs />
+                <AllowedProviders />
+                <TroubleshootingReport />
+                <PrivacyUndo />
+                <PrivacyRetention />
+                <DeleteChats />
+            </Stack>
+            <ListRow
+                testID="privacy-policy-link"
+                title={t('mobileApp.about.privacy')}
+                trailing={<Icon icon={ExternalLink} size="sm" tone="muted" />}
+                onPress={() => openLinkFromPress(PRIVACY_POLICY_URL, { inApp: true })}
+            />
+        </>
     );
 }

@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { MessageKey, MessageRef } from '../../i18n/registry';
-import { tEn } from '../../i18n/translator';
+import { plainTranslator, tEn } from '../../i18n/translator';
 import type { AgentStep } from '../../types';
 import {
     allCallsFailed, argRows, argsAreRows, autoApprovalMode, bareToolName, compactNarration,
@@ -62,10 +62,10 @@ describe('toolRowText', () => {
 
     it('says what happened to a call that never ran', () => {
         const narration = 'Reading file: a.txt';
-        expect(toolRowText(tool('read_file', { narration, declined: true }))).toBe('You declined: Reading file');
-        expect(toolRowText(tool('read_file', { narration, timedOut: true }))).toBe('Timed out, nothing ran: Reading file');
-        expect(toolRowText(tool('read_file', { narration, refused: true }))).toBe('Blocked by GAIA: Reading file');
-        expect(toolRowText(tool('read_file', { narration, autoDeclined: true }))).toBe('Not run, not needed for this request: Reading file');
+        expect(toolRowText(tool('read_file', { narration, declined: true }))).toBe('You declined: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, timedOut: true }))).toBe('Timed out, nothing ran: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, refused: true }))).toBe('Blocked by GAIA: Reading file: a.txt');
+        expect(toolRowText(tool('read_file', { narration, autoDeclined: true }))).toBe('Not run, not needed for this request: Reading file: a.txt');
         expect(toolRowText(tool('remember', { narration, skipped: true }))).toBe('Nothing was saved to memory');
     });
 
@@ -92,9 +92,9 @@ describe('toolRowText', () => {
     });
 
     it('shows the narration, shortened to the part that differs', () => {
-        expect(toolRowText(done('search_web', { narration: 'Searching web: cats' }))).toBe('Searching web: cats');
+        expect(toolRowText(done('search_web', { narration: 'Searching web: cats' }))).toBe('Searched web: cats');
         const url = 'https://www.example.com/docs/guides/very/long/path/more/page.html';
-        expect(toolRowText(done('fetch_page', { narration: `Reading web page: ${url}` }))).toBe('Reading web page: example.com/…/page.html');
+        expect(toolRowText(done('fetch_page', { narration: `Reading web page: ${url}` }))).toBe('Read web page: example.com/…/page.html');
     });
 });
 
@@ -283,8 +283,8 @@ describe('stepsSummary', () => {
     });
 
     it('counts repeated steps, and names failures among them', () => {
-        expect(stepsSummary([{ ...done('read_file'), count: 3 } as ActivityRow])).toBe('Read file ×3');
-        expect(stepsSummary([done('read_file'), tool('read_file', { success: false })])).toBe('Read file ×2 (1 failed)');
+        expect(stepsSummary([{ ...done('read_file'), count: 3 } as ActivityRow])).toBe('Read file 3 times');
+        expect(stepsSummary([done('read_file'), tool('read_file', { success: false })])).toBe('Read 2 files, 1 failed');
         expect(stepsSummary([tool('run_shell_command', { success: false })])).toBe('Running command failed');
     });
 
@@ -298,16 +298,16 @@ describe('stepsSummary', () => {
 
     it('counts only the files a save made, and never a cut-off save as done', () => {
         const writes = [done('write_file'), ...[1, 2, 3, 4].map(() => tool('write_file', { success: false }))];
-        expect(stepsSummary(writes)).toBe('Wrote file (4 failed)');
-        expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote file ×2 (1 failed)');
-        expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed ×2');
+        expect(stepsSummary(writes)).toBe('Wrote 1 file, 4 failed');
+        expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote 2 files, 1 failed');
+        expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed 2 times');
         expect(stepsSummary([tool('write_file')])).toBe("Writing file didn't finish");
-        expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file didn't finish");
+        expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file: a.txt didn't finish");
         expect(toolRowText(tool('read_file', { narration: 'Reading file: a.txt' }))).toBe('Reading file: a.txt');
     });
 
     it('counts a refused save on the save that went through', () => {
-        expect(stepsSummary([done('remember'), done('remember', { skipped: true })])).toBe('Saved to memory (1 not saved)');
+        expect(stepsSummary([done('remember'), done('remember', { skipped: true })])).toBe('Saved 1 thing to memory (1 not saved)');
     });
 
     it('says what happened to calls that never ran, and other turn events', () => {
@@ -319,9 +319,24 @@ describe('stepsSummary', () => {
         expect(stepsSummary([step({ type: 'policy_alert' })])).toBe('Blocked by policy');
     });
 
+    it('says one thing in the singular on iPhones, whose engine has no Intl.PluralRules', () => {
+        const saved = Intl.PluralRules;
+        delete (Intl as any).PluralRules;
+        try {
+            expect(stepsSummary([done('index_documents'), done('query_documents')])).toBe('Added documents, searched your documents');
+            expect(stepsSummary([done('read_file'), done('search_web')])).toBe('Read 1 file, searched the web');
+            expect(stepsSummary([done('read_file'), done('read_file')])).toBe('Read 2 files');
+            expect(stepsSummary([done('read_file')], plainTranslator('pt-BR'))).toBe('Leu 1 arquivo');
+            expect(tEn('activity.cmd.more.other', { title: 'Checking git', n: 1 })).toBe('Checking git and 1 more step');
+            expect(tEn('activity.cmd.more.other', { title: 'Checking git', n: 2 })).toBe('Checking git and 2 more steps');
+        } finally {
+            (Intl as any).PluralRules = saved;
+        }
+    });
+
     it('names the first three kinds, then how many more', () => {
         const rows = [done('read_file'), done('search_web'), step({ type: 'plan', planSteps: ['a'] }), step({ type: 'error', label: 'boom' })];
-        expect(stepsSummary(rows)).toBe('Read file, searched web, made a plan and 1 more');
+        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, made a plan and 1 more');
     });
 });
 

@@ -39,6 +39,20 @@ describeNative('a download the user waited on', () => {
     });
 });
 
+describeNative('the folded line over a call that failed', () => {
+    const steps = [call(1), call(2, { tool: 'search_web', narration: 'Searching web', success: false })];
+
+    it('says it calmly once GAIA went on and answered', async () => {
+        await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Ran 1 command, tried searching the web')).toBeTruthy();
+    });
+
+    it('says it failed on a turn that stopped short', async () => {
+        await render(<ActivityTimeline steps={steps} stoppedShort />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Ran 1 command, searching web failed')).toBeTruthy();
+    });
+});
+
 describeNative('a gated call GAIA turned down unasked', () => {
     it('says so, apart from a decline by the person and from a timeout', async () => {
         const steps = [
@@ -48,7 +62,7 @@ describeNative('a gated call GAIA turned down unasked', () => {
         ];
         await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getByRole('button'));
-        expect(screen.getByText('Not run, not needed for this request: Running command')).toBeTruthy();
+        expect(screen.getByText('Not run, not needed for this request: Running echo')).toBeTruthy();
         expect(screen.getByText(/^You declined: /)).toBeTruthy();
         expect(screen.getByText(/^Timed out, nothing ran: /)).toBeTruthy();
     });
@@ -190,7 +204,7 @@ describeNative('a refused memory save beside a kept one', () => {
         const save = (id: number, extra: Partial<AgentStep>): AgentStep => call(id, { tool: 'remember', narration: `Saving ${id}`, ...extra });
         const steps = [save(1, { skipped: true, result: 'skipped: private chat' }), save(2, { result: 'stored' })];
         await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
-        screen.getByText('Saved to memory (1 not saved)');
+        screen.getByText('Saved 1 thing to memory (1 not saved)');
     });
 });
 

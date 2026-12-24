@@ -14,13 +14,16 @@ import { sendTurn, stopTurn } from '@/data/chatStream';
 import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
+import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
+import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useVoiceStore } from '@/state/voice';
 
+import { chatErrorInfo } from '../chat/chatErrors';
 import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
@@ -251,8 +254,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     const allowableRef = useRef<(() => string | null) | null>(null);
     const rearmRef = useRef<(() => void) | null>(null);
     // What hides the card: a sheet of voice mode's own, or another app or a system alert over this one.
-    const covers = useRef({ sheet: false, away: false });
-    const cover = useCallback((by: 'sheet' | 'away', on: boolean) => {
+    const covers = useRef({ sheet: false, consent: false, away: false });
+    const cover = useCallback((by: 'sheet' | 'consent' | 'away', on: boolean) => {
         const was = covers.current[by];
         covers.current[by] = on;
         if (was && !on) rearmRef.current?.();
@@ -277,16 +280,24 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     const failure = useVoiceStore((s) => s.error);
 
     const loop = useMemo(() => {
+        let declined = false;
         const pcHost: VoiceHost = {
             sendTurn(text, tap) {
                 if (!client) return false;
+                declined = false;
                 let ended = false;
                 const deps = { client, queryClient };
                 const sent = sendTurn(deps, chatId, text, {
                     replyStyle: 'voice',
+                    // Voice mode has said it failed, so none goes out by itself.
+                    keep: (unsent, error) => (isBusyRefusal(error) ? queueNotSent(chatId, unsent) : queueUnsent(chatId, unsent, error)),
+                    onDeclined: (unsent) => {
+                        declined = true;
+                        returnToDraft(chatId, unsent);
+                    },
                     tap: (event) => {
                         if (event.type === 'done' || event.type === 'error') ended = true;
-                        feedTap(tap, event);
+                        feedTap(tap, event, t);
                     },
                 });
                 if (!sent) return false;
@@ -298,11 +309,13 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     queueMicrotask(() => {
                         if (ended) return;
                         ended = true;
-                        tap.error();
+                        const error = useChatStreamStore.getState().turns[chatId]?.error;
+                        tap.error(error ? chatErrorInfo(error, t).text : undefined);
                     });
                 });
                 return true;
             },
+            failedAs: () => (declined ? 'mobileApp.cloudConsent.voiceNotSent' : null),
             stopTurn() {
                 if (client) stopTurn({ client, queryClient }, chatId);
             },
@@ -312,7 +325,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 open.onAnswer(allow ? 'once' : 'deny', settled);
                 return true;
             },
-            allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),
+            allowable: () => (covers.current.sheet || covers.current.consent || covers.current.away ? null : (allowableRef.current?.() ?? null)),
             notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet'),
             screenReader: () => screenReader.current,
         };
@@ -344,6 +357,13 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         loop.start();
         return () => loop.close();
     }, [loop, target]);
+
+    // The cloud question is answered by a tap: nothing said meanwhile may be sent or taken for an answer.
+    const consentOpen = useCloudConsentPrompt((s) => s.asks.length > 0);
+    useEffect(() => {
+        cover('consent', consentOpen);
+        loop.hold(consentOpen);
+    }, [consentOpen, loop, cover]);
 
     // Android's `blur` can't help here: this modal's own window already has the focus it reports on.
     useEffect(() => {

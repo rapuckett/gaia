@@ -9,7 +9,6 @@ import {
     requiresFreshConsent,
     repeatedAllowCount,
     PATH_ACCESS_TOOL,
-    PROJECT_TRUST_TOOL,
     allowButtonKey,
     permissionPromptText,
     alwaysCommandScopeRef,
@@ -43,6 +42,8 @@ import {
     SCOPE_COMMAND_CHARS,
     chatOnlyScope,
     exactCommandRef,
+    mailBccOnly,
+    mailFieldEmpty,
     mcpCall,
     mcpAlwaysLabel,
     PLAIN_TITLES,
@@ -58,6 +59,7 @@ import {
     shownScript,
     splitCommandSummary,
     splitMailHeader,
+    unlistedToolName,
     recipientArgs,
     summarizeField,
     type MailHeader,
@@ -148,13 +150,11 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const key = new Map(MAIL_FIELDS);
-    // Everyone a send reaches by Bcc alone is the unusual case: the To and Cc rows are empty.
-    const people = (label: string) => header.fields.some(([l, v]) => l === label && v.trim() !== '');
-    const bccOnly = people('Bcc') && !people('To') && !people('Cc');
+    const bccOnly = mailBccOnly(header);
     return (
         <dl className="perm-card-facts perm-mail-header" data-testid="perm-mail-header">
             {header.fields.map(([label, value], i) => {
-                const none = (label === 'To' || label === 'Cc') && value.trim() === '';
+                const none = mailFieldEmpty(label, value);
                 return (
                     <Fragment key={i}>
                         <dt>{t(key.get(label)!)}</dt>
@@ -406,7 +406,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     const headRef = useRef<HTMLDivElement>(null);
-    const headMore = useMoreBelow(headRef, [notification]);
+    const bodyMore = useMoreBelow(headRef, [notification]);
+    // A file card's explanation sits below its scrolling list, in view, so only its fade says the list goes on.
+    const filesCard = !!askedFiles(notification);
+    const headMore = bodyMore && !filesCard;
     // The "scroll" caption's slot is kept only for a body that overflows once the card has settled, measured once.
     // A body that overflows later gets it then, growing in, and the buttons wait again.
     const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
@@ -414,7 +417,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     useLayoutEffect(() => {
         const head = headRef.current;
         if (!head) return;
-        const overflows = () => head.scrollHeight - head.clientHeight > 1;
+        const overflows = () => !filesCard && head.scrollHeight - head.clientHeight > 1;
         // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
         const entering = enteringAnimations(cardRef.current);
         if (!entering.length) {
@@ -537,10 +540,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ? splitCommandSummary(notification.summary ?? '')
         : null;
     const mail = exactText ? splitMailHeader(exactText) : null;
-    const isPath = notification.tool === PATH_ACCESS_TOOL;
     const connector = mcpCall(notification);
     // Neither a title of its own nor a connector's: the card says so and names the tool.
-    const unlisted = !connector && !asked && !isPath && notification.tool !== PROJECT_TRUST_TOOL && !!notification.tool && !PLAIN_TITLES[notification.tool];
+    const unlisted = unlistedToolName(notification);
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { heading, question } = permissionPromptText(notification, t, (s) => markLtr(visibleStrict(s)));
     // A re-run of a call the user declined (#9855): the backend says what was
@@ -733,14 +735,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
         >
-            <div ref={headRef} className={`perm-card-head${headMore ? ' has-more' : ''}`} data-testid="perm-card-head">
+            <div ref={headRef} className={`perm-card-head${bodyMore ? ' has-more' : ''}`} data-testid="perm-card-head">
                 <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
                 <div className="perm-card-text">
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
                         <MarkedText text={heading} />
                     </h2>
                     {connector && <ConnectorRows call={connector} />}
-                    {unlisted && <UnknownToolRow name={notification.toolLabel || notification.tool || ''} />}
+                    {unlisted && <UnknownToolRow name={unlisted} />}
                     {/* Deny-only: why, before the part of the call it can't show. */}
                     {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {/* Said first: why this call is unusual, before what it would run.

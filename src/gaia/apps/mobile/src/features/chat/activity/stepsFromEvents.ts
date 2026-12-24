@@ -4,7 +4,7 @@
 import type { AgentStep, StreamEvent } from '@webui/types';
 import { isEchoOfFailedTool } from '@webui/utils/chatStream';
 import { agentEventToStep, CONFIRM_TIMEOUT_PHASE, isProgressTick, statusText } from '@webui/utils/streamSteps.core';
-import { toolResultUpdates } from '@webui/utils/toolEvents.core';
+import { toolArgsUpdates, toolResultUpdates } from '@webui/utils/toolEvents.core';
 
 import type { Translate } from '@/i18n/useT';
 import { arrivalOf } from '@/state/eventArrival';
@@ -79,12 +79,9 @@ export function stepsFromEvents(events: readonly StreamEvent[], t: Translate): A
             case 'tool_result':
                 updateLastTool(toolResultUpdates(event));
                 break;
-            case 'tool_args': {
-                const hasArgs = !!event.args && Object.keys(event.args).length > 0;
-                const detail = event.detail || (hasArgs ? JSON.stringify(event.args) : '');
-                updateLastTool({ ...(detail ? { detail } : {}), ...(event.narration ? { narration: event.narration } : {}) });
+            case 'tool_args':
+                updateLastTool(toolArgsUpdates(event));
                 break;
-            }
             case 'skill_use': {
                 const made = event.how === 'model' ? null : agentEventToStep(event, ids, t);
                 if (!made) break;

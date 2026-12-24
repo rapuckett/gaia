@@ -6,7 +6,7 @@ import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { TextInput, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -14,7 +14,7 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { markTurn } from '@/features/audio/talkBack';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
-import type { GaiaError } from '@/api/errors';
+import { GaiaConsentDeclinedError, type GaiaError } from '@/api/errors';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -25,7 +25,7 @@ import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { useUndecidedSends } from '@/state/undecidedSends';
-import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
+import { ErrorState, Notice, Presence, Screen, Stack, Text } from '@/ui';
 import { useReachToSend } from '@/features/setup/gateReach';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
@@ -148,7 +148,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // Messages typed while GAIA starts, the PC can't be reached or a reply runs go out one by one after it; after Stop they return to the box.
     // Not yet read is not "started", so what waits stays; a failed read lets it try and say why it can't.
     const sendable = !statusUnread && !waits && !queue.returning && !queue.busyRetry && undecided.length === 0 && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
-    const { flush, restore, returning } = queue;
+    const { flush, restore, returning, notSent } = queue;
+    useEffect(() => {
+        if (notSent) AccessibilityInfo.announceForAccessibility(t('mobileApp.cloudConsent.voiceNotSent'));
+    }, [notSent, t]);
     const { refresh } = useChatRecovery(sessionId, pcAnsweredAt);
     const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
@@ -182,6 +185,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 // Back in the box, so nothing typed is lost; an expired question says so in its card.
                 queue.setDraft((prev) => (prev.trim() ? `${message}\n\n${prev}` : message));
                 if (isQuestionGone(err)) return;
+                if (err instanceof GaiaConsentDeclinedError) {
+                    setActionError({ text: t('queue.notSentBare') });
+                    return;
+                }
                 const failed = describeHttpFailure(err, t);
                 setActionError(
                     failed.detail
@@ -338,6 +345,13 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                     />
                     <View onLayout={(e) => spaceIs('below', e.nativeEvent.layout.height)} testID="chat-footer-below">
                         <View onLayout={(e) => spaceIs('notices', e.nativeEvent.layout.height)}>
+                            <Presence show={notSent && !busy} kind="height">
+                                <Stack paddingX="lg" paddingY="xs">
+                                    <Text role="label" tone="secondary" testID="consent-not-sent">
+                                        {t('mobileApp.cloudConsent.voiceNotSent')}
+                                    </Text>
+                                </Stack>
+                            </Presence>
                             <OfflineNotice sessionId={sessionId} live={busy} />
                             <ContextWarning usage={context.usage} sessionId={sessionId} />
                         </View>

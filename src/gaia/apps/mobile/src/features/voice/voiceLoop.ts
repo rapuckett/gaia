@@ -11,9 +11,11 @@
 import { Platform } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
-import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from '@webui/voice/conversationRules.core';
-import { VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, spokenApproval } from '@webui/voice/conversationRules.core';
+import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
+import { classifyChatError } from '@webui/utils/streamErrors.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
+import { toolResultUpdates } from '@webui/utils/toolEvents.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
 import type { StreamEvent, VoiceSettings, VoiceSettingsUpdate } from '@/api/client.types';
@@ -27,6 +29,9 @@ import { voiceErrorText } from './voiceErrors';
 
 /** In standby this long without hearing "Hey GAIA", voice mode pauses like Pause does. */
 export const STANDBY_PAUSE_MS = 5 * 60_000;
+
+/** How long after GAIA's voice stops a yes may begin: the speaker's buffer, then the recognizer's lag to its first partial. */
+export const ANSWER_TAIL_MS = 1000;
 
 /** The shortest pause that ends an utterance: a phone's recognizer sends partials less often than the PC's. */
 export const ENDPOINT_FLOOR_MS = 1000;
@@ -56,6 +61,8 @@ const BARGE_IN_WORDS = 2;
 export interface VoiceHost {
     /** Send `text` as this chat's next message, spoken style. False when the chat can't take it now. */
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
+    /** Why the last turn failed, when it has a line of its own; null for the general one. */
+    failedAs?(): MessageKey | null;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
     /** Answer this chat's open permission prompt; false when there is none. `settled` is told once the PC took the answer (null), or why not and whether the prompt still waits. */
@@ -96,10 +103,10 @@ export interface VoiceLoopDeps {
 }
 
 /** Feeds a chat stream event to the voice tap the way the desktop's stream callbacks do. */
-export function feedTap(tap: VoiceTurnTap, event: StreamEvent): void {
+export function feedTap(tap: VoiceTurnTap, event: StreamEvent, t: Translate): void {
     if (event.type === 'chunk' || event.type === 'answer') tap.chunk(event);
     else if (event.type === 'done') tap.done(event);
-    else if (event.type === 'error') tap.error();
+    else if (event.type === 'error') tap.error(classifyChatError(new Error(event.content || 'Unknown error'), t).text);
     else tap.agentEvent(event);
 }
 
@@ -167,10 +174,16 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
+    /** A sheet needs an answer on screen: the recognizer stays off until it is gone. */
+    let held = false;
+    /** The request the open question is about. */
+    let askedId: string | undefined;
     /** What a yes could allow when the words being heard were begun: when the recognizer first hears speech, or at the press in push to talk. */
     let begunOn: string | null = null;
     let begun = false;
     let begunAt = 0;
+    /** They began after GAIA finished asking, with the room quiet since. */
+    let afterSpeech = false;
     /** GAIA's voice may be in what is being heard: it talked while the words were said, or just before. */
     let overVoice = false;
     /** When GAIA last fell silent. */
@@ -211,6 +224,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     const pushToTalk = () => get().pushToTalk;
     const wakeWord = () => !!status?.wake_word && !pushToTalk();
     const speaking = () => started.length > ended;
+    /** Whether GAIA has finished asking and the room has been quiet since. */
+    const clearToAnswer = () => asking && queued.length === ended && Date.now() - quietSince >= ANSWER_TAIL_MS;
 
     function emitLevels(): void {
         for (const listener of levelListeners) listener(levels);
@@ -267,7 +282,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
 
     /** Listens whenever the floor is open: hands-free between turns and while GAIA speaks, push to talk only while held. */
     function listen(): void {
-        if (!alive || !running || listening || userPaused || get().error) return;
+        if (!alive || !running || held || listening || userPaused || get().error) return;
         if (pushToTalk() && !get().holding) return;
         const id = current;
         listening = true;
@@ -275,6 +290,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             begun = false;
             begunOn = null;
             overVoice = false;
+            afterSpeech = false;
         }
         speech.listen({ tag: deps.tag, partials: true }).catch((err: unknown) => {
             if (current !== id) return;
@@ -312,6 +328,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         begunAt = Date.now();
         overVoice = !pushToTalk() && voiceInRoom();
         begunOn = overVoice ? null : host.allowable();
+        afterSpeech = clearToAnswer();
     }
 
     function onSpeechStart(): void {
@@ -411,6 +428,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         ended += 1;
         lightCaptions();
         if (speaking() || ended < queued.length) return;
+        quietSince = Date.now();
         levels.speech = 0;
         emitLevels();
         if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
@@ -467,7 +485,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         spokenSoFar = '';
         spokeThisTurn = false;
         answerRow = null;
-        set({ turnRunning: true, phase: 'thinking', caption: null });
+        set({ turnRunning: true, waiting: false, phase: 'thinking', caption: null });
         // A turn outlives the screen when voice mode closes mid-answer; it then writes nothing here.
         const own =
             <A extends unknown[]>(fn: (...args: A) => void) =>
@@ -503,24 +521,46 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     }
                 }),
                 toolStarted: own((step) => {
-                    addRow({ kind: 'tool', text: '', tool: step.tool, label: toolRowText(step, t), done: false });
-                    set((s) => ({ tools: s.tools + 1 }));
+                    addRow({ kind: 'tool', text: '', tool: step.tool, step, label: toolRowText(step, t), done: false });
                 }),
-                needsYou: own((kind) => {
+                toolDetailed: own((updates) => {
+                    const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
+                    if (!row?.step) return;
+                    const step = { ...row.step, ...updates };
+                    patchRow(row.id, { step, label: toolRowText(step, t) });
+                }),
+                needsYou: own((kind, id) => {
                     // A permission can be answered out loud; a question card is answered on screen.
                     const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
-                    if (kind === 'permission') setAsking(true);
+                    if (kind === 'permission') {
+                        askedId = id;
+                        setAsking(true);
+                    }
+                    set({ waiting: true });
                     note(key);
                     sayLine(key);
                     deps.announce(t(key));
                 }),
-                toolFinished: own((result, ok) => {
+                resumed: own(() => set({ waiting: false })),
+                toolFinished: own((result, ok, event) => {
                     setAsking(false);
                     // A setting GAIA just changed is heard in this very reply.
                     if (ok) refreshSettings();
                     const row = [...get().log].reverse().find((r) => r.kind === 'tool' && !r.done);
                     const image = ok ? imageIn(result) : undefined;
-                    if (row) patchRow(row.id, { done: true, ok, ...(result ? { result } : {}), ...(image ? { image } : {}) });
+                    if (!row) return;
+                    // Worded from the finished step, so it reads as the chat's row does.
+                    const step = row.step && {
+                        ...row.step,
+                        ...(event.type === 'tool_result' ? toolResultUpdates(event) : { active: false, success: ok }),
+                    };
+                    patchRow(row.id, {
+                        done: true,
+                        ok,
+                        ...(step ? { step, label: toolRowText(step, t) } : {}),
+                        ...(result ? { result } : {}),
+                        ...(image ? { image } : {}),
+                    });
                 }),
                 detail: own((detail) => {
                     const text = detail.trim();
@@ -547,11 +587,15 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function endTurn(outcome: TurnOutcome): void {
         setAsking(false);
         refreshSettings();
-        set({ turnRunning: false });
+        set({ turnRunning: false, waiting: false });
         replyComplete = true;
         if (outcome.failed) {
-            note('voice.turnFailed');
             bargeIn();
+            const why = host.failedAs?.();
+            const text = why ? t(why) : outcome.reason ? failureLine(t, outcome.reason) : t('voice.turnFailed');
+            addRow({ kind: 'note', text });
+            set({ caption: { kind: 'status', text, lit: Infinity } });
+            if (why) deps.announce(text);
         } else if (outcome.stopped) {
             // Stopped by the user's own new words: that turn follows, so no notice.
             if (!replacing) note('voice.stopped');
@@ -589,7 +633,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function whyNot(): MessageKey | false {
         if (host.allowable() === null) return host.notAllowed();
         if (readAloud()) return 'mobileApp.voice.answerOnScreen';
-        return overVoice || !begun ? 'mobileApp.voice.answerAgain' : host.notAllowed();
+        return overVoice || !begun || !afterSpeech ? 'mobileApp.voice.answerAgain' : host.notAllowed();
     }
 
     function onFinal(raw: string): void {
@@ -605,18 +649,25 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                 overVoice = true;
                 begunOn = null;
             }
+            const quietly = afterSpeech && !overVoice;
+            const verdict = spokenApproval({
+                text,
+                afterSpeech: quietly,
+                begunOn: begun && !readAloud() ? begunOn : null,
+                now: host.allowable(),
+                askedId,
+                spokenLines: [t.bare('voice.askYesNo'), t.bare('voice.yesOrNo')],
+            });
+            // Most likely GAIA's own voice, and asking again would answer itself: the card stays, and the phone keeps listening.
+            if (verdict === 'ignore' || (verdict === 'unclear' && !quietly && !pushToTalk())) return;
             addRow({ kind: 'user', text });
-            const answer = yesOrNo(text);
-            // A yes answers only what was in view, ready to allow, from its first word to its last.
-            const seen = answer !== true || (!readAloud() && begunOn !== null && begunOn === host.allowable());
-            // Neither, over GAIA's own voice: most likely that voice, and asking again would answer itself.
-            if (answer === null && overVoice && !pushToTalk()) return;
-            if (answer === null || !seen) {
-                const why = answer === null ? 'voice.yesOrNo' : whyNot();
+            if (verdict === 'unclear' || verdict === 'refused') {
+                const why = verdict === 'unclear' ? 'voice.yesOrNo' : whyNot();
                 if (why) sayLine(why);
                 else setAsking(false);
                 return;
             }
+            const answer = verdict === 'allow';
             setAsking(false);
             const sent = host.answerPermission(answer, (refusal) => {
                 if (!alive) return;
@@ -901,7 +952,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             if (!pushToTalk() || get().holding || get().error) return;
             // GAIA stops before the press counts, so only the user is heard.
             if (queued.length > ended) bargeIn();
-            begin();
+            // Words still being finalized from the last press keep that press as their start.
+            if (!listening) begin();
             userPaused = false;
             deps.haptic();
             set({ muted: false, holding: true, phase: 'listening', heard: '', heardPartial: true });
@@ -927,6 +979,16 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         pauseFor(by: Exclude<VoicePausedBy, 'user' | 'standby'>): void {
             if (!alive || get().phase === 'paused' || get().error) return;
             pause(by);
+        },
+
+        /** Stops listening while a sheet over voice mode waits for a tap, and listens again after. */
+        hold(on: boolean): void {
+            if (held === on) return;
+            held = on;
+            if (on) {
+                stopListening();
+                set({ heard: '', heardPartial: false });
+            } else listen();
         },
 
         resume,

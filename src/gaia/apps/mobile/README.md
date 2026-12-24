@@ -29,6 +29,8 @@ changing the app.
 | Chat | Messages waiting for GAIA to start, or for a PC that can't be reached, come back as Not sent after the app is closed, and go out only on Send again. The desktop keeps them waiting and sends them by itself. | A phone app can be closed for hours, so an old message shouldn't go out unasked when it opens again. |
 | Chat | The notifications list never allows a request. Its buttons are Open chat and Deny; the desktop's panel can answer in place. | The chat's card shows the whole request before you answer. |
 | Chat | Cards under an answer cover documents only (`.md`, `.markdown`, `.mdx`, `.txt`). The desktop also gives pictures and other files a card; on the phone those are in the session panel. | On a small screen, a card for every file would push the answer out of view. |
+| Chat | Before a message goes to a cloud model, the phone asks once for each provider and PC. Cancel leaves the message in its chat as Not sent; a new chat's first message and spoken words go back in the box. Files added to the library, and schedules and goals started from the phone, ask too. Memory cleanup never asks: the phone starts it only when the model runs on the PC. When the PC can't say where a model runs or where images are read, the phone asks each time. Settings › Safety and privacy lists what was allowed, with Ask again; schedules already made keep running. The desktop has no such question. | The phone sends to a PC whose model someone else may have picked, so it says where the words go before they leave. |
+| Chat | A reply's ⋯ menu has Report this answer, which opens a draft in the phone's own mail app. | The whole report is in the draft, to read and change before sending; the app sends nothing itself. |
 | Chat | The composer shows no memory chip; memory is a setting (Settings), and a private chat shows a Private chip. | A chip for the default state ("Remember across chats") told nobody anything; only the unusual state earns a chip. |
 | Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
 | Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
@@ -45,6 +47,9 @@ changing the app.
 | Settings | No automation alerts switch under Notifications yet; the phone doesn't deliver automation alerts. | A switch that does nothing would be worse than none, so it waits until the phone delivers them. |
 | Settings | There is no "Phones and tablets" row under Connectors. Pairing has its own screen. | The phone is the device being paired, so its pairing flow lives where a phone user starts it. |
 | Settings | Undo history is a disclosure inside Privacy (days and MB limits), not its own row under Safety and privacy. | The phone has no separate undo pane, so its limits live with the privacy settings. |
+| Settings | Settings › About shows no Beta badge; the desktop keeps it. Memory's BETA badge shows only in a build with the on-phone engine (TestFlight), not in the store build. | The App Store version is 1.0, and Apple doesn't accept apps presented as betas. |
+| Settings | About has no What's new link; the desktop has one. | It opens the PC app's releases, not the phone's. The App Store shows the phone's notes. |
+| Settings | Where the desktop's About has Report a problem (a new GitHub issue), the phone has Contact support, a mail draft to support@extropolis.ai, and points to Report this answer. | Someone who got the app from a store may have no GitHub account. |
 | Drawer | The "needs you / working / waiting" summary is a row of tappable chips: a tap scrolls to the first chat in that state and highlights it for a moment. The desktop shows a plain count line. | A phone's list is long and a thumb can't scan it, so the summary doubles as a way to jump. |
 | Drawer | Documents and Skills scroll away with the chat list; only the top bar and the search field stay fixed. | The sidebar is one narrow column, and pinned rows would leave the chat list too little room. |
 | Drawer | No Pages row: the desktop folds Memory, Usage, Scheduled, Connectors, Documents and Skills into one row (AMD #11375); the phone's drawer scrolls them away with the list instead. | Design ruled (2026-12-23) that scrolling away already gives the list its room on a phone. |
@@ -256,6 +261,12 @@ the native fingerprint needs a new build.
   xcframework named by `GAIA_OFFLINE_LLAMA_DIR`, and adds the increased-memory-limit entitlement. Without it the build is unchanged. See
   [`optional-modules/gaia-offline-engine/README.md`](optional-modules/gaia-offline-engine/README.md).
 - **Android C++ compiles** run at most `GAIA_BUILD_JOBS` (default 4) at a time in each module.
+- **Privacy manifests (iOS):** Apple requires one for SDWebImage and one for Hermes, and neither
+  prebuilt framework has it. `package.json` builds `expo-image` and SDWebImage from source
+  (`expo.autolinking.ios.buildFromSource`), so SDWebImage's own manifest comes along.
+  `plugins/withPrivacyManifests.js` puts `plugins/privacyManifests/hermes/PrivacyInfo.xcprivacy` in
+  the Hermes framework before it is signed. The build fails if either is missing from the app, or
+  if a new Hermes uses an API its manifest doesn't declare.
 - **iOS builds with fastlane:** `bundle exec fastlane ios check` (an unsigned simulator build),
   `ios device` and `ios sideload` (a signed build on your own iPhone). Every account value comes
   from environment variables; see [`fastlane/README.md`](fastlane/README.md).
