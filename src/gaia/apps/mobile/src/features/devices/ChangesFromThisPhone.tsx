@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { DEVICE_CHANGES_KEPT, useDeviceChanges, useLoadGate } from '@/data';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import type { DeviceChange } from '@/api/client.types';
-import { useLocaleCode, useT } from '@/i18n/useT';
+import { useLocaleCode, useT, timeWords } from '@/i18n/useT';
 import { relativeTime } from '@/features/notifications/notificationText';
 import { Button, Disclosure, ListSkeleton, Sheet, Stack, Text } from '@/ui';
 
@@ -26,7 +26,7 @@ function ChangeRow({ change, now, index }: { change: DeviceChange; now: number; 
             <Text role="ui">{title}</Text>
             {Number.isNaN(at) ? null : (
                 <Text role="caption" tone="muted">
-                    {relativeTime(at, now, t, locale)}
+                    {relativeTime(at, now, timeWords(t), locale)}
                 </Text>
             )}
             {detail ? (

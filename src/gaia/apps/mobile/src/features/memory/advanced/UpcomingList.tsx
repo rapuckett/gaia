@@ -6,22 +6,16 @@ import { View } from 'react-native';
 import { translator, type Translate } from '@webui/i18n/translator';
 import { formatRelativeDate, isOverdue, type TemporalItem } from '@webui/utils/memoryFormat.core';
 
-import { useT } from '@/i18n/useT';
+import { useT, timeWords } from '@/i18n/useT';
 import { Icon, Row, Stack, Text, useTheme } from '@/ui';
 import { CircleCheck, Clock, TriangleAlert } from '@/ui/icons';
 
 import { SectionEmpty, SectionTitle } from './SectionTitle';
 import { ContentText } from '../ContentText';
 
-/** The relative time in one language's words only, so the composed line brackets the English once. */
-function plainTranslator(code: string): Translate {
-    const base = translator(code);
-    return Object.assign((key: Parameters<Translate>[0], params?: Parameters<Translate>[1]) => base.bare(key, params), base);
-}
-
 /** "OVERDUE: yesterday" / "Due: in 2 days", each half with its own time words. */
 export function upcomingLine(t: Translate, dueAt: string, overdue: boolean): string {
-    return t.compose((say, code) => say(overdue ? 'mem.upcoming.overdue' : 'mem.upcoming.due', { when: formatRelativeDate(dueAt, plainTranslator(code)) }));
+    return t.compose((say, code) => say(overdue ? 'mem.upcoming.overdue' : 'mem.upcoming.due', { when: formatRelativeDate(dueAt, timeWords(translator(code))) }));
 }
 
 /** Items with a due time: overdue ones get a red edge and a warning icon, upcoming ones a yellow edge and a clock. */

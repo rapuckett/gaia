@@ -13,7 +13,7 @@ import type { FileEntry, QuickLink } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAddPcFiles, useBrowseFiles, useLoadGate, useSearchFiles, useSetupPreflight } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
-import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
+import { describeHttpFailure, useDirection, useT, timeWords } from '@/i18n/useT';
 import {
     ActionSheet,
     Badge,
@@ -328,7 +328,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                         const ext = extensionOf(item);
                         const unsupported = !isFolder && ext !== '' && !isExtensionSupported(ext);
                         const picked = selected.has(item.path);
-                        const when = item.modified ? formatTimestamp(item.modified, t) : '';
+                        const when = item.modified ? formatTimestamp(item.modified, timeWords(t)) : '';
                         const reason = narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle');
                         const subtitle = [isFolder ? '' : isolate(formatSize(item.size), 'ltr'), when].filter(Boolean).join(' · ');
                         return (

@@ -19,7 +19,7 @@ import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webu
 import { formatSize, middleTruncate } from '@webui/utils/format';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
-import { useT } from '@/i18n/useT';
+import { useT, timeWords } from '@/i18n/useT';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Text } from '@/ui';
 import { Eye, FileText, Link2, RotateCcw, Square, Trash2 } from '@/ui/icons';
@@ -52,7 +52,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const largeText = useLargeText();
     const [reasonOpen, setReasonOpen] = useState(false);
     const status = doc.indexing_status || 'complete';
-    const indexed = doc.indexed_at ? formatTimestamp(doc.indexed_at, t) : '';
+    const indexed = doc.indexed_at ? formatTimestamp(doc.indexed_at, timeWords(t)) : '';
     const full = doc.indexed_at ? formatFullTimestamp(doc.indexed_at, t) : '';
     const size = isolate(formatSize(doc.file_size), 'ltr');
     const running = isIndexing(status);

@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { formatRelativeDate, ROLE_KEYS } from '@webui/utils/memoryFormat.core';
 
 import { useConversationSearch, useMemoryConversation, useMemoryConversations, useSessions } from '@/data';
-import { useT } from '@/i18n/useT';
+import { useT, timeWords } from '@/i18n/useT';
 import { Badge, Card, Row, SearchField, Sheet, Spinner, Stack, Text } from '@/ui';
 import { MessageSquare } from '@/ui/icons';
 
@@ -61,7 +61,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
                                 {turn.content}
                             </ContentText>
                             <Text role="caption" tone="muted">
-                                {formatRelativeDate(turn.timestamp, t)}
+                                {formatRelativeDate(turn.timestamp, timeWords(t))}
                             </Text>
                         </Stack>
                     </Card>
@@ -96,7 +96,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
                                     {t.plural('mem.conv.turns', session.turn_count)}
                                 </Text>
                                 <Text role="caption" tone="muted">
-                                    {`· ${formatRelativeDate(session.last_activity, t)}`}
+                                    {`· ${formatRelativeDate(session.last_activity, timeWords(t))}`}
                                 </Text>
                             </Row>
                         </Stack>
