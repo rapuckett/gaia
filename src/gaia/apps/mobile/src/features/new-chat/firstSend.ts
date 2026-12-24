@@ -18,12 +18,9 @@ export interface FirstSendDeps {
     queueHeld: (sessionId: string, items: messageQueue.QueuedMessage[]) => void;
     // Takes what was typed since into the chat's box; false leaves it here.
     carryDraft?: (sessionId: string, text: string) => boolean;
-    // The chat holds the first message, so the choices it was made with are used up.
-    placed?: () => void;
     describeError: (err: unknown) => string;
     // The PC's own words for the failure, kept off the sentence `describeError` gives.
     describeDetail?: (err: unknown) => string | undefined;
-    firstNotSent: string;
 }
 
 export interface FirstSendState {
@@ -68,7 +65,6 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
 
     const opened = (id: string) => {
         void deps.flush(id);
-        deps.placed?.();
         const carried = state.text.trim() !== '' && deps.carryDraft?.(id, state.text) === true;
         set({ sending: false, open: id, ...(carried && { text: '' }) });
     };
@@ -101,11 +97,9 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
                 // The chat keeps it from here, so it must not come back in the box as well.
                 set({ unplaced: null });
                 if ((await sending) === false) {
-                    const failed = deps
-                        .takeHeld()
-                        .map((text) => ({ ...messageQueue.item(text, 'failed'), error: deps.firstNotSent }));
-                    deps.queueHeld(session.id, failed);
-                    set({ sending: false, open: session.id });
+                    // The chat keeps it as Not sent, and what was typed after it waits behind it there.
+                    deps.queueHeld(session.id, [{ ...messageQueue.item(message, 'failed'), error: '' }]);
+                    opened(session.id);
                     return;
                 }
                 opened(session.id);

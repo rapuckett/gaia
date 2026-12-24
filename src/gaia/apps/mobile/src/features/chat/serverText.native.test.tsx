@@ -93,7 +93,6 @@ describeNative('server text stays off the sentence in the chat area', () => {
             queueHeld: () => undefined,
             describeError: (err) => describeHttpFailure(err, t).text,
             describeDetail: (err) => describeHttpFailure(err, t).detail,
-            firstNotSent: '',
         });
         await flow.submit('hi', () => undefined);
         expect(flow.getState().error).toBe(t('mobileApp.error.httpNoDetail'));

@@ -18,7 +18,7 @@ import { createFirstSend, type FirstSendDeps } from './firstSend';
 // How often the start screen is asked for again while the assistant is unavailable.
 export const START_RETRY_MS = 15_000;
 
-export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'placed' | 'queueHeld' | 'takeHeld'>;
+export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
 
 export function useFirstSend(deps: NewChatDeps, initialText: string) {
     const t = useT();
@@ -26,7 +26,6 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
         ...deps,
         describeError: (err) => (folderRefusalNotice(err, t) ?? describeHttpFailure(err, t)).text,
         describeDetail: (err) => (folderRefusalNotice(err, t) ?? describeHttpFailure(err, t)).detail,
-        firstNotSent: t('newChat.firstNotSent'),
     });
     // The controller owns the box text, so it must outlive re-renders.
     const [send] = useState(() => createFirstSend(flowDeps(), initialText));

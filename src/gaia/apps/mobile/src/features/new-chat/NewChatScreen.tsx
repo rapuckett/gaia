@@ -16,7 +16,6 @@ import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/Harness
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
-import { useNewChatSwitches } from '@/features/composer/newChatChoices';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -48,6 +47,7 @@ import { showWarmUp } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
 import { useNewChatSender } from './useNewChatSender';
+import { usePageSwitches } from './usePageSwitches';
 import { usePcWarmUp } from './usePcWarmUp';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
@@ -120,16 +120,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     usePcWarmUp(!onPhone && !pcLost && reach === 'answered');
     const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
-    const { private: isPrivate, internet, mode } = useNewChatSwitches();
-    const setPrivate = (on: boolean) => useNewChatSwitches.setState({ private: on });
-    const setInternet = (on: boolean) => useNewChatSwitches.setState({ internet: on });
-    const setMode = (next: PermissionMode) => useNewChatSwitches.setState({ mode: next });
-    useEffect(() => {
-        if (!initialInternetOff) return undefined;
-        useNewChatSwitches.setState({ internet: false });
-        return () => useNewChatSwitches.setState({ internet: true });
-    }, [initialInternetOff]);
     const queue = useComposerQueue(null);
+    const inLine = queue.held.length > 0;
+    const { switches, change, claim, begin, reset } = usePageSwitches(inLine, { internet: !initialInternetOff });
+    const { private: isPrivate, internet, mode } = switches;
+    const setPrivate = (on: boolean) => change({ private: on });
+    const setInternet = (on: boolean) => change({ internet: on });
+    const setMode = (next: PermissionMode) => change({ mode: next });
     const memory = useMemorySettings();
     // What the PC adds to this screen comes in together, once, so the greeting moves at most once.
     const documentsQuery = useDocuments();
@@ -138,7 +135,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
     // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.
     // Messages already waiting keep the Private they were written under.
-    const makePrivate = isPrivate && (!memoryOff || queue.held.length > 0);
+    const makePrivate = isPrivate && (!memoryOff || inLine);
     const privateOption: ComposerOptions['private'] = {
         on: makePrivate,
         onChange: setPrivate,
@@ -151,8 +148,22 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const holdDocuments = useNextChatDocs((s) => s.add);
     const dropDocument = useNextChatDocs((s) => s.remove);
     const { space } = useTheme();
-    const { hold, holdForStart } = queue;
-    const sender = useNewChatSender(makePrivate || !memoryOff);
+    const { hold: holdInLine, holdForStart: waitForStart } = queue;
+    const hold = useCallback(
+        (text: string) => {
+            claim(makePrivate);
+            holdInLine(text);
+        },
+        [claim, makePrivate, holdInLine],
+    );
+    const holdForStart = useCallback(
+        (text: string) => {
+            claim(makePrivate);
+            waitForStart(text);
+        },
+        [claim, makePrivate, waitForStart],
+    );
+    const sender = useNewChatSender(() => begin(memoryOff));
     const { state, setText, submit, sendWaiting } = useFirstSend(
         {
             ...sender,
@@ -317,6 +328,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     useEffect(() => {
         if (state.open) onOpen(state.open);
     }, [state.open, onOpen]);
+    // The next new chat starts with the defaults again.
+    const [openedChat, setOpenedChat] = useState<string | null>(null);
+    if (state.open && state.open !== openedChat) {
+        setOpenedChat(state.open);
+        reset();
+    }
 
     const promptId = prompt?.id;
     const promptText = prompt?.text;
@@ -397,7 +414,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             header={<ScreenHeader />}
             footer={
                 <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={(item, index) => { claim(makePrivate); queue.reinsert(item, index); }} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">

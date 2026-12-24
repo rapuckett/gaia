@@ -35,7 +35,6 @@ function setup(overrides: { createSession?: () => Promise<{ id: string }>; deliv
         flush: async (id) => void flushed.push(id),
         queueHeld: (id, items) => queued.push({ id, items }),
         describeError: (err) => (err instanceof Error ? err.message : String(err)),
-        firstNotSent: 'The first message was not sent.',
     });
     const submit = (text: string) => flow.submit(text, (m) => held.push(m));
     return { fake, queued, flushed, held, flow, submit };
@@ -69,11 +68,12 @@ describe('first send', () => {
         expect(held).toEqual(['second']);
     });
 
-    it('shows held messages as failed when the first one could not start', async () => {
-        const { queued, held, flow, submit } = setup({ deliver: async () => false });
+    it('keeps the first message as failed in its chat, with those held following it, when it could not start', async () => {
+        const { queued, flushed, held, flow, submit } = setup({ deliver: async () => false });
         held.push('second');
         await submit('first');
-        expect(queued[0].items).toMatchObject([{ text: 'second', state: 'failed', error: 'The first message was not sent.' }]);
+        expect(queued).toMatchObject([{ id: 's1', items: [{ text: 'first', state: 'failed' }] }]);
+        expect(flushed).toEqual(['s1']);
         expect(flow.getState()).toMatchObject({ sending: false, open: 's1' });
     });
 

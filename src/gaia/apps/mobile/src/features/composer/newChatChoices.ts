@@ -8,33 +8,32 @@ import { useNextChatDocs } from '@/features/documents/nextChatDocs';
 
 import { useNextChatFolder } from './nextChatFolder';
 
-interface Switches {
+export interface NewChatSwitches {
     private: boolean;
     internet: boolean;
     mode: PermissionMode;
 }
 
 /** What the next new chat is made with. Messages waiting for that chat are kept with it. */
-export interface NewChatChoices extends Switches {
+export interface NewChatChoices extends NewChatSwitches {
     documents: string[];
     folder: string | null;
 }
 
-const DEFAULTS: Switches = { private: false, internet: true, mode: 'ask' };
+export const DEFAULT_SWITCHES: NewChatSwitches = { private: false, internet: true, mode: 'ask' };
 
 // `satisfies` fails the build when the PC gains a mode this list doesn't know.
 const MODES = { ask: true, auto: true, workspace: true, full_access: true } satisfies Record<PermissionMode, true>;
 
-/** Shared by the start page and New chat, so what a page shows is what its waiting messages get. */
-export const useNewChatSwitches = create<Switches>(() => ({ ...DEFAULTS }));
+/** The switches of the messages in the new-chat line. With none there each start page has its own (`usePageSwitches`). */
+export const useNewChatSwitches = create<NewChatSwitches>(() => ({ ...DEFAULT_SWITCHES }));
 
 export function readNewChatChoices(): NewChatChoices {
-    const { private: isPrivate, internet, mode } = useNewChatSwitches.getState();
-    return { private: isPrivate, internet, mode, documents: useNextChatDocs.getState().ids, folder: useNextChatFolder.getState().path };
+    return { ...useNewChatSwitches.getState(), documents: useNextChatDocs.getState().ids, folder: useNextChatFolder.getState().path };
 }
 
 /** With no argument, back to the defaults. */
-export function setNewChatChoices({ documents, folder, ...switches }: NewChatChoices = { ...DEFAULTS, documents: [], folder: null }): void {
+export function setNewChatChoices({ documents, folder, ...switches }: NewChatChoices = { ...DEFAULT_SWITCHES, documents: [], folder: null }): void {
     useNewChatSwitches.setState(switches);
     useNextChatDocs.setState({ ids: documents });
     useNextChatFolder.setState({ path: folder });
@@ -57,6 +56,10 @@ export function parseNewChatChoices(saved: unknown): NewChatChoices | null {
     return { private: isPrivate, internet, mode: mode as PermissionMode, documents, folder };
 }
 
+export function sameSwitches(a: NewChatSwitches, b: NewChatSwitches): boolean {
+    return a.private === b.private && a.internet === b.internet && a.mode === b.mode;
+}
+
 export function sameChoices(a: NewChatChoices, b: NewChatChoices): boolean {
-    return a.private === b.private && a.internet === b.internet && a.mode === b.mode && a.folder === b.folder && a.documents.join('\n') === b.documents.join('\n');
+    return sameSwitches(a, b) && a.folder === b.folder && a.documents.join('\n') === b.documents.join('\n');
 }

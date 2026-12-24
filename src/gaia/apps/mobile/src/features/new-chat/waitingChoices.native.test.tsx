@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import type { CreateSessionRequest, Session } from '@/api/client.types';
-import { readNewChatChoices, setNewChatChoices, useNewChatSwitches } from '@/features/composer/newChatChoices';
+import { readNewChatChoices, setNewChatChoices } from '@/features/composer/newChatChoices';
 import { useNextChatDocs } from '@/features/documents';
 import { NewChatScreen } from '@/features/new-chat';
 import { GateReachProvider } from '@/features/setup/gateReach';
@@ -15,7 +15,7 @@ import { PcReachHost } from '@/features/setup/PcReachHost';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { readUnsent, writeUnsent } from '@/state/unsentMessages';
-import { advance, CHAT, fakePc, mountChat, quit, type } from '@/test-support/unsentChat';
+import { advance, CHAT, fakePc, mountChat, quit, READY, STARTING, type } from '@/test-support/unsentChat';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
@@ -28,14 +28,21 @@ const opts = { includeHiddenElements: true };
 const notSent = () => screen.queryAllByText(t('queue.notSentBare'));
 const box = () => screen.getByTestId('composer-input').props.value;
 const connect = (id: string) => act(async () => useConnectionStore.getState().setConnection({ baseUrl: `https://${id}.local:4243`, pcId: id }));
-const setPrivate = (on: boolean) => act(async () => useNewChatSwitches.setState({ private: on }));
-const shownPrivate = async () => {
+const isOn = () => screen.queryAllByRole('switch', { name: /Private/, checked: true, ...opts }).length > 0;
+/** In the + menu, as a person reads and turns it. */
+const inMenu = async (press: boolean) => {
     await fireEvent.press(screen.getByTestId('composer-attach', opts));
     await advance(1_000);
-    const on = screen.queryAllByRole('switch', { name: /Private/, checked: true, ...opts }).length > 0;
-    await fireEvent.press(screen.getByText('Cancel', opts));
+    if (press) await fireEvent.press(screen.getByRole('switch', { name: /Private/, ...opts }));
+    const on = isOn();
+    if (screen.queryByText('Cancel', opts)) await fireEvent.press(screen.getByText('Cancel', opts));
     await advance(1_000);
     return on;
+};
+const shownPrivate = () => inMenu(false);
+const setPrivate = async (on: boolean) => {
+    if ((await shownPrivate()) !== on) await inMenu(true);
+    expect(await shownPrivate()).toBe(on);
 };
 
 type Page = '/' | '/settings' | '/new';
@@ -60,7 +67,7 @@ async function start({ confirms = true } = {}) {
     const pc = Object.assign(fakePc(), { up: false, made: [] as CreateSessionRequest[] });
     pc.client.createSession = async (request = {}) => {
         pc.made.push(request);
-        return { id: CHAT, title: 'A chat', document_ids: [], ...(confirms && { private: request.private }) } as unknown as Session;
+        return { id: pc.made.length === 1 ? CHAT : `chat-${pc.made.length}`, title: 'A chat', document_ids: [], ...(confirms && { private: request.private }) } as unknown as Session;
     };
     const show = async () => {
         await mountChat(pc.client, <App />);
@@ -101,8 +108,8 @@ describeNative('the choices of a new chat whose first message waits', () => {
 
     it('survive a killed app', async () => {
         const { pc, show } = await start();
-        await act(async () => setNewChatChoices({ private: true, internet: false, mode: 'auto', documents: ['d1'], folder: '/work' }));
         await type('First');
+        await act(async () => setNewChatChoices({ private: true, internet: false, mode: 'auto', documents: ['d1'], folder: '/work' }));
         await quit();
         setNewChatChoices();
         const applied: unknown[] = [];
@@ -167,6 +174,85 @@ describeNative('the choices of a new chat whose first message waits', () => {
         expect(notSent()).toHaveLength(1);
         expect(screen.getByText(t('mobileApp.newChat.notPrivate'))).toBeTruthy();
         expect(readNewChatChoices().private).toBe(true);
+    });
+
+    it('come back to the page with the text taken out of the line', async () => {
+        const { pc } = await start();
+        await setPrivate(true);
+        await type('First');
+        await fireEvent.press(screen.getByLabelText(t('queue.editAria', { text: 'First' })));
+        await advance(1_000);
+        expect(box()).toBe('First');
+        expect(await shownPrivate()).toBe(true);
+        pc.up = true;
+        await advance(POLLED_MS);
+        await fireEvent.press(screen.getByTestId('composer-send'));
+        await advance(5_000);
+        expect(pc.made).toEqual([expect.objectContaining({ private: true })]);
+        expect(await shownPrivate()).toBe(false);
+    });
+
+    it('are each page\'s own while nothing waits', async () => {
+        const { pc } = await start();
+        pc.up = true;
+        await advance(POLLED_MS);
+        await setPrivate(true);
+        await go('/new');
+        expect(await shownPrivate()).toBe(false);
+        await type('First');
+        await advance(5_000);
+        expect(pc.made).toEqual([expect.objectContaining({ private: false })]);
+    });
+
+    it('keep a document picked while the chat is being made for the next chat', async () => {
+        const { pc } = await start();
+        const make = pc.client.createSession;
+        let release = () => {};
+        pc.client.createSession = async (request) => {
+            await new Promise<void>((done) => (release = done));
+            return make(request);
+        };
+        await act(async () => useNextChatDocs.getState().add(['d1']));
+        await type('First');
+        pc.up = true;
+        await advance(POLLED_MS);
+        await act(async () => useNextChatDocs.getState().add(['d2']));
+        await act(async () => release());
+        await advance(5_000);
+        expect(pc.made.map((m) => m.document_ids)).toEqual([['d1']]);
+        expect(readNewChatChoices().documents).toEqual(['d2']);
+    });
+
+    it('do not join a chat being made on the other page under other switches', async () => {
+        const { pc } = await start();
+        pc.up = true;
+        await advance(POLLED_MS);
+        const send = pc.client.sendMessage;
+        const went: string[] = [];
+        pc.client.sendMessage = (chat, ...args) => {
+            went.push(`${chat}:${args[0]}`);
+            return send(chat, ...args);
+        };
+        const make = pc.client.createSession;
+        let release = () => {};
+        pc.client.createSession = async (request) => {
+            await new Promise<void>((done) => (release = done));
+            return make(request);
+        };
+        await type('Open');
+        pc.client.createSession = make;
+        pc.status = STARTING;
+        await advance(POLLED_MS);
+        await go('/new');
+        await setPrivate(true);
+        await type('Secret');
+        await act(async () => release());
+        await advance(5_000);
+        expect(texts(pc)).toEqual(['Open']);
+        pc.status = READY;
+        await advance(POLLED_MS);
+        expect(pc.made.map((m) => m.private)).toEqual([false, true]);
+        expect(went).toEqual([`${CHAT}:Open`, 'chat-2:Secret']);
     });
 
     it.each([
