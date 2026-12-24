@@ -49,7 +49,7 @@ function useDemoTransitions(pcQueries: QueryClient): void {
 }
 
 function DemoData({ children }: { children: ReactNode }) {
-    const [client] = useState(createDemoClient);
+    const [client] = useState(() => createDemoClient());
     const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     useEffect(() => () => queries.clear(), [queries]);
     return (

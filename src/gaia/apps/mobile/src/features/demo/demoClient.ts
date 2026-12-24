@@ -1,44 +1,23 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { GaiaClient, RequestOptions, SetupCheck, SystemStatus } from '@/api/client.types';
-import { GaiaError } from '@/api/errors';
+import type { GaiaClient, RequestOptions, SetupCheck } from '@/api/client.types';
+import { deviceLocaleCode, translator } from '@/i18n/useT';
+import { useDemoStore } from '@/state/demo';
+import { useLocaleStore } from '@/state/locale';
 
-const needsPc = () => new GaiaError('mobileApp.noPc.needs');
+import { DEMO_PACE, DemoChats, type Pace } from './demoChats';
+import { DemoFiles } from './demoFiles';
+import { DemoMemory } from './demoMemory';
+import { DemoPc } from './demoPc';
+import { DemoSchedules } from './demoSchedules';
+import { refusal } from './refusal';
+import { sampleText } from './sample';
 
 /** The client's streams; everything else on it answers with a promise. */
 export const STREAM_METHODS = ['watchArtifact', 'sendMessage', 'attachToRun', 'watchSessionEvents', 'streamMemoryDiscovery', 'streamMemoryInference'] as const satisfies readonly (keyof GaiaClient)[];
 
 const READY: SetupCheck = { ready: true, steps: [] };
-
-const STATUS: SystemStatus = {
-    lemonade_running: true,
-    model_loaded: null,
-    embedding_model_loaded: false,
-    disk_space_gb: 0,
-    memory_available_gb: null,
-    initialized: true,
-    version: '',
-    lemonade_version: null,
-    model_size_gb: null,
-    model_device: null,
-    model_context_size: null,
-    model_labels: null,
-    gpu_name: null,
-    gpu_vram_gb: null,
-    tokens_per_second: null,
-    time_to_first_token: null,
-    processor_name: null,
-    context_size_sufficient: true,
-    model_downloaded: null,
-    default_model_name: null,
-    default_model_size_gb: null,
-    lemonade_url: null,
-    expected_model_loaded: true,
-    download_progress: null,
-    init_state: 'ready',
-    active_profile: '',
-};
 
 /** Open until the app lets go, as the PC's own event stream is. */
 async function* quiet({ signal }: RequestOptions = {}): AsyncGenerator<never> {
@@ -48,31 +27,54 @@ async function* quiet({ signal }: RequestOptions = {}): AsyncGenerator<never> {
     });
 }
 
-function scripted(): Partial<GaiaClient> {
+const localeNow = () => useLocaleStore.getState().locale ?? deviceLocaleCode();
+
+function scripted(pace: Pace): Partial<GaiaClient> {
+    const now = Date.now();
+    const files = new DemoFiles(now);
+    // The samples keep the language the demo started in; what GAIA says next follows the app's.
+    const text = sampleText(localeNow());
+    const chats = new DemoChats({ text, files, translate: () => translator(localeNow()), pace, now });
     return {
+        ...files.methods(),
+        ...chats.methods(),
+        ...new DemoSchedules(text, now).methods(),
+        ...new DemoMemory(text, now).methods(),
+        ...new DemoPc().methods(),
         checkSetup: async () => READY,
-        getSystemStatus: async () => STATUS,
-        listSessions: async () => ({ sessions: [], total: 0 }),
-        getActiveRuns: async () => ({ session_ids: [], queued: [], awaiting_user: {} }),
         watchSessionEvents: (options) => quiet(options),
     };
 }
 
-async function* refusedStream(): AsyncGenerator<never> {
-    throw needsPc();
+/** What adds, changes or removes something, told from the method's name. */
+const CHANGES = /^(add|attach(?!ToRun)|choose|clear|create|delete|detach|edit|remove|reset|revoke|save|select|send|set|toggle|update|upload)[A-Z]/;
+
+const noteChange = () => useDemoStore.setState({ changed: true });
+
+async function* refusedStream(name: string): AsyncGenerator<never> {
+    throw refusal(name);
 }
 
 /**
  * The client behind the demo: sample data in memory, and no way to a network or a PC.
  * A method it has no sample for says that it needs the PC, so a new one never hangs or crashes a screen.
  */
-export function createDemoClient(): GaiaClient {
+export function createDemoClient(pace: Pace = DEMO_PACE): GaiaClient {
     const streams: ReadonlySet<string> = new Set(STREAM_METHODS);
-    return new Proxy(scripted() as GaiaClient, {
+    return new Proxy(scripted(pace) as GaiaClient, {
         get(target, name, receiver) {
             // `then` stays undefined, or awaiting the client would call it.
-            if (typeof name === 'symbol' || name === 'then' || name === 'toJSON' || name in target) return Reflect.get(target, name, receiver) as unknown;
-            return streams.has(name) ? refusedStream : async () => Promise.reject(needsPc());
+            if (typeof name === 'symbol' || name === 'then' || name === 'toJSON' || name in target) {
+                const found = Reflect.get(target, name, receiver) as unknown;
+                if (typeof found !== 'function' || !CHANGES.test(String(name))) return found;
+                return (...args: unknown[]) => {
+                    const answer = found.apply(target, args) as unknown;
+                    if (answer instanceof Promise) answer.then(noteChange, () => undefined);
+                    else noteChange();
+                    return answer;
+                };
+            }
+            return streams.has(name) ? () => refusedStream(name) : async () => Promise.reject(refusal(name));
         },
     });
 }

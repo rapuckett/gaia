@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative, resolve, sep } from 'path';
 
 import type { GaiaClient } from '@/api/client.types';
-import { GaiaError } from '@/api/errors';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { diagLine, snapshot } from '@/features/diagnostics/diagLog';
 import { useAlertSettings } from '@/state/alertSettings';
@@ -20,6 +20,7 @@ import { createScheduleAnnouncer } from '@/state/scheduleAlerts';
 
 import { CLEARED_STORES, CLEARING, enterDemoState, leaveDemoState, RESTORED_STORES } from './appState';
 import { createDemoClient, STREAM_METHODS } from './demoClient';
+import { DemoRefusal } from './refusal';
 
 const ROOT = resolve(__dirname, '../..');
 
@@ -108,20 +109,35 @@ describe('what the demo has to cover', () => {
     });
 });
 
+/** Arguments the sweep must get right for a method to answer at all. */
+const ARGS: Record<string, unknown[]> = {
+    getFileStatus: [['a']],
+    createSession: [{}],
+    updateSession: ['a', {}],
+    getMemoryActivity: [30],
+    getUsage: [30],
+    listMemoryKnowledge: [{}],
+    createSchedule: [{ name: 'a', interval: 'daily', prompt: 'b' }],
+    editSchedule: ['a', { interval: 'daily' }],
+};
+
 describe('the demo client', () => {
     it('answers or says it needs the PC for every method, and never hangs', async () => {
         const client = createDemoClient() as unknown as Record<string, (...args: unknown[]) => unknown>;
         const names = Object.entries(createFakeClient()).filter(([, v]) => typeof v === 'function').map(([k]) => k);
         expect(names.length).toBeGreaterThan(200);
+        const wrong: string[] = [];
         for (const name of names) {
             if (name === 'watchSessionEvents') continue;
-            const answer = client[name]!('a', 'b', 'c');
-            const settled = (STREAM_METHODS as readonly string[]).includes(name) ? (answer as AsyncGenerator).next() : (answer as Promise<unknown>);
-            await settled.catch((e: unknown) => {
-                expect(e).toBeInstanceOf(GaiaError);
-                expect((e as GaiaError).messageKey).toBe('mobileApp.noPc.needs');
-            });
+            try {
+                const answer = client[name]!(...(ARGS[name] ?? ['a', 'b', 'c']));
+                await ((STREAM_METHODS as readonly string[]).includes(name) ? (answer as AsyncGenerator).next() : (answer as Promise<unknown>));
+            } catch (e) {
+                // A sample that isn't there answers as the PC does; everything else says it needs the PC.
+                if (!(e instanceof DemoRefusal) && !(e instanceof GaiaApiError && e.status === 404)) wrong.push(`${name}: ${String(e)}`);
+            }
         }
+        expect(wrong).toEqual([]);
     });
 
     it('knows which methods stream', () => {
@@ -152,7 +168,7 @@ describe('app state across the demo', () => {
 
         enterDemoState();
         await useLastChatStore.getState().load();
-        expect(useLastChatStore.getState().lastChatId).toBeNull();
+        expect(useLastChatStore.getState().lastChatId).toBe('demo-garden');
         useLastChatStore.getState().remember('demo-chat');
         useAlertSettings.getState().update({ sound: false });
         await appStorage.setItem('anything', 'demo');

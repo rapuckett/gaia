@@ -52,6 +52,8 @@ import { useVoiceStore } from '@/state/voice';
 import { sheetDrafts } from '@/ui/overlays/sheetDrafts';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { GARDEN_CHAT } from './sample';
+
 const restart =
     <T>(store: Pick<StoreApi<T>, 'setState' | 'getInitialState'>) =>
     () =>
@@ -173,7 +175,10 @@ export function enterDemoState(): void {
     );
     failures.push(...runAll(CLEARING));
     sweepFiles();
-    if (failures.length === 0) return;
+    if (failures.length === 0) {
+        useLastChatStore.getState().remember(GARDEN_CHAT);
+        return;
+    }
     leaveDemoState();
     throw failures[0];
 }

@@ -21,6 +21,7 @@ import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
+import { DemoChips } from '@/features/demo/DemoChips';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
@@ -287,6 +288,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                         <Presence show={!!connectorError} kind="height">
                             {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
                         </Presence>
+                        <DemoChips sessionId={sessionId} busy={hold} onSend={(message) => void send(message)} />
                     </View>
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.

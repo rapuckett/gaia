@@ -92,7 +92,7 @@ describeNative('the demo, in and out', () => {
         expect(screen.getByText(t('mobileApp.demo.tryHint'))).toBeTruthy();
         await enter();
 
-        expect(screen.getByText('app with 0 chats')).toBeTruthy();
+        expect(screen.getByText('app with 8 chats')).toBeTruthy();
         expect(useConnectionStore.getState().connection).toBeNull();
         expect(shown!.queries).not.toBe(queries);
         expect(queries.getQueryCache().getAll()).toEqual([]);
