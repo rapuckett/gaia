@@ -3130,9 +3130,9 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
     }
     ```
 
-    Runs on the model of the last chat to start. **409** when that is a cloud
-    model, or one GAIA can't place, other than the active model; send a message
-    first so the active model takes over.
+    Runs on the model of the last chat to start. **409** unless GAIA can confirm
+    that model runs on this PC, because it reads older chats. Switch to a local
+    model and send a message first.
   </Accordion>
 
   <Accordion title="POST /api/memory/reconcile">

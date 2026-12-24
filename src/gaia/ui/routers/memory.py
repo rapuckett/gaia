@@ -1218,36 +1218,33 @@ def _one_maintenance_job(name: str):
         _maintenance_lock.release()
 
 
-def _refuse_unexpected_cloud(model: str, remote: bool, db: ChatDatabase) -> None:
-    """409 when upkeep would read older chats into a cloud model nobody was told of.
+_UPKEEP_NEEDS_THIS_PC = (
+    "Memory cleanup reads your older chats, so it only runs on a model on this "
+    "PC. Switch to one, send a message, then try again."
+)
 
-    The person started it knowing where the active model runs, so that model may
-    be a cloud one. Any other must be confirmed to run on this PC.
-    """
-    from gaia.llm.hybrid import candidate_models
 
-    from .._chat_helpers import model_place
-    from .providers import _active_view
+def _require_model_on_this_pc(model: str) -> None:
+    """409 unless *model* is confirmed to run here; upkeep reads older chats into it."""
+    from gaia.llm.lemonade_client import LemonadeClientError
+    from gaia.ui._chat_helpers import _runs_on_this_pc
 
-    if not remote:
-        place = model_place(model)
-        if place is not None and not place.remote:
+    try:
+        if _runs_on_this_pc(model):
             return
-    active = _active_view(db)["model"]
-    if active and model in (active, *candidate_models(active)):
-        return
-    raise HTTPException(
-        409,
-        f"Memory upkeep would run on {model}, not on the model GAIA uses now, "
-        "and it may send older chats to a cloud provider. Send a message first "
-        "so the model in use takes over, then try again.",
-    )
+    except LemonadeClientError as exc:
+        logger.warning(
+            "Memory upkeep refused: can't tell where %s runs: %s", model, exc
+        )
+        raise HTTPException(409, _UPKEEP_NEEDS_THIS_PC) from exc
+    raise HTTPException(409, _UPKEEP_NEEDS_THIS_PC)
 
 
-def _refuse_other_cloud_agent(db: ChatDatabase) -> None:
-    if _upkeep_location_fn is not None:
-        location = _upkeep_location_fn()
-        _refuse_unexpected_cloud(location.model, location.remote, db)
+def _require_agent_on_this_pc() -> None:
+    location = _upkeep_location_fn() if _upkeep_location_fn is not None else None
+    if location is None or location.remote:
+        raise HTTPException(409, _UPKEEP_NEEDS_THIS_PC)
+    _require_model_on_this_pc(location.model)
 
 
 @router.post(
@@ -1258,7 +1255,6 @@ def _refuse_other_cloud_agent(db: ChatDatabase) -> None:
 )
 def trigger_consolidation(
     max_sessions: int = Query(5, ge=1, le=50),
-    db: ChatDatabase = Depends(get_db),
 ) -> Dict:
     """Manually trigger conversation consolidation.
 
@@ -1266,7 +1262,7 @@ def trigger_consolidation(
     Returns ``{consolidated: int, extracted_items: int}``.
 
     Requires an active ChatAgent session (start a chat first). Runs on that
-    session's model: 409 when it is a cloud model other than the active one.
+    session's model: 409 unless it is confirmed to run on this PC.
     """
     with _one_maintenance_job("consolidation"):
         if _consolidate_fn is None:
@@ -1276,7 +1272,7 @@ def trigger_consolidation(
                 "Send a chat message first to initialize the agent.",
             )
         try:
-            _refuse_other_cloud_agent(db)
+            _require_agent_on_this_pc()
             result = _consolidate_fn(max_sessions=max_sessions)
             return result
         except HTTPException:
@@ -1321,15 +1317,14 @@ def rebuild_embeddings() -> Dict:
     response_model_exclude_unset=True,
     dependencies=[Depends(open_to_devices)],
 )
-def trigger_reconciliation(
-    max_pairs: int = Query(20, ge=1, le=100), db: ChatDatabase = Depends(get_db)
-) -> Dict:
+def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
     """Manually trigger background memory reconciliation.
 
     Compares knowledge entries for contradictions and reinforcements using
     vector similarity search + LLM classification.  Works standalone — no
     active ChatAgent session required. Both paths run
-    ``gaia.agents.base.memory.reconcile_memories``, so they agree.
+    ``gaia.agents.base.memory.reconcile_memories``, so they agree, and both
+    return 409 unless the model is confirmed to run on this PC.
 
     Returns ``{pairs_checked, reinforced, contradicted, weakened, neutral}``.
     """
@@ -1337,7 +1332,7 @@ def trigger_reconciliation(
         # If an active agent session is available, prefer it (uses its cached index)
         if _reconcile_fn is not None:
             try:
-                _refuse_other_cloud_agent(db)
+                _require_agent_on_this_pc()
                 return _reconcile_fn(max_pairs=max_pairs)
             except HTTPException:
                 raise
@@ -1368,7 +1363,7 @@ def trigger_reconciliation(
                 # Created on first use: a run with no new pairs needs no LLM.
                 if not llm:
                     model = resolve_local_chat_model()
-                    _refuse_unexpected_cloud(model, False, db)
+                    _require_model_on_this_pc(model)
                     llm["model"] = model
                     llm["client"] = create_client()
                 model = llm["model"]

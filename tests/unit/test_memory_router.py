@@ -43,6 +43,8 @@ from fastapi.testclient import TestClient
 
 import gaia.ui.routers.memory as memory_router_mod
 from gaia.agents.base.memory_store import MemoryStore
+from gaia.llm.inference_location import InferenceLocation
+from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -846,6 +848,10 @@ class TestListKnowledgeSensitiveDefault:
 # ===========================================================================
 
 
+def _agent_on_this_pc() -> InferenceLocation:
+    return InferenceLocation("lemonade", DEFAULT_MODEL_NAME, remote=False)
+
+
 class TestConsolidateEndpoint:
     """Test POST /api/memory/consolidate endpoint."""
 
@@ -853,8 +859,9 @@ class TestConsolidateEndpoint:
     def reset_consolidate_fn(self):
         """Ensure _consolidate_fn is None before and after each test."""
         memory_router_mod._consolidate_fn = None
-        memory_router_mod._upkeep_location_fn = None
+        memory_router_mod._upkeep_location_fn = _agent_on_this_pc
         yield
+        memory_router_mod._upkeep_location_fn = None
         memory_router_mod._consolidate_fn = None
 
     def test_consolidate_returns_503_when_no_agent(self, client):
@@ -1045,8 +1052,9 @@ class TestReconcileEndpoint:
     def reset_reconcile_fn(self):
         """Ensure _reconcile_fn is None before and after each test."""
         memory_router_mod._reconcile_fn = None
-        memory_router_mod._upkeep_location_fn = None
+        memory_router_mod._upkeep_location_fn = _agent_on_this_pc
         yield
+        memory_router_mod._upkeep_location_fn = None
         memory_router_mod._reconcile_fn = None
 
     def test_reconcile_standalone_derives_dim_from_vectors(self, client, test_store):

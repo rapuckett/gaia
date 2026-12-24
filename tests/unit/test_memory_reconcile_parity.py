@@ -24,7 +24,6 @@ from gaia.agents.base.memory import (
     reconciliation_max_tokens,
 )
 from gaia.agents.base.memory_store import MemoryStore
-from gaia.ui.dependencies import get_db
 
 DIM = 8
 MODEL = "Gemma-4-E4B-it-GGUF"
@@ -123,7 +122,6 @@ def _run_router(store: MemoryStore, classify=_classify, max_pairs: int = 20):
     """Reconcile through the no-session dashboard path; returns (result, prompts)."""
     app = FastAPI()
     app.include_router(memory_router_mod.router)
-    app.dependency_overrides[get_db] = lambda: MagicMock()
     prompts = []
 
     def chat(messages, **kwargs):

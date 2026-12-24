@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from gaia.config import GaiaConfig
@@ -25,6 +25,10 @@ CLOUD = {"id": "opencode.big-model", "recipe": "cloud", "cloud_provider": "openc
 LOCAL = {"id": "Qwen3.5-9B-GGUF", "recipe": "llamacpp"}
 GEMMA = lc.DEFAULT_MODEL_NAME
 QWEN = lc.LARGE_DEFAULT_MODEL_NAME
+THIS_PC_ONLY = (
+    "Memory cleanup reads your older chats, so it only runs on a model on this PC. "
+    "Switch to one, send a message, then try again."
+)
 
 
 @pytest.fixture(autouse=True)
@@ -312,11 +316,14 @@ class TestUpkeepByHand:
             loc = InferenceLocation("x", agent_model, remote=remote)
             monkeypatch.setattr(memory, "_upkeep_location_fn", lambda: loc)
             with TestClient(app, headers={"X-Gaia-UI": "1"}) as client:
-                codes = {
-                    client.post(f"/api/memory/{job}").status_code
+                answers = [
+                    client.post(f"/api/memory/{job}")
                     for job in ("consolidate", "reconcile")
-                }
-            return codes, ran.call_count
+                ]
+            for answer in answers:
+                if answer.status_code == 409:
+                    assert answer.json()["detail"] == THIS_PC_ONLY
+            return {a.status_code for a in answers}, ran.call_count
 
         yield go
         db.close()
@@ -327,11 +334,39 @@ class TestUpkeepByHand:
     def test_a_model_nobody_can_place_is_refused(self, run):
         assert run(CLOUD["id"], GEMMA) == ({409}, 0)
 
-    def test_the_active_cloud_model_runs(self, run):
-        assert run("fireworks.x", "fireworks.x", remote=True) == ({200}, 2)
+    def test_the_active_cloud_model_is_refused(self, run):
+        assert run("fireworks.x", "fireworks.x", remote=True) == ({409}, 0)
 
-    def test_a_hybrid_chats_routed_model_runs(self, run):
-        assert run("amd.DeepSeek-V4.1-Flash", "hybrid", remote=True) == ({200}, 2)
+    def test_a_hybrid_chats_routed_model_is_refused(self, run):
+        assert run("amd.DeepSeek-V4.1-Flash", "hybrid", remote=True) == ({409}, 0)
+
+    def test_an_agent_that_cannot_say_where_it_runs_is_refused(self, run, monkeypatch):
+        assert run(QWEN, QWEN) == ({200}, 2)
+        monkeypatch.setattr(memory, "_upkeep_location_fn", None)
+        with pytest.raises(HTTPException) as refused:
+            memory._require_agent_on_this_pc()
+        assert refused.value.status_code == 409
+
+    def test_a_listed_local_model_runs(self, run, monkeypatch):
+        listed = {"data": [LOCAL, CLOUD]}
+        monkeypatch.setattr(lc.LemonadeClient, "list_models", lambda *_a, **_k: listed)
+        assert run(LOCAL["id"], GEMMA) == ({200}, 2)
+        assert run(CLOUD["id"], CLOUD["id"]) == ({409}, 2)
+
+    def test_reconcile_with_no_chat_open_follows_the_same_rule(self, monkeypatch):
+        monkeypatch.setattr(memory, "_reconcile_fn", None)
+        monkeypatch.setattr(memory, "_get_store", MagicMock())
+        monkeypatch.setattr(lc, "resolve_local_chat_model", lambda: CLOUD["id"])
+        monkeypatch.setattr(
+            "gaia.agents.base.memory.reconcile_memories",
+            lambda _store, classify, **_k: classify("two memories"),
+        )
+        client = MagicMock()
+        monkeypatch.setattr("gaia.llm.create_client", client)
+        with pytest.raises(HTTPException) as refused:
+            memory.trigger_reconciliation(max_pairs=1)
+        assert (refused.value.status_code, refused.value.detail) == (409, THIS_PC_ONLY)
+        client.assert_not_called()
 
     def test_a_local_agent_runs_whatever_is_active(self, run):
         assert run(QWEN, "fireworks.x") == ({200}, 2)
