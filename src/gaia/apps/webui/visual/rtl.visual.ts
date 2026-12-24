@@ -18056,3 +18056,91 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+// ── Phone width (390 px), dark, batch 2: Settings pages, agent, skills, undo, damaged and merge 14 states ──
+
+/** Open Settings at 390 px as a person does: the drawer, then the Settings row, then the page. */
+async function c390Settings(page: Page, locale: string, section: SettingsSection, setup: (p: Page) => Promise<void> = withSettingsPanes): Promise<Locator> {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '', locale, setup, 'dark');
+    const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+    if (await sidebar.isVisible()) await sidebar.click();
+    await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await openSection(dialog, section);
+    return dialog;
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: Local only with the user's own server down keeps its notice and Details whole (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy', (p) => withSettingsPanes(p, {
+            networkPolicy: 'cloud_allowed',
+            policyNotices: [
+                { code: 'users_server_keeps_keys', severity: 'info', url: 'http://127.0.0.1:59999' },
+                {
+                    code: 'saved_models_not_checked', severity: 'warning', cause: 'model_server_down',
+                    reason: "the local model could not be picked: The local model server is not reachable at http://127.0.0.1:59999/api/v1. GAIA doesn't run this model server, so it can't start it. Start it the way you usually do, then try again.",
+                },
+            ],
+        }));
+        expect(await c390Small(page, '.settings-back, .settings-close, .settings-more > summary')).toEqual([]);
+        await page.locator('.toggle-switch .toggle-track').first().click();
+        const notice = page.locator('.settings-error[role="alert"]');
+        await expect(notice).toBeVisible();
+        const more = page.locator('[data-settings-target="local-only"]').locator('xpath=ancestor::section').locator('details.settings-more');
+        await more.locator('summary').click();
+        await expect(more.locator('.settings-notice-raw')).toBeVisible();
+        await more.locator('.settings-notice-raw').scrollIntoViewIfNeeded();
+        await shot(page, `cover390/privacy-local-only-${locale}`);
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Delete old chats and Delete all chats keep their controls reachable (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('7');
+        await section.locator('.btn-primary').click();
+        const ask = page.getByRole('alertdialog');
+        await expect(ask).toBeVisible();
+        await expect(ask.locator('.btn-danger')).toBeVisible();
+        await settled(ask);
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-retention-confirm-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await ask.locator('.btn-secondary').click();
+        await section.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-disclosure > summary, .settings-pane .btn-primary, .settings-pane .btn-danger')).toEqual([]);
+        await scrollPane(page, 'bottom');
+        await page.locator('.settings-pane .btn-danger').click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await settled(page.getByRole('alertdialog'));
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-delete-all-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', lemonade_error: null, model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        });
+        await expect(page.getByRole('dialog')).toContainText('systemctl --user start lemond');
+        await page.locator('.settings-more > summary').first().click();
+        const gpus = page.locator('.status-row').filter({ hasText: /^GPU/ });
+        await expect(gpus).toHaveCount(2);
+        await gpus.nth(1).scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary, .btn-danger)')).toEqual([]);
+        await shot(page, `cover390/advanced-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}

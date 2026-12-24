@@ -1639,3 +1639,15 @@
     transform: scaleX(-1);
 }
 
+
+/* A settings page's buttons and disclosure toggles are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .settings-pane :is(.btn-primary, .btn-secondary, .btn-danger) {
+        height: auto;
+        min-height: 44px;
+    }
+    .settings-more > summary,
+    .settings-disclosure > summary {
+        min-height: 44px;
+    }
+}
