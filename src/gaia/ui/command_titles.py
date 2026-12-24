@@ -301,7 +301,8 @@ def _fetch(args: Sequence[str]) -> Title:
 def _step_title(words: Sequence[str], folder: Optional[str]) -> Title:
     program = _program(words[0])
     args = list(words[1:])
-    first = (_positionals(program, args) or [None])[0]
+    positionals = _positionals(program, args)
+    first = positionals[0] if positionals else None
 
     if program in ("ls", "dir", "tree", "get-childitem", "gci", "exa", "eza"):
         return _with_target("list", _place(first, folder))

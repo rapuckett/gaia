@@ -919,7 +919,8 @@ TEST(HttpClientTest, PostWithLimitsEndsAReplyThatNeverFinishes) {
     std::atomic<bool> stop{false};
     const std::string burst(16 * 1024, ' ');
     endless.Post("/endless", [&](const httplib::Request&, httplib::Response& res) {
-        res.set_chunked_content_provider("application/json", [&](size_t, httplib::DataSink& sink) {
+        // Not JSON: the server would gzip it and hold every burst back until megabytes had built up.
+        res.set_chunked_content_provider("application/octet-stream", [&](size_t, httplib::DataSink& sink) {
             if (stop.load()) return false;
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             return sink.write(burst.data(), burst.size());
@@ -947,6 +948,7 @@ TEST(HttpClientTest, PostWithLimitsEndsAReplyThatNeverFinishes) {
     const auto waited = std::chrono::steady_clock::now() - t0;
     EXPECT_NE(failure.find("still arriving 1s after"), std::string::npos) << failure;
     EXPECT_GE(waited, std::chrono::milliseconds(950));
+    EXPECT_LT(waited, std::chrono::seconds(5)) << "the limit must end the reply, not the read timeout";
     HttpReplyLimits roomy;
     roomy.totalTimeoutSec = 60;
     EXPECT_EQ(http.postWithLimits("/short", "{}", roomy).body, "done")

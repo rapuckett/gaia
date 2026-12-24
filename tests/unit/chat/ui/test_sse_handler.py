@@ -191,15 +191,19 @@ class TestPrintProcessingStart:
         assert len(events) == 1
         assert events[0]["type"] == "status"
         assert events[0]["status"] == "working"
-        assert "qwen" in events[0]["message"]
+        assert "Qwen" in events[0]["message"]
+
+    def test_processing_line_uses_the_picker_display_name(self, handler):
+        handler.print_processing_start("hello", 10, model_id="Gemma-4-E4B-it-GGUF")
+        assert _drain(handler)[0]["message"] == "Processing with Gemma 4 E4B\u2026"
 
     def test_emits_processing_status_event_no_model(self, handler):
-        """When no model_id is provided the label falls back to 'LLM'."""
+        """When no model_id is provided the label is 'the model'."""
         handler.print_processing_start("hello", 10)
         events = _drain(handler)
         assert len(events) == 1
         assert events[0]["type"] == "status"
-        assert "LLM" in events[0]["message"]
+        assert events[0]["message"] == "Processing with the model\u2026"
 
     def test_model_banner_is_tagged_for_the_debug_channel(self, handler):
         """'Processing with <model>...' names the harness, not the work (#2804)."""
