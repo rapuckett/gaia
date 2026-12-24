@@ -141,7 +141,7 @@ describeNative('launching with a paired PC', () => {
         mounts = 0;
         reaches = [];
         useRouteChoiceStore.setState({ choosing: false, last: null });
-        useStartupHoldStore.setState({ held: false });
+        useStartupHoldStore.setState({ held: false, chat: false, up: true });
     });
     afterEach(async () => {
         await screen.unmount();
@@ -189,12 +189,14 @@ describeNative('launching with a paired PC', () => {
     it('mounts the app beneath the startup screen, out of reach, then fades to it', async () => {
         await launch('silent');
         expect(await sequence(1_600)).toEqual(['starting', 'starting+App covered', 'starting+App', 'App']);
+        expect(useStartupHoldStore.getState().up).toBe(false);
         expect(mounts).toBe(1);
     });
 
     it('has the app mounted long before the limit, so drawing it does not add to the wait', async () => {
         await launch('silent');
         await advance(200);
+        expect(useStartupHoldStore.getState().up).toBe(true);
         expect(screen.getByText('App', HIDDEN)).toBeTruthy();
         expect(screen.getByText(STARTING)).toBeTruthy();
         expect(screen.getByTestId('startup-cover').props.pointerEvents).toBe('auto');
