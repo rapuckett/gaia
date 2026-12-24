@@ -19,6 +19,7 @@ import { useT } from '@/i18n/useT';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { useInDemo } from '@/state/demo';
 import { useVoiceStore } from '@/state/voice';
 
 import { ChatPrompts } from '../chat/ChatPrompts';
@@ -124,9 +125,11 @@ export interface VoiceModeProps {
 export function VoiceMode({ chatId, useMic = useMicAccess, onClose, onBackToChat, onPair, onOpenOffline = onClose, onVoiceSettings = onClose, backStepRef }: VoiceModeProps) {
     const { speech } = useSpeech();
     const paired = pairedPc(useConnectionStore((s) => s.connection));
+    // The demo's own client answers in place of a PC.
+    const demo = useInDemo();
     const offline = useOfflineChoice();
     const [offlineChosen, setOfflineChosen] = useState(false);
-    const target: VoiceTarget | null = paired ? 'pc' : offlineChosen && offline === 'ready' ? 'offline' : null;
+    const target: VoiceTarget | null = paired || demo ? 'pc' : offlineChosen && offline === 'ready' ? 'offline' : null;
     if (!speech) return <VoiceStartFailed error={new VoiceNotInBuild()} onRetry={onClose} onClose={onClose} />;
     if (!target) return <VoiceNoTarget offline={offline} onPair={onPair} onUseOffline={() => setOfflineChosen(true)} onOpenOffline={onOpenOffline} onClose={onClose} />;
     return (

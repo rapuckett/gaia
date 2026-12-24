@@ -15,6 +15,8 @@ export interface SheetEntry {
     scrollTestID?: string;
     /** While true, the body scrolls to its end whenever its content grows, so a notice added at the bottom shows above the footer. */
     scrollToEnd?: boolean;
+    /** False for a sheet that shows no header tag, as the one the tag itself opens. */
+    tagged?: boolean;
     /** Caps how far the title grows with the system text size. */
     maxScale?: number;
     /** The SheetScope that hosts it; unset for the app's own host. */

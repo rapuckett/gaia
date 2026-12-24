@@ -13,6 +13,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { isUsersServerAsk, useForgetProviderKey, useReconnectProvider, useRetryKeyStore, useSendProviderKey, type ProviderRow } from '@/data';
+import { refusalTone } from '@/features/demo/refusal';
 import { describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
@@ -116,7 +117,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             return;
         }
         const f = describeHttpFailure(err, t);
-        setOutcome({ tone: 'danger', text: f.text, detail: f.detail });
+        setOutcome({ tone: refusalTone(err), text: f.text, detail: f.detail });
     };
     const failed = (err: unknown) => report(err, false);
 

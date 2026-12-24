@@ -31,6 +31,7 @@ import {
     IconButton,
     ListRow,
     FirstLine,
+    HeaderTag,
     ListSkeleton,
     Notice,
     Presence,
@@ -502,6 +503,7 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
                 <Row gap="sm">
+                    <HeaderTag />
                     <Spacer />
                     {buttons}
                 </Row>
@@ -512,6 +514,7 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
     return (
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
+                <HeaderTag />
                 {brand}
                 {buttons}
             </Row>

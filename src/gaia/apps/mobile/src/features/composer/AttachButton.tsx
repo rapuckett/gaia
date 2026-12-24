@@ -6,6 +6,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 
 import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 import { Button, Divider, FirstLine, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
@@ -87,7 +88,8 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
     }, [open]);
     const { onPick, onError } = attach;
     const chat = options?.internet?.kind === 'chat' ? options.internet : null;
-    const reason = onPick && onError ? attach.unavailable : (attach.unavailable ?? t('mobileApp.noPc.needs'));
+    const demo = useInDemo();
+    const reason = demo ? t('mobileApp.demo.needs.attach') : onPick && onError ? attach.unavailable : (attach.unavailable ?? t('mobileApp.noPc.needs'));
     const off = !onPick || !onError || !!reason;
     const run = (act: (pick: (files: PickedFile[]) => void, fail: (name: string, message: string) => void) => void) => () => {
         setOpen(false);

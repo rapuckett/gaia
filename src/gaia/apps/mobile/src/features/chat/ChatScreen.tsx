@@ -22,6 +22,7 @@ import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueu
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { DemoChips } from '@/features/demo/DemoChips';
+import { DemoIntro } from '@/features/demo/DemoIntro';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
@@ -259,7 +260,12 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             keyboard="avoid"
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
-            header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
+            header={
+                <>
+                    <ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />
+                    <DemoIntro />
+                </>
+            }
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View

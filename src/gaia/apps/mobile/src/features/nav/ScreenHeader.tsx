@@ -7,7 +7,7 @@ import { useNavigation } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { IconButton, Row, Spacer, Stack, Text } from '@/ui';
+import { HeaderTag, IconButton, Row, Spacer, Stack, Text, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Menu } from '@/ui/icons';
 
@@ -29,14 +29,16 @@ export function ScreenHeader({ title, titleNode, end }: { title?: string; titleN
     const permanent = useIsPermanentDrawer();
     const drawerPresent = useDrawerPresent();
     const largeText = useLargeText();
+    const tag = useHeaderTag();
     const menu = permanent || !drawerPresent ? null : <IconButton icon={Menu} variant="raised" label={t('sidebar.open')} onPress={() => navigation.openDrawer()} />;
     const titleText = title ? <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>{title}</Text> : null;
     if (largeText && (titleNode || titleText)) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {menu || end ? (
+                {menu || tag || end ? (
                     <Row gap="sm">
                         {menu}
+                        <HeaderTag />
                         <Spacer />
                         {end}
                     </Row>
@@ -49,6 +51,7 @@ export function ScreenHeader({ title, titleNode, end }: { title?: string; titleN
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
                 {menu}
+                <HeaderTag />
                 {titleNode ? (
                     <Stack flex={1}>{titleNode}</Stack>
                 ) : title ? (

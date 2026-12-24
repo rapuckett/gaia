@@ -6,6 +6,7 @@ import type { TextInput } from 'react-native';
 
 import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
+import { refusalTone } from '@/features/demo/refusal';
 import { useT } from '@/i18n/useT';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
@@ -43,13 +44,17 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
     const [file, setFile] = useState(seed?.file ?? '');
     const [report, setReport] = useState<CustomModelReport | null>(seed);
     const [error, setError] = useState<string | null>(null);
+    const [errorTone, setErrorTone] = useState<'info' | 'danger'>('danger');
     const [passedOpen, setPassedOpen] = useState(false);
     // The link the newest check was for; an older answer is dropped.
     const asked = useRef('');
     const checking = check.isPending || !!pending;
     const busy = checking || add.isPending;
 
-    const fail = (err: unknown) => setError(refusedOnPhone(err) ? t('mobileApp.settings.pcOnly') : errorText(err, t));
+    const fail = (err: unknown) => {
+        setErrorTone(refusedOnPhone(err) ? 'info' : refusalTone(err));
+        setError(refusedOnPhone(err) ? t('mobileApp.settings.pcOnly') : errorText(err, t));
+    };
 
     const runCheck = (quant: string) => {
         const link = url.trim();
@@ -183,7 +188,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                         <Text role="caption" tone="muted">{t('settings.model.sizeDownload', { size: isolate(`${report.size_gb} GB`) })}</Text>
                     </Stack>
                 ) : null}
-                {error ? <Presence show kind="height"><Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /></Presence> : null}
+                {error ? <Presence show kind="height"><Notice tone={errorTone} message={error} /></Presence> : null}
             </Stack>
         </SettingsGroup>
     );

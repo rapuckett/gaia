@@ -4,20 +4,22 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { Row, Spacer, Stack, Text, UpButton } from '@/ui';
+import { HeaderTag, Row, Spacer, Stack, Text, UpButton, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 /** The settings header: back (when given), the title, and a badge beside the title, and actions at the end. At large text sizes the title goes under the buttons. */
 export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { title: string; backLabel?: string; onBack?: () => void; titleEnd?: ReactNode; end?: ReactNode }) {
     const largeText = useLargeText();
+    const tag = useHeaderTag();
     const back = onBack && backLabel ? <UpButton label={backLabel} onPress={onBack} /> : null;
     const titleText = <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>{title}</Text>;
     if (largeText) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {back || end ? (
+                {back || tag || end ? (
                     <Row gap="sm">
                         {back}
+                        <HeaderTag />
                         <Spacer />
                         {end}
                     </Row>
@@ -33,6 +35,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
                 {back}
+                <HeaderTag />
                 <Row gap="sm" flex={1}>
                     <View style={{ flexShrink: 1, minWidth: 0 }}>{titleText}</View>
                     {titleEnd}

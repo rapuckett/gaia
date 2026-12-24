@@ -14,6 +14,7 @@ import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
 import { AppSession } from '@/features/demo/AppSession';
+import { DemoPill } from '@/features/demo/DemoPill';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -38,7 +39,7 @@ import { useConnectionStore } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
 import { removeRetiredKeys } from '@/state/retiredKeys';
-import { ScreenBannerProvider, UIProvider } from '@/ui';
+import { HeaderTagProvider, ScreenBannerProvider, UIProvider } from '@/ui';
 
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
@@ -62,6 +63,8 @@ export const unstable_settings = { anchor: INITIAL_ROUTE };
 function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
 }
+
+const DEMO_TAG = <DemoPill />;
 
 export default function RootLayout() {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } }));
@@ -114,6 +117,7 @@ export default function RootLayout() {
     return (
         <AppSession client={client} queries={queryClient}>
             <PcDataReset />
+            <HeaderTagProvider tag={demo ? DEMO_TAG : null}>
             <UIProvider>
                 <AppErrorBoundary variant="window">
                 <ScreenBannerProvider banner={<AppBanner />}>
@@ -133,6 +137,7 @@ export default function RootLayout() {
                 </ScreenBannerProvider>
                 </AppErrorBoundary>
             </UIProvider>
+            </HeaderTagProvider>
         </AppSession>
     );
 }

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
 import { X } from '../icons';
+import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { Row } from '../layout/layout';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -100,6 +101,8 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
     const t = useT();
     const { colors, radius, space, shadows } = useTheme();
     const { width, height } = useWindowDimensions();
+    const appTag = useHeaderTag();
+    const tag = appTag && entry.tagged !== false;
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const keyboardHeight = useKeyboardState((k) => (k.isVisible ? k.height : 0));
@@ -206,8 +209,9 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                     <View testID="sheet-handle" style={{ width: 40, height: 4, borderRadius: radius.full, backgroundColor: colors.border }} />
                 </View>
             )}
-            {entry.title || (wide && entry.dismissible) ? (
+            {entry.title || tag || (wide && entry.dismissible) ? (
                 <Row gap="sm" justify="between">
+                    {tag ? <View style={{ paddingStart: space.lg }}><HeaderTag /></View> : null}
                     <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
                             <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>

@@ -10,7 +10,7 @@ import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { useDirection, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
-import { PairingRoute } from '@/features/demo/leaveDemo';
+import { PairingRoute } from '@/features/demo/PairingRoute';
 import { NeedsPcRoute } from '@/features/pairing/NeedsPcRoute';
 import { useLargeText } from '@/ui/theme/a11y';
 
@@ -73,6 +73,6 @@ export function AppNavigator() {
 }
 
 function routeLayout({ children, route }: { children: ReactNode; route: { name: string } }) {
-    if (PAIRING_ROUTES.includes(route.name)) return <PairingRoute>{children}</PairingRoute>;
+    if (PAIRING_ROUTES.includes(route.name)) return <PairingRoute list={route.name === 'pair/pcs'}>{children}</PairingRoute>;
     return PC_ROUTES.includes(route.name) ? <NeedsPcRoute routeName={route.name}>{children}</NeedsPcRoute> : <>{children}</>;
 }

@@ -7,6 +7,7 @@ import { BackHandler, View, type ScrollView } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 
+import { LeaveDemoRow } from '@/features/demo/LeaveDemoRow';
 import { leaveSettings } from '@/features/nav/settingsReturn';
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
@@ -164,6 +165,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                     ))
                 )
             ) : null}
+            {searching ? null : <LeaveDemoRow />}
             {searching ? null : PHONE_SETTINGS_GROUPS.map((group) => (
                 <View key={group.id}>
                     {/* A one-row group gets a gap, not a heading repeating its name. */}

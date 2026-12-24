@@ -20,7 +20,7 @@ import { UIProvider } from '@/ui';
 
 import { AppSession } from './AppSession';
 import { CLEARING } from './appState';
-import { PairingRoute } from './leaveDemo';
+import { PairingRoute } from './PairingRoute';
 import { startDemo } from './TryDemo';
 
 const mockReplace = jest.fn();

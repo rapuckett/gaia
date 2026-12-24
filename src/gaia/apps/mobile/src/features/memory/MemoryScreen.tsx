@@ -10,7 +10,7 @@ import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, u
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
-import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
+import { ActionSheet, Badge, ErrorState, HeaderTag, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -84,6 +84,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
             <Stack paddingX="lg">
                 <Row gap="sm" accessibilityRole="header">
                     <UpButton label={t('mem.back')} onPress={onBack} />
+                    <HeaderTag />
                     <Stack flex={1}>
                         <Row gap="sm" wrap>
                             <Text role="title" weight="semibold" accessibilityRole="header">
