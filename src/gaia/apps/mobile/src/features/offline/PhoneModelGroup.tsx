@@ -96,8 +96,9 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
         const onPress = refusal ? undefined : ready ? () => onChoose(key) : () => setHint(key);
         return (
             <Stack key={key} gap="xs">
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingEnd: space.xs, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
+                {/* The action sits under the row: beside it, the bullets would wrap. */}
+                <View style={{ backgroundColor: picked ? colors.bgActive : 'transparent' }}>
+                    <View>
                         <Pressable
                             onPress={onPress}
                             disabled={!onPress}
@@ -135,7 +136,7 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                             </View>
                         </Pressable>
                     </View>
-                    {action}
+                    {action ? <View style={{ alignSelf: 'flex-start', marginStart: space.lg + ICON_BOX + space.md, marginBottom: space.xs }}>{action}</View> : null}
                 </View>
                 {phase === 'downloading' && !stalled ? (
                     <Presence show kind="height">

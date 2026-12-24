@@ -11,7 +11,7 @@ export interface Fact {
     value: string;
 }
 
-/** Short facts as bullets, one a line; a long value wraps under itself, not under the bullet. */
+/** Short facts as bullets, one a line; at large text the value drops under its label, never under the bullet. */
 export function FactList({ facts, testID }: { facts: readonly Fact[]; testID?: string }) {
     return (
         <View testID={testID}>
@@ -20,11 +20,15 @@ export function FactList({ facts, testID }: { facts: readonly Fact[]; testID?: s
                     <Text role="body" tone="muted">
                         •
                     </Text>
-                    <Text role="body" tone="muted">
-                        {fact.label}
-                    </Text>
-                    <View style={{ flexShrink: 1, minWidth: 0 }}>
-                        <Text role="body">{fact.value}</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Row gap="xs" align="start" wrap>
+                            <Text role="body" tone="muted">
+                                {fact.label}
+                            </Text>
+                            <View style={{ flexShrink: 1 }}>
+                                <Text role="body">{fact.value}</Text>
+                            </View>
+                        </Row>
                     </View>
                 </Row>
             ))}
