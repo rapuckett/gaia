@@ -50,35 +50,37 @@ export function IconButton({
     const v = { ...look[variant], ...(tone ? { tone } : null) };
     const box = size === 'sm' ? 36 : variant === 'raised' ? 38 : 44;
     return (
-        <LockBox locked={locked} style={{ minWidth: PRESSABLE_MIN_SIZE, minHeight: PRESSABLE_MIN_SIZE, alignItems: 'center', justifyContent: 'center' }}>
-            <Pressable
-                onPress={busy ? undefined : lock.held ? () => lock.press() : onPress}
-                disabled={disabled && !lock.away}
-                locked={lock.held}
-                dimmed={lock.away ? false : disabled || lock.held}
-                accessibilityHint={lock.held ? locked?.reason : undefined}
-                accessibilityLabel={label}
-                aria-busy={!!busy}
-                testID={testID}
-                round
-            >
-                <View
-                    style={{
-                        width: box,
-                        height: box,
-                        alignSelf: 'center',
-                        borderRadius: radius.md,
-                        backgroundColor: v.bg,
-                        ...(variant === 'raised' ? { borderWidth: 1, borderColor: colors.border, boxShadow: shadows.sm } : null),
-                        ...(variant === 'outlined' ? { borderWidth: 1, borderColor: colors.border } : null),
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
+        <View>
+            <LockBox locked={locked} style={{ minWidth: PRESSABLE_MIN_SIZE, minHeight: PRESSABLE_MIN_SIZE, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                    onPress={busy ? undefined : lock.held ? () => lock.press() : onPress}
+                    disabled={disabled && !lock.away}
+                    locked={lock.held}
+                    dimmed={lock.away ? false : disabled || lock.held}
+                    accessibilityHint={lock.held ? locked?.reason : undefined}
+                    accessibilityLabel={label}
+                    aria-busy={!!busy}
+                    testID={testID}
+                    round
                 >
-                    {busy ? <Spinner size="sm" tone={v.tone} /> : <Icon icon={icon} tone={v.tone} />}
-                </View>
-            </Pressable>
+                    <View
+                        style={{
+                            width: box,
+                            height: box,
+                            alignSelf: 'center',
+                            borderRadius: radius.md,
+                            backgroundColor: v.bg,
+                            ...(variant === 'raised' ? { borderWidth: 1, borderColor: colors.border, boxShadow: shadows.sm } : null),
+                            ...(variant === 'outlined' ? { borderWidth: 1, borderColor: colors.border } : null),
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        {busy ? <Spinner size="sm" tone={v.tone} /> : <Icon icon={icon} tone={v.tone} />}
+                    </View>
+                </Pressable>
+            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
-        </LockBox>
+        </View>
     );
 }

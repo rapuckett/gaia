@@ -97,7 +97,7 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
 
     const header = (
         <Stack gap="sm" paddingY="sm">
-            <LockGroup locked={pc}>
+            <LockGroup locked={pc} inset={16}>
             <Stack paddingX="lg">
                 <Row gap="sm" accessibilityRole="header">
                     <UpButton label={t('mem.back')} onPress={onBack} />

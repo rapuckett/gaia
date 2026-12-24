@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { View } from 'react-native';
 import type { ReactNode } from 'react';
 
 import { cantRunHere, isNpu } from '@webui/components/setup/selection';
@@ -37,29 +38,31 @@ export function MarkedRow({ kind, checked, disabled, name, chips, onPress, child
     const lock = useLockable(locked);
     const mark = kind === 'radio' ? (checked ? '●' : '○') : checked ? '☑' : '☐';
     return (
-        <LockBox locked={locked}>
-            <Pressable
-                onPress={() => (lock.held ? lock.press() : onPress())}
-                disabled={disabled && !lock.held}
-                aria-disabled={lock.held || disabled}
-                accessibilityRole={kind}
-                accessibilityLabel={label}
-                accessibilityHint={lock.held ? locked?.reason : description || undefined}
-                aria-checked={checked}
-            >
-                <Row gap="sm" align="start">
-                    <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
-                    <Stack flex={1} gap="xs">
-                        <Row gap="sm" wrap>
-                            {name}
-                            {chips}
-                        </Row>
-                        {children}
-                    </Stack>
-                </Row>
-            </Pressable>
+        <View>
+            <LockBox locked={locked}>
+                <Pressable
+                    onPress={() => (lock.held ? lock.press() : onPress())}
+                    disabled={disabled && !lock.held}
+                    aria-disabled={lock.held || disabled}
+                    accessibilityRole={kind}
+                    accessibilityLabel={label}
+                    accessibilityHint={lock.held ? locked?.reason : description || undefined}
+                    aria-checked={checked}
+                >
+                    <Row gap="sm" align="start">
+                        <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
+                        <Stack flex={1} gap="xs">
+                            <Row gap="sm" wrap>
+                                {name}
+                                {chips}
+                            </Row>
+                            {children}
+                        </Stack>
+                    </Row>
+                </Pressable>
+            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} />
-        </LockBox>
+        </View>
     );
 }
 

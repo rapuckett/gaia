@@ -165,114 +165,116 @@ export function TextField({
     const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
     const borderColor = error ? colors.danger : focused ? colors.accent : colors.borderControl;
     return (
-        <LockBox locked={locked} style={{ gap: 6 }}>
-            {label ? (
-                <View style={{ opacity: disabled ? 0.45 : 1 }}>
-                    <Text role="label" weight="medium" tone="secondary">
-                        {label}
-                    </Text>
-                </View>
-            ) : null}
-            <Pressable
-                {...a11yVisibility({ accessible: false, importantForAccessibility: 'no' })}
-                disabled={disabled}
-                onPress={() => (lock.held ? lock.press() : inner.current?.focus())}
-                testID={testID ? `${testID}-box` : undefined}
-                style={{
-                    flexDirection: 'row',
-                    alignItems: 'stretch',
-                    gap: 8,
-                    opacity: disabled ? 0.45 : 1,
-                    paddingStart: bare ? 0 : LEADING_INSET - 1,
-                    paddingEnd: end || bare ? 0 : 11,
-                    borderRadius: radius.md,
-                    borderWidth: bare ? 0 : 1,
-                    borderColor,
-                    backgroundColor: disabled ? colors.bgTertiary : bare ? 'transparent' : colors.bgInput,
-                    ...(focused && !error && !bare ? { boxShadow: `0 0 0 3px ${colors.accentRing}` } : null),
-                }}
-            >
-            {leading ? (
-                <View pointerEvents="none" style={{ alignSelf: 'center' }}>
-                    {leading}
-                </View>
-            ) : null}
-            <TextInput
-                ref={setRef}
-                value={value}
-                onChangeText={onChangeText}
-                placeholder={placeholder}
-                placeholderTextColor={colors.textMuted}
-                editable={!disabled && !lock.held}
-                pointerEvents={lock.held ? 'none' : 'auto'}
-                aria-disabled={lock.held || undefined}
-                multiline={multiline}
-                // A web textarea starts at two rows; the box grows from one.
-                rows={multiline ? 1 : undefined}
-                // react-native-web reports scrollHeight, which already holds the padding added again below, so the box would ratchet up to its max.
-                onContentSizeChange={multiline ? (e) => setContentHeight(Math.ceil(e.nativeEvent.contentSize.height) - (Platform.OS === 'web' ? paddingV * 2 : 0)) : undefined}
-                returnKeyType={returnKeyType}
-                keyboardType={url ? 'url' : (keyboardType ?? ((literal || (unlearnedProp && !secret)) && Platform.OS === 'android' ? 'visible-password' : undefined))}
-                onSubmitEditing={onSubmitEditing}
-                submitBehavior={multiline ? 'newline' : 'blurAndSubmit'}
-                secureTextEntry={secret || (secureTextEntry && !revealed)}
-                autoFocus={autoFocus}
-                autoCapitalize={exact ? 'none' : undefined}
-                autoCorrect={exact ? false : undefined}
-                spellCheck={exact ? false : undefined}
-                {...(unlearned ? { textContentType: 'none' as const, autoComplete: 'off' as const, importantForAutofill: 'no' as const } : null)}
-                accessibilityLabel={accessibilityLabel ?? label}
-                accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
-                onFocus={() => {
-                    setFocused(true);
-                    if (isNumberPad(keyboardType)) setNumberPadFocused(true);
-                    onFocus?.();
-                }}
-                onBlur={() => {
-                    setFocused(false);
-                    if (isNumberPad(keyboardType)) setNumberPadFocused(false);
-                    onBlur?.();
-                }}
-                selectionColor={colors.accentSolid}
-                maxFontSizeMultiplier={maxFontSizeMultiplier}
-                testID={testID}
-                style={{
-                    flex: 1,
-                    minWidth: 0,
-                    minHeight: (multiline ? Math.max(bare ? 40 : 48, wantHeight) : bare ? 40 : 48) - (bare ? 0 : 2),
-                    ...(multiline
-                        ? { maxHeight, textAlignVertical: 'top' as const }
-                        : null),
-                    // Inside the input, which clips a letter that overhangs its edge.
-                    paddingHorizontal: bare ? 4 : 0,
-                    paddingVertical: paddingV - (bare ? 0 : 1),
-                    color: colors.textPrimary,
-                    fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),
-                    fontSize: size,
-                    lineHeight,
-                    // A web address types LTR; its empty placeholder follows the UI.
-                    ...(url
-                        ? { textAlign: inputAlign(valueRtl), writingDirection: valueRtl ? ('rtl' as const) : ('ltr' as const) }
-                        : { textAlign: inputAlign(rtl), writingDirection: rtl ? ('rtl' as const) : ('ltr' as const) }),
-                }}
-            />
-            {end ? <View style={{ alignSelf: 'center' }}>{end}</View> : null}
-            </Pressable>
-            {error ? (
-                <Row gap="xs" align="start">
-                    <Icon icon={CircleAlert} size="sm" tone={errorTone} />
-                    <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
-                        <Text role="label" tone={errorTone}>
-                            {error}
+        <View style={{ gap: 6 }}>
+            <LockBox locked={locked} style={{ gap: 6 }}>
+                {label ? (
+                    <View style={{ opacity: disabled ? 0.45 : 1 }}>
+                        <Text role="label" weight="medium" tone="secondary">
+                            {label}
                         </Text>
                     </View>
-                </Row>
-            ) : hint ? (
-                <Text role="label" tone="muted">
-                    {hint}
-                </Text>
-            ) : null}
+                ) : null}
+                <Pressable
+                    {...a11yVisibility({ accessible: false, importantForAccessibility: 'no' })}
+                    disabled={disabled}
+                    onPress={() => (lock.held ? lock.press() : inner.current?.focus())}
+                    testID={testID ? `${testID}-box` : undefined}
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'stretch',
+                        gap: 8,
+                        opacity: disabled ? 0.45 : 1,
+                        paddingStart: bare ? 0 : LEADING_INSET - 1,
+                        paddingEnd: end || bare ? 0 : 11,
+                        borderRadius: radius.md,
+                        borderWidth: bare ? 0 : 1,
+                        borderColor,
+                        backgroundColor: disabled ? colors.bgTertiary : bare ? 'transparent' : colors.bgInput,
+                        ...(focused && !error && !bare ? { boxShadow: `0 0 0 3px ${colors.accentRing}` } : null),
+                    }}
+                >
+                {leading ? (
+                    <View pointerEvents="none" style={{ alignSelf: 'center' }}>
+                        {leading}
+                    </View>
+                ) : null}
+                <TextInput
+                    ref={setRef}
+                    value={value}
+                    onChangeText={onChangeText}
+                    placeholder={placeholder}
+                    placeholderTextColor={colors.textMuted}
+                    editable={!disabled && !lock.held}
+                    pointerEvents={lock.held ? 'none' : 'auto'}
+                    aria-disabled={lock.held || undefined}
+                    multiline={multiline}
+                    // A web textarea starts at two rows; the box grows from one.
+                    rows={multiline ? 1 : undefined}
+                    // react-native-web reports scrollHeight, which already holds the padding added again below, so the box would ratchet up to its max.
+                    onContentSizeChange={multiline ? (e) => setContentHeight(Math.ceil(e.nativeEvent.contentSize.height) - (Platform.OS === 'web' ? paddingV * 2 : 0)) : undefined}
+                    returnKeyType={returnKeyType}
+                    keyboardType={url ? 'url' : (keyboardType ?? ((literal || (unlearnedProp && !secret)) && Platform.OS === 'android' ? 'visible-password' : undefined))}
+                    onSubmitEditing={onSubmitEditing}
+                    submitBehavior={multiline ? 'newline' : 'blurAndSubmit'}
+                    secureTextEntry={secret || (secureTextEntry && !revealed)}
+                    autoFocus={autoFocus}
+                    autoCapitalize={exact ? 'none' : undefined}
+                    autoCorrect={exact ? false : undefined}
+                    spellCheck={exact ? false : undefined}
+                    {...(unlearned ? { textContentType: 'none' as const, autoComplete: 'off' as const, importantForAutofill: 'no' as const } : null)}
+                    accessibilityLabel={accessibilityLabel ?? label}
+                    accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
+                    onFocus={() => {
+                        setFocused(true);
+                        if (isNumberPad(keyboardType)) setNumberPadFocused(true);
+                        onFocus?.();
+                    }}
+                    onBlur={() => {
+                        setFocused(false);
+                        if (isNumberPad(keyboardType)) setNumberPadFocused(false);
+                        onBlur?.();
+                    }}
+                    selectionColor={colors.accentSolid}
+                    maxFontSizeMultiplier={maxFontSizeMultiplier}
+                    testID={testID}
+                    style={{
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: (multiline ? Math.max(bare ? 40 : 48, wantHeight) : bare ? 40 : 48) - (bare ? 0 : 2),
+                        ...(multiline
+                            ? { maxHeight, textAlignVertical: 'top' as const }
+                            : null),
+                        // Inside the input, which clips a letter that overhangs its edge.
+                        paddingHorizontal: bare ? 4 : 0,
+                        paddingVertical: paddingV - (bare ? 0 : 1),
+                        color: colors.textPrimary,
+                        fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),
+                        fontSize: size,
+                        lineHeight,
+                        // A web address types LTR; its empty placeholder follows the UI.
+                        ...(url
+                            ? { textAlign: inputAlign(valueRtl), writingDirection: valueRtl ? ('rtl' as const) : ('ltr' as const) }
+                            : { textAlign: inputAlign(rtl), writingDirection: rtl ? ('rtl' as const) : ('ltr' as const) }),
+                    }}
+                />
+                {end ? <View style={{ alignSelf: 'center' }}>{end}</View> : null}
+                </Pressable>
+                {error ? (
+                    <Row gap="xs" align="start">
+                        <Icon icon={CircleAlert} size="sm" tone={errorTone} />
+                        <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+                            <Text role="label" tone={errorTone}>
+                                {error}
+                            </Text>
+                        </View>
+                    </Row>
+                ) : hint ? (
+                    <Text role="label" tone="muted">
+                        {hint}
+                    </Text>
+                ) : null}
+            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
-        </LockBox>
+        </View>
     );
 }

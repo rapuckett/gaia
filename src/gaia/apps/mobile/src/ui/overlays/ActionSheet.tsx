@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useT } from '@/i18n/useT';
@@ -59,34 +60,36 @@ function SheetRow({ action: a, onClose }: { action: SheetAction; onClose: () => 
     const lock = useLockable(a.locked);
     const off = a.disabled || lock.held;
     return (
-        <LockBox locked={a.locked}>
-            <Pressable
-                accessibilityLabel={a.label}
-                accessibilityHint={lock.held ? a.locked?.reason : undefined}
-                testID={a.testID}
-                aria-disabled={!!off}
-                disabled={a.disabled && !lock.held}
-                dimmed={lock.held ? false : undefined}
-                onPress={() => {
-                    if (lock.held) return lock.press();
-                    onClose();
-                    a.onPress();
-                }}
-            >
-                <Row gap="md" align="start">
-                    {a.leading ? (
-                        <FirstLine role="body">{a.leading}</FirstLine>
-                    ) : a.icon ? (
-                        <FirstLine role="body">
-                            <Icon icon={a.icon} size="md" tone={a.destructive ? 'danger' : 'secondary'} />
-                        </FirstLine>
-                    ) : null}
-                    <Text role="body" tone={off ? 'muted' : a.destructive ? 'danger' : 'primary'} numberOfLines={2}>
-                        {a.label}
-                    </Text>
-                </Row>
-            </Pressable>
+        <View>
+            <LockBox locked={a.locked}>
+                <Pressable
+                    accessibilityLabel={a.label}
+                    accessibilityHint={lock.held ? a.locked?.reason : undefined}
+                    testID={a.testID}
+                    aria-disabled={!!off}
+                    disabled={a.disabled && !lock.held}
+                    dimmed={lock.held ? false : undefined}
+                    onPress={() => {
+                        if (lock.held) return lock.press();
+                        onClose();
+                        a.onPress();
+                    }}
+                >
+                    <Row gap="md" align="start">
+                        {a.leading ? (
+                            <FirstLine role="body">{a.leading}</FirstLine>
+                        ) : a.icon ? (
+                            <FirstLine role="body">
+                                <Icon icon={a.icon} size="md" tone={a.destructive ? 'danger' : 'secondary'} />
+                            </FirstLine>
+                        ) : null}
+                        <Text role="body" tone={off ? 'muted' : a.destructive ? 'danger' : 'primary'} numberOfLines={2}>
+                            {a.label}
+                        </Text>
+                    </Row>
+                </Pressable>
+            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} />
-        </LockBox>
+        </View>
     );
 }

@@ -121,7 +121,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     );
 
     return (
-        <LockGroup locked={pc}>
+        <LockGroup locked={pc} inset={16}>
             <Stack>
                 <ListRow
                     title={isolate(middleTruncate(doc.filename), 'ltr')}

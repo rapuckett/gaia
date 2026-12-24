@@ -66,14 +66,16 @@ export function useLockReason(anyLocked: boolean) {
 const GroupContext = createContext<((reason: string) => void) | null>(null);
 
 /** One reason line for a row of controls too narrow to carry their own, such as icon buttons. */
-export function LockGroup({ locked, style, testID, children }: { locked: Locked; style?: StyleProp<ViewStyle>; testID?: string; children?: ReactNode }) {
+export function LockGroup({ locked, inset, style, testID, children }: { locked: Locked; /** Side padding for the reason, where the group runs to the screen's edges. */ inset?: number; style?: StyleProp<ViewStyle>; testID?: string; children?: ReactNode }) {
     const lock = useLockReason(holds(locked));
     const { show } = lock;
     const say = useCallback((reason: string) => show('group', reason), [show]);
     return (
         <View style={style}>
             <GroupContext value={say}>{children}</GroupContext>
-            <LockReason reason={lock.shown?.reason ?? null} testID={testID} />
+            <View style={{ paddingHorizontal: inset }}>
+                <LockReason reason={lock.shown?.reason ?? null} testID={testID} />
+            </View>
         </View>
     );
 }

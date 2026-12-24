@@ -33,35 +33,37 @@ export function Chip({ label, accessibilityLabel, hint, selected, role, onPress,
     const { colors, radius } = useTheme();
     const lock = useLockable(locked);
     return (
-        <LockBox locked={locked}>
-                <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={() => (lock.held ? lock.press() : onPress?.())} aria-disabled={lock.held || undefined} accessibilityRole={role} accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={lock.held ? locked?.reason : hint} aria-selected={role === 'checkbox' ? undefined : !!selected} aria-checked={role === 'checkbox' ? !!selected : undefined} testID={testID}>
-                    <View
-                        style={{
-                            alignSelf: 'flex-start',
-                            maxWidth: '100%',
-                            minHeight: 32,
-                            paddingHorizontal: iconOnly ? 8 : 12,
-                            justifyContent: 'center',
-                            borderRadius: radius.full,
-                            borderWidth: 1,
-                            borderColor: selected ? colors.accentSolid : colors.borderLight,
-                            backgroundColor: selected ? colors.accentDim : colors.bgCard,
-                        }}
-                    >
-                        <Row gap="xs">
-                            {iconOnly && icon ? <Icon icon={icon} size="sm" tone={selected ? 'accent' : 'secondary'} /> : null}
-                            {selected ? <Icon icon={Check} size="sm" tone="accent" /> : icon && !iconOnly ? <Icon icon={icon} size="sm" tone="secondary" /> : null}
-                            {iconOnly && icon ? null : (
-                                <View style={{ flexShrink: 1 }}>
-                                    <Text role="label" weight="medium" tone={selected ? 'accent' : 'primary'} numberOfLines={1} compact>
-                                        {label}
-                                    </Text>
-                                </View>
-                            )}
-                        </Row>
-                    </View>
-                </Pressable>
+        <View>
+            <LockBox locked={locked}>
+                    <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={() => (lock.held ? lock.press() : onPress?.())} aria-disabled={lock.held || undefined} accessibilityRole={role} accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={lock.held ? locked?.reason : hint} aria-selected={role === 'checkbox' ? undefined : !!selected} aria-checked={role === 'checkbox' ? !!selected : undefined} testID={testID}>
+                        <View
+                            style={{
+                                alignSelf: 'flex-start',
+                                maxWidth: '100%',
+                                minHeight: 32,
+                                paddingHorizontal: iconOnly ? 8 : 12,
+                                justifyContent: 'center',
+                                borderRadius: radius.full,
+                                borderWidth: 1,
+                                borderColor: selected ? colors.accentSolid : colors.borderLight,
+                                backgroundColor: selected ? colors.accentDim : colors.bgCard,
+                            }}
+                        >
+                            <Row gap="xs">
+                                {iconOnly && icon ? <Icon icon={icon} size="sm" tone={selected ? 'accent' : 'secondary'} /> : null}
+                                {selected ? <Icon icon={Check} size="sm" tone="accent" /> : icon && !iconOnly ? <Icon icon={icon} size="sm" tone="secondary" /> : null}
+                                {iconOnly && icon ? null : (
+                                    <View style={{ flexShrink: 1 }}>
+                                        <Text role="label" weight="medium" tone={selected ? 'accent' : 'primary'} numberOfLines={1} compact>
+                                            {label}
+                                        </Text>
+                                    </View>
+                                )}
+                            </Row>
+                        </View>
+                    </Pressable>
+            </LockBox>
             <LockReason reason={lock.shown?.reason ?? null} />
-        </LockBox>
+        </View>
     );
 }
