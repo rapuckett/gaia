@@ -11,6 +11,7 @@ import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connect
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
+import { usePickLoadStore } from '@/state/pickLoad';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -48,6 +49,7 @@ export function useDropPcDataOnChange(): void {
                 resetChatRuns();
                 useChatAlertBannerStore.getState().dismiss();
                 clearNotifications();
+                usePickLoadStore.getState().clear();
             }),
         [queryClient],
     );
