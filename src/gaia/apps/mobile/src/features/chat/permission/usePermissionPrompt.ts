@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 
 import type { MessageKey } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
-import { chatOnlyScope, repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
+import { isChatOnlyGrant, repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { ENDPOINTS } from '@/api/constants';
@@ -110,7 +110,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const onAnswer = (choice: PermissionChoice, done?: (refusal: Refusal | null) => void) => {
         const always = choice.startsWith('always');
         // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
-        const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !chatOnlyScope(prompt.alwaysScope)));
+        const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !isChatOnlyGrant(prompt)));
         confirm.mutate(
             { session_id: sessionId, approved: choice !== 'deny', always, ...(forEvery ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
             {

@@ -75,6 +75,11 @@ const t = translator('en');
 // Each scene and the labels its card must show, in English.
 const SCENES = [
     { id: 'shell', primary: t('prompt.allowOnce') },
+    { id: 'mail-bcc', primary: t('prompt.allowOnce') },
+    { id: 'mail-no-cc', primary: t('prompt.allowOnce') },
+    { id: 'connector', primary: t('prompt.allowOnce') },
+    { id: 'connector-long', primary: t('prompt.allowOnce') },
+    { id: 'tool-unlisted', primary: t('prompt.allowOnce') },
     { id: 'files-one', primary: 'Save file' },
     { id: 'files-many', primary: 'Save 8 files' },
     { id: 'files-replace', primary: 'Replace file' },

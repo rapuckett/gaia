@@ -2517,6 +2517,8 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
 
         location = self._inference_location()
         whereabouts = "running locally on the user's machine"
+        if location.unknown:
+            whereabouts = "on the user's machine"
         if location.remote:
             whereabouts = (
                 "on the user's machine, thinking on " f"{location.display} this session"

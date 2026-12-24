@@ -105,7 +105,7 @@ describe('VoiceScreen states', () => {
 
     it('lists the work with an icon per row and no text tag', () => {
         const { container } = show({
-            phase: 'thinking', tools: 1,
+            phase: 'thinking',
             log: [
                 { id: 1, kind: 'user', text: 'find invoices' },
                 { id: 2, kind: 'status', text: 'Looking in Downloads.' },
@@ -117,7 +117,19 @@ describe('VoiceScreen states', () => {
         expect(container.querySelector('.vs-row.is-tool bdi')).toHaveTextContent('search_files');
         expect(container.querySelector('.vs-row.is-tool .vs-call-res')).toHaveTextContent('4 PDFs found');
         expect(container.querySelector('.vs-result table')).not.toBeNull();
-        expect(container.querySelector('.vs-count')).toHaveTextContent('1');
+    });
+
+    it('says it waits for your OK, with no spinner and no running words', () => {
+        const { container } = show({
+            phase: 'thinking', waiting: true,
+            log: [{ id: 1, kind: 'tool', text: '', tool: 'run_shell_command', label: 'Running command', done: false }],
+        });
+        expect(container.querySelector('.vs-state')).toHaveTextContent('Waiting for you');
+        expect(container.querySelector('.vs-state')).not.toHaveClass('is-live');
+        expect(container.querySelector('canvas.vs-viz')).toHaveAttribute('data-state', 'paused');
+        expect(container.querySelector('.vs-row.is-tool')).toHaveTextContent('Waiting for you');
+        expect(container.querySelector('.vs-row.is-tool')).not.toHaveTextContent('Running command');
+        expect(container.querySelector('.vs-spin')).toBeNull();
     });
 
     it('waiting for her name says so instead of "Listening"', () => {
@@ -158,6 +170,31 @@ describe('VoiceScreen states', () => {
         expect(controller.setChime).toHaveBeenCalledWith(false);
     });
 
+    const ended = (label: string, result: string, step: object) => ({
+        phase: 'listening' as const,
+        log: [{ id: 1, kind: 'tool' as const, text: '', tool: 'run_shell_command', label, result, done: true, ok: false, step: { id: 1, type: 'tool' as const, label: 'Tool', active: false, timestamp: 0, ...step } }],
+    });
+
+    it('a step you declined is a plain sentence, with nothing in red', () => {
+        const { container } = show(ended('You declined: Deleting notes.txt', 'denied: declined by the user', { declined: true }));
+        const row = container.querySelector('.vs-row.is-tool')!;
+        expect(row).toHaveTextContent('You declined: Deleting notes.txt');
+        expect(row).not.toHaveTextContent('denied:');
+        expect(row.querySelector('.vs-call-res')).toBeNull();
+        expect(row.querySelector('.is-failed')).toBeNull();
+        expect(row.querySelector('.vs-call-st svg')).toHaveClass('is-declined');
+    });
+
+    it.each([
+        ['failed', 'Failed: Deleting notes.txt', { success: false }],
+        ['timed out', 'Timed out: Deleting notes.txt', { timedOut: true }],
+    ])('a step that %s keeps its red line and icon', (_, label, step) => {
+        const { container } = show(ended(label, 'rm: notes.txt: No such file', step));
+        const row = container.querySelector('.vs-row.is-tool')!;
+        expect(row.querySelector('.vs-call-res.is-failed')).toHaveTextContent('No such file');
+        expect(row.querySelector('.vs-call-st svg')).toHaveClass('is-failed');
+    });
+
     it('a picture a tool made is shown under its row', () => {
         const { container } = show({
             phase: 'thinking',
@@ -196,10 +233,10 @@ describe('VoiceScreen states', () => {
     });
 
     it('phone: the work log is a sheet behind a "What GAIA did" bar, and the notice shows once', () => {
-        const { container } = show({ phase: 'listening', phoneNotice: true, tools: 3, log: [{ id: 1, kind: 'user', text: 'hi' }] }, true);
+        const { container } = show({ phase: 'listening', phoneNotice: true, log: [{ id: 1, kind: 'user', text: 'hi' }] }, true);
         expect(container.querySelector('.voice-screen')).toHaveClass('is-phone');
         const bar = screen.getByRole('button', { name: /What GAIA did/ });
-        expect(bar).toHaveTextContent('3');
+        expect(bar).toHaveTextContent(/^What GAIA did$/);
         expect(container.querySelector('.vs-sheet')).not.toHaveClass('is-open');
         fireEvent.click(bar);
         expect(container.querySelector('.vs-sheet')).toHaveClass('is-open');

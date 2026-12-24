@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    argRows, failureText, formatElapsed, formatToolLatency, stepInput, thoughtLabel, toolRowText, type ActivityRow,
+    argRows, failureText, formatElapsed, formatToolLatency, stepInput, toolRowText, thoughtLabel, type ActivityRow,
 } from '@webui/utils/agentActivity.core';
 import { isolate } from '@webui/i18n/registry';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
@@ -106,7 +106,7 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
             </Stack>
         );
     }
-    if (!step.result || step.needsModel === 'vision') return null;
+    if (!step.result || step.declined || step.needsModel === 'vision') return null;
     return (
         <Box testID="step-result-box">
             <ScrollView style={{ maxHeight: OUTPUT_MAX_HEIGHT }} nestedScrollEnabled testID="step-result-scroll">
