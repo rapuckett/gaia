@@ -11003,13 +11003,13 @@ for (const locale of ['ar', 'en']) {
         });
         expect(style.direction).toBe('ltr');
         expect(['left', 'start']).toContain(style.textAlign);
-        // The first line's text starts at the block's left edge, not its right.
+        // The first line's text starts at the block's left edge, after the "›" marker, not at its right.
         const gap = await code.evaluate((el) => {
             const range = document.createRange();
             range.selectNodeContents(el.firstChild!);
             return range.getClientRects()[0].left - el.getBoundingClientRect().left;
         });
-        expect(gap).toBeLessThan(16);
+        expect(gap).toBeLessThan(32);
         const title = page.locator('.perm-card-title');
         if (locale === 'ar') await expect(title).toContainText('هل تريد تشغيل نص Python');
         else await expect(title).toHaveText('Run this Python script?');
@@ -11320,11 +11320,11 @@ for (const locale of ['ar', 'en'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
         if (locale === 'ar') {
-            await expect(card.locator('.perm-card-title')).toContainText('كتابة ملف');
+            await expect(card.locator('.perm-card-title')).toContainText('هل تريد حفظ هذا الملف؟');
             await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بـ');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
-            await expect(card.locator('.perm-card-title')).toHaveText('Allow writing a file?');
+            await expect(card.locator('.perm-card-title')).toHaveText('Save this file?');
         }
         await shot(page, `permission-always-${locale}`);
         // "Keep for every chat" rewords the always button; it is never left in English.
@@ -11352,7 +11352,7 @@ for (const locale of ['ar', 'en'] as const) {
         await shot(page, `structured-warning-${locale}`);
     });
 
-    // Read "Allow Creating an automation?" from the backend's step label (#9585).
+    // Plain title for the create_automation tool (#9585).
     test(`an automation prompt asks in plain words (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'create_automation', tool_label: 'Creating automation', confirm_id: 'c-automation',
@@ -11364,10 +11364,10 @@ for (const locale of ['ar', 'en'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
         if (locale === 'ar') {
-            await expect(card.locator('.perm-card-title')).toContainText('إنشاء مهمة تلقائية');
+            await expect(card.locator('.perm-card-title')).toContainText('هل تريد إنشاء هذه الأتمتة؟');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
-            await expect(card.locator('.perm-card-title')).toHaveText('Allow creating an automation?');
+            await expect(card.locator('.perm-card-title')).toHaveText('Create this automation?');
         }
         await shot(page, `permission-automation-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -11610,6 +11610,7 @@ for (const theme of ['light', 'dark'] as const) {
         for (const locale of theme === 'light' ? ['en', 'ar'] : ['en']) {
             test(`one permission card for files, ${kind} (${theme}, ${locale})`, async ({ page }) => {
                 await page.setViewportSize({ width: 1200, height: 820 });
+                await page.route('**/api/chat/attach*', (route) => route.fulfill({ status: 404, json: { detail: 'No run to attach to.' } }));
                 await page.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: `c-${kind}`, risk: 'write', ...event }]);
                 await open(page, `#${ANSWER_SESSION}`, locale, undefined, theme);
                 await page.locator('textarea').first().fill('write the reports');
@@ -11620,8 +11621,7 @@ for (const theme of ['light', 'dark'] as const) {
                 expect(await audit(page)).toEqual([]);
                 await shot(page, `permission-files-${kind}-${theme}-${locale}`);
                 if (kind === 'list') {
-                    // Every file and its text is reachable, and the buttons stay on screen.
-                    await card.locator('.perm-files + .perm-card-args-toggle').click();
+                    // Every file is listed without a toggle, its text is reachable, and the buttons stay on screen.
                     await expect(card.locator('.perm-file')).toHaveCount(8);
                     await card.locator('.perm-file').nth(1).click();
                     await expect(card.getByTestId('perm-file-content')).toContainText('Written from the harbour notes.');
