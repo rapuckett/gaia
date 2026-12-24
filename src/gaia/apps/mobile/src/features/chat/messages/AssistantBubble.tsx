@@ -200,7 +200,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     {!cancelled && actions.regenerate ? (
                         <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={actions.regenerate} testID="regenerate" />
                     ) : null}
-                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />}
+                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} testID="reply-more" />}
                 </Row>
             ) : null}
             <ReadAloudErrorNotice messageId={speakId} />

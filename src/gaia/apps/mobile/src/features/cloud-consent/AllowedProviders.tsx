@@ -14,15 +14,18 @@ const NONE: Readonly<Record<string, string>> = {};
 
 /** Settings › Privacy: the cloud providers allowed for the PC in use, each with "Ask again". */
 export function AllowedProviders() {
-    const t = useT();
     const pc = pcOf(useConnectionStore((s) => s.connection));
+    return pc ? <AllowedList pc={pc} /> : null;
+}
+
+export function AllowedList({ pc }: { pc: string }) {
+    const t = useT();
     const loaded = useCloudConsentStore((s) => s.loaded);
-    const providers = useCloudConsentStore((s) => (pc ? s.allowed[pc] : undefined)) ?? NONE;
+    const providers = useCloudConsentStore((s) => s.allowed[pc]) ?? NONE;
     const [failed, setFailed] = useState(false);
     useEffect(() => {
         void loadCloudConsent();
     }, []);
-    if (!pc) return null;
 
     const askAgain = (provider: string) => {
         setFailed(false);

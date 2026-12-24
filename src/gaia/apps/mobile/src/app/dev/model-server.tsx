@@ -3,11 +3,12 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { GaiaClientProvider } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ResourceStripSlot } from '@/features/chat/header/ResourceStripSlot';
+import { AllowedList } from '@/features/cloud-consent/AllowedProviders';
 import { ConsentSheet } from '@/features/cloud-consent/CloudConsentHost';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { KeyedScene } from '@/features/dev/KeyedScene';
@@ -19,12 +20,25 @@ import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { ModelStatusSheet } from '@/features/model/ModelStatusSheet';
 import { MODEL_SCENES, modelSceneClient, type ModelScene } from '@/features/model/devScenes';
 import { WhatsNewSheet } from '@/features/whatsnew';
+import { loadCloudConsent, useCloudConsentStore } from '@/state/cloudConsent';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider, useAppearance } from '@/ui';
 
 const noop = () => undefined;
 
 function Boom(): never {
     throw new Error('Dev gallery: a render error.');
+}
+
+/** Seeds the list in memory, under a PC key no real PC has. */
+function AllowedScene({ allowed }: { allowed: Record<string, string> }) {
+    useEffect(() => {
+        void loadCloudConsent().then(() => useCloudConsentStore.setState({ allowed: { gallery: allowed } }));
+    }, [allowed]);
+    return (
+        <Stack padding="lg">
+            <AllowedList pc="gallery" />
+        </Stack>
+    );
 }
 
 function Body({ scene }: { scene: ModelScene }) {
@@ -37,6 +51,8 @@ function Body({ scene }: { scene: ModelScene }) {
             return <ModelStatusSheet open onClose={noop} onOpenSettings={noop} initial={scene.sheet} />;
         case 'consent':
             return scene.consent ? <ConsentSheet ask={scene.consent} onAnswer={noop} /> : null;
+        case 'allowed':
+            return scene.allowed ? <AllowedScene allowed={scene.allowed} /> : null;
         case 'need':
             return scene.need ? <NeedPrompt need={scene.need} initial={scene.needInitial} /> : null;
         case 'down':

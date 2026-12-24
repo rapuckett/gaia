@@ -15,13 +15,15 @@ import type { NeedPromptInitial } from './ModelNeededHost';
 
 /** What a model-server scene shows, and the state its component can't be tapped into. */
 export interface ModelScene {
-    view: 'sheet' | 'consent' | 'need' | 'down' | 'resources' | 'agent' | 'error' | 'restore' | 'whatsnew';
+    view: 'sheet' | 'consent' | 'allowed' | 'need' | 'down' | 'resources' | 'agent' | 'error' | 'restore' | 'whatsnew';
     /** The list the What's new sheet shows. */
     whatsNew?: WhatsNewNote;
     data?: FakeClientData;
     sheet?: { confirming?: boolean };
     need?: ModelNeed;
     consent?: ConsentAsk;
+    /** Provider names by id, as Settings > Privacy lists them. */
+    allowed?: Record<string, string>;
     needInitial?: NeedPromptInitial;
     downAsked?: boolean;
     /** `press` taps "Use GAIA's own server" on open; `done` opens after a switch worked; `never` leaves the switch unanswered. */
@@ -104,6 +106,8 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-chat-unknown': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'unknown' } } },
     'consent-job': { view: 'consent', consent: { key: 'scene', about: 'job', place: FIREWORKS } },
     'consent-job-unknown': { view: 'consent', consent: { key: 'scene', about: 'job', place: { where: 'unknown' } } },
+    'consent-allowed': { view: 'allowed', allowed: { fireworks: 'Fireworks AI', studio: 'Studio server' } },
+    'consent-allowed-none': { view: 'allowed', allowed: {} },
     'agent-failed': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'failed', error: new Error('Not enough disk space to install the GAIA agent.') } },
     'agent-installing': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'installing', percent: 40 } },
     'agent-missing': { view: 'agent', data: NO_FLAGSHIP },
