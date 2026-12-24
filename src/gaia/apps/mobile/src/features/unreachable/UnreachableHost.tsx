@@ -1,7 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { formatRelativeDate } from '@webui/utils/memoryFormat.core';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
@@ -17,6 +16,7 @@ import { usePcReach } from '@/state/pcReach';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { Button, Presence, Sheet, Stack, Text } from '@/ui';
 
+import { lastConnectedText } from './lastConnectedText';
 import { usePcName } from './usePcName';
 
 /** Once shown, the sign stays at least this long, so a flaky network doesn't make it blink. */
@@ -100,6 +100,11 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
             title={t('mobileApp.unreachable.title', { pc })}
             footer={
                 <Stack gap="sm">
+                    <Presence show={still} kind="height">
+                        <View accessibilityLiveRegion="polite">
+                            <Text role="body" align="center">{t('mobileApp.unreachable.still')}</Text>
+                        </View>
+                    </Presence>
                     <Button
                         full
                         variant="primary"
@@ -129,14 +134,9 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
         >
             <Stack gap="sm" testID="unreachable-details">
                 <Text role="body">{t(hasTailnetRoute(connection) ? 'mobileApp.unreachable.bodyTailscale' : 'mobileApp.unreachable.body')}</Text>
-                <Presence show={still} kind="height">
-                    <View accessibilityLiveRegion="polite">
-                        <Text role="body">{t('mobileApp.unreachable.still')}</Text>
-                    </View>
-                </Presence>
                 {reached ? (
                     <Text role="label" tone="muted" testID="unreachable-last">
-                        {t.compose((say) => say('mobileApp.unreachable.lastConnected', { time: formatRelativeDate(reached, t) }))}
+                        {lastConnectedText(t, reached)}
                     </Text>
                 ) : null}
                 {/* A count of messages waiting for the PC goes here, as one more muted line. */}

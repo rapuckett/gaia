@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -16,9 +16,11 @@ import { setPairingService } from '@/features/pairing/registry';
 import { SettingsHeader } from '@/features/settings/SettingsHeader';
 import { PcReachHost } from '@/features/setup/PcReachHost';
 import { markPcReached, resetLastReachedThrottle } from '@/state/pcLastReached';
+import { useLocaleStore } from '@/state/locale';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { fakeOfflineEngine, downloadState, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { useOfflineStore } from '@/features/offline';
+import { textOf, walk } from '@/test-support/a11y';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -122,7 +124,7 @@ describeNative('the warning sign', () => {
         await fireEvent.press(sign()!);
         await advance(500);
         expect(screen.getByText('Your PC may be off, asleep or on another network. GAIA keeps trying.')).toBeTruthy();
-        expect(plain(String(screen.getByTestId('unreachable-last').props.children))).toBe('Last connected 5m ago');
+        expect(plain(String(screen.getByTestId('unreachable-last').props.children))).toBe('Last connected 5 minutes ago');
         expect(screen.queryByTestId('unreachable-offline')).toBeNull();
         await fireEvent.press(screen.getByTestId('unreachable-close'));
         expect(useUnreachableSignStore.getState()).toEqual({ shown: true, open: false });
@@ -146,6 +148,41 @@ describeNative('the warning sign', () => {
         await advance(how === 'silent' ? 5_400 : 600);
         expect(screen.getByText("Still can't reach it.")).toBeTruthy();
         expect(screen.getByText('Check again')).toBeTruthy();
+    });
+
+    it('keeps the answer to Check again beside the button, never down in the scrolled text', async () => {
+        await mount('refusing');
+        await fireEvent.press(sign()!);
+        await fireEvent.press(screen.getByTestId('unreachable-check'));
+        await advance(1_000);
+        expect(within(screen.getByTestId('unreachable-details')).queryByText("Still can't reach it.")).toBeNull();
+        expect(screen.getByText("Still can't reach it.")).toBeTruthy();
+    });
+
+    it('says the last connection time once in Arabic, and once in its English gloss', async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        try {
+            markPcReached('pc', Date.now() - 5 * 60_000);
+            await mount('refusing');
+            await fireEvent.press(sign()!);
+            await advance(500);
+            const line = plain(textOf(walk().find((n) => n.props.testID === 'unreachable-last')!));
+            expect(line.match(/ago/g)).toHaveLength(1);
+            expect(line).toContain('Last connected');
+        } finally {
+            useLocaleStore.setState({ locale: null });
+        }
+    });
+
+    it('holds the sign\'s place until it has faded, so a title never widens underneath it', async () => {
+        const pc = await mount('refusing');
+        await advance(5_000);
+        pc.now = 'up';
+        await act(async () => useUnreachableSignStore.setState({ shown: false }));
+        expect(sign()).toBeNull();
+        expect(screen.getByTestId('unreachable-slot')).toBeTruthy();
+        await advance(1_000);
+        expect(screen.queryByTestId('unreachable-slot')).toBeNull();
     });
 
     it.each([
