@@ -71,15 +71,17 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
                 };
     const menu = useRunModeSheet({ sessionId, turnRunning, phone, control: { open, setOpen } });
     const mode = activeRunMode(active);
+    const unplaced = !model && !mode && active?.model ? active.display_name || active.model : null;
     const openSheet = setOpen;
-    const option = useMemo(
-        () => ({
+    const option = useMemo<RunsOn['option']>(() => {
+        const onOpen = () => openSheet(true);
+        if (unplaced) return { place: null, model: unplaced, onOpen };
+        return {
             // A reference, so the English half of an Arabic line words the place in English too.
             place: model ? ref('mobileApp.composer.runsOnPhone', { model: isolate(OFFLINE_MODELS[model].name, 'ltr') }) : mode ? ref('mobileApp.composer.runsOnPlace', { mode: ref(`runMode.${mode}`) }) : ref('env.notKnownYet'),
-            onOpen: () => openSheet(true),
-        }),
-        [model, mode, openSheet],
-    );
+            onOpen,
+        };
+    }, [model, mode, unplaced, openSheet]);
     return {
         option,
         open: () => openSheet(true),

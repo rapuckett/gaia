@@ -7,10 +7,11 @@ import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { GaiaConsentDeclinedError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 
-import type { HeldMessage } from './composerQueue';
+import { failureOf, type HeldMessage } from './composerQueue';
 import { QueuedMessages } from './QueuedMessages';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -38,6 +39,19 @@ describeNative('queued message cards', () => {
         expect(screen.getByTestId('queued-status-2')).toHaveTextContent(t('queue.notSentBare'));
         expect(failed.getByTestId('queued-retry-2')).toBeTruthy();
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
+    });
+
+    it('a message whose cloud provider was declined is a neutral card with one line, and a failed one stays red', async () => {
+        const declined: HeldMessage = { id: 3, text: 'Summarize the notes', state: 'failed', ...failureOf(new GaiaConsentDeclinedError('chat')) };
+        await render(<QueuedMessages items={[declined, items[0]!, items[1]!]} replying={false} onRemove={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        const border = (id: number) => StyleSheet.flatten(screen.getByTestId(`queued-${id}`).props.style).borderColor;
+        expect(border(3)).toBe(border(1));
+        expect(border(2)).not.toBe(border(1));
+        expect(screen.getByTestId('queued-status-3')).toHaveTextContent(t('mobileApp.cloudConsent.jobStopped'));
+        expect(screen.queryByTestId('queued-reason-3')).toBeNull();
+        expect(within(screen.getByTestId('queued-3')).queryByText(t('queue.notSentBare'))).toBeNull();
+        expect(screen.getByText('Summarize the notes').props.numberOfLines).toBe(2);
+        expect(screen.getByTestId('queued-retry-3')).toBeTruthy();
     });
 
     it('says a waiting message goes out when GAIA is ready, with Edit and Remove', async () => {

@@ -5,8 +5,10 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Modal, Platform } from 'react-native';
 
+import { CloudConsentHost } from '@/features/cloud-consent';
 import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
+import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { SheetScope } from '@/ui';
 
 import { phoneSpeech, useSpeech } from './speech';
@@ -50,8 +52,13 @@ export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps)
             animationType="slide"
             presentationStyle="fullScreen"
             statusBarTranslucent
-            // Android back: an open sheet first, then voice mode.
+            // Android back: an open sheet first, then voice mode. The modal takes back before any sheet hears it.
             onRequestClose={() => {
+                const ask = useCloudConsentPrompt.getState().asks[0];
+                if (ask) {
+                    answerConsent(ask.key, false);
+                    return;
+                }
                 if (!backStepRef.current?.()) close();
             }}
             onDismiss={focusComposer}
@@ -78,6 +85,7 @@ export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps)
                         }}
                     />
                 ) : null}
+                <CloudConsentHost inVoice />
             </SheetScope>
         </Modal>
     );

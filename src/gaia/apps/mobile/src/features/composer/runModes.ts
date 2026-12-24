@@ -3,8 +3,9 @@
 
 import { GATEWAY_PROVIDER, runModeOfProvider } from '@webui/utils/providerText';
 
-import type { RunModeId } from '@/api/client.types';
+import type { ActiveModel, RunModeId } from '@/api/client.types';
 import type { ProviderRow } from '@/data';
+import { placeOfActive } from '@/features/cloud-consent/guard';
 import { Building2, Cloud, Cpu, type LucideIcon } from '@/ui/icons';
 
 /** Local, AMD LLM Gateway and Cloud, in the desktop's order. */
@@ -22,10 +23,13 @@ export function shownInPhoneMenus(p: ProviderRow): boolean {
     return !p.remote || p.configured || p.blocked || p.id === 'fireworks';
 }
 
-/** The run mode the active model runs in, or null with no model. */
-export function activeRunMode(active: { model?: string | null; provider?: string | null; remote?: boolean | null } | null | undefined): RunModeId | null {
+/** The run mode the active model runs in; null with no model, and when the PC can't say where it runs. */
+export function activeRunMode(active: ActiveModel | null | undefined): RunModeId | null {
     if (!active?.model) return null;
-    return runModeOfProvider({ id: active.provider ?? '', remote: !!active.remote });
+    const place = placeOfActive(active);
+    if (place.where === 'unknown') return null;
+    if (place.where === 'local') return 'local';
+    return runModeOfProvider({ id: active.provider === GATEWAY_PROVIDER ? GATEWAY_PROVIDER : (place.provider ?? ''), remote: true });
 }
 
 /** Whether a mode's row or card shows: the gateway only where its provider is listed or it is the mode in use. */

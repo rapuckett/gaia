@@ -14,6 +14,9 @@ import { ThemeProvider } from '@/ui';
 import { SAMPLE_MEMORY_STATS } from './devScenes';
 import { MemoryScreen } from './MemoryScreen';
 
+let mockEngine = false;
+jest.mock('@/features/offline/offlineStore', () => ({ ...jest.requireActual('@/features/offline/offlineStore'), offlineEngineAvailable: () => mockEngine }));
+
 async function mount(client: ReturnType<typeof createFakeClient>) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
@@ -60,5 +63,23 @@ describe('MemoryScreen', () => {
         fireEvent.press(screen.getByText('7D'));
         await screen.findByText('No activity data yet');
         expect(client.memoryActivityReads).toEqual([30, 7]);
+    });
+
+    it.each([
+        ['the store build, without the on-phone engine', false, 0],
+        ['a TestFlight build, with it', true, 2],
+    ])('shows the BETA badges only in %s', async (_name, engine, badges) => {
+        mockEngine = engine;
+        const client = createFakeClient({
+            memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false },
+            memoryStats: [SAMPLE_MEMORY_STATS],
+            memoryActivity: () => [],
+            memoryTools: [],
+            memoryUpcoming: [],
+        });
+        await mount(client);
+        fireEvent.press(screen.getByTestId('memory-tab-advanced'));
+        await screen.findByTestId('memory-admin');
+        expect(screen.queryAllByText('BETA')).toHaveLength(badges);
     });
 });

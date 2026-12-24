@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Platform, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -15,23 +15,25 @@ import { sheetStore } from './sheetStore';
 const mockAnimationEnds: ((finished: boolean) => void)[] = [];
 jest.mock('react-native-reanimated', () => {
     const { View } = jest.requireActual('react-native');
+    const { useState } = jest.requireActual('react');
     return {
         __esModule: true,
         default: { View },
         Easing: { bezier: () => undefined },
         runOnJS: (fn: () => void) => fn,
-        useAnimatedStyle: () => ({}),
+        useAnimatedStyle: (style: () => object) => style(),
         useReducedMotion: () => true,
-        useSharedValue: (value: number) => ({ value }),
+        useSharedValue: (value: number) => useState(() => ({ value }))[0],
         withTiming: (value: number, _config: unknown, done?: (finished: boolean) => void) => {
             if (done) mockAnimationEnds.push(done);
             return value;
         },
     };
 });
+const mockPans: { onDeactivate(e: { velocityY: number }): void }[] = [];
 jest.mock('react-native-gesture-handler', () => ({
     GestureDetector: ({ children }: { children: ReactElement }) => children,
-    usePanGesture: () => ({}),
+    usePanGesture: (config: (typeof mockPans)[number]) => (mockPans.push(config), {}),
 }));
 jest.mock('react-native-keyboard-controller', () => ({
     KeyboardAvoidingView: ({ children }: { children: ReactElement }) => children,
@@ -123,5 +125,88 @@ describeNative('sheet screen-reader focus', () => {
         });
         expect(focus).toHaveBeenCalledTimes(1);
         expect(focus).toHaveBeenCalledWith(77);
+    });
+
+    describe('a sheet shown over another', () => {
+        const hidden = { includeHiddenElements: true };
+        const both = (over: boolean, closeForm = () => undefined as void, closeOver = () => undefined as void) => (
+            <>
+                <Sheet open title="The form" onClose={closeForm}>
+                    <RNText>form body</RNText>
+                </Sheet>
+                <Sheet open={over} over title="The question" onClose={closeOver}>
+                    <RNText>question body</RNText>
+                </Sheet>
+            </>
+        );
+        const layers = () => screen.getAllByTestId('sheet-host-overlay', hidden);
+        const shade = (i: number) => {
+            const parent = screen.getAllByTestId('sheet-scrim', hidden)[i]!.parent!;
+            return StyleSheet.flatten(parent.props.style).opacity;
+        };
+
+        it('takes the taps and the screen reader from the one below, darkens the screen once, and gives it all back', async () => {
+            const view = await render(both(false), { wrapper: wrap });
+            const title = screen.getByRole('header', { name: 'The form' });
+            await act(async () => {
+                fireEvent(laidOut(title), 'layout', layout);
+            });
+            await endAnimations();
+            expect(focus).toHaveBeenCalledTimes(1);
+
+            await view.rerender(both(true));
+            await view.rerender(both(true));
+            const [form, question] = layers();
+            expect(form!.props).toMatchObject({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants', accessibilityViewIsModal: false });
+            expect(question!.props).toMatchObject({ pointerEvents: 'auto', accessibilityElementsHidden: false, accessibilityViewIsModal: true });
+            expect([shade(0), shade(1)]).toEqual([0, 1]);
+
+            focus.mockClear();
+            nodes = [];
+            await view.rerender(both(false));
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+            await view.rerender(both(false));
+            expect(layers()).toHaveLength(1);
+            expect(layers()[0]!.props).toMatchObject({ pointerEvents: 'auto', accessibilityElementsHidden: false, accessibilityViewIsModal: true });
+            expect(shade(0)).toBe(1);
+            expect(focus).toHaveBeenCalledTimes(1);
+            expect((nodes[0] as { props: object }).props).toMatchObject({ children: 'The form' });
+        });
+
+        it('a tap on a control of the lower sheet, or on its scrim, does nothing until the top one has gone', async () => {
+            const save = jest.fn();
+            const closeForm = jest.fn();
+            const stack = (over: boolean) => (
+                <>
+                    <Sheet open title="The form" onClose={closeForm}>
+                        <Pressable testID="save" onPress={save}><RNText>Save</RNText></Pressable>
+                    </Sheet>
+                    <Sheet open={over} over title="The question" onClose={() => undefined}>
+                        <RNText>question body</RNText>
+                    </Sheet>
+                </>
+            );
+            const view = await render(stack(true), { wrapper: wrap });
+            await fireEvent.press(screen.getByTestId('save', hidden));
+            await fireEvent.press(screen.getAllByTestId('sheet-scrim', hidden)[0]!);
+            expect(save).not.toHaveBeenCalled();
+            expect(closeForm).not.toHaveBeenCalled();
+            await view.rerender(stack(false));
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+            await view.rerender(stack(false));
+            await fireEvent.press(screen.getByTestId('save', hidden));
+            expect(save).toHaveBeenCalledTimes(1);
+        });
+
+        it('Escape and swipe close only the top one', async () => {
+            const closeForm = jest.fn();
+            const closeOver = jest.fn();
+            await render(both(true, closeForm, closeOver), { wrapper: wrap });
+            await act(async () => layers()[1]!.props.onAccessibilityEscape());
+            expect(closeOver).toHaveBeenCalledTimes(1);
+            await act(async () => mockPans.at(-1)!.onDeactivate({ velocityY: 2000 }));
+            expect(closeOver).toHaveBeenCalledTimes(2);
+            expect(closeForm).not.toHaveBeenCalled();
+        });
     });
 });

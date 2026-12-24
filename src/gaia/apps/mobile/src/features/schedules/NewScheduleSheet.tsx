@@ -198,6 +198,9 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     error={tried && !prompt.trim() ? t('formNeed.schedulePrompt') : undefined}
                     testID="schedule-form-prompt"
                 />
+                <Text role="caption" tone="muted">
+                    {t('mobileApp.cloudConsent.runsLater')}
+                </Text>
                 {formError ? <Notice tone="danger" message={editing ? t('schedules.editFailed') : formError.text} detail={editing ? (formError.detail ?? formError.text) : formError.detail} /> : null}
             </Stack>
         </Sheet>

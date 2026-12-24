@@ -1,0 +1,111 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useEffect, useRef, useState } from 'react';
+
+import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
+import { useT } from '@/i18n/useT';
+import { openLink } from '@/platform/openLink';
+import { useAppActivity } from '@/state/appActivity';
+import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
+import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
+import { ExternalLink } from '@/ui/icons';
+
+import { rememberedAs } from './guard';
+import { PRIVACY_POLICIES } from './privacyPolicies';
+
+/**
+ * Shows the question `withCloudConsent` is waiting on. Mounted once under the app and once inside voice mode, whose
+ * full-screen modal would cover the app's own sheet; only the one in front shows it.
+ */
+export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
+    const ask = useCloudConsentPrompt((s) => s.asks[0]);
+    const voiceOpen = useAppActivity((s) => s.voiceOpen);
+    if (!ask || voiceOpen !== inVoice) return null;
+    return <ConsentSheet key={ask.key} ask={ask} onAnswer={(go) => answerConsent(ask.key, go)} />;
+}
+
+/** Counts a tap only once its own question has been on screen for APPROVAL_ARM_MS, as the approval card does: the second tap of a double tap must not answer the next question. */
+function ContinueButton({ onPress }: { onPress: () => void }) {
+    const t = useT();
+    const armed = useRef(false);
+    useEffect(() => {
+        // The sheet's host mounts this when the question shows, not while it waits its turn.
+        const timer = setTimeout(() => (armed.current = true), APPROVAL_ARM_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    return <Button full variant="primary" label={t('mobileApp.cloudConsent.continue')} onPress={() => armed.current && onPress()} testID="cloud-consent-continue" />;
+}
+
+const GETS = ['messages', 'memories', 'reads'] as const;
+
+/** The sheet itself; the dev gallery mounts it directly so the app's own host stays empty. */
+export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go: boolean) => void }) {
+    const t = useT();
+    const [linkFailed, setLinkFailed] = useState(false);
+    const { about, chat, place } = ask;
+    const added = ask.adding ?? 'adding';
+    const cloud = place.where === 'cloud' ? place : null;
+    const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
+    const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.theModel');
+    const link = cloud?.provider && Object.hasOwn(PRIVACY_POLICIES, cloud.provider) ? PRIVACY_POLICIES[cloud.provider] : null;
+    const openPolicy = (url: string) => {
+        setLinkFailed(false);
+        openLink(url, { inApp: true }).catch((err: unknown) => {
+            console.error('Opening a privacy policy failed', err);
+            setLinkFailed(true);
+        });
+    };
+    const lead = cloud
+        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
+        : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
+    return (
+        <Sheet
+            open
+            over
+            onClose={() => onAnswer(false)}
+            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${about === 'file' ? added : about}.unknownTitle`)}
+            footer={
+                <Stack gap="sm">
+                    <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />
+                    <Button full label={t('msg.editCancel')} onPress={() => onAnswer(false)} testID="cloud-consent-cancel" />
+                </Stack>
+            }
+        >
+            <Stack gap="md">
+                {chat ? (
+                    <Text role="label" tone="secondary" testID="cloud-consent-chat">
+                        {t('mobileApp.cloudConsent.fromChat', { title: chat.title ? isolateUnit(chat.title) : ref('docs.untitledChat') })}
+                    </Text>
+                ) : null}
+                <Text role="body">{lead}</Text>
+                {cloud || about !== 'file' ? (
+                    <Stack gap="xs">
+                        {GETS.map((what) => (
+                            <Stack key={what} accessible accessibilityLabel={t(`mobileApp.cloudConsent.gets.${what}`)}>
+                                <Row gap="sm" align="start">
+                                    <Text role="body">•</Text>
+                                    <Stack flex={1}>
+                                        <Text role="body">{t(`mobileApp.cloudConsent.gets.${what}`)}</Text>
+                                    </Stack>
+                                </Row>
+                            </Stack>
+                        ))}
+                    </Stack>
+                ) : null}
+                {rememberedAs(place) ? <Text role="body">{t('mobileApp.cloudConsent.remembered', { provider })}</Text> : null}
+                {link ? <Button variant="ghost" iconEnd={ExternalLink} label={t('mobileApp.cloudConsent.policy', { provider })} onPress={() => openPolicy(link)} /> : null}
+                <Presence show={linkFailed} kind="height">
+                    <Notice tone="danger" message={t('mobileApp.cloudConsent.policyFailed')} />
+                </Presence>
+                {about === 'chat' && cloud?.network !== 'this_pc' ? (
+                    <Text role="label" tone="secondary">
+                        {t('mobileApp.cloudConsent.switchInstead')}
+                    </Text>
+                ) : null}
+            </Stack>
+        </Sheet>
+    );
+}

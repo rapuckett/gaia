@@ -57,9 +57,7 @@ const ON_PHONE: Partial<Record<MessageKey, { target?: string }>> = {
     'settings.advanced.dynamicTitle': {},
     'settings.advanced.mcp': {},
     'settings.about.copy': {},
-    'settings.about.whatsNew': {},
     'settings.about.docs': {},
-    'settings.about.report': {},
     'settings.about.license': {},
 };
 
