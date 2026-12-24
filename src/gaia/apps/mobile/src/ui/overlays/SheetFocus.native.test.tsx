@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -171,6 +171,31 @@ describeNative('sheet screen-reader focus', () => {
             expect(shade(0)).toBe(1);
             expect(focus).toHaveBeenCalledTimes(1);
             expect((nodes[0] as { props: object }).props).toMatchObject({ children: 'The form' });
+        });
+
+        it('a tap on a control of the lower sheet, or on its scrim, does nothing until the top one has gone', async () => {
+            const save = jest.fn();
+            const closeForm = jest.fn();
+            const stack = (over: boolean) => (
+                <>
+                    <Sheet open title="The form" onClose={closeForm}>
+                        <Pressable testID="save" onPress={save}><RNText>Save</RNText></Pressable>
+                    </Sheet>
+                    <Sheet open={over} over title="The question" onClose={() => undefined}>
+                        <RNText>question body</RNText>
+                    </Sheet>
+                </>
+            );
+            const view = await render(stack(true), { wrapper: wrap });
+            await fireEvent.press(screen.getByTestId('save', hidden));
+            await fireEvent.press(screen.getAllByTestId('sheet-scrim', hidden)[0]!);
+            expect(save).not.toHaveBeenCalled();
+            expect(closeForm).not.toHaveBeenCalled();
+            await view.rerender(stack(false));
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+            await view.rerender(stack(false));
+            await fireEvent.press(screen.getByTestId('save', hidden));
+            expect(save).toHaveBeenCalledTimes(1);
         });
 
         it('Escape and swipe close only the top one', async () => {
