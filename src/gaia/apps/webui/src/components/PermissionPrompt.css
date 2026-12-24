@@ -442,3 +442,8 @@
     font-size: 13px;
     overflow-wrap: anywhere;
 }
+
+/* A capped name stays one unbroken run, so it never splits at a hyphen. */
+.perm-btn-unit {
+    white-space: nowrap;
+}
