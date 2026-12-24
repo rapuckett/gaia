@@ -46,6 +46,10 @@ async function type(r: Root, text: string) {
     await act(async () => find(r, 'composer-input').props.onChangeText(text));
 }
 
+async function press(r: Root, testID: string) {
+    await act(async () => find(r, testID).props.onPress());
+}
+
 describe('Composer', () => {
     it('sends the trimmed text once, clears the box, and refuses an empty box', async () => {
         const { r, onSend } = await mount();
@@ -108,14 +112,34 @@ describe('Composer', () => {
         expect(find(r, 'composer-send').props.label).toBe('composer.answerWord');
     });
 
-    it('blocks Send with a reason or while the chat is starting, yet keeps the text editable', async () => {
-        const { r } = await mount({ starting: true });
-        await type(r, 'hi');
-        expect(find(r, 'composer-input').props.disabled).toBe(false);
-        expect(find(r, 'composer-send').props.disabled).toBe(true);
-        await act(async () => r.render(<Composer onSend={jest.fn()} disabledReason="GAIA is starting…" />));
+    it('blocks Send with a reason', async () => {
+        const { r } = await mount({ disabledReason: 'This chat is read-only.' });
         expect(find(r, 'composer-input').props.disabled).toBe(true);
         expect(find(r, 'composer-send').props.disabled).toBe(true);
+    });
+
+    it('takes and sends text while GAIA starts, and says in the box that it will wait', async () => {
+        const onSend = jest.fn();
+        const { r } = await mount({ onSend, starting: true, options: {} });
+        expect(r.container.queryAll((i) => i.type === 'AttachButton')[0].props.attach.unavailable).toBe('composer.starting');
+        expect(find(r, 'composer-input').props.placeholder).toBe('composer.starting');
+        expect(find(r, 'composer-input').props.accessibilityHint).toBe('composer.startingPlaceholder');
+        await type(r, 'hi');
+        await press(r, 'composer-send');
+        expect(onSend).toHaveBeenCalledTimes(1);
+        expect(find(r, 'composer-input').props.value).toBe('');
+    });
+
+    it('does not open voice mode while GAIA starts, says why, and drops the line once it has started', async () => {
+        const onVoice = jest.fn();
+        const { r } = await mount({ onVoice, starting: true });
+        await press(r, 'composer-voice');
+        expect(onVoice).not.toHaveBeenCalled();
+        expect(find(r, 'composer-voice-starting').props.message).toBe('composer.starting');
+        await act(async () => r.render(<Composer onSend={jest.fn()} onVoice={onVoice} />));
+        expect(find(r, 'composer-voice-starting')).toBeUndefined();
+        await press(r, 'composer-voice');
+        expect(onVoice).toHaveBeenCalledTimes(1);
     });
 
     it('shows a blocked reason once, as the hint, and leaves the placeholder empty', async () => {

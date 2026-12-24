@@ -45,7 +45,10 @@ import {
     mailBccOnly,
     mailFieldEmpty,
     mcpCall,
+    mcpAlwaysLabel,
+    PLAIN_TITLES,
     alwaysSentence,
+    BUTTON_NAME_CHARS,
     formatCountdown,
     isChatOnlyGrant,
     offeredScope,
@@ -61,7 +64,7 @@ import {
     summarizeField,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
-import { pluralKey, type MessageKey } from '../i18n/registry';
+import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
@@ -456,6 +459,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
         ?? alwaysScopeRef(markedNotice, (v) => markLtr(shortPath(v)))
         // A command grant is the command: no path in it is shortened.
+        ?? (mcpAlwaysLabel(notification) ? markLtr(mcpAlwaysLabel(notification)!) : null)
         ?? markLtr(COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
     const alwaysHintScope = thisCommand
         ?? alwaysCommandScopeRef(markedScope, markLtr)
@@ -479,6 +483,17 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
         say,
     ) ?? '') || null;
+    const alwaysFullText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+        false,
+    ) ?? '');
+    const alwaysAria = alwaysSentenceText && alwaysSentenceText !== alwaysFullText
+        ? stripIsolates(bracketParts(alwaysFullText)[0]).trim()
+        : undefined;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -886,9 +901,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
                             disabled={busy}
                             title={scopeText}
+                            aria-label={alwaysAria}
                             data-testid="perm-always"
                         >
                             <span className="perm-btn-label"><MarkedText
+                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
                                     : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}

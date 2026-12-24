@@ -4888,6 +4888,7 @@ export interface SystemStatus {
   data_dir?: string | null;
   default_model_is_cloud?: boolean;
   default_model_name?: string | null;
+  default_model_place?: ("this_pc" | "cloud" | "unknown") | null;
   default_model_size_gb?: number | null;
   detected_devices?: string[];
   disk_space_gb?: number;

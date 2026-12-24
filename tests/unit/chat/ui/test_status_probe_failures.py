@@ -290,3 +290,39 @@ def test_close_store_failure_is_logged(memory_router, monkeypatch, caplog):
 
     assert memory_router._store is None
     assert any("database is locked" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.allow_network
+@pytest.mark.parametrize(
+    "recipe,place", [("llamacpp", "this_pc"), ("collection.router", "unknown")]
+)
+def test_the_probe_places_an_unlisted_default_from_lemonades_list(
+    status_with, monkeypatch, recipe, place
+):
+    """Loaded or not, an unplaced model is looked up once; its recipe settles it."""
+    from gaia.config import GaiaConfig
+    from gaia.llm import lemonade_client as lc
+
+    # Reading the list rebuilds the cloud map; keep that out of later tests.
+    monkeypatch.setattr(lc, "_CLOUD_MODELS", lc._CLOUD_MODELS)
+    monkeypatch.setattr(lc, "_CLOUD_PROVIDERS", lc._CLOUD_PROVIDERS)
+
+    model = "my-finetune-GGUF"
+    cfg = GaiaConfig()
+    cfg.default_model = model
+    cfg.save()
+    body = status_with(
+        {
+            "/health": {"all_models_loaded": [{"model_name": model, "type": "llm"}]},
+            "/models?show_all": {
+                "data": [{"id": model, "recipe": recipe, "downloaded": True}]
+            },
+            "/models": {"data": []},
+            "/stats": {},
+            "/system-info": {"devices": {}},
+        }
+    ).json()
+
+    assert body["default_model_name"] == model
+    assert body["default_model_place"] == place
+    assert body["default_model_is_cloud"] is (place != "this_pc")

@@ -10,6 +10,8 @@ import { useT } from '@/i18n/useT';
 import { IconButton, Row, Spacer, Stack, Text } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Menu } from '@/ui/icons';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 
 import { useDrawerPresent } from './AppNavigator';
 import { PERMANENT_DRAWER_MIN_WIDTH } from './navigation';
@@ -30,15 +32,22 @@ export function ScreenHeader({ title, titleNode, end }: { title?: string; titleN
     const drawerPresent = useDrawerPresent();
     const largeText = useLargeText();
     const menu = permanent || !drawerPresent ? null : <IconButton icon={Menu} variant="raised" label={t('sidebar.open')} onPress={() => navigation.openDrawer()} />;
+    const signShown = useUnreachableSignStore((s) => s.shown);
+    const trailing = (
+        <Row>
+            <UnreachableSign />
+            {end}
+        </Row>
+    );
     const titleText = title ? <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>{title}</Text> : null;
     if (largeText && (titleNode || titleText)) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {menu || end ? (
+                {menu || end || signShown ? (
                     <Row gap="sm">
                         {menu}
                         <Spacer />
-                        {end}
+                        {trailing}
                     </Row>
                 ) : null}
                 {titleNode ?? titleText}
@@ -54,9 +63,9 @@ export function ScreenHeader({ title, titleNode, end }: { title?: string; titleN
                 ) : title ? (
                     <Stack flex={1}>{titleText}</Stack>
                 ) : (
-                    <Stack flex={end ? 1 : undefined} />
+                    <Stack flex={1} />
                 )}
-                {end}
+                {trailing}
             </Row>
         </Stack>
     );

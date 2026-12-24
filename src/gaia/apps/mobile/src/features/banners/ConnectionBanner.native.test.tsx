@@ -8,11 +8,9 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SystemStatus } from '@/api/client.types';
-import { STATUS_IDLE_POLL_MS } from '@/api/constants';
 import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, type FakeGaiaClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { shouldRetryQuery } from '@/data/queryRetry';
 import { translator } from '@/i18n/useT';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { usePairAgainCardShown } from '@/state/pairAgainCard';
@@ -83,39 +81,14 @@ describeNative('ConnectionBanner', () => {
         expect(await screen.findByTestId('banner-download')).toBeTruthy();
     });
 
-    describe('when a PC that answered goes away', () => {
-        beforeEach(() => jest.useFakeTimers());
-        afterEach(() => jest.useRealTimers());
-
-        it('says the PC can\'t be reached within seconds of the first refused poll, and clears once it answers again', async () => {
-            let up = true;
-            let polls = 0;
-            const client = createFakeClient({ status: healthy });
-            client.getSystemStatus = () => {
-                polls += 1;
-                return up ? Promise.resolve(healthy) : Promise.reject(new GaiaNetworkError('https://pc', new Error('Connection refused')));
-            };
-            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } });
-            await render(<ConnectionBanner />, { wrapper: wrapper(client, queryClient) });
-            await advance(1_000);
-            expect(screen.queryByTestId('banner-unreachable')).toBeNull();
-
-            up = false;
-            // The next idle poll is the first one refused; its two retries take 1 s and 2 s.
-            await advance(STATUS_IDLE_POLL_MS + 5_000);
-            expect(screen.getByTestId('banner-unreachable')).toBeTruthy();
-            expect(screen.getByText(t('mobileApp.pairing.off.title'))).toBeTruthy();
-
-            up = true;
-            await advance(10_000);
-            expect(screen.queryByTestId('banner-unreachable')).toBeNull();
-
-            // Back to the healthy rate once it answers, not the outage's fast one.
-            const before = polls;
-            await advance(2 * STATUS_IDLE_POLL_MS);
-            expect(polls - before).toBe(2);
-            // Fake timers, but the many query re-renders can pass jest's 5 s default on a loaded machine.
-        }, 20_000);
+    it('shows nothing for a PC that can\'t be reached: the warning sign in the header says it', async () => {
+        const client = createFakeClient({ status: healthy });
+        client.getSystemStatus = () => Promise.reject(new GaiaNetworkError('https://pc', new Error('Connection refused')));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<ConnectionBanner />, { wrapper: wrapper(client, queryClient) });
+        await waitFor(() => expect(queryClient.getQueryState(['systemStatus'])?.status ?? 'error').toBe('error'));
+        expect(screen.queryByText(t('mobileApp.pairing.off.title'))).toBeNull();
+        expect(screen.queryAllByRole('button')).toEqual([]);
     });
 
     it('names a failed download by its display name once the model list loads, with the PC\'s text on the detail line', async () => {

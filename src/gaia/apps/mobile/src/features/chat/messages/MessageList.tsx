@@ -10,11 +10,12 @@ import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
 import { GaiaError } from '@/api/errors';
-import { useChatActions, useMessages } from '@/data';
+import { findSaved, useChatActions, useMessages } from '@/data';
 import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
+import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
@@ -216,6 +217,7 @@ export const MessageList = memo(function MessageList({
     sessionLoading = false,
     fixShownBelowId = null,
     continueShownId = null,
+    waiting = false,
 }: {
     sessionId: string;
     live?: ReactNode;
@@ -224,13 +226,29 @@ export const MessageList = memo(function MessageList({
     sessionLoading?: boolean;
     fixShownBelowId?: number | null;
     continueShownId?: number | null;
+    /** Messages wait for GAIA to start, so the chat doesn't call itself empty. */
+    waiting?: boolean;
 }) {
     const query = useMessages(sessionId);
     const { resend, retry } = useChatActions(sessionId);
     const status = useChatStatus(sessionId);
     const { comparing } = useAnswerComparison(sessionId);
+    const undecided = useUndecidedSends(sessionId);
+    const saved = query.data?.messages;
+    const messages = useMemo(() => {
+        const shown = saved ?? [];
+        const missing = undecided.filter((s) => {
+            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known) }, shown);
+            // While it is still being sent, a copy that may be its own isn't shown twice.
+            return !shown.some((m) => m.id === s.id) && !(copy && (copy.certain || status !== 'idle'));
+        });
+        if (!missing.length) return shown;
+        return [...shown, ...missing.map((s): Message => ({ id: s.id, session_id: sessionId, role: 'user', content: s.text, created_at: s.at, rag_sources: null }))];
+    }, [saved, undecided, sessionId, status]);
+    // A chat that never loaded still shows what was sent to it, also while it is read again.
+    const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {
-        const keep = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+        const keep = (text: string, error?: GaiaError, replaceFrom?: number) => queueUnsent(sessionId, text, error, replaceFrom);
         return {
             send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
             retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
@@ -242,15 +260,15 @@ export const MessageList = memo(function MessageList({
     return (
         <MessageActionsContext.Provider value={actions}>
             <MessageListView
-                messages={query.data?.messages ?? []}
-                loading={query.isPending}
-                error={query.error}
+                messages={messages}
+                loading={query.isPending && !onlySent}
+                error={saved || onlySent ? null : query.error}
                 onRetry={() => void query.refetch()}
                 live={live}
                 sessionId={sessionId}
                 fixShownBelowId={fixShownBelowId}
                 continueShownId={continueShownId}
-                idle={status === 'idle' && !comparing}
+                idle={status === 'idle' && !comparing && !waiting}
                 readOnly={readOnly}
             />
         </MessageActionsContext.Provider>

@@ -51,25 +51,24 @@ describeNative('a message sent while GAIA is starting', () => {
     it('waits, then goes out once GAIA has started, and is not shown waiting at a later restart', async () => {
         const { client, setStatus } = await mount();
         await sendText('Plan my week');
-        expect(screen.getByTestId('held-opening')).toBeTruthy();
-        expect(screen.getByText(t('composer.heldUntilStarted'), { exact: false })).toBeTruthy();
+        expect(screen.getByText(t('queue.starting'))).toBeTruthy();
         expect(client.sent).toEqual([]);
 
         await setStatus(ready);
         await waitFor(() => expect(client.sent).toEqual([{ sessionId: 'fake-1', message: 'Plan my week' }]));
-        expect(screen.queryByTestId('held-opening')).toBeNull();
+        expect(screen.queryByText(t('queue.starting'))).toBeNull();
 
         await setStatus(starting);
-        expect(screen.queryByTestId('held-opening')).toBeNull();
+        expect(screen.queryByText(t('queue.starting'))).toBeNull();
         await setStatus(ready);
         expect(client.sent).toHaveLength(1);
     });
 
-    it('can be removed, which opens the box again', async () => {
+    it('can be removed, and the next one takes its place', async () => {
         const { client, setStatus } = await mount();
         await sendText('Plan my week');
-        await fireEvent.press(screen.getByTestId('held-opening-remove'));
-        expect(screen.queryByTestId('held-opening')).toBeNull();
+        await fireEvent.press(screen.getByLabelText(t('queue.removeAria', { text: 'Plan my week' })));
+        expect(screen.queryByText(t('queue.starting'))).toBeNull();
         await sendText('Plan my month');
         await setStatus(ready);
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['Plan my month']));

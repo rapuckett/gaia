@@ -16,6 +16,7 @@ import { exportChat } from '@/features/share/exportChat';
 import { SheetScope, ThemeProvider, UIProvider, useAppearance } from '@/ui';
 
 import { ChatHeader } from './ChatHeader';
+import { KeyboardUpOverride } from './useKeyboardUp';
 
 jest.mock('@/features/nav/ScreenHeader', () => ({
     ScreenHeader: ({ titleNode, end }: { titleNode?: ReactNode; end?: ReactNode }) => (
@@ -265,5 +266,29 @@ describe('ChatHeader on a narrow window', () => {
         await mountAt(430);
         for (const id of ['resources-toggle', 'private-toggle', 'export-chat', 'session-panel-toggle']) expect(screen.getByTestId(id)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'More for this chat' })).toBeNull();
+    });
+});
+
+(Platform.OS === 'web' ? describe.skip : describe)('ChatHeader title at the largest text', () => {
+    const saved = Dimensions.get('window');
+    beforeAll(() => Dimensions.set({ window: { ...saved, width: 320, height: 568, fontScale: 3 } }));
+    afterAll(() => Dimensions.set({ window: saved }));
+
+    it.each([[false, 2], [true, 1]])('with the keyboard up %s it takes at most %s line(s), so the message box keeps its room', async (up, lines) => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={createFakeClient({ sessions: [SESSION] })}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 568 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <KeyboardUpOverride.Provider value={up}>
+                                <ChatHeader sessionId="chat-1" />
+                            </KeyboardUpOverride.Provider>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        expect((await screen.findByText('A chat')).props.numberOfLines).toBe(lines);
     });
 });
