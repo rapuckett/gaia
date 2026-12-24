@@ -8,6 +8,8 @@ import { askedFilesUnseen, FILES_SHOWN, type AskedFile, type AskedFiles } from '
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
+import { IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { fileRunStyle } from '../utils/bidiRuns.core';
 import { CodeBlock } from './PermissionPrompt';
 import './PermissionFiles.css';
 
@@ -37,11 +39,11 @@ function FileRow({ file }: { file: AskedFile }) {
         <>
             <button type="button" className="perm-file" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
                 <ChevronRight size={14} className={open ? 'is-open' : ''} aria-hidden="true" />
-                <bdi dir="ltr">{visibleStrict(file.name)}</bdi>
+                <LtrValue text={visibleStrict(file.name)} />
                 {file.append && <span className="perm-file-note">{t('prompt.files.added')}</span>}
             </button>
             {open && (file.content
-                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns /></div>
+                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns lineStyle={fileRunStyle(file.path, file.content)} /></div>
                 : <p className="perm-card-detail">{t('prompt.emptyFile')}</p>)}
         </>
     );
@@ -81,5 +83,5 @@ export function FilesApproval({ asked, children }: { asked: AskedFiles; children
 
 /** The files a folder card asks to read, each by its whole path. */
 export function PathList({ paths }: { paths: string[] }) {
-    return <FoldedList items={paths} row={(path) => <code dir="ltr">{visibleStrict(path)}</code>} testId="perm-paths" />;
+    return <FoldedList items={paths} row={(path) => <code dir="ltr"><IsolatedRuns text={visibleStrict(path)} /></code>} testId="perm-paths" />;
 }

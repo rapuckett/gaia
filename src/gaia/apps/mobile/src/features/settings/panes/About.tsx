@@ -6,9 +6,10 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
 import { useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Icon, Ltr, ListRow, Notice, Row, Stack, Text, Presence } from '@/ui';
+import { Button, Card, Icon, Ltr, ListRow, Notice, Row, Stack, Text, Presence } from '@/ui';
 import { Check, ChevronRight, Copy, ExternalLink } from '@/ui/icons';
 import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
@@ -32,6 +33,7 @@ const COPIED_MS = 2000;
 export default function About() {
     const t = useT();
     const version = Constants.expoConfig?.version;
+    const privacyUrl = PRIVACY_POLICY_URL;
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,7 +60,6 @@ export default function About() {
                                 <Ltr>{`GAIA v${version}`}</Ltr>
                             </Text>
                         ) : null}
-                        <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} />
                     </Row>
                     <Text role="label" tone="secondary">{t('settings.advanced.about')}</Text>
                     {version ? (
@@ -76,6 +77,11 @@ export default function About() {
                                 <Button variant="secondary" size="sm" iconEnd={ExternalLink} label={t(l.key)} onPress={() => open(l.url)} />
                             </Row>
                         ))}
+                        {privacyUrl ? (
+                            <Row>
+                                <Button variant="secondary" size="sm" iconEnd={ExternalLink} label={t('mobileApp.about.privacy')} onPress={() => open(privacyUrl)} />
+                            </Row>
+                        ) : null}
                         <Text role="label" tone="secondary">{t('settings.about.reportHint')}</Text>
                         <Row>
                             <Button variant="ghost" size="sm" label={t('settings.about.reportWhere')} onPress={() => openSettings('privacy', 'report', 'about')} />
