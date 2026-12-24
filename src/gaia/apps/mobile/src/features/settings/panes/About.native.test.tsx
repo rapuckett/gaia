@@ -50,8 +50,9 @@ describeNative('About', () => {
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         await render(<About />, { wrapper: ThemeProvider });
         await press('about-support');
-        const [title, , buttons] = alert.mock.calls[0]!;
+        const [title, message, buttons] = alert.mock.calls[0]!;
         expect(title).toBe('No email app is set up.');
+        expect(message).toBe('support@extropolis.ai');
         expect(buttons!.map((b) => b.text)).toEqual(['Cancel', 'Copy the address']);
         await act(async () => buttons![1]!.onPress!());
         expect(Clipboard.setStringAsync).toHaveBeenCalledWith('support@extropolis.ai');

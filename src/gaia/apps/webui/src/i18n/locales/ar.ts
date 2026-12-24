@@ -6881,6 +6881,7 @@ const messages: Messages = {
     'mobileApp.about.report': 'الإبلاغ عن مشكلة',
     'mobileApp.about.license': 'الترخيص',
     'mobileApp.about.privacy': "سياسة الخصوصية",
+    'mobileApp.about.supportTitle': "الدعم",
     'mobileApp.about.support': "التواصل مع الدعم",
     'mobileApp.about.supportSubject': "دعم GAIA",
     'mobileApp.about.reportAnswerHint': "للإبلاغ عن إجابة سيئة، اضغط على ⋯ أسفل الإجابة واختر «الإبلاغ عن هذه الإجابة».",

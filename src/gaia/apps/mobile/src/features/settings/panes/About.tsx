@@ -105,6 +105,7 @@ export default function About() {
                 </Card>
                 <Card>
                     <Stack gap="sm">
+                        <Text role="ui" weight="medium">{t('mobileApp.about.supportTitle')}</Text>
                         <Row>
                             <Button
                                 variant="secondary"

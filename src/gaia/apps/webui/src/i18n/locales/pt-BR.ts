@@ -5836,6 +5836,7 @@ const messages: Messages = {
     'mobileApp.about.report': 'Relatar um problema',
     'mobileApp.about.license': 'Licença',
     'mobileApp.about.privacy': "Política de Privacidade",
+    'mobileApp.about.supportTitle': "Suporte",
     'mobileApp.about.support': "Falar com o suporte",
     'mobileApp.about.supportSubject': "Suporte do GAIA",
     'mobileApp.about.reportAnswerHint': "Para denunciar uma resposta ruim, toque em ⋯ abaixo da resposta e escolha Denunciar esta resposta.",

@@ -6887,6 +6887,7 @@ export const enMessages = {
     'mobileApp.about.report': 'Report a problem',
     'mobileApp.about.license': 'License',
     'mobileApp.about.privacy': "Privacy policy",
+    'mobileApp.about.supportTitle': "Support",
     'mobileApp.about.support': "Contact support",
     'mobileApp.about.supportSubject': "GAIA support",
     'mobileApp.about.reportAnswerHint': "To report a bad answer, tap ⋯ under the answer and choose Report this answer.",

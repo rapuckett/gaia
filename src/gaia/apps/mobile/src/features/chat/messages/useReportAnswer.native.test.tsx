@@ -31,8 +31,9 @@ describeNative('Report this answer', () => {
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         const { result } = await renderHook(() => useReportAnswer('Two.', 'glm'));
         await act(async () => result.current.report());
-        const [title, , buttons] = alert.mock.calls[0]!;
+        const [title, message, buttons] = alert.mock.calls[0]!;
         expect(title).toBe('No email app is set up.');
+        expect(message).toBe('support@extropolis.ai');
         expect(buttons!.map((b) => b.text)).toEqual(['Cancel', 'Copy the report']);
         expect(result.current.copied).toBe(false);
         await act(async () => buttons![1]!.onPress!());
