@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useT } from '@/i18n/useT';
-import { usePcReach } from '@/state/pcReach';
+import { useWaitsForPc } from '@/state/pcReach';
 import { FirstLine, Row, Spinner, Stack, Swap, Text, type TextProps } from '@/ui';
 
 type WaitKey = 'mobileApp.unreachable.waits' | 'mobileApp.unreachable.chat' | 'mobileApp.chats.listUnavailable';
@@ -23,7 +23,7 @@ export function WaitsForPc({ message = 'mobileApp.unreachable.waits', fill = fal
  */
 export function PcLoading({ label, role = 'label', tone = 'muted', quiet = false, testID }: { label: string; role?: TextProps['role']; tone?: TextProps['tone']; quiet?: boolean; testID?: string }) {
     const t = useT();
-    const away = usePcReach() === 'unreachable';
+    const away = useWaitsForPc();
     return (
         <Swap keyed={away}>
             {away ? (

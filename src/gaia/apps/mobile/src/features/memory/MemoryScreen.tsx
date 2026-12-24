@@ -10,7 +10,7 @@ import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, u
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
-import { usePcReach } from '@/state/pcReach';
+import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
@@ -39,7 +39,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const { notice, notify, dismiss } = useMemoryNotice();
     const settings = useMemorySettings();
     const store = useMemoryStore();
-    const reach = usePcReach();
+    const pcAway = useWaitsForPc();
     const gate = useLoadGate([store, settings]);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
@@ -119,7 +119,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
             <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('mem.maint.label')} actions={actions} />
             {gate.phase === 'noPc' ? (
                 <NeedsPc />
-            ) : !store.data && reach === 'unreachable' ? (
+            ) : !store.data && pcAway ? (
                 <WaitsForPc />
             ) : gate.phase === 'failed' ? (
                 <ErrorState

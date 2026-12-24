@@ -26,7 +26,7 @@ import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
-import { usePcReach } from '@/state/pcReach';
+import { useWaitsForPc } from '@/state/pcReach';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -110,7 +110,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // Until the chat's agent is known, nothing in it may be deleted to be asked again.
     const sessionLoading = !session.data;
     // Nothing of this chat is on the phone yet; it opens by itself once the PC answers.
-    const waitsForPc = usePcReach() === 'unreachable' && (!session.data || !messages.data);
+    const pcAway = useWaitsForPc();
+    const waitsForPc = pcAway && (!session.data || !messages.data);
 
     const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);

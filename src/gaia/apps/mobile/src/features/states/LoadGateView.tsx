@@ -7,7 +7,7 @@ import { GaiaNetworkError } from '@/api/errors';
 import type { LoadGate } from '@/data/loadGate';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { usePcReach } from '@/state/pcReach';
+import { usePcReach, useWaitsForPc } from '@/state/pcReach';
 import { ErrorState, Swap } from '@/ui';
 
 import { WaitsForPc } from './WaitsForPc';
@@ -33,9 +33,10 @@ export function LoadGateView({
 }) {
     const t = useT();
     const reach = usePcReach();
+    const pcAway = useWaitsForPc();
     if (gate.phase === 'ready' && !children) return null;
     // A read that failed because the PC isn't there is not the list's failure, and it is asked again once the PC is back.
-    const waiting = reach !== 'answered' && (gate.phase === 'loading' || gate.phase === 'failed') ? reach : null;
+    const waiting = (pcAway || reach === 'unknown') && (gate.phase === 'loading' || gate.phase === 'failed') ? (pcAway ? 'unreachable' : 'unknown') : null;
     let body: ReactNode;
     if (gate.phase === 'ready') body = children;
     else if (gate.phase === 'noPc') body = <NeedsPc />;
