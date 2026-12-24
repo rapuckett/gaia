@@ -12,7 +12,7 @@ import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { createFakePairingService } from '@/features/pairing/fakePairingService';
 import { PairingGate } from '@/features/pairing/PairingGate';
 import { setPairingService } from '@/features/pairing/registry';
-import type { PairedPc } from '@/features/pairing/service';
+import type { PairedPc, PairingStatus } from '@/features/pairing/service';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { endDemo, useDemoStore } from '@/state/demo';
@@ -23,8 +23,9 @@ import { CLEARING } from './appState';
 import { PairingRoute } from './PairingRoute';
 import { startDemo } from './TryDemo';
 
-const mockReplace = jest.fn();
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: mockReplace }) }));
+const mockRouter = { replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
+const mockReplace = mockRouter.replace;
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => mockRouter }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
@@ -72,6 +73,7 @@ describeNative('the demo, in and out', () => {
     beforeEach(() => {
         shown = null;
         mockReplace.mockClear();
+        mockRouter.back.mockClear();
         network.mockClear();
         global.fetch = network as never;
         setPairingService(createFakePairingService());
@@ -180,16 +182,52 @@ describeNative('the demo, in and out', () => {
         await enter();
         await act(async () => useConnectionStore.getState().setConnection(PC));
         await tick();
+        await tick();
+        // Off the demo's chat, so the PC's app doesn't open on it or save it as the last one.
+        expect(mockReplace).toHaveBeenCalledWith('/');
         expect(useDemoStore.getState().phase).toBe('off');
     });
 
-    it('is left by a pairing route before that route shows anything', async () => {
+    it('asks before a pairing route ends it, and stays in it with the link dropped', async () => {
         await mount(undefined, true);
         await enter();
         await tick();
-        expect(mockReplace).toHaveBeenCalledWith('/');
+        expect(screen.getByText(t('mobileApp.demo.leaveTitle'))).toBeTruthy();
         expect(screen.queryByText('pairing route')).toBeNull();
+        await fireEvent.press(screen.getByTestId('demo-stay'));
+        await tick();
+        expect(mockRouter.back).toHaveBeenCalledTimes(1);
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(useDemoStore.getState().phase).toBe('on');
+    });
+
+    it('is left by a pairing route once the person says so', async () => {
+        await mount(undefined, true);
+        await enter();
+        await tick();
+        await fireEvent.press(screen.getByTestId('demo-leave-yes'));
+        await tick();
+        await tick();
+        expect(mockReplace).toHaveBeenCalledWith('/');
+        expect(mockRouter.back).not.toHaveBeenCalled();
         expect(screen.getByTestId('pairing-paste')).toBeTruthy();
+    });
+
+    it('cancels a pairing that was waiting, and one the PC allowed anyway changes nothing in it', async () => {
+        const paired: PairedPc[] = [];
+        let answer: (status: PairingStatus) => void = () => undefined;
+        const cancel = jest.fn(async () => undefined);
+        setPairingService({ ...createFakePairingService(), list: async () => paired, cancel, status: () => new Promise((resolve) => (answer = resolve)) });
+        await mount();
+        await fireEvent.press(screen.getByTestId('pairing-start'));
+        await enter();
+        expect(cancel).toHaveBeenCalledTimes(1);
+        paired.push(PAIRED);
+        await act(async () => answer({ state: 'paired', pc: PAIRED }));
+        await tick();
+        expect(useConnectionStore.getState().connection).toBeNull();
+        expect(useDemoStore.getState().phase).toBe('on');
+        expect(screen.getByText('app with 8 chats')).toBeTruthy();
     });
 
     it('gives a paired phone its PC client as before', async () => {
