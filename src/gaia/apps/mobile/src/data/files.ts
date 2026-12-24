@@ -51,7 +51,7 @@ export function useAddPcFiles() {
         mutationFn: async ({ paths, chatId }) => {
             const api = requireClient(client);
             const result: AddPcFilesResult = { added: [], unreadable: [], failures: [] };
-            const batch = {};
+            const batch = { files: paths.length };
             for (const path of paths) {
                 let document: DocumentResponse | undefined;
                 try {

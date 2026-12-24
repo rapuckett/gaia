@@ -87,9 +87,17 @@ describeNative('the cloud question', () => {
 
     it("says what a file would send when the PC can't tell, and promises nothing", async () => {
         await mount();
-        await act(async () => void askConsent({ key: 'unknown:file1', about: 'file', place: { where: 'unknown' } }));
+        await act(async () => void askConsent({ key: 'unknown:file1', about: 'file', oneFile: true, place: { where: 'unknown' } }));
         expect(all()).toContain("GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in this file go to that model's provider.");
         expect(all()).not.toMatch(/won't ask again|saved memories|switch this chat/);
+    });
+
+    it("says what you're adding for several files, a folder or a re-read", async () => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:file2', about: 'file', place: { where: 'unknown' } }));
+        expect(all()).toContain('Add this anyway?');
+        expect(all()).toContain("the images and scanned pages in what you're adding go to that model's provider.");
+        expect(all()).not.toContain('this file');
     });
 
     it.each([

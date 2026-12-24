@@ -29,6 +29,8 @@ export interface ConsentAsk {
     /** Asks with the same key share one sheet and one answer. */
     key: string;
     about: ConsentSubject;
+    /** For files: exactly one is being added, so the question can say "this file". */
+    oneFile?: boolean;
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 

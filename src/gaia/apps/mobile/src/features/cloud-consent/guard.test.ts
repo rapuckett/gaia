@@ -82,7 +82,7 @@ const MEMORY_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['reconcileMemory', (c) => c.reconcileMemory()],
 ];
 
-const FILE_CALLS: [string, (c: GaiaClient, batch?: object) => Promise<unknown>][] = [
+const FILE_CALLS: [string, (c: GaiaClient, batch?: { files?: number }) => Promise<unknown>][] = [
     ['uploadDocument', (c, batch) => c.uploadDocument({} as never, { batch })],
     ['uploadDocumentByPath', (c, batch) => c.uploadDocumentByPath('/a.pdf', 'c', { batch })],
     ['indexFolder', (c, batch) => c.indexFolder('/a', false, 'c', { batch })],

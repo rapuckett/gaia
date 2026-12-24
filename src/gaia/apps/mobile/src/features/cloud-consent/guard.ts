@@ -129,6 +129,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         read: (options: RequestOptions) => Promise<ModelPlace>,
         signal?: AbortSignal,
         batch: Pick<BatchAnswer, 'agreed' | 'declined'> = { agreed: null, declined: false },
+        oneFile = false,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
@@ -142,7 +143,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const remembered = rememberedAs(place);
             if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id) return;
             // An unnamed place is asked for each chat, job or batch of files on its own; a named provider's answer covers them all.
-            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place }, signal))) {
+            if (!(await askConsent({ key: remembered ? id : `${id}:${scope}`, about, place, oneFile }, signal))) {
                 batch.declined = true;
                 throw declined();
             }
@@ -156,7 +157,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
     const forJob = (options?: RequestOptions) => clear('job', 'job', async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
     const forFile = (options?: AddFileOptions) => {
         const batch = batchAnswer(options?.batch);
-        return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch);
+        return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch, options?.batch?.files === 1);
     };
 
     /** Memory cleanup reads older chats, which are promised to stay on the PC: refused, never asked about, whatever was allowed. */

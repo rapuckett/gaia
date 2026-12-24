@@ -179,7 +179,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         return failedAdd(t, { filename, error, status: api?.status, kind }, kind !== 'too_large' && !!failure.detail);
     }
 
-    async function addOne(file: PickedFile, batch: object): Promise<{ line: AddLine; added: boolean }> {
+    async function addOne(file: PickedFile, batch: { files: number }): Promise<{ line: AddLine; added: boolean }> {
         const unsupported = unsupportedTypeMessage(file.name);
         if (unsupported) return { line: { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) }, added: false };
         setLine({ kind: 'busy', name: file.name });
@@ -243,7 +243,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         if (files.length === 0) return;
         onStart?.();
         let result: AddLine | null = null;
-        const batch = {};
+        const batch = { files: files.length };
         const names = { added: [] as string[], left: [] as string[] };
         const lines: AddLine[] = [];
         for (const file of files) {

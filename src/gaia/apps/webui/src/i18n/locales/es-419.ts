@@ -7031,6 +7031,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.job.unknownLead': "GAIA no puede saber si esto se ejecuta en tu PC o en los servidores de un proveedor en la nube. Si es un proveedor en la nube, recibe:",
     'mobileApp.cloudConsent.file.unknownTitle': "¿Agregar este archivo de todos modos?",
     'mobileApp.cloudConsent.file.unknownBody': "GAIA no puede saber si tu PC lee las imágenes por su cuenta o las envía a un modelo en la nube. Si las envía, las imágenes y las páginas escaneadas de este archivo van al proveedor de ese modelo.",
+    'mobileApp.cloudConsent.files.unknownTitle': "¿Agregar de todos modos?",
+    'mobileApp.cloudConsent.files.unknownBody': "GAIA no puede saber si tu PC lee las imágenes por su cuenta o las envía a un modelo en la nube. Si las envía, las imágenes y las páginas escaneadas de lo que agregas van al proveedor de ese modelo.",
     'mobileApp.cloudConsent.theModel': "El modelo",
     'mobileApp.cloudConsent.fileStopped': "No se agregó. No se envió nada.",
     'mobileApp.cloudConsent.filesAdded': "Agregados: {names}.",

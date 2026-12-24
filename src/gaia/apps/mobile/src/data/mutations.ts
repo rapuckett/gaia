@@ -218,7 +218,7 @@ export interface AddDocumentRequest {
     /** The chat to attach to once indexed; null leaves it in the library for the next new chat. */
     chatId: string | null;
     /** Shared by the files picked together, so they are asked about once. */
-    batch?: object;
+    batch?: { files?: number };
 }
 
 export interface AddDocumentResult {

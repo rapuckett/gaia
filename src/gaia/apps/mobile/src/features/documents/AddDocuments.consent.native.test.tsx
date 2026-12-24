@@ -23,7 +23,7 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { AddDocuments } from './AddDocuments';
 
 jest.mock('@/platform/pickers', () => ({
-    pickPhotos: jest.fn(),
+    pickPhotos: async () => [{ name: 'a.jpg', uri: 'file:///a.jpg', size: 1, mimeType: 'image/jpeg' }],
     pickDocuments: async () => ['a.pdf', 'b.pdf', 'c.pdf'].map((name) => ({ name, uri: `file:///${name}`, size: 1, mimeType: 'application/pdf' })),
 }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }) }));
@@ -77,10 +77,19 @@ const answer = async (go: boolean) => {
         await fireEvent.press(await screen.findByTestId('docs-add-file'));
         await settle();
         expect(asks()).toHaveLength(1);
+        expect(asks()[0]!.oneFile).toBe(false);
         expect(upload).not.toHaveBeenCalled();
         await answer(true);
         expect(asks()).toEqual([]);
         expect(upload).toHaveBeenCalledTimes(3);
+    });
+
+    it('knows when it is one file', async () => {
+        await mount();
+        await fireEvent.press(await screen.findByTestId('docs-add-photos'));
+        await settle();
+        expect(asks()[0]!.oneFile).toBe(true);
+        await answer(false);
     });
 
     it('Cancel adds none of them, asks no more, and says so', async () => {

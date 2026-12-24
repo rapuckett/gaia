@@ -585,8 +585,8 @@ export interface VoiceModelDownloaded {
 }
 
 export interface AddFileOptions extends RequestOptions {
-    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. */
-    batch?: object;
+    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. `files` is how many the person picked, left out where a folder may be among them. */
+    batch?: { files?: number };
 }
 
 export interface UploadOptions extends AddFileOptions {
