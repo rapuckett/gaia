@@ -16,6 +16,7 @@
 }
 
 .perm-card {
+    --perm-caption-h: calc(13px * 1.4);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -234,13 +235,13 @@
 /* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
    The padding is as tall as the caption at the card's width (--perm-caption-h, measured on resize). */
 .perm-card.has-caption-room {
-    padding-block-end: calc(var(--perm-caption-h, 13px * 1.4) + 8px);
+    padding-block-end: calc(var(--perm-caption-h) + 14px);
 }
 
 .perm-card-wait.is-floating {
     position: absolute;
     inset-inline: 14px;
-    bottom: 6px;
+    bottom: 12px;
     line-height: 1.4;
     pointer-events: none;
 }
