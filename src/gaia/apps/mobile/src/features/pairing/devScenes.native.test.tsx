@@ -47,16 +47,17 @@ const EXPECTED: Record<string, string> = {
     'pair-again-unreachable': t('mobileApp.pairing.again.unreachable', { pc: 'Studio PC' }),
     'pair-again-forgotten': t('mobileApp.pairing.again.forgottenTitle', { pc: 'Studio PC' }),
     'pair-again-other-device': t('mobileApp.pairing.again.otherDevice.title', { pc: 'Studio PC' }),
-    'browsing-home': t.bare('composer.placeholder'),
-    'browsing-needs-pc': t('mobileApp.noPc.needs'),
-    'browsing-sent': t('mobileApp.noPc.send'),
-    'browsing-drawer': t('mobileApp.noPc.chats'),
+    'no-pc-home': t.bare('composer.placeholder'),
+    'no-pc-needs-pc': t('mobileApp.noPc.needs'),
+    'no-pc-sent': t('mobileApp.noPc.send'),
+    'try-demo-welcome': t('mobileApp.demo.try'),
+    'try-demo-how': t('mobileApp.demo.tryHint'),
 };
 
 const hidden = { includeHiddenElements: true };
 // The start screen's field shows its text as a placeholder.
 const count = (name: string) =>
-    (name === 'browsing-home'
+    (name === 'no-pc-home'
         ? screen.queryAllByPlaceholderText(EXPECTED[name]!, hidden)
         : screen.queryAllByText(EXPECTED[name]!, hidden)
     ).length;
@@ -77,13 +78,13 @@ describeNative('pairing dev scenes', () => {
         );
         await until(`showing "${EXPECTED[name]}"`, () => count(name) > 0);
         expect(count(name)).toBeGreaterThan(0);
-        if (name.startsWith('browsing-')) expect(screen.queryByText(t('mobileApp.noPc.title'), hidden)).toBeNull();
+        if (name.startsWith('no-pc-')) expect(screen.queryByText(t('mobileApp.noPc.title'), hidden)).toBeNull();
     });
 
-    it.each(['browsing-home', 'pair-again-forgotten'])('seeds %s without updating the app while it renders', async (name) => {
+    it.each(['try-demo-welcome', 'pair-again-forgotten'])('seeds %s without updating the app while it renders', async (name) => {
         const errors = jest.spyOn(console, 'error');
         // Stands in for RootLayout and the gate: already mounted, reading the store the scene writes.
-        const Watcher = () => <Text>{useConnectionStore((s) => `${s.browsing}-${s.forgottenPc?.id ?? ''}`)}</Text>;
+        const Watcher = () => <Text>{useConnectionStore((s) => `${s.connection?.baseUrl ?? ''}-${s.forgottenPc?.id ?? ''}`)}</Text>;
         const app = (scene: boolean) => (
             <SafeAreaProvider initialMetrics={METRICS}>
                 <Watcher />

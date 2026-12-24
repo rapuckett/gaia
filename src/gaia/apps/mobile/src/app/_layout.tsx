@@ -3,17 +3,17 @@
 
 // First, so every size read sees the web gallery's ?fontScale= (dev builds on web only).
 import '@/features/dev/webFontScale';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { createHttpClient } from '@/api/http';
 import { shouldRetryQuery } from '@/data/queryRetry';
-import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
+import { AppSession } from '@/features/demo/AppSession';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -35,13 +35,16 @@ import { checkSystemLanguage } from '@/state/systemLanguage';
 import { platformFetch } from '@/platform/fetch';
 import { preloadFonts } from '@/platform/preloadFonts';
 import { useConnectionStore } from '@/state/connection';
+import { useInDemo } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
+import { removeRetiredKeys } from '@/state/retiredKeys';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 installPush();
 preloadFonts();
+void removeRetiredKeys();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
 if (Platform.OS !== 'web') {
@@ -65,6 +68,7 @@ export default function RootLayout() {
     const dir = useDirection();
     const lang = useLocaleCode();
     const connection = useConnectionStore((s) => s.connection);
+    const demo = useInDemo();
     const client = useMemo(
         () => (connection ? createHttpClient({ ...connection, fetch: platformFetch }) : null),
         [connection],
@@ -108,30 +112,28 @@ export default function RootLayout() {
     if (!localeLoaded) return null;
 
     return (
-        <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>
-                <PcDataReset />
-                <UIProvider>
-                    <AppErrorBoundary variant="window">
-                    <ScreenBannerProvider banner={<AppBanner />}>
-                        <PairingGate>
-                        <RootSetupGate>
-                            <RoutingEffects />
-                            <NotificationFeed />
-                            <AppPolls />
-                            <ChatAlertFeed />
-                            <PushHost />
-                            <AppNavigator />
-                            <ModelNeededHost />
-                            <WhatsNewHost />
-                        </RootSetupGate>
-                        </PairingGate>
-                        <LanguageSwitchHost />
-                    </ScreenBannerProvider>
-                    </AppErrorBoundary>
-                </UIProvider>
-            </GaiaClientProvider>
-        </QueryClientProvider>
+        <AppSession client={client} queries={queryClient}>
+            <PcDataReset />
+            <UIProvider>
+                <AppErrorBoundary variant="window">
+                <ScreenBannerProvider banner={<AppBanner />}>
+                    <PairingGate>
+                    <RootSetupGate>
+                        <RoutingEffects />
+                        <NotificationFeed />
+                        <AppPolls />
+                        <ChatAlertFeed />
+                        {demo ? null : <PushHost />}
+                        <AppNavigator />
+                        <ModelNeededHost />
+                        <WhatsNewHost />
+                    </RootSetupGate>
+                    </PairingGate>
+                    <LanguageSwitchHost />
+                </ScreenBannerProvider>
+                </AppErrorBoundary>
+            </UIProvider>
+        </AppSession>
     );
 }
 

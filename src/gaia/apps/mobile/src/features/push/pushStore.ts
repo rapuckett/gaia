@@ -1,9 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
+import { appStorage } from '@/state/appStorage';
 import type { RelayState } from './pushRegistration';
 
 /** The OS's answer: not asked yet, allowed, or refused (then only the phone's Settings can change it). */
@@ -40,11 +40,11 @@ export const usePushStore = create<PushState>((set) => ({
     setPermission: (permission) => set({ permission }),
     setRelay: (relay) => set({ relay }),
     setRefusal: (refusal) => set({ refusal }),
-    loadOffered: async () => set({ offered: (await AsyncStorage.getItem(OFFERED_KEY)) === '1' }),
+    loadOffered: async () => set({ offered: (await appStorage.getItem(OFFERED_KEY)) === '1' }),
     openExplainer: (automatic) => {
         set(automatic ? { explainerOpen: true, offered: true } : { explainerOpen: true });
         if (automatic) {
-            AsyncStorage.setItem(OFFERED_KEY, '1').catch((error: unknown) => console.error('Could not save that the notifications explainer has shown', error));
+            appStorage.setItem(OFFERED_KEY, '1').catch((error: unknown) => console.error('Could not save that the notifications explainer has shown', error));
         }
     },
     closeExplainer: () => set({ explainerOpen: false }),

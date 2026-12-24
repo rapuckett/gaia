@@ -22,6 +22,9 @@ export const ROUTES = [INITIAL_ROUTE, 'new', 'connectors', 'schedules', 'setting
 /** The drawer routes whose content lives on the PC: with no PC connected each shows the pair prompt instead. */
 export const PC_ROUTES: readonly string[] = ['connectors', 'schedules', LIBRARY_ROUTE, 'logs', 'memory', 'usage', 'chat/[id]'];
 
+/** Where a PC is paired, chosen or forgotten. */
+export const PAIRING_ROUTES: readonly string[] = ['pair', 'pair/manual', 'pair/pcs'];
+
 /** The menu entry a path lights up: the browser and the preview belong to Documents. */
 export function activeMenuRoute(pathname: string): string | null {
     const [, segment, second] = pathname.split('/');

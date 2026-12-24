@@ -1,11 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
 import { ALERT_SETTINGS_KEY, DEFAULT_ALERT_SETTINGS, parseAlertSettings, type AlertEvent, type AlertMode, type AlertSettings } from '@webui/utils/alertSettings.core';
 
+import { appStorage } from './appStorage';
 import { saveSetting } from './saveFailed';
 
 interface AlertSettingsState extends AlertSettings {
@@ -28,11 +28,11 @@ const saved = (s: AlertSettingsState): AlertSettings => ({ modes: s.modes, sound
 useAlertSettings.subscribe((state, prev) => {
     const next = JSON.stringify(saved(state));
     if (!state.hydrated || next === JSON.stringify(saved(prev))) return;
-    saveSetting('notification settings', () => AsyncStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify(saved(useAlertSettings.getState()))));
+    saveSetting('notification settings', () => appStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify(saved(useAlertSettings.getState()))));
 });
 
 export function hydrateAlertSettings(): Promise<void> {
-    return AsyncStorage.getItem(ALERT_SETTINGS_KEY)
+    return appStorage.getItem(ALERT_SETTINGS_KEY)
         .then((raw) => useAlertSettings.setState({ ...parseAlertSettings(raw), hydrated: true }))
         .catch((err: unknown) => {
             console.error(`Could not read the saved notification settings; using the defaults: ${err instanceof Error ? err.message : String(err)}`);

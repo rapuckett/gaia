@@ -35,6 +35,7 @@ changing the app.
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Voice | A spoken yes to an approval counts only if its card was in view, ready to allow, from the first word, and the app was quiet. Read aloud and audio cards stop when voice mode opens; a reply that finishes behind it is read once it closes. With a screen reader running, a yes is given on screen or with push to talk. On Android, an answer spoken while the notification shade is over the card still counts. | The phone's microphone hears its own speaker, and Android doesn't tell the app when the shade covers it. |
+| Setup | A phone with no PC paired can try a demo: the app on sample data, in memory only. It saves nothing except the phone's own theme, language and voice settings, and ends when the app quits or a PC is paired. | The desktop has GAIA right there; a phone has nothing to show before pairing. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
 | Setup | "Logs and report" is a button under the step rail that opens a sheet. It never opens by itself: when a step fails the button turns red instead. The download line says the download runs on your PC and you can close the app, and the eyes fold away while the keyboard is up. | A sheet opening on its own would cover the failure you're reading, closing the phone app never stops the PC's download, and the keyboard leaves no room for the eyes. |
 | Settings | The phone's Voice section (under Models) covers dictation, voice mode and sending when you stop talking, as well as read aloud; the PC's section is Read aloud. | The phone's own speech is set up on the phone, and it is more than reading aloud. |
@@ -116,6 +117,12 @@ PC. The simulator must reach the PC's home-network address, so run both on the s
   iOS, the per-app language on Android 13+ (`modules/gaia-app-language`; Kotlin tests
   `./gradlew :gaia-app-language:testDebugUnitTest`). Below Android 13 the app keeps the pick
   itself (`src/state/locale.ts`). Neither path touches the phone's own language.
+- **The demo.** `src/features/demo`: `AppSession.tsx` swaps the client and the query cache and remounts
+  the app; `appState.ts` clears or puts back every store; `demoClient.ts` answers from memory and says
+  "This needs your PC" for anything it has no sample for. A new zustand store must be listed in
+  `appState.ts` (or in the test as the phone's own), and anything saved goes through
+  `state/appStorage.ts`, not AsyncStorage: `demoIsolation.test.ts` fails otherwise, and on any new
+  file that reaches the network itself.
 - **Google sign-in from the phone.** Google's sign-in returns to a loopback address, so a paired
   phone catches it itself: `modules/gaia-oauth-loopback` (Swift `NWListener`, Kotlin
   `ServerSocket`) listens on the phone's `127.0.0.1` for one `GET /callback`, the browser runs in

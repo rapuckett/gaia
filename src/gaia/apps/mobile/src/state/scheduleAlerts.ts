@@ -1,9 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import type { Schedule } from '@webui/types';
+
+import { appStorage } from './appStorage';
 
 // The key the web keeps its copy under (stores/scheduleStore.ts).
 const ANNOUNCED_ERRORS_KEY = 'gaia-schedule-announced-errors';
@@ -14,7 +14,7 @@ type ErrorCounts = Record<string, number>;
 export async function loadAnnouncedErrors(): Promise<ErrorCounts> {
     let raw: string | null;
     try {
-        raw = await AsyncStorage.getItem(ANNOUNCED_ERRORS_KEY);
+        raw = await appStorage.getItem(ANNOUNCED_ERRORS_KEY);
     } catch (err) {
         console.warn('Could not read the announced schedule failures; ones from before launch may be announced again', err);
         return {};
@@ -34,7 +34,7 @@ export async function loadAnnouncedErrors(): Promise<ErrorCounts> {
 
 export async function saveAnnouncedErrors(counts: ErrorCounts): Promise<void> {
     try {
-        await AsyncStorage.setItem(ANNOUNCED_ERRORS_KEY, JSON.stringify(counts));
+        await appStorage.setItem(ANNOUNCED_ERRORS_KEY, JSON.stringify(counts));
     } catch (err) {
         console.warn('Could not save the announced schedule failures; they may be announced again at the next launch', err);
     }

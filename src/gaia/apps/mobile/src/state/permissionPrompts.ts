@@ -27,6 +27,8 @@ export function useAnsweredPrompts(sessionId: string): readonly GaiaNotification
 
 const deadlines = new Map<string, number>();
 
+export const forgetPromptDeadlines = (): void => deadlines.clear();
+
 /** When a prompt with only a `timeout_seconds` lapses: fixed at first sight, so remounts don't restart it. */
 export function deadlineFor(sessionId: string, promptId: string, timeoutSeconds: number): number {
     const key = `${sessionId}\u0000${promptId}`;

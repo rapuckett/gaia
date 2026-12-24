@@ -1,0 +1,71 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import type { GaiaClient } from '@/api/client.types';
+import { GaiaClientProvider } from '@/data/GaiaClientProvider';
+import { useConnectionStore } from '@/state/connection';
+import { endDemo, useDemoStore } from '@/state/demo';
+import { Screen, UIProvider } from '@/ui';
+
+import { enterDemoState, leaveDemoState } from './appState';
+import { createDemoClient } from './demoClient';
+
+/** Clears and swaps the app's state once the app is off screen, so its last writes land on the side they belong to. */
+function useDemoTransitions(pcQueries: QueryClient): void {
+    const phase = useDemoStore((s) => s.phase);
+    const connected = useConnectionStore((s) => s.connection !== null);
+    useEffect(() => {
+        if (phase !== 'entering' && phase !== 'leaving') return;
+        // A task later, after the promises the screens left behind have settled.
+        const timer = setTimeout(() => {
+            if (phase === 'leaving') {
+                leaveDemoState();
+                useDemoStore.setState({ phase: 'off' });
+            } else if (useConnectionStore.getState().connection) {
+                useDemoStore.setState({ phase: 'off' });
+            } else {
+                pcQueries.clear();
+                enterDemoState();
+                useDemoStore.setState({ phase: 'on' });
+            }
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [phase, pcQueries]);
+    // The demo and a PC never run together, however the PC came to be connected.
+    useEffect(() => {
+        if (phase === 'on' && connected) endDemo(false);
+    }, [phase, connected]);
+}
+
+function DemoData({ children }: { children: ReactNode }) {
+    const [client] = useState(createDemoClient);
+    const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    useEffect(() => () => queries.clear(), [queries]);
+    return (
+        <QueryClientProvider client={queries}>
+            <GaiaClientProvider client={client}>{children}</GaiaClientProvider>
+        </QueryClientProvider>
+    );
+}
+
+/** What the app talks to: the paired PC, or the demo's sample data with a query cache of its own. Changing sides remounts the app. */
+export function AppSession({ client, queries, children }: { client: GaiaClient | null; queries: QueryClient; children: ReactNode }) {
+    const phase = useDemoStore((s) => s.phase);
+    useDemoTransitions(queries);
+    if (phase === 'on') return <DemoData>{children}</DemoData>;
+    if (phase !== 'off') {
+        return (
+            <UIProvider>
+                <Screen banner={null}>{null}</Screen>
+            </UIProvider>
+        );
+    }
+    return (
+        <QueryClientProvider client={queries}>
+            <GaiaClientProvider client={client}>{children}</GaiaClientProvider>
+        </QueryClientProvider>
+    );
+}

@@ -1,11 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
 import * as core from '@webui/utils/resourceChoices.core';
 
+import { appStorage } from '@/state/appStorage';
 import { saveSetting } from '@/state/saveFailed';
 
 const KEY = 'gaia.resourceMonitor.tiles';
@@ -55,10 +55,10 @@ function same(a: readonly unknown[], b: readonly unknown[]): boolean {
 
 useResourceChoices.subscribe((s, prev) => {
     if (s.auto === prev.auto && s.unit === prev.unit && s.hintSeen === prev.hintSeen && same(s.shown, prev.shown) && same(s.off, prev.off)) return;
-    saveSetting('resource stat choices', () => AsyncStorage.setItem(KEY, JSON.stringify(core.savedOf(useResourceChoices.getState()))));
+    saveSetting('resource stat choices', () => appStorage.setItem(KEY, JSON.stringify(core.savedOf(useResourceChoices.getState()))));
 });
 
-AsyncStorage.getItem(KEY)
+appStorage.getItem(KEY)
     .then((raw) => {
         if (!raw) return;
         const saved = core.parseSaved(JSON.parse(raw) as Partial<core.SavedChoices>);

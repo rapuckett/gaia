@@ -1,0 +1,170 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
+import { Platform, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { createFakeClient } from '@/api/fake';
+import { useGaiaClient } from '@/data/GaiaClientProvider';
+import { createFakePairingService } from '@/features/pairing/fakePairingService';
+import { PairingGate } from '@/features/pairing/PairingGate';
+import { setPairingService } from '@/features/pairing/registry';
+import type { PairedPc } from '@/features/pairing/service';
+import { translator } from '@/i18n/useT';
+import { useConnectionStore } from '@/state/connection';
+import { endDemo, useDemoStore } from '@/state/demo';
+import { UIProvider } from '@/ui';
+
+import { AppSession } from './AppSession';
+import { PairingRoute } from './leaveDemo';
+import { startDemo } from './TryDemo';
+
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: mockReplace }) }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const t = translator('en');
+const PC = { baseUrl: 'https://192.168.1.20:4243', pcId: 'a1'.repeat(16), pinned: true as const };
+const PAIRED: PairedPc = { id: PC.pcId, name: 'Office PC', connection: PC };
+
+let shown: { client: unknown; queries: QueryClient } | null = null;
+
+function App() {
+    const client = useGaiaClient();
+    const queries = useQueryClient();
+    useEffect(() => {
+        shown = { client, queries };
+    });
+    const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => client!.listSessions(), enabled: client !== null });
+    return <Text>{`app with ${sessions.data?.total ?? '?'} chats`}</Text>;
+}
+
+const tick = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+
+async function mount(queries = new QueryClient(), route = false) {
+    await render(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <AppSession client={null} queries={queries}>
+                <UIProvider>
+                    <PairingGate>{route ? <PairingRoute><Text>pairing route</Text></PairingRoute> : <App />}</PairingGate>
+                </UIProvider>
+            </AppSession>
+        </SafeAreaProvider>,
+    );
+    await tick();
+    return queries;
+}
+
+async function enter() {
+    await fireEvent.press(await screen.findByTestId('try-demo'));
+    await tick();
+    await tick();
+}
+
+describeNative('the demo, in and out', () => {
+    const network = jest.fn(() => Promise.reject(new Error('the demo asked the network')));
+    const realFetch = global.fetch;
+
+    beforeEach(() => {
+        shown = null;
+        mockReplace.mockClear();
+        network.mockClear();
+        global.fetch = network as never;
+        setPairingService(createFakePairingService());
+        useDemoStore.setState({ phase: 'off', pairNext: false });
+        useConnectionStore.setState({ connection: null, restored: true, removedFrom: null, forgottenPc: null });
+    });
+    afterEach(async () => {
+        await act(async () => endDemo(false));
+        await tick();
+        global.fetch = realFetch;
+        setPairingService(null);
+        useConnectionStore.setState({ connection: null });
+    });
+
+    it('opens from the welcome on a client and a cache of its own, and asks no network', async () => {
+        const queries = await mount();
+        queries.setQueryData(['sessions'], { sessions: [], total: 99 });
+        expect(screen.getByText(t('mobileApp.demo.tryHint'))).toBeTruthy();
+        await enter();
+
+        expect(screen.getByText('app with 0 chats')).toBeTruthy();
+        expect(useConnectionStore.getState().connection).toBeNull();
+        expect(shown!.queries).not.toBe(queries);
+        expect(queries.getQueryCache().getAll()).toEqual([]);
+        expect(network).not.toHaveBeenCalled();
+    });
+
+    it('is offered on how to pair too', async () => {
+        await mount();
+        await fireEvent.press(screen.getByTestId('pairing-start'));
+        await tick();
+        expect(screen.getByTestId('try-demo')).toBeTruthy();
+    });
+
+    it('leaves to the welcome, or to how to pair when the person chose to pair, with its cache gone', async () => {
+        const queries = await mount();
+        await enter();
+        const demoQueries = shown!.queries;
+        await act(async () => endDemo(false));
+        await tick();
+        expect(screen.getByTestId('pairing-start')).toBeTruthy();
+        expect(demoQueries.getQueryCache().getAll()).toEqual([]);
+        expect(queries.getQueryCache().getAll()).toEqual([]);
+
+        await enter();
+        await act(async () => endDemo(true));
+        await tick();
+        expect(screen.getByTestId('pairing-paste')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('pairing-up'));
+        expect(screen.getByTestId('pairing-start')).toBeTruthy();
+    });
+
+    it('is not offered, and does not start, while a PC is paired but none is in use', async () => {
+        setPairingService(createFakePairingService({ paired: [PAIRED] }));
+        await mount();
+        expect(screen.getByTestId('pairing-saved-pcs')).toBeTruthy();
+        expect(screen.queryByTestId('try-demo')).toBeNull();
+        await expect(startDemo()).rejects.toMatchObject({ messageKey: 'mobileApp.demo.notWhilePaired' });
+        expect(useDemoStore.getState().phase).toBe('off');
+    });
+
+    it('does not start with a PC connected or the saved one still being read', async () => {
+        useConnectionStore.setState({ connection: PC });
+        await expect(startDemo()).rejects.toMatchObject({ messageKey: 'mobileApp.demo.notWhilePaired' });
+        useConnectionStore.setState({ connection: null, restored: false });
+        await expect(startDemo()).rejects.toMatchObject({ messageKey: 'mobileApp.demo.notWhilePaired' });
+        expect(useDemoStore.getState().phase).toBe('off');
+    });
+
+    it('ends if a PC is connected while it runs', async () => {
+        await mount();
+        await enter();
+        await act(async () => useConnectionStore.getState().setConnection(PC));
+        await tick();
+        expect(useDemoStore.getState().phase).toBe('off');
+    });
+
+    it('is left by a pairing route before that route shows anything', async () => {
+        await mount(undefined, true);
+        await enter();
+        await tick();
+        expect(mockReplace).toHaveBeenCalledWith('/');
+        expect(screen.queryByText('pairing route')).toBeNull();
+        expect(screen.getByTestId('pairing-paste')).toBeTruthy();
+    });
+
+    it('gives a paired phone its PC client as before', async () => {
+        const client = createFakeClient();
+        useConnectionStore.setState({ connection: PC });
+        await render(
+            <AppSession client={client} queries={new QueryClient()}>
+                <App />
+            </AppSession>,
+        );
+        expect(shown!.client).toBe(client);
+    });
+});

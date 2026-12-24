@@ -3,14 +3,11 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
 
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DeviceChange } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
-import { NAV_ENTRIES } from '@/features/chats/navEntries';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { NewChatScreen } from '@/features/new-chat';
 import { useT } from '@/i18n/useT';
@@ -50,8 +47,10 @@ export interface PairingScene {
     pasteCode?: 'wrong' | 'expired';
     /** "Pair again" asking the PC, finding it unreachable, a different device answering, or the PC no longer knowing this phone (How to pair). */
     pairAgain?: 'checking' | 'unreachable' | 'otherDevice' | 'forgotten';
-    /** The start screen after "Look around first" (no PC, no pair notice, Send asking to pair), a PC-only screen as it shows then (the pair prompt), the drawer with its Pair with your PC line, or or the start screen right after Send was pressed with a draft typed. */
-    browsing?: 'home' | 'needs-pc' | 'drawer' | 'sent';
+    /** With no client: the start screen, a PC-only screen (the pair prompt), or the start screen right after Send was pressed with a draft typed. */
+    noPc?: 'home' | 'needs-pc' | 'sent';
+    /** The welcome or How to pair on a phone with no PC paired, which offers the demo. */
+    tryDemo?: 'welcome' | 'how';
 }
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -116,10 +115,11 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     'pair-again-unreachable': { name: 'Studio PC', chosen: HOME, pairAgain: 'unreachable' },
     'pair-again-forgotten': { name: 'Studio PC', chosen: HOME, pairAgain: 'forgotten' },
     'pair-again-other-device': { name: 'Studio PC', chosen: HOME, pairAgain: 'otherDevice' },
-    'browsing-home': { name: 'Studio PC', chosen: HOME, browsing: 'home' },
-    'browsing-needs-pc': { name: 'Studio PC', chosen: HOME, browsing: 'needs-pc' },
-    'browsing-sent': { name: 'Studio PC', chosen: HOME, browsing: 'sent' },
-    'browsing-drawer': { name: 'Studio PC', chosen: HOME, browsing: 'drawer' },
+    'no-pc-home': { name: 'Studio PC', chosen: HOME, noPc: 'home' },
+    'no-pc-needs-pc': { name: 'Studio PC', chosen: HOME, noPc: 'needs-pc' },
+    'no-pc-sent': { name: 'Studio PC', chosen: HOME, noPc: 'sent' },
+    'try-demo-welcome': { name: 'Studio PC', chosen: HOME, tryDemo: 'welcome' },
+    'try-demo-how': { name: 'Studio PC', chosen: HOME, tryDemo: 'how' },
 };
 
 function connectionOf(scene: PairingScene): ConnectionConfig {
@@ -143,7 +143,8 @@ export function PairingSceneView({ scene }: { scene: PairingScene }) {
         );
     }
     if (scene.pasteCode) return <PasteCodeSceneView scene={scene} />;
-    if (scene.browsing) return <BrowsingSceneView screen={scene.browsing} />;
+    if (scene.noPc) return <NoPcSceneView screen={scene.noPc} />;
+    if (scene.tryDemo) return <TryDemoSceneView step={scene.tryDemo} />;
     if (scene.pairAgain === 'forgotten') return <ForgottenSceneView scene={scene} />;
     if (scene.pairAgain) {
         return (
@@ -171,20 +172,10 @@ const EXPIRED_CODE = JSON.stringify({
     exp: 1_700_000_000,
 });
 
-/** The start screen with no PC, as after "Look around first"; the gallery's own connection is left alone. */
-function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' | 'drawer' | 'sent' }) {
+/** Screens with no client; the gallery's own connection is left alone. */
+function NoPcSceneView({ screen }: { screen: 'home' | 'needs-pc' | 'sent' }) {
     const t = useT();
-    // The drawer fills the window, as it does in the navigator.
-    const { height } = useWindowDimensions();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    // Mounts once seeded: a store write while rendering would update RootLayout and the gate mid-render.
-    const seeded = useConnectionStore((s) => s.browsing);
-    useEffect(() => {
-        const was = useConnectionStore.getState().browsing;
-        useConnectionStore.setState({ browsing: true });
-        return () => useConnectionStore.setState({ browsing: was });
-    }, []);
-    if (!seeded) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={null}>
@@ -192,10 +183,6 @@ function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' | 'drawer' 
                     <ScreenBannerProvider banner={<ConnectionBanner />}>
                         {screen === 'home' || screen === 'sent' ? (
                             <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} initialText={screen === 'sent' ? 'Summarize my meeting notes' : ''} initialAskedToPair={screen === 'sent'} />
-                        ) : screen === 'drawer' ? (
-                            <View style={{ flex: 1, height }}>
-                                <ChatDrawerContent onSelect={() => undefined} onClose={() => undefined} onNewChat={() => undefined} routeNames={NAV_ENTRIES.map((e) => e.route)} />
-                            </View>
                         ) : (
                             <NeedsPcScreen title={t('sidebar.documents')} />
                         )}
@@ -203,6 +190,27 @@ function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' | 'drawer' 
                 </UIProvider>
             </GaiaClientProvider>
         </QueryClientProvider>
+    );
+}
+
+/** The pairing screens of a phone with no PC; leaving the scene puts the gallery's connection back. */
+function TryDemoSceneView({ step }: { step: 'welcome' | 'how' }) {
+    useState(() => {
+        setPairingService(createFakePairingService());
+        return null;
+    });
+    // Mounts once seeded: a store write while rendering would update RootLayout and the gate mid-render.
+    const seeded = useConnectionStore((s) => s.connection === null);
+    useEffect(() => {
+        const { connection } = useConnectionStore.getState();
+        useConnectionStore.setState({ connection: null, removedFrom: null });
+        return () => useConnectionStore.setState({ connection });
+    }, []);
+    if (!seeded) return null;
+    return (
+        <UIProvider>
+            <PairingFlow openAt={step} />
+        </UIProvider>
     );
 }
 

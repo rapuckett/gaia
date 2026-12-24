@@ -4,7 +4,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 export const SHARE_IMAGE_PREFIX = 'gaia-image-';
-const OWN_FOLDERS = ['pc-files', 'pc-audio'];
+const OWN_FOLDERS = ['pc-files', 'pc-audio', 'chat-exports'];
 
 /** Deletes what the app left in its own cache names after a crash or a kill; nothing else in the cache is touched. */
 export function sweepTempFiles(): void {

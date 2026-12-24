@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { offlineEngineAvailable } from '@/features/offline/offlineStore';
+import { offlineEngineLinked } from '@/features/offline/offlineStore';
 
 export interface NativeNotice {
     /** The library's name as the vendored-library list below names it. */
@@ -45,5 +45,5 @@ export const NATIVE_NOTICES: readonly NativeNotice[] = [
 
 /** The native entries a build contains: none unless it links the offline engine. */
 export function nativeNoticesForBuild(): readonly NativeNotice[] {
-    return offlineEngineAvailable() ? NATIVE_NOTICES : [];
+    return offlineEngineLinked() ? NATIVE_NOTICES : [];
 }

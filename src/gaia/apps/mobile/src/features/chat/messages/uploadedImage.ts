@@ -17,6 +17,8 @@ export const UploadedImageLoaderContext = createContext<UploadedImageLoader | nu
 
 const cache = new Map<string, Promise<LoadedImage>>();
 
+export const forgetUploadedImages = (): void => cache.clear();
+
 function load(key: string, read: () => Promise<LoadedImage>): Promise<LoadedImage> {
     const hit = cache.get(key);
     if (hit) return hit;
