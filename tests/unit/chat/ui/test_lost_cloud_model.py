@@ -84,6 +84,13 @@ def _active(client):
     return client.get("/api/providers/active").json()
 
 
+def _assert_never_called_cloud(body):
+    """Unlisted, so GAIA can't confirm it runs here: unknown, never cloud or false."""
+    assert body["place"] is None
+    assert body["inference_remote"] is None
+    assert body["remote"] is False
+
+
 def _assert_not_called_local(body):
     assert body["place"] != "local"
     assert body["inference_remote"] is not False
@@ -139,14 +146,21 @@ def test_a_model_the_provider_still_offers_is_not_lost(client, db, lemonade):
     assert body["place"] == "cloud"
 
 
-@pytest.mark.parametrize("model", ["Llama-3-8B-GGUF", "Qwen3.5-2B-GGUF", "user.my.org"])
-def test_a_deleted_local_model_is_still_local_and_not_downloaded(client, db, model):
+@pytest.mark.parametrize(
+    "model,known",
+    [("Llama-3-8B-GGUF", False), ("Qwen3.5-2B-GGUF", True), ("user.my.org", False)],
+)
+def test_a_deleted_local_model_is_still_local_and_not_downloaded(
+    client, db, model, known
+):
     _saved(db, model, "local")
 
     body = _active(client)
 
-    assert body["place"] == "local"
-    assert body["inference_remote"] is False
+    if known:
+        assert (body["place"], body["inference_remote"]) == ("local", False)
+    else:
+        _assert_never_called_cloud(body)
     assert body["downloaded"] is False
     assert body["lost"] is None
     assert body["restore"]["reason_code"] == "not_listed"
@@ -342,7 +356,10 @@ def test_a_removed_local_newest_pick_never_falls_back_to_a_cloud_model(
     body = _active(client)
 
     assert body["model"] == gone
-    assert body["place"] == "local"
+    if downloaded is None:
+        _assert_never_called_cloud(body)
+    else:
+        assert body["place"] == "local"
     assert body["downloaded"] is False
     assert body["restore"]["status"] == "failed"
 

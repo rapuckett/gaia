@@ -2229,6 +2229,12 @@ class TestStreamInferencePlatformReporting:
 class TestScanOrReason:
     """`gaia memory bootstrap --infer` and the UI stream share this gate."""
 
+    @pytest.fixture(autouse=True)
+    def _discovery_on(self, monkeypatch):
+        monkeypatch.setattr(
+            "gaia.agents.base.memory._system_context_is_enabled", lambda: True
+        )
+
     @staticmethod
     def _scan(source, scanner):
         from gaia.agents.base.profile_inference import scan_or_reason

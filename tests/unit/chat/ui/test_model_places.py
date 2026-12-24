@@ -281,8 +281,13 @@ class TestHybrid:
     @pytest.mark.parametrize(
         "cheap,downloaded,expected",
         [
-            (QWEN, {QWEN, GEMMA}, QWEN),
-            (QWEN, {GEMMA}, GEMMA),
+            (
+                lc.SMALL_DEFAULT_MODEL_NAME,
+                {lc.SMALL_DEFAULT_MODEL_NAME, GEMMA},
+                lc.SMALL_DEFAULT_MODEL_NAME,
+            ),
+            (lc.SMALL_DEFAULT_MODEL_NAME, {GEMMA}, GEMMA),
+            (QWEN, {QWEN, GEMMA}, GEMMA),
             ("fireworks.a", {GEMMA}, GEMMA),
         ],
     )
