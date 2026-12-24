@@ -19,6 +19,7 @@ import {
     alwaysSentence,
     argsText,
     chatOnlyScope,
+    isChatOnlyGrant,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -27,7 +28,10 @@ import {
     mcpAlwaysLabel,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
+    mailBccOnly,
+    mailFieldEmpty,
     type MailHeader,
+    mcpCall,
     offeredScope,
     outsideFolderPath,
     allowButtonKey,
@@ -43,6 +47,7 @@ import {
     splitCommandSummary,
     splitMailHeader,
     summarizeField,
+    unlistedToolName,
 } from '@webui/utils/permissionPrompts.core';
 import {
     calendarFacts,
@@ -524,30 +529,88 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
 
 const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc']);
 
+/** A label and its value, read out as one. */
+function LabelledRow({ spoken, testID, children }: { spoken: string; testID?: string; children: ReactNode }) {
+    return (
+        <View accessible accessibilityRole="text" accessibilityLabel={spoken} testID={testID}>
+            {children}
+        </View>
+    );
+}
+
+interface ToolNames {
+    tool: string;
+    from?: string;
+}
+
+/** The connector's tool and who runs it, or the name of a tool with no title of its own. Null for every other tool, whose title says it. */
+function toolNames(prompt: GaiaNotification): ToolNames | null {
+    const call = mcpCall(prompt);
+    if (call) return { tool: call.tool, from: call.server };
+    const name = unlistedToolName(prompt);
+    return name ? { tool: name } : null;
+}
+
+/** Each name beside its label, so the call under them stays in view; at large text a name that doesn't fit there goes under it, not split. */
+function ToolRows({ names }: { names: ToolNames }) {
+    const t = useT();
+    const { space } = useTheme();
+    const large = useWindowDimensions().fontScale > CARD_MAX_SCALE;
+    const row = (key: 'prompt.row.tool' | 'prompt.row.from', name: string, testID: string) => (
+        <LabelledRow spoken={`${t.bare(key)}: ${shownPath(name)}`} testID={testID}>
+            <View style={{ flexDirection: 'row', flexWrap: large ? 'wrap' : 'nowrap', columnGap: space.sm }}>
+                <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
+                    {t.bare(key)}
+                </Text>
+                <View style={large ? { flexGrow: 1, flexShrink: 1, minWidth: 0 } : { flex: 1, minWidth: 0 }}>
+                    <LtrText text={shownPath(name)} prose={key === 'prompt.row.from'} mono={key === 'prompt.row.tool'} unjoined={key === 'prompt.row.tool'} role="caption" maxScale={NOTE_MAX_SCALE} />
+                </View>
+            </View>
+        </LabelledRow>
+    );
+    return (
+        <Stack gap="xs" testID="perm-tool-rows">
+            {names.tool ? row('prompt.row.tool', names.tool, 'perm-row-tool') : null}
+            {names.from ? row('prompt.row.from', names.from, 'perm-row-from') : null}
+        </Stack>
+    );
+}
+
 /** An email's header lines under translated labels; every value reads as it will be sent, with what doesn't show marked. */
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const labels = new Map(MAIL_FIELDS);
+    const bccOnly = mailBccOnly(header);
     return (
         <Stack gap="xs" testID="perm-mail-header">
             {header.fields.map(([label, value], i) => {
                 const key = labels.get(label);
+                const none = mailFieldEmpty(label, value);
+                const alone = bccOnly && label === 'Bcc';
+                const address = MAIL_ADDRESS_FIELDS.has(label);
+                const text = none ? t('prompt.email.none') : address ? countBlanks(visibleStrict(value)) : shownProse(value, false);
                 const field = (
-                    <Stack key={i} gap="xs">
-                        {key ? (
-                            <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
-                                {t(key)}
-                            </Text>
-                        ) : null}
-                        {MAIL_ADDRESS_FIELDS.has(label) ? (
-                            <LtrText text={countBlanks(visibleStrict(value))} role="label" maxScale={NOTE_MAX_SCALE} />
-                        ) : (
-                            <ProseText text={shownProse(value, false)} role="label" maxScale={NOTE_MAX_SCALE} />
-                        )}
-                    </Stack>
+                    <LabelledRow key={i} spoken={`${key ? t.bare(key) : label}: ${none ? t.bare('prompt.email.none') : text}`} testID={`perm-mail-${label.toLowerCase()}`}>
+                        <Stack gap="xs">
+                            {key ? (
+                                <Text role="caption" tone={alone ? 'warning' : 'muted'} maxScale={NOTE_MAX_SCALE}>
+                                    {t(key)}
+                                </Text>
+                            ) : null}
+                            {none ? (
+                                <Text role="label" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+                                    {text}
+                                </Text>
+                            ) : address ? (
+                                <LtrText text={text} role="label" tone={alone ? 'warning' : undefined} maxScale={NOTE_MAX_SCALE} />
+                            ) : (
+                                <ProseText text={text} role="label" maxScale={NOTE_MAX_SCALE} />
+                            )}
+                        </Stack>
+                    </LabelledRow>
                 );
                 // Everyone it goes to, whatever comes before; the PC writes an empty To when there is only a Cc or Bcc.
-                return RECIPIENT_FIELDS.has(label) && value.trim() !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
+                return RECIPIENT_FIELDS.has(label) && !none && value !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
             })}
         </Stack>
     );
@@ -666,6 +729,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const asked = askedFiles(prompt);
     const paths = askedPaths(args);
     const chatOnly = chatOnlyScope(offeredScope(prompt));
+    // Also a connector's tool: its lasting answer is this chat's only.
+    const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
@@ -724,6 +789,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const others = asked || exactText || calendar ? null : unshownArgs(args, known);
     const othersText = others ? shownExact(argsText(others)) : '';
     const mail = exactText ? splitMailHeader(exactText) : null;
+    const names = toolNames(prompt);
     // The summary, when it is all there is to show.
     const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
@@ -745,7 +811,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
-        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
+        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, names?.tool, names?.from, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
     const changeUnseen = change
         ? change.kind === 'edit'
             ? fileUnseen(args.old_content) || fileUnseen(args.new_content)
@@ -776,8 +842,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
-        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
+        shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
@@ -797,9 +863,11 @@ const valuesIn = (value: unknown): string[] =>
 
 /** The texts the card draws whole, as it draws them. Saved text shows both its ends instead. */
 function drawnWhole(facts: CallFacts): string[] {
-    const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
+    const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, names, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
     return [
         shownExact(rerunQuestion ?? ''),
+        shownPath(names?.tool ?? ''),
+        shownPath(names?.from ?? ''),
         detailIsPath ? '' : shownDetail,
         code && shownCode(tool, code),
         shownExact(exactText),
@@ -844,8 +912,11 @@ function beginningOf(value: unknown): unknown {
 /** The request as the card can show it: one too long to draw is its beginning only, marked cut, which nothing can allow. */
 export function drawablePrompt(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean): GaiaNotification {
     if (!drawsTooMuch(drawnWhole(describeCall(prompt, t, windowsPc)))) return prompt;
+    const names = toolNames(prompt);
+    const [tool, from] = [names?.tool, names?.from].map(beginningOf) as (string | undefined)[];
     return {
         ...prompt,
+        ...(from === undefined ? { toolLabel: tool ?? prompt.toolLabel } : { mcpServerLabel: from, mcpTool: tool }),
         toolArgs: beginningOf(prompt.toolArgs) as GaiaNotification['toolArgs'],
         summary: beginningOf(prompt.summary) as string | undefined,
         rerunQuestion: beginningOf(prompt.rerunQuestion) as string | undefined,
@@ -884,13 +955,13 @@ function countsBlanks(value: unknown): boolean {
 }
 
 /** Whether the call has anything `CallMain` would show. */
-const hasMain = (facts: CallFacts): boolean => facts.hasArgs || !!(facts.summary || facts.rerunQuestion?.trim() || facts.grants.length);
+const hasMain = (facts: CallFacts): boolean => facts.hasArgs || !!(facts.names || facts.summary || facts.rerunQuestion?.trim() || facts.grants.length);
 
-type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation' | 'change' | 'detail' | 'others' | 'paths' | 'summary';
+type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation' | 'change' | 'detail' | 'others' | 'paths' | 'summary' | 'names';
 
 /** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
 function leadPart(facts: CallFacts): LeadPart {
-    const { args, asked, automationFacts, calendar, code, command, exactText, mail, othersText, paths, relayed, shownDetail } = facts;
+    const { args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
     if (code) return 'code';
     if (exactText) return mail ? 'mail' : 'exact';
     if (relayed) return 'relayed';
@@ -900,13 +971,14 @@ function leadPart(facts: CallFacts): LeadPart {
     if (command) return 'detail';
     if (othersText) return 'others';
     if (paths.length) return 'paths';
-    return shownDetail ? 'detail' : 'summary';
+    if (shownDetail) return 'detail';
+    return names && !summaryAlone ? 'names' : 'summary';
 }
 
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary, summaryAlone, grants, othersText } = facts;
+    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
@@ -932,7 +1004,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
     const rerunQuestion = (facts.rerunQuestion ?? '').trim();
     const lead = leadPart(facts);
     // What the counts stand for follows what runs, so it never takes the room of its first lines.
-    const blanksNote = countsBlanks([args, summary, rerunQuestion]) ? caption(t('mobileApp.approval.blanksCounted'), sheet ? undefined : 'perm-blanks-note') : null;
+    const blanksNote = countsBlanks([args, summary, rerunQuestion, names]) ? caption(t('mobileApp.approval.blanksCounted'), sheet ? undefined : 'perm-blanks-note') : null;
     const part = (name: LeadPart, node: ReactNode) =>
         name === lead ? (
             <>
@@ -949,6 +1021,16 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     <LtrText text={shownExact(rerunQuestion)} role="label" align="ltr" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE} />
                 </LeftToRight>
             ) : null}
+            {part(
+                'names',
+                !names ? null : lead === 'names' ? (
+                    <Lead row whole>
+                        <ToolRows names={names} />
+                    </Lead>
+                ) : (
+                    <ToolRows names={names} />
+                ),
+            )}
             {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
             {folder ? inFolder(folder) : null}
             {grants.map((place) => (
@@ -1244,7 +1326,7 @@ export function PermissionPrompt({
     const expired = left !== null && left <= 0;
 
     // The PC may send new content under the same id: it is read, and waited for, from the start.
-    const content = useMemo(() => JSON.stringify([prompt.tool, prompt.toolArgs, prompt.summary, prompt.rerunQuestion, prompt.alwaysScope, prompt.changesScope, prompt.argsTruncated]), [prompt]);
+    const content = useMemo(() => JSON.stringify([prompt.tool, toolNames(prompt), prompt.toolArgs, prompt.summary, prompt.rerunQuestion, prompt.alwaysScope, prompt.changesScope, prompt.argsTruncated]), [prompt]);
     const waitedFor = useRef(content);
     useLayoutEffect(() => {
         if (waitedFor.current === content) return;
@@ -1269,7 +1351,9 @@ export function PermissionPrompt({
     const autoReason = autoKey ? t(autoKey, { detail: asWritten(shownExact(prompt.autoReasonDetail ?? '', false)) }) : prompt.autoReason && asWritten(shownExact(prompt.autoReason, false));
 
     const scope = facts.cut ? undefined : lastingScope(prompt, facts.forwarded);
-    const { asked, chatOnly } = facts;
+    const { asked, chatOnly, chatOnlyAnswer } = facts;
+    // Saved as on or not, a grant that ends with the chat never says every chat.
+    const keeps = everywhere && !chatOnlyAnswer;
     // A second standing answer, for the changes a step makes: offered behind More choices.
     const changes = scope && prompt.changesScope ? { ...prompt, alwaysScope: prompt.changesScope } : null;
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
@@ -1355,8 +1439,8 @@ export function PermissionPrompt({
         const capped = whole ? null : mcpAlwaysLabel(prompt);
         return t.compose(
             (say) =>
-                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
+                alwaysSentence(buttonScope, keeps, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
+                say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
@@ -1394,7 +1478,7 @@ export function PermissionPrompt({
     );
 
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
-    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnly) || (shortWindow && !!scope && !chatOnly && !!onEverywhere);
+    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnlyAnswer) || (shortWindow && !!scope && !chatOnlyAnswer && !!onEverywhere);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const roomBeside = (answersH: number) =>
         maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - (showMain ? 3 : 2) * space.md - fixedH.head - answersH - errorRoom;
@@ -1540,7 +1624,7 @@ export function PermissionPrompt({
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 {whole ? <CallMain key={content} facts={facts} sheet /> : null}
                 <CallNotes facts={facts} question={question} autoReason={autoReason} />
-                <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
+                <Presence show={suggestAlways && !chatOnlyAnswer && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
                             (say) =>
@@ -1623,10 +1707,10 @@ export function PermissionPrompt({
             </Pressable>
         </Presence>
     );
-    const everywhereChoice = everywhereBox(!!scope && !chatOnly);
+    const everywhereChoice = everywhereBox(!!scope && !chatOnlyAnswer);
     // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
     const keptCue = (
-        <Presence show={shortWindow && everywhere && !!scope && !chatOnly && !!onEverywhere && !expired} kind="height">
+        <Presence show={shortWindow && keeps && !!scope && !!onEverywhere && !expired} kind="height">
             <Row gap="sm" align="start" testID="perm-kept-cue">
                 <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                     <Icon icon={ShieldAlert} size="sm" tone="warning" />
@@ -1677,7 +1761,7 @@ export function PermissionPrompt({
                     {changes && !typing ? (
                         <Disclosure title={t('prompt.files.more')} open={showMore} maxScale={CARD_MAX_SCALE} onToggle={() => setShowMore((v) => !v)} testID="perm-more">
                             <Stack gap="sm">
-                                {everywhereBox(!!chatOnly)}
+                                {everywhereBox(chatOnlyAnswer)}
                                 {answerButton('always_changes', { full: true, wrap: true })}
                             </Stack>
                         </Disclosure>

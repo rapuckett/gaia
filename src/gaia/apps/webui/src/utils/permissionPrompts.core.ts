@@ -742,6 +742,12 @@ export function mcpCall(
   };
 }
 
+/** The name to show for a tool with no title of its own that isn't a connector's either, or null. */
+export function unlistedToolName(n: GaiaNotification): string | null {
+  if (!n.tool || n.tool === PATH_ACCESS_TOOL || n.tool === PROJECT_TRUST_TOOL || PLAIN_TITLES[n.tool]) return null;
+  return mcpCall(n) || askedFiles(n) ? null : n.toolLabel || n.tool;
+}
+
 /** A connector grant's name on an Always button, `tool (server)`, each part capped like any other name; null for a call that isn't one. */
 export function mcpAlwaysLabel(
   n: Pick<GaiaNotification, "tool" | "mcpServer" | "mcpServerLabel" | "mcpTool">,
@@ -852,6 +858,15 @@ export interface MailHeader {
   before: string;
   fields: Array<[label: string, value: string]>;
   body: string;
+}
+
+/** A To or Cc with nobody in it, which the card says in words. A character that doesn't show is not nobody. */
+export const mailFieldEmpty = (label: string, value: string): boolean => (label === 'To' || label === 'Cc') && /^[ \t]*$/.test(value);
+
+/** Whether a send reaches people by Bcc alone, the unusual case. */
+export function mailBccOnly(header: MailHeader): boolean {
+  const people = (label: string) => header.fields.some(([l, value]) => l === label && !/^[ \t]*$/.test(value));
+  return people('Bcc') && !people('To') && !people('Cc');
 }
 
 /**

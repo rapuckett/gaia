@@ -96,6 +96,23 @@ describeNative('what an answer sends to the PC', () => {
     });
 });
 
+describeNative("an answer for a connector's tool, with every chat on", () => {
+    const CALL = {
+        type: 'permission_request', tool: 'mcp_tides_tide_height', mcp_server: 'tides', mcp_server_label: 'Tide Tables', mcp_tool: 'tide_height',
+        confirm_id: 'c1', timeout_seconds: 600, args: { harbour: 'Whitby' },
+    };
+    it.each([
+        ["the PC's own agent", 'tide_height (tides)'],
+        ['a relayed agent', 'mcp:tides:tide_height'],
+    ])('sends Always for this chat only, from %s', async (_name, scope) => {
+        useAlwaysEverywhere.setState({ on: true });
+        const { bodies } = await mount(undefined, { ...CALL, always_scope: scope } as unknown as StreamEvent);
+        expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+        await answer('always');
+        expect(bodies()).toEqual([{ session_id: CHAT, confirm_id: 'c1', approved: true, always: true }]);
+    });
+});
+
 describeNative('an answer the PC refuses', () => {
     const PLAIN = 'This request was too long to show whole, so it can only be denied.';
     it.each([
@@ -232,6 +249,9 @@ describeNative('a request too long to draw', () => {
         ["an event's description", shell({ title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', description: lines(501, 1) }, 'calendar/create_calendar_event')],
         ['a list of files', shell({ folder: '/srv', files: Array.from({ length: 501 }, (_, i) => ({ path: `/srv/${i}.md`, content: 'x' })) }, 'write_files')],
         ['files whose paths wrap to over 1,000 rows', shell({ folder: '/srv', files: Array.from({ length: 400 }, (_, i) => ({ path: `/srv/${'x'.repeat(110)}${i}.md`, content: 'x' })) }, 'write_files')],
+        ["the name of a connector's tool", { ...shell({ harbour: 'Whitby' }, 'mcp_tides_x'), mcp_server: 'tides', mcp_tool: 'x'.repeat(40_001) } as unknown as StreamEvent],
+        ['the name of a connector', { ...shell({ harbour: 'Whitby' }, 'mcp_tides_x'), mcp_server: 'tides', mcp_server_label: 'x'.repeat(40_001), mcp_tool: 'x' } as unknown as StreamEvent],
+        ['the name of a tool with no title of its own', shell({ size: 3 }, `frob_${'x'.repeat(40_001)}`)],
         ['the arguments of a tool the app does not know', shell({ rows: Array.from({ length: 501 }, (_, i) => i) }, 'mcp_board_update')],
     ])('shows its beginning and offers only Deny, which works at once: %s', async (_, asked) => {
         const { bodies } = await mount(undefined, asked);
@@ -240,6 +260,7 @@ describeNative('a request too long to draw', () => {
         expect(screen.queryByTestId('perm-always')).toBeNull();
         expect(screen.queryByTestId('perm-loading')).toBeNull();
         expect(screen.queryAllByTestId('perm-code-line').length).toBeLessThanOrEqual(40);
+        expect(JSON.stringify(screen.toJSON())).not.toMatch(/x{1000}/);
         // The lines of the beginning are not the lines left of the request.
         const box = screen.getByTestId('perm-preview-scroll');
         await fireEvent(box, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
