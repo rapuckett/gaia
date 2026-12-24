@@ -104,7 +104,7 @@ describe('ChatView title pinning (#2165)', () => {
 
         // The first event means the server took the message, and named the chat.
         await act(async () => {
-            capturedCallbacks!.onAgentEvent({ type: 'status', message: 'Connecting to LLM...' } as unknown as StreamEvent);
+            capturedCallbacks!.onAgentEvent({ type: 'status', message: 'Connecting to the model…' } as unknown as StreamEvent);
             capturedCallbacks!.onChunk({ type: 'chunk', content: 'Par' } as unknown as StreamEvent);
             capturedCallbacks!.onDone({
                 type: 'done',

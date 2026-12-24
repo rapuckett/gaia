@@ -51,6 +51,9 @@ describe('localizeLiveStatus', () => {
             'Waiting for GAIA to start this answer…',
             'The model server stopped. GAIA is restarting it…',
             'Starting the model server…',
+            'Connecting to the model…',
+            'Sending to the model…',
+            'Processing with Gemma 4 E4B…',
             'Reading page 4 of 12…',
             'Waiting for the GPU — 3rd in line',
             'Waiting for the GPU — 11th in line',
@@ -79,6 +82,13 @@ describe('localizeLiveStatus', () => {
         expect(ar('Thinking it through — 1 word so far')).toContain('كلمة واحدة');
         expect(ar('Connection lost. Reconnecting (attempt 2 of 3)…')).toContain('المحاولة 2 من 3');
         expect(ar('Loading Gemma-4-E4B-it-GGUF into memory')).toContain('جارٍ تحميل Gemma-4-E4B-it-GGUF');
+    });
+
+    it('translates the start-up lines for Arabic and keeps the model name', () => {
+        expect(ar('Connecting to the model…')).toContain('الاتصال بالنموذج');
+        expect(ar('Sending to the model…')).toContain('الإرسال');
+        expect(ar('Processing with Gemma 4 E4B…')).toContain('Gemma 4 E4B');
+        expect(ar('Processing with Gemma 4 E4B…')).not.toBe('Processing with Gemma 4 E4B…');
     });
 
     it('keeps the page counts in the Arabic extraction progress line', () => {
