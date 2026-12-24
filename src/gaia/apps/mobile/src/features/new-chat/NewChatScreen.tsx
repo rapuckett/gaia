@@ -42,6 +42,7 @@ import { downloadableAgent, fallbackAgent } from './agentFallback';
 import { AgentRecovery } from './AgentRecovery';
 import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
+import { FadeAway } from './FadeAway';
 import { greetingKey } from './greeting';
 import { setupError } from './setupFailed';
 import { saveNewChatRoom, useNewChatRoomStore } from './newChatRoom';
@@ -52,6 +53,7 @@ import { useAssistantNotice, useFirstSend } from './useNewChat';
 import { useNewChatSender } from './useNewChatSender';
 import { usePageSwitches } from './usePageSwitches';
 import { usePcWarmUp } from './usePcWarmUp';
+import { useReadableWait } from './useReadableWait';
 import { useSecondTick } from './useSecondTick';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
@@ -59,6 +61,8 @@ import { warmUpLine, warmUpProgress } from './warmUp';
 const STARTERS_WAIT_MS = 3_000;
 // The warm-up line's height at normal text size: one caption line, a gap and the bar.
 const WARM_UP_ROOM = 28;
+// What the PC's parts usually add, kept until this phone has once measured it: the folder row, a gap and a second row of chips.
+const PC_PARTS_ROOM = 80;
 // How long "All chats now use Full-featured." stays up.
 const DONE_NOTE_MS = 4_000;
 
@@ -136,10 +140,19 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // What the PC adds to this screen comes in together, once, so the greeting moves at most once.
     const documentsQuery = useDocuments();
     const [pcParts, setPcParts] = useState(false);
-    if (!pcParts && !pcMissing && reach === 'answered' && (startSlow || ![startQuery, memory, documentsQuery].some((q) => q.isPending))) setPcParts(true);
+    const [examplesShown, setExamplesShown] = useState(false);
+    const partsIn = !pcMissing && reach === 'answered' && (startSlow || ![startQuery, memory, documentsQuery].some((q) => q.isPending));
+    // Examples on screen fade out before the PC's tasks come in, so the two are never over each other.
+    const examplesLeaving = partsIn && !pcParts && examplesShown && !!startScreen;
+    if (partsIn && !pcParts && !examplesLeaving) setPcParts(true);
     // At launch "Starting GAIA…" stays over them until they are in and their fade is over.
     const partsPending = !pcParts && !pcMissing && !onPhone && reach === 'answered';
     const { duration } = useMotion();
+    useEffect(() => {
+        if (!examplesLeaving) return undefined;
+        const timer = setTimeout(() => setPcParts(true), duration.fast);
+        return () => clearTimeout(timer);
+    }, [examplesLeaving, duration.fast]);
     useLayoutEffect(() => {
         if (!partsPending) return undefined;
         useStartupHoldStore.setState({ held: true });
@@ -384,22 +397,23 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     };
     const briefShown = !!briefCard && indexed.length > 0 && !state.sending;
     // Examples on screen stay until the tasks replace them; only a PC that answers from the start keeps the row unseen for a moment.
-    const [examplesShown, setExamplesShown] = useState(false);
     const starters = pcParts && startScreen ? 'tasks' : examplesShown || reach !== 'answered' || pcParts ? 'examples' : 'held';
     if (starters === 'examples' && !examplesShown) setExamplesShown(true);
     const { fontScale, width } = useWindowDimensions();
     const failedSetup = setupError(status);
     const now = useSecondTick(status?.warm_up?.state === 'warming' && reach === 'answered');
-    const warming = warmUpProgress(status?.warm_up, now - statusRead.dataUpdatedAt);
+    const warming = showWarmUp(status) ? warmUpProgress(status?.warm_up, now - statusRead.dataUpdatedAt) : null;
     const modelName = useModelDisplayName();
+    const warmUpText = useReadableWait(warming !== null ? warmUpLine(warming, t, modelName) : null);
     const [greeting, gloss] = bracketParts(t(greetingKey(new Date())));
 
     // The space under the greeting is kept as tall as it was when last complete, so nothing that comes in later moves the greeting.
     const layoutKey = `${t.locale}:${fontScale}:${Math.round(width)}`;
     const savedRoom = useNewChatRoomStore((s) => s.room);
-    const room = !pcMissing && !onPhone && !state.sending && savedRoom?.layout === layoutKey ? savedRoom.height : undefined;
+    const keepsRoom = !pcMissing && !onPhone && !state.sending;
+    const room = !keepsRoom ? undefined : savedRoom?.layout === layoutKey ? { minHeight: savedRoom.height } : pcParts ? undefined : { paddingBottom: PC_PARTS_ROOM * Math.min(fontScale, 2) };
     const restHeight = useRef(0);
-    const complete = starters === 'tasks' && !onPhone && !state.sending && state.error === null && routeNotice === null && failedSetup === null
+    const complete = starters === 'tasks' && !inLine && !onPhone && !state.sending && state.error === null && routeNotice === null && failedSetup === null
         && assistant.problem === null && assistant.agentProblem === null && doneNote === null;
     const keepRoom = useCallback(() => {
         if (complete && restHeight.current > 0) saveNewChatRoom({ height: restHeight.current, layout: layoutKey });
@@ -507,7 +521,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         </View>
                     </AnimatedRows>
                 )}
-                <View style={room === undefined ? undefined : { minHeight: room }} testID="new-chat-rest">
+                <View style={room} testID="new-chat-rest">
                 <View
                     onLayout={(e) => {
                         restHeight.current = Math.round(e.nativeEvent.layout.height);
@@ -576,13 +590,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 <Collapse show={!state.sending && !pcMissing && !starting && queue.held.length === 0} gap={space.lg} onSettled={measureDim}>
                     {/* The examples need no PC, so they show at once unless the PC's own tasks are about to. */}
                     <Swap keyed={starters}>
-                        <TryChips cards={starters === 'tasks' ? startScreen?.cards : undefined} leave={briefShown ? ['document-brief'] : undefined} pending={starters === 'held'} onPick={fillExample} />
+                        <FadeAway away={examplesLeaving && starters === 'examples'}>
+                            <TryChips cards={starters === 'tasks' ? startScreen?.cards : undefined} leave={briefShown ? ['document-brief'] : undefined} pending={starters === 'held'} onPick={fillExample} />
+                        </FadeAway>
                     </Swap>
                     {onPhone ? null : (
                         // Its space is kept with the examples: the line comes and goes within the first seconds.
                         <View style={{ marginTop: space.lg, minHeight: WARM_UP_ROOM * Math.min(fontScale, 2) }}>
-                            <Presence show={warming !== null && showWarmUp(status)}>
-                                {warming !== null ? <ProgressLine label={warmUpLine(warming, t, modelName)} /> : null}
+                            <Presence show={warmUpText !== null}>
+                                {warmUpText !== null ? <ProgressLine label={warmUpText} /> : null}
                             </Presence>
                         </View>
                     )}

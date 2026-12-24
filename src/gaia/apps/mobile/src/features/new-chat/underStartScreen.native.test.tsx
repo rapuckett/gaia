@@ -138,7 +138,7 @@ describeNative('messages under the start screen', () => {
             return screen.queryAllByRole('switch', { name: /Private/, ...HIDDEN }).length > 0;
         };
         expect(await openMenu()).toBe(false);
-        await advance(2_000);
+        await advance(5_000);
         expect(screen.queryByTestId('startup-cover')).toBeNull();
         expect(screen.getByTestId('composer-input')).toBeTruthy();
         expect(await openMenu()).toBe(true);
