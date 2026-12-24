@@ -109,7 +109,7 @@ const DISK_READERS = ['features/composer/useAttachments.ts', 'platform/fetch.ts'
 const DISK_USE = /from 'expo-(file-system|image-picker|document-picker|image-manipulator|sqlite)[^']*'/;
 const DISK_WRITE = /\.(write|create|copy|move)\(|downloadFileAsync|launch(ImageLibrary|Camera)Async|getDocumentAsync/;
 
-/** What else outlives a screen: every variable, Map and Set a file keeps for itself, and why none carries anything between the demo and a PC. */
+/** What else outlives a screen: every variable, and every list, object, Map and Set a file keeps and changes for itself, and why none carries anything between the demo and a PC. */
 const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'data/chatStream.ts': ['runs subscribers foregroundListeners awaitingReply watches retrying', 'dropAllTurns ends every turn both ways; the rest ends with its screen or its call'],
     'data/queries.ts': ['statusHealthByClient', 'by query cache, and the demo has its own'],
@@ -133,7 +133,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/nav/settingsReturn.tsx': ['outside within', 'forgetSettingsReturn, both ways'],
     'features/offline/eval/evalRunner.ts': ['session nextId', 'on-device chat is hidden in the demo'],
     'features/offline/modelFiles.ts': ['smallOffered', 'on-device chat is hidden in the demo'],
-    'features/offline/offlineStore.ts': ['galleryEngine galleryListeners following notifierOverride nextId idleRelease', 'on-device chat is hidden in the demo'],
+    'features/offline/offlineStore.ts': ['galleryEngine galleryListeners following notifierOverride lastMove nextId idleRelease', 'on-device chat is hidden in the demo'],
     'features/pairing/registry.ts': ['current', 'the pairing service'],
     'features/pairing/unpairListeners.ts': ['listeners wipeListeners', 'who is told of an unpairing'],
     'features/push/pushService.ts': ['queue installed', 'PushHost is not mounted in the demo'],
@@ -141,6 +141,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/setup/reopenSetup.ts': ['reopen', 'the mounted setup gate, let go with it'],
     'features/voice/dictation.ts': ['lastRun', 'a counter'],
     'features/voice/voiceLoop.ts': ['sessionCount', 'a counter'],
+    'features/voice/voiceSteps.ts': ['recent', 'step names and times for the log, never what was said'],
     'platform/hardwareKeyboard.ts': ['source soft inUse softUp subscriptions keys watchers keyListeners', "the phone's keyboard"],
     'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
     'state/appStorage.ts': ['current waiting', 'which side is in use'],
@@ -161,8 +162,37 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'ui/overlays/sheetStore.ts': ['state listeners', 'reset, both ways'],
 };
 
-/** At the top of a file: `let x`, or an empty Map, Set or WeakMap to fill. */
-const KEPT = /^(?:export )?(?:let (\w+)|const (\w+)(?:: [^=\n]+)? = new (?:Weak)?(?:Map|Set)(?:<.*>)?\(\);)/gm;
+/** At the top of a file: `let x`, or a list, object, Map or Set. */
+const HELD = /^(?:export )?(?:let (\w+)|const (\w+)(?:: .+?)? = (new (?:Weak)?(?:Map|Set)(?:<.*>)?\(\);|[[{]|new (?:Weak)?(?:Map|Set)\b))/gm;
+
+/** Whether the file writes into `name`; one it only reads is a constant. A change made by another file isn't seen. */
+const changes = (code: string, name: string) =>
+    new RegExp(
+        `(?<![\\w.])${name}(?:(?:\\.\\w+|\\[[^\\]\\n]+\\])+ ?(?:[-+*/|&?]{0,2}=(?![=>])|\\+\\+|--)|\\.(?:push|pop|shift|unshift|splice|sort|reverse|set|add|delete|clear)\\()|(?:delete |\\+\\+|--|Object\\.assign\\()${name}\\b`,
+    ).test(code);
+
+const keptBy = (code: string) => [...code.matchAll(HELD)].filter((m) => m[1] || m[3]!.endsWith('();') || changes(code, m[2]!)).map((m) => m[1] ?? m[2]!);
+
+/** What each of those files saves under: the keys it spells out, then what it passes to setItem. */
+const SAVED_KEYS: Record<string, string> = {
+    'state/appStorage.ts': 'key, key: string',
+    'state/retiredKeys.ts': 'gaia:browse-without-pc',
+    'state/locale.ts': 'gaia.locale, gaia.deviceLocale, KEY',
+    'state/systemLanguage.ts': 'gaia.systemSwitchShown, SEEN_DEVICE_LOCALE_KEY, SHOWN_KEY',
+    'ui/theme/appearanceStore.ts': 'gaia.appearance, KEY',
+    'features/voice/voicePrefs.ts': 'gaia.mobile.voicePrefs, KEY',
+    'state/newChatDraft.ts': 'gaia:draft:new-chat:${pcId}, newChatDraftKey(pcId)',
+    'state/unsentMessages.ts': 'gaia:draft:unsent:${pcId}, keyOf(pcId)',
+    'state/pcLastReached.ts': 'gaia:pc-last-reached, KEY',
+    'features/setup/steps/agentPick.ts': 'keyFor(pcId)',
+    'state/cloudConsent.ts': 'gaia:cloud-consent, KEY',
+    'features/pairing/pinnedPairingService.ts': 'gaia:paired-pcs, gaia:install-marker, INSTALL_MARKER_KEY, STORAGE_KEY',
+    'features/pairing/localNetwork.ts': 'gaia:local-network, STORAGE_KEY',
+    'features/offline/offlineStore.ts': 'gaia.mobile.offlineEngine.model, MODEL_KEY',
+    'features/offline/eval/evalRunner.ts': 'gaia.mobile.offlineEval.run.${key}, evalStorageKey(run.model)',
+};
+
+const OTHER_STORAGE = /\b(localStorage|sessionStorage|indexedDB)\b|(?:from |require\(|import\()'[^']*(?:sqlite|mmkv|secure-store|keychain|realm)[^']*'/;
 
 /** A store however it is declared, so one that isn't exported or is named otherwise is seen too. */
 const STORE = /\bconst (\w+) = create(?:Store)?(?:<|\()/g;
@@ -179,7 +209,7 @@ describe('what the demo has to cover', () => {
     });
 
     it('decides for everything a file keeps outside a store', () => {
-        const kept = Object.fromEntries(sources().map(({ file, code }) => [file, [...code.matchAll(KEPT)].map((m) => m[1] ?? m[2]).join(' ')]).filter(([, names]) => names));
+        const kept = Object.fromEntries(sources().map(({ file, code }) => [file, keptBy(code).join(' ')]).filter(([, names]) => names));
         expect(kept).toEqual(Object.fromEntries(Object.entries(MODULE_STATE).map(([file, [names]]) => [file, names])));
     });
 
@@ -204,6 +234,15 @@ describe('what the demo has to cover', () => {
 
     it('knows every file that saves without going through appStorage', () => {
         expect(filesWith(/@react-native-async-storage\/async-storage/)).toEqual(Object.keys(DIRECT_STORAGE).sort());
+        expect(filesWith(OTHER_STORAGE)).toEqual([]);
+    });
+
+    it('knows every key those files save under', () => {
+        const keys = (code: string) => {
+            const passed = [...code.matchAll(/(?:set|merge)Item\(([^,\n]+),/g)].map((m) => m[1]!);
+            return [...new Set([...[...code.matchAll(/['"`](gaia[:.][^'"`]*)['"`]/g)].map((m) => m[1]!), ...passed.sort()])].join(', ');
+        };
+        expect(Object.fromEntries(sources().filter(({ file }) => file in DIRECT_STORAGE).map(({ file, code }) => [file, keys(code)]))).toEqual(SAVED_KEYS);
     });
 
     it('knows every file that can reach a network without the client', () => {

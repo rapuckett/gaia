@@ -5,8 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient } from '@tanstack/react-query';
 
 import { createFakeClient } from '@/api/fake';
-import { retryLastTurn, sendTurn } from '@/data/chatStream';
-import { flushHeld, NEW_CHAT, settleOffered, takeFirst, useComposerQueueStore, type HeldMessage } from '@/features/composer/composerQueue';
+import { resumeUndecided, retryLastTurn, sendTurn } from '@/data/chatStream';
+import { queryKeys } from '@/data/queries';
+import { flushHeld, NEW_CHAT, queueUnsent, settleOffered, takeFirst, useComposerQueueStore, type HeldMessage } from '@/features/composer/composerQueue';
 import { keepUnsent } from '@/features/composer/keepUnsent';
 import { DEFAULT_SWITCHES, useNewChatSwitches } from '@/features/composer/newChatChoices';
 import { startMaking, useNewChatLine } from '@/features/composer/newChatLine';
@@ -203,6 +204,102 @@ describe.each([
         expect(useChatStreamStore.getState().turns).toEqual({});
         expect(useUndecidedStore.getState().byChat).toEqual({});
         deps.queryClient.clear();
+    });
+});
+
+describe('a message on its way to the PC when the demo starts', () => {
+    const TEXT = 'on its way';
+    const HELLO = { id: 4, session_id: 'chat', role: 'user' as const, content: 'hello', created_at: '2026-12-24T09:00:00Z', rag_sources: null };
+    const SAVED = { ...HELLO, id: 5, content: TEXT };
+
+    /** Into the demo and out again, with the PC and its kept messages back afterwards. */
+    async function throughTheDemo(stop: () => void, during: () => unknown) {
+        await settle();
+        stop();
+        useConnectionStore.setState({ connection: null });
+        enter();
+        await during();
+        await settle();
+        leave();
+        useConnectionStore.setState({ connection: PC });
+        const again = keepUnsent();
+        await settle();
+        return again;
+    }
+
+    it.each([
+        ['is recognized as sent when the chat holds it', [HELLO], [HELLO, SAVED], []],
+        ['is shown once as Not sent when the chat does not hold it', [HELLO], [HELLO], [[TEXT, 'failed', undefined]]],
+        ['is shown once as Not sent, with why, when that cannot be told', null, [HELLO, SAVED], [[TEXT, 'failed', 'queue.errorSameText']]],
+    ])('%s, and never goes out again', async (_name, read, afterwards, shown) => {
+        useConnectionStore.setState({ connection: PC });
+        const stop = keepUnsent();
+        await settle();
+        const client = createFakeClient();
+        const deps = { client, queryClient: new QueryClient() };
+        const key = queryKeys.messages('chat');
+        if (read) deps.queryClient.setQueryData(key, { messages: read, total: read.length });
+        let accept!: () => void;
+        const accepted = new Promise<void>((resolve) => (accept = resolve));
+        const send = jest.spyOn(client, 'sendMessage').mockImplementation(async function* () {
+            await accepted;
+            yield { type: 'done', message_id: 6, content: 'answer' };
+        });
+        useComposerQueueStore.setState({ byChat: { chat: [queued(1, TEXT)] } });
+        const flush = () =>
+            flushHeld(
+                'chat',
+                (chat, text) =>
+                    new Promise<boolean>((resolve) => {
+                        const started = sendTurn(deps, chat, text, { keep: (t, e, from) => queueUnsent(chat, t, e, from), waitWhenUndecided: true, onQueuedOutcome: (o) => resolve(o.taken) });
+                        if (!started) resolve(false);
+                    }),
+                async () => undefined,
+            );
+        void flush();
+        const stopAgain = await throughTheDemo(stop, accept);
+
+        expect(texts()).toEqual([]);
+        expect(useUndecidedStore.getState().byChat.chat).toHaveLength(1);
+        await flush();
+        const later = new QueryClient();
+        resumeUndecided({ client, queryClient: later }, 'chat', (t, e, from) => queueUnsent('chat', t, e, from));
+        await later.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: afterwards, total: afterwards.length }) });
+        await settle();
+        expect(useUndecidedStore.getState().byChat.chat ?? []).toEqual([]);
+        const reason = (m: HeldMessage) => (m.failure?.messageKey === 'queue.errorSameText' ? m.failure.messageKey : undefined);
+        expect((useComposerQueueStore.getState().byChat.chat ?? []).map((m) => [m.text, m.state, reason(m)])).toEqual(shown);
+        await flush();
+        expect(send).toHaveBeenCalledTimes(1);
+        stopAgain();
+        deps.queryClient.clear();
+        later.clear();
+    });
+
+    it('is kept once, as Not sent, when its new chat was still being made, and makes no second chat by itself', async () => {
+        useConnectionStore.setState({ connection: PC });
+        const stop = keepUnsent();
+        await settle();
+        const client = createFakeClient();
+        const send = jest.spyOn(client, 'sendMessage');
+        const session = await client.createSession({});
+        let made!: () => void;
+        const create = jest.fn(() => new Promise<typeof session>((resolve) => (made = () => resolve(session))));
+        useComposerQueueStore.setState({ byChat: { [NEW_CHAT]: [queued(1, TEXT)] } });
+        const first = takeFirst()!;
+        const making = createNewChat(client, create, () => DEFAULT_SWITCHES);
+        const stopAgain = await throughTheDemo(stop, () => made());
+
+        expect(first.text).toBe(TEXT);
+        expect(await making).toBeNull();
+        expect((useComposerQueueStore.getState().byChat[NEW_CHAT] ?? []).map((m) => [m.text, m.state])).toEqual([[TEXT, 'failed']]);
+        expect(useComposerQueueStore.getState().drafts[NEW_CHAT] ?? '').toBe('');
+        expect(useUndecidedStore.getState().byChat).toEqual({});
+        // Only the person sends it now.
+        expect(takeFirst()).toBeUndefined();
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(send).not.toHaveBeenCalled();
+        stopAgain();
     });
 });
 
