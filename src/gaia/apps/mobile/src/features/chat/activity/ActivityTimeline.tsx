@@ -217,7 +217,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 }
                 const open = openGroups.get(item.id) ?? (live || visible.some(isTurnError));
                 const shown = visible.filter(keep);
-                const summary = stepsSummary(visible, t);
+                const summary = stepsSummary(visible, t, !running && !stoppedShort);
                 const settled = i === lastIndex && spot.summary && finalGlyph !== 'brain' ? finalGlyph : null;
                 const leading = visible.some(isTurnError) ? (
                     <Icon icon={CircleAlert} size="sm" tone="danger" />
