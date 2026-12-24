@@ -1101,6 +1101,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 private: request.private ?? false,
             };
             sessions.unshift(session);
+            // As the PC: a new chat starts in the default mode.
+            data.permissions = { ...data.permissions, [session.id]: data.defaultPermissionMode ?? 'ask' };
             return session;
         },
         async uploadFile(file, name, options) {

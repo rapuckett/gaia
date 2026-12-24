@@ -22,7 +22,9 @@ export async function createNewChat(client: GaiaClient | null, create: (request:
     const pc = pcId();
     const { documents, folder } = readNewChatChoices();
     const session = await create({ document_ids: documents, private: read().private, folders: folder ? [folder] : [] });
-    let mode: NewChatSwitches['mode'] = 'ask';
+    if (pcId() !== pc) return null;
+    // The PC starts a chat in its own default mode, whatever this page shows. Read first: the PC lists every change a phone makes.
+    let { mode } = await client.getPermissions(session.id);
     let internet = true;
     while (pcId() === pc) {
         const want = read();

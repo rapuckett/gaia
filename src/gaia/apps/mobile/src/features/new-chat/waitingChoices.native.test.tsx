@@ -176,6 +176,25 @@ describeNative('the choices of a new chat whose first message waits', () => {
         expect(readNewChatChoices().private).toBe(true);
     });
 
+    it.each(['auto', 'full_access'] as const)('run in Ask, as shown, on a PC whose chats start in %s', async (mode) => {
+        const { pc } = await start();
+        const order: string[] = [];
+        pc.client.getPermissions = async (id) => ({ session_id: id, mode, grants: [] });
+        pc.client.setPermissionMode = async (id, next) => {
+            order.push(`mode:${next}`);
+            return { session_id: id, mode: next, grants: [] };
+        };
+        const send = pc.client.sendMessage;
+        pc.client.sendMessage = (...args) => {
+            order.push('send');
+            return send(...args);
+        };
+        await type('First');
+        pc.up = true;
+        await advance(POLLED_MS);
+        expect(order).toEqual(['mode:ask', 'send']);
+    });
+
     it('come back to the page with the text taken out of the line', async () => {
         const { pc } = await start();
         await setPrivate(true);
