@@ -551,17 +551,18 @@ function toolNames(prompt: GaiaNotification): ToolNames | null {
     return name ? { tool: name } : null;
 }
 
-/** Each name beside its label, so the call under them stays in view. */
+/** Each name beside its label, so the call under them stays in view; at large text a name that doesn't fit there goes under it, not split. */
 function ToolRows({ names }: { names: ToolNames }) {
     const t = useT();
     const { space } = useTheme();
+    const large = useWindowDimensions().fontScale > CARD_MAX_SCALE;
     const row = (key: 'prompt.row.tool' | 'prompt.row.from', name: string, testID: string) => (
         <LabelledRow spoken={`${t.bare(key)}: ${shownPath(name)}`} testID={testID}>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <View style={{ flexDirection: 'row', flexWrap: large ? 'wrap' : 'nowrap', columnGap: space.sm }}>
                 <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                     {t.bare(key)}
                 </Text>
-                <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={large ? { flexGrow: 1, flexShrink: 1, minWidth: 0 } : { flex: 1, minWidth: 0 }}>
                     <LtrText text={shownPath(name)} prose={key === 'prompt.row.from'} mono={key === 'prompt.row.tool'} unjoined={key === 'prompt.row.tool'} role="caption" maxScale={NOTE_MAX_SCALE} />
                 </View>
             </View>
