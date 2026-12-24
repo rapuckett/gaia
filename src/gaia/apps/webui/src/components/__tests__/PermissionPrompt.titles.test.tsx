@@ -45,7 +45,7 @@ describe('titles', () => {
 });
 
 describe('a connector card', () => {
-    const mcp = { tool: 'mcp_tide_tide_height', mcpServer: 'tide', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' }, alwaysScope: 'mcp:tide:tide_height' };
+    const mcp = { tool: 'mcp_tide_tide_height', mcpServer: 'tide', mcpServerLabel: 'Tide Tables', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' } };
 
     it('shows the exact tool name and the server in rows that are always on the card', () => {
         show(mcp);

@@ -11,7 +11,7 @@ explicit and indicated.
 
 import pytest
 
-from gaia.agents.base.tool_grants import grant_scope
+from gaia.agents.base.tool_grants import grant_scope, mcp_grant_scope
 
 PYTEST = "pytest (runs the test code it finds)"
 
@@ -368,8 +368,8 @@ class TestCommandFamilies:
         assert grant_scope("run_shell_command", {"command": "pytest > out.txt"}) is None
 
 
-class TestMcpGrants:
-    """A connector's tool grants this chat only, named by its server and tool.
+class TestMcpGrants:  # off in grant_scope pending an owner decision
+    """A connector's chat-only grant, kept for when it is offered again; ``grant_scope`` returns None for now.
 
     ``mcp_<server>_<tool>`` packs both with no escaping, so the scope is read
     from the registry entry the MCP client registered, never split from the name.
@@ -384,16 +384,19 @@ class TestMcpGrants:
         yield name
         _TOOL_REGISTRY.pop(name, None)
 
+    def test_a_connector_call_is_never_offered_always(self, _tool):
+        assert grant_scope(_tool, {"harbour": "Whitby"}) is None
+
     def test_the_scope_names_the_server_and_the_tool(self, _tool):
-        scope = grant_scope(_tool, {"harbour": "Whitby"})
+        scope = mcp_grant_scope(_tool)
 
         assert scope is not None
         assert scope.key == "mcp:tide:tide_height"
-        assert scope.label == "tide_height"
+        assert scope.label == "tide_height (tide)"
 
     def test_arguments_do_not_split_the_grant(self, _tool):
-        whitby = grant_scope(_tool, {"harbour": "Whitby"})
-        hartlepool = grant_scope(_tool, {"harbour": "Hartlepool"})
+        whitby = mcp_grant_scope(_tool)
+        hartlepool = mcp_grant_scope(_tool)
 
         assert whitby.key == hartlepool.key
 
@@ -410,31 +413,15 @@ class TestMcpGrants:
         }
         try:
             assert (
-                grant_scope("mcp_tide_forecast", {}).key
-                != grant_scope("mcp_harbour_forecast", {}).key
-            )
-        finally:
-            _TOOL_REGISTRY.pop("mcp_tide_forecast", None)
-            _TOOL_REGISTRY.pop("mcp_harbour_forecast", None)
-
-    def test_the_label_names_the_server_only_when_two_share_a_tool(self):
-        from gaia.agents.base.tools import _TOOL_REGISTRY
-
-        for server in ("tide", "harbour"):
-            _TOOL_REGISTRY[f"mcp_{server}_forecast"] = {
-                "_mcp_server": server,
-                "_mcp_tool": "forecast",
-            }
-        try:
-            assert (
-                grant_scope("mcp_tide_forecast", {}).label == "forecast from tide"
+                mcp_grant_scope("mcp_tide_forecast").key
+                != mcp_grant_scope("mcp_harbour_forecast").key
             )
         finally:
             _TOOL_REGISTRY.pop("mcp_tide_forecast", None)
             _TOOL_REGISTRY.pop("mcp_harbour_forecast", None)
 
     def test_without_its_registry_entry_the_server_cannot_be_named(self):
-        assert grant_scope("mcp_unknown_tool", {}) is None
+        assert mcp_grant_scope("mcp_unknown_tool") is None
 
     def test_a_risk_note_keeps_even_a_connector_call_unscoped(self, _tool):
         from gaia.agents.base.call_risk import RISK_NOTE_ARG

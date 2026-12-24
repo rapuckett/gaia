@@ -391,17 +391,6 @@ def mcp_tool_identity(tool_name: str) -> Optional[Tuple[str, str]]:
     return (server, tool) if server and tool else None
 
 
-def _tool_on_other_server(server: str, tool: str) -> bool:
-    """Whether a second connected server also offers a tool called *tool*."""
-    from gaia.agents.base.tools import _TOOL_REGISTRY
-
-    return any(
-        meta.get("_mcp_tool") == tool and meta.get("_mcp_server") not in ("", server)
-        for meta in list(_TOOL_REGISTRY.values())
-        if isinstance(meta, dict)
-    )
-
-
 def mcp_grant_scope(tool_name: str) -> Optional[GrantScope]:
     """The chat-only grant an "always" answer to an MCP call creates, if nameable."""
     identity = mcp_tool_identity(tool_name)
@@ -410,7 +399,7 @@ def mcp_grant_scope(tool_name: str) -> Optional[GrantScope]:
     server, tool = identity
     return GrantScope(
         keys=(f"{MCP_SCOPE_PREFIX}{server}:{tool}",),
-        label=f"{tool} from {server}" if _tool_on_other_server(server, tool) else tool,
+        label=f"{tool} ({server})",
         subject=f"{tool} from {server}",
     )
 
@@ -426,8 +415,9 @@ def grant_scope(tool_name: str, tool_args: Any) -> Optional[GrantScope]:
     # Scratch writes never ask, so no prompt shows what a later run there does.
     if args.get(SCRATCH_ARG):
         return None
+    # Off pending an owner decision: GAIA asks every time for a connector's tool.
     if is_mcp_tool_name(tool_name):
-        return mcp_grant_scope(tool_name)
+        return None
     if tool_name == "run_shell_command":
         renamed = _rename_scope(args)
         if renamed is not None:

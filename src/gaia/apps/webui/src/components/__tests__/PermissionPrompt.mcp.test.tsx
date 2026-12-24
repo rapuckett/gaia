@@ -20,7 +20,7 @@ function card(over: Partial<GaiaNotification> = {}): GaiaNotification {
         id: 'perm-1', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
         agentName: 'GAIA', title: '', message: '', timestamp: 1, read: false, dismissed: false, priority: 'high',
         tool: 'mcp_tide_tide_height', mcpServer: 'tide', mcpServerLabel: 'tide', mcpTool: 'tide_height',
-        toolArgs: { harbour: 'Whitby' }, alwaysScope: 'mcp:tide:tide_height', alwaysLabel: 'tide_height (tide)',
+        toolArgs: { harbour: 'Whitby' },
         ...over,
     };
 }
@@ -61,8 +61,14 @@ describe('a connector tool permission card', () => {
         expect(details?.textContent).not.toContain('working_directory');
     });
 
-    it('offers a lasting answer for this chat only, and sends it', async () => {
+    it('offers no Always answer: the backend sends no scope for a connector tool, so GAIA asks every time', () => {
         show();
+        expect(screen.queryByTestId('perm-always')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('perm-everywhere')).not.toBeInTheDocument();
+    });
+
+    it('still keeps a chat-only answer for a card that carries a scope, and sends it', async () => {
+        show({ alwaysScope: 'mcp:tide:tide_height', alwaysLabel: 'tide_height' });
         expect(screen.queryByTestId('perm-everywhere')).not.toBeInTheDocument();
         fireEvent.click(screen.getByTestId('perm-always'));
         await waitFor(() => expect(respond).toHaveBeenCalledExactlyOnceWith('perm-1', 'always'));
@@ -71,7 +77,7 @@ describe('a connector tool permission card', () => {
     it('cannot be turned into an every-chat answer by an earlier choice', async () => {
         localStorage.setItem('gaia:always-allow-everywhere', '1');
         // In-process, the backend words the offered scope rather than sending its key.
-        show({ alwaysScope: 'tide_height (tide)' });
+        show({ alwaysScope: 'tide_height' });
         expect(screen.queryByTestId('perm-everywhere')).not.toBeInTheDocument();
         expect(screen.getByTestId('perm-always')).toHaveTextContent('in this chat');
         fireEvent.click(screen.getByTestId('perm-always'));
