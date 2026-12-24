@@ -18224,3 +18224,45 @@ for (const locale of ['en', 'ar']) {
         expect((await audit(page)).filter((p) => /undo|toast/.test(p))).toEqual([]);
     });
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the agent choice and a chosen gaiacpp that is missing keep their buttons whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        const agent = page.locator('.agent-choice');
+        await agent.scrollIntoViewIfNeeded();
+        for (const more of await agent.locator('.agent-choice-more').all()) await more.click();
+        expect(await c390Small(page, '.agent-choice [role="radio"], .agent-choice button, .agent-choice summary')).toEqual([]);
+        await shot(page, `cover390/agent-choice-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an open chat whose gaiacpp went missing offers both fixes under the turn (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/onboarding/start', (route) => route.fulfill({ json: GAIACPP_MISSING_START }));
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: { messages: GAIACPP_MISSING_TURN, total: GAIACPP_MISSING_TURN.length },
+            }));
+            await withAgentPrograms(p, { gaiacpp: 'downloadable' });
+        }, 'dark');
+        const panel = page.locator('[data-message-id="2"] .agent-recovery');
+        await expect(panel).toBeVisible();
+        await expect(panel.locator('.agent-recovery-actions button')).toHaveCount(2);
+        expect(await c390Small(page, '.agent-recovery-actions button, .agent-recovery .new-chat-details')).toEqual([]);
+        await panel.locator('.new-chat-details').click();
+        await panel.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/agent-recovery-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a gaiacpp turn that wrote a file shows no undo area (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withNativeWrite, 'dark');
+        await expect(page.locator('.msg-assistant')).toBeVisible();
+        await nextFrames(page);
+        await expect(page.locator('.msg-assistant .turn-changes')).toHaveCount(0);
+        await shot(page, `cover390/native-no-undo-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
