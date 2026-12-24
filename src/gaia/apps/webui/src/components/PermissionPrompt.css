@@ -339,7 +339,7 @@
 
 .perm-mail-header dt:has(+ .perm-mail-bcc-only),
 .perm-mail-header .perm-mail-bcc-only {
-    color: var(--warning);
+    color: var(--accent-orange);
 }
 
 /* What a call runs: never collapsed, never off the side. Long text scrolls down inside its box. */

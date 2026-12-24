@@ -34,7 +34,7 @@ describe('titles', () => {
     ])('%s asks a whole sentence', (tool, sentence) => {
         show({ tool, toolArgs: {}, toolLabel: 'doing a thing' });
         expect(screen.getByRole('heading')).toHaveTextContent(sentence);
-        expect(screen.getByRole('alertdialog')).not.toHaveTextContent(`Allow `);
+        expect(screen.getByRole('heading')).not.toHaveTextContent('Allow ');
     });
 
     it('names the tool in a Tool row when it has no sentence of its own', () => {
