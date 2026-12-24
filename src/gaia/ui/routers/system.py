@@ -25,6 +25,7 @@ from gaia.llm.lemonade_client import (
     cloud_model_provider,
     lemonade_auth_headers,
     pull_request_body,
+    record_cloud_models,
     registered_model_ids,
     resolve_effective_ctx_size,
     resolve_lemonade_api_key,
@@ -646,6 +647,33 @@ def _loaded_chat_entry(
 # Most the Lemonade probes in /api/system/status may take together.
 _STATUS_PROBE_BUDGET_S = 20.0
 
+
+def _set_default_model_place(status: SystemStatus) -> None:
+    """Fill ``default_model_place`` and ``default_model_is_cloud``; never contacts Lemonade.
+
+    Local only on evidence (:func:`gaia.ui._chat_helpers.model_place`), so an
+    unplaced model reports ``unknown`` and counts as cloud for the old field.
+    """
+    from gaia.llm.hybrid import HybridConfigError
+
+    from .._chat_helpers import model_place
+
+    model = status.default_model_name
+    if not model:
+        status.default_model_place = None
+        status.default_model_is_cloud = False
+        return
+    try:
+        place = model_place(model)
+    except HybridConfigError as exc:
+        logger.warning("system status: can't tell where %s runs: %s", model, exc)
+        place = None
+    if place is None:
+        status.default_model_place = "unknown"
+    else:
+        status.default_model_place = "cloud" if place.remote else "this_pc"
+    status.default_model_is_cloud = status.default_model_place != "this_pc"
+
 # Addresses a model server answered at since this backend started.
 _answered_urls: set = set()
 
@@ -772,9 +800,7 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
     # Always named, not only once a model is loaded: the UI's load and download
     # actions target this. None only when an unreadable config hides it.
     status.default_model_name = db.get_setting("custom_model") or default_model
-    from .._chat_helpers import _ui_cloud_provider
-
-    status.default_model_is_cloud = bool(_ui_cloud_provider(status.default_model_name))
+    _set_default_model_place(status)
 
     # Check Lemonade Server. Each call has a generous timeout (the health
     # check 10 s: a busy LLM answers it slowly); _STATUS_PROBE_BUDGET_S
@@ -897,10 +923,11 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
                 expected_missing = (
                     not status.model_loaded or not status.expected_model_loaded
                 )
+                # An unplaced model is looked up too: the full list says where it runs.
                 if (
-                    expected_missing
+                    (expected_missing or status.default_model_place == "unknown")
                     and status.default_model_name
-                    and not status.default_model_is_cloud
+                    and status.default_model_place != "cloud"
                     and not model_list_malformed
                 ):
                     _target = status.default_model_name
@@ -920,8 +947,11 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
                                 f"{catalog_resp.status_code}.",
                             )
                         else:
+                            catalog = catalog_resp.json()
+                            # Records where each listed model runs (listed_models).
+                            record_cloud_models(catalog)
                             default_lower = _norm_model_id(_target)
-                            for m in _catalog_entries(catalog_resp.json()):
+                            for m in _catalog_entries(catalog) if expected_missing else ():
                                 if _norm_model_id(m.get("id") or "") == default_lower:
                                     status.model_downloaded = m.get("downloaded", False)
                                     # Capture the catalog size so the
@@ -933,7 +963,7 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
                                     )
                                     break
                             # Model not found in catalog → treat as not downloaded
-                            if status.model_downloaded is None:
+                            if expected_missing and status.model_downloaded is None:
                                 status.model_downloaded = False
                             _probe_ok("catalog")
                     except probe_errors as exc:
@@ -1086,6 +1116,9 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
         status.lemonade_running = False
         status.lemonade_probe = "error"
         status.lemonade_error = "Lemonade health query failed"
+
+    # The probe may have read the model list that places it.
+    _set_default_model_place(status)
 
     # Active profile from persistent config (#1220)
     # GaiaConfigError already imported above, in this same function.

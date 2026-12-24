@@ -4396,6 +4396,7 @@ const messages: Messages = {
     'settings.advanced.noneLoaded': 'Keines geladen',
     'settings.advanced.loadsFirst': 'Noch keines geladen – es lädt mit der ersten Nachricht.',
     'settings.advanced.loadsWhenBack': 'Es lädt, sobald der Modellserver wieder da ist.',
+    'settings.advanced.placeUnknown': 'GAIA kann nicht sagen, ob dieses Modell auf diesem PC oder bei einem Cloud-Anbieter läuft.',
     'settings.advanced.expected': 'Erwartet: {name}',
     'settings.advanced.disk': 'Freier Speicherplatz',
     'settings.advanced.diskLow': 'Lokale Modelle brauchen etwa {need} – nur {size} frei',

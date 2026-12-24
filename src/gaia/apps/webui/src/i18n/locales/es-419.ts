@@ -4350,6 +4350,7 @@ const messages: Messages = {
     'settings.advanced.noneLoaded': 'Ninguno cargado',
     'settings.advanced.loadsFirst': 'Todavía no hay ninguno cargado: se carga con el primer mensaje.',
     'settings.advanced.loadsWhenBack': 'Se carga cuando vuelva el servidor de modelos.',
+    'settings.advanced.placeUnknown': 'GAIA no sabe si este modelo se ejecuta en esta PC o con un proveedor en la nube.',
     'settings.advanced.expected': 'Esperado: {name}',
     'settings.advanced.disk': 'Espacio libre en disco',
     'settings.advanced.diskLow': 'Los modelos locales necesitan unos {need}: solo hay {size} libres',
