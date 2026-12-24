@@ -14,9 +14,11 @@ interface TalkBackState {
     dictated: Readonly<Record<string, true>>;
     /** The reply that talk-back started reading, so only that reading is stopped by typing, dictating or the background. */
     readingId: string | null;
+    /** Chats whose in-flight turn voice mode sent: it speaks that reply itself. */
+    voiced: Readonly<Record<string, true>>;
 }
 
-export const useTalkBack = create<TalkBackState>(() => ({ dictated: {}, readingId: null }));
+export const useTalkBack = create<TalkBackState>(() => ({ dictated: {}, readingId: null, voiced: {} }));
 
 /** Records whether the message just sent in `sessionId` had dictated words. */
 export function markTurn(sessionId: string, dictated: boolean): void {
@@ -31,6 +33,18 @@ export function takeDictated(sessionId: string): boolean {
     const was = useTalkBack.getState().dictated[sessionId] === true;
     if (was) markTurn(sessionId, false);
     return was;
+}
+
+/** Voice mode sent the turn now running in `sessionId`. */
+export function markVoiced(sessionId: string): void {
+    useTalkBack.setState((s) => ({ voiced: { ...s.voiced, [sessionId]: true } }));
+}
+
+/** True once for a chat whose turn voice mode sent; the mark is spent. */
+export function takeVoiced(sessionId: string): boolean {
+    const { [sessionId]: was, ...rest } = useTalkBack.getState().voiced;
+    if (was) useTalkBack.setState({ voiced: rest });
+    return was === true;
 }
 
 export function startedTalkBack(messageId: string): void {

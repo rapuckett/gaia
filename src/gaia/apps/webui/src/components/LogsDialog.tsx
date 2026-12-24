@@ -323,7 +323,7 @@ export function LogsDialog() {
 
     const sourceFiles = files[source] ?? [];
     return createPortal(
-        <Presence show={open} className="presence--exit-only">
+        <Presence show={open} className="presence--exit-only" z={1000}>
         <div className="log-viewer-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) hide(); }}>
             <div ref={panel} className="log-viewer" role="dialog" aria-modal="true" aria-labelledby="log-viewer-title">
                 <div className="log-viewer-head">

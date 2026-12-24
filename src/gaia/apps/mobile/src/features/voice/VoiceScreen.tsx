@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable as NativePressable, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable as NativePressable, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { keepTogether, type MessageKey } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoicePhase } from '@/state/voice';
-import { Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useTheme, VScrollFade } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
 import { languageName } from './speechMessage';
@@ -18,7 +18,7 @@ import { useSpeech } from './speech';
 import { usePhoneLanguages } from './usePhoneSpeech';
 import { VoiceErrorCard, type VoiceErrorActions } from './VoiceErrorCard';
 import { VoiceQuickSettings, type VoiceQuickActions } from './VoiceQuickSettings';
-import { VoiceShape, type ShapeState } from './VoiceShape';
+import { SHAPE_SIZE, VoiceShape, type ShapeState } from './VoiceShape';
 import { VoiceWorkSheet } from './VoiceWorkSheet';
 import { dominantDirection } from '@webui/i18n/textDirection.core';
 
@@ -37,10 +37,20 @@ export interface VoiceScreenActions extends VoiceErrorActions, VoiceQuickActions
 const QUICK_PRESS_MS = 300;
 const HOLD_HINT_MS = 2000;
 
+/** The height a prompt can take above the controls, `guess` until it is measured. */
+export interface PromptRoom {
+    maxHeight: number;
+    fit: 'measured' | 'guess';
+}
+
 export interface VoiceScreenProps {
     actions: VoiceScreenActions;
     /** The chat's approval or question card while the turn waits on it. */
-    prompt?: ReactNode;
+    prompt?: ReactNode | ((room: PromptRoom) => ReactNode);
+    /** Something here changed size, which can move the prompt. */
+    onRelayout?(): void;
+    /** A sheet of this screen's opened over it, or closed. */
+    onSheet?(open: boolean): void;
     onBackToChat(): void;
     onClose(): void;
     /** A sheet open from the start (the gallery). */
@@ -94,10 +104,14 @@ function BigIcon({ shown }: { shown: VoicePhase }) {
 }
 
 /** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
-export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef }: VoiceScreenProps) {
+export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef, onRelayout, onSheet }: VoiceScreenProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
+    const [bodyH, setBodyH] = useState(0);
+    const [aboveH, setAboveH] = useState(Infinity);
+    const [stateH, setStateH] = useState(0);
     const phase = useVoiceStore((s) => s.phase);
     const error = useVoiceStore((s) => s.error);
     const status = useVoiceStore((s) => s.status);
@@ -113,6 +127,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const languages = usePhoneLanguages(useSpeech().speech);
     const [sheet, setSheet] = useState<'work' | 'settings' | null>(initialSheet ?? null);
     const level = useSharedValue(0);
+    const sheetUp = sheet !== null;
+    useLayoutEffect(() => onSheet?.(sheetUp), [onSheet, sheetUp]);
 
     useEffect(() => {
         if (!backStepRef) return;
@@ -134,7 +150,14 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
         [actions, level],
     );
 
+    const onBodyLayout = (e: LayoutChangeEvent) => {
+        setBodyH(Math.floor(e.nativeEvent.layout.height));
+        onRelayout?.();
+    };
+
     const failed = !!error;
+    const prompting = !!prompt && !failed;
+    const room: PromptRoom = bodyH > 0 ? { maxHeight: bodyH, fit: 'measured' } : { maxHeight: Math.round(windowHeight / 2), fit: 'guess' };
     const shown: VoicePhase = failed ? 'paused' : phase;
     const onHold = waiting && shown === 'thinking';
     const stateKey: MessageKey = onHold ? 'activity.waiting' : `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
@@ -184,25 +207,46 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                 </Row>
             </View>
 
-            <Stack flex={1} align="center" justify="center" gap="md" paddingX="gutter">
-                <VoiceShape state={onHold ? 'paused' : shapeState(phase, failed)} level={level} />
-                <Text role="title" weight="semibold" tone={shown === 'paused' ? 'secondary' : 'primary'} align="center" testID="voice-state">
-                    {t.bare(stateKey)}
-                </Text>
-                {shown === 'paused' && pausedBy === 'standby' && !failed ? (
-                    <Text role="ui" tone="muted" align="center" testID="voice-standby-paused">
-                        {t('mobileApp.voice.standbyPaused')}
-                    </Text>
+            <View style={{ flex: 1, minHeight: 0 }} onLayout={onBodyLayout} testID="voice-body">
+                {/* A prompt takes this room when it needs it: the shape goes first, then the state's word. */}
+                <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: space.md, paddingHorizontal: space.gutter }} onLayout={(e) => setAboveH(Math.round(e.nativeEvent.layout.height))}>
+                    <Presence show={!prompting || aboveH >= SHAPE_SIZE + space.md + stateH} kind="fade">
+                        <VoiceShape state={onHold ? 'paused' : shapeState(phase, failed)} level={level} />
+                    </Presence>
+                    <Presence show={!prompting || aboveH >= stateH} kind="fade">
+                        <View onLayout={(e) => setStateH(Math.round(e.nativeEvent.layout.height))}>
+                            <Text role="title" weight="semibold" tone={shown === 'paused' ? 'secondary' : 'primary'} align="center" testID="voice-state">
+                                {t.bare(stateKey)}
+                            </Text>
+                        </View>
+                    </Presence>
+                    {shown === 'paused' && pausedBy === 'standby' && !failed ? (
+                        <Text role="ui" tone="muted" align="center" testID="voice-standby-paused">
+                            {t('mobileApp.voice.standbyPaused')}
+                        </Text>
+                    ) : null}
+                </View>
+                {prompting ? (
+                    <Stack paddingX="gutter">
+                        {typeof prompt === 'function' ? (
+                            prompt(room)
+                        ) : (
+                            <VScrollFade maxHeight={room.maxHeight} background={colors.bgPrimary}>
+                                {prompt}
+                            </VScrollFade>
+                        )}
+                    </Stack>
                 ) : null}
-            </Stack>
+            </View>
 
+            <View style={{ height: space.md }} />
             <Stack paddingX="gutter" gap="md">
                 {unspoken && status && !failed ? (
                     <Text role="ui" tone="muted" align="center" testID="voice-no-voice">
                         {t('mobileApp.voice.noVoice.title', { language: keepTogether(languageName(status.language, languages.data)) })}
                     </Text>
                 ) : null}
-                {failed ? <VoiceErrorCard actions={actions} /> : prompt ? prompt : <Captions />}
+                {failed ? <VoiceErrorCard actions={actions} /> : prompting ? null : <Captions />}
                 {hasLog ? (
                     <Row justify="center">
                         <Pressable onPress={() => setSheet('work')} aria-expanded={sheet === 'work'} aria-haspopup="dialog" shape={{ radius: 999 }} testID="voice-work-open">

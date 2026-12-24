@@ -51,8 +51,8 @@ export interface TurnTapOutput {
     /** The running call's arguments arrived: what they add to its step. */
     toolDetailed: (updates: Partial<AgentStep>) => void;
     toolFinished: (result: string, ok: boolean, event: StreamEvent) => void;
-    /** The turn is waiting on a permission prompt or a question card. */
-    needsYou: (kind: 'permission' | 'question') => void;
+    /** The turn is waiting on a permission prompt or a question card; `id` is the prompt's confirm id. */
+    needsYou: (kind: 'permission' | 'question', id?: string) => void;
     /** The turn moved on from that wait. */
     resumed: () => void;
     /** The answer's detail so far, without the spoken block. */
@@ -169,7 +169,8 @@ export class VoiceTurnTap {
         }
         if (asks) {
             this.waiting = true;
-            this.out.needsYou(event.type === 'permission_request' ? 'permission' : 'question');
+            if (event.type === 'permission_request') this.out.needsYou('permission', event.confirm_id || undefined);
+            else this.out.needsYou('question');
             return;
         }
         if (event.retracts_answer) this.restart();

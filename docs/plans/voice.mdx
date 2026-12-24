@@ -294,9 +294,9 @@ Listening ─(speech_stopped: earcon)─▶ final transcript ─▶ Thinking (st
   The voice prompt asks it to vary the wording and never repeat the previous line. If the model
   writes none for a step, GAIA stays quiet; it doesn't fill in a scripted line. A line is
   skipped when its step finished before speech could start.
-- **Permission prompts and questions** pause the loop. GAIA speaks the question ("I need your OK
-  to run a shell command. It's on screen."), and the card takes the answer. Approving gated tools
-  by voice is out of scope.
+- **Permission prompts and questions** pause the loop. GAIA says "I need your answer to the
+  request on screen." The card takes the answer. A permission also takes a spoken one: a plain yes
+  or no.
 - **Stop:** Esc, the on-screen Stop button, or 2 minutes of silence. That pauses listening; it
   doesn't leave the screen.
 

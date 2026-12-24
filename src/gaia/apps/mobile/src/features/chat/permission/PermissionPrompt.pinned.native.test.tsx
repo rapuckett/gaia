@@ -138,9 +138,8 @@ describeNative('an approval card in the chat footer', () => {
         await mount(prompt({ tool: 'run_shell_command', alwaysScope: `bash_execute:exact:${command}`, toolArgs: { command } }), { maxHeight: 560, repeats: 2 });
         await measureFixed();
         expectAnswersPinned([]);
-        const scroll = screen.getByTestId('perm-details-scroll');
-        expect(scroll).toBeTruthy();
-        expect(within(screen.getByTestId('perm-details-body'), 'perm-details-scroll')).toBe(true);
+        const scroll = screen.getByTestId('perm-preview');
+        expect(within(screen.getAllByText(new RegExp(command.slice(0, 11)))[0], 'perm-preview')).toBe(true);
         expect(JSON.stringify(scroll.props.style)).toMatch(/"maxHeight":\d+/);
     });
 
@@ -157,11 +156,12 @@ describeNative('an approval card in the chat footer', () => {
     });
 
     it('gives the details what is left of the cap, less the waiting row, and fades toward what is hidden', async () => {
-        await mount(LONG_DIFF, { maxHeight: 560 });
+        await mount(LONG_DIFF, { maxHeight: 700 });
         await measureFixed();
-        // 560 less the card's padding, border and gaps (58), the heading and the answers, less the 56 left clear.
+        await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 100);
+        // 700 less the card's padding, border and gaps (70), the heading, the preview with its border and the answers, less the 56 left clear.
         const box = screen.getByTestId('perm-details-scroll');
-        expect(box.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ maxHeight: 560 - 58 - 24 - 260 - 56 })]));
+        expect(box.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ maxHeight: 700 - 70 - 24 - 102 - 260 - 56 })]));
         const scroller = screen.getByTestId('perm-details-scroll-scroll');
         await fireEvent(scroller, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 162 } } });
         await fireEvent(scroller, 'contentSizeChange', 342, 900);
@@ -204,13 +204,20 @@ describeNative('an approval card in the chat footer', () => {
         expect(show.props.accessibilityLabel).toBe('Show details');
     });
 
-    it('makes the buttons compact when even the Show details row would not fit, keeping every answer and warning', async () => {
-        await mount(LONG_SCRIPT, { maxHeight: 58 + 24 + 260 + 20 });
-        await measureFixed();
-        await layout('perm-show-details', 342, 48);
-        expect(screen.queryByTestId('perm-answers-row') ?? screen.queryByTestId('perm-answers-stack')).not.toBeNull();
-        expect(screen.getByTestId('perm-timer')).toBeTruthy();
-        expectAnswersPinned(['perm-code-risk', 'perm-hidden-note']);
+    it('opens full screen when a few lines of the preview and the Show details row would not fit beside the answers', async () => {
+        jest.useFakeTimers();
+        try {
+            await mount(LONG_SCRIPT, { maxHeight: 70 + 24 + 260 + 48 + 20 });
+            await measureFixed();
+            await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 400);
+            await act(async () => {
+                jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
+            });
+            expect(within(screen.getByTestId('perm-preview'), 'perm-modal-scroll')).toBe(true);
+            expect(screen.queryByTestId('perm-card')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('takes MIN_BODY_HEIGHT from the waiting row before it gives up on the details', async () => {

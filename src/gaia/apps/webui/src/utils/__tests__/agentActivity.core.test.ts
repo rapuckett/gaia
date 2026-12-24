@@ -296,6 +296,16 @@ describe('stepsSummary', () => {
         expect(stepsSummary([tool('load_skill', { narration: 'Loading skill: pdf', success: false })])).toBe('Could not use pdf skill');
     });
 
+    it('counts only the files a save made, and never a cut-off save as done', () => {
+        const writes = [done('write_file'), ...[1, 2, 3, 4].map(() => tool('write_file', { success: false }))];
+        expect(stepsSummary(writes)).toBe('Wrote file (4 failed)');
+        expect(stepsSummary([done('write_file'), done('write_file'), tool('write_file', { success: false })])).toBe('Wrote file ×2 (1 failed)');
+        expect(stepsSummary([tool('write_file', { success: false }), tool('write_file', { success: false })])).toBe('Writing file failed ×2');
+        expect(stepsSummary([tool('write_file')])).toBe("Writing file didn't finish");
+        expect(toolRowText(tool('write_file', { narration: 'Writing file: a.txt' }))).toBe("Writing file: a.txt didn't finish");
+        expect(toolRowText(tool('read_file', { narration: 'Reading file: a.txt' }))).toBe('Reading file: a.txt');
+    });
+
     it('counts a refused save on the save that went through', () => {
         expect(stepsSummary([done('remember'), done('remember', { skipped: true })])).toBe('Saved to memory (1 not saved)');
     });

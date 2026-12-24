@@ -8,11 +8,12 @@ import type { VoiceTurnTap } from '@webui/voice/turnTap.core';
 
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaError } from '@/api/errors';
+import { soundOn } from '@/features/audio/appSound';
 import { translator } from '@/i18n/useT';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 
 import { FakeSpeech } from './fakeSpeech';
-import { ANSWER_TAIL_MS, createVoiceLoop, ENDPOINT_FLOOR_MS, feedTap, OFFLINE_VOICE_SETTINGS, splitSentences, STANDBY_PAUSE_MS, type VoiceLoopDeps } from './voiceLoop';
+import { ANSWER_TAIL_MS, createVoiceLoop, ECHO_TAIL_MS, ENDPOINT_FLOOR_MS, feedTap, OFFLINE_VOICE_SETTINGS, splitSentences, STANDBY_PAUSE_MS, type VoiceLoopDeps } from './voiceLoop';
 
 const en = translator('en');
 const line = (key: Parameters<typeof en.bare>[0]) => en.bare(key);
@@ -40,13 +41,14 @@ interface Rig {
     awake: boolean[];
     haptics: number;
     announced: string[];
+    screenReader: boolean;
     feed(...events: StreamEvent[]): void;
 }
 
 function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoopDeps>; busy?: boolean; speech?: FakeSpeech } = {}): Rig {
     const speech = over.speech ?? new FakeSpeech();
     speech.holdSpeech = true;
-    const r = { speech, taps: [], sent: [], answers: [], stops: 0, awake: [], haptics: 0, announced: [] } as unknown as Rig;
+    const r = { speech, taps: [], sent: [], answers: [], stops: 0, awake: [], haptics: 0, announced: [], screenReader: false } as unknown as Rig;
     let permissionOpen = false;
     const deps: VoiceLoopDeps = {
         speech,
@@ -63,11 +65,15 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
             stopTurn: () => {
                 r.stops += 1;
             },
-            answerPermission: (allow) => {
+            answerPermission: (allow, settled) => {
                 if (!permissionOpen) return false;
                 r.answers.push(allow);
+                settled(null);
                 return true;
             },
+            allowable: () => (permissionOpen ? 'c1' : null),
+            screenReader: () => r.screenReader,
+            notAllowed: () => (permissionOpen ? 'mobileApp.voice.notYet' : false),
         },
         readSettings: jest.fn(async () => ({ ...SETTINGS, ...over.settings }) as VoiceSettings),
         saveSettings: jest.fn(async (change) => ({ ...SETTINGS, ...over.settings, ...change }) as VoiceSettings),
@@ -110,6 +116,12 @@ async function hear(r: Rig, text: string): Promise<void> {
     await settle();
 }
 
+/** GAIA finishes what it is saying, and its voice has left the room. */
+async function quiet(r: Rig): Promise<void> {
+    r.speech.finishSpeaking(true);
+    await jest.advanceTimersByTimeAsync(ANSWER_TAIL_MS);
+}
+
 const state = () => useVoiceStore.getState();
 const spoken = (r: Rig) => r.speech.spoken.map((s) => s.text);
 const chunk = (content: string): StreamEvent => ({ type: 'chunk', content }) as StreamEvent;
@@ -118,8 +130,12 @@ const done = (extra: Partial<StreamEvent> = {}): StreamEvent => ({ type: 'done',
 let current: Rig | null = null;
 const make = (...args: Parameters<typeof rig>) => (current = rig(...args));
 
+// Each test starts later than the last one ended, as real time does: when the app last made a sound outlives a test.
+let clock = Date.UTC(2026, 0, 1);
+
 beforeEach(() => {
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    clock += 60 * 60_000;
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'], now: clock });
     useVoiceStore.setState({ ...VOICE_START });
 });
 afterEach(() => {
@@ -406,12 +422,6 @@ describe('the voice loop on the phone', () => {
             return r;
         }
 
-        /** GAIA finishes what she is saying, and the room goes quiet. */
-        async function quiet(r: Rig): Promise<void> {
-            r.speech.finishSpeaking();
-            await jest.advanceTimersByTimeAsync(ANSWER_TAIL_MS);
-        }
-
         it('asks yes or no out loud, and is announced once', async () => {
             const r = await asking();
             expect(spoken(r)).toEqual([line('voice.askYesNo')]);
@@ -437,11 +447,11 @@ describe('the voice loop on the phone', () => {
         });
 
         it.each([
-            "I need your OK for that.",
-            'OK for that, yes.',
-            'I need your OK for that. Yes or no?',
-            'Sorry, was that a yes or a no?',
-            'Was that a yes?',
+            'I need your answer to the request on screen.',
+            'the request on screen',
+            "Sorry, I didn't catch your answer. The request is on screen.",
+            "Sorry, I didn't catch your answer.",
+            'your answer',
         ])('"%s" never allows, even once she is quiet', async (text) => {
             const r = await asking();
             await quiet(r);
@@ -451,11 +461,11 @@ describe('the voice loop on the phone', () => {
             expect(spoken(r)).toHaveLength(said);
         });
 
-        it.each(['Yes.', 'OK.'])('"%s" begun while she asks is ignored, and can be said again', async (text) => {
+        it.each(['Yes.', 'OK.'])('"%s" begun while she asks is not taken, and can be said again', async (text) => {
             const r = await asking();
             await hear(r, text);
             expect(r.answers).toEqual([]);
-            expect(spoken(r)).toEqual([line('voice.askYesNo')]);
+            expect(spoken(r)).toEqual([line('voice.askYesNo'), line('mobileApp.voice.answerAgain')]);
             expect(state().waiting).toBe(true);
             await quiet(r);
             await hear(r, text);
@@ -491,12 +501,113 @@ describe('the voice loop on the phone', () => {
             r.speech.emitFinal('Yes.');
             await settle();
             expect(r.answers).toEqual([]);
+            await quiet(r);
+            r.speech.emitSpeechStart();
             r.speech.emitFinal('Yes.');
             await settle();
             expect(r.answers).toEqual([true]);
         });
 
-        it.each(['Yes or no?', 'or no', 'need your OK'])('"%s" is ignored while she is still asking', async (text) => {
+        it('push to talk: a yes counts from the press, whatever is heard while it is held', async () => {
+            const r = make({ settings: { turn_taking: 'push_to_talk' } });
+            await started(r);
+            const hold = async (text: string, during?: () => void) => {
+                r.loop.holdStart();
+                await settle();
+                during?.();
+                r.speech.emitPartial(text);
+                r.loop.holdEnd();
+                await settle();
+            };
+            await hold('delete the old logs');
+            const ask = () => r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await hold('yes', ask);
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
+            // The press cuts GAIA off, so she never finished asking.
+            expect(r.speech.isSpeaking).toBe(true);
+            await hold('yes', () => expect(r.speech.isSpeaking).toBe(false));
+            expect(r.answers).toEqual([]);
+            await quiet(r);
+            await hold('yes');
+            expect(r.answers).toEqual([true]);
+        });
+
+        describe("GAIA's own voice, picked up by the microphone", () => {
+            const again = line('mobileApp.voice.answerAgain');
+            const status = (content: string) => ({ type: 'chunk', content }) as StreamEvent;
+
+            it('never allows with a yes heard while GAIA is talking', async () => {
+                const r = await asking();
+                expect(r.speech.isSpeaking).toBe(true);
+                await hear(r, 'okay');
+                expect(r.answers).toEqual([]);
+                expect(spoken(r).at(-1)).toBe(again);
+            });
+
+            it('nor with one whose first words come just after, and does once it is quiet', async () => {
+                const r = await asking();
+                r.speech.finishSpeaking(true);
+                await jest.advanceTimersByTimeAsync(ECHO_TAIL_MS - 50);
+                await hear(r, 'okay');
+                expect(r.answers).toEqual([]);
+                expect(spoken(r).at(-1)).toBe(again);
+                await quiet(r);
+                await hear(r, 'okay');
+                expect(r.answers).toEqual([true]);
+            });
+
+            it('nor with one begun in the quiet that GAIA then talked over', async () => {
+                const r = await asking();
+                await quiet(r);
+                r.speech.emitPartial('well');
+                r.feed(status('<spoken>Okay, sure. '));
+                await settle();
+                expect(spoken(r).at(-1)).toBe('Okay, sure.');
+                r.speech.emitFinal('well okay sure');
+                await settle();
+                expect(r.answers).toEqual([]);
+            });
+
+            it('its own lines, coming back as speech, neither allow nor set it talking to itself', async () => {
+                for (const key of ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong', 'mobileApp.voice.notYet'] as const) {
+                    const r = await asking();
+                    const said = spoken(r).length;
+                    await hear(r, line(key));
+                    expect(r.answers).toEqual([]);
+                    expect(spoken(r)).toHaveLength(said);
+                    r.loop.close();
+                }
+            });
+        });
+
+        it.each(['begun while it plays', 'it starts during', 'begun just after it'])('a yes is not taken over any other sound the app makes: %s', async (when) => {
+            const r = await asking();
+            await quiet(r);
+            let stop = when === 'it starts during' ? null : soundOn();
+            if (when === 'begun just after it') stop!();
+            r.speech.emitPartial('yes');
+            stop ??= soundOn();
+            stop();
+            r.speech.emitFinal('yes');
+            await settle();
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
+            await quiet(r);
+            await hear(r, 'yes');
+            expect(r.answers).toEqual([true]);
+        });
+
+        it("a yes with no words before its final counts from the recognizer's own start of speech", async () => {
+            const r = await asking();
+            await quiet(r);
+            r.speech.emitSpeechStart();
+            r.speech.emitFinal('yes');
+            await settle();
+            expect(r.answers).toEqual([true]);
+        });
+
+        it.each(['I need your answer', 'on screen', 'catch your answer'])('"%s" is ignored while she is still asking', async (text) => {
             const r = await asking();
             await hear(r, text);
             expect(r.answers).toEqual([]);
@@ -513,6 +624,106 @@ describe('the voice loop on the phone', () => {
             const r = await asking();
             await hear(r, 'no');
             expect(r.answers).toEqual([false]);
+        });
+
+        describe('a yes needs the right card and the end of the question, both', () => {
+            const ask = async () => {
+                const r = await asking();
+                let card: string | null = 'c1\u0000ls';
+                r.deps.host.allowable = () => card;
+                return { r, show: (next: string | null) => (card = next) };
+            };
+
+            it.each([['changed', 'c1\u0000ls -la'], ['was replaced', 'c2\u0000ls'], ['closed', null]])('begun after the question, but the card %s: refused', async (_, next) => {
+                const { r, show } = await ask();
+                await quiet(r);
+                r.speech.emitPartial('yes');
+                show(next);
+                r.speech.emitFinal('yes');
+                await settle();
+                expect(r.answers).toEqual([]);
+            });
+
+            it('begun and ended on another card than the one asked about: refused', async () => {
+                const { r, show } = await ask();
+                show('c2\u0000ls');
+                await quiet(r);
+                await hear(r, 'yes');
+                expect(r.answers).toEqual([]);
+            });
+
+            it('on the right card, but before the question was over for long enough: refused', async () => {
+                const { r } = await ask();
+                r.speech.finishSpeaking(true);
+                await jest.advanceTimersByTimeAsync(ECHO_TAIL_MS + 100);
+                await hear(r, 'yes');
+                expect(r.answers).toEqual([]);
+                expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
+            });
+
+            it('begun a moment after another sound the app made: refused', async () => {
+                const { r } = await ask();
+                await quiet(r);
+                soundOn()();
+                await jest.advanceTimersByTimeAsync(ECHO_TAIL_MS - 100);
+                await hear(r, 'yes');
+                expect(r.answers).toEqual([]);
+            });
+
+            it('both right: allowed once, and a second yes does nothing', async () => {
+                const { r } = await ask();
+                await quiet(r);
+                await hear(r, 'yes');
+                await hear(r, 'yes');
+                expect(r.answers).toEqual([true]);
+                expect(r.stops).toBe(0);
+            });
+        });
+
+        it('with a screen reader running, hands-free takes a no but no yes, and push to talk takes both', async () => {
+            const r = await asking();
+            r.screenReader = true;
+            await quiet(r);
+            await hear(r, 'yes');
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerOnScreen'));
+            await quiet(r);
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
+            r.loop.close();
+
+            const p = make({ settings: { turn_taking: 'push_to_talk' } });
+            p.screenReader = true;
+            await started(p);
+            const hold = async (text: string) => {
+                p.loop.holdStart();
+                await settle();
+                p.speech.emitPartial(text);
+                p.loop.holdEnd();
+                await settle();
+            };
+            await hold('delete the old logs');
+            p.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await settle();
+            await quiet(p);
+            await hold('yes');
+            expect(p.answers).toEqual([true]);
+        });
+
+        it('a no over its voice is still taken, so GAIA can be interrupted', async () => {
+            const r = await asking();
+            expect(r.speech.isSpeaking).toBe(true);
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
+        });
+
+        it('a yes whose start was never heard is not taken, and GAIA says why', async () => {
+            const r = await asking();
+            await quiet(r);
+            r.speech.emitFinal('yes');
+            await settle();
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
         });
 
         it('a question card is answered on screen, with voice.needsYou', async () => {

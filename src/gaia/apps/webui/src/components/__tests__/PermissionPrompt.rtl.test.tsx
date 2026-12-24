@@ -60,6 +60,15 @@ describe('permission prompt in Arabic', () => {
         expect(permCss).toMatch(/\.perm-card-command\s*{[^}]*display:\s*block;[^}]*text-align:\s*start/);
     });
 
+    it('draws each right-to-left word of a command in its own isolate, in written order', () => {
+        prompt({ tool: 'run_shell_command', toolArgs: { command: 'cp \u05D0 \u05D1 && echo "\u0645\u0644\u0641\u0661"' } });
+        const command = screen.getByTestId('perm-command');
+        expect(command).toHaveAttribute('dir', 'ltr');
+        expect([...command.querySelectorAll('bdi[data-run="rtl"]')].map((el) => [el.getAttribute('dir'), el.textContent]))
+            .toEqual([['rtl', '\u05D0'], ['rtl', '\u05D1'], ['rtl', '\u0645\u0644\u0641']]);
+        expect(command.textContent).toBe('cp \u05D0 \u05D1 && echo "\u0645\u0644\u0641\u0661"');
+    });
+
     it('asks in Arabic, the tool kept left to right', () => {
         prompt({ tool: 'some_new_tool', toolLabel: 'editing file', toolArgs: { file_path: 'a.txt', old_content: 'a', new_content: 'b' } });
         const title = screen.getByRole('heading');
@@ -108,11 +117,13 @@ describe('permission prompt in Arabic', () => {
         expect(screen.getByRole('button', { name: /Allow for this chat/ })).toHaveTextContent('السماح في هذه المحادثة');
     });
 
-    it('labels a long code block\'s toggle in Arabic', () => {
+    it('shows long code whole and left to right in Arabic, with no toggle', () => {
         const long = Array.from({ length: 20 }, (_, i) => `print(${i})`).join('\n');
         prompt({ tool: 'run_python', toolLabel: 'running python', toolArgs: { code: long } });
-        fireEvent.click(screen.getByRole('button', { name: /Show all 20 lines/ }));
-        expect(screen.getByRole('button', { name: /Show less/ })).toHaveTextContent('عرض أقل');
+        const block = screen.getByTestId('perm-code');
+        expect(block).toHaveAttribute('dir', 'ltr');
+        expect(block.textContent).toBe(long);
+        expect(screen.queryByRole('button', { name: /عرض|Show all/ })).toBeNull();
     });
 
     it('keeps a relayed command left to right', () => {

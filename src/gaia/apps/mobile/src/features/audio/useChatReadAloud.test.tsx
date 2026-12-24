@@ -9,9 +9,10 @@ import type { Message } from '@/api/client.types';
 import { FakeSpeech } from '@/features/voice/fakeSpeech';
 import { SpeechOverride } from '@/features/voice/speech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
+import { setAppActivity } from '@/state/appActivity';
 
 import { useReadAloudStore } from './readAloudStore';
-import { markTurn, stopTalkBack, useTalkBack } from './talkBack';
+import { markTurn, markVoiced, stopTalkBack, useTalkBack } from './talkBack';
 import { useChatReadAloud } from './useChatReadAloud';
 
 let mockAuto = false;
@@ -45,7 +46,40 @@ beforeEach(() => {
 afterEach(() => {
     jest.restoreAllMocks();
     useReadAloudStore.getState().stop();
-    useTalkBack.setState({ dictated: {}, readingId: null });
+    useTalkBack.setState({ dictated: {}, readingId: null, voiced: {} });
+    setAppActivity({ voiceOpen: false });
+});
+
+describe('a reply that finishes behind voice mode', () => {
+    const close = () => act(async () => setAppActivity({ voiceOpen: false }));
+
+    beforeEach(() => {
+        mockAuto = true;
+        setAppActivity({ voiceOpen: true });
+    });
+
+    it('is read once voice mode closes, not over it', async () => {
+        await runTurn();
+        expect(speech.spoken).toEqual([]);
+        await close();
+        expect(useReadAloudStore.getState().messageId).toBe('s:7');
+        expect(speech.spoken.map((s) => s.text)).toEqual(['It is Thursday.']);
+    });
+
+    it('is not read again when voice mode sent the message and spoke the reply', async () => {
+        markVoiced('s');
+        await runTurn();
+        await close();
+        expect(speech.spoken).toEqual([]);
+    });
+
+    it('is read when voice mode was closed before it finished', async () => {
+        markVoiced('s');
+        const hook = await renderHook((p: { stream: never; saved: Message[] }) => useChatReadAloud('s', p.stream, p.saved), { wrapper, initialProps: { stream: running, saved: [question] } });
+        await close();
+        await act(async () => hook.rerender({ stream: idle, saved: [question, reply] }));
+        expect(speech.spoken.map((s) => s.text)).toEqual(['It is Thursday.']);
+    });
 });
 
 describe('talk back on a finished reply', () => {

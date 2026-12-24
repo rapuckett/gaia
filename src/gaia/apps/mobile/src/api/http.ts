@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ToolConfirmRequest } from '@webui/types/api.gen';
 import type { ContextCap } from '@webui/types/contextCap';
 import type { AgentDownload, AgentPrograms, Message, ResourceUsage, Session, StartScreen, StreamEvent, SystemStatus, WarmUpStatus } from '@webui/types';
 import { fromApiMessages } from '@webui/utils/chatStream';
@@ -995,7 +996,13 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         sendMessage(sessionId, message, options) {
-            const body = { session_id: sessionId, message, stream: true, ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}) };
+            const body = {
+                session_id: sessionId,
+                message,
+                stream: true,
+                ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}),
+                ...(options?.replaceFrom != null ? { replace_from: options.replaceFrom } : {}),
+            };
             return streamTurn('POST', ENDPOINTS.chatSend, body, 'send', SEND_HEADER_TIMEOUT_MS, options?.signal);
         },
 
@@ -1053,13 +1060,17 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         confirmTool(request, options) {
+            // Every field the PC reads is named here, so a new one is sent or left out on purpose; undefined is not sent.
             const body = {
                 session_id: request.session_id,
                 approved: request.approved,
                 always: request.always ?? false,
-                ...(request.always && request.everywhere ? { everywhere: true } : {}),
-                ...(request.confirm_id ? { confirm_id: request.confirm_id } : {}),
-            };
+                everywhere: request.always && request.everywhere ? true : undefined,
+                changes: request.always && request.changes ? true : undefined,
+                confirm_id: request.confirm_id || undefined,
+                // Only words the PC's log.
+                source: undefined,
+            } satisfies Record<keyof ToolConfirmRequest, unknown>;
             return postJson<ConfirmToolResult>(ENDPOINTS.chatConfirmTool, body, options?.signal);
         },
 

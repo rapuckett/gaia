@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { breakableAtFolders } from '../utils/breakableAtFolders';
 import { createContext, useState, useCallback, useContext, useEffect, useId, useMemo, useRef, useLayoutEffect } from 'react';
 import {
     ChevronRight,
@@ -44,7 +45,7 @@ import { QuietNote } from './QuietNote';
 import { Presence, Swap } from './motion';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import {
-    AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
+    AUTO_APPROVAL, FILE_WRITING_TOOLS, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, neverFinished, stepInput,
     formatToolLatency, getToolLabels, isBackgroundStep, matchesStepFilter, readableListValue,
     skillName, thoughtLabel, toTimeline, toolRowText,
     type TimelineItem, type ToolLabels,
@@ -618,7 +619,7 @@ function countedPhrase(label: MessageRef, n: number, sayIn: Say): string {
 }
 
 function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
-    const kinds: { label: MessageRef; failedLabel?: MessageRef; id: string; count: number; failures: number; targets?: Set<string>; tool?: string }[] = [];
+    const kinds: { label: MessageRef; failedLabel?: MessageRef; id: string; count: number; failures: number; targets?: Set<string>; made?: Set<string>; tool?: string }[] = [];
     // A refused save beside one that went through is counted on it: the two labels contradict.
     const saved = new Set(rows.filter((r) => r.type === 'tool' && !r.skipped && r.success !== false && r.tool).map((r) => r.tool));
     const notSaved = new Map<string, number>();
@@ -635,6 +636,9 @@ function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
         else if (row.type === 'tool' && row.skipped) label = ref('tool.notSaved');
         else if (row.type === 'tool' && row.declined) label = ref('activity.youDeclined');
         else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
+        else if (row.type === 'tool' && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) && neverFinished(row)) {
+            label = ref('tool.unfinished', { label: getToolMeta(row.tool, row).activeLabel });
+        }
         else if (row.type === 'tool') {
             const skill = skillName(row);
             const meta = getToolMeta(row.tool, row);
@@ -656,13 +660,15 @@ function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
         const id = `${label.ref}:${JSON.stringify(label.params ?? {})}`;
         // The same page read four times is one page: what it was read for is in the row.
         const target = counted ? (row.narration ?? row.detail ?? `#${row.id}`) : undefined;
+        const made = target && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) ? new Set(failures ? [] : [target]) : undefined;
         const seen = kinds.find((k) => k.id === id);
         if (seen) {
             seen.count += n;
             seen.failures += failures;
             if (target) seen.targets?.add(target);
+            made?.forEach((file) => seen.made?.add(file));
         }
-        else kinds.push({ label, failedLabel, id, count: Math.max(n, 1), failures, targets: target ? new Set([target]) : undefined, tool: failedLabel ? row.tool : undefined });
+        else kinds.push({ label, failedLabel, id, count: Math.max(n, 1), failures, targets: target ? new Set([target]) : undefined, made, tool: failedLabel ? row.tool : undefined });
     }
     // "Saved 1 thing to memory, 1 failed" would claim it saved; a kind that only failed says so in its own words.
     const allFailed = (k: (typeof kinds)[number]) => !!k.failedLabel && k.failures === k.count;
@@ -671,11 +677,14 @@ function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
     if (kinds.length === 0) return sayIn('activity.thoughtThrough');
     const phrase = (k: (typeof kinds)[number]): string => {
         const label = allFailed(k) ? k.failedLabel! : k.label;
-        const things = k.targets?.size ?? k.count;
+        // "Wrote 5 files, 4 failed" would claim four files nobody has.
+        const onlyMade = !!k.made && !allFailed(k);
+        const count = onlyMade ? k.count - k.failures : k.count;
+        const things = (onlyMade ? k.made : k.targets)?.size ?? count;
         let text: string;
-        if (things >= k.count) text = countedPhrase(label, k.count, sayIn);
+        if (things >= count) text = countedPhrase(label, count, sayIn);
         // "Read web page 4 times", not "Read 4 web pages", when it was one page.
-        else if (things === 1) text = sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n: k.count });
+        else if (things === 1) text = sayIn('activity.summary.times.other', { text: sayIn(label.ref, label.params), n: count });
         else text = countedPhrase(label, things, sayIn);
         const refused = k.tool ? notSaved.get(k.tool) : undefined;
         return refused ? sayIn('activity.someNotSaved', { text, n: refused }) : text;
@@ -1754,7 +1763,7 @@ function StepBody({ step, thoughtMs, failed, reason, autoNote }: { step: Activit
             {/* Why it failed, in plain words, before the raw output. */}
             {reason && reason !== step.result && <p className="flow-io-reason" dir="auto">{reason}</p>}
             {/* A command reads left to right even inside an Arabic answer. */}
-            {input && <pre className="flow-io flow-io-in" dir="ltr">{markStrayDirection(input)}</pre>}
+            {input && <pre className="flow-io flow-io-in" dir="ltr">{/^[^\s\\/]*[\\/]\S*$/.test(input) ? breakableAtFolders(markStrayDirection(input)) : markStrayDirection(input)}</pre>}
             {output && <CommandOutputView output={output} />}
             {step.mcpOutput && (
                 <div className="flow-io-out">

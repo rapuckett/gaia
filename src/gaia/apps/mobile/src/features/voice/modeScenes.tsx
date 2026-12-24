@@ -23,7 +23,7 @@ import { FakeSpeech } from './fakeSpeech';
 import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
 import { createVoiceLoop, feedTap } from './voiceLoop';
-import { VoiceScreen } from './VoiceScreen';
+import { VoiceScreen, type PromptRoom } from './VoiceScreen';
 
 const SPEECH = {
     voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200,
@@ -58,7 +58,7 @@ interface VoiceScene {
     /** Voice mode on the offline engine: no PC settings. */
     offline?: boolean;
     readSettingsFails?: unknown;
-    prompt?: boolean;
+    prompt?: boolean | 'long';
     sheet?: 'work' | 'settings';
     /** Five minutes of standby, without waiting five minutes. */
     standbyPauseMs?: number;
@@ -114,6 +114,13 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
             stage.feed(event({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' }));
         },
     },
+    'approval-long': {
+        prompt: 'long',
+        play: (stage) => {
+            stage.speech.emitFinal('Delete the old build logs.');
+            stage.feed(event({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' }));
+        },
+    },
     // VOX-17: the phone has no offline voice for the language, so answers are captioned.
     'no-voice': { tag: 'es-MX', play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
     offline: { offline: true, play: (stage) => (stage.speech.emitFinal('Tell me a joke.'), stage.feed(event({ type: 'chunk', content: '<spoken>Why did the phone nap? It was low on battery.</spoken>' }))) },
@@ -131,6 +138,8 @@ const PROMPT: GaiaNotification = {
     priority: 'high', sessionId: 'voice-chat', confirmId: 'c1', timeoutSeconds: 600, tool: 'run_shell_command',
     toolArgs: { command: 'rm -rf ./build/logs', working_directory: '/Users/Shared/GAIA demo/projects/gaia' }, summary: 'rm -rf ./build/logs',
 };
+
+const LONG_PROMPT: GaiaNotification = { ...PROMPT, alwaysScope: 'bash_execute:cmd:rm', toolArgs: { ...PROMPT.toolArgs, command: Array.from({ length: 12 }, (_, i) => `rm -rf "./build/logs/run-${i + 1}"`).join('\n') } };
 
 /** The phone's speech for a scene: Spanish has no voice here. */
 function sceneSpeech(): FakeSpeech {
@@ -159,7 +168,13 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
                 return true;
             },
             stopTurn: () => undefined,
-            answerPermission: () => true,
+            answerPermission: (_allow, settled) => {
+                settled(null);
+                return true;
+            },
+            allowable: () => 'c1',
+            screenReader: () => false,
+        notAllowed: () => 'mobileApp.voice.notYet',
         },
         readSettings: scene.offline
             ? null
@@ -202,7 +217,8 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
     }, []);
 
     const actions = useMemo(() => ({ ...loop, openSettings: () => undefined }), [loop]);
-    const prompt = scene.prompt ? <PermissionPrompt prompt={PROMPT} onAnswer={() => undefined} /> : null;
+    const asked = scene.prompt === 'long' ? LONG_PROMPT : PROMPT;
+    const prompt = scene.prompt ? ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={asked.id} prompt={asked} maxHeight={maxHeight} fit={fit} onAnswer={() => undefined} /> : null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>

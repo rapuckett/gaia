@@ -14,8 +14,9 @@ import type { GaiaNotification, NotificationType } from '../types/agent';
 import { confirmTool } from '../services/api';
 import { markDelivery, type AutomationDelivery } from '../services/automationsApi';
 import { log } from '../utils/logger';
+import { getT } from '../i18n/useT';
 import { useChatStore } from './chatStore';
-import { offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
+import { cutNoteKey, offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
 import {
   ALERT_SETTINGS_KEY,
   DEFAULT_ALERT_SETTINGS,
@@ -32,12 +33,15 @@ export {
   alwaysCommandScopeRef,
   alwaysScopeRef,
   alwaysScopeText,
+  cutNoteKey,
+  cutShort,
   isPathAccessFollowUp,
   pathAccessQuestion,
   pathAccessTitle,
   permissionPromptText,
   repeatedAllowCount,
   requiresFreshConsent,
+  rowShowsWholeRequest,
 } from '../utils/permissionPrompts.core';
 
 // ── Constants ────────────────────────────────────────────────────────────
@@ -100,6 +104,13 @@ interface NotificationState {
   /** Drop chat `sessionId`'s unanswered prompts once its run has ended. */
   dismissSessionPrompts: (sessionId: string) => void;
 
+  /**
+   * Drop the prompts nobody can answer any more: raised before `askedAt`, when GAIA was asked
+   * which chats wait on the user, in a chat that no longer `waits`. A chat out of view has no
+   * stream to say its prompt timed out.
+   */
+  dropDeadPrompts: (waits: (sessionId: string) => boolean, askedAt: number) => void;
+
   /** Match the automation entries to the server's list, which outlives a restart. */
   syncAutomations: (rows: AutomationDelivery[]) => void;
 }
@@ -112,6 +123,10 @@ function markOnServer(entries: GaiaNotification[], mark: 'read' | 'dismiss'): vo
       .catch((err) => log.system.error(`Could not ${mark} the notification from "${automation.name}"; it comes back on the next check`, err));
   }
 }
+
+/** A chat's permission prompt still waiting for an answer. */
+const isOpenPrompt = (n: GaiaNotification): boolean =>
+  n.type === 'permission_request' && !!n.sessionId && !n.response && !n.dismissed;
 
 // ── Store Implementation ─────────────────────────────────────────────────
 
@@ -208,10 +223,19 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       ),
     })),
 
+  dropDeadPrompts: (waits, askedAt) =>
+    set((state) => {
+      const isDead = (n: GaiaNotification) => isOpenPrompt(n) && n.timestamp < askedAt && !waits(n.sessionId!);
+      if (!state.notifications.some(isDead)) return state;
+      return { notifications: state.notifications.map((n) => (isDead(n) ? { ...n, dismissed: true } : n)) };
+    }),
+
   respondToPermission: async (id, decision) => {
     const notification = get().notifications.find((n) => n.id === id);
     if (!notification) throw new Error('That permission request is no longer pending.');
     const allow = decision !== 'deny';
+    const cutNote = allow ? cutNoteKey(notification) : null;
+    if (cutNote) throw new Error(getT()(cutNote));
     const always = decision.startsWith('always') && (!requiresFreshConsent(notification.tool) || !!offeredScope(notification));
     const everywhere = always && decision.endsWith('_everywhere');
     const changes = always && decision.startsWith('always_changes');
@@ -274,7 +298,7 @@ export const selectSessionPermissionPrompt = (sessionId: string) =>
 export const selectPromptingSessionIds = (state: NotificationState): string[] =>
   [...new Set(
     state.notifications
-      .filter((n) => n.type === 'permission_request' && n.sessionId && !n.response && !n.dismissed)
+      .filter(isOpenPrompt)
       .map((n) => n.sessionId as string)
   )].sort();
 

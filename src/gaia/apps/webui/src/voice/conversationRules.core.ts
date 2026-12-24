@@ -6,38 +6,66 @@
 import { tEn } from '../i18n/translator';
 
 const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
-const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|allow|approve|please)\b/i;
+const YES = /\b(?:yes|yeah|yep|yup|sure(?: thing)?|of course|al(?:l ?)?right|ok|o k|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
+/** What may come with a yes and change nothing: a filler, a courtesy, GAIA's name. */
+const BESIDE_YES = /\b(?:u+m+|u+h+|er+m*|hey|please|thanks|thank you|gaia|gaya|gaea|gaiya|gaija|kaia|kaya|guya|gyah?)\b/gi;
 
-/** A spoken answer to "yes or no?": true, false, or null when it was neither. */
+/** A spoken answer to "yes or no?": true, false, or null when it was neither. A yes is the whole answer, never a word inside a longer one. */
 export function yesOrNo(text: string): boolean | null {
     if (NO.test(text)) return false;
-    if (YES.test(text)) return true;
-    return null;
+    const said = text.replace(/[\p{P}\s]+/gu, ' ');
+    const besides = said.replace(YES, ' ');
+    return besides !== said && besides.replace(BESIDE_YES, ' ').trim() === '' ? true : null;
 }
 
 const spokenWords = (text: string) =>
     text.toLowerCase().replace(/\bokay\b/g, 'ok').split(/[\s.,!?;:¿¡"()—–،؛؟-]+/).filter(Boolean);
 
 /** Whether `text` is two or more words that stand together, in that order, in the question or its follow-up. */
-function repeatsQuestion(text: string, spokenLines: string[]): boolean {
+function repeatsQuestion(text: string, spokenLines: readonly string[]): boolean {
     const said = spokenWords(text);
     if (said.length < 2) return false;
     const run = ` ${said.join(' ')} `;
     return [tEn('voice.askYesNo'), tEn('voice.yesOrNo'), ...spokenLines].some((line) => ` ${spokenWords(line).join(' ')} `.includes(run));
 }
 
-/**
- * What an utterance does to an open permission question: allow, deny, ask again
- * (null) or nothing. Her own words do nothing; otherwise a no counts at any
- * moment, and anything else only when it began after GAIA finished asking.
- * `spokenLines` are the lines as said in another language.
- */
-export function spokenApproval(text: string, afterSpeech: boolean, spokenLines: string[] = []): boolean | null | 'ignore' {
-    if (repeatsQuestion(text, spokenLines)) return 'ignore';
-    const answer = yesOrNo(text);
-    if (answer === false) return false;
-    return afterSpeech ? answer : 'ignore';
+export interface HeardAnswer {
+    text: string;
+    /** The words began after GAIA finished asking. */
+    afterSpeech: boolean;
+    /** The request a yes could have allowed as the words began: its id, or its id, a NUL and its content. Null when none could be. */
+    begunOn: string | null;
+    /** The same, now that the words have ended. */
+    now: string | null;
+    /** The request GAIA asked about, when it has an id. */
+    askedId?: string;
+    /** GAIA's question and follow-up, as said in another language. */
+    spokenLines?: readonly string[];
 }
+
+/**
+ * What an utterance does to an open permission question, on the desktop and the phone. A no denies at any moment.
+ * GAIA's own words are ignored. A yes allows only when it began after GAIA finished asking and the request she asked
+ * about was on screen, unchanged and ready to allow, from its first word to its last; any other yes is refused.
+ */
+export function spokenApproval({ text, afterSpeech, begunOn, now, askedId, spokenLines = [] }: HeardAnswer): 'allow' | 'deny' | 'refused' | 'unclear' | 'ignore' {
+    const answer = yesOrNo(text);
+    if (answer === false) return 'deny';
+    if (repeatsQuestion(text, spokenLines)) return 'ignore';
+    if (answer === null) return 'unclear';
+    const sameRequest = begunOn !== null && begunOn === now;
+    const askedAbout = !askedId || now === askedId || !!now?.startsWith(`${askedId}\u0000`);
+    return afterSpeech && sameRequest && askedAbout ? 'allow' : 'refused';
+}
+
+/** Words that mean yes or no in each UI language. `yesOrNo` reads only English so far; GAIA's spoken approval lines avoid all of these. */
+export const ANSWER_WORDS: Record<'en' | 'de' | 'es-419' | 'pt-BR' | 'ar', { yes: readonly string[]; no: readonly string[] }> = {
+    en: { yes: ['yes', 'yeah', 'yep', 'yup', 'sure', 'of course', 'alright', 'ok', 'okay', 'right', 'fine', 'go ahead', 'go on', 'go for it', 'do it', 'allow', 'approve'], no: ['no', 'nope', 'not', "don't", 'do not', 'stop', 'cancel', 'deny', 'never', 'wait', 'hold on'] },
+    de: { yes: ['ja', 'jo', 'jawohl', 'ok', 'okay', 'klar', 'sicher', 'gern', 'gerne', 'genau', 'einverstanden', 'mach das', 'mach weiter', 'weitermachen', 'erlauben', 'erlaube'], no: ['nein', 'nee', 'nö', 'nicht', 'kein', 'keine', 'nie', 'niemals', 'stopp', 'stop', 'halt', 'warte', 'abbrechen', 'ablehnen'] },
+    'es-419': { yes: ['sí', 'si', 'ok', 'okay', 'claro', 'dale', 'vale', 'bueno', 'adelante', 'hazlo', 'continúa', 'de acuerdo', 'permitir', 'permite'], no: ['no', 'nunca', 'tampoco', 'alto', 'detente', 'espera', 'cancela', 'cancelar', 'rechaza', 'rechazar'] },
+    'pt-BR': { yes: ['sim', 'ok', 'okay', 'claro', 'certo', 'beleza', 'pode', 'isso mesmo', 'tudo bem', 'vá em frente', 'continue', 'permitir', 'permita'], no: ['não', 'nao', 'nunca', 'jamais', 'pare', 'espere', 'espera', 'cancela', 'cancelar', 'negar', 'recusar'] },
+    ar: { yes: ['نعم', 'أجل', 'أيوه', 'ايوه', 'طيب', 'حسنا', 'تمام', 'موافق', 'أكيد', 'تابع', 'اسمح'], no: ['لا', 'كلا', 'لن', 'لم', 'ليس', 'توقف', 'انتظر', 'إلغاء', 'ارفض'] },
+};
 
 const QUIET = /\b(don'?t|do not|stop|quit|no need to) (respond|answer|reply|talk|speak|listen)(ing)?\b|\bnot talking to you\b|\b(be|stay|keep) quiet\b|\bignore (us|me|this|that)\b|\bgo (?:back )?to sleep\b|\bstand ?by\b|\bavoid speaking\b|\bgood ?night\b|\bgood ?bye\b|\bthat'?s all(?: for now)?\b|\bwe'?re done\b/i;
 // Recognizers spell her name many ways, and sometimes fuse it with "hey" ("Hegaya").

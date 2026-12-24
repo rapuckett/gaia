@@ -29,8 +29,8 @@ export interface ButtonProps {
     locked?: Locked;
     /** Looks disabled but still takes a tap, for a caller that answers it itself (an approval still arming). */
     held?: boolean;
-    /** Shows the pressed state without a touch. */
-    pressed?: boolean;
+    /** Looks live but shows no press, for the moment before its tap counts. */
+    quiet?: boolean;
     full?: boolean;
     /** False keeps the button at its own width; set it beside a text that should wrap first. */
     shrink?: boolean;
@@ -64,7 +64,7 @@ export function Button({
     disabled,
     locked,
     held,
-    pressed,
+    quiet,
     full,
     shrink = true,
     wrap,
@@ -108,6 +108,7 @@ export function Button({
                 disabled={disabled}
                 locked={!!locked}
                 dimmed={disabled || !!locked}
+                quiet={quiet}
                 accessibilityHint={locked?.reason}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
@@ -126,8 +127,8 @@ export function Button({
                         paddingHorizontal: size === 'sm' ? 10 : 16,
                         borderRadius: size === 'sm' ? radius.sm : radius.md,
                         borderWidth: 1,
-                        borderColor: (highlight || pressed) && variant === 'primary' ? colors.actionFillHover : v.border,
-                        backgroundColor: highlight || pressed ? pressedBg[variant] : v.bg,
+                        borderColor: highlight && variant === 'primary' ? colors.actionFillHover : v.border,
+                        backgroundColor: highlight ? pressedBg[variant] : v.bg,
                         alignItems: 'center',
                         justifyContent: 'center',
                     }}

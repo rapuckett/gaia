@@ -71,7 +71,7 @@ vi.mock('../../services/voiceApi', () => ({
     updateVoiceSettings: vi.fn(async (change: object) => { saved.value = { ...saved.value, ...change }; return saved.value; }),
 }));
 
-import { afterName, afterStopWord, asksForQuiet, closeVoice, FOLLOW_UP_MS, imageIn, toggleMute, openVoice, primaryAction, type VoiceHost } from '../controller';
+import { afterName, afterStopWord, asksForQuiet, closeVoice, ECHO_TAIL_MS, FOLLOW_UP_MS, holdEnd, holdStart, imageIn, toggleMute, openVoice, primaryAction, type VoiceHost } from '../controller';
 
 const state = () => useVoiceStore.getState();
 const socket = () => fx.sockets[fx.sockets.length - 1];
@@ -80,11 +80,14 @@ const serve = (event: ServerEvent) => (socket().handlers as { onEvent: (e: Serve
 const flushAsync = () => new Promise((r) => setTimeout(r, 0));
 
 let tap: VoiceTurnTap | null;
+/** What the host reports while the open card could take a yes. */
+const CARD = 'c1\u0000{"command":"ls"}\u0000';
 function host(overrides: Partial<VoiceHost> = {}): VoiceHost & { sendTurn: ReturnType<typeof vi.fn>; stopTurn: ReturnType<typeof vi.fn> } {
     return {
         sendTurn: vi.fn((_text: string, t: VoiceTurnTap) => { tap = t; return true; }),
         stopTurn: vi.fn(),
         answerPermission: vi.fn(() => true),
+        allowable: vi.fn(() => CARD),
         ...overrides,
     } as never;
 }
@@ -320,11 +323,12 @@ describe('voice mode turn loop', () => {
         serve({ type: 'ready', speech: true });
         serve({ type: 'final', text: 'clean up my downloads' });
         tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command' } as StreamEvent);
-        expect(socket().speakQuestion).toHaveBeenCalledWith('I need your OK for that. Yes or no?');
+        expect(socket().speakQuestion).toHaveBeenCalledWith('I need your answer to the request on screen.');
         expect(socket().speak).not.toHaveBeenCalled();
         expect(socket().expect).toHaveBeenLastCalledWith(true);
+        serve({ type: 'speech_started' });
         serve({ type: 'final', text: 'Yes, go ahead.', after_speech: true });
-        expect(h.answerPermission).toHaveBeenCalledWith(true);
+        expect(h.answerPermission).toHaveBeenCalledWith(true, undefined);
         expect(h.stopTurn).not.toHaveBeenCalled();
         expect(socket().expect).toHaveBeenLastCalledWith(false);
         expect(state().turnRunning).toBe(true);
@@ -336,7 +340,7 @@ describe('voice mode turn loop', () => {
         serve({ type: 'final', text: 'clean up my downloads' });
         tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command' } as StreamEvent);
         serve({ type: 'final', text: "No, don't." });
-        expect(h.answerPermission).toHaveBeenCalledWith(false);
+        expect(h.answerPermission).toHaveBeenCalledWith(false, undefined);
         expect(h.stopTurn).not.toHaveBeenCalled();
     });
 
@@ -348,7 +352,224 @@ describe('voice mode turn loop', () => {
         serve({ type: 'final', text: 'what was that', after_speech: true });
         expect(h.answerPermission).not.toHaveBeenCalled();
         expect(h.stopTurn).not.toHaveBeenCalled();
-        expect(socket().speak).toHaveBeenLastCalledWith('Sorry, was that a yes or a no?', 'status');
+        expect(socket().speak).toHaveBeenLastCalledWith("Sorry, I didn't catch your answer. The request is on screen.", 'status');
+    });
+
+    describe('a spoken yes counts only for the card as it was when the yes began', () => {
+        const ask = async (allowable: () => string | null, answerPermission = vi.fn((): boolean | 'on_screen' => true)) => {
+            const h = await open(host({ allowable: vi.fn(allowable), answerPermission }));
+            serve({ type: 'ready', speech: true });
+            serve({ type: 'final', text: 'clean up my downloads' });
+            return h;
+        };
+        const request = (id = 'c1') => tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command', confirm_id: id } as StreamEvent);
+
+        it('(a) a yes begun before the card could take it does not answer it, and she asks again', async () => {
+            let card: string | null = null;
+            const h = await ask(() => card);
+            serve({ type: 'speech_started' });
+            serve({ type: 'partial', text: 'yes and' });
+            request();
+            card = CARD;
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            expect(socket().speak).toHaveBeenLastCalledWith("Sorry, I didn't catch your answer. The request is on screen.", 'status');
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
+        });
+
+        it('(a) a yes begun on one request does not answer the next one', async () => {
+            let card: string | null = CARD;
+            const h = await ask(() => card);
+            request('c1');
+            serve({ type: 'speech_started' });
+            request('c2');
+            card = 'c2\u0000{"command":"rm -rf build"}\u0000';
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it('(a) a yes held over a trailed-off start keeps that start', async () => {
+            let card: string | null = null;
+            const h = await ask(() => card);
+            serve({ type: 'speech_started' });
+            serve({ type: 'holding', text: 'yes and' });
+            request();
+            card = CARD;
+            serve({ type: 'ignored', reason: 'filler' });
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes and go', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it('(b) a yes begun while GAIA speaks, or just after, does not count', async () => {
+            const h = await ask(() => CARD);
+            request();
+            serve({ type: 'speaking', kind: 'spoken' });
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            serve({ type: 'speaking_done' });
+            (socket().handlers as { onAudio: (b: ArrayBuffer) => void }).onAudio(new ArrayBuffer(4));
+            player().onIdle();
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it('(b) after the echo tail, a yes counts', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            try {
+                const h = await ask(() => CARD);
+                request();
+                (socket().handlers as { onAudio: (b: ArrayBuffer) => void }).onAudio(new ArrayBuffer(4));
+                player().onIdle();
+                vi.setSystemTime(Date.now() + ECHO_TAIL_MS + 1);
+                serve({ type: 'speech_started' });
+                serve({ type: 'final', text: 'yes', after_speech: true });
+                expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('(c) a yes while something covers the card is sent to the screen', async () => {
+            let card: string | null = CARD;
+            const h = await ask(() => card);
+            request();
+            serve({ type: 'speech_started' });
+            card = null;
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            expect(socket().speak).toHaveBeenLastCalledWith('I need your answer to the request on screen.', 'status');
+            expect(socket().expect).toHaveBeenLastCalledWith(false);
+        });
+
+        it('(c) a yes the host itself refuses is sent to the screen too', async () => {
+            let card: string | null = CARD;
+            const h = await ask(() => card, vi.fn(() => { card = null; return 'on_screen' as const; }));
+            request();
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).toHaveBeenCalledWith(true, 'c1');
+            expect(socket().speak).toHaveBeenLastCalledWith('I need your answer to the request on screen.', 'status');
+            expect(state().log.some((r) => r.kind === 'note' && r.text === 'Allowed.')).toBe(false);
+        });
+
+        it('a no still counts, since denying is always safe', async () => {
+            const h = await ask(() => null);
+            request();
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'no' });
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(false, 'c1');
+        });
+
+        it('(c) a no still denies after a yes was sent to the screen', async () => {
+            const h = await ask(() => null);
+            request();
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            serve({ type: 'final', text: 'no', after_speech: false });
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(false, 'c1');
+            expect(h.stopTurn).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a spoken yes needs the right card and the end of the question, both', () => {
+        const OTHER = 'c2\u0000{"command":"ls"}\u0000';
+        const question = async (card: () => string | null = () => CARD) => {
+            const h = await open(host({ allowable: vi.fn(card), answerPermission: vi.fn(() => true) }));
+            serve({ type: 'ready', speech: true });
+            serve({ type: 'final', text: 'clean up my downloads' });
+            tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as StreamEvent);
+            return h;
+        };
+        const yes = (after_speech?: boolean) => {
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'yes', after_speech });
+        };
+
+        it('begun after the question, but on a card since replaced: refused', async () => {
+            let card = CARD;
+            const h = await question(() => card);
+            serve({ type: 'speech_started' });
+            card = 'c1\u0000{"command":"ls -la"}\u0000';
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it('begun and ended on another card than the one asked about: refused', async () => {
+            const h = await question(() => OTHER);
+            yes(true);
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it('on a card that closed: refused', async () => {
+            let card: string | null = CARD;
+            const h = await question(() => card);
+            serve({ type: 'speech_started' });
+            card = null;
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it.each([['before the question ended', false], ['with no mark from the server', undefined]])('on the right card, %s: refused, and she says so', async (_, mark) => {
+            const h = await question();
+            yes(mark);
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            expect(socket().speak).toHaveBeenLastCalledWith("Sorry, I didn't catch your answer. The request is on screen.", 'status');
+            yes(true);
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
+        });
+
+        it('marked as after the question, but begun while her voice still plays here: refused', async () => {
+            const h = await question();
+            player().playing = true;
+            yes(true);
+            expect(h.answerPermission).not.toHaveBeenCalled();
+        });
+
+        it("GAIA's own question heard back: refused", async () => {
+            const h = await question();
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'I need your answer to the request on screen.', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            expect(socket().speak).not.toHaveBeenCalled();
+        });
+
+        it('both right: allowed once, and a second yes does nothing', async () => {
+            const h = await question();
+            yes(true);
+            yes(true);
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
+            expect(h.stopTurn).not.toHaveBeenCalled();
+        });
+
+        it('a no before the question ended denies', async () => {
+            const h = await question();
+            serve({ type: 'speaking', kind: 'status' });
+            serve({ type: 'speech_started' });
+            serve({ type: 'final', text: 'no', after_speech: false });
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(false, 'c1');
+        });
+
+        it('push to talk: the answer starts at the press', async () => {
+            let card: string | null = null;
+            const h = await open(host({ allowable: vi.fn(() => card), answerPermission: vi.fn(() => true) }), { ...READY, turn_taking: 'push_to_talk' });
+            serve({ type: 'ready', speech: true });
+            serve({ type: 'final', text: 'clean up my downloads' });
+            tap!.agentEvent({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as StreamEvent);
+            holdStart();
+            card = CARD;
+            holdEnd();
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).not.toHaveBeenCalled();
+            holdStart();
+            holdEnd();
+            serve({ type: 'final', text: 'yes', after_speech: true });
+            expect(h.answerPermission).toHaveBeenCalledExactlyOnceWith(true, 'c1');
+        });
     });
 
     async function asked() {
@@ -361,11 +582,11 @@ describe('voice mode turn loop', () => {
     }
 
     it.each<[string, string, boolean | undefined]>([
-        ["the question's first sentence", 'I need your OK for that.', true],
-        ['words of the question', 'OK for that, yes.', true],
-        ['the whole question', 'I need your OK for that. Yes or no?', true],
-        ['the follow-up line', 'Sorry, was that a yes or a no?', true],
-        ['words of the follow-up', 'Was that a yes?', true],
+        ['the whole question', 'I need your answer to the request on screen.', true],
+        ['words of the question', 'the request on screen', true],
+        ['the follow-up line', "Sorry, I didn't catch your answer. The request is on screen.", true],
+        ["the follow-up's first sentence", "Sorry, I didn't catch your answer.", true],
+        ['words of the follow-up', 'your answer', true],
         ['a yes begun while she spoke', 'Yes.', false],
         ['an OK begun while she spoke', 'OK.', false],
         ['anything else begun while she spoke', 'for your', false],
@@ -376,11 +597,12 @@ describe('voice mode turn loop', () => {
         expect(h.answerPermission).not.toHaveBeenCalled();
         expect(socket().speak).not.toHaveBeenCalled();
         expect(state().waiting).toBe(true);
+        serve({ type: 'speech_started' });
         serve({ type: 'final', text: 'Yes.', after_speech: true });
-        expect(h.answerPermission).toHaveBeenCalledWith(true);
+        expect(h.answerPermission).toHaveBeenCalledWith(true, undefined);
     });
 
-    it.each(['Yes or no?', 'or no', 'I need your OK for that. Yes or no?', 'Was that a yes or a no?', 'OK for that', 'need your OK'])(
+    it.each(['I need your answer to the request on screen.', 'I need your answer', 'on screen', "I didn't catch your answer", 'The request is on screen.'])(
         '"%s" is ignored at any moment',
         async (text) => {
             const h = await asked();
@@ -394,21 +616,25 @@ describe('voice mode turn loop', () => {
 
     it.each(['OK', 'Yes please.', 'Yes, OK.'])('"%s" after she finished allows', async (text) => {
         const h = await asked();
+        serve({ type: 'speech_started' });
         serve({ type: 'final', text, after_speech: true });
-        expect(h.answerPermission).toHaveBeenCalledWith(true);
+        expect(h.answerPermission).toHaveBeenCalledWith(true, undefined);
     });
 
     it.each(['No.', 'No, no.', 'No thanks.', 'Stop.', 'Cancel.', "No, don't."])('"%s" denies even while she speaks', async (text) => {
         const h = await asked();
         serve({ type: 'final', text, after_speech: false });
-        expect(h.answerPermission).toHaveBeenCalledWith(false);
+        expect(h.answerPermission).toHaveBeenCalledWith(false, undefined);
     });
 
     it('words of a question spoken in another language never allow either', () => {
-        expect(spokenApproval('OK to delete', true, ['Is it OK to delete that?'])).toBe('ignore');
-        expect(spokenApproval('OK', true, ['Is it OK to delete that?'])).toBe(true);
-        expect(spokenApproval('أم لا؟', true, ['نعم أم لا؟'])).toBe('ignore');
-        expect(spokenApproval('un no', false, ['¿fue un sí o un no?'])).toBe('ignore');
+        const hear = (text: string, afterSpeech: boolean, line: string) =>
+            spokenApproval({ text, afterSpeech, begunOn: CARD, now: CARD, askedId: 'c1', spokenLines: [line] });
+        expect(hear('OK to delete', true, 'Is it OK to delete that?')).toBe('ignore');
+        expect(hear('OK', true, 'Is it OK to delete that?')).toBe('allow');
+        expect(hear('أم لا؟', true, 'نعم أم لا؟')).toBe('ignore');
+        // A no denies whatever else it matches.
+        expect(hear('un no', false, '¿fue un sí o un no?')).toBe('deny');
     });
 
     it('a question card is still answered on screen', async () => {
@@ -416,7 +642,7 @@ describe('voice mode turn loop', () => {
         serve({ type: 'ready', speech: true });
         serve({ type: 'final', text: 'book it' });
         tap!.agentEvent({ type: 'needs_input', request_id: 'q1' } as StreamEvent);
-        expect(socket().speak).toHaveBeenCalledWith("I need your OK to go on. It's on screen.", 'status');
+        expect(socket().speak).toHaveBeenCalledWith('I need your answer to the request on screen.', 'status');
         expect(socket().speakQuestion).not.toHaveBeenCalled();
         expect(socket().expect).not.toHaveBeenCalled();
     });

@@ -339,13 +339,29 @@
   background: var(--action-fill-hover);
 }
 
+.notification-action-open,
 .notification-action-deny {
   background: var(--bg-primary);
   color: var(--text-primary);
   border: 1px solid var(--border-light);
 }
+.notification-action-open:hover,
 .notification-action-deny:hover {
   background: var(--bg-hover);
+}
+
+/* The whole request this row allows: its path is never cut to three lines. */
+.notification-message.is-whole {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.notification-cut-short {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-primary);
 }
 
 .notification-action-error {

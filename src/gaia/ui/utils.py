@@ -361,6 +361,8 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
         agent_program=msg.get("agent_program"),
         failure=msg.get("failure"),
         retryable=(None if msg.get("retryable") is None else bool(msg["retryable"])),
+        retry_of=msg.get("retry_of"),
+        no_answer=bool(msg.get("no_answer")),
         automation=msg.get("automation"),
     )
 

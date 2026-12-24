@@ -86,6 +86,15 @@ export function toolActionLabel(
     return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 }
 
+/** Tools that leave a file behind: only the calls that worked are counted as done. */
+export const FILE_WRITING_TOOLS = new Set(['write_file', 'edit_file', 'download_file']);
+
+/** A call with no outcome, on a turn that is over: it was cut off, maybe before it began. */
+export const neverFinished = (step: AgentStep): boolean => !step.active && step.success == null && !step.result;
+
+/** A save that was cut off: it must not read as done, nor as still going. */
+const cutOffWrite = (step: AgentStep): boolean => !!step.tool && FILE_WRITING_TOOLS.has(bareToolName(step.tool)) && neverFinished(step);
+
 /** Steps GAIA takes itself, not the model: their own label is in the UI's language, unlike a narration. */
 const GAIA_WRITTEN_TOOLS = new Set(['index_documents']);
 
@@ -97,7 +106,7 @@ function toolFallbackLabel(step: AgentStep, t: Translate, title?: string): strin
     const meta = getToolLabels(step.tool, step);
     const label = title ?? meta.activeLabel;
     // The done-label ("Wrote file") would claim a failed, denied or stopped call succeeded.
-    const unfinished = step.success == null && !step.result;
+    const unfinished = neverFinished(step);
     return step.active
         ? say(t, meta.activeLabel)
         : step.skipped ? t('tool.notSaved')
@@ -106,7 +115,7 @@ function toolFallbackLabel(step: AgentStep, t: Translate, title?: string): strin
         : step.declined ? t('tool.declined', { label })
         : step.refused ? t('tool.refused', { label })
         : step.success === false ? t('tool.failed', { label: meta.activeLabel })
-        : unfinished ? t('tool.unfinished', { label: meta.activeLabel }) : say(t, meta.label);
+        : unfinished ? t('tool.unfinished', { label }) : say(t, meta.label);
 }
 
 /** The detail of a narration that only spells out the tool's id ("Running calculators/show tip calculator"), or null. */
@@ -153,7 +162,8 @@ export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true)
     if (GAIA_WRITTEN_TOOLS.has(step.tool ?? '')) return toolFallbackLabel(step, t);
     const bare = step.tool?.slice(step.tool.lastIndexOf('/') + 1);
     // A present-tense narration alone would read as if a call that never ran had run; it says what was turned down.
-    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped) && !step.active) {
+    // Nor may a save that was cut off read as one that is still going.
+    if ((step.declined || step.timedOut || step.refused || step.autoDeclined || step.skipped || cutOffWrite(step)) && !step.active) {
         // Each language gets its own title, so a bracketed line brackets once.
         return t.compose((_, code) => {
             const own = plainTranslator(code);
@@ -504,7 +514,7 @@ function sameOutcome(a: AgentStep, b: AgentStep): boolean {
 
 /** The one line a folded run of steps shows: what it did, in order. */
 export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
-    const kinds: { label: MessageRef; failedLabel?: MessageRef; allFailed: boolean; failures: number; id: string; count: number; tool?: string }[] = [];
+    const kinds: { label: MessageRef; failedLabel?: MessageRef; allFailed: boolean; failures: number; id: string; count: number; tool?: string; writes?: boolean }[] = [];
     // A refused save beside one that went through is counted on it: the two labels contradict.
     const saved = new Set(rows.filter((r) => r.type === 'tool' && !r.skipped && r.success !== false && r.tool).map((r) => r.tool));
     const notSaved = new Map<string, number>();
@@ -520,6 +530,7 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
         else if (row.type === 'tool' && row.skipped) label = ref('tool.notSaved');
         else if (row.type === 'tool' && row.declined) label = ref('activity.youDeclined');
         else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
+        else if (row.type === 'tool' && cutOffWrite(row)) label = ref('tool.unfinished', { label: getToolLabels(row.tool, row).activeLabel });
         else if (row.type === 'tool') {
             const meta = getToolLabels(row.tool, row);
             const skill = skillName(row);
@@ -539,7 +550,10 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
             seen.allFailed &&= failed;
             seen.failures += failed ? n : 0;
         }
-        else kinds.push({ label, failedLabel, allFailed: failed, failures: failed ? n : 0, id, count: n, tool: failedLabel ? row.tool : undefined });
+        else kinds.push({
+            label, failedLabel, allFailed: failed, failures: failed ? n : 0, id, count: n, tool: failedLabel ? row.tool : undefined,
+            writes: row.type === 'tool' && !!row.tool && FILE_WRITING_TOOLS.has(bareToolName(row.tool)),
+        });
     }
     // Written once per language, so a bracketed locale brackets the whole line, not each piece.
     return t.compose((sayIn) => {
@@ -549,7 +563,9 @@ export function stepsSummary(rows: ActivityRow[], t: Translate = tEn): string {
             const shown = k.allFailed && k.failedLabel ? k.failedLabel : k.label;
             const label = sayIn(shown.ref, shown.params);
             const text = i === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1);
-            const counted = k.count > 1 ? `${text} ×${k.count}` : text;
+            // "Wrote file ×5, 4 failed" would claim four files nobody has: a save counts only the ones made.
+            const made = k.writes && !k.allFailed ? k.count - k.failures : k.count;
+            const counted = made > 1 ? `${text} ×${made}` : text;
             // "Ran command ×3" over one that failed would hide the failure.
             const some = k.failedLabel && !k.allFailed && k.failures > 0;
             const withFailures = some ? sayIn('activity.someFailed', { text: counted, n: k.failures }) : counted;

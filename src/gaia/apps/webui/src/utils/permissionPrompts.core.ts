@@ -6,7 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
+import { unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
@@ -94,6 +94,38 @@ export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' |
   return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
 }
 
+/** Longest path a notification row shows whole; a longer one is answered from the chat card. */
+export const ROW_TARGET_CHARS = 512;
+
+/**
+ * Nothing can show all of this request, so it may only be denied: the PC cut part of
+ * it to send it, or the script it runs is past the shown cap or couldn't be read.
+ */
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+  if (n.argsTruncated === true) return true;
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+}
+
+/** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+  if (!cutShort(n)) return null;
+  return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
+}
+
+/**
+ * Whether a notification row shows exactly and fully what its Allow allows. Only a request for one
+ * named file or folder does: its question carries the whole path. A command, code, a write, a folder's
+ * instructions or several files read as a heading alone, so they are answered from the chat card.
+ */
+export function rowShowsWholeRequest(n: GaiaNotification): boolean {
+  if (n.tool !== PATH_ACCESS_TOOL || cutShort(n) || n.rerunQuestion) return false;
+  const args = n.toolArgs ?? {};
+  if (askedPaths(args).length) return false;
+  const { target, removed } = pathAccessArgs(args);
+  return !!target && !removed && target.length <= ROW_TARGET_CHARS;
+}
+
 export function permissionPromptText(
   n: GaiaNotification,
   t: Translate = tEn,
@@ -144,6 +176,8 @@ const FILE_CHANGE_SCOPE = 'changes to files in ';
 /** A chat's grants that also open a folder outside its own (`is_chat_only_scope` in native_tools.py). */
 const NEW_FILES_SCOPE = 'new files in ';
 const READING_SCOPE = 'reading files in ';
+/** A site grant in GAIA Browser: gaiacpp's key for it, or its words in `grantLabel` (cpp/src/approval_text.cpp). */
+const BROWSER_SCOPE = /^(?:browser_site:site:|Use GAIA Browser on )(.+)$/;
 const BASH_EXACT_SCOPE = 'bash_execute:exact:';
 const BASH_CMD_SCOPE = 'bash_execute:cmd:';
 
@@ -224,6 +258,8 @@ const SENTENCE_FILE_TOOLS: Partial<Record<string, SentencePair>> = {
   update_gaia_md: sentencePair('gaiaMd'),
 };
 
+const BROWSER = sentencePair('browser');
+
 const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
   'prompt.always.changes': sentencePair('changes'),
   'prompt.always.command': sentencePair('command'),
@@ -236,12 +272,22 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
  * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
  */
 export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
+  const site = exact ? null : alwaysBrowserSite(n);
+  if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(visibleStrict(site)) });
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
   const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? ''] : SENTENCE_SCOPES[scope.ref];
   if (!pair) return null;
   const { action: _action, ...params } = (scope.params ?? {}) as Params;
   return say(pair[everywhere ? 1 : 0], params);
+}
+
+/**
+ * The site of a GAIA Browser grant, else null. Its Always button and hint are whole sentences
+ * (`prompt.alwaysSentence.browser` and the others), never a phrase put into "Always allow {scope}".
+ */
+export function alwaysBrowserSite(n: Pick<GaiaNotification, 'alwaysScope'>): string | null {
+  return (n.alwaysScope && BROWSER_SCOPE.exec(n.alwaysScope)?.[1]) || null;
 }
 
 /**
@@ -371,10 +417,26 @@ export function summarizeField(n: GaiaNotification): { key: string; text: string
   return key ? { key, text: args[key] as string } : { key: '', text: '' };
 }
 
-/** A command keeps its layout, a search query reads as prose, and anything else is a name. */
+/** Keys naming who a call reaches: approving it sends to them, so they show before Allow. */
+const RECIPIENT_ARG = /^(to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|notify_attendees|notify|emails?|email_addresses|addresses|channels?|channel_ids?|users?|user_ids?|chat_ids?|phone_numbers?|numbers?)$/;
+
+/** Every recipient-like argument, whole: lists joined, anything else as JSON. */
+export function recipientArgs(args: Record<string, unknown>): Array<[string, string]> {
+  return Object.entries(args).flatMap(([key, value]): Array<[string, string]> => {
+    const snake = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    if (!RECIPIENT_ARG.test(snake) || value === null || value === undefined || value === '') return [];
+    if (Array.isArray(value)) {
+      if (!value.length) return [];
+      return [[key, value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(', ')]];
+    }
+    return [[key, typeof value === 'string' ? value : JSON.stringify(value)]];
+  });
+}
+
+/** A command keeps its layout, a search query is shown strictly like code, and anything else is a name. */
 export function shownField(key: string, text: string): { shown: string; coded: boolean } {
   if (COMMAND_ARG.test(key)) return { shown: visibleCommand(text), coded: unseenCommand(text) };
-  if (key === 'query') return { shown: visibleText(text, true), coded: unseen(text) };
+  if (key === 'query') return { shown: visibleCode(text, true), coded: unseenCode(text) };
   return { shown: visibleStrict(text), coded: unseenStrict(text) };
 }
 
