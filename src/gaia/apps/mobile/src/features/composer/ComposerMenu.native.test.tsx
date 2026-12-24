@@ -67,7 +67,7 @@ describeNative('the composer menu', () => {
 
     it('names only the model when the PC cannot say where it runs', async () => {
         await mount({ options: { runsOn: { place: null, model: 'Gemma 4 E4B', onOpen: noop } }, attachments: ATTACHMENTS });
-        await openMenu();
+        await fireEvent.press(screen.getByTestId('composer-attach', opts));
         expect(screen.getByLabelText(/^Model: .*Gemma 4 E4B/, opts)).toBeTruthy();
         expect(screen.queryByText(/Runs on|Unknown|Not known/, opts)).toBeNull();
     });
