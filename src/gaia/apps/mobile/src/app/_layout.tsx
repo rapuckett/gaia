@@ -29,6 +29,7 @@ import { sweepTempFiles } from '@/features/files/shareTemp';
 import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
+import { WaitingMessagesHost } from '@/features/new-chat/WaitingMessagesHost';
 import { PcReachHost } from '@/features/setup/PcReachHost';
 import { SetupGate } from '@/features/setup/SetupGate';
 import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
@@ -128,6 +129,7 @@ export default function RootLayout() {
                         <PairingGate>
                         <RootSetupGate>
                             <PcReachHost />
+                            <WaitingMessagesHost />
                             <UnreachableHost />
                             <RoutingEffects />
                             <NotificationFeed />
