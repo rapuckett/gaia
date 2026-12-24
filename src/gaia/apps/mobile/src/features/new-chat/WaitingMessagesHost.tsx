@@ -66,14 +66,14 @@ export function WaitingMessagesHost() {
 /** Makes the chat the new-chat line waits for while no start page is on screen to do it. */
 function useWaitingNewChat(pcReady: boolean, pathname: string, onMade: (chat: string) => void): void {
     const router = useRouter();
-    const { state, sendWaiting } = useFirstSend(useNewChatSender(), '');
+    const { state, sendWaiting, settled } = useFirstSend(useNewChatSender(), '');
     const waiting = useComposerQueueStore((s) => nextToSend(s.byChat[NEW_CHAT] ?? []) !== undefined);
     // A start page left while it makes the chat goes on making it, and what waits may follow into that one.
     const making = useNewChatLine((s) => s.making.length > 0);
     const onPage = onNewChatPage(pathname);
     useEffect(() => {
-        if (pcReady && waiting && !onPage && !making) void sendWaiting(takeFirst);
-    }, [pcReady, waiting, onPage, making, sendWaiting]);
+        if (pcReady && waiting && !onPage && !making && !state.sending) void sendWaiting(takeFirst);
+    }, [pcReady, waiting, onPage, making, state.sending, sendWaiting]);
 
     const pageNow = useRef(onPage);
     useEffect(() => {
@@ -84,7 +84,8 @@ function useWaitingNewChat(pcReady: boolean, pathname: string, onMade: (chat: st
         onMade(state.open);
         // Someone who came back to the start page meanwhile sees where their message went; nobody else is moved.
         if (pageNow.current) openChat(router, state.open);
-    }, [state.open, onMade, router]);
+        settled();
+    }, [state.open, onMade, router, settled]);
 }
 
 /** Follows one chat as its screen would, and sends what waits in it. */

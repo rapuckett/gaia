@@ -26,7 +26,7 @@ export interface FirstSendDeps {
 
 export interface FirstSendState {
     text: string;
-    // From the first Send until the chat's first turn is under way.
+    // From the first Send until the chat's own screen has taken over, or the send failed.
     sending: boolean;
     error: string | null;
     errorDetail?: string;
@@ -34,7 +34,7 @@ export interface FirstSendState {
     opening: string | null;
     // The message sent from the box, until its chat holds it.
     unplaced: string | null;
-    // The chat to open once its first turn is under way.
+    // The chat to open once its first turn is under way, until its screen has taken over.
     open: string | null;
 }
 
@@ -45,6 +45,8 @@ export interface FirstSend {
     submit: (message: string, hold: (text: string) => void) => Promise<void>;
     // Makes the chat for messages already waiting in line; on failure they stay there, and the box is never touched.
     sendWaiting: (take: () => WaitingFirst | undefined) => Promise<void>;
+    // The chat's screen has taken over: the start page may show itself again.
+    settled: () => void;
     setDeps: (deps: FirstSendDeps) => void;
 }
 
@@ -65,9 +67,11 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
     };
 
     const opened = (id: string) => {
+        // First, so nothing the flush moves out of the line is drawn as gone from a page still on screen.
+        set({ open: id });
         void deps.flush(id);
         const carried = state.text.trim() !== '' && deps.carryDraft?.(id, state.text) === true;
-        set({ sending: false, open: id, ...(carried && { text: '' }) });
+        if (carried) set({ text: '' });
     };
 
     return {
@@ -77,13 +81,20 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
             return () => listeners.delete(listener);
         },
         setText: (text) => set({ text: typeof text === 'function' ? text(state.text) : text }),
+        settled: () => {
+            if (state.open !== null) set({ sending: false, opening: null, open: null });
+        },
         setDeps: (next) => {
             deps = next;
         },
         submit: async (message, hold) => {
             if (!message) return;
             if (state.sending) {
-                hold(message);
+                if (state.open !== null) {
+                    // The chat is made and about to show: this one belongs in it, not in the line for another.
+                    deps.queueHeld(state.open, [messageQueue.item(message, 'queued')]);
+                    void deps.flush(state.open);
+                } else hold(message);
                 set({ text: '' });
                 return;
             }

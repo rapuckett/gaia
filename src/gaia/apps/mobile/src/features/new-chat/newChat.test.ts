@@ -12,6 +12,7 @@ import { DOCS_SHOWN, foldDocuments, splitDocuments } from './attachedDocs';
 import { setupError } from './setupFailed';
 import { withStarter as withExample } from '@webui/components/tryChips.core';
 import { createFirstSend } from './firstSend';
+import { greetingFit } from './GreetingRoom';
 import { greetingKey } from './greeting';
 import { isStarting } from '@/data';
 import { agentProblem, assistantProblem } from './useNewChat';
@@ -45,8 +46,45 @@ describe('first send', () => {
         const { fake, flushed, flow, submit } = setup();
         await submit('hello');
         expect(fake.sent).toEqual([{ sessionId: 's1', message: 'hello' }]);
-        expect(flow.getState()).toMatchObject({ text: '', sending: false, opening: 'hello', unplaced: null, open: 's1' });
+        expect(flow.getState()).toMatchObject({ text: '', opening: 'hello', unplaced: null, open: 's1' });
         expect(flushed).toEqual(['s1']);
+    });
+
+    it('keeps the page sending until the chat has taken over, and only then shows it again', async () => {
+        const { flow, submit } = setup();
+        const seen: [boolean, string | null][] = [];
+        flow.subscribe(() => seen.push([flow.getState().sending, flow.getState().open]));
+        await submit('hello');
+        expect(seen.every(([sending]) => sending)).toBe(true);
+        expect(flow.getState()).toMatchObject({ sending: true, opening: 'hello', open: 's1' });
+        flow.settled();
+        expect(flow.getState()).toMatchObject({ sending: false, opening: null, open: null });
+    });
+
+    it('opens the chat before what waits moves into it, so the page never shows the cards going', async () => {
+        const { flow, submit, flushed } = setup();
+        const flushedWhenOpened: string[][] = [];
+        flow.subscribe(() => flow.getState().open && flushedWhenOpened.push([...flushed]));
+        await submit('hello');
+        expect(flushedWhenOpened[0]).toEqual([]);
+    });
+
+    it('puts a message sent while the chat takes over into that chat, not in line for another', async () => {
+        const { flow, submit, queued, held, flushed } = setup();
+        await submit('first');
+        await submit('second');
+        expect(held).toEqual([]);
+        expect(queued).toMatchObject([{ id: 's1', items: [{ text: 'second', state: 'queued' }] }]);
+        expect(flushed).toEqual(['s1', 's1']);
+        expect(flow.getState()).toMatchObject({ text: '', open: 's1' });
+    });
+
+    it('a failure gives the page back at once, with nothing to wait for', async () => {
+        const { flow, submit } = setup({ createSession: async () => Promise.reject(new Error('down')) });
+        await submit('hello');
+        expect(flow.getState()).toMatchObject({ sending: false, opening: null, open: null, text: 'hello' });
+        flow.settled();
+        expect(flow.getState()).toMatchObject({ text: 'hello', error: 'down' });
     });
 
     it('ignores an empty message', async () => {
@@ -74,7 +112,7 @@ describe('first send', () => {
         await submit('first');
         expect(queued).toMatchObject([{ id: 's1', items: [{ text: 'first', state: 'failed' }] }]);
         expect(flushed).toEqual(['s1']);
-        expect(flow.getState()).toMatchObject({ sending: false, open: 's1' });
+        expect(flow.getState()).toMatchObject({ open: 's1' });
     });
 
     it('puts everything back in the box, joined by a blank line, when the chat cannot be created', async () => {
@@ -197,5 +235,13 @@ describe('setup-failed banner', () => {
         expect(setupError(status({ setup_error: 'disk full', model_loaded: null }))).toBe('disk full');
         expect(setupError(status({ setup_error: 'disk full', model_loaded: 'Gemma' }))).toBeNull();
         expect(setupError(status({ model_loaded: null }))).toBeNull();
+    });
+});
+
+describe('the greeting above waiting messages', () => {
+    it('shows with the eyes, then alone, then not at all, and never in part', () => {
+        const fit = (body: number) => greetingFit({ body, text: 88, top: 32 });
+        expect([176, 175, 120, 119, 0].map(fit)).toEqual(['all', 'text', 'text', 'none', 'none']);
+        expect(greetingFit({ body: 0, text: 0, top: 32 })).toBe('all');
     });
 });

@@ -72,6 +72,8 @@ export interface ComposerProps {
     attachMenu?: { open?: boolean; paste?: boolean };
     /** Developer gallery: removes this attachment id on mount, so its Undo bar shows. */
     seedRemoveAttachment?: string;
+    /** Points the whole composer may take; its text scrolls sooner to stay within them. */
+    room?: number;
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     /** Turns the typed text into the message to send (research mode's `/research` prefix); attachments' links are added after. */
@@ -138,6 +140,7 @@ export function Composer({
     attachMenu,
     seedRemoveAttachment,
     options,
+    room,
     inputRef,
     wrap,
     prepare,
@@ -157,6 +160,21 @@ export function Composer({
     const [largePaste, setLargePaste] = useState<LargePaste | null>(null);
     const preparing = useRef(false);
     const latest = useRef('');
+    // Everything in the composer but its text: read after both have been laid out, so the two sizes belong together.
+    const [chrome, setChrome] = useState(0);
+    const sizes = useRef({ all: 0, text: 0, frame: 0 });
+    const sized = (part: 'all' | 'text', height: number) => {
+        sizes.current[part] = height;
+        cancelAnimationFrame(sizes.current.frame);
+        sizes.current.frame = requestAnimationFrame(() => {
+            const { all, text: typedHeight } = sizes.current;
+            if (all > 0 && typedHeight > 0) setChrome(Math.ceil(all - typedHeight));
+        });
+    };
+    useEffect(() => {
+        const now = sizes.current;
+        return () => cancelAnimationFrame(now.frame);
+    }, []);
     const [chipsWidth, setChipsWidth] = useState(0);
     const [chipsContent, setChipsContent] = useState(0);
     const [fullWidths, setFullWidths] = useState<Partial<Record<RoomId, number>>>({});
@@ -425,6 +443,7 @@ export function Composer({
     const placeholder = disabledReason && !onDisabledPress ? '' : bracketParts(waitsForStart ? t('composer.starting') : spoken)[0];
 
     return (
+        <View onLayout={(e) => sized('all', e.nativeEvent.layout.height)} testID="composer">
         <Stack gap="sm" paddingX="gutter" paddingY="md">
             {tooLong ? (
                 <Presence show kind="height">
@@ -500,6 +519,7 @@ export function Composer({
                         </Pressable>
                     ) : (
                         <TapWhenDisabled onPress={disabledReason ? onDisabledPress : undefined}>
+                        <View onLayout={(e) => sized('text', e.nativeEvent.layout.height)}>
                         <TextField
                             value={text}
                             onChangeText={typed}
@@ -509,6 +529,7 @@ export function Composer({
                             accessibilityLabel={t('composer.message')}
                             multiline
                             maxLines={MAX_LINES}
+                            maxHeight={room && chrome ? room - chrome : undefined}
                             disabled={!!disabledReason}
                             bare
                             inputRef={fieldRef}
@@ -518,6 +539,7 @@ export function Composer({
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
                         />
+                        </View>
                         </TapWhenDisabled>
                     )}
                     </Swap>
@@ -608,6 +630,7 @@ export function Composer({
                 <MicModal onClose={mic.dismiss}>{mic.element}</MicModal>
             ) : null}
         </Stack>
+        </View>
     );
 }
 

@@ -5,7 +5,7 @@ import { nextToSend } from '@webui/utils/messageQueue';
 import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
@@ -18,7 +18,8 @@ import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useCom
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
-import { QueuedMessages } from '@/features/composer/QueuedMessages';
+import { useKeyboardUp } from '@/features/chat/header/useKeyboardUp';
+import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
 import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
 import { startPhoneChat, useNextChatPlace } from '@/features/offline/placeSwitch';
@@ -46,6 +47,7 @@ import { FadeAway } from './FadeAway';
 import { greetingKey } from './greeting';
 import { setupError } from './setupFailed';
 import { saveNewChatRoom, useNewChatRoomStore } from './newChatRoom';
+import { GreetingRoom, greetingFit } from './GreetingRoom';
 import { StartEyes } from './StartEyes';
 import { showWarmUp } from './starting';
 import { TryChips } from './TryChips';
@@ -69,6 +71,8 @@ const DONE_NOTE_MS = 4_000;
 export interface NewChatScreenProps {
     // Opens the chat once its first message is under way.
     onOpen: (sessionId: string) => void;
+    /** Calls back once this page is no longer the one on screen; without it, opening the chat counts as leaving. */
+    onLeft?: (then: () => void) => () => void;
     // Opens the document library, to choose what the new chat searches.
     onChooseDocuments: () => void;
     initialText?: string;
@@ -82,7 +86,7 @@ export interface NewChatScreenProps {
     initialAskedToPair?: boolean;
 }
 
-export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
     const statusRead = useSystemStatus();
     const status = statusRead.data;
@@ -190,7 +194,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         [claim, makePrivate, waitForStart],
     );
     const sender = useNewChatSender(() => begin(memoryOff));
-    const { state, setText, submit, sendWaiting } = useFirstSend(
+    const { state, setText, submit, sendWaiting, settled } = useFirstSend(
         {
             ...sender,
             takeHeld: () => {
@@ -209,6 +213,18 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         },
         initialText,
     );
+    // The chat is made and its screen is coming: this page stays as it is until that shows.
+    const opened = state.open !== null;
+    // What the footer may take, and the parts of it that never shrink.
+    const [footerSpace, setFooterSpace] = useState({ room: 0, footer: 0, undo: 0, lede: 0, greeting: 0 });
+    const spaceIs = (part: keyof typeof footerSpace, height: number) => setFooterSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
+    // The greeting shows whole or not at all once the keyboard or the waiting cards take its room.
+    const keyboardUp = useKeyboardUp();
+    const crowded = footerSpace.room > 0 && (keyboardUp || showsCards(queue.held));
+    const fit = crowded ? greetingFit({ body: footerSpace.room - footerSpace.footer, text: footerSpace.greeting, top: space.xl }) : 'all';
+    const current = useMemo(() => ({ held: queue.held, isPrivate: makePrivate, internet, mode }), [queue.held, makePrivate, internet, mode]);
+    const [shown, setShown] = useState(current);
+    if (!opened && shown !== current) setShown(current);
     const assistant = useAssistantNotice();
     const routeNotice = useRouteNoticeStore((s) => s.notice);
     const dismissRouteNotice = useRouteNoticeStore((s) => s.dismiss);
@@ -299,10 +315,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 return;
             }
             useNextChatPlace.getState().clear();
-            if (waits) holdForStart(message);
+            if (waits && !opened) holdForStart(message);
             else void submit(message, hold);
         },
-        [agentProblem, fallback, handled, showCard, waits, submit, hold, holdForStart, phoneModel, router, setText],
+        [agentProblem, fallback, handled, showCard, waits, opened, submit, hold, holdForStart, phoneModel, router, setText],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -319,9 +335,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [doneNote]);
     useEffect(() => {
         // Status unknown is not "started": a waiting message waits for GAIA's answer.
-        if (waits || !status || making || !waiting) return;
+        if (waits || !status || making || state.sending || !waiting) return;
         void sendWaiting(takeFirst);
-    }, [waits, status, making, waiting, sendWaiting]);
+    }, [waits, status, making, state.sending, waiting, sendWaiting]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -361,8 +377,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [keepDraft, draftRead, returned, pcId, draftText, setText, setReturned]);
 
     useEffect(() => {
-        if (state.open) onOpen(state.open);
-    }, [state.open, onOpen]);
+        if (!state.open) return undefined;
+        const stop = onLeft?.(settled);
+        onOpen(state.open);
+        if (!stop) settled();
+        return stop;
+    }, [state.open, onOpen, onLeft, settled]);
     // The next new chat starts with the defaults again.
     const [openedChat, setOpenedChat] = useState<string | null>(null);
     if (state.open && state.open !== openedChat) {
@@ -426,6 +446,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const composerRef = useRef<DotGridHandle>(null);
     const [dim, setDim] = useState<{ greeting: DimRect | null; composer: DimRect | null }>({ greeting: null, composer: null });
     const sending = state.sending;
+    const greetingGone = fit === 'none';
     const measureDim = useCallback(() => {
         const grid = gridRef.current;
         if (!grid) return;
@@ -443,10 +464,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     const same = o === r || (o && r && o.x === r.x && o.y === r.y && o.width === r.width && o.height === r.height);
                     return same ? d : { ...d, [key]: r };
                 });
-            read(sending ? null : greetingRef.current, 40, keep('greeting'));
+            read(sending || greetingGone ? null : greetingRef.current, 40, keep('greeting'));
             read(composerRef.current, 24, keep('composer'));
         });
-    }, [sending]);
+    }, [sending, greetingGone]);
     useEffect(measureDim, [measureDim]);
     // The card is the way out of a dead end: keep it, buttons and all, above the composer as it appears or grows.
     const dimBehind = [dim.greeting, dim.composer].filter((r): r is DimRect => r !== null);
@@ -457,13 +478,17 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             scroll
             scrollRef={scrollRef}
             footerBleed
+            onRoom={(height) => spaceIs('room', height)}
             // On the phone, the PC's state has no bearing on the chat.
             {...(onPhone ? { banner: null } : {})}
             backdrop={<DotGrid ref={gridRef} dimBehind={dimBehind} onLayout={measureDim} />}
             header={<ScreenHeader />}
             footer={
-                <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={waits} onRemove={(id) => { queue.remove(id); takeBack(); }} onEdit={(id) => { queue.edit(id, setText); takeBack(); inputRef.current?.focus(); }} onRestore={(item, index) => { claim(makePrivate); queue.reinsert(item, index); }} onRetry={queue.retry} />
+                <View ref={composerRef} collapsable={false} onLayout={(e) => { spaceIs('footer', e.nativeEvent.layout.height); measureDim(); }} testID="new-chat-footer" style={{ flexShrink: 1, minHeight: 0 }}>
+                    <View style={{ flexShrink: 1, minHeight: 0, pointerEvents: opened ? 'none' : 'auto' }}>
+                        <QueuedMessages items={shown.held} onUndoHeight={(height) => spaceIs('undo', height)} spaceAbove={space.lg} replying={false} starting={waits} onRemove={(id) => { queue.remove(id); takeBack(); }} onEdit={(id) => { queue.edit(id, setText); takeBack(); inputRef.current?.focus(); }} onRestore={(item, index) => { claim(makePrivate); queue.reinsert(item, index); }} onRetry={queue.retry} />
+                    </View>
+                    <View onLayout={(e) => spaceIs('lede', e.nativeEvent.layout.height)}>
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
@@ -471,7 +496,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Stack>
                         </Presence>
                     ) : null}
+                    </View>
                     <Composer
+                        room={footerSpace.room > 0 ? footerSpace.room - footerSpace.undo - footerSpace.lede - (showsCards(shown.held) ? QUEUE_ROOM : 0) : undefined}
                         value={state.text}
                         inputRef={inputRef}
                         onChange={setText}
@@ -485,7 +512,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
-                        options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, private: privateOption, runsOn: runsOn.option }}
+                        options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: shown.internet, onChange: setInternet }, private: { ...privateOption, on: shown.isPrivate }, runsOn: runsOn.option }}
                         leftControls={
                             onPhone ? (
                                 <Presence show>
@@ -493,7 +520,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                 </Presence>
                             ) : pcMissing ? undefined : (
                             <>
-                                <PermissionChip mode={mode} onChange={setMode} />
+                                <PermissionChip mode={shown.mode} onChange={setMode} />
                             </>
                             )
                         }
@@ -506,19 +533,21 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 {onPhone ? null : <FeaturesChangedNotice />}
                 {!state.sending && (
                     <AnimatedRows>
-                        <StartEyes text={state.text} />
-                        <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
-                            <Stack gap="xs">
-                                <Text role="display" accessibilityRole="header">
-                                    {greeting}
-                                </Text>
-                                {gloss !== undefined && (
-                                    <Text role="caption" tone="secondary">
-                                        {`\u200F${gloss}`}
+                        <GreetingRoom gone={fit === 'none'}>
+                            <StartEyes text={state.text} crowded={fit !== 'all'} />
+                            <View ref={greetingRef} collapsable={false} onLayout={(e) => { spaceIs('greeting', e.nativeEvent.layout.height); measureDim(); }} testID="new-chat-greeting-text">
+                                <Stack gap="xs">
+                                    <Text role="display" accessibilityRole="header">
+                                        {greeting}
                                     </Text>
-                                )}
-                            </Stack>
-                        </View>
+                                    {gloss !== undefined && (
+                                        <Text role="caption" tone="secondary">
+                                            {`\u200F${gloss}`}
+                                        </Text>
+                                    )}
+                                </Stack>
+                            </View>
+                        </GreetingRoom>
                     </AnimatedRows>
                 )}
                 <View style={room} testID="new-chat-rest">

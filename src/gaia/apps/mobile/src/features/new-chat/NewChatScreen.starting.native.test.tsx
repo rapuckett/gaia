@@ -16,6 +16,8 @@ import { undecidedOf } from '@/state/undecidedSends';
 import { useConnectionStore } from '@/state/connection';
 import { advance, CHAT, fakePc, mountChat, quit, READY, STARTING, type, type FakePc } from '@/test-support/unsentChat';
 
+import { useNewChatSwitches } from '@/features/composer/newChatChoices';
+
 import { NewChatScreen } from './NewChatScreen';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
@@ -104,6 +106,61 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         await advance(1000);
         expect(screen.getByTestId('try-chips')).toBeTruthy();
         expect(pc.made).toBe(0);
+    });
+
+    it('keep the page as it was sent until the chat has taken over, then give it back', async () => {
+        const pc = fakePc();
+        pc.status = STARTING;
+        pc.client.createSession = async () => ({ id: CHAT, title: 'A chat', document_ids: [] }) as unknown as Session;
+        const opened = jest.fn();
+        let leave: () => void = () => undefined;
+        const onLeft = (then: () => void) => {
+            leave = then;
+            return () => undefined;
+        };
+        await mountChat(pc.client, <NewChatScreen onOpen={opened} onLeft={onLeft} onChooseDocuments={jest.fn()} />);
+        await type('First');
+        await type('Second');
+        const greeting = () => screen.queryByTestId('start-eyes', { includeHiddenElements: true }) ?? screen.queryByRole('header');
+        expect(greeting()).not.toBeNull();
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        expect(opened).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('opening-message')).toBeTruthy();
+        expect(greeting()).toBeNull();
+        const second = () => screen.queryByLabelText(t('queue.removeAria', { text: 'Second' }));
+        // The card stays where it was, though the message is already in the chat's own line.
+        expect(second()).not.toBeNull();
+        expect(sent(pc)).toEqual(['First']);
+        expect(useComposerQueueStore.getState().byChat[CHAT]).toMatchObject([{ text: 'Second', state: 'queued' }]);
+        expect(useComposerQueueStore.getState().byChat[''] ?? []).toEqual([]);
+        await act(async () => leave());
+        await advance(1_000);
+        expect(greeting()).not.toBeNull();
+        expect(second()).toBeNull();
+        expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])('leave the greeting whole or gone, never half covered (Private on: %s)', async (isPrivate) => {
+        await open();
+        const size = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+        const greeting = () => screen.getByTestId('new-chat-greeting', { includeHiddenElements: true });
+        const gone = () => greeting().props.importantForAccessibility === 'no-hide-descendants';
+        await fireEvent(screen.getByTestId('new-chat-greeting-text'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 88 } } });
+        await size('screen-room', 436);
+        // Private shows a chip of its own above the row, so the footer is taller.
+        const extra = isPrivate ? 40 : 0;
+        await size('new-chat-footer', 138 + extra);
+        expect(gone()).toBe(false);
+        await type('First');
+        if (isPrivate) await act(async () => useNewChatSwitches.setState({ private: true }));
+        await size('new-chat-footer', 300 + extra);
+        expect(gone()).toBe(isPrivate);
+        await size('new-chat-footer', 340 + extra);
+        expect(gone()).toBe(true);
+        await fireEvent.press(rowAction('queue.removeAria', 'First'));
+        await size('new-chat-footer', 138);
+        expect(gone()).toBe(false);
     });
 
     it('can be edited and removed, and the box stays open', async () => {

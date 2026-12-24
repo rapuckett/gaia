@@ -20,7 +20,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { QueuedMessages } from '@/features/composer/QueuedMessages';
+import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
@@ -72,7 +72,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -82,7 +82,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const fresh = cardMeasured && card.keyboardUp === keyboardUp && list.keyboardUp === keyboardUp;
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
-    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
+    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below - space.undo - queueRoom) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -270,6 +271,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View
                     testID="chat-footer"
+                    style={{ flexShrink: 1, minHeight: 0 }}
                     onLayout={(e) => {
                         drawerDiag('footer-layout', { h: e.nativeEvent.layout.height });
                         promptRearm.current?.();
@@ -321,26 +323,31 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             </Stack>
                         </View>
                     ) : null}
+                    <QueuedMessages
+                        items={queue.held}
+                        replying={busy}
+                        starting={waits}
+                        busyRetry={queue.busyRetry}
+                        onRemove={queue.remove}
+                        onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
+                        onRestore={queue.reinsert}
+                        onRetry={queue.retry}
+                        maxHeight={permission ? QUEUE_ROOM : undefined}
+                        onUndoHeight={(height) => spaceIs('undo', height)}
+                        onSteer={steerable && !queue.returning ? queue.steer : undefined}
+                    />
                     <View onLayout={(e) => spaceIs('below', e.nativeEvent.layout.height)} testID="chat-footer-below">
-                        <QueuedMessages
-                            items={queue.held}
-                            replying={busy}
-                            starting={waits}
-                            busyRetry={queue.busyRetry}
-                            onRemove={queue.remove}
-                            onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
-                            onRestore={queue.reinsert}
-                            onRetry={queue.retry}
-                            onSteer={steerable && !queue.returning ? queue.steer : undefined}
-                        />
-                        <OfflineNotice sessionId={sessionId} live={busy} />
-                        <ContextWarning usage={context.usage} sessionId={sessionId} />
+                        <View onLayout={(e) => spaceIs('notices', e.nativeEvent.layout.height)}>
+                            <OfflineNotice sessionId={sessionId} live={busy} />
+                            <ContextWarning usage={context.usage} sessionId={sessionId} />
+                        </View>
                         <Composer
                             value={queue.draft}
                             onChange={queue.setDraft}
                             onSend={send}
                             starting={starting && !away}
                             onStop={stop}
+                            room={space.room > 0 ? space.room - space.above - space.undo - space.notices - queueRoom : undefined}
                             running={busy}
                             attachments={attachments}
                             wrap={research.wrap}

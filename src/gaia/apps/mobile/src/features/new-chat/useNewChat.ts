@@ -33,7 +33,7 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
         send.setDeps(flowDeps());
     });
     const state = useSyncExternalStore(send.subscribe, send.getState);
-    return { state, setText: send.setText, submit: send.submit, sendWaiting: send.sendWaiting };
+    return { state, setText: send.setText, submit: send.submit, sendWaiting: send.sendWaiting, settled: send.settled };
 }
 
 // Why the assistant is unavailable, or null: a failed read, else the reason the agent reported.

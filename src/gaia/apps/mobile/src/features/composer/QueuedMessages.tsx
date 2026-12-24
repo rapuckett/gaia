@@ -3,17 +3,26 @@
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { GaiaApiError, GaiaError } from '@/api/errors';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { UndoBar, useUndo } from '@/features/undo';
 import { AnimatedRow, AnimatedRows, Button, Icon, IconButton, Presence, Row, Stack, Text, useTheme } from '@/ui';
+import { VScrollFade } from '@/ui/layout/VScrollFade';
 import { Image as ImageIcon, Pencil, RotateCcw, X } from '@/ui/icons';
 
 import type { HeldMessage } from './composerQueue';
+
+/** What the list keeps while the message box grows: a card's text, its Remove and its Edit. */
+export const QUEUE_ROOM = 112;
+/** The most of the window the list takes; past it, it scrolls inside itself. */
+const QUEUE_MAX_FRACTION = 0.4;
+
+/** Whether any of these shows as a card; one going out right now already shows in the chat. */
+export const showsCards = (items: readonly HeldMessage[]) => items.some((m) => m.state !== 'starting');
 
 export interface QueuedMessagesProps {
     items: readonly HeldMessage[];
@@ -33,6 +42,10 @@ export interface QueuedMessagesProps {
     busyRetry?: boolean;
     /** Points kept clear above the first row, opening with it. */
     spaceAbove?: number;
+    /** The most points the list may take, where something else needs the space. */
+    maxHeight?: number;
+    /** Told the height of the Undo bar, which never shrinks. */
+    onUndoHeight?(height: number): void;
     /** Developer gallery: removes this message once on mount, so the Undo bar shows without a tap. */
     seedRemove?: number;
 }
@@ -85,7 +98,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove, seedRemove }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove, maxHeight, onUndoHeight, seedRemove }: QueuedMessagesProps) {
     const t = useT();
     const noop = useCallback(() => Promise.resolve(), []);
     const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
@@ -106,27 +119,32 @@ export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, on
     }, []);
     return (
         <>
-            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} starting={starting} busyRetry={busyRetry} spaceAbove={spaceAbove} />
-            <UndoBar undo={undo} testID="queued-undo-bar" />
+            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} starting={starting} busyRetry={busyRetry} spaceAbove={spaceAbove} maxHeight={maxHeight} />
+            <View onLayout={(e) => onUndoHeight?.(e.nativeEvent.layout.height)}>
+                <UndoBar undo={undo} testID="queued-undo-bar" />
+            </View>
         </>
     );
 }
 
-interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRestore' | 'seedRemove'> {
+interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRestore' | 'onUndoHeight' | 'seedRemove'> {
     onRemove(item: HeldMessage): void;
 }
 
-function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove = 0 }: QueuedListProps) {
+function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove = 0, maxHeight }: QueuedListProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
+    const { height: windowHeight } = useWindowDimensions();
+    const [lastHeight, setLastHeight] = useState(0);
     // A message going out right now already shows in the chat.
     const shown = items.filter((m) => m.state !== 'starting');
-    if (shown.length === 0) return null;
     return (
-        <Presence show kind="height">
+        // The cards give way to the message box, never the other way round; the newest stays in view.
+        <VScrollFade maxHeight={maxHeight ?? Math.round(windowHeight * QUEUE_MAX_FRACTION)} style={{ flexShrink: 1, minHeight: 0 }} pinLast={lastHeight} keyboardShouldPersistTaps="handled" testID="queued-list">
+        <Presence show={shown.length > 0} kind="height">
         <Stack paddingX="lg" testID="queued-messages" accessibilityRole="list">
             <AnimatedRows style={{ gap: space.sm, paddingTop: spaceAbove }}>
-            {shown.map((item) => {
+            {shown.map((item, i) => {
                 // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
                 const { text, images } = splitUploadedImages(item.text);
                 const label = text || images.map((img) => img.name).join(', ');
@@ -134,6 +152,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                 <AnimatedRow key={item.id} kind="slideUp">
                 <View
                     testID={`queued-${item.id}`}
+                    onLayout={i === shown.length - 1 ? (e) => setLastHeight(e.nativeEvent.layout.height) : undefined}
                     style={{
                         backgroundColor: colors.bgSecondary,
                         borderRadius: radius.md,
@@ -224,5 +243,6 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
             </AnimatedRows>
         </Stack>
         </Presence>
+        </VScrollFade>
     );
 }
