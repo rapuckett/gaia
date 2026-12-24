@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 
-import { useSystemStatus } from '@/data';
+import { useGaiaClient, useSystemStatus } from '@/data';
 import { useCheckAgain } from '@/features/banners/useCheckAgain';
 import { offlineEngineAvailable, someModelFits, downloadedModel, hydrateOfflineStore, useOfflineStore } from '@/features/offline/offlineStore';
 import { usePcLastReached } from '@/features/pairing/pairedPcs';
@@ -30,7 +30,9 @@ export function UnreachableHost() {
     const reach = usePcReach();
     const pcId = useActiveConnection()?.pcId ?? null;
     const pc = usePcName();
-    const open = useUnreachableSignStore((s) => s.open);
+    // With no PC there is nothing to explain.
+    const paired = useGaiaClient() !== null;
+    const open = useUnreachableSignStore((s) => s.open) && paired;
     const since = useRef<{ at: number; pcId: string | null } | null>(null);
     const say = useRef({ lost: '', back: '' });
     useEffect(() => {
