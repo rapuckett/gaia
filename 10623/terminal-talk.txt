@@ -1,0 +1,40 @@
+The /talk screens in the terminal app, drawn by the real screen code in a test.
+The voice service and the agent are stand-ins: this is not a live session, and there is no real audio.
+Listening and Fast and light: commit 3228a6e278. Speaking: commit 7afd9b3172.
+
+=== Listening ===
+
+ GAIA voice
+  Listening   ▄▅▆▄▃▂▂▄▅▆▄▃▂▂▄▅  Desk mic
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  p pause · c captions · Esc back to chat
+
+=== You asked; GAIA runs a tool and speaks the answer ===
+
+ GAIA voice
+  Speaking   ▄▅▆▄▃▂▂▄▅▆▄▃▂▂▄▅  Desk mic
+
+  You   what's on today
+  GAIA  You have two meetings today. The first is the design review at nine.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ● Check your calendar for today
+    └ 2 events
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  any key stops GAIA · c captions · Esc back to chat
+
+=== /talk on Fast and light ===
+
+ GAIA  │ agent gaia (Fast and light)
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ERROR
+  /talk needs Full-featured (the Python agent): gaiacpp, the Fast and light agent this
+  session runs, doesn't give the short spoken replies voice mode needs yet. Type
+  /agent gaiapy to switch.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask anything — Enter to send, Alt+Enter for a new line
+  ● agent gaia (Fast and light) connected              /connectors · ↑↓/wheel scroll · Ctrl+C quit

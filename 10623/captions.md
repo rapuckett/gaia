@@ -1,11 +1,15 @@
 # Voice mode (#10623)
 
-The Agent UI pictures use the real voice server code, with stand-ins for the microphone, the speech recognizer, the voice and the model's replies. The terminal picture is the real screen code with a stand-in voice service. All data is made up.
+Commit b02f93c29d, except the terminal captures and picture 9.
 
-1. GAIA speaks the answer; the caption follows along, and the panel shows what it did
-2. GAIA asks before it runs a command: the state says "Waiting for you"
-3. After you say yes
-4. After you say no: the step says you declined, and nothing ran
-5. A step that failed keeps its error
-6. On Fast and light, voice mode says how to switch
-7. `/talk` in the terminal, speaking
+The Agent UI pictures show the real production build and the real voice session code on the server. The microphone, the speech recognizer, the voice and the agent's replies are stand-ins, so no real speech was used. The terminal captures are drawn by the real screen code in a test, with a stand-in voice service and agent. All data is made up.
+
+1. The mic and voice buttons on Full-featured
+2. The same buttons on Fast and light
+3. Dictation: the words land in the message box, and nothing is sent
+4. GAIA asks before it runs a command: "Waiting for you"
+5. After "Yes, go ahead.": allowed, and the command ran
+6. After "No.": the step says you declined, and nothing ran
+7. A step that failed keeps its error
+8. On Fast and light, voice mode says it needs Full-featured and where to switch
+9. `/talk` in the terminal, speaking (commit 7afd9b3172); `terminal-talk.txt` has the listening, speaking and Fast and light screens as text
