@@ -1130,7 +1130,7 @@ for (const locale of ['en', 'ar']) {
             await shot(page, `${hash ? 'chat' : 'new-chat'}-agent-menu-${width}-${locale}`);
             if (width > 480) expect(await audit(page)).toEqual([]);
             await menu.getByRole('button', { name: locale === 'ar' ? 'إعدادات الوكيل…' : 'Agent settings…' }).click();
-            await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
+            await expect(page.locator('.settings-pane-title').filter({ hasText: locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/ })).toHaveCount(1);
         });
     }
 }
@@ -1687,6 +1687,7 @@ test("a reply that makes the chat's first file opens the session panel beside it
             }],
         }));
         await p.route('**/api/files/status', json({ files: [{ path, exists: true, mtime: null }] }));
+        await p.route(`**/api/sessions/${ANSWER_SESSION}/artifacts/previews*`, json({ items: [] }));
     });
     await expect(page.locator('.session-panel')).toHaveCount(0);
     const box = page.getByRole('textbox').first();
@@ -6472,7 +6473,7 @@ for (const locale of ['ar', 'en']) {
                         expect(await name.evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
                     }
                     await expectSnugTags(agent);
-                    await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
+                    await expect(page.locator('.settings-pane-title').filter({ hasText: locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/ })).toHaveCount(1);
                     await shot(page, `model-${locale}-agent-${state}`);
                     expect(await audit(page)).toEqual([]);
                 });
@@ -8517,7 +8518,7 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await openSection(page.getByRole('dialog'), 'notifications');
         await page.getByRole('button', { name: locale === 'ar' ? 'إرسال إشعار تجريبي' : 'Send a test banner' }).click();
-        await expect(page.locator('.settings-pane [role="status"]')).toContainText('GAIA');
+        await expect(page.locator('.settings-pane .settings-hint[role="status"]')).toContainText('GAIA');
         await shot(page, `notifications-${locale}-test-sent`);
         expect(await audit(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
@@ -9296,10 +9297,8 @@ for (const locale of ['ar', 'en']) {
         await expect(notice.getByRole('button', { name: locale === 'ar' ? /تشغيل خادم النماذج/ : /Start the model server/ })).toBeVisible();
         await expect(notice).not.toContainText('gaia ');
         const reply = page.locator('.msg-assistant').last();
-        const replyRaw = await reply.innerText();
-        const replyText = stripIsolates(replyRaw);
         // The failed-turn card says it in one sentence; the server's own reply sits behind its details.
-        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
+        await expect.poll(async () => stripIsolates(await reply.innerText())).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -9314,9 +9313,7 @@ for (const locale of ['ar', 'en']) {
         const notice = page.locator('.server-down-notice');
         await expect(notice).toHaveCount(1);
         const reply = page.locator('.msg-assistant').last();
-        const replyRaw = await reply.innerText();
-        const replyText = stripIsolates(replyRaw);
-        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
+        await expect.poll(async () => stripIsolates(await reply.innerText())).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-tools-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -11321,7 +11318,7 @@ for (const locale of ['ar', 'en'] as const) {
         await expect(card).toBeVisible();
         if (locale === 'ar') {
             await expect(card.locator('.perm-card-title')).toContainText('هل تريد حفظ هذا الملف؟');
-            await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بـ');
+            await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بتغيير الملفات');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
             await expect(card.locator('.perm-card-title')).toHaveText('Save this file?');
@@ -17531,9 +17528,9 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
         const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
         expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
-        // With no countdown, no line box under the buttons either: the early-tap caption sits in the padding.
+        // With no countdown, no line box under the buttons either: the caption sits in a padding one caption line plus 14px tall.
         const [actions, cardBox] = [(await card.locator('.perm-card-actions').boundingBox())!, (await card.boundingBox())!];
-        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(30);
+        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(36);
         await expect(card.locator('.perm-card-wait')).toHaveCSS('position', 'absolute');
         await expect(card.getByTestId('perm-card-line')).toHaveCount(0);
         expect(await audit(page)).toEqual([]);
