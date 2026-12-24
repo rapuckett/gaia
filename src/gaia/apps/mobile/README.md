@@ -28,6 +28,7 @@ changing the app.
 | Chat | The features-changed notice after a model switch also shows in Settings › Model, where phone users usually switch; the desktop shows it once at the app level. | Phone users switch models in Settings, and the notice would otherwise wait behind that screen. |
 | Chat | The notifications list never allows a request. Its buttons are Open chat and Deny; the desktop's panel can answer in place. | The chat's card shows the whole request before you answer. |
 | Chat | Cards under an answer cover documents only (`.md`, `.markdown`, `.mdx`, `.txt`). The desktop also gives pictures and other files a card; on the phone those are in the session panel. | On a small screen, a card for every file would push the answer out of view. |
+| Chat | The composer shows no memory chip; memory is a setting (Settings), and a private chat shows a Private chip. | A chip for the default state ("Remember across chats") told nobody anything; only the unusual state earns a chip. |
 | Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
 | Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
 | Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No voice audio goes to the PC (a video you attach is a file, and goes with its sound), and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The promise that speech is turned into text on this phone has to stay true. |
@@ -85,10 +86,9 @@ skips the pairing screens. Native production builds ignore the variable; a web e
 and so does a gallery build (below).
 
 **Paired with a real PC.** Leave `EXPO_PUBLIC_GAIA_URL` unset so the app shows the pairing screens
-and uses the pinned transport. On the PC, turn on phone access as the guide describes (the
-`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connectors › Phones and tablets › Allow
-paired devices to connect). A simulator has no usable camera: choose **Pair a phone or tablet** on
-the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
+and uses the pinned transport. On the PC, open Settings › Connectors › Phones and tablets and turn on
+**Use the GAIA app on phones and tablets**. A simulator has no usable camera: choose **Pair a phone or
+tablet** on the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
 PC. The simulator must reach the PC's home-network address, so run both on the same network.
 
 ## How it works

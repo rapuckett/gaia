@@ -5,7 +5,7 @@ import { ref, type MessageKey } from '@webui/i18n/registry';
 import { compactNarration, type ActivityRow, type PlanItemStatus } from '@webui/utils/agentActivity.core';
 
 import { useT } from '@/i18n/useT';
-import { Icon, Row, Spinner, Stack, Text } from '@/ui';
+import { FirstLine, Icon, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, CircleAlert, Square } from '@/ui/icons';
 
 const STATUS_LABEL: Record<PlanItemStatus, MessageKey> = {
@@ -15,6 +15,9 @@ const STATUS_LABEL: Record<PlanItemStatus, MessageKey> = {
     stopped: 'activity.planStatus.stopped',
     pending: 'activity.planStatus.pending',
 };
+
+// The small spinner's size, the widest mark: every mark gets this slot, so the texts line up.
+const MARK_SLOT = 20;
 
 function StatusMark({ status }: { status?: PlanItemStatus }) {
     if (status === 'done') return <Icon icon={Check} size="sm" tone="success" />;
@@ -52,7 +55,11 @@ export function PlanChecklist({ step }: { step: ActivityRow }) {
                         align="start"
                         accessibilityRole="text"
                     >
-                        <StatusMark status={status} />
+                        <FirstLine role="label" markHeight={MARK_SLOT}>
+                            <Stack width={MARK_SLOT} align="center" testID="plan-mark">
+                                <StatusMark status={status} />
+                            </Stack>
+                        </FirstLine>
                         <Stack flex={1}>
                             <Text
                                 role="label"

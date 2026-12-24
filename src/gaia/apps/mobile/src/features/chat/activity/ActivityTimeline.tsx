@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    AUTO_APPROVAL, FILTER_MIN_TOOL_ROWS, allCallsFailed, autoApprovalMode, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
+    AUTO_APPROVAL, FILTER_MIN_TOOL_ROWS, allCallsFailed, autoApprovalMode, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stagedRows, stepsSummary, thoughtDurations,
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
@@ -34,6 +34,8 @@ export interface ActivityTimelineProps {
     answer?: string;
     /** What GAIA's eyes settle on for this reply; shown in place of the last folded summary's check mark. */
     finalGlyph?: EyesGlyph;
+    /** The turn ended short of an answer (stopped, failed), so the stage it was on isn't ticked. */
+    stoppedShort?: boolean;
 }
 
 /** A run of this many open steps or more scrolls in a window instead of pushing the chat down. */
@@ -124,14 +126,14 @@ function Thought({ step, live, durationMs, now, testID }: { step: ActivityRow; l
 }
 
 /** What the agent did during a reply: its notes and steps, the finished stretches folded to one line. */
-export function ActivityTimeline({ steps, running = false, awaitingUser = false, answer, finalGlyph = 'brain' }: ActivityTimelineProps) {
+export function ActivityTimeline({ steps, running = false, awaitingUser = false, answer, finalGlyph = 'brain', stoppedShort = false }: ActivityTimelineProps) {
     const t = useT();
     const { space } = useTheme();
     const [openGroups, setOpenGroups] = useState<ReadonlyMap<number, boolean>>(new Map());
     const [nameFilter, setNameFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState<StepStatusFilter>('all');
     const mutable = useMemo(() => [...steps], [steps]);
-    const rows = useMemo(() => consolidateSteps(mutable, running), [mutable, running]);
+    const rows = useMemo(() => stagedRows(mutable, running, stoppedShort), [mutable, running, stoppedShort]);
     const timeline = useMemo(() => toTimeline(rows, answer), [rows, answer]);
     const durations = useMemo(() => thoughtDurations(mutable), [mutable]);
     const now = useNow(running);
