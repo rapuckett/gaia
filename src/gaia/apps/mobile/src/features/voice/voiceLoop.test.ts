@@ -12,7 +12,7 @@ import { translator } from '@/i18n/useT';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 
 import { FakeSpeech } from './fakeSpeech';
-import { createVoiceLoop, ENDPOINT_FLOOR_MS, feedTap, OFFLINE_VOICE_SETTINGS, splitSentences, STANDBY_PAUSE_MS, type VoiceLoopDeps } from './voiceLoop';
+import { ANSWER_TAIL_MS, createVoiceLoop, ENDPOINT_FLOOR_MS, feedTap, OFFLINE_VOICE_SETTINGS, splitSentences, STANDBY_PAUSE_MS, type VoiceLoopDeps } from './voiceLoop';
 
 const en = translator('en');
 const line = (key: Parameters<typeof en.bare>[0]) => en.bare(key);
@@ -406,6 +406,12 @@ describe('the voice loop on the phone', () => {
             return r;
         }
 
+        /** GAIA finishes what she is saying, and the room goes quiet. */
+        async function quiet(r: Rig): Promise<void> {
+            r.speech.finishSpeaking();
+            await jest.advanceTimersByTimeAsync(ANSWER_TAIL_MS);
+        }
+
         it('asks yes or no out loud, and is announced once', async () => {
             const r = await asking();
             expect(spoken(r)).toEqual([line('voice.askYesNo')]);
@@ -414,9 +420,11 @@ describe('the voice loop on the phone', () => {
 
         it('a spoken yes allows, a no denies, anything else asks again and keeps waiting', async () => {
             const r = await asking();
+            await quiet(r);
             await hear(r, 'hmm, let me think');
             expect(spoken(r).at(-1)).toBe(line('voice.yesOrNo'));
             expect(r.answers).toEqual([]);
+            await quiet(r);
             await hear(r, 'yes, go ahead');
             expect(r.answers).toEqual([true]);
             expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('voice.allowed') });
@@ -426,6 +434,72 @@ describe('the voice loop on the phone', () => {
             await hear(n, 'no');
             expect(n.answers).toEqual([false]);
             expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('voice.denied') });
+        });
+
+        it.each([
+            "I need your OK for that.",
+            'OK for that, yes.',
+            'I need your OK for that. Yes or no?',
+            'Sorry, was that a yes or a no?',
+            'Was that a yes?',
+        ])('"%s" never allows, even once she is quiet', async (text) => {
+            const r = await asking();
+            await quiet(r);
+            const said = spoken(r).length;
+            await hear(r, text);
+            expect(r.answers).not.toContain(true);
+            expect(spoken(r)).toHaveLength(said);
+        });
+
+        it.each(['Yes.', 'OK.'])('"%s" begun while she asks is ignored, and can be said again', async (text) => {
+            const r = await asking();
+            await hear(r, text);
+            expect(r.answers).toEqual([]);
+            expect(spoken(r)).toEqual([line('voice.askYesNo')]);
+            expect(state().waiting).toBe(true);
+            await quiet(r);
+            await hear(r, text);
+            expect(r.answers).toEqual([true]);
+        });
+
+        it.each(['Yes.', 'OK.'])('"%s" begun just after she stops is ignored', async (text) => {
+            const r = await asking();
+            r.speech.finishSpeaking();
+            await jest.advanceTimersByTimeAsync(ANSWER_TAIL_MS - 100);
+            await hear(r, text);
+            expect(r.answers).toEqual([]);
+        });
+
+        it('an utterance that begins while she asks and ends after it is ignored', async () => {
+            const r = await asking();
+            r.speech.emitPartial('yes');
+            r.speech.finishSpeaking();
+            // Still talking: each partial holds the pause detector off until well past the tail.
+            for (let ms = 0; ms <= ANSWER_TAIL_MS; ms += 100) {
+                await jest.advanceTimersByTimeAsync(100);
+                r.speech.emitPartial('yes');
+            }
+            r.speech.emitFinal('Yes.');
+            await settle();
+            expect(r.answers).toEqual([]);
+        });
+
+        it('a final with no partial, from a recognizer already on while she spoke, is ignored', async () => {
+            const r = await asking();
+            await hear(r, 'hmm');
+            await quiet(r);
+            r.speech.emitFinal('Yes.');
+            await settle();
+            expect(r.answers).toEqual([]);
+            r.speech.emitFinal('Yes.');
+            await settle();
+            expect(r.answers).toEqual([true]);
+        });
+
+        it('"no" denies while she is still asking', async () => {
+            const r = await asking();
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
         });
 
         it('a question card is answered on screen, with voice.needsYou', async () => {

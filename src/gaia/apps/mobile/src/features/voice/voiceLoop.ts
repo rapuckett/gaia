@@ -11,7 +11,7 @@
 import { Platform } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
-import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from '@webui/voice/conversationRules.core';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, spokenApproval } from '@webui/voice/conversationRules.core';
 import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
 import { classifyChatError } from '@webui/utils/streamErrors.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
@@ -28,6 +28,9 @@ import { voiceErrorText } from './voiceErrors';
 
 /** In standby this long without hearing "Hey GAIA", voice mode pauses like Pause does. */
 export const STANDBY_PAUSE_MS = 5 * 60_000;
+
+/** How long after her voice stops a sound may still be it: the speaker's buffer and the recognizer's lag to its first partial. */
+export const ANSWER_TAIL_MS = 1000;
 
 /** The shortest pause that ends an utterance: a phone's recognizer sends partials less often than the PC's. */
 export const ENDPOINT_FLOOR_MS = 1000;
@@ -156,6 +159,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
+    let quietSince = 0;
+    /** Whether an answer can count: as the recognizer started, and as this utterance's first words arrived. */
+    let clearAtListen = false;
+    let clearAtOnset: boolean | null = null;
     /** The recognizer is on, from a listen call until its final, error or cancel. */
     let listening = false;
     let endpoint: ReturnType<typeof setTimeout> | null = null;
@@ -192,6 +199,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     const pushToTalk = () => get().pushToTalk;
     const wakeWord = () => !!status?.wake_word && !pushToTalk();
     const speaking = () => started.length > ended;
+    /** Whether GAIA has finished asking and the room has been quiet since. */
+    const clearToAnswer = () => asking && queued.length === ended && Date.now() - quietSince >= ANSWER_TAIL_MS;
 
     function emitLevels(): void {
         for (const listener of levelListeners) listener(levels);
@@ -252,6 +261,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (pushToTalk() && !get().holding) return;
         const id = current;
         listening = true;
+        clearAtListen = clearToAnswer();
+        clearAtOnset = null;
         speech.listen({ tag: deps.tag, partials: true }).catch((err: unknown) => {
             if (current !== id) return;
             listening = false;
@@ -282,6 +293,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function onPartial(text: string): void {
         if (!listening) return;
         set({ heard: text, heardPartial: true });
+        if (text.trim()) clearAtOnset ??= clearToAnswer();
         if (speaking() && words(text) >= BARGE_IN_WORDS) {
             bargeIn();
             if (get().phase === 'speaking') set({ phase: 'listening' });
@@ -297,7 +309,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         listening = false;
         levels.mic = 0;
         emitLevels();
-        onFinal(raw);
+        onFinal(raw, clearAtOnset ?? clearAtListen);
         listen();
     }
 
@@ -367,6 +379,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         ended += 1;
         lightCaptions();
         if (speaking() || ended < queued.length) return;
+        quietSince = Date.now();
         levels.speech = 0;
         emitLevels();
         if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
@@ -379,6 +392,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     /** Barge-in: silence GAIA here, and say nothing more of this reply. */
     function bargeIn(): void {
         const talking = queued.length > ended;
+        if (talking) quietSince = Date.now();
         // Forgotten first, so the ends the stop reports aren't taken for the reply finishing.
         queued = [];
         started = [];
@@ -559,7 +573,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (status?.chime) deps.haptic();
     }
 
-    function onFinal(raw: string): void {
+    function onFinal(raw: string, afterSpeech: boolean): void {
         const text = raw.trim();
         set({ heard: text, heardPartial: false });
         if (!text) {
@@ -568,8 +582,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         }
         if (!pushToTalk()) earcon();
         if (get().turnRunning && asking) {
+            const answer = spokenApproval(text, afterSpeech, [t.bare('voice.askYesNo'), t.bare('voice.yesOrNo')]);
+            // Ignored in silence: the card stays, and the phone keeps listening.
+            if (answer === 'ignore') return;
             addRow({ kind: 'user', text });
-            const answer = yesOrNo(text);
             if (answer === null || !host.answerPermission(answer)) {
                 if (answer === null) sayLine('voice.yesOrNo');
                 else setAsking(false);

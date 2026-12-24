@@ -17,6 +17,7 @@ import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { FakeSpeech } from './fakeSpeech';
+import { ANSWER_TAIL_MS } from './voiceLoop';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
 import { VoiceMode } from './VoiceMode';
@@ -185,7 +186,11 @@ describeNative('voice mode on the phone', () => {
         await say(speech, 'Delete the old build logs');
         expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('voice.askYesNo'));
 
+        // Said once her question has been over for a moment.
+        const later = Date.now() + ANSWER_TAIL_MS;
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
         await say(speech, 'yes, go ahead');
+        clock.mockRestore();
         expect(m.client.confirmations).toEqual([expect.objectContaining({ session_id: 'c1', approved: true, always: false, confirm_id: 'c-77' })]);
         expect(m.pcVoiceCalls).toEqual([]);
         await act(async () => reply.next());
