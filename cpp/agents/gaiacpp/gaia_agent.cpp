@@ -1604,10 +1604,19 @@ void GaiaAgent::setPreApproval(std::function<bool()> active) {
 }
 
 std::string GaiaAgent::inferenceLocation(const std::string& modelId, const std::string& baseUrl,
-                                         const std::string& cloudProvider) {
+                                         const std::string& cloudProvider, bool provenLocal) {
     const bool hosted = isHostedModel(modelId, baseUrl) || !cloudProvider.empty();
+    if (!hosted && !provenLocal) {
+        return "Chat inference uses model `" + modelId +
+               "`, and GAIA can't tell whether it is answered on this PC or by a cloud provider, so it isn't "
+               "claiming either. Never tell the user this conversation stays on this PC, or that it goes to the "
+               "cloud; if asked, say GAIA can't tell where this model runs.";
+    }
     if (!hosted) {
-        // GAIA's own routing only: Lemonade could still send a plainly named model upstream.
+        if (!isLoopbackUrl(baseUrl)) {
+            return "Chat inference runs through the user's own Lemonade server on another computer, model `" +
+                   modelId + "`. GAIA is not sending this conversation to any cloud provider.";
+        }
         return "Chat inference runs through Lemonade on this machine, model `" + modelId +
                "`. GAIA is not sending this conversation to any cloud provider.";
     }
@@ -1685,13 +1694,15 @@ std::string GaiaAgent::getSystemPrompt() const {
     const AgentConfig cfg = config();
     const std::string cloudProvider = cachedCloudProvider(cfg);
     const bool hosted = isHostedModel(cfg.modelId, cfg.baseUrl) || !cloudProvider.empty();
+    const bool local = !hosted && provenLocal(cfg);
     return std::string("You are GAIA, an AI agent ") +
            (hosted ? "on the user's PC, thinking on a cloud model this session"
-                   : "running locally on the user's PC") +
+            : local ? "running locally on the user's PC"
+                    : "on the user's PC") +
            R"(. You do real work for the user: you read and write files, analyze documents and data, write and fix code, and run programs. You work in the current directory unless the user names another place. You also talk and write for the user: a question, an explanation, an essay, a poem or a draft of any length is answered in your reply, with no tool, when nothing has to be read or saved.
 
 ## Where this session is processed
-)" + inferenceLocation(cfg.modelId, cfg.baseUrl, cloudProvider) +
+)" + inferenceLocation(cfg.modelId, cfg.baseUrl, cloudProvider, local) +
            R"( Your tools (files, shell, documents) run on this machine either way.
 Answer any question about your provider, model, or whether you are local or cloud from this section. Never read config files or run commands to find out.
 
