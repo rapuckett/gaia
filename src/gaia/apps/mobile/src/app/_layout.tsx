@@ -37,6 +37,7 @@ import { useDirection, useLocaleCode } from '@/i18n/useT';
 import { applyDirection } from '@/platform/direction';
 import { checkSystemLanguage } from '@/state/systemLanguage';
 import { platformFetch } from '@/platform/fetch';
+import { holdSplash, useSplashHandOver } from '@/platform/splash';
 import { preloadFonts } from '@/platform/preloadFonts';
 import { useConnectionStore } from '@/state/connection';
 import { useLocaleStore } from '@/state/locale';
@@ -45,6 +46,7 @@ import { ScreenBannerProvider, UIProvider } from '@/ui';
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 installPush();
+holdSplash();
 preloadFonts();
 void loadNewChatRoom();
 
@@ -99,6 +101,9 @@ export default function RootLayout() {
     }, []);
 
     const localeLoaded = useLocaleStore((s) => s.hydrated);
+    // Until both are read there is nothing to draw but a blank root or a spinner.
+    const pcRead = useConnectionStore((s) => s.restored || s.connection !== null) || Platform.OS === 'web';
+    useSplashHandOver(localeLoaded && pcRead);
     const picked = useLocaleStore((s) => s.locale !== null);
     useQuickActionItems(localeLoaded ? lang : null);
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useMotion } from '@/ui';
 
@@ -47,7 +47,7 @@ export function StartupCover({ upgrading, instant, leaving, onLaid, onGone }: { 
     const [appears] = useState(!instant);
     const opacity = useSharedValue(appears ? 0 : 1);
     useLayoutEffect(() => {
-        if (appears) opacity.set(withTiming(1, { duration: ms }));
+        if (appears) opacity.set(withTiming(1, { duration: ms, reduceMotion: ReduceMotion.Never }));
         // The second frame after the commit can only run once the first was drawn.
         let frame = 0;
         const timer = setTimeout(() => {
@@ -62,7 +62,7 @@ export function StartupCover({ upgrading, instant, leaving, onLaid, onGone }: { 
     }, [appears, ms, onLaid, opacity]);
     useEffect(() => {
         if (!leaving) return undefined;
-        opacity.set(withTiming(0, { duration: ms }));
+        opacity.set(withTiming(0, { duration: ms, reduceMotion: ReduceMotion.Never }));
         const timer = setTimeout(onGone, ms + FADE_MARGIN_MS);
         return () => {
             clearTimeout(timer);

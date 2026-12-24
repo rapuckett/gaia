@@ -99,8 +99,9 @@ export function SetupGate({
     const leave = useCallback(() => setCover((c) => c && { ...c, leaving: true }), []);
     const uncover = useCallback(() => setCover(null), []);
     const heldTooLong = useLasted(cover !== null, STARTUP_HELD_MS);
-    const held = useStartupHoldStore((s) => s.held) && !heldTooLong;
+    const held = useStartupHoldStore((s) => s.held || s.chat) && !heldTooLong;
     const covered = cover !== null && !cover.leaving;
+    useLayoutEffect(() => useStartupHoldStore.setState({ up: covered }), [covered]);
     // The app mounts beneath the startup screen, which takes a slow phone a second: neither the limit nor the fade waits for it then.
     const under = (shown: ReactNode) => (
         <>

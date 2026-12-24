@@ -177,7 +177,8 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
 
     it('new-chat-warmup shows the progress line', async () => {
         await open('composer', { state: 'new-chat-warmup' });
-        expect(await screen.findByText(/Gemma 4 E4B/, opts)).toBeTruthy();
+        // The line only comes for a wait long enough to read.
+        expect(await screen.findByText(/Gemma 4 E4B/, opts, { timeout: 4_000 })).toBeTruthy();
     });
 
     it('new-chat-send-error puts the opening message back in the box', async () => {
