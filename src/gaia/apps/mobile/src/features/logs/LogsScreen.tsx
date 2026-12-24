@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useLogSources, type LogSource } from '@/data';
 import { formatSize } from '@webui/utils/format';
 import { serverText, useT } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 import { Divider, Notice, Screen, Select, Stack } from '@/ui';
 import { Archive, FileText } from '@/ui/icons';
 
@@ -31,11 +32,22 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
         if (initialSource !== undefined) setSource(initialSource);
     }
     const [picked, setPicked] = useState<{ source: LogSource; file: string } | null>(null);
-    const sources = useLogSources(active);
+    const demo = useInDemo();
+    const sources = useLogSources(active && !demo);
     const files = sources.data?.sources.find((s) => s.id === source)?.files ?? [];
     const file = picked?.source === source ? picked.file : (files[0]?.name ?? null);
+    const header = <SettingsHeader title={t('logs.title')} backLabel={t('setup.back')} onBack={onBack} />;
+    if (demo) {
+        return (
+            <Screen header={header}>
+                <Stack paddingX="lg" paddingY="md">
+                    <Notice tone="info" message={t('mobileApp.noPc.needs')} testID="logs-need-pc" />
+                </Stack>
+            </Screen>
+        );
+    }
     return (
-        <Screen scroll header={<SettingsHeader title={t('logs.title')} backLabel={t('setup.back')} onBack={onBack} />}>
+        <Screen scroll header={header}>
             <LogTabs value={source} onChange={setSource} />
             <Stack gap="lg" paddingX="lg" paddingY="md">
                 {sources.isError ? (

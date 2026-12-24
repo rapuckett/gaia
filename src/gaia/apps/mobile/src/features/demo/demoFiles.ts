@@ -22,6 +22,8 @@ const DAY_MS = 86_400_000;
 
 const extensionOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '');
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+/** The top of the sample PC, where the file browser's first crumb leads. */
+const ROOT = folderOf(DOCUMENTS);
 const gone = () => new GaiaApiError(404, 'This file is no longer in the demo.', undefined, undefined, { message: 'This file is no longer in the demo.', status: 'gone' });
 
 /** The sample PC's files and its document library, in memory. */
@@ -139,13 +141,19 @@ export class DemoFiles {
         return [...leases, ...texts].map((f) => ({ ...f, name: documentName(f.path), type: 'file' as const, extension: extensionOf(f.path) }));
     }
 
-    private browse(path: string): BrowseResponse {
-        if (path !== DOCUMENTS && path !== HOME_FOLDER) throw gone();
-        const home = { name: documentName(HOME_FOLDER), path: HOME_FOLDER, type: 'folder' as const, size: 0, extension: null, modified: null };
+    private browse(asked: string): BrowseResponse {
+        // The file browser's crumbs put a slash before the first folder.
+        const path = asked.replace(/^\/~/, '~');
+        const inside: Record<string, string[]> = { [ROOT]: [DOCUMENTS], [DOCUMENTS]: [HOME_FOLDER], [HOME_FOLDER]: [] };
+        const folders = inside[path];
+        if (!folders) throw gone();
         return {
             current_path: path,
-            parent_path: path === HOME_FOLDER ? DOCUMENTS : null,
-            entries: [...(path === DOCUMENTS ? [home] : []), ...this.entries().filter((f) => folderOf(f.path) === path)],
+            parent_path: path === ROOT ? null : folderOf(path),
+            entries: [
+                ...folders.map((folder) => ({ name: documentName(folder), path: folder, type: 'folder' as const, size: 0, extension: null, modified: null })),
+                ...this.entries().filter((f) => folderOf(f.path) === path),
+            ],
             quick_links: [{ name: 'Documents', path: DOCUMENTS, icon: 'documents' }],
         };
     }

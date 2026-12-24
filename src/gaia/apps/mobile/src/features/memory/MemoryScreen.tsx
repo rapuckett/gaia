@@ -19,6 +19,8 @@ import { MemoryScrollContext } from './revealNotice';
 import { MEMORY_TABS, type MemoryTabKey } from './tabs';
 import { useMemoryNotice } from './useMemoryNotice';
 
+const SHOWN_REFRESH_MS = 400;
+
 export interface MemoryScreenProps {
     onBack: () => void;
     /** Opens a chat from the conversation history. */
@@ -46,7 +48,8 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const pullToRefresh = async () => {
         setRefreshing(true);
         try {
-            await refresh();
+            // A PC that answers at once would turn the icon for a frame, too short to see.
+            await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, SHOWN_REFRESH_MS))]);
         } finally {
             setRefreshing(false);
         }

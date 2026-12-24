@@ -3,6 +3,7 @@
 
 import { WHEN_PRESETS } from '@webui/utils/scheduleForm.core';
 
+import { breadcrumbs } from '@/features/files/fileBrowserModel';
 import { useLocaleStore } from '@/state/locale';
 
 import { createDemoClient } from './demoClient';
@@ -78,6 +79,8 @@ describe('files in the demo', () => {
         expect(top.current_path).toBe(DOCUMENTS);
         expect(top.entries.map((e) => e.name)).toEqual(expect.arrayContaining(['Home', 'Maple-Street-lease.pdf', 'tools.txt']));
         expect((await client.browseFiles(null, HOME_FOLDER)).parent_path).toBe(DOCUMENTS);
+        const reached = await Promise.all(breadcrumbs(HOME_FOLDER).map((crumb) => client.browseFiles(null, crumb.path)));
+        expect(reached.map((r) => r.current_path)).toEqual(['~', DOCUMENTS, HOME_FOLDER]);
         await expect(client.browseFiles(null, '/etc')).rejects.toMatchObject({ status: 404 });
         expect((await client.searchFiles('demo-garden', 'lease', '.pdf', 10)).total).toBe(2);
         await client.uploadDocumentByPath(`${DOCUMENTS}/tools.txt`, 'demo-garden');

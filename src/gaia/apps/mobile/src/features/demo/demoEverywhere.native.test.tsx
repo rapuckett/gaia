@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ComponentType, ReactNode } from 'react';
+import { Linking, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@webui/i18n/translator';
@@ -11,8 +12,11 @@ import { translator } from '@webui/i18n/translator';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AttachButton } from '@/features/composer/AttachButton';
 import { LIBRARY_ROUTE, PAIRING_ROUTES, ROUTES } from '@/features/nav/routes';
+import { SECTION_ORDER } from '@/features/settings/sections';
 import { useDemoStore } from '@/state/demo';
-import { HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
+import { CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
+import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
+import { useAppearance } from '@/ui/theme/appearanceStore';
 
 import { createDemoClient } from './demoClient';
 import { DemoConnect } from './DemoConnect';
@@ -24,18 +28,35 @@ import { PairingRoute } from './PairingRoute';
 let mockParams: Record<string, string> = {};
 
 jest.mock('expo-router', () => {
-    const router = { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => false, canDismiss: () => false, dismissAll: jest.fn(), setParams: jest.fn() };
+    const router = { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => false, canDismiss: () => false, dismissAll: jest.fn(), dismissTo: jest.fn(), setParams: jest.fn() };
+    const openDrawer = jest.fn();
     return {
         router,
+        openDrawer,
         useRouter: () => router,
         useIsFocused: () => true,
         usePathname: () => '/',
         useSegments: () => [],
         useLocalSearchParams: () => mockParams,
         useGlobalSearchParams: () => mockParams,
-        useNavigation: () => ({ openDrawer: jest.fn(), addListener: () => () => undefined, setOptions: jest.fn(), getState: () => ({ routes: [] }), dispatch: jest.fn() }),
+        useNavigation: () => ({ openDrawer, addListener: () => () => undefined, setOptions: jest.fn(), getState: () => ({ routes: [] }), dispatch: jest.fn() }),
         useFocusEffect: jest.fn(),
         Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement(jest.requireActual('react-native').Text, null, `to ${href}`),
+    };
+});
+jest.mock('@/features/voice/pairRoute', () => ({ openPairing: async () => jest.requireMock('expo-router').router.push('/pair') }));
+const mockShared = jest.fn(async () => undefined);
+jest.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsync: mockShared }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: async () => true, getStringAsync: async () => '', hasStringAsync: async () => false }));
+const mockRefused: string[] = [];
+jest.mock('./refusal', () => {
+    const real = jest.requireActual('./refusal');
+    return {
+        ...real,
+        refusal: (method: string) => {
+            mockRefused.push(method);
+            return real.refusal(method);
+        },
     };
 });
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
@@ -48,7 +69,7 @@ const PAGES: Record<string, { load: () => { default: ComponentType }; params?: R
     schedules: [{ load: () => require('@/app/schedules') }],
     settings: [
         { load: () => require('@/app/settings/index') },
-        { load: () => require('@/app/settings/[section]'), params: { section: 'general' } },
+        ...SECTION_ORDER.map((section) => ({ load: () => require('@/app/settings/[section]'), params: { section } })),
         { load: () => require('@/app/settings/licenses/index') },
     ],
     [LIBRARY_ROUTE]: [
@@ -71,6 +92,10 @@ const AWAY: Record<string, () => { default: ComponentType }> = {
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const t = translator('en');
+const { router, openDrawer } = jest.requireMock<{ router: Record<string, jest.Mock>; openDrawer: jest.Mock }>('expo-router');
+const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async () => undefined as never);
+const { palette, custom } = useAppearance.getInitialState();
+const RED = (['light', 'dark'] as const).flatMap((scheme) => { const { danger, dangerDim } = withDerivedColors(themeColors(scheme, palette, custom)); return [danger, dangerDim]; });
 const NO_WAIT = { step: 0, word: 0 };
 let queries: QueryClient;
 const network = jest.fn(() => Promise.reject(new Error('the demo asked the network')));
@@ -82,7 +107,9 @@ function App({ children }: { children: ReactNode }) {
             <QueryClientProvider client={queries}>
                 <GaiaClientProvider client={createDemoClient(NO_WAIT)}>
                     <HeaderTagProvider tag={<DemoPill />}>
-                        <UIProvider>{children}</UIProvider>
+                        <CalmFailures on>
+                            <UIProvider>{children}</UIProvider>
+                        </CalmFailures>
                     </HeaderTagProvider>
                 </GaiaClientProvider>
             </QueryClientProvider>
@@ -90,10 +117,56 @@ function App({ children }: { children: ReactNode }) {
     );
 }
 
+const TAPPABLE = ['button', 'switch', 'checkbox', 'radio', 'tab', 'menuitem', 'link'] as const;
+
+/** Taps whose answer this test can't see, and what the person sees instead. */
+const UNSEEN: Record<string, string> = {
+    Go: 'the folder picker already lists the folder in its path field',
+    'session-copy-id': 'its icon turns into a check for a moment, and icons are not drawn in this test',
+    Documents: 'a quick link to the folder the list already shows',
+};
+
+type Node = ReturnType<typeof screen.getByRole>;
+
+const nameOf = (node: Node) => String(node.props.testID ?? node.props.accessibilityLabel ?? within(node).queryAllByText(/./).map((n) => n.props.children).join(' '));
+const isDisabled = (node: Node) => !!(node.props['aria-disabled'] || node.props.accessibilityState?.disabled);
+/** What is already picked stays picked. */
+const chosen = (node: Node) => !!(node.props['aria-checked'] || node.props['aria-selected'] || node.props.accessibilityState?.selected || node.props.accessibilityState?.checked);
+
+/** What the person can see, and where the app was sent. */
+const plain = (key: string, value: unknown) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+    // Host nodes only: a prop can hold a React element or a ref, which lead back to the whole tree.
+    const kind = (value as { $$typeof?: symbol }).$$typeof;
+    if (kind ? kind !== Symbol.for('react.test.json') : value.constructor !== Object) return undefined;
+    return key.startsWith('_') ? undefined : value;
+};
+const seen = () => JSON.stringify([screen.toJSON(), Object.values(router).map((f) => f.mock?.calls.length), openDrawer.mock.calls.length, openURL.mock.calls.length, mockShared.mock.calls.length], plain);
+
+const REFUSALS = (['needs.pair', 'needs.keys', 'needs.models', 'needs.attach'] as const).map((k) => t(`mobileApp.demo.${k}`)).concat(t('mobileApp.noPc.needs'));
+
+/** What the demo refused since the last call, when no text on the screen says that it needs the PC. */
+function refusedInSilence(): string[] {
+    const refused = mockRefused.splice(0);
+    return REFUSALS.some((text) => screen.queryAllByText(text, { exact: false }).length > 0) ? [] : refused;
+}
+
+/** Refusals shown in red: the text itself, or the box around it. */
+function redRefusals(): string[] {
+    return REFUSALS.flatMap((text) => screen.queryAllByText(text, { exact: false })).flatMap((node) => {
+        for (let n: Node | null = node, up = 0; n && up < 6; n = n.parent as Node | null, up++) {
+            const style = StyleSheet.flatten(n.props.style) as { color?: string; backgroundColor?: string } | undefined;
+            if (RED.some((c) => c === style?.color || c === style?.backgroundColor)) return [nameOf(node)];
+        }
+        return [];
+    });
+}
+
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
 beforeEach(() => {
     mockParams = {};
+    mockRefused.length = 0;
     jest.clearAllMocks();
     global.fetch = network as never;
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -112,7 +185,7 @@ describe('the Demo pill', () => {
         expect([...Object.keys(PAGES), ...Object.keys(AWAY)].sort()).toEqual([...open].sort());
     });
 
-    const pages = Object.entries(PAGES).flatMap(([route, list]) => list.map((page, i) => ({ name: `${route} ${i}`, ...page })));
+    const pages = Object.entries(PAGES).flatMap(([route, list]) => list.map((page, i) => ({ name: `${route} ${page.params?.section ?? i}`, ...page })));
     it.each(pages)('shows on $name', async ({ load, params }) => {
         mockParams = params ?? {};
         const Page = load().default;
@@ -121,20 +194,36 @@ describe('the Demo pill', () => {
         expect(screen.getAllByTestId('demo-pill').length).toBeGreaterThan(0);
     });
 
-    it.each(pages)('takes a tap on everything on $name without breaking', async ({ load, params }) => {
+    it.each(pages)('answers every tap on $name', async ({ load, params }) => {
         mockParams = params ?? {};
         useDemoStore.setState({ introSeen: true });
         const Page = load().default;
         await render(<App><Page /></App>);
         await settle();
-        const count = screen.queryAllByRole('button').length;
-        for (let i = 0; i < count; i++) {
-            const button = screen.queryAllByRole('button')[i];
-            // The demo's own buttons lead out of it, and have their tests below.
-            if (!button || String(button.props.testID).startsWith('demo-')) continue;
-            await fireEvent.press(button);
-            await settle();
+        const silent = new Set<string>();
+        const pressed = new Set<string>();
+        const unexplained = new Set(refusedInSilence().map((method) => `opening the page: ${method}`));
+        for (const role of TAPPABLE) {
+            const count = screen.queryAllByRole(role).length;
+            for (let i = 0; i < count; i++) {
+                const target = screen.queryAllByRole(role)[i];
+                if (!target) continue;
+                const name = nameOf(target);
+                // The demo's own buttons lead out of it, and have their tests below.
+                const id = target.props.testID as string | undefined;
+                // A row that appears moves the others along, so one could be pressed twice.
+                if (id?.startsWith('demo-') || isDisabled(target) || (id && pressed.has(id))) continue;
+                if (id) pressed.add(id);
+                const before = seen();
+                await fireEvent.press(target);
+                await settle();
+                if (seen() === before && !chosen(target)) silent.add(name);
+                for (const method of refusedInSilence()) unexplained.add(`${name}: ${method}`);
+                expect(redRefusals()).toEqual([]);
+                expect(seen()).not.toContain('"secureTextEntry":true');
+            }
         }
+        expect({ silent: [...silent].filter((name) => !(name in UNSEEN)), unexplained: [...unexplained] }).toEqual({ silent: [], unexplained: [] });
         expect(screen.queryByText(t('errorBoundary.title'))).toBeNull();
         expect(useDemoStore.getState().phase).toBe('on');
     });
@@ -143,6 +232,15 @@ describe('the Demo pill', () => {
         const Page = AWAY[route]!().default;
         await render(<App><Page /></App>);
         expect(screen.getByText('to /')).toBeTruthy();
+    });
+
+    it('is small, but takes a tap 44 pt tall', async () => {
+        await render(<App><DemoPillHost /></App>);
+        const pill = screen.getByRole('button', { name: t('mobileApp.demo.pillLabel') });
+        await fireEvent(screen.queryByTestId('demo-pill-clip') ?? pill, 'layout', { nativeEvent: { layout: { width: 50, height: 24 } } });
+        expect(StyleSheet.flatten(pill.props.style).minHeight).toBeUndefined();
+        const { top, bottom } = screen.getByTestId('demo-pill').props.hitSlop;
+        expect(24 + top + bottom).toBeGreaterThanOrEqual(44);
     });
 
     it('shows on a sheet, with or without a title, but not on its own', async () => {
@@ -182,7 +280,7 @@ describe('what the demo says', () => {
         await render(<App><DemoIntro /></App>);
         expect(screen.getByText(t('mobileApp.demo.body'))).toBeTruthy();
         await fireEvent.press(screen.getByLabelText(t('banner.dismiss')));
-        expect(useDemoStore.getState().introSeen).toBe(true);
+        await waitFor(() => expect(useDemoStore.getState().introSeen).toBe(true));
     });
 
     it('is left from Settings, and that row is there only in the demo', async () => {
@@ -205,6 +303,17 @@ describe('what the demo says', () => {
         await fireEvent.press(screen.getByTestId('c', { includeHiddenElements: true }));
         expect(screen.getByTestId('c-needs-pc', { includeHiddenElements: true })).toBeTruthy();
         expect(screen.getByText(t('mobileApp.demo.needs.attach'))).toBeTruthy();
+    });
+
+    it('takes a long paste as typed text, and offers no file for it, which would be written to disk', async () => {
+        mockParams = { id: 'demo-garden' };
+        const Page = PAGES['chat/[id]']![0]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        const long = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
+        await fireEvent.changeText(screen.getByTestId('composer-input'), long);
+        expect(screen.queryByTestId('composer-paste-offer')).toBeNull();
+        expect(screen.getByTestId('composer-input').props.value).toBe(long);
     });
 
     it('names what each kind of refused call needs, and asks before leaving only after a change', async () => {
