@@ -11,7 +11,7 @@ import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -306,7 +306,9 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
             {line?.kind === 'folder' ? (
                 <Notice tone={line.added ? 'success' : 'info'} role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} dismissLabel={t('docs.dismissFolder')} />
             ) : null}
-            {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} onDismiss={() => setLine(null)} /> : null}
+            <Presence show={line?.kind === 'canceled'}>
+                {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} onDismiss={() => setLine(null)} /> : null}
+            </Presence>
             {line?.kind === 'unsupported' ? <Notice tone="warning" message={line.message} onDismiss={() => setLine(null)} /> : null}
             {line?.kind === 'unreadable' || line?.kind === 'picker' ? (
                 <Notice tone="danger" message={line.message} onDismiss={() => setLine(null)} />
