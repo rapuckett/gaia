@@ -8,6 +8,7 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useSystemStatus } from '@/data';
 import { useCheckAgain } from '@/features/banners/useCheckAgain';
+import { useComposerQueueStore, waitingCount } from '@/features/composer/composerQueue';
 import { offlineEngineAvailable, someModelFits, downloadedModel, hydrateOfflineStore, useOfflineStore } from '@/features/offline/offlineStore';
 import { usePcLastReached } from '@/features/pairing/pairedPcs';
 import { hasTailnetRoute, useActiveConnection } from '@/features/pairing/routes';
@@ -73,6 +74,7 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
     const connection = useActiveConnection();
     const pc = usePcName();
     const lastReached = usePcLastReached();
+    const waiting = useComposerQueueStore((s) => waitingCount(s.byChat));
     const reached = lastReached.data?.[connection?.pcId ?? ''];
     const readLast = lastReached.refetch;
     const { checking, checkAgain } = useCheckAgain('unreachable', useSystemStatus().refetch);
@@ -137,7 +139,13 @@ function UnreachableSheet({ open, onClose }: { open: boolean; onClose: () => voi
                         {t.compose((say) => say('mobileApp.unreachable.lastConnected', { time: formatRelativeDate(reached, t) }))}
                     </Text>
                 ) : null}
-                {/* A count of messages waiting for the PC goes here, as one more muted line. */}
+                <Presence show={waiting > 0}>
+                    {waiting > 0 ? (
+                        <Text role="label" tone="muted" testID="unreachable-waiting">
+                            {t.plural('mobileApp.unreachable.waiting', waiting)}
+                        </Text>
+                    ) : null}
+                </Presence>
             </Stack>
         </Sheet>
     );

@@ -6207,6 +6207,8 @@ const messages: Messages = {
     'mobileApp.unreachable.body': "Tu PC puede estar apagada, suspendida o en otra red. GAIA sigue intentando.",
     'mobileApp.unreachable.bodyTailscale': "Tu PC puede estar apagada o suspendida, o Tailscale puede estar desactivado en este celular o en la PC. GAIA sigue intentando.",
     'mobileApp.unreachable.lastConnected': "Última conexión: {time}",
+    'mobileApp.unreachable.waiting.one': '1 mensaje se enviará cuando tu PC vuelva a estar disponible.',
+    'mobileApp.unreachable.waiting.other': '{n} mensajes se enviarán cuando tu PC vuelva a estar disponible.',
     'mobileApp.unreachable.checking': "Revisando…",
     'mobileApp.unreachable.still': "Todavía no se puede llegar a ella.",
     'mobileApp.unreachable.yourPc': "tu PC",

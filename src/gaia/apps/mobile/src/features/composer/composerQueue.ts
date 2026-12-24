@@ -114,6 +114,9 @@ function change(chat: string, edit: (items: HeldMessage[]) => HeldMessage[]): vo
 
 const itemsOf = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? NONE;
 
+/** Messages, in every chat, that go out by themselves; one shown as Not sent waits for the person instead. */
+export const waitingCount = (byChat: QueueState['byChat']) => Object.values(byChat).flat().filter((m) => m.state === 'queued').length;
+
 /** GAIA no longer has this chat (deleted), so its queue can never be sent: dropped, as the PC does. */
 function dropGone(chat: string): void {
     console.warn(`Chat ${chat} no longer exists; dropping its queued messages`);

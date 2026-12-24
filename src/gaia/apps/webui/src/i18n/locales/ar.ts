@@ -51,6 +51,8 @@ const messages: Messages = {
     'mobileApp.unreachable.body': "قد يكون حاسوبك مطفأً أو في وضع السكون أو على شبكة أخرى. يواصل GAIA المحاولة.",
     'mobileApp.unreachable.bodyTailscale': "قد يكون حاسوبك مطفأً أو في وضع السكون، أو قد يكون Tailscale متوقفًا على هذا الهاتف أو على الحاسوب. يواصل GAIA المحاولة.",
     'mobileApp.unreachable.lastConnected': "آخر اتصال {time}",
+    'mobileApp.unreachable.waiting.one': 'ستُرسل رسالة واحدة عند عودة حاسوبك.',
+    'mobileApp.unreachable.waiting.other': 'ستُرسل {n} رسائل عند عودة حاسوبك.',
     'mobileApp.unreachable.checking': "جارٍ التحقق…",
     'mobileApp.unreachable.still': "لا يزال الوصول متعذرًا.",
     'mobileApp.unreachable.yourPc': "حاسوبك",

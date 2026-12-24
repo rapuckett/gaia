@@ -48,6 +48,8 @@ const messages: Messages = {
     'mobileApp.unreachable.body': "Dein PC ist vielleicht aus, im Ruhezustand oder in einem anderen Netzwerk. GAIA versucht es weiter.",
     'mobileApp.unreachable.bodyTailscale': "Dein PC ist vielleicht aus oder im Ruhezustand, oder Tailscale ist auf diesem Handy oder dem PC aus. GAIA versucht es weiter.",
     'mobileApp.unreachable.lastConnected': "Zuletzt verbunden {time}",
+    'mobileApp.unreachable.waiting.one': '1 Nachricht wird gesendet, sobald dein PC wieder da ist.',
+    'mobileApp.unreachable.waiting.other': '{n} Nachrichten werden gesendet, sobald dein PC wieder da ist.',
     'mobileApp.unreachable.checking': "Wird geprüft…",
     'mobileApp.unreachable.still': "Immer noch nicht erreichbar.",
     'mobileApp.unreachable.yourPc': "PC",

@@ -52,6 +52,8 @@ export const enMessages = {
     'mobileApp.unreachable.body': "Your PC may be off, asleep or on another network. GAIA keeps trying.",
     'mobileApp.unreachable.bodyTailscale': "Your PC may be off or asleep, or Tailscale may be off on this phone or the PC. GAIA keeps trying.",
     'mobileApp.unreachable.lastConnected': "Last connected {time}",
+    'mobileApp.unreachable.waiting.one': '1 message will send when your PC is back.',
+    'mobileApp.unreachable.waiting.other': '{n} messages will send when your PC is back.',
     'mobileApp.unreachable.checking': "Checking…",
     'mobileApp.unreachable.still': "Still can't reach it.",
     'mobileApp.unreachable.yourPc': "your PC",
