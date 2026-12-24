@@ -9,7 +9,7 @@ import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
 import { useAppActivity } from '@/state/appActivity';
 import { answerConsent, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
-import { Button, Notice, Presence, Sheet, Stack, Text } from '@/ui';
+import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
 
 import { rememberedAs } from './guard';
@@ -65,7 +65,14 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                 {cloud || about !== 'file' ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (
-                            <Text key={what} role="body">{`• ${t(`mobileApp.cloudConsent.gets.${what}`)}`}</Text>
+                            <Stack key={what} accessible accessibilityLabel={t(`mobileApp.cloudConsent.gets.${what}`)}>
+                                <Row gap="sm" align="start">
+                                    <Text role="body">•</Text>
+                                    <Stack flex={1}>
+                                        <Text role="body">{t(`mobileApp.cloudConsent.gets.${what}`)}</Text>
+                                    </Stack>
+                                </Row>
+                            </Stack>
                         ))}
                     </Stack>
                 ) : null}
