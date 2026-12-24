@@ -51,14 +51,15 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 // The icon carries the tone with the color, so it never rests on color alone.
-export function Notice({ tone: asked, title, message, detail, action, onDismiss, dismissLabel, role, variant = 'tint', busy, children, testID }: NoticeProps) {
+export function Notice({ tone, title, message, detail, action, onDismiss, dismissLabel, role, variant = 'tint', busy, children, testID }: NoticeProps) {
     const t = useT();
     const calm = useCalmFailures();
-    const tone = calm && asked === 'danger' ? 'info' : asked;
+    // Only the color: a failure keeps its icon and is still announced.
+    const shade = calm && tone === 'danger' ? 'info' : tone;
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
-    const bar = { info: colors.accentSolid, warning: colors.accentYellow, danger: colors.danger, success: colors.accentGreen }[tone];
-    const bg = { info: colors.accentDim2, warning: colors.accentYellowDim, danger: colors.dangerDim, success: colors.accentGreenDim }[tone];
+    const bar = { info: colors.accentSolid, warning: colors.accentYellow, danger: colors.danger, success: colors.accentGreen }[shade];
+    const bg = { info: colors.accentDim2, warning: colors.accentYellowDim, danger: colors.dangerDim, success: colors.accentGreenDim }[shade];
     const card = variant === 'card';
     // On iOS an accessible ancestor swallows its children, so with buttons only the text block is one element.
     const hasControls = !!action || !!onDismiss || children != null;
@@ -82,12 +83,12 @@ export function Notice({ tone: asked, title, message, detail, action, onDismiss,
         >
             <Row gap="md" align="start">
                 <FirstLine role={title ? 'ui' : 'label'}>
-                    {busy ? <Spinner size="sm" tone={ICON_TONE[tone]} /> : <Icon icon={ICONS[tone]} size="md" tone={ICON_TONE[tone]} />}
+                    {busy ? <Spinner size="sm" tone={ICON_TONE[shade]} /> : <Icon icon={ICONS[tone]} size="md" tone={ICON_TONE[shade]} />}
                 </FirstLine>
                 <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                     <View {...(hasControls ? semantics : {})} style={{ gap: space.xs }}>
                         {title ? (
-                            <Text role="ui" weight="semibold" tone={card ? ICON_TONE[tone] : undefined}>
+                            <Text role="ui" weight="semibold" tone={card ? ICON_TONE[shade] : undefined}>
                                 {title}
                             </Text>
                         ) : null}

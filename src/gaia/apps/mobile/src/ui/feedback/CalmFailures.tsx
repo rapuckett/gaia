@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 const CalmContext = createContext(false);
 
-/** Below this, while `on`, a failure's notice and error state use a neutral look: nothing there can really fail. */
+/** Below this, while `on`, a failure's notice and error state use a neutral color. The icon and what a screen reader says stay. */
 export function CalmFailures({ on, children }: { on: boolean; children?: ReactNode }) {
     return <CalmContext.Provider value={on}>{children}</CalmContext.Provider>;
 }

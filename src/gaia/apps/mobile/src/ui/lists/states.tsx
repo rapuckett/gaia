@@ -9,7 +9,7 @@ import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { Spinner } from '../controls/Spinner';
 import { useCalmFailures } from '../feedback/CalmFailures';
-import { CircleAlert, Info } from '../icons';
+import { CircleAlert } from '../icons';
 import { Row, Stack } from '../layout/layout';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -61,7 +61,7 @@ export function ErrorState({ title, message, detail, action, onRetry }: StatePro
     return (
         <Centered>
             <Stack gap="md" align="center">
-                <Icon icon={calm ? Info : CircleAlert} size="lg" tone={calm ? 'muted' : 'danger'} />
+                <Icon icon={CircleAlert} size="lg" tone={calm ? 'muted' : 'danger'} />
                 <Text role="title" weight="semibold" align="center" accessibilityRole="alert">
                     {title ?? t('msg.error')}
                 </Text>
