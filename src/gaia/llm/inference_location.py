@@ -79,9 +79,21 @@ class InferenceLocation:
     remote: bool
     """True when the conversation leaves this machine to be answered."""
 
+    unknown: bool = False
+    """True when nothing proves it stays on this PC and nothing says it leaves."""
+
+    @property
+    def place(self) -> str:
+        """``cloud``, ``this_pc`` or ``unknown``: the vocabulary of ``default_model_place``."""
+        if self.remote:
+            return "cloud"
+        return "unknown" if self.unknown else "this_pc"
+
     @property
     def display(self) -> str:
         """Human name for the provider, for a prompt or a status line."""
+        if self.unknown:
+            return "Lemonade"
         return display_name(self.provider)
 
     @property
@@ -99,6 +111,11 @@ class InferenceLocation:
         The user-facing half of :meth:`describe`: one line for the TUI and the
         Agent UI. ``describe`` stays the system prompt's fuller wording.
         """
+        if self.unknown:
+            return (
+                "(GAIA can't tell whether it runs on this PC or with a cloud "
+                "provider)."
+            )
         if not self.remote:
             return (
                 "on this machine. GAIA is not sending this conversation to any "
@@ -116,6 +133,14 @@ class InferenceLocation:
 
     def describe(self) -> str:
         """One sentence naming the destination, honest about what is local."""
+        if self.unknown:
+            return (
+                f"Chat inference uses model `{self.model}`, and GAIA can't tell "
+                "whether it is answered on this PC or by a cloud provider, so it "
+                "isn't claiming either. Never tell the user this conversation "
+                "stays on this PC, or that it goes to the cloud; if asked, say "
+                "GAIA can't tell where this model runs."
+            )
         if not self.remote:
             # "GAIA is not sending it anywhere", not "it cannot go anywhere":
             # Lemonade can itself be configured to route a plainly-named model
@@ -176,6 +201,9 @@ def resolve_inference_location(
     ``effective_model``, not the configured local id, which differs whenever a
     remote backend is selected.
 
+    A model that is neither cloud nor proven local (:func:`runs_on_this_pc`) comes
+    back ``unknown=True``; the prompt and notices then claim neither place.
+
     ``cloud_provider_lookup`` is the live client's own classifier when there is
     one (``LemonadeProvider.cloud_model_provider``), which reads the catalog
     metadata and so recognises a provider discovered at runtime. Without it the
@@ -189,7 +217,25 @@ def resolve_inference_location(
     provider = _ask(cloud_provider_lookup, model_id)
     if provider:
         return InferenceLocation(provider, model_id, remote=True)
-    return InferenceLocation("lemonade", model_id, remote=False)
+    if _proven_local(model_id):
+        return InferenceLocation("lemonade", model_id, remote=False)
+    return InferenceLocation("lemonade", model_id, remote=False, unknown=True)
+
+
+def _proven_local(model_id: str) -> bool:
+    """Whether *model_id* is proven to run on this PC; False when nothing can say.
+
+    A catalog that can't be read, or a hybrid whose settings are unusable, is
+    an unknown place, never a local one.
+    """
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    try:
+        return runs_on_this_pc(model_id)
+    except (LemonadeClientError, HybridConfigError) as exc:
+        logger.warning("Can't tell where %s runs: %s", model_id, exc)
+        return False
 
 
 def known_cloud_provider(model_id: str) -> str | None:

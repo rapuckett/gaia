@@ -199,7 +199,7 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
         standbyPauseMs: scene.standbyPauseMs,
     });
     const feed = (...events: StreamEvent[]) => {
-        for (const e of events) if (tap) feedTap(tap, e);
+        for (const e of events) if (tap) feedTap(tap, e, t);
     };
     return { speech, loop: { ...loop, feed } };
 }

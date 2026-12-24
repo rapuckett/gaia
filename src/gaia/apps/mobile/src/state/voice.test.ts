@@ -15,9 +15,9 @@ describe('voice state', () => {
 
     it('begin opens a fresh session and keeps what is known about the mic', () => {
         get().setMicPermission('granted');
-        useVoiceStore.setState({ heard: 'old', tools: 3, error: { code: 'session_lost' } as never });
+        useVoiceStore.setState({ heard: 'old', waiting: true, error: { code: 'session_lost' } as never });
         get().begin('s1', { pushToTalk: true });
-        expect(get()).toMatchObject({ open: true, sessionId: 's1', phase: 'warming', heard: '', tools: 0, error: null, pushToTalk: true, micPermission: 'granted' });
+        expect(get()).toMatchObject({ open: true, sessionId: 's1', phase: 'warming', heard: '', waiting: false, error: null, pushToTalk: true, micPermission: 'granted' });
     });
 
     it('pause records why, keeps the last words, and resume warms up again', () => {

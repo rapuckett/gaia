@@ -129,6 +129,15 @@ describeNative('permission card, the cue for a ticked Keep for every chat', () =
         expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
     });
 
+    it("never renders for a connector's tool, whose answer stays in this chat", async () => {
+        setHeight(568);
+        const connector = { ...PROMPT, tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpTool: 'tide_height', alwaysScope: 'tide_height (tides)' };
+        await render(<PermissionPrompt prompt={connector} everywhere onEverywhere={() => {}} onAnswer={() => {}} />, { wrapper });
+        expect(screen.getByTestId('perm-always')).toBeTruthy();
+        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
+        expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+    });
+
     it('never renders on a regular window, where Keep sits in the card', async () => {
         setHeight(844);
         await render(<Stateful />, { wrapper });
