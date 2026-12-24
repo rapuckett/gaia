@@ -166,6 +166,7 @@ export class FakeSpeech implements GaiaSpeech {
         for (const id of [...this.speaking]) this.endUtterance(id);
     }
 
+    addListener(e: 'speechStart', cb: () => void): { remove(): void };
     addListener(e: 'partial', cb: (p: { text: string }) => void): { remove(): void };
     addListener(e: 'final', cb: (p: { text: string }) => void): { remove(): void };
     addListener(e: 'listenError', cb: (p: SpeechUnavailable | { reason: 'failed'; detail: string }) => void): { remove(): void };
@@ -176,6 +177,11 @@ export class FakeSpeech implements GaiaSpeech {
         this.listeners.set(e, set);
         set.add(cb);
         return { remove: () => set.delete(cb) };
+    }
+
+    /** Someone began to speak; Android's recognizer says so before any words. */
+    emitSpeechStart(): void {
+        if (this.listening) this.emit('speechStart', {});
     }
 
     /** The recognizer heard more; ignored unless listening with partials. */

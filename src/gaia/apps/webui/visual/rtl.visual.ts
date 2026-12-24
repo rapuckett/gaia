@@ -9127,6 +9127,13 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
         await card.getByRole('button', { name: locale === 'ar' ? /عرض السجلات/ : 'View logs' }).click();
         const dialog = page.locator('.log-viewer');
+        // Logs opens above Settings, even mid-fade: the centre of the Logs dialog hits Logs, not Settings.
+        const logsHit = () => dialog.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return !!hit?.closest('.log-viewer');
+        });
+        expect(await logsHit(), 'Settings paints above the Logs dialog').toBe(true);
         await expect(dialog.getByRole('tab', { selected: true })).toHaveText(locale === 'ar' ? /GAIA/ : 'GAIA');
         await expect(dialog.locator('.log-viewer-lines')).toContainText('Turn failed');
         await shot(page, `log-viewer-${locale}-gaia-tab`);
@@ -10939,7 +10946,10 @@ for (const locale of ['en', 'ar'] as const) {
         // A click the moment the card appears, inside the wait.
         const tapped = await tapAllowAtOnce(page);
         const line = card.locator('.perm-card-wait');
-        await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
+        // Another language carries the English beside it.
+        await expect(line.locator('[aria-hidden="true"]')).toContainText(locale === 'ar' ? 'اقرأ أولًا.' : 'Read it first.');
+        await expect(line.locator('[aria-hidden="true"]')).not.toContainText(locale === 'ar' ? 'الأزرار' : 'buttons');
+        await expect(line.locator('.visually-hidden')).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
         expect(tapped.lineShown).toBe(true);
         expect(tapped.pressed).toBe(true);
         await settled(card);
@@ -17813,11 +17823,44 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
         await expect(page.locator('.fb-up-btn')).toBeInViewport({ ratio: 1 });
         expect(await c390Small(page, '.fb-crumb, .fb-up-btn, .fb-hidden-toggle, .file-browser-modal .btn-icon')).toEqual([]);
-        // Search is a button of its own, on its own full-width row, not a faint word under the filter.
-        const search = (await page.locator('.fb-search-btn').boundingBox())!;
+        // Search is a 44 px icon button at the end of the search box, not a row of its own.
+        const search = page.locator('.fb-search-btn');
+        await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /اكتب شيئًا للبحث/ : 'Type something to search');
+        await expect(search).toHaveAttribute('title', /.+/);
+        await expect(search).toBeDisabled();
+        const [btn, box, input] = await Promise.all([search.boundingBox(), page.locator('.fb-search-input-wrap').boundingBox(), page.locator('.fb-search-input').boundingBox()]);
+        expect(btn!.width, 'the Search icon is not 44 px wide').toBeGreaterThanOrEqual(43.5);
+        expect(btn!.height, 'the Search icon is not 44 px tall').toBeGreaterThanOrEqual(43.5);
+        expect(btn!.x, 'the Search icon is outside the box').toBeGreaterThanOrEqual(box!.x - 1);
+        expect(btn!.x + btn!.width, 'the Search icon is outside the box').toBeLessThanOrEqual(box!.x + box!.width + 1);
+        expect(btn!.y, 'the Search icon is outside the box').toBeGreaterThanOrEqual(box!.y - 1);
+        expect(btn!.y + btn!.height, 'the Search icon is outside the box').toBeLessThanOrEqual(box!.y + box!.height + 1);
+        // At the end of the box: the right edge in English, the left edge in Arabic.
+        if (locale === 'ar') expect(btn!.x - box!.x, 'the Search icon is not at the end').toBeLessThanOrEqual(2);
+        else expect(box!.x + box!.width - (btn!.x + btn!.width), 'the Search icon is not at the end').toBeLessThanOrEqual(2);
+        expect(input!.height).toBeGreaterThanOrEqual(43.5);
         const bar = (await page.locator('.fb-search-bar').boundingBox())!;
-        expect(search.width, 'the Search button is not a full-width row').toBeGreaterThan(bar.width - 2);
-        expect(search.height).toBeGreaterThanOrEqual(43.5);
+        expect(box!.y - bar.y, 'a separate Search row sits above or beside the box').toBeLessThanOrEqual(1);
+        const rows = await page.locator('.fb-search-bar').evaluate((el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+        expect(new Set(rows).size, 'the search bar has more than one row').toBeLessThanOrEqual(2);
+        await page.locator('.fb-search-input').fill('report');
+        await expect(search).toBeEnabled();
+        await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /^\u2067?بحث/ : 'Search');
+        await page.locator('.fb-search-input').fill('');
+        // No non-dialog control paints above an open modal: the floating sidebar button is under the scrim, even mid-fade.
+        const covered = await page.evaluate(() => {
+            const tg = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+            const hit = document.elementFromPoint(tg.x + tg.width / 2, tg.y + tg.height / 2);
+            return { inDialog: !!hit?.closest('[role="dialog"][aria-modal="true"]'), inToggle: !!hit?.closest('.sidebar-toggle') };
+        });
+        expect(covered.inToggle, 'the sidebar button paints above the open file browser').toBe(false);
+        expect(covered.inDialog, 'the scrim does not cover the sidebar button').toBe(true);
+        await expect.poll(() => page.locator('.file-browser-modal').evaluate((el) => getComputedStyle(el.closest('.presence')!).opacity), 'the dialog is still fading in').toBe('1');
+        const solid = await page.locator('.file-browser-modal').evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, op: c.opacity }; });
+        expect(solid.op, 'the panel is see-through').toBe('1');
+        expect(solid.bg, 'the panel has no opaque surface').toMatch(/^rgb\(/);
+        const current = page.locator('.fb-crumb[aria-current="location"]');
+        await expect(current, 'the open folder is not marked current').toHaveText('attachments-and-exports');
         await shot(page, `cover390/files-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });

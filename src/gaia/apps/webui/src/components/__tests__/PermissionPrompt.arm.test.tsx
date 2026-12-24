@@ -143,14 +143,21 @@ describe('PermissionPrompt arm wait', () => {
         raise();
         render(<PermissionPrompt sessionId="s" />);
         // The slot is there from the start, hidden, so the early tap changes no height.
-        const line = screen.getByText('Read it first. The buttons work in a moment.', { selector: 'p', ignore: '' });
+        const shown = screen.getByText('Read it first.', { ignore: '' });
+        const spoken = screen.getByText('Read it first. The buttons work in a moment.', { ignore: '' });
+        const line = shown.closest('p')!;
+        expect(line.contains(spoken)).toBe(true);
+        // Each is for one reader only: the short line is seen, the full one is heard.
+        expect(shown.getAttribute('aria-hidden')).toBe('true');
+        expect(shown.className).not.toContain('visually-hidden');
+        expect(spoken.className).toBe('visually-hidden');
         expect(line.getAttribute('aria-hidden')).toBe('true');
         expect(line.className).not.toContain('is-shown');
         const allow = screen.getByRole('button', { name: 'Allow once' });
         tap(allow);
         expect(line.className).toContain('is-shown');
-        expect(line.closest('[aria-live="polite"]')).not.toBeNull();
-        expect(line.closest('[aria-hidden="true"]')).toBeNull();
+        expect(spoken.closest('[aria-live="polite"]')).toBe(line);
+        expect(spoken.closest('[aria-hidden="true"]')).toBeNull();
         expect(allow.className).toContain('is-pressed');
         wait(APPROVAL_ARM_MS * 3);
         expect(respond).not.toHaveBeenCalled();

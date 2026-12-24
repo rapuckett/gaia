@@ -9,6 +9,8 @@ import { deviceLanguageCode } from '@/i18n/useT';
 import { isSpeechUnavailable, type GaiaSpeech, type SpeechUnavailable } from '@/features/voice/speechTypes';
 import { pickLanguage } from '@/features/voice/voicePrefs';
 
+import { soundOn } from './appSound';
+
 /** `loading`: queued on the phone's voice, not yet heard. */
 export type ReadAloudStatus = 'loading' | 'playing';
 
@@ -43,10 +45,11 @@ interface ReadAloudState {
 }
 
 /** One reading; replaced, never reused, when another starts. */
-let run: { speech: GaiaSpeech; subs: { remove(): void }[] } | null = null;
+let run: { speech: GaiaSpeech; subs: { remove(): void }[]; quiet(): void } | null = null;
 
 function endRun(): void {
     for (const sub of run?.subs ?? []) sub.remove();
+    run?.quiet();
     run = null;
 }
 
@@ -72,7 +75,7 @@ export const useReadAloudStore = create<ReadAloudState>((set, get) => ({
             set({ error: { messageId, kind: 'nothing', cause: null } });
             return;
         }
-        const mine: NonNullable<typeof run> = { speech, subs: [] };
+        const mine: NonNullable<typeof run> = { speech, subs: [], quiet: soundOn() };
         run = mine;
         set({ messageId, status: 'loading', error: null });
         // Only utterances that start during this read are its own: the last one stopped can still report its end.

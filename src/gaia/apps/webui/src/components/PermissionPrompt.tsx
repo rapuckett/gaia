@@ -865,13 +865,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <div className="perm-card-line" data-testid="perm-card-line">
                     <span className="perm-card-line-size" aria-hidden="true">{t('prompt.armingWait')}</span>
                     <Swap keyed={waitShown}>
-                        {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite">{t('prompt.armingWait')}</p> : countdown}
+                        {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite"><span aria-hidden="true">{t('prompt.armingWait')}</span><span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span></p> : countdown}
                     </Swap>
                 </div>
             ) : (
                 // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
                 <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
-                    {t('prompt.armingWait')}
+                    <span aria-hidden="true">{t('prompt.armingWait')}</span>
+                    <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
                 </p>
             )}
             <Presence show={!!error} kind="height">

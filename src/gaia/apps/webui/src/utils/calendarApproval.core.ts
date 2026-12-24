@@ -193,6 +193,30 @@ export function visibleCommand(value: string): string {
     return [...value.replace(/\r\n/g, '\n')].map((char) => (strictly(char, KEPT_IN_COMMANDS) ? codeOf(char) : char)).join('');
 }
 
+const SKIN_TONES: ReadonlyArray<readonly [number, number]> = [[0x1F3FB, 0x1F3FF]];
+
+/** Whether the joiner at `at` joins two emoji into one picture. */
+function joinsEmoji(chars: string[], at: number): boolean {
+    if (chars[at] !== '\u200D' || !among(EXTENDED_PICTOGRAPHIC, chars[at + 1] ?? '')) return false;
+    const before = chars[at - 1] ?? '';
+    const styled = before === '\uFE0F' || among(SKIN_TONES, before);
+    return among(EXTENDED_PICTOGRAPHIC, (styled ? chars[at - 2] : before) ?? '');
+}
+
+/** Code on an approval card: the command rule, but an emoji keeps the marks it is drawn with. */
+export function visibleCode(value: string): string {
+    const chars = [...value.replace(/\r\n/g, '\n')];
+    return chars.map((char, at) => {
+        const kept = variationSelector(char) ? selectorFits(chars, at) : joinsEmoji(chars, at) || !hidden(char, KEPT_IN_COMMANDS);
+        return kept ? char : codeOf(char);
+    }).join('');
+}
+
+/** Whether `visibleCode` would show a code. */
+export function unseenCode(value: string): boolean {
+    return visibleCode(value) !== value.replace(/\r\n/g, '\n');
+}
+
 /** Whether `visibleStrict` would show a code. */
 export function unseenStrict(value: unknown): boolean {
     return typeof value === 'string' && [...value].some((char) => strictly(char, KEPT_IN_NAMES));

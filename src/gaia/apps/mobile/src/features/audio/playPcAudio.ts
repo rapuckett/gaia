@@ -6,6 +6,9 @@ import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
 import type { PcAudioBytes } from '@/api/client.types';
+import { useAppActivity } from '@/state/appActivity';
+
+import { soundOn } from './appSound';
 
 /** The phone couldn't play, or clean up after, audio the PC sent. */
 export class PcAudioPlaybackError extends Error {}
@@ -43,6 +46,11 @@ let current: { stop(): void } | null = null;
 let calls = 0;
 let audioModeSet: Promise<void> | null = null;
 
+/** Stops the file that is playing, or about to. */
+export function stopPcAudio(): void {
+    current?.stop();
+}
+
 function extensionOf(contentType: string): string {
     const ext = EXTENSIONS[contentType.split(';')[0]!.trim().toLowerCase()];
     if (!ext) throw new PcAudioPlaybackError(`The PC sent audio of a type this phone doesn't play: "${contentType}".`);
@@ -79,6 +87,7 @@ function deleteFile(file: File): void {
  * Plays audio fetched through the GaiaClient. expo-audio can't pin TLS or send the device token, so it
  * never gets a PC URL: the bytes go to `<cache>/pc-audio/<hash>.<ext>` and play from that file, which
  * is deleted when playback ends, fails, is stopped through `signal`, or is replaced by the next call.
+ * Voice mode has the speaker to itself: while it is open a file counts as stopped before it starts.
  * Resolves when playback ends or is stopped; rejects with PcAudioPlaybackError when it can't play.
  */
 export function playPcAudio(audio: PcAudioBytes, signal?: AbortSignal, hooks?: PcAudioHooks): Promise<void> {
@@ -88,12 +97,14 @@ export function playPcAudio(audio: PcAudioBytes, signal?: AbortSignal, hooks?: P
         let player: AudioPlayer | null = null;
         let file: File | null = null;
         let settled = false;
+        let quiet: (() => void) | null = null;
 
         const finish = (failure?: unknown) => {
             if (settled) return;
             settled = true;
             signal?.removeEventListener('abort', stop);
             if (current === me) current = null;
+            quiet?.();
             let error = failure;
             try {
                 player?.pause();
@@ -108,7 +119,7 @@ export function playPcAudio(audio: PcAudioBytes, signal?: AbortSignal, hooks?: P
         const stop = () => finish();
         const me = { stop };
         current = me;
-        if (signal?.aborted) {
+        if (signal?.aborted || useAppActivity.getState().voiceOpen) {
             finish();
             return;
         }
@@ -136,6 +147,7 @@ export function playPcAudio(audio: PcAudioBytes, signal?: AbortSignal, hooks?: P
                 else if (status.didJustFinish) finish();
                 else hooks?.onProgress?.({ currentTime: status.currentTime, duration: status.duration });
             });
+            quiet = soundOn();
             playing.play();
             hooks?.onPlaying?.({
                 pause: () => {
