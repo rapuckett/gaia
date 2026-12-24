@@ -45,7 +45,7 @@ async function mount() {
     const byPath = jest.spyOn(base, 'uploadDocumentByPath').mockRejectedValue(new GaiaApiError(400, 'folder', undefined, undefined, { status: 'is_folder' }));
     const folder = jest.spyOn(base, 'indexFolder').mockResolvedValue({ indexed: 1, failed: 0, documents: [doc], errors: [] } as never);
     const attach = jest.spyOn(base, 'attachDocument').mockResolvedValue(undefined);
-    jest.spyOn(base, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false } as never);
+    const active = jest.spyOn(base, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false } as never);
     await render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <GaiaClientProvider client={withCloudConsent(base, 'pc-1')}>
@@ -59,7 +59,7 @@ async function mount() {
             </GaiaClientProvider>
         </QueryClientProvider>,
     );
-    return { upload, byPath, folder, attach };
+    return { upload, byPath, folder, attach, active };
 }
 
 const settle = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 5)); });
@@ -92,6 +92,34 @@ const answer = async (go: boolean) => {
         expect(await screen.findByText(t('mobileApp.cloudConsent.fileStopped'))).toBeTruthy();
         expect(upload).not.toHaveBeenCalled();
         expect(attach).not.toHaveBeenCalled();
+    });
+
+    it('says what was added and what was not when the model changes partway and the answer is Cancel', async () => {
+        const { upload, active } = await mount();
+        // The first file goes to a PC that reads images itself; then someone picks a cloud model there.
+        active.mockResolvedValueOnce({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: false } as never);
+        active.mockResolvedValue({ provider: 'fireworks', model: 'fireworks.glm', provider_name: 'Fireworks AI', remote: true, inference_remote: true, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI' } as never);
+        await fireEvent.press(await screen.findByTestId('docs-add-file'));
+        await settle();
+        expect(upload).toHaveBeenCalledTimes(1);
+        expect(asks()).toHaveLength(1);
+        await answer(false);
+        expect(asks()).toEqual([]);
+        expect(upload).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText(/^Added: .*a\.pdf.*\. Not added: .*b\.pdf.*c\.pdf.*\.$/)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.cloudConsent.fileStopped'))).toBeNull();
+    });
+
+    it('never says nothing was sent when an earlier file went and then failed', async () => {
+        const { upload, active } = await mount();
+        active.mockResolvedValueOnce({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: false } as never);
+        upload.mockResolvedValueOnce({ id: 'd', filename: 'a.pdf', indexing_status: 'failed', error_kind: 'corrupted' } as never);
+        await fireEvent.press(await screen.findByTestId('docs-add-file'));
+        await settle();
+        await answer(false);
+        expect(upload).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText(/^Not added: .*a\.pdf.*b\.pdf.*c\.pdf.*\.$/)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.cloudConsent.fileStopped'))).toBeNull();
     });
 
     it('asks once for a typed path that turns out to be a folder', async () => {

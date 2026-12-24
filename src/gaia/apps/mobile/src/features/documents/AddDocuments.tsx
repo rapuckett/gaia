@@ -9,6 +9,7 @@ import type { DocumentListResponse, DocumentResponse, IndexFolderResponse } from
 import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
 import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
+import { partlyAdded } from '@/features/cloud-consent/partlyAdded';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
 import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
@@ -35,7 +36,7 @@ export type AddLine =
     | { kind: 'failed'; error: UploadErrorView; detail?: string }
     | { kind: 'refused'; message: string; title?: string; detail?: string }
     | { kind: 'picker'; message: string }
-    | { kind: 'canceled'; message: string }
+    | { kind: 'canceled'; message: string; detail?: string }
     | { kind: 'unsupported'; message: string };
 
 /** A catalog message the screen translates itself. */
@@ -50,6 +51,7 @@ export type AddStart =
     | { kind: 'done' | 'unreadable'; message: StartMessage }
     | { kind: 'folder'; name: string; result: IndexFolderResponse }
     | { kind: 'failed'; upload: Omit<UploadErrorInput, 'error'> & { error: string | StartMessage } }
+    | { kind: 'canceled'; added: string[]; left: string[] }
     | { kind: 'refused' | 'picker' | 'unsupported'; cause: unknown };
 
 function resolveStart(t: Translate, start: AddStart): AddLine {
@@ -65,6 +67,8 @@ function resolveStart(t: Translate, start: AddStart): AddLine {
             const { error, ...rest } = start.upload;
             return failedAdd(t, { ...rest, error: typeof error === 'string' ? error : t(error.key, error.params) }, typeof error === 'string');
         }
+        case 'canceled':
+            return { kind: 'canceled', message: start.added.length > 0 ? partlyAdded(t, start.added, start.left) : t('mobileApp.cloudConsent.fileStopped') };
         case 'refused':
             return isFileRefusal(start.cause) ? refusedLine(t, start.cause) : { kind: 'refused', ...refusalFailure(t, start.cause) };
         default:
@@ -175,15 +179,15 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         return failedAdd(t, { filename, error, status: api?.status, kind }, kind !== 'too_large' && !!failure.detail);
     }
 
-    async function addOne(file: PickedFile, batch: object): Promise<AddLine> {
+    async function addOne(file: PickedFile, batch: object): Promise<{ line: AddLine; added: boolean }> {
         const unsupported = unsupportedTypeMessage(file.name);
-        if (unsupported) return { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) };
+        if (unsupported) return { line: { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) }, added: false };
         setLine({ kind: 'busy', name: file.name });
         try {
             const { document, attachError } = await add.mutateAsync({ file, chatId, batch });
-            return indexedLine(document, file.name, attachError);
+            return { line: indexedLine(document, file.name, attachError), added: document.indexing_status !== 'failed' };
         } catch (err) {
-            return failedLine(err, file.name);
+            return { line: failedLine(err, file.name), added: false };
         }
     }
 
@@ -240,10 +244,20 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         onStart?.();
         let result: AddLine | null = null;
         const batch = {};
+        const names = { added: [] as string[], left: [] as string[] };
+        const lines: AddLine[] = [];
         for (const file of files) {
-            const next = await addOne(file, batch);
+            const { line: next, added } = await addOne(file, batch);
+            names[added ? 'added' : 'left'].push(file.name);
+            lines.push(next);
             // The first failure stays on screen; later successes don't hide it.
             if (!result || result.kind === 'done') result = next;
+        }
+        // The model can change partway: a Cancel then stops only the files that hadn't gone yet.
+        if (lines.some((l) => l.kind === 'canceled') && !lines.every((l) => l.kind === 'canceled')) {
+            const problem = lines.find((l) => l.kind !== 'canceled' && l.kind !== 'done');
+            const detail = problem?.kind === 'failed' ? problem.error.detail : problem && 'message' in problem ? problem.message : undefined;
+            result = { kind: 'canceled', message: partlyAdded(t, names.added, names.left), detail };
         }
         setLine(result);
     }
@@ -307,7 +321,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 <Notice tone={line.added ? 'success' : 'info'} role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} dismissLabel={t('docs.dismissFolder')} />
             ) : null}
             <Presence show={line?.kind === 'canceled'}>
-                {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} onDismiss={() => setLine(null)} /> : null}
+                {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} /> : null}
             </Presence>
             {line?.kind === 'unsupported' ? <Notice tone="warning" message={line.message} onDismiss={() => setLine(null)} /> : null}
             {line?.kind === 'unreadable' || line?.kind === 'picker' ? (

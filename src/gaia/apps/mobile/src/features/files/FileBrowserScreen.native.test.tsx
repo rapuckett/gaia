@@ -71,6 +71,18 @@ describeNative('FileBrowserScreen selection bar', () => {
         expect(onAsk).not.toHaveBeenCalled();
         expect(attachDocument).not.toHaveBeenCalled();
     });
+
+    it('names what was added and what was not when Cancel came partway, and asks nothing', async () => {
+        const onAsk = jest.fn(() => true);
+        const uploadDocumentByPath = jest
+            .fn()
+            .mockResolvedValueOnce({ id: 'd1', filename: 'first.pdf', indexing_status: 'complete' })
+            .mockRejectedValue(new GaiaConsentDeclinedError('file'));
+        await mount(onAsk, 'askPartial', { uploadDocumentByPath, attachDocument: jest.fn(async () => undefined) as never });
+        expect(await screen.findByText(/^Added: .*first\.pdf.*\. Not added: .+\.$/)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.cloudConsent.fileStopped'))).toBeNull();
+        expect(onAsk).not.toHaveBeenCalled();
+    });
 });
 
 describeNative('FileBrowserScreen taps that cannot act', () => {

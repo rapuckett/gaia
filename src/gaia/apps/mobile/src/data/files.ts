@@ -39,7 +39,8 @@ export interface AddPcFilesResult {
     added: DocumentResponse[];
     /** A file GAIA couldn't read has a library row with its reason; it isn't attached. */
     unreadable: DocumentResponse[];
-    failures: { path: string; error: Error }[];
+    /** `document` is set when the library has the file and only the chat refused it. */
+    failures: { path: string; error: Error; document?: DocumentResponse }[];
 }
 
 /** `mutate({ paths, chatId })` indexes PC files into the library and attaches them to the chat, as the web browser's Add to library does. */
@@ -52,8 +53,9 @@ export function useAddPcFiles() {
             const result: AddPcFilesResult = { added: [], unreadable: [], failures: [] };
             const batch = {};
             for (const path of paths) {
+                let document: DocumentResponse | undefined;
                 try {
-                    const document = await api.uploadDocumentByPath(path, chatId, { batch });
+                    document = await api.uploadDocumentByPath(path, chatId, { batch });
                     if (document.indexing_status === 'failed') {
                         result.unreadable.push(document);
                         continue;
@@ -61,7 +63,7 @@ export function useAddPcFiles() {
                     await api.attachDocument(chatId, document.id);
                     result.added.push(document);
                 } catch (err) {
-                    result.failures.push({ path, error: err instanceof Error ? err : new Error(String(err)) });
+                    result.failures.push({ path, error: err instanceof Error ? err : new Error(String(err)), document });
                 }
             }
             return result;
