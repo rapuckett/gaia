@@ -55,10 +55,6 @@ function wrapper(client: FakeGaiaClient, queryClient: QueryClient) {
     };
 }
 
-async function advance(ms: number) {
-    for (let spent = 0; spent < ms; spent += 1_000) await act(async () => void (await jest.advanceTimersByTimeAsync(1_000)));
-}
-
 function PairAgainCard() {
     usePairAgainCardShown(true);
     return null;
