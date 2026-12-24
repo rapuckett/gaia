@@ -8799,6 +8799,9 @@ def _bootstrap_infer():
         print("\n  No data collected for inference.  Nothing to process.")
         return
 
+    # Consent may have been withdrawn during the scan; nothing goes to the model then.
+    require_discovery_consent()
+
     # --- Build and send LLM prompt ---
     prompt = build_prompt(sections)
 

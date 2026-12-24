@@ -29,6 +29,14 @@ class _Discovery:
         return scanner
 
 
+class _EmptyStore:
+    def get_by_category(self, *_a, **_k):
+        return []
+
+    def close(self):
+        pass
+
+
 @pytest.fixture
 def consent(monkeypatch):
     state = {"on": True}
@@ -129,16 +137,34 @@ def test_cli_infer_refuses_before_reading_or_asking(consent, monkeypatch):
         "builtins.input", lambda *_a: pytest.fail("asked before checking consent")
     )
 
-    class _Store:
-        def get_by_category(self, *_a, **_k):
-            return []
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr("gaia.agents.base.memory_store.MemoryStore", _Store)
+    monkeypatch.setattr("gaia.agents.base.memory_store.MemoryStore", _EmptyStore)
 
     with pytest.raises(DiscoveryConsentOff):
         cli._bootstrap_infer()
 
     assert made == []
+
+
+def test_cli_infer_sends_nothing_when_consent_ends_during_the_scan(
+    consent, monkeypatch
+):
+    """Consent withdrawn in the last scan: the model is never called."""
+    from gaia import cli
+    from gaia.agents.base import discovery as discovery_mod
+
+    class _FoundSomething(_Discovery):
+        def scan_recent_file_types(self, *_a, **_k):
+            self.read.append("scan_recent_file_types")
+            return [{"content": ".py files: 40"}]
+
+    found = _FoundSomething(consent, off_after="scan_project_manifests")
+    monkeypatch.setattr(discovery_mod, "SystemDiscovery", lambda: found)
+    monkeypatch.setattr(cli, "_local_inference_model", lambda: "Qwen4-35B-A3B-GGUF")
+    monkeypatch.setattr("builtins.input", lambda *_a: "y")
+    monkeypatch.setattr(cli, "create_client", lambda **_k: pytest.fail("model called"))
+    monkeypatch.setattr("gaia.agents.base.memory_store.MemoryStore", _EmptyStore)
+
+    with pytest.raises(DiscoveryConsentOff):
+        cli._bootstrap_infer()
+
+    assert found.read[-1] == "scan_project_manifests"
