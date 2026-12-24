@@ -67,6 +67,27 @@ describeNative('RunModeChip', () => {
         queryClient.clear();
     });
 
+    it.each([
+        ['several clouds, none named', { remote: true, inference_remote: true, inference_provider: null, inference_provider_name: null }, /Runs on a cloud provider/],
+        ['a provider the PC names', { remote: false, inference_remote: true, inference_provider: 'studio', inference_provider_name: 'Studio' }, /Runs on Studio/],
+    ])('a hybrid setup reads as Cloud, never as local: %s', async (_case, fields, hint) => {
+        const client = createFakeClient({ activeModel: { ...ACTIVE, ...fields } as ActiveModel });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>{children}</ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        await render(<RunModeChip />, { wrapper });
+        const chip = await screen.findByLabelText(/^Model: .*, Cloud$/);
+        expect(chip.props.accessibilityHint).toMatch(hint);
+        queryClient.clear();
+    });
+
     it('gives Local, Gateway and Cloud three different place hues from the theme', async () => {
         let colors!: ReturnType<typeof useTheme>['colors'];
         function Probe() {

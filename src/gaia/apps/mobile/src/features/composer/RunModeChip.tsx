@@ -10,6 +10,7 @@ import type { RunModeId } from '@/api/client.types';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
+import { placeOfActive } from '@/features/cloud-consent/guard';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
@@ -108,7 +109,10 @@ export function RunModeChip(props: RunModeSheetOptions) {
     const { open, setOpen, queued, switchError, sheet } = useRunModeSheet(props);
     const active = useActiveModel({ poll: true }).data;
 
-    const mode: RunModeId | null = activeRunMode(active);
+    const place = active ? placeOfActive(active) : null;
+    const picked = activeRunMode(active);
+    // A PC can answer from the cloud while its provider still says local, as a hybrid setup does.
+    const mode: RunModeId | null = picked === 'local' && place?.where === 'cloud' ? 'cloud' : picked;
     const label = mode ? t(`runMode.${mode}`) : t('runMode.unknown');
     const name = active?.display_name || active?.model || t.bare('runMode.noModel');
     // A queued switch to the other mode is named by the mode; within a mode, by the model.
@@ -122,7 +126,7 @@ export function RunModeChip(props: RunModeSheetOptions) {
             ? t('modelChip.notDownloadedTitle', { name })
             : !mode
               ? t('modelStatus.unknownPlace')
-              : `${isolate(name, 'ltr')} · ${active?.remote ? t('modelStatus.runsRemote', { name: active.provider_name || active.provider }) : t('modelStatus.runsHere')}`;
+              : `${isolate(name, 'ltr')} · ${place?.where === 'cloud' ? t('modelStatus.runsRemote', { name: place.name || t.bare('mobileApp.settings.privacy.cloudProvider') }) : t('modelStatus.runsHere')}`;
     const spoken = t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
     return (
         <>
