@@ -130,10 +130,10 @@ describeNative('composer and retry scenes', () => {
         expect(screen.queryByText('Cloud spending', opts)).toBeNull();
     });
 
-    it('held shows the opening message waiting for GAIA to start', async () => {
+    it('held shows two messages waiting for GAIA to start', async () => {
         mockState = 'held';
         await mount(composerRoute());
-        expect(await screen.findByText('Sends once GAIA has started.', opts)).toBeTruthy();
+        expect(await screen.findAllByText('Sends when GAIA is ready.', opts)).toHaveLength(2);
     });
 
     it.each([

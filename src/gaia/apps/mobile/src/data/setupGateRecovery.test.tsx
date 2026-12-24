@@ -10,7 +10,8 @@ import type { GaiaClient, SetupCheck, SystemStatus } from "@/api/client.types";
 
 import { GaiaClientProvider } from "./GaiaClientProvider";
 import { shouldRetryQuery } from "./queryRetry";
-import { BACKEND_START_WAIT_MS, useSetupGate } from "./setup";
+import { REACH_LIMIT_MS } from "./reachPc";
+import { useSetupGate } from "./setup";
 import { useSystemStatus } from "./queries";
 
 async function advance(ms: number) {
@@ -27,6 +28,7 @@ describe("the setup gate after the PC comes back", () => {
     const down = () =>
       Promise.reject(new GaiaNetworkError("http://pc", new Error("refused")));
     const client = {
+      health: () => (up ? Promise.resolve({ status: "ok" }) : down()),
       checkSetup: () =>
         up ? Promise.resolve({ ready: true } as SetupCheck) : down(),
       getSystemStatus: () =>
@@ -49,7 +51,7 @@ describe("the setup gate after the PC comes back", () => {
       },
       { wrapper },
     );
-    await advance(BACKEND_START_WAIT_MS + 5_000);
+    await advance(REACH_LIMIT_MS + 1_000);
     expect(result.current.state).toBe("unknown");
     up = true;
     await advance(10_000);
@@ -65,6 +67,7 @@ describe("the setup gate when another PC becomes the one in use", () => {
     const refused = () =>
       Promise.reject(new GaiaNetworkError("http://pc-b", new Error("refused")));
     const pcA = {
+      health: () => Promise.reject(new GaiaPinMismatchError()),
       checkSetup: () => Promise.reject(new GaiaPinMismatchError()),
       getSystemStatus: refused,
     } as unknown as GaiaClient;
@@ -75,7 +78,7 @@ describe("the setup gate when another PC becomes the one in use", () => {
           refuseB = () => reject(new GaiaNetworkError("http://pc-b", new Error("refused")));
         }),
     );
-    const pcB = { checkSetup: askedB, getSystemStatus: refused } as unknown as GaiaClient;
+    const pcB = { health: askedB, getSystemStatus: refused } as unknown as GaiaClient;
     let client = pcA;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -98,7 +101,7 @@ describe("the setup gate when another PC becomes the one in use", () => {
     await advance(1_000);
     expect(result.current.state).toBe("unknown");
     expect((result.current as { error?: unknown }).error).toBeInstanceOf(GaiaNetworkError);
-    await advance(5_000);
+    await advance(1_000);
     expect(askedB).toHaveBeenCalledTimes(1);
   });
 });

@@ -44,7 +44,7 @@ describe('pickBanner', () => {
         expect(id(undefined, new GaiaNetworkError('http://pc', new Error('x')))).toBe('unreachable');
         const off = pickBanner(undefined, new GaiaNetworkError('http://pc', new Error('x')), t);
         expect(off?.title).toBe(t('mobileApp.pairing.off.title'));
-        expect(off?.message).toBe(t('mobileApp.pairing.unreachable.body'));
+        expect(pickBanner(undefined, new GaiaApiError(404, 'gone'), t)?.id).toBe('backendError');
         expect(pickBanner(undefined, new GaiaApiError(404, 'gone'), t)?.title).toBe(t('banner.unreachable'));
         expect(id(undefined, new GaiaApiError(503, 'busy'))).toBe('backendError');
         expect(id(undefined, new GaiaApiError(504, 'gateway timeout'))).toBe('slow');

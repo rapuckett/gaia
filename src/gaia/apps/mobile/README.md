@@ -26,8 +26,10 @@ changing the app.
 | Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |
 | Chat | Cards offer Copy and Share. There is no Print. | The share sheet covers it, and Print would need a new native dependency. |
 | Chat | The features-changed notice after a model switch also shows in Settings › Model, where phone users usually switch; the desktop shows it once at the app level. | Phone users switch models in Settings, and the notice would otherwise wait behind that screen. |
+| Chat | Messages waiting for GAIA to start, or for a PC that can't be reached, come back as Not sent after the app is closed, and go out only on Send again. The desktop keeps them waiting and sends them by itself. | A phone app can be closed for hours, so an old message shouldn't go out unasked when it opens again. |
 | Chat | The notifications list never allows a request. Its buttons are Open chat and Deny; the desktop's panel can answer in place. | The chat's card shows the whole request before you answer. |
 | Chat | Cards under an answer cover documents only (`.md`, `.markdown`, `.mdx`, `.txt`). The desktop also gives pictures and other files a card; on the phone those are in the session panel. | On a small screen, a card for every file would push the answer out of view. |
+| Chat | The composer shows no memory chip; memory is a setting (Settings), and a private chat shows a Private chip. | A chip for the default state ("Remember across chats") told nobody anything; only the unusual state earns a chip. |
 | Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
 | Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
 | Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No voice audio goes to the PC (a video you attach is a file, and goes with its sound), and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The promise that speech is turned into text on this phone has to stay true. |
@@ -35,6 +37,7 @@ changing the app.
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Voice | A spoken yes to an approval counts only if its card was in view, ready to allow, from the first word, and the app was quiet. Read aloud and audio cards stop when voice mode opens; a reply that finishes behind it is read once it closes. With a screen reader running, a yes is given on screen or with push to talk. On Android, an answer spoken while the notification shade is over the card still counts. | The phone's microphone hears its own speaker, and Android doesn't tell the app when the shade covers it. |
+| Setup | "Starting GAIA…" shows for 2 seconds at most, then the app opens and looks for the PC behind it. A PC that can't be reached is a small amber warning sign in the headers and the drawer; tap it for the likely reason and "Check again". Screens that need the PC say they fill in when it is back, and they do so by themselves. The desktop waits up to a minute. | The desktop starts its own backend, so waiting helps. A phone away from its PC would only look stuck, and a large notice would cover what still works. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
 | Setup | "Logs and report" is a button under the step rail that opens a sheet. It never opens by itself: when a step fails the button turns red instead. The download line says the download runs on your PC and you can close the app, and the eyes fold away while the keyboard is up. | A sheet opening on its own would cover the failure you're reading, closing the phone app never stops the PC's download, and the keyboard leaves no room for the eyes. |
 | Settings | The phone's Voice section (under Models) covers dictation, voice mode and sending when you stop talking, as well as read aloud; the PC's section is Read aloud. | The phone's own speech is set up on the phone, and it is more than reading aloud. |
@@ -85,10 +88,9 @@ skips the pairing screens. Native production builds ignore the variable; a web e
 and so does a gallery build (below).
 
 **Paired with a real PC.** Leave `EXPO_PUBLIC_GAIA_URL` unset so the app shows the pairing screens
-and uses the pinned transport. On the PC, turn on phone access as the guide describes (the
-`device_pairing` setting in `~/.gaia/config.json`, then Settings › Connectors › Phones and tablets › Allow
-paired devices to connect). A simulator has no usable camera: choose **Pair a phone or tablet** on
-the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
+and uses the pinned transport. On the PC, open Settings › Connectors › Phones and tablets and turn on
+**Use the GAIA app on phones and tablets**. A simulator has no usable camera: choose **Pair a phone or
+tablet** on the PC, use **Copy pairing link**, paste it into the app's paste field, and choose **Allow** on the
 PC. The simulator must reach the PC's home-network address, so run both on the same network.
 
 ## How it works
@@ -158,6 +160,8 @@ Design conventions:
 - No colored side rails on cards, notices or banners; show severity with an icon and a tint or a
   hairline border.
 - Indent only what a disclosure reveals; content at the same level aligns to the gutter.
+- Nothing pops in or out. `Presence` fades or slides a thing in and out; use it by default. Use `Collapse` when
+  content in the middle of a page leaves and what is around it must slide into its place.
 - Use the tokens in `src/ui/tokens` (generated from the web UI's CSS by `npm run gen:tokens`), never
   new hex values.
 - Check screenshots in dark mode as well as light, in English and Arabic.
@@ -268,7 +272,7 @@ the native fingerprint needs a new build.
 
 - **"APP_ENV must be "development" or "production"".** Set `APP_ENV` on the command, for example
   `APP_ENV=development npx expo start`. `app.config.ts` refuses to load without it.
-- **"Can't reach your PC".** The PC answers phones only on the network its IPv4 default route uses
+- **"Can't reach" and an amber warning sign.** The PC answers phones only on the network its IPv4 default route uses
   (not Docker, WSL or VPN networks), and phone access must be on. Put the phone or simulator on
   that network, then show a new pairing code. Away from home, turn on Tailscale on the phone.
 - **A cleartext request is refused.** Plain HTTP works only in a development build, and on Android

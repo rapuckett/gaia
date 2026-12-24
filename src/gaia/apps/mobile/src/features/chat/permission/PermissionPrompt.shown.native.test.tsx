@@ -175,7 +175,7 @@ describeNative('the approval card shows what will run beside its answers', () =>
     });
 
     it('and shows the arguments no other part of the card names', async () => {
-        await mount(prompt({ tool: 'mcp_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
+        await mount(prompt({ tool: 'frob_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
         const shown = screen.getByText(/make clean/);
         expect(within(shown, 'perm-preview')).toBe(true);
         expect(screen.getByText(/"depth": 3/)).toBeTruthy();

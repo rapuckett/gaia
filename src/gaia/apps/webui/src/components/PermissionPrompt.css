@@ -16,6 +16,8 @@
 }
 
 .perm-card {
+    --perm-caption-h: calc(13px * 1.4);
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -230,6 +232,38 @@
     opacity: 1;
 }
 
+/* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
+   The padding is as tall as the caption at the card's width (--perm-caption-h, measured on resize). */
+.perm-card.has-caption-room {
+    padding-block-end: calc(var(--perm-caption-h) + 14px);
+}
+
+.perm-card-wait.is-floating {
+    position: absolute;
+    inset-inline: 14px;
+    bottom: 12px;
+    line-height: 1.4;
+    pointer-events: none;
+}
+
+/* The countdown line under a card that fits: one grid cell, as tall as the caption that can replace it. */
+.perm-card-line {
+    display: grid;
+    font-size: 13px;
+}
+
+.perm-card-line > * {
+    grid-area: 1 / 1;
+}
+
+.perm-card-line-size {
+    visibility: hidden;
+}
+
+.perm-card-line .perm-card-timer {
+    font-size: inherit;
+}
+
 .perm-btn.is-primary {
     border-color: var(--action-fill);
     background: var(--action-fill);
@@ -296,6 +330,16 @@
 /* The account an email goes out from: its own row, set apart from the recipients. */
 .perm-mail-header .perm-mail-from {
     font-weight: var(--fw-text);
+}
+
+/* An empty To or Cc says so, quietly; a send that reaches people by Bcc alone is the unusual case, in the warning tone. */
+.perm-mail-header .perm-mail-none {
+    color: var(--text-secondary);
+}
+
+.perm-mail-header dt:has(+ .perm-mail-bcc-only),
+.perm-mail-header .perm-mail-bcc-only {
+    color: var(--accent-orange);
 }
 
 /* What a call runs: never collapsed, never off the side. Long text scrolls down inside its box. */
@@ -386,4 +430,9 @@
     color: var(--accent-yellow);
     font-size: 13px;
     overflow-wrap: anywhere;
+}
+
+/* A capped name stays one unbroken run, so it never splits at a hyphen. */
+.perm-btn-unit {
+    white-space: nowrap;
 }

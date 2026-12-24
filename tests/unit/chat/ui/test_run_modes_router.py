@@ -263,7 +263,10 @@ def test_selecting_the_mode_already_in_use_changes_nothing(client, db, lemonade)
     before = len(lemonade.calls)
     resp = client.post("/api/run-modes/select", json={"mode": "local"})
     assert resp.status_code == 200
-    assert len(lemonade.calls) == before
+    # At most the model list is read, once, to say where the model runs.
+    assert {(c["method"], c["path"]) for c in lemonade.calls[before:]} <= {
+        ("GET", "models?show_all=true")
+    }
     assert not config_mod.GAIA_CONFIG_FILE.exists()
 
 

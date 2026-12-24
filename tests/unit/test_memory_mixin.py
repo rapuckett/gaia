@@ -2138,6 +2138,7 @@ class TestProcessQueryCacheInvalidation:
         """Upkeep reads older chats into the model, so a cloud-model turn
         never runs it; it stays pending for the first local-model turn."""
         from gaia.llm.inference_location import InferenceLocation
+        from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 
         location = {"now": InferenceLocation(provider, "m", remote=True)}
         mixin_host._inference_location = lambda: location["now"]
@@ -2147,7 +2148,9 @@ class TestProcessQueryCacheInvalidation:
             mock_post.assert_not_called()
         assert mixin_host._memory_post_init_pending is True
 
-        location["now"] = InferenceLocation("lemonade", "m", remote=False)
+        location["now"] = InferenceLocation(
+            "lemonade", DEFAULT_MODEL_NAME, remote=False
+        )
         with patch.object(mixin_host, "_run_memory_post_init") as mock_post:
             mixin_host.process_query("local query")
             mock_post.assert_called_once()

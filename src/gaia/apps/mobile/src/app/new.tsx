@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 
 import { openLibrary } from '@/features/nav/libraryEntry';
@@ -17,5 +17,15 @@ export default function NewChat() {
         (id: string) => router.replace({ pathname: '/chat/[id]', params: { id } }),
         [router],
     );
-    return <NewChatScreen onOpen={open} onChooseDocuments={() => openLibrary(router)} prompt={prompt ? { id: promptId ?? prompt, text: prompt } : undefined} />;
+    const navigation = useNavigation();
+    const onLeft = useCallback(
+        (then: () => void) => {
+            if (navigation.isFocused()) return navigation.addListener('blur', then);
+            // Already behind another screen, so no blur is coming.
+            then();
+            return () => undefined;
+        },
+        [navigation],
+    );
+    return <NewChatScreen onOpen={open} onLeft={onLeft} onChooseDocuments={() => openLibrary(router)} prompt={prompt ? { id: promptId ?? prompt, text: prompt } : undefined} />;
 }

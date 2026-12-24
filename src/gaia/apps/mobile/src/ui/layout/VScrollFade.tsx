@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { SCROLL_FADE_WIDTH } from './ScrollFade';
@@ -38,6 +38,8 @@ export interface VScrollFadeProps {
     onWindow?(now: ScrollWindow): void;
     /** False stops Android from scrolling to a child that takes focus, as text a person can select does by itself. Arrow keys still scroll. */
     scrollsToFocus?: boolean;
+    /** The last item's height. It shows again each time the content or the box changes size: whole, or from its top when it is taller than the box. */
+    pinLast?: number;
     style?: ViewStyle;
 }
 
@@ -52,14 +54,23 @@ function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; 
     );
 }
 
+const PIN_GAP = 16;
+
 /**
  * A vertically capped scroll region with a 24 pt fade at each edge while more content is hidden that way. It draws no
  * frame: what scrolls inside keeps its own borders and fades out at the cut.
  */
-export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, onWindow, scrollsToFocus = true, style }: VScrollFadeProps) {
+export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, onWindow, scrollsToFocus = true, pinLast, style }: VScrollFadeProps) {
     const { colors } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [at, setAt] = useState({ offset: 0, dragged: false });
+    const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    useEffect(() => {
+        if (pinLast === undefined || box.view === 0 || box.content <= box.view) return;
+        // Clear of the fade at the top edge.
+        const top = Math.max(0, box.content - pinLast - PIN_GAP);
+        scroller.current?.scrollTo({ y: Math.min(top, box.content - box.view), animated: false });
+    }, [pinLast, box.content, box.view]);
     const finger = useRef(false);
     const byDrag = useRef(false);
     const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -84,6 +95,7 @@ export function VScrollFade({ maxHeight, children, background, testID, keyboardS
             style={[{ flexGrow: 0, flexShrink: 0, maxHeight, overflow: 'hidden' }, style]}
         >
             <ScrollView
+                ref={scroller}
                 style={{ flexGrow: 0, flexShrink: 1 }}
                 keyboardShouldPersistTaps={keyboardShouldPersistTaps}
                 nestedScrollEnabled

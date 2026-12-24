@@ -105,7 +105,7 @@ describeNative('/dev/composer new-chat scenes', () => {
         expect(StyleSheet.flatten(detail.props.style).writingDirection).toBe('ltr');
         expect(screen.queryByText(/GAIA answered with an error/)).toBeNull();
         expect(screen.getByTestId('folder-picked')).toBeTruthy();
-        expect(screen.getByDisplayValue('Review the site copy for typos')).toBeTruthy();
+        expect(screen.getByText('Review the site copy for typos')).toBeTruthy();
     });
 
     it('new-chat-folder-outside-home words a folder outside the home folder itself', async () => {

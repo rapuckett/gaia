@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from gaia.llm import listed_models
 from gaia.ui._chat_helpers import session_inference_location
 from gaia.ui.routers import providers
 from gaia.ui.server import create_app
@@ -90,6 +91,7 @@ class TestSessionInferenceLocation:
         assert loc is None
 
     def test_several_local_candidates_stay_local_without_a_model_name(self):
+        listed_models.record([{"id": "Qwen3-4B-GGUF", "recipe": "llamacpp"}])
         loc = session_inference_location(
             _session(), None, registry=_Registry(["Qwen3-4B-GGUF"])
         )

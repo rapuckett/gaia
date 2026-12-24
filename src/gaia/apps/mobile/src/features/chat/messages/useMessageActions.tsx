@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Message } from '@/api/client.types';
 import { GaiaConfigError, GaiaError } from '@/api/errors';
 import { isErrorContent } from '@webui/utils/answerErrors.core';
+import { resendStart } from '@webui/utils/chatStream';
 import { answersRunningReply } from '@webui/utils/replyTarget.core';
 import { canRegenerate } from '@webui/utils/turnEnding.core';
 
@@ -130,8 +131,9 @@ export function useMessageActions(
             }
             if (loading) throw new GaiaError('mobileApp.chat.stillLoading');
             const { messages } = await client.getMessages(sessionId);
-            if (hasUnseenAfter(queryClient, sessionId, messages, message.id)) throw new GaiaError('chatError.resendStale');
-            send(text, message.id);
+            const from = resendStart(messages, messages.find((m) => m.id === message.id) ?? message).id;
+            if (hasUnseenAfter(queryClient, sessionId, messages, from)) throw new GaiaError('chatError.resendStale');
+            send(text, from);
             return true;
         } catch (error) {
             setFailure(describeHttpFailure(error, t));

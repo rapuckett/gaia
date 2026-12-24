@@ -1,32 +1,42 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useT } from '../i18n/useT';
-import { askedFilesUnseen, FILES_SHOWN, type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
+import { askedFilesUnseen, type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
+import { IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { fileRunStyle } from '../utils/bidiRuns.core';
 import { CodeBlock } from './PermissionPrompt';
 import './PermissionFiles.css';
 
-/** A list whose first few rows show, with the rest one click away and counted. */
-function FoldedList<T>({ items, row, testId }: { items: T[]; row: (item: T, i: number) => ReactNode; testId: string }) {
-    const t = useT();
-    const [all, setAll] = useState(false);
-    const long = items.length > FILES_SHOWN;
+/** Where a path's folder part ends: after its last separator. */
+const folderEnd = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+
+/** A path whole, never cut: the folder muted, the name in normal tone, a line break only after a separator (and inside a part only when it is wider than the row). */
+export function PathText({ path }: { path: string }) {
+    const shown = visibleStrict(path);
+    const at = folderEnd(shown);
+    const piece = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => (
+        <Fragment key={i}>{i > 0 && <wbr />}<IsolatedRuns text={part} /></Fragment>
+    ));
     return (
-        <>
-            <ul className="perm-files" data-testid={testId}>
-                {(long && !all ? items.slice(0, FILES_SHOWN) : items).map((item, i) => <li key={i}>{row(item, i)}</li>)}
-            </ul>
-            {long && (
-                <button type="button" className="perm-card-args-toggle" onClick={() => setAll((v) => !v)} aria-expanded={all}>
-                    {all ? t('prompt.showLess') : t('prompt.files.showAll', { n: items.length })}
-                </button>
-            )}
-        </>
+        <bdi dir="ltr" className="perm-path" data-testid="perm-path">
+            {at > 0 && <span className="perm-path-dir">{piece(shown.slice(0, at))}</span>}
+            <span className="perm-path-name">{piece(shown.slice(at))}</span>
+        </bdi>
+    );
+}
+
+/** Every row of a list, none left out: a hidden name could be allowed unseen. */
+function FullList<T>({ items, row, testId }: { items: T[]; row: (item: T, i: number) => ReactNode; testId: string }) {
+    return (
+        <ul className="perm-files" data-testid={testId}>
+            {items.map((item, i) => <li key={i}>{row(item, i)}</li>)}
+        </ul>
     );
 }
 
@@ -37,11 +47,11 @@ function FileRow({ file }: { file: AskedFile }) {
         <>
             <button type="button" className="perm-file" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
                 <ChevronRight size={14} className={open ? 'is-open' : ''} aria-hidden="true" />
-                <bdi dir="ltr">{visibleStrict(file.name)}</bdi>
+                <span className="perm-file-path"><PathText path={file.path} /></span>
                 {file.append && <span className="perm-file-note">{t('prompt.files.added')}</span>}
             </button>
             {open && (file.content
-                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns /></div>
+                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns lineStyle={fileRunStyle(file.path, file.content)} /></div>
                 : <p className="perm-card-detail">{t('prompt.emptyFile')}</p>)}
         </>
     );
@@ -73,7 +83,7 @@ export function FilesApproval({ asked, children }: { asked: AskedFiles; children
                     {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
                 </p>
             )}
-            {many ? <FoldedList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
+            {many ? <FullList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
             {many && askedFilesUnseen(asked) && <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p>}
         </>
     );
@@ -81,5 +91,5 @@ export function FilesApproval({ asked, children }: { asked: AskedFiles; children
 
 /** The files a folder card asks to read, each by its whole path. */
 export function PathList({ paths }: { paths: string[] }) {
-    return <FoldedList items={paths} row={(path) => <code dir="ltr">{visibleStrict(path)}</code>} testId="perm-paths" />;
+    return <FullList items={paths} row={(path) => <code dir="ltr" className="perm-path-code"><PathText path={path} /></code>} testId="perm-paths" />;
 }

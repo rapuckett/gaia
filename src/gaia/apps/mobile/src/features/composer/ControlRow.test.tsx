@@ -108,7 +108,7 @@ describe('composer control row in Arabic', () => {
         );
         const labels = () => r.container.queryAll((i) => i.type === 'Text');
         const layout = (width: number) => find(r, 'composer-controls').props.onLayout({ nativeEvent: { layout: { width } } });
-        const measure = r.container.queryAll((i) => typeof i.props.onLayout === 'function' && i.props.testID !== 'composer-controls')[0];
+        const measure = find(r, 'composer-controls').queryAll((i) => typeof i.props.onLayout === 'function' && i.props.testID !== 'composer-controls')[0];
         await act(async () => measure.props.onLayout({ nativeEvent: { layout: { width: 120 } } }));
         await act(async () => layout(340));
         expect(labels()).toHaveLength(2);

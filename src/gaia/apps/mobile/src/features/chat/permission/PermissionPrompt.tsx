@@ -9,7 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
-import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
+import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysBrowserSite,
@@ -24,6 +24,7 @@ import {
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
     formatCountdown,
+    mcpAlwaysLabel,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
     type MailHeader,
@@ -47,12 +48,12 @@ import {
     calendarFacts,
     CALENDAR_WRITE_TOOLS,
     unseen,
-    unseenCode,
     unseenCommand,
+    unseenSourceCode,
     unseenStrict,
     unseenWith,
-    visibleCode,
     visibleCommand,
+    visibleSourceCode,
     visibleStrict,
     visibleText,
     visibleWith,
@@ -158,6 +159,8 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
+/** A capped name as one run that won't wrap at a hyphen or space. */
+const unbroken = (text: string): string => text.replace(/-/g, '\u2011').replace(/ /g, '\u00A0');
 const mark = (text: string): string => isolate(heldWords(text), 'ltr');
 /** The PC's own words in a sentence, kept in the order they are written. */
 const asWritten = (text: string): string => (heldWords(text) === text ? text : mark(text));
@@ -168,7 +171,7 @@ const shownPath = (path: string): string => countBlanks(visibleStrict(path));
 const keepNames = (path: string): string => path.replace(/ /g, '\u00A0');
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
 // Only Python keeps an emoji's joining marks; anything else may reach a shell, which reads them.
-const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleCode(text)) : shownCommand(text));
+const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleSourceCode(text)) : shownCommand(text));
 // A note keeps its line breaks; everything else in it follows the rule for names.
 const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
 const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
@@ -740,7 +743,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         // A name among them shows codes for more than the rest does.
         HAS_CODE.test(othersText) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
-        (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
+        (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
         [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
     const changeUnseen = change
@@ -1349,17 +1352,18 @@ export function PermissionPrompt({
             const folder = visibleStrict(chatOnly.folder);
             return t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: whole ? wholeName(folder) : shortName(folder) });
         }
+        const capped = whole ? null : mcpAlwaysLabel(prompt);
         return t.compose(
             (say) =>
-                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : scopeIn(say, false, false, shortScope) }),
+                alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
+                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
         changes
             ? t.compose(
                   (say) =>
-                      alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say) ??
+                      alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say, !whole, unbroken) ??
                       say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: asWritten(visibleStrict(changes.alwaysScope)) }),
               )
             : '';
@@ -1369,7 +1373,12 @@ export function PermissionPrompt({
         always_changes: glossOnOwnLine(changesLabel(false)),
         deny: t('prompt.deny'),
     };
-    const spokenLabels: Partial<Record<PermissionChoice, string>> = { always: lastingLabel(true), always_changes: changesLabel(true) };
+    // A long name is cut on the button; a screen reader gets it whole, without the English gloss.
+    const spoken = (full: string, shown: string): string | undefined => (full && full !== shown ? stripIsolates(bracketParts(full)[0]).trim() : undefined);
+    const spokenLabels: Partial<Record<PermissionChoice, string>> = {
+        always: spoken(lastingLabel(true), labels.always),
+        always_changes: spoken(changesLabel(true), labels.always_changes),
+    };
     const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
         <Button
             key={choice}

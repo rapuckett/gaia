@@ -2980,6 +2980,30 @@ TEST_F(GaiacppStdio, ModelCommandSwitchesToCustomCloudProvider) {
     finish();
 }
 
+// "Runs on this PC" only with proof: a recipe that runs on the server's machine.
+TEST_F(GaiacppStdio, ModelSwitchSaysThisPcOnlyWithProof) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"mock-model","downloaded":true,"labels":["chat"]},
+        {"id":"tuned-GGUF","recipe":"llamacpp","downloaded":true,"labels":["chat"]},
+        {"id":"relay","recipe":"cloud","labels":["cloud","chat"]},
+        {"id":"routed","recipe":"collection.router","downloaded":true,"labels":["chat"]}]})");
+    start();
+    ASSERT_TRUE(waitFor("status").is_object());
+    const auto switchTo = [&](const std::string& id) {
+        ask("/model " + id);
+        const json r = waitTerminal(queries_);
+        EXPECT_EQ(r["type"], "final") << r.dump();
+        return r.value("answer", std::string());
+    };
+    EXPECT_NE(switchTo("tuned-GGUF").find("(runs on this PC)."), std::string::npos);
+    EXPECT_NE(switchTo("relay").find("(cloud: chat is sent to a cloud provider)."), std::string::npos);
+    const std::string routed = switchTo("routed");
+    EXPECT_NE(routed.find("GAIA can't tell whether it runs on this PC or with a cloud provider"), std::string::npos)
+        << routed;
+    EXPECT_EQ(routed.find("runs on this PC)."), std::string::npos) << routed;
+    finish();
+}
+
 TEST_F(GaiacppStdio, ModelSwitchSizesAnUnsetWindowToTheModel) {
     mock_.setModelsList(R"({"data":[
         {"id":"mock-model","downloaded":true,"labels":["chat"]},

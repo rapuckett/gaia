@@ -756,11 +756,21 @@ json StdioServer::runModelCommand(const std::string& arg) {
         return {{"type", "error"}, {"detail", e.what()}};
     }
     agent_.setConfig(cfg);
+    agent_.settleModelPlace(cfg);
     agent_.rebuildSystemPrompt();
     write(statusEvent());
-    return {{"type", "final"},
-            {"answer", "Switched to **" + target + "** " +
-                           (provider.empty() ? "(runs on this PC)." : "(cloud: chat is sent to " + provider + ").")}};
+    std::string place;
+    const std::string sentTo = !provider.empty() ? provider : agent_.cachedCloudProvider(cfg);
+    if (!sentTo.empty() || isHostedModel(target, cfg.baseUrl)) {
+        place = "(cloud: chat is sent to " +
+                (sentTo.empty() ? std::string("Fireworks AI") : sentTo == "cloud" ? std::string("a cloud provider") : sentTo) +
+                ").";
+    } else if (agent_.provenLocal(cfg)) {
+        place = isLoopbackUrl(cfg.baseUrl) ? "(runs on this PC)." : "(runs on your own Lemonade server).";
+    } else {
+        place = "(GAIA can't tell whether it runs on this PC or with a cloud provider).";
+    }
+    return {{"type", "final"}, {"answer", "Switched to **" + target + "** " + place}};
 }
 
 void StdioServer::resizeUnsetWindow(AgentConfig& cfg, bool cloud) const {

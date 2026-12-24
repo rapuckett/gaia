@@ -18,11 +18,13 @@ export function ServerDownCard({
     banner,
     onDismiss,
     onCheckAgain,
+    checking = false,
     onOpenSetup,
 }: {
     banner: Banner;
     onDismiss: () => void;
     onCheckAgain: () => void;
+    checking?: boolean;
     onOpenSetup?: () => void;
 }) {
     const t = useT();
@@ -47,7 +49,7 @@ export function ServerDownCard({
                     {detail ? <Text role="caption" tone="muted" dir="ltr">{detail}</Text> : null}
                     <Row gap="sm" wrap>
                         {onOpenSetup ? <Button variant="primary" label={t('setup.serverDown.setup')} onPress={onOpenSetup} full={largeText} shrink={false} testID="server-down-banner-setup" /> : null}
-                        <Button variant="secondary" label={t('settings.key.checkAgain')} onPress={onCheckAgain} full={largeText} shrink={false} testID="server-down-banner-check" />
+                        <Button variant="secondary" label={t('settings.key.checkAgain')} onPress={onCheckAgain} busy={checking} full={largeText} shrink={false} testID="server-down-banner-check" />
                     </Row>
                 </View>
                 <IconButton icon={X} size="sm" label={t('banner.dismiss')} onPress={onDismiss} />

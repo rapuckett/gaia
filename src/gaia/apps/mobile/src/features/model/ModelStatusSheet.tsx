@@ -5,9 +5,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { useLocalModelStatus, useQueryFailure, useRestartLocalModel } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ChipButton } from '@/features/schedules/ChipButton';
-import { Button, Notice, Row, Sheet, Spinner, Stack, StatusDot, Text, type StatusTone, FirstLine } from '@/ui';
+import { Button, Notice, Row, Sheet, Stack, StatusDot, Text, type StatusTone, FirstLine } from '@/ui';
 import { RotateCw, ScrollText, Settings } from '@/ui/icons';
 
 import { memoryText, restartControl, STATE_TEXT, type ModelDot } from './modelStatusText';
@@ -67,12 +68,7 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
         <Sheet open={open} onClose={close} title={t('modelStatus.label')}>
             <Stack gap="md">
                 {!s && !failure.failed ? (
-                    <Row align="start" gap="sm">
-                        <FirstLine role="label">
-                            <Spinner />
-                        </FirstLine>
-                        <Text role="label">{t('modelStatus.checking')}</Text>
-                    </Row>
+                    <PcLoading tone="primary" label={t('modelStatus.checking')} />
                 ) : null}
                 {failure.failed && !s ? <Notice tone="danger" message={describeHttpFailure(failure.error, t).text} detail={describeHttpFailure(failure.error, t).detail} /> : null}
                 {s ? (

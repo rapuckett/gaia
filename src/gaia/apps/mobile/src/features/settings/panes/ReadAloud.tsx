@@ -10,8 +10,9 @@ import { useSpeechSettings, useUpdateSpeechSettings } from '@/data';
 import { ENDPOINTS } from '@/api/constants';
 import { isRouteMissingError } from '@/api/routeAccess';
 import type { SpeechSettingsUpdate } from '@/api/client.types';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
+import { Card, Notice, Select, Stack, Switch, Text } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
 
@@ -50,14 +51,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
     if (!data) {
         return (
             <Stack padding={padding}>
-                <Row align="start" gap="sm">
-                    <FirstLine>
-                        <Spinner size="sm" />
-                    </FirstLine>
-                    <Text role="body" tone="secondary">
-                        {t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
             </Stack>
         );
     }

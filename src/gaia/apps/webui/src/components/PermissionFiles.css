@@ -11,7 +11,7 @@
 
 .perm-file {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     width: 100%;
     min-height: 28px;
@@ -61,4 +61,38 @@
     .perm-file svg {
         transition: none;
     }
+}
+
+/* One file a row: the folder muted, the name normal, wrapping after a separator, the continuation lines indented one step. */
+.perm-path {
+    display: inline;
+}
+
+.perm-path-dir {
+    color: var(--text-secondary);
+}
+
+.perm-file-path,
+.perm-path-code {
+    display: block;
+    min-width: 0;
+    padding-inline-start: 1.2em;
+    text-indent: -1.2em;
+    overflow-wrap: anywhere;
+}
+
+.perm-file-path {
+    flex: 1;
+    padding-block: 4px;
+}
+
+.perm-path-code {
+    padding-block: 2px;
+    font-family: inherit;
+    font-size: inherit;
+    background: none;
+}
+
+.perm-file svg {
+    margin-block-start: 8px;
 }

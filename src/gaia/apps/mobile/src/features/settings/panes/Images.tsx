@@ -12,8 +12,9 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
 import { isDownloading, useDownloadImageModel, useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
-import { Button, Card, Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Button, Card, Notice, Select, Stack, Text, Presence } from '@/ui';
 
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -58,14 +59,7 @@ export default function Images() {
     if (!data) {
         return (
             <Stack padding="lg">
-                <Row align="start" gap="sm">
-                    <FirstLine>
-                        <Spinner size="sm" />
-                    </FirstLine>
-                    <Text role="body" tone="secondary">
-                        {t('settings.loading')}
-                    </Text>
-                </Row>
+                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
             </Stack>
         );
     }

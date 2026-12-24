@@ -102,6 +102,7 @@ export interface ApiSchemas {
   DeviceAccessStatus: DeviceAccessStatus;
   DeviceChange: DeviceChange;
   DeviceChangeList: DeviceChangeList;
+  DeviceFeature: DeviceFeature;
   DeviceOrigin: DeviceOrigin;
   DevicePairRequest: DevicePairRequest;
   DevicePairResponse: DevicePairResponse;
@@ -488,7 +489,14 @@ export interface ActiveModelResponse {
   display_name: string | null;
   downloaded: boolean | null;
   features_changed?: FeaturesChanged | null;
+  images_provider?: string | null;
+  images_provider_name?: string | null;
+  images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
+  images_remote?: boolean | null;
   inference_description?: string | null;
+  inference_provider?: string | null;
+  inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   is_default: boolean;
   label: string | null;
@@ -1669,6 +1677,12 @@ export interface DeviceChange {
 export interface DeviceChangeList {
   changes: DeviceChange[];
   total: number;
+}
+/**
+ * Whether phones and tablets may be used with this PC (``device_pairing``).
+ */
+export interface DeviceFeature {
+  enabled: boolean;
 }
 /**
  * One origin a paired device may reach this PC at.
@@ -3586,7 +3600,14 @@ export interface ProviderActiveView {
   config_error: string | null;
   display_name: string | null;
   features_changed?: FeaturesChanged | null;
+  images_provider?: string | null;
+  images_provider_name?: string | null;
+  images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
+  images_remote?: boolean | null;
   inference_description?: string | null;
+  inference_provider?: string | null;
+  inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   is_default: boolean;
   label: string | null;
@@ -4081,6 +4102,7 @@ export interface SessionResponse {
   inference_description?: string | null;
   inference_provider?: string | null;
   inference_provider_name?: string | null;
+  inference_provider_network?: ("this_pc" | "local_network" | "internet") | null;
   inference_remote?: boolean | null;
   kind?: string;
   last_run_status?: string | null;
@@ -4866,6 +4888,7 @@ export interface SystemStatus {
   data_dir?: string | null;
   default_model_is_cloud?: boolean;
   default_model_name?: string | null;
+  default_model_place?: ("this_pc" | "cloud" | "unknown") | null;
   default_model_size_gb?: number | null;
   detected_devices?: string[];
   disk_space_gb?: number;

@@ -159,7 +159,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     <MoodEyes mood={mood} />
                 </Row>
             ) : null}
-            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
+            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} stoppedShort={activity.ended !== undefined} /> : null}
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}

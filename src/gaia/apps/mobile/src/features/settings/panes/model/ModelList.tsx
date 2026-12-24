@@ -9,8 +9,9 @@ import { distinctLabels, groupModels } from '@webui/utils/modelList.core';
 import type { ProviderModel } from '@/api/client.types';
 import { useRemoveCustomModel, useStartModelDownload } from '@/data';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
-import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Button, Divider, Notice, SearchField, SettingsGroup, Sheet, Stack, Text, Presence } from '@/ui';
 import { RotateCw } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
@@ -178,12 +179,7 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
             {notice?.ok ? <Presence show kind="height"><Notice tone="success" message={notice.text} /></Presence> : null}
             {notice && !notice.ok ? <Presence show kind="height"><Notice tone="danger" message={notice.text} /></Presence> : null}
             {!models ? (
-                <Row align="start" gap="sm">
-                    <FirstLine role="label">
-                        <Spinner />
-                    </FirstLine>
-                    <Text role="label" tone="muted">{t('settings.loading')}</Text>
-                </Row>
+                <PcLoading quiet label={t('settings.loading')} />
             ) : null}
             {models && groups.filtered.length === 0 ? (
                 <Text role="label" tone="muted" testID={remote && !searching ? 'model-found-none' : undefined}>

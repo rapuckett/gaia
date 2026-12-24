@@ -880,11 +880,11 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "What you can do \342\200\272 Connect and extend \342\200\272 On your phone",
-     "The GAIA phone app pairs with your PC on your home network: chat, approve what GAIA asks, and check on tasks. Or scan a QR code to open your PC's GAIA in the phone's browser.\n"
+     "The GAIA phone app pairs with your PC on your home network: chat, approve what GAIA asks, and check on tasks. Turn it on in **Settings \342\200\272 Connectors \342\200\272 Phones and tablets**. Or scan a QR code to open your PC's GAIA in the phone's browser.\n"
          "\n"
          "**Good for:** checking on a long task from another room. \302\267 Phone App \302\267 Mobile access",
      "",
-     ""},
+     "settings.devices"},
     {"agent_ui",
      "What you can do \342\200\272 The app itself \342\200\272 Guided setup",
      "The first launch checks your PC, recommends a model that fits, shows the download size before any model downloads, and tests that it all works.\n"
@@ -2714,9 +2714,12 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
-         "\n"
-         "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+     "The question appears above the message box with three answers. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
          "\n"
          "The answers:",
      "",
@@ -2778,7 +2781,7 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
      "When GAIA saves files in a folder this chat can't use yet, one question covers\n"
          "them. If it writes them in one step, the card lists every file: open a name to\n"
-         "read what will be saved, and **Show all 8 files** to see the whole list.\n"
+         "read what will be saved. Every file is listed by its whole path, never cut.\n"
          "\n"
          "| Button | What it covers |\n"
          "|---|---|\n"
@@ -3845,7 +3848,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Settings",
-     "|  | **Phones and tablets** | Phones paired with the GAIA phone app; shown only when phone pairing is on | Phone App |\n"
+     "|  | **Phones and tablets** | Turn on the GAIA phone app, then pair, allow and remove phones; shown only on the PC | Phone App |\n"
          "| **Memory** | **Memory** | Turn memory on or off, and **Summarize long chats** | Memory |\n"
          "| **Notifications** | **Notifications** | A banner, a badge or nothing for each event, and keeping the PC awake | Notifications |\n"
          "| **Safety and privacy** | **Permissions** | Every chat in Auto, Workspace or Full access, the answers kept for every chat, and **New chats start in** | Permissions |\n"
@@ -3976,7 +3979,7 @@ constexpr SectionEntry kSections[] = {
      "settings.messaging"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Settings \342\200\272 Phones and tablets",
-     "The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. While **Allow paired devices to connect** is off, **Pair a phone or tablet** and the Tailscale switch are dimmed and a line under them says to turn that switch on first; the line links to it. See the Phone App guide.",
+     "Use the GAIA phone app with this PC. The tab shows only on the PC, never to a phone or over mobile access. While **Use the GAIA app on phones and tablets** is off, it shows only that switch; turning it on shows the rest, with nothing able to connect yet. Turning it off asks first when phones are paired, and they stay paired for when it's back on. While **Allow paired devices to connect** is off, the Tailscale switch is dimmed and a line under it says to turn that switch on first; **Pair a phone or tablet** still works, turns that switch on for you and says so. See the Phone App guide.",
      "settings.devices",
      "settings.devices"},
     {"agent_ui",
@@ -4123,6 +4126,12 @@ constexpr SectionEntry kSections[] = {
          "- One row for each other model this Lemonade has loaded (speech,\n"
          "  transcription, vision, reranking, image or 3D), labelled by its type, with\n"
          "  its name, backend and context window.\n"
+         "\n"
+         "The **Model** row at the top of **Settings \342\200\272 Advanced** names the model chats\n"
+         "use. When its note reads *GAIA can't tell whether this model runs on this PC or\n"
+         "with a cloud provider*, nothing GAIA has read proves where it runs: GAIA doesn't\n"
+         "list the model, and Lemonade hasn't listed it with a recipe that runs on its own\n"
+         "machine. GAIA then claims neither.\n"
          "\n"
          "*llama.cpp backend for chat models* offers only the backends GAIA has tested:\n"
          "**Vulkan** for the GPU. A chat model on a Ryzen AI NPU runs on FastFlowLM\n"

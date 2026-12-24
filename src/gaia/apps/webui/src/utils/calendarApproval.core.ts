@@ -147,6 +147,24 @@ export function visibleText(value: string, multiline: boolean): string {
     return visibleWith(KEPT_AS_WRITTEN, value, multiline);
 }
 
+/** Prose's kept set less its direction marks: joiners still shape emoji and Persian words. */
+const KEPT_IN_CODE: ReadonlySet<string> = new Set([...KEPT_AS_WRITTEN].filter((char) => char !== '\u200E' && char !== '\u200F'));
+
+/**
+ * Command-like text on a strict route (a script, raw arguments, a query, a relayed
+ * command's extras, a risk note): direction marks (U+200E, U+200F, U+061C) show as
+ * codes, since there they can only reorder what is read. Prose keeps them through
+ * `visibleText`.
+ */
+export function visibleCode(value: string, multiline: boolean): string {
+    return visibleWith(KEPT_IN_CODE, value, multiline);
+}
+
+/** Whether `visibleCode` would show a code. */
+export function unseenCode(value: unknown): boolean {
+    return unseenWith(KEPT_IN_CODE, value);
+}
+
 /** Bidi isolates the translator wraps around each half and param; they cannot reverse a name. */
 const TRANSLATION_ISOLATE = /([\u2066-\u2069])/;
 
@@ -185,8 +203,8 @@ function joinsEmoji(chars: string[], at: number): boolean {
     return among(EXTENDED_PICTOGRAPHIC, (styled ? chars[at - 2] : before) ?? '');
 }
 
-/** Code on an approval card: the command rule, but an emoji keeps the marks it is drawn with. */
-export function visibleCode(value: string): string {
+/** Source code on an approval card (the phone's code tools): the command rule, but an emoji keeps the marks it is drawn with. */
+export function visibleSourceCode(value: string): string {
     const chars = [...value.replace(/\r\n/g, '\n')];
     return chars.map((char, at) => {
         const kept = variationSelector(char) ? selectorFits(chars, at) : joinsEmoji(chars, at) || !hidden(char, KEPT_IN_COMMANDS);
@@ -194,9 +212,9 @@ export function visibleCode(value: string): string {
     }).join('');
 }
 
-/** Whether `visibleCode` would show a code. */
-export function unseenCode(value: string): boolean {
-    return visibleCode(value) !== value.replace(/\r\n/g, '\n');
+/** Whether `visibleSourceCode` would show a code. */
+export function unseenSourceCode(value: string): boolean {
+    return visibleSourceCode(value) !== value.replace(/\r\n/g, '\n');
 }
 
 /** Whether `visibleStrict` would show a code. */
