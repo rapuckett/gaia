@@ -56,6 +56,7 @@ const messages: Messages = {
     'mobileApp.unreachable.yourPc': "حاسوبك",
     'mobileApp.unreachable.chat': 'ستُفتح هذه المحادثة عند عودة الكمبيوتر لديك.',
     'mobileApp.unreachable.waits': 'سيظهر هذا عند عودة الكمبيوتر لديك.',
+    'mobileApp.unreachable.permission': "يمكنك تغيير هذا عند عودة الكمبيوتر لديك.",
     'mobileApp.chats.markReadFailed': 'تعذّر تعليم المحادثة كمقروءة.',
     'mobileApp.chats.searchFailedLabel': 'تعذّر البحث داخل المحادثات',
     'sidebar.markReadFailed': 'تعذّر تعليم المحادثة كمقروءة: {error}',

@@ -8,8 +8,9 @@ import { commandsAskNote, permissionChipView } from '@webui/utils/permissionChip
 import type { CommandsAskReason, PermissionMode, SessionPermissions } from '@/api/client.types';
 import { describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { permissionRefusal } from '@/features/chat/header/failureText';
-import { Button, ListRow, Notice, Sheet, Stack } from '@/ui';
-import { FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from '@/ui/icons';
+import { useWaitsForPc } from '@/state/pcReach';
+import { Button, ListRow, Notice, Sheet, Stack, Text } from '@/ui';
+import { FolderLock, ShieldAlert, ShieldCheck, ShieldHalf, ShieldQuestion } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
 
@@ -78,6 +79,31 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
             setError({ text: message, detail: failed.detail, refused: failed.refused });
         }
     };
+    const away = useWaitsForPc() && mode === null;
+    if (away) {
+        return (
+            <>
+                <ControlChip
+                    label={t.bare('settings.section.permissions')}
+                    icon={ShieldQuestion}
+                    chip="permission"
+                    menu
+                    expanded={open}
+                    disabled={disabled}
+                    onPress={() => setOpen(true)}
+                    accessibilityLabel={t('env.permission')}
+                    testID="permission-chip"
+                />
+                <Sheet open={open} onClose={() => setOpen(false)} title={t('env.permission')}>
+                    <Stack gap="sm">
+                        <Text role="body" testID="permission-away">{t('mobileApp.unreachable.permission')}</Text>
+                        <Button variant="secondary" label={t('mobile.close')} onPress={() => setOpen(false)} testID="permission-cancel" />
+                    </Stack>
+                </Sheet>
+            </>
+        );
+    }
+
     return (
         <>
             <ControlChip

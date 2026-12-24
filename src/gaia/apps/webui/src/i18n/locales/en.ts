@@ -57,6 +57,7 @@ export const enMessages = {
     'mobileApp.unreachable.yourPc': "your PC",
     'mobileApp.unreachable.chat': 'This chat will open when your PC is back.',
     'mobileApp.unreachable.waits': 'This will show when your PC is back.',
+    'mobileApp.unreachable.permission': "You can change this when your PC is back.",
     'mobileApp.chats.markReadFailed': 'Could not mark the chat read.',
     'mobileApp.chats.searchFailedLabel': 'Could not search inside chats',
     'sidebar.markReadFailed': 'Could not mark the chat read: {error}',

@@ -6224,6 +6224,7 @@ const messages: Messages = {
     'mobileApp.unreachable.yourPc': "seu PC",
     'mobileApp.unreachable.chat': 'Esta conversa será aberta quando seu PC estiver de volta.',
     'mobileApp.unreachable.waits': 'Isto aparecerá quando seu PC estiver de volta.',
+    'mobileApp.unreachable.permission': "Você poderá mudar isso quando seu PC voltar.",
     'mobileApp.chats.markReadFailed': 'Não foi possível marcar a conversa como lida.',
     'mobileApp.chats.searchFailedLabel': 'Não foi possível pesquisar dentro das conversas',
     'sidebar.markReadFailed': 'Não foi possível marcar a conversa como lida: {error}',

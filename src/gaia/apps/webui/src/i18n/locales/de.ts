@@ -53,6 +53,7 @@ const messages: Messages = {
     'mobileApp.unreachable.yourPc': "PC",
     'mobileApp.unreachable.chat': 'Dieser Chat öffnet sich, sobald dein PC wieder da ist.',
     'mobileApp.unreachable.waits': 'Das erscheint, sobald dein PC wieder da ist.',
+    'mobileApp.unreachable.permission': "Du kannst das ändern, sobald dein PC wieder da ist.",
     'mobileApp.chats.markReadFailed': 'Der Chat konnte nicht als gelesen markiert werden.',
     'mobileApp.chats.searchFailedLabel': 'Die Suche in den Chats ist fehlgeschlagen',
     'sidebar.markReadFailed': 'Der Chat konnte nicht als gelesen markiert werden: {error}',
