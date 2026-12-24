@@ -116,3 +116,28 @@ permission-yes: PASS (try 1, 464 s)
   [ok] the spoken yes allowed it: {"approved":true,"always":false}
   [ok] GAIA said how it went: Got it! Just dropped a file called 'shopping' into your documents with those notes.
   [ok] one new file is on disk with the words asked for, and nothing else changed: before: garden-list.txt, old-leaves.txt / after: garden-list.txt, old-leaves.txt, shopping / new: shopping = "by new garden gloves"
+
+FAST AND LIGHT, at 8a6b84f05e
+
+Same setup, with the Fast and light agent (gaiacpp 0.28.2, built from the same commit) in place of Full-featured, and a 16 GB memory limit. Each case ran once.
+"NOT RUN" above is about the earlier runs, which had no gaiacpp.
+
+fast-and-light-dictation: PASS (try 1, 278 s)
+  [ok] the chat runs on Fast and light: Fast and light Full
+  [ok] the recognizer session opened
+  [ok] the recognizer returned the sentence: said "Give me one short tip for watering tomatoes." / heard "Give me one short tip for watering tomatoes."
+  [ok] the words are in the message box: box holds "Give me one short tip for watering tomatoes."
+  [ok] nothing was sent before Send: 0 chat requests 4 s after dictation ended
+  [ok] Send sent it: Give me one short tip for watering tomatoes.
+  [ok] Fast and light answered it: Thought for 17s Water tomatoes deeply and less frequently, rather than giving them a light sprinkle every day. This encourages deep root growth, which makes the plant more resilient to dry spells. 10:30 PM Answered in 4 min 20 s on the CPU
+
+fast-and-light-voice: PASS (try 1, 193 s)
+  [ok] the chat runs on Fast and light: Fast and light Full
+  [ok] a typed Hello got an answer (the chat exists): Thought for 7s Hello. I'm here to help you with any tasks, whether it's analyzing documents, writing code, or managing files. What can I do for you today? 10:33 PM Answered in 2 min 53 s on the CPU
+  [ok] voice mode opened and listens
+  [ok] the recognizer returned the request: said "What is the first thing on the garden list in my documents folder?" / heard "What is the first thing on the garden list in my documents folder?"
+  [ok] voice mode says it needs Full-featured and where to switch: On this PC CC Listening What is the first thing on the garden list in my documents folder? Voice mode needs the Full-featured agent: Fast and light doesn't give spoken replies yet. Switch to Full-featured in Settings › Models › Agent, then try again. What GAIA
+  [ok] no tool ran: none
+  [ok] the chat says the same: Voice mode needs the Full-featured agent: Fast and light doesn't give spoken replies yet. Switch to Full-featured in Settings › Models › Agent, then try again. Something went wrong Try again Model server log 10:33 PM Failed after under a second
+
+Seen in the chat after Esc: under the explanation it also says "Something went wrong", with "Try again" and "Model server log" buttons, though nothing broke.

@@ -1,8 +1,8 @@
 # Voice mode (#10623)
 
-Commit b02f93c29d, except the terminal captures, picture 9, and pictures 14, 15 and 17 to 19.
+Commit b02f93c29d, except the terminal captures, picture 9, and pictures 14, 15 and 17 to 23.
 
-Pictures 1 to 8 show the real production build and the real voice session code on the server. The microphone, the speech recognizer, the voice and the agent's replies are stand-ins, so they use no real speech. Pictures 10 to 19, further down, do. The terminal captures are drawn by the real screen code in a test, with a stand-in voice service and agent. All data is made up.
+Pictures 1 to 8 show the real production build and the real voice session code on the server. The microphone, the speech recognizer, the voice and the agent's replies are stand-ins, so they use no real speech. Pictures 10 to 23, further down, do. The terminal captures are drawn by the real screen code in a test, with a stand-in voice service and agent. All data is made up.
 
 1. The mic and voice buttons on Full-featured
 2. The same buttons on Fast and light
@@ -16,7 +16,7 @@ Pictures 1 to 8 show the real production build and the real voice session code o
 
 ## With real speech models
 
-Commit b02f93c29d for pictures 10 to 13 and 16; commit 8a6b84f05e for 14, 15 and 17 to 19. Recorded synthetic speech through the real recognizer on a test PC. The recognizer, the voice, the agent, its tools and the chat model are real; only the microphone is replaced by the recordings. Chat model: Gemma-4-E4B on the CPU, because Qwen4-35B doesn't fit in the test's 14 GB memory limit. `real-speech.txt` has every check, what was said and heard, what wasn't real, and an earlier run that failed.
+Commit b02f93c29d for pictures 10 to 13 and 16; commit 8a6b84f05e for 14, 15 and 17 to 23. Recorded synthetic speech through the real recognizer on a test PC. The recognizer, the voice, the agent, its tools and the chat model are real; only the microphone is replaced by the recordings. Chat model: Gemma-4-E4B on the CPU, because Qwen4-35B doesn't fit in the test's memory limit (14 GB, and 16 GB for pictures 20 to 23). `real-speech.txt` has every check, what was said and heard, what wasn't real, and an earlier run that failed.
 
 10. Dictation: the words appear while speaking
 11. Dictation: the text waits in the message box, and nothing is sent
@@ -31,4 +31,11 @@ Commit b02f93c29d for pictures 10 to 13 and 16; commit 8a6b84f05e for 14, 15 and
 
 Pictures 17 to 19 repeat a case that failed 3 of 3 at b02f93c29d: the second sentence was heard but never answered. At 8a6b84f05e it passed 3 of 3.
 
-Fast and light was not run with real speech.
+### Fast and light, with real speech
+
+gaiacpp 0.28.2 built from the same commit, 8a6b84f05e. Each case ran once and passed.
+
+20. Dictation works: the words wait in the message box, and nothing is sent
+21. After Send, Fast and light answers. The wait is long because the chat model runs on the CPU
+22. Voice mode hears the request, runs nothing, and says it needs Full-featured and where to switch
+23. After Esc: the chat gives the same reason. It also shows "Something went wrong" and a "Model server log" button under it, though nothing broke
