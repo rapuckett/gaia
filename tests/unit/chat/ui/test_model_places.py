@@ -168,6 +168,13 @@ class TestActiveView:
         assert view["images_remote"] is None
         assert "local" not in view["label"]
 
+    @pytest.mark.parametrize("model", ["My-GGUF", "Some-Model-GGUF"])
+    def test_an_unplaced_plain_name_never_reads_as_local(self, model):
+        """``place`` follows our answer, not the prefix-less-means-local guess."""
+        view = active(model)
+        assert view["inference_remote"] is None
+        assert view["place"] is None
+
     def test_reads_the_list_once_to_settle_a_plain_local_name(self, monkeypatch):
         reads = []
 
@@ -270,6 +277,40 @@ class TestHybrid:
         assert local_model.runs_on_this_pc("hybrid") is False
         assert chat._runs_on_this_pc("hybrid") is False
         assert active("hybrid")["place"] == "cloud"
+
+    @pytest.mark.parametrize(
+        "cheap,downloaded,expected",
+        [
+            (QWEN, {QWEN, GEMMA}, QWEN),
+            (QWEN, {GEMMA}, GEMMA),
+            ("fireworks.a", {GEMMA}, GEMMA),
+        ],
+    )
+    def test_local_only_work_never_runs_on_a_cloud_classifier(
+        self, monkeypatch, cheap, downloaded, expected
+    ):
+        from gaia.llm import local_model
+
+        self._save(cheap=cheap, classifier="fireworks.small")
+        monkeypatch.setattr(lc, "resolve_chat_model", lambda *_a, **_k: "hybrid")
+        monkeypatch.setattr(lc, "resolve_default_chat_model", lambda *_a, **_k: GEMMA)
+        monkeypatch.setattr(
+            local_model, "downloaded_on_this_pc", downloaded.__contains__
+        )
+        assert local_model.local_chat_model() == expected
+
+    def test_a_hybrid_default_with_a_cloud_classifier_is_refused(self, monkeypatch):
+        """No local model to fall back to: refuse rather than read on the classifier."""
+        from gaia.llm import local_model
+
+        self._save(cheap="fireworks.a", classifier="fireworks.small")
+        monkeypatch.setattr(lc, "resolve_chat_model", lambda *_a, **_k: "hybrid")
+        monkeypatch.setattr(
+            lc, "resolve_default_chat_model", lambda *_a, **_k: "hybrid"
+        )
+        monkeypatch.setattr(local_model, "downloaded_on_this_pc", lambda _m: True)
+        with pytest.raises(local_model.NotALocalModelError):
+            local_model.local_chat_model()
 
     def test_all_local_stays_local(self):
         self._save()

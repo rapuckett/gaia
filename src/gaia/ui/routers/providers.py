@@ -1165,6 +1165,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
             "place": None,
         }
     cloud = place is not None and place.remote
+    new_chat = _new_chat_location(model, chosen or None)
     if place is None or (cloud and not place.provider):
         label = display_name(model)
     else:
@@ -1179,21 +1180,15 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         "provider_name": _name(place.provider) if cloud and place.provider else None,
         "is_default": not chosen,
         "config_error": None,
-        # None when GAIA can't tell; ``remote`` alone would read as local.
-        "place": "cloud" if cloud else "local" if _placed_local(model, place) else None,
-        **_new_chat_location(model, chosen or None),
+        # None when GAIA can't tell; "local" only where ``inference_remote`` agrees.
+        "place": (
+            "cloud"
+            if cloud
+            else "local" if new_chat["inference_remote"] is False else None
+        ),
+        **new_chat,
         **_place_fields("images", images),
     }
-
-
-def _placed_local(model: str, place: Optional["InferenceLocation"]) -> bool:
-    """Local by :func:`model_place`, or by the saved records for a non-hybrid id.
-
-    A hybrid chat is local only when every model reading it is, classifier included.
-    """
-    if place is not None:
-        return not place.remote
-    return not is_hybrid_model(model) and is_local_model(model)
 
 
 def _place_fields(kind: str, loc: Optional["InferenceLocation"]) -> Dict[str, Any]:
