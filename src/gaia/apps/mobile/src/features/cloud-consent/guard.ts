@@ -5,7 +5,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session } from '@/api/client.types';
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
-import { GaiaConsentDeclinedError, GaiaStreamTimeoutError } from '@/api/errors';
+import { GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
 import { askConsent, holdForConsent, isOwnServer, type ConsentSubject, type ModelPlace, type ProviderNetwork } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
@@ -158,6 +158,13 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch);
     };
 
+    /** Memory cleanup reads older chats, which are promised to stay on the PC: refused, never asked about, whatever was allowed. */
+    const forMemory = async (options?: RequestOptions) => {
+        const place = await readInTime(async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
+        if (options?.signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw new GaiaConsentDeclinedError('job');
+        if (place.where !== 'local') throw new GaiaMemoryLocalOnlyError();
+    };
+
     /** Try again with another model: the PC allows one of its own, or the cloud model's own provider. */
     const readRetry = (sessionId: string, model: string) => async (options: RequestOptions): Promise<ModelPlace> => {
         const [local, session] = await Promise.all([client.listProviderModels('local', options), client.getSession(sessionId, options)]);
@@ -239,11 +246,11 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.retryGoal(goalId, options);
         },
         async consolidateMemory(options) {
-            await forJob(options);
+            await forMemory(options);
             return client.consolidateMemory(options);
         },
         async reconcileMemory(options) {
-            await forJob(options);
+            await forMemory(options);
             return client.reconcileMemory(options);
         },
     };

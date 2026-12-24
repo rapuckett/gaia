@@ -3,6 +3,7 @@
 
 import type { MessageKey } from '@webui/i18n/registry';
 
+import { GaiaMemoryLocalOnlyError } from '@/api/errors';
 import type { MemoryMaintenanceAction, MemoryMaintenanceOutcome } from '@/data';
 import type { Translate } from '@/i18n/useT';
 import { failureNotice as failureSentence } from '@/features/chat/header/failureText';
@@ -63,5 +64,7 @@ export function outcomeNotice(outcome: MemoryMaintenanceOutcome, t: Translate): 
 
 export function failureNotice(action: MemoryMaintenanceAction, error: Error, t: Translate): MemoryNotice {
     const { failed, failedShort } = MAINTENANCE_LABELS[action];
+    // The same two lines as a PC that refuses it itself.
+    if (error instanceof GaiaMemoryLocalOnlyError) return { tone: 'danger', text: t(failedShort), detail: t(error.messageKey) };
     return { tone: 'danger', ...failureSentence(error, t, { withReason: failed, noReason: failedShort }) };
 }

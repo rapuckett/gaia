@@ -7031,6 +7031,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownBody': "O GAIA não consegue saber se o seu PC lê as imagens por conta própria ou as envia para um modelo na nuvem. Se ele as enviar, as imagens e as páginas digitalizadas deste arquivo vão para o provedor desse modelo.",
     'mobileApp.cloudConsent.theModel': "O modelo",
     'mobileApp.cloudConsent.fileStopped': "Não adicionado, porque você cancelou.",
+    'mobileApp.cloudConsent.memoryLocalOnly': "A limpeza da memória lê seus chats antigos, por isso só funciona com um modelo no seu PC. Mude para um primeiro.",
     'mobileApp.cloudConsent.runsLater': "É executado no modelo que o seu PC estiver usando na hora, que pode ser um modelo na nuvem.",
     'mobileApp.cloudConsent.allowedTitle': "Provedores que você permitiu",
     'mobileApp.cloudConsent.allowedLine': "O GAIA envia para estes sem perguntar. Escolha Perguntar de novo para ser perguntado na próxima vez. Os agendamentos que você já criou continuam funcionando.",

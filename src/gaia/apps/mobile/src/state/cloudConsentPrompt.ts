@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 
-/** What would leave the PC: a chat's messages, a job (a schedule, a goal, memory upkeep), or files being read. */
+/** What would leave the PC: a chat's messages, a job (a schedule, a goal), or files being read. */
 export type ConsentSubject = 'chat' | 'job' | 'file';
 
 /** Where a provider the person added has its server, as the PC reports it; null for a known provider, or when it can't tell. */

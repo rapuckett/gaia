@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ts from 'typescript';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
-import { GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/errors';
+import { GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, wipeCloudConsent } from '@/state/cloudConsent';
 import { answerConsent, cancelConsentAsks, isHeldForConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
@@ -76,6 +76,8 @@ const JOB_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['createGoal', (c) => c.createGoal({} as never)],
     ['approveGoal', (c) => c.approveGoal('g')],
     ['retryGoal', (c) => c.retryGoal('g')],
+];
+const MEMORY_CALLS: [string, (c: GaiaClient) => Promise<unknown>][] = [
     ['consolidateMemory', (c) => c.consolidateMemory()],
     ['reconcileMemory', (c) => c.reconcileMemory()],
 ];
@@ -118,11 +120,29 @@ describe('withCloudConsent', () => {
         expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
     });
 
-    it.each([...CHAT_CALLS.filter(([name]) => name !== 'retryWith'), ...JOB_CALLS, ...FILE_CALLS])('%s goes straight out to a model on the PC', async (name, call) => {
+    it.each([...CHAT_CALLS.filter(([name]) => name !== 'retryWith'), ...JOB_CALLS, ...MEMORY_CALLS, ...FILE_CALLS])('%s goes straight out to a model on the PC', async (name, call) => {
         const { client, out } = pc(LOCAL, IMAGES_LOCAL);
         await call(client);
         expect(out).toEqual([name]);
         expect(asks()).toEqual([]);
+    });
+
+    it.each(MEMORY_CALLS)('%s is refused unless the model is on the PC, even for an allowed provider, and never asks', async (_name, call) => {
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        for (const active of [ACTIVE.cloud, ACTIVE.unknown, { ...ACTIVE.local, inference_remote: undefined }]) {
+            const { client, out } = pc(LOCAL, active);
+            await expect(call(client)).rejects.toBeInstanceOf(GaiaMemoryLocalOnlyError);
+            expect(out).toEqual([]);
+            expect(asks()).toEqual([]);
+        }
+    });
+
+    it('memory cleanup stays put when the phone moved to another PC while it looked', async () => {
+        const { client, out } = pc();
+        const done = expect(client.consolidateMemory()).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        useConnectionStore.setState({ connection: { baseUrl: 'https://other', pcId: 'pc-2' } });
+        await done;
+        expect(out).toEqual([]);
     });
 
     it('asks once per provider, across chats, calls and launches', async () => {

@@ -7031,6 +7031,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownBody': "GAIA no puede saber si tu PC lee las imágenes por su cuenta o las envía a un modelo en la nube. Si las envía, las imágenes y las páginas escaneadas de este archivo van al proveedor de ese modelo.",
     'mobileApp.cloudConsent.theModel': "El modelo",
     'mobileApp.cloudConsent.fileStopped': "No se agregó porque cancelaste.",
+    'mobileApp.cloudConsent.memoryLocalOnly': "La limpieza de la memoria lee tus chats anteriores, por eso solo funciona con un modelo en tu PC. Cambia primero a uno.",
     'mobileApp.cloudConsent.runsLater': "Se ejecuta con el modelo que tu PC use en ese momento, que puede ser un modelo en la nube.",
     'mobileApp.cloudConsent.allowedTitle': "Proveedores que permitiste",
     'mobileApp.cloudConsent.allowedLine': "GAIA envía a estos sin preguntar. Elige Volver a preguntar para que te pregunte la próxima vez. Las programaciones que ya creaste siguen ejecutándose.",

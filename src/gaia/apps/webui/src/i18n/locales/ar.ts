@@ -6863,6 +6863,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownBody': "لا يستطيع GAIA معرفة ما إذا كان الكمبيوتر لديك يقرأ الصور بنفسه أم يرسلها إلى نموذج سحابي. إذا كان يرسلها، فستُرسَل الصور والصفحات الممسوحة ضوئيًا في هذا الملف إلى مزوّد ذلك النموذج.",
     'mobileApp.cloudConsent.theModel': "النموذج",
     'mobileApp.cloudConsent.fileStopped': "لم تتم الإضافة لأنك ألغيت.",
+    'mobileApp.cloudConsent.memoryLocalOnly': "يقرأ تنظيف الذاكرة محادثاتك القديمة، لذلك لا يعمل إلا على نموذج على الكمبيوتر لديك. انتقل إلى نموذج منها أولًا.",
     'mobileApp.cloudConsent.runsLater': "يعمل بالنموذج الذي يستخدمه الكمبيوتر لديك في ذلك الوقت، وقد يكون نموذجًا سحابيًا.",
     'mobileApp.cloudConsent.allowedTitle': "المزوّدون الذين سمحت بهم",
     'mobileApp.cloudConsent.allowedLine': "يرسل GAIA إلى هؤلاء من دون سؤال. اختر «السؤال مجددًا» ليسألك في المرة القادمة. تستمر الجداول التي أنشأتها من قبل في العمل.",

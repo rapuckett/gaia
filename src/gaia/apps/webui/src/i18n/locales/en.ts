@@ -6869,6 +6869,7 @@ export const enMessages = {
     'mobileApp.cloudConsent.file.unknownBody': "GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in this file go to that model's provider.",
     'mobileApp.cloudConsent.theModel': "The model",
     'mobileApp.cloudConsent.fileStopped': "Not added, because you canceled.",
+    'mobileApp.cloudConsent.memoryLocalOnly': "Memory cleanup reads your older chats, so it only runs on a model on your PC. Switch to one first.",
     'mobileApp.cloudConsent.runsLater': "Runs on the model your PC uses at that time, which may be a cloud model.",
     'mobileApp.cloudConsent.allowedTitle': "Providers you allowed",
     'mobileApp.cloudConsent.allowedLine': "GAIA sends to these without asking. Choose Ask again to be asked next time. Schedules you already made keep running.",

@@ -91,6 +91,13 @@ export class GaiaConsentDeclinedError extends GaiaError {
     }
 }
 
+/** Memory cleanup reads older chats, which never go to a provider: the model isn't known to run on the PC, so the call never went out. */
+export class GaiaMemoryLocalOnlyError extends GaiaError {
+    constructor() {
+        super('mobileApp.cloudConsent.memoryLocalOnly');
+    }
+}
+
 export class GaiaStreamError extends GaiaError {}
 
 export type StreamEndpoint = 'send' | 'attach';
