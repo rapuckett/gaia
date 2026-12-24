@@ -10963,8 +10963,8 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
         const timer = page.locator('.perm-card-timer');
         await expect(timer).toBeVisible();
         expect((await timer.textContent())!.replace(/[\u2066-\u2069]/g, '')).toMatch(left);
-        // On one line, inside the card's head.
-        const [box, head] = [(await timer.boundingBox())!, (await page.locator('.perm-card-head').boundingBox())!];
+        // On one line, inside the card: a card that fits keeps it in the line under its buttons.
+        const [box, head] = [(await timer.boundingBox())!, (await page.locator('.perm-card').boundingBox())!];
         expect(box.height).toBeLessThan(24);
         expect(box.x >= head.x && box.x + box.width <= head.x + head.width + 0.5).toBe(true);
         expect(await audit(page)).toEqual([]);
@@ -11032,7 +11032,7 @@ for (const locale of ['en', 'ar'] as const) {
         await settled(card);
         await shot(page, `approval-early-tap-${locale}`);
         await expect(card).toHaveAttribute('data-armed', 'true');
-        await expect(line).toHaveCSS('opacity', '0');
+        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
         await expect(allow).not.toHaveClass(/is-pressed/);
         await page.waitForTimeout(500);
         expect(answers, 'the early tap must never be answered later').toEqual([]);
@@ -11053,7 +11053,7 @@ for (const locale of ['en', 'ar'] as const) {
         expect(after, 'the early tap moved nothing').toEqual(before);
         // Armed at about the arm delay, and the card never moved on the way.
         await expect(card).toHaveAttribute('data-armed', 'true');
-        await expect(card.locator('.perm-card-wait')).toHaveCSS('opacity', '0');
+        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
         await settled(card);
         const end = await page.evaluate(() => { const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!; const b = document.querySelector('.perm-card')!.getBoundingClientRect(); return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) }; });
         expect(end, 'arming moved nothing').toEqual(after);
@@ -11813,22 +11813,24 @@ for (const locale of ['ar', 'en'] as const) {
 }
 
 // #7545: numbers after plain RTL text used to be drawn backwards.
-const BIDI_ORDER_PROMPTS: Record<string, { content: string; order: string[] }> = {
+const BIDI_ORDER_PROMPTS: Record<string, { content: string; order: string[]; file?: string }> = {
     'arabic-then-european': { content: 'x = ع 10 - 3\n', order: ['ع', '10', '3'] },
     'arabic-indic-digits': { content: 'x = ١٠ - ٣\n', order: ['x', '١٠', '٣'] },
     'hebrew-then-european': { content: 'x = ע 10 - 3\n', order: ['ע', '10', '3'] },
     'arabic-with-arabic-indic': { content: 'ع١٠ - 3\n', order: ['ع', '١٠', '3'] },
-    // An Arabic sentence reads right to left as one phrase, number inside it.
-    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['دولار', '10', 'السعر'] },
-    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['دولار', '١٠', 'السعر'] },
+    // In a prose file an Arabic sentence reads right to left as one phrase, number inside it.
+    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['دولار', '10', 'السعر'], file: 'notes.md' },
+    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['دولار', '١٠', 'السعر'], file: 'notes.txt' },
+    // In code every word stays where it was written, left to right.
+    'arabic-sentence-in-code': { content: 'السعر 10 دولار\n', order: ['السعر', '10', 'دولار'] },
 };
 
 for (const locale of ['ar', 'en'] as const) {
-    for (const [kind, { content, order }] of Object.entries(BIDI_ORDER_PROMPTS)) {
+    for (const [kind, { content, order, file = 'notes.py' }] of Object.entries(BIDI_ORDER_PROMPTS)) {
         test(`a ${kind} write preview keeps its numbers in order (${locale})`, async ({ page }) => {
             const prompt = {
                 type: 'permission_request', tool: 'write_file', tool_label: 'writing file', confirm_id: `c-bidi-${kind}`,
-                args: { file_path: 'C:\\Users\\you\\Documents\\uxa\\notes.py', content },
+                args: { file_path: `C:\\Users\\you\\Documents\\uxa\\${file}`, content },
             };
             await page.addInitScript(streamThenWait, [prompt]);
             await open(page, `#${ANSWER_SESSION}`, locale);
@@ -17392,6 +17394,79 @@ for (const locale of ['en', 'ar'] as const) {
                 await shot(page, `permission-command-${name.startsWith('60') ? 'tall' : 'wide'}-${width}-${locale}`);
             });
         }
+    }
+
+    test(`each right-to-left word of a command sits in its own isolate, in written order (${locale})`, async ({ page }) => {
+        const words = ['\u05D0', '\u05D1', '\u0645\u0633\u062A\u0646\u062F\u0627\u062A', '\u062A\u0642\u0627\u0631\u064A\u0631'];
+        const command = `cp ${words[0]} ${words[1]} && ls /home/you/${words[2]}/${words[3]}/q1.csv`;
+        await page.addInitScript(streamThenWait, commandRequest(command));
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('copy it');
+        await page.keyboard.press('Enter');
+        const box = page.getByTestId('perm-command');
+        await expect(box).toBeVisible();
+        const runs = await box.evaluate((el) => [...el.querySelectorAll('bdi')].map((run) => ({
+            text: run.textContent, dir: run.getAttribute('dir'), left: run.getBoundingClientRect().left,
+        })));
+        expect(runs.map((run) => [run.text, run.dir])).toEqual(words.map((word) => [word, 'rtl']));
+        for (let i = 1; i < runs.length; i++) expect(runs[i].left, runs[i].text ?? '').toBeGreaterThan(runs[i - 1].left);
+        expect(await drawnLeft(page, '[data-testid="perm-command"]', 'cp')).toBeLessThan(runs[0].left);
+        expect(await drawnLeft(page, '[data-testid="perm-command"]', 'q1.csv')).toBeGreaterThan(runs[3].left);
+        // Latin in a command keeps a fixed-width face; the Arabic faces are only its fallback.
+        const [narrow, wide] = await box.evaluate((el) => ['iiiiiiiiii', 'MMMMMMMMMM'].map((text) => {
+            const probe = document.createElement('span');
+            probe.textContent = text;
+            el.appendChild(probe);
+            const width = probe.getBoundingClientRect().width;
+            probe.remove();
+            return width;
+        }));
+        expect(Math.abs(narrow - wide), 'Latin in the command is not monospaced').toBeLessThan(1);
+        // A one-line command fits: no caption slot, and no empty band under it.
+        const card = page.locator('.perm-card');
+        await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
+        const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
+        expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
+        // With no countdown, no line box under the buttons either: the early-tap caption sits in the padding.
+        const [actions, cardBox] = [(await card.locator('.perm-card-actions').boundingBox())!, (await card.boundingBox())!];
+        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(30);
+        await expect(card.locator('.perm-card-wait')).toHaveCSS('position', 'absolute');
+        await expect(card.getByTestId('perm-card-line')).toHaveCount(0);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `permission-command-rtl-words-${locale}`);
+    });
+
+    for (const width of [390, 1440]) {
+        test(`an early tap on a fitting card with no countdown says to read first without moving anything, inside the card (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(streamThenWait, commandRequest('git status --short'));
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+            await page.locator('textarea').first().fill('check it');
+            await page.keyboard.press('Enter');
+            const card = page.locator('.perm-card');
+            const { before, after, lineShown, pressed } = await tapAllowAtOnce(page);
+            expect(lineShown).toBe(true);
+            expect(pressed).toBe(true);
+            expect(after, 'the early tap moved nothing').toEqual(before);
+            // Shot while the caption shows: it fades once the buttons arm, a moment later.
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) await page.screenshot({ path: `${dir}/permission-early-tap-no-countdown-${width === 390 ? '' : '1440-'}${locale}.png`, animations: 'disabled' });
+            // The caption, gloss and all, stays inside the card's border box however it wraps.
+            const [caption, border] = await page.evaluate(() => ['.perm-card-wait.is-floating', '.perm-card'].map((sel) => {
+                const r = document.querySelector(sel)!.getBoundingClientRect();
+                return { top: r.top, left: r.left, bottom: r.bottom, right: r.right };
+            }));
+            expect(caption.top, 'caption above the card').toBeGreaterThanOrEqual(border.top);
+            expect(caption.left, 'caption left of the card').toBeGreaterThanOrEqual(border.left);
+            expect(caption.bottom, 'caption below the card').toBeLessThanOrEqual(border.bottom - 1);
+            expect(caption.right, 'caption right of the card').toBeLessThanOrEqual(border.right);
+            const actions = (await card.locator('.perm-card-actions').boundingBox())!;
+            expect(caption.top, 'caption over the buttons').toBeGreaterThanOrEqual(actions.y + actions.height);
+            await settled(card);
+            await expect(card).toHaveAttribute('data-armed', 'true');
+            await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
+        });
     }
 
     test(`a command request in the notification panel offers Open chat, never Allow (${locale})`, async ({ page }) => {
