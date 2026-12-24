@@ -1,0 +1,191 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
+import { create } from 'zustand';
+
+import type { CreateSessionRequest, Session } from '@/api/client.types';
+import { readNewChatChoices, setNewChatChoices, useNewChatSwitches } from '@/features/composer/newChatChoices';
+import { useNextChatDocs } from '@/features/documents';
+import { NewChatScreen } from '@/features/new-chat';
+import { GateReachProvider } from '@/features/setup/gateReach';
+import { PcReachHost } from '@/features/setup/PcReachHost';
+import { translator } from '@/i18n/useT';
+import { useConnectionStore } from '@/state/connection';
+import { readUnsent, writeUnsent } from '@/state/unsentMessages';
+import { advance, CHAT, fakePc, mountChat, quit, type } from '@/test-support/unsentChat';
+
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
+jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const t = translator('en');
+const POLLED_MS = 31_000;
+const opts = { includeHiddenElements: true };
+const notSent = () => screen.queryAllByText(t('queue.notSentBare'));
+const box = () => screen.getByTestId('composer-input').props.value;
+const connect = (id: string) => act(async () => useConnectionStore.getState().setConnection({ baseUrl: `https://${id}.local:4243`, pcId: id }));
+const setPrivate = (on: boolean) => act(async () => useNewChatSwitches.setState({ private: on }));
+const shownPrivate = async () => {
+    await fireEvent.press(screen.getByTestId('composer-attach', opts));
+    await advance(1_000);
+    const on = screen.queryAllByRole('switch', { name: /Private/, checked: true, ...opts }).length > 0;
+    await fireEvent.press(screen.getByText('Cancel', opts));
+    await advance(1_000);
+    return on;
+};
+
+type Page = '/' | '/settings' | '/new';
+const usePage = create<{ page: Page }>(() => ({ page: '/' }));
+const go = async (page: Page) => {
+    await act(async () => usePage.setState({ page }));
+    await advance(1_000);
+};
+
+/** The start page and New chat are two screens, as in the app; a covered one is frozen there, and gone here. */
+function App() {
+    const page = usePage((s) => s.page);
+    return (
+        <GateReachProvider value={null}>
+            <PcReachHost />
+            {page === '/settings' ? null : <NewChatScreen key={page} onOpen={jest.fn()} onChooseDocuments={jest.fn()} />}
+        </GateReachProvider>
+    );
+}
+
+async function start({ confirms = true } = {}) {
+    const pc = Object.assign(fakePc(), { up: false, made: [] as CreateSessionRequest[] });
+    pc.client.createSession = async (request = {}) => {
+        pc.made.push(request);
+        return { id: CHAT, title: 'A chat', document_ids: [], ...(confirms && { private: request.private }) } as unknown as Session;
+    };
+    const show = async () => {
+        await mountChat(pc.client, <App />);
+        await advance(5_000);
+    };
+    await show();
+    return { pc, show };
+}
+
+const texts = (pc: Awaited<ReturnType<typeof start>>['pc']) => pc.client.sent.map((s) => s.message);
+
+describeNative('the choices of a new chat whose first message waits', () => {
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        await AsyncStorage.clear();
+        usePage.setState({ page: '/' });
+        await connect('pc-a');
+    });
+    afterEach(async () => {
+        await quit();
+        setNewChatChoices();
+        jest.useRealTimers();
+    });
+
+    it('stay with it when New chat is opened by way of Settings', async () => {
+        const { pc } = await start();
+        await setPrivate(true);
+        await type('First');
+        await go('/settings');
+        await go('/new');
+        expect(await shownPrivate()).toBe(true);
+        pc.up = true;
+        await advance(POLLED_MS);
+        expect(pc.made).toEqual([expect.objectContaining({ private: true })]);
+        expect(texts(pc)).toEqual(['First']);
+        expect(readNewChatChoices()).toEqual({ private: false, internet: true, mode: 'ask', documents: [], folder: null });
+    });
+
+    it('survive a killed app', async () => {
+        const { pc, show } = await start();
+        await act(async () => setNewChatChoices({ private: true, internet: false, mode: 'auto', documents: ['d1'], folder: '/work' }));
+        await type('First');
+        await quit();
+        setNewChatChoices();
+        const applied: unknown[] = [];
+        pc.client.setPermissionMode = async (_id, mode) => void applied.push(mode) as never;
+        pc.client.setInternet = async (_id, on) => void applied.push(on) as never;
+        usePage.setState({ page: '/new' });
+        pc.up = true;
+        await show();
+        await advance(POLLED_MS);
+        expect(texts(pc)).toEqual([]);
+        await fireEvent.press(screen.getByLabelText(t('queue.sendAgainAria', { text: 'First' })));
+        await advance(5_000);
+        expect(pc.made).toEqual([{ private: true, document_ids: ['d1'], folders: ['/work'] }]);
+        expect(applied).toEqual(['auto', false]);
+        expect(texts(pc)).toEqual(['First']);
+    });
+
+    it.each([
+        ['off', [false], false],
+        ['off and on again', [false, true], true],
+    ])('follow the switch turned %s while it waits', async (_name, turns, asked) => {
+        const { pc } = await start();
+        await setPrivate(true);
+        await type('First');
+        for (const on of turns) await setPrivate(on);
+        expect(await shownPrivate()).toBe(asked);
+        pc.up = true;
+        await advance(POLLED_MS);
+        expect(pc.made).toEqual([expect.objectContaining({ private: asked })]);
+        expect(texts(pc)).toEqual(['First']);
+    });
+
+    it('give its documents to no other chat, nor to another PC', async () => {
+        const { pc } = await start();
+        await act(async () => useNextChatDocs.getState().add(['d1']));
+        await type('First');
+        await connect('pc-b');
+        await advance(1_000);
+        expect(readNewChatChoices().documents).toEqual([]);
+        await connect('pc-a');
+        await advance(1_000);
+        expect(readNewChatChoices().documents).toEqual(['d1']);
+        pc.up = true;
+        await advance(POLLED_MS);
+        await fireEvent.press(screen.getByLabelText(t('queue.sendAgainAria', { text: 'First' })));
+        await advance(5_000);
+        await go('/new');
+        await type('Second');
+        await advance(5_000);
+        expect(pc.made.map((m) => m.document_ids)).toEqual([['d1'], []]);
+    });
+
+    it('hold it back when the PC does not confirm that the chat is private', async () => {
+        const { pc } = await start({ confirms: false });
+        await setPrivate(true);
+        await type('First');
+        pc.up = true;
+        await advance(POLLED_MS);
+        await advance(POLLED_MS);
+        expect(pc.made).toHaveLength(1);
+        expect(texts(pc)).toEqual([]);
+        expect(notSent()).toHaveLength(1);
+        expect(screen.getByText(t('mobileApp.newChat.notPrivate'))).toBeTruthy();
+        expect(readNewChatChoices().private).toBe(true);
+    });
+
+    it.each([
+        ['missing', undefined],
+        ['unreadable', { private: 'yes' }],
+    ])('when %s, put the text back in the box instead of sending it', async (_name, newChat) => {
+        const first = await start();
+        await type('First');
+        await quit();
+        const saved = await readUnsent('pc-a');
+        writeUnsent('pc-a', { ...saved, newChat });
+        first.pc.up = true;
+        await first.show();
+        await advance(POLLED_MS);
+        expect(box()).toBe('First');
+        expect(notSent()).toHaveLength(0);
+        expect(first.pc.made).toEqual([]);
+        await quit();
+        await first.show();
+        expect(box()).toBe('First');
+    });
+});

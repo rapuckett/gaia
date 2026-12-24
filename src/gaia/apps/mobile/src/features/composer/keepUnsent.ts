@@ -10,7 +10,8 @@ import { useConnectionStore } from '@/state/connection';
 import { useUndecidedStore, type UndecidedSend } from '@/state/undecidedSends';
 import { readUnsent, writeUnsent, type UnsentMessages } from '@/state/unsentMessages';
 
-import { useComposerQueueStore, type HeldMessage } from './composerQueue';
+import { draftWithEdited, NEW_CHAT, useComposerQueueStore, type HeldMessage } from './composerQueue';
+import { onNewChatChoices, parseNewChatChoices, readNewChatChoices, sameChoices, setNewChatChoices } from './newChatChoices';
 
 type ByChat<T> = Record<string, readonly T[]>;
 
@@ -24,7 +25,9 @@ function unsentNow(): UnsentMessages {
                 .map(([chat, items]) => [chat, items.filter((item) => wanted(item, chat))] as const)
                 .filter(([, items]) => items.length > 0),
         );
-    return { undecided: keep(byChat, () => true), held: keep(useComposerQueueStore.getState().byChat, (m, chat) => m.state !== 'starting' || (!chat && !m.handed)) };
+    const queue = useComposerQueueStore.getState();
+    const held = keep(queue.byChat, (m, chat) => m.state !== 'starting' || (chat === NEW_CHAT && !m.handed));
+    return { undecided: keep(byChat, () => true), held, ...(held[NEW_CHAT] && { newChat: readNewChatChoices() }), ...(queue.drafts[NEW_CHAT] && { box: queue.drafts[NEW_CHAT] }) };
 }
 
 const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';
@@ -58,6 +61,23 @@ function joined<T>(kept: ByChat<T>, now: ByChat<T>): Record<string, T[]> {
     return Object.fromEntries([...chats].map((chat) => [chat, [...(kept[chat] ?? []), ...(now[chat] ?? [])]]));
 }
 
+/**
+ * The new-chat line comes back only with the choices it was written under. Without them, or when messages written since
+ * launch have others, its texts go to the box: sent from there, they get what the page shows.
+ */
+function bringBack(saved: UnsentMessages): void {
+    const { [NEW_CHAT]: line = [], ...chats } = heldFrom(saved.held);
+    const written = (useComposerQueueStore.getState().byChat[NEW_CHAT] ?? []).length > 0;
+    const choices = parseNewChatChoices(saved.newChat);
+    const fits = choices !== null && (!written || sameChoices(choices, readNewChatChoices()));
+    if (line.length && fits) setNewChatChoices(choices);
+    const box = [saved.box, ...(fits ? [] : line.map((m) => m.text))].filter(Boolean).join('\n\n');
+    useComposerQueueStore.setState((s) => ({
+        byChat: joined(fits ? { ...chats, [NEW_CHAT]: line } : chats, s.byChat),
+        ...(box && { drafts: { ...s.drafts, [NEW_CHAT]: draftWithEdited(box, s.drafts[NEW_CHAT] ?? '') } }),
+    }));
+}
+
 /** Keeps each PC's unsent messages on the phone: brings back those of the PC in use, now and whenever it changes. Returns the stop. */
 export function keepUnsent(): () => void {
     let pcId: string | undefined;
@@ -77,13 +97,14 @@ export function keepUnsent(): () => void {
         pcId = next;
         ready = false;
         useUndecidedStore.setState({ byChat: {}, gone: [] });
-        useComposerQueueStore.setState({ byChat: {} });
+        useComposerQueueStore.setState((s) => ({ byChat: {}, drafts: { ...s.drafts, [NEW_CHAT]: '' } }));
+        setNewChatChoices();
         if (!next) return;
         void readUnsent(next).then((saved) => {
             if (pcId !== next) return;
             // Anything sent while this was being read stays, after what was kept.
             useUndecidedStore.setState((s) => ({ byChat: joined(undecidedFrom(saved.undecided), s.byChat) }));
-            useComposerQueueStore.setState((s) => ({ byChat: joined(heldFrom(saved.held), s.byChat) }));
+            bringBack(saved);
             ready = true;
             save();
         });
@@ -96,8 +117,9 @@ export function keepUnsent(): () => void {
         }),
         useUndecidedStore.subscribe(save),
         useComposerQueueStore.subscribe((s, prev) => {
-            if (s.byChat !== prev.byChat) save();
+            if (s.byChat !== prev.byChat || s.drafts[NEW_CHAT] !== prev.drafts[NEW_CHAT]) save();
         }),
+        onNewChatChoices(save),
     ];
     return () => {
         ready = false;

@@ -10,6 +10,10 @@ const keyOf = (pcId: string) => `gaia:draft:unsent:${pcId}`;
 export interface UnsentMessages {
     undecided: Record<string, unknown>;
     held: Record<string, unknown>;
+    /** What the chat the new-chat line waits for is made with; the reader checks it. */
+    newChat?: unknown;
+    /** Texts on their way back to the new chat's box. */
+    box?: string;
 }
 
 const EMPTY: UnsentMessages = { undecided: {}, held: {} };
@@ -37,7 +41,7 @@ export function readUnsent(pcId: string): Promise<UnsentMessages> {
         if (!raw) return EMPTY;
         try {
             const saved: unknown = JSON.parse(raw);
-            if (isRecord(saved)) return { undecided: isRecord(saved.undecided) ? saved.undecided : {}, held: isRecord(saved.held) ? saved.held : {} };
+            if (isRecord(saved)) return { undecided: isRecord(saved.undecided) ? saved.undecided : {}, held: isRecord(saved.held) ? saved.held : {}, newChat: saved.newChat, box: typeof saved.box === 'string' ? saved.box : undefined };
         } catch {
             // The parser's own message can quote the text, so it stays out of the log.
         }
@@ -47,7 +51,7 @@ export function readUnsent(pcId: string): Promise<UnsentMessages> {
 }
 
 export function writeUnsent(pcId: string, unsent: UnsentMessages): void {
-    const empty = Object.keys(unsent.undecided).length === 0 && Object.keys(unsent.held).length === 0;
+    const empty = Object.keys(unsent.undecided).length === 0 && Object.keys(unsent.held).length === 0 && !unsent.box;
     inOrder(() => (empty ? AsyncStorage.removeItem(keyOf(pcId)) : AsyncStorage.setItem(keyOf(pcId), JSON.stringify(unsent)))).catch((err: unknown) =>
         console.warn('Could not keep the unsent messages for the next launch', err),
     );

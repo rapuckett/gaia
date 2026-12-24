@@ -30,7 +30,7 @@ import { sendTurn, stillReplaces, useGaiaClient } from '@/data';
 import { undecidedOf } from '@/state/undecidedSends';
 
 /** Where text typed before its chat exists waits. */
-const NEW_CHAT = '';
+export const NEW_CHAT = '';
 
 /** A failed send as plain data: the catalog key and params (and the PC's status and reason), so the row is translated when it is drawn. */
 export interface QueueFailure {

@@ -1098,6 +1098,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 system_prompt: request.system_prompt ?? null,
                 message_count: 0,
                 document_ids: request.document_ids ?? [],
+                private: request.private ?? false,
             };
             sessions.unshift(session);
             return session;

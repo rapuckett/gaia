@@ -1,0 +1,29 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import type { CreateSessionRequest, GaiaClient, Session } from '@/api/client.types';
+import { GaiaConfigError, GaiaError } from '@/api/errors';
+import { readNewChatChoices } from '@/features/composer/newChatChoices';
+import { useConnectionStore } from '@/state/connection';
+
+/**
+ * Makes the chat the first message goes to, as the person chose it: its choices are all in force before anything is sent,
+ * a change made meanwhile included. Null when another PC was picked meanwhile; rejects when the chat isn't as chosen.
+ */
+export async function createNewChat(client: GaiaClient | null, create: (request: CreateSessionRequest) => Promise<Session>, wantsPrivate: () => boolean): Promise<Session | null> {
+    if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
+    const pcId = () => useConnectionStore.getState().connection?.pcId;
+    const pc = pcId();
+    const { documents, folder } = readNewChatChoices();
+    const session = await create({ document_ids: documents, private: wantsPrivate(), folders: folder ? [folder] : [] });
+    let mode = 'ask';
+    let internet = true;
+    while (pcId() === pc) {
+        const want = readNewChatChoices();
+        if (want.mode !== mode) await client.setPermissionMode(session.id, (mode = want.mode));
+        else if (want.internet !== internet) await client.setInternet(session.id, (internet = want.internet));
+        else if (wantsPrivate() && session.private !== true) throw new GaiaError('mobileApp.newChat.notPrivate');
+        else return session;
+    }
+    return null;
+}

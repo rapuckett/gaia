@@ -6631,6 +6631,7 @@ const messages: Messages = {
     'mobileApp.newChat.agentFallback.downloadSized': 'Descargar {name} ({size})',
     'mobileApp.newChat.agentFallback.ready': '{name} está listo.',
     'mobileApp.newChat.agentFallback.placeholder': 'Elige un agente arriba para enviar',
+    'mobileApp.newChat.notPrivate': 'Tu PC no confirmó que este chat sea privado, así que el mensaje no se envió.',
     'mobileApp.error.featuredLibrariesFailed': 'No se pudieron cargar las bibliotecas sugeridas.',
     'mobileApp.error.modelListFailed': 'No se pudo leer la lista de modelos del servidor de modelos.',
     'mobileApp.error.pricesFailed': 'No se pudieron cargar los precios.',

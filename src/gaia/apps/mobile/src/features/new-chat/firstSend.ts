@@ -18,6 +18,8 @@ export interface FirstSendDeps {
     queueHeld: (sessionId: string, items: messageQueue.QueuedMessage[]) => void;
     // Takes what was typed since into the chat's box; false leaves it here.
     carryDraft?: (sessionId: string, text: string) => boolean;
+    // The chat holds the first message, so the choices it was made with are used up.
+    placed?: () => void;
     describeError: (err: unknown) => string;
     // The PC's own words for the failure, kept off the sentence `describeError` gives.
     describeDetail?: (err: unknown) => string | undefined;
@@ -66,6 +68,7 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
 
     const opened = (id: string) => {
         void deps.flush(id);
+        deps.placed?.();
         const carried = state.text.trim() !== '' && deps.carryDraft?.(id, state.text) === true;
         set({ sending: false, open: id, ...(carried && { text: '' }) });
     };

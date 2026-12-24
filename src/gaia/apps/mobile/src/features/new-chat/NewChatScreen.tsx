@@ -9,13 +9,14 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { AccessibilityInfo, findNodeHandle, Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
-import { isStarting, useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
+import { isStarting, useAgentDownload, useAgentPrograms, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
 import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { adoptWaiting, draftWithEdited, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
+import { draftWithEdited, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { useNewChatSwitches } from '@/features/composer/newChatChoices';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -28,7 +29,6 @@ import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { useLastChatStore } from '@/state/lastChat';
-import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { usePcReach } from '@/state/pcReach';
@@ -47,6 +47,7 @@ import { StartEyes } from './StartEyes';
 import { showWarmUp } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
+import { useNewChatSender } from './useNewChatSender';
 import { usePcWarmUp } from './usePcWarmUp';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
@@ -76,7 +77,6 @@ export interface NewChatScreenProps {
 export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
     const status = useSystemStatus().data;
-    const createSession = useCreateSession();
     const client = useGaiaClient();
     // Looking around before pairing: the screen shows, and everything that reads from or sends to the PC waits.
     const pcMissing = client === null;
@@ -120,7 +120,16 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     usePcWarmUp(!onPhone && !pcLost && reach === 'answered');
     const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
-    const [isPrivate, setPrivate] = useState(false);
+    const { private: isPrivate, internet, mode } = useNewChatSwitches();
+    const setPrivate = (on: boolean) => useNewChatSwitches.setState({ private: on });
+    const setInternet = (on: boolean) => useNewChatSwitches.setState({ internet: on });
+    const setMode = (next: PermissionMode) => useNewChatSwitches.setState({ mode: next });
+    useEffect(() => {
+        if (!initialInternetOff) return undefined;
+        useNewChatSwitches.setState({ internet: false });
+        return () => useNewChatSwitches.setState({ internet: true });
+    }, [initialInternetOff]);
+    const queue = useComposerQueue(null);
     const memory = useMemorySettings();
     // What the PC adds to this screen comes in together, once, so the greeting moves at most once.
     const documentsQuery = useDocuments();
@@ -128,52 +137,31 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     if (!pcParts && !pcMissing && reach === 'answered' && (startSlow || ![startQuery, memory, documentsQuery].some((q) => q.isPending))) setPcParts(true);
     const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
     // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.
-    const makePrivate = isPrivate && !memoryOff;
+    // Messages already waiting keep the Private they were written under.
+    const makePrivate = isPrivate && (!memoryOff || queue.held.length > 0);
     const privateOption: ComposerOptions['private'] = {
         on: makePrivate,
         onChange: setPrivate,
-        disabled: memoryOff,
+        disabled: memoryOff && !makePrivate,
         memory: !pcParts ? undefined : memoryOff ? 'off' : memory.isError ? 'unknown' : memory.data ? 'on' : undefined,
         note: memoryOff ? t('composer.memoryOffTitle') : memory.isError ? t('composer.memoryUnknownTitle') : undefined,
     };
-    const [mode, setMode] = useState<PermissionMode>('ask');
-    const [internet, setInternet] = useState(!initialInternetOff);
     const documents = pcParts ? documentsQuery.data?.documents : undefined;
     const attachedIds = useNextChatDocs((s) => s.ids);
     const holdDocuments = useNextChatDocs((s) => s.add);
     const dropDocument = useNextChatDocs((s) => s.remove);
-    const queue = useComposerQueue(null);
     const { space } = useTheme();
     const { hold, holdForStart } = queue;
+    const sender = useNewChatSender(makePrivate || !memoryOff);
     const { state, setText, submit, sendWaiting } = useFirstSend(
         {
-            createSession: async () => {
-                const pc = useConnectionStore.getState().connection?.pcId;
-                const folder = useNextChatFolder.getState().path;
-                const session = await createSession.mutateAsync({ document_ids: useNextChatDocs.getState().ids, private: makePrivate, folders: folder ? [folder] : [] });
-                useNextChatDocs.getState().clear();
-                useNextChatFolder.getState().set(null);
-                if (mode !== 'ask') await client?.setPermissionMode(session.id, mode);
-                // Off before the first turn, so not even that one goes online.
-                if (!internet) await client?.setInternet(session.id, false);
-                return useConnectionStore.getState().connection?.pcId === pc ? session : null;
-            },
-            deliver: (sessionId, text) => {
-                useResearchStore.getState().adoptDraft(sessionId, text);
-                return queue.deliver(sessionId, text);
-            },
-            flush: (sessionId) => {
-                adoptWaiting(sessionId);
-                return queue.flush(sessionId);
-            },
+            ...sender,
             carryDraft: (sessionId, text) => {
                 // Text with files attached stays with its files.
                 if (attachments.items.length > 0) return false;
                 useComposerQueueStore.setState((s) => ({ drafts: { ...s.drafts, [sessionId]: text } }));
                 return true;
             },
-            queueHeld: queue.queueHeld,
-            takeHeld: () => queue.takeHeld().map((item) => item.text),
         },
         initialText,
     );
@@ -299,13 +287,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // The unsent text survives a restart; sending empties the box, which forgets it. The gallery's seeded text isn't kept.
     const pcId = useConnectionStore((s) => s.connection?.pcId);
     const keepDraft = initialText === '' && !!pcId;
-    const draftRead = useRef(false);
+    const [draftRead, setDraftRead] = useState(false);
     useEffect(() => {
         if (!keepDraft) return undefined;
         let live = true;
         void readNewChatDraft(pcId).then((saved) => {
             if (live && saved) setText((current) => current || saved);
-            if (live) draftRead.current = true;
+            if (live) setDraftRead(true);
         });
         return () => {
             live = false;
@@ -314,18 +302,21 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     // A message whose chat is still being made is in no other place yet, so quitting now must bring it back.
     const draftText = state.unplaced === null ? state.text : draftWithEdited(state.unplaced, state.text);
     useEffect(() => {
-        if (keepDraft && draftRead.current) writeNewChatDraft(pcId, draftText);
-    }, [keepDraft, pcId, draftText]);
+        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText);
+    }, [keepDraft, draftRead, pcId, draftText]);
+    // Texts that can't wait in line any more come back to the box.
+    const { draft: returned, setDraft: setReturned } = queue;
+    useEffect(() => {
+        if (!keepDraft || !draftRead || !returned) return;
+        // Saved here before it is dropped there, so quitting in between loses nothing.
+        writeNewChatDraft(pcId, draftWithEdited(returned, draftText));
+        setText((current) => draftWithEdited(returned, current));
+        setReturned('');
+    }, [keepDraft, draftRead, returned, pcId, draftText, setText, setReturned]);
 
     useEffect(() => {
         if (state.open) onOpen(state.open);
     }, [state.open, onOpen]);
-    // The next new chat starts with the internet on again.
-    const [openedChat, setOpenedChat] = useState<string | null>(null);
-    if (state.open && state.open !== openedChat) {
-        setOpenedChat(state.open);
-        setInternet(true);
-    }
 
     const promptId = prompt?.id;
     const promptText = prompt?.text;

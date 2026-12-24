@@ -18,7 +18,7 @@ import { createFirstSend, type FirstSendDeps } from './firstSend';
 // How often the start screen is asked for again while the assistant is unavailable.
 export const START_RETRY_MS = 15_000;
 
-export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
+export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'placed' | 'queueHeld' | 'takeHeld'>;
 
 export function useFirstSend(deps: NewChatDeps, initialText: string) {
     const t = useT();
