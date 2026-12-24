@@ -6682,6 +6682,7 @@ const messages: Messages = {
     'mobileApp.demo.pillLabel': "Demo. Abre los detalles.",
     'mobileApp.demo.title': "Estás en la demostración",
     'mobileApp.demo.body': "Estos chats son inventados y nada se ejecuta en una PC. Vincula tu PC para usar GAIA de verdad.",
+    'mobileApp.demo.bodyShort': "Estos chats son inventados y nada se ejecuta en una PC.",
     'mobileApp.demo.keepLooking': "Seguir mirando",
     'mobileApp.demo.leave': "Salir de la demostración",
     'mobileApp.demo.leaveTitle': "¿Salir de la demostración?",

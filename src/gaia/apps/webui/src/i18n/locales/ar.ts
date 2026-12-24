@@ -6452,6 +6452,7 @@ const messages: Messages = {
     'mobileApp.demo.pillLabel': "تجريبي. يفتح التفاصيل.",
     'mobileApp.demo.title': "أنت في العرض التجريبي",
     'mobileApp.demo.body': "هذه المحادثات مختلقة، ولا يعمل شيء على أي كمبيوتر. اقرن الكمبيوتر لديك لتستخدم GAIA فعليًا.",
+    'mobileApp.demo.bodyShort': "هذه المحادثات مختلقة، ولا يعمل شيء على أي كمبيوتر.",
     'mobileApp.demo.keepLooking': "متابعة الاستكشاف",
     'mobileApp.demo.leave': "مغادرة العرض التجريبي",
     'mobileApp.demo.leaveTitle': "هل تريد مغادرة العرض التجريبي؟",

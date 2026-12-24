@@ -6458,6 +6458,7 @@ export const enMessages = {
     'mobileApp.demo.pillLabel': "Demo. Opens details.",
     'mobileApp.demo.title': "You're in the demo",
     'mobileApp.demo.body': "These chats are made up, and nothing runs on a PC. Pair your PC to use GAIA for real.",
+    'mobileApp.demo.bodyShort': "These chats are made up, and nothing runs on a PC.",
     'mobileApp.demo.keepLooking': "Keep looking",
     'mobileApp.demo.leave': "Leave the demo",
     'mobileApp.demo.leaveTitle': "Leave the demo?",
