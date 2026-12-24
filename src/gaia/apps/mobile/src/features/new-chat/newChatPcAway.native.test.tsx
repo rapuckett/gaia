@@ -17,6 +17,7 @@ import { useStartupHoldStore } from '@/state/startupHold';
 import { ThemeProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
+import { useNewChatRoomStore } from './newChatRoom';
 import { warmUpProgress } from './warmUp';
 
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
@@ -66,21 +67,41 @@ describeNative('a new chat while the PC is away', () => {
         expect(screen.queryByText(DIDNT_START)).toBeNull();
     });
 
-    it('brings in what the PC adds together, once it is back', async () => {
+    it('brings in what the PC adds together once it is back, after the examples have faded, never over them', async () => {
         let up = false;
-        const fake = createFakeClient();
-        const { queryClient } = await mount('unreachable', {
-            getStartScreen: (options) => (up ? fake.getStartScreen(options) : refused()) as Promise<StartScreen>,
-        });
-        await settle();
-        expect(screen.queryByTestId('folder-add')).toBeNull();
-        up = true;
-        await act(async () => {
-            usePcReachStore.setState({ reach: 'answered' });
-            void askAgainUnanswered(queryClient);
-        });
-        expect(await screen.findByTestId('folder-add')).toBeTruthy();
-        expect(screen.getByTestId('try-chips')).toBeTruthy();
+        const cards = [{ skill: 'summarize', title: 'Summarize something', prompt: 'Summarize this', needs_input: true }];
+        const start = { cards, skills_error: null, agent_problem: null, working_folder: { path: '/home/me/work', choosable: true } } as unknown as StartScreen;
+        jest.useFakeTimers();
+        const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+        try {
+            const { queryClient } = await mount('unreachable', { getStartScreen: () => (up ? Promise.resolve(start) : refused()) });
+            await pass(50);
+            const parts = () => [screen.queryByTestId('try-task-summarize') && 'task', (screen.queryByTestId('folder-add') || screen.queryByTestId('folder-chip')) && 'folder'].filter(Boolean).join('+');
+            expect(screen.getByTestId('try-chips')).toBeTruthy();
+            expect(parts()).toBe('');
+            up = true;
+            await act(async () => {
+                usePcReachStore.setState({ reach: 'answered' });
+                void askAgainUnanswered(queryClient);
+            });
+            // The PC's answers are in long before this; the fade is 120 ms.
+            const seen: string[] = [];
+            for (let spent = 0; spent < 400; spent += 20) {
+                await pass(20);
+                if (seen.at(-1) !== parts()) seen.push(parts());
+                if (spent < 80) expect(parts()).toBe('');
+            }
+            expect(seen).toEqual(['', 'task+folder']);
+            await screen.unmount();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('keeps some space for them on a phone that has never measured it', async () => {
+        useNewChatRoomStore.setState({ room: null });
+        await mount('unknown');
+        expect(StyleSheet.flatten(screen.getByTestId('new-chat-rest').props.style)).toMatchObject({ paddingBottom: 80 });
     });
 
     const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height } } });
@@ -120,7 +141,7 @@ describeNative('a new chat while the PC is away', () => {
         const status = { init_state: 'ready', lemonade_running: true, warm_up: { state: 'warming', elapsed_seconds: 0 } } as unknown as SystemStatus;
         const once = jest.fn().mockResolvedValueOnce(status).mockReturnValue(new Promise(() => undefined));
         await mount('answered', { getSystemStatus: once });
-        expect(await screen.findByText(t('newChat.warmup.ready', { s: 0 }))).toBeTruthy();
-        expect(await screen.findByText(t('newChat.warmup.ready', { s: 1 }), {}, { timeout: 2_500 })).toBeTruthy();
+        expect(await screen.findByText(t('newChat.warmup.ready', { s: 1 }), {}, { timeout: 3_000 })).toBeTruthy();
+        expect(await screen.findByText(t('newChat.warmup.ready', { s: 2 }), {}, { timeout: 3_000 })).toBeTruthy();
     });
 });
