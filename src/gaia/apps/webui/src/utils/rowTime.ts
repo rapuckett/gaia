@@ -5,6 +5,7 @@
 
 import { dateLocale, type Translate } from '../i18n/translator';
 import type { Session } from '../types';
+import { spelledAgo, type AgoUnit } from './relativeTime.core';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -15,9 +16,10 @@ export function shortAgo(iso: string, now: number, t: Translate): string {
     const at = new Date(iso).getTime();
     if (Number.isNaN(at)) return '';
     const ago = Math.max(0, now - at);
-    const [size, unit]: [number, Intl.RelativeTimeFormatUnit] = ago < MINUTE ? [Infinity, 'second']
+    const [size, unit]: [number, AgoUnit | 'second'] = ago < MINUTE ? [Infinity, 'second']
         : ago < HOUR ? [MINUTE, 'minute'] : ago < DAY ? [HOUR, 'hour'] : [DAY, 'day'];
     const past = Math.floor(ago / size);
+    if (typeof Intl.RelativeTimeFormat !== 'function') return past ? spelledAgo(t, unit as AgoUnit, past) : t.bare('time.now');
     return new Intl.RelativeTimeFormat(dateLocale(t), { numeric: past ? 'always' : 'auto', style: 'short' }).format(-past, unit);
 }
 
