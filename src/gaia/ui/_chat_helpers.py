@@ -39,7 +39,12 @@ from gaia.agents.install_hints import LEGACY_FLAGSHIP_AGENT_IDS
 from gaia.credential_shapes import redact_url_userinfo
 from gaia.daemon.broker_client import BrokerUnavailableError, LeaseWaitCancelled
 from gaia.llm import lemonade_client as _lemonade_client_mod
-from gaia.llm.hybrid import HybridConfigError, candidate_models, is_hybrid_model
+from gaia.llm.hybrid import (
+    HybridConfigError,
+    candidate_models,
+    is_hybrid_model,
+    reading_models,
+)
 from gaia.llm.inference_location import InferenceLocation, resolve_inference_location
 from gaia.llm.model_server_info import entry_ctx_size
 from gaia.llm.providers.lemonade import (
@@ -1822,7 +1827,8 @@ def resolve_session_model(
 def _ui_cloud_provider(model_id: str) -> str | None:
     """Classify *model_id*, also recognising cloud ids already seen in the catalog.
 
-    ``hybrid`` is cloud when any model it may route to is: some turns leave the PC.
+    ``hybrid`` is cloud when any model that may read a turn is, the classifier
+    included: some turns leave the PC.
 
     Raises:
         HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
@@ -1830,10 +1836,117 @@ def _ui_cloud_provider(model_id: str) -> str | None:
     from gaia.llm.lemonade_client import cloud_model_provider, is_cloud_model
 
     if is_hybrid_model(model_id):
-        providers = (_ui_cloud_provider(m) for m in candidate_models(model_id))
+        providers = (_ui_cloud_provider(m) for m in reading_models(model_id))
         return next(filter(None, providers), None)
     metadata = {"recipe": "cloud"} if is_cloud_model(model_id) else None
     return cloud_model_provider(model_id, metadata)
+
+
+def model_place(model_id: Optional[str]) -> InferenceLocation | None:
+    """Where *model_id* runs, or None when nothing read so far can say.
+
+    Local only on evidence: GAIA declares the model, or Lemonade has listed it
+    with a recipe that runs on its own machine. Never contacts Lemonade.
+    ``provider`` is empty when more than one place may read the text, or when
+    one of them is unknown (hybrid).
+
+    Raises:
+        HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
+    """
+    from gaia.config import GaiaConfigError
+    from gaia.llm import listed_models
+    from gaia.llm.lemonade_client import find_model_requirement
+
+    model_id = (model_id or "").strip()
+    if not model_id:
+        return None
+    if is_hybrid_model(model_id):
+        return _any_place([model_place(m) for m in reading_models(model_id)], model_id)
+    provider = _ui_cloud_provider(model_id)
+    if provider:
+        return InferenceLocation(provider, model_id, remote=True)
+    here = listed_models.runs_here(model_id)
+    if here is None:
+        try:
+            here = find_model_requirement(model_id) is not None or None
+        except GaiaConfigError as exc:
+            logger.warning("Can't tell where %s runs: %s", model_id, exc)
+    if here:
+        return InferenceLocation("lemonade", model_id, remote=False)
+    if model_id.lower().startswith("claude-"):
+        return InferenceLocation("claude", model_id, remote=True)
+    return None
+
+
+def _any_place(
+    places: list[InferenceLocation | None], model: str
+) -> InferenceLocation | None:
+    """One answer for content that may go to any of *places*: remote if one is."""
+    remote = {p.provider for p in places if p is not None and p.remote}
+    if remote:
+        sole = len(remote) == 1 and "" not in remote and None not in places
+        return InferenceLocation(remote.pop() if sole else "", model, remote=True)
+    if not places or None in places:
+        return None
+    return InferenceLocation("lemonade", model, remote=False)
+
+
+def _image_place(chat_model: Optional[str]) -> InferenceLocation | None:
+    """Where images are read while *chat_model* chats (None: the model chat reopens on)."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+    from gaia.llm import cloud_providers
+    from gaia.llm.lemonade_client import (
+        LemonadeClientError,
+        cloud_model_info,
+        resolve_default_chat_model,
+        resolve_default_vision_model,
+    )
+    from gaia.llm.local_only import cloud_blocked
+
+    try:
+        config = GaiaConfig.load()
+        chat = chat_model or config.last_model or resolve_default_chat_model()
+        if not config.vision_model and not is_hybrid_model(chat):
+            place = model_place(chat)
+            if place is None:
+                return None
+            if place.remote and place.provider != "claude" and not cloud_blocked():
+                # A cloud chat model that can read images does so itself. Until
+                # its abilities have been read, it may.
+                info = cloud_model_info(chat)
+                labels = [str(v).lower() for v in (info or {}).get("labels") or ()]
+                may_read = (
+                    info is None
+                    or "vision" in labels
+                    or (
+                        cloud_providers.is_added(place.provider)
+                        and cloud_providers.model_supports_vision(chat, fetch=False)
+                        is not False
+                    )
+                )
+                if may_read:
+                    return place
+        reader = resolve_default_vision_model(chat)
+    except (GaiaConfigError, LemonadeClientError) as exc:
+        logger.warning("Can't tell where images are read: %s", exc)
+        return None
+    if reader is None:
+        # Images are not read at all, so none leave the PC.
+        return InferenceLocation("lemonade", "", remote=False)
+    return model_place(reader)
+
+
+def image_reading_location(model_id: Optional[str]) -> InferenceLocation | None:
+    """Where images and scanned pages are read when a document is indexed.
+
+    Indexing outside a chat follows the model chat reopens on, and indexing in
+    a chat follows *model_id*, so the answer covers both. None when unknown.
+
+    Raises:
+        HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
+    """
+    chats = dict.fromkeys((None, model_id, *candidate_models(model_id)))
+    return _any_place([_image_place(m) for m in chats], "")
 
 
 def _runs_on_this_pc(model_id: Optional[str]) -> bool:
@@ -1885,7 +1998,7 @@ def session_inference_location(
     Mirrors the chat path's model choice (custom override > agent preference >
     device) without touching the network: the agent's preferred-model pick
     depends on what Lemonade has downloaded, so every candidate is classified
-    and an answer is given only when they all agree.
+    by :func:`model_place` and an answer is given only when they all agree.
     """
     try:
         provider_kwargs = _eval_provider_kwargs()
@@ -1911,13 +2024,12 @@ def session_inference_location(
         ]
 
     try:
-        locations = {
-            resolve_inference_location(m, cloud_provider_lookup=_ui_cloud_provider)
-            for m in candidates
-        }
+        locations = {model_place(m) for m in candidates}
     except HybridConfigError as exc:
         # The turn itself raises this with its remedy; the list just can't say.
         logger.warning("Inference location unknown: %s", exc)
+        return None
+    if None in locations:
         return None
     if len({(loc.provider, loc.remote) for loc in locations}) != 1:
         return None
