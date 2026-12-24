@@ -20,7 +20,9 @@ import {
 } from '@/data';
 import { PLACE_HUES } from '@webui/components/modelMeta';
 import { useT } from '@/i18n/useT';
+import { KeysNeedPc } from '@/features/demo/KeysNeedPc';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
+import { useInDemo } from '@/state/demo';
 import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Cloud, Cpu, Plus, Trash2 } from '@/ui/icons';
 
@@ -56,6 +58,7 @@ const ADDING = '+add';
 
 export default function Model({ provider: requested }: { provider?: string }) {
     const t = useT();
+    const demo = useInDemo();
     // The PC serves its provider list (with key details) only to itself; a paired phone isn't asked.
     const providersQuery = useProviders();
     const activeQuery = useActiveModel();
@@ -214,14 +217,18 @@ export default function Model({ provider: requested }: { provider?: string }) {
 
             {adding && providers ? (
                 <Card padding="md">
-                    <AddCloudProvider
-                        taken={providers.map((p) => p.id)}
-                        onAdded={(id, name) => {
-                            setAdding(false);
-                            setPicked(id);
-                            setProviderNote(t('settings.providers.added', { name: isolate(name) }));
-                        }}
-                    />
+                    {demo ? (
+                        <KeysNeedPc title={t('settings.providers.addTitle')} />
+                    ) : (
+                        <AddCloudProvider
+                            taken={providers.map((p) => p.id)}
+                            onAdded={(id, name) => {
+                                setAdding(false);
+                                setPicked(id);
+                                setProviderNote(t('settings.providers.added', { name: isolate(name) }));
+                            }}
+                        />
+                    )}
                 </Card>
             ) : provider ? (
                 <Card padding="md">
@@ -272,7 +279,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                         ) : null}
                         {provider.remote && !blocked ? (
                             <SettingsAnchor name="cloud-key">
-                                <ProviderKey key={provider.id} provider={provider} connected={connected} />
+                                {demo ? <KeysNeedPc title={t('settings.key.title')} /> : <ProviderKey key={provider.id} provider={provider} connected={connected} />}
                             </SettingsAnchor>
                         ) : null}
                         {isPcRefusal(modelsQuery.error) ? (

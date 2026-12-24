@@ -13,11 +13,13 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useConnectDiscord, useDiscordAction, useDiscordStatus, type DiscordAction } from '@/data';
+import { KeysNeedPc } from '@/features/demo/KeysNeedPc';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
+import { useInDemo } from '@/state/demo';
 import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence } from '@/ui';
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
@@ -249,6 +251,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     const t = useT();
     const seed = useContext(SeedDiscord);
     const [token, setToken] = useState(seed?.typed ?? '');
+    const demo = useInDemo();
     const typeFirst = useTypeFirst(token, t('formNeed.botToken'));
     const field = useRef<ComponentRef<typeof TextInput>>(null);
     const submit = () => {
@@ -271,6 +274,13 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    if (demo) {
+        return (
+            <Step n={2} title={t('settings.messaging.step2.title')}>
+                <KeysNeedPc />
+            </Step>
+        );
+    }
     if (refused) {
         return (
             <Step n={2} title={t('settings.messaging.step2.title')}>
