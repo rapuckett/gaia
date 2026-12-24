@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
@@ -24,6 +25,18 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
     const voiceOpen = useAppActivity((s) => s.voiceOpen);
     if (!ask || voiceOpen !== inVoice) return null;
     return <ConsentSheet key={ask.key} ask={ask} onAnswer={(go) => answerConsent(ask.key, go)} />;
+}
+
+/** Counts a tap only once its own question has been on screen for APPROVAL_ARM_MS, as the approval card does: the second tap of a double tap must not answer the next question. */
+function ContinueButton({ onPress }: { onPress: () => void }) {
+    const t = useT();
+    const armed = useRef(false);
+    useEffect(() => {
+        // The sheet's host mounts this when the question shows, not while it waits its turn.
+        const timer = setTimeout(() => (armed.current = true), APPROVAL_ARM_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    return <Button full variant="primary" label={t('mobileApp.cloudConsent.continue')} onPress={() => armed.current && onPress()} testID="cloud-consent-continue" />;
 }
 
 const GETS = ['messages', 'memories', 'reads'] as const;
@@ -55,7 +68,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${about}.unknownTitle`)}
             footer={
                 <Stack gap="sm">
-                    <Button full variant="primary" label={t('mobileApp.cloudConsent.continue')} onPress={() => onAnswer(true)} testID="cloud-consent-continue" />
+                    <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />
                     <Button full label={t('msg.editCancel')} onPress={() => onAnswer(false)} testID="cloud-consent-cancel" />
                 </Stack>
             }

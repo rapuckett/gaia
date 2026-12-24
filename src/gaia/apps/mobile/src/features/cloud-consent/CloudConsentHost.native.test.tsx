@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { allowCloud, isCloudAllowed, resetCloudConsentForTest } from '@/state/cloudConsent';
 import { setAppActivity } from '@/state/appActivity';
@@ -25,6 +27,8 @@ const HIDDEN = { includeHiddenElements: true };
 const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm', network: null } };
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
+
+const armed = () => act(async () => new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)));
 
 const mount = (extra?: React.ReactNode) =>
     render(
@@ -56,6 +60,7 @@ describeNative('the cloud question', () => {
         await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));
         expect(mockOpen).toHaveBeenCalledWith('https://fireworks.ai/privacy-policy');
         expect(go).toBeUndefined();
+        await armed();
         await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
         expect(go).toBe(true);
     });
@@ -117,6 +122,26 @@ describeNative('the cloud question', () => {
         expect(sheetStore.getState().stacked).toEqual([]);
         expect(all()).toContain('Send to Fireworks AI?');
         await view.unmount();
+    });
+
+    it('two quick taps answer only the first of two questions; Cancel counts at once', async () => {
+        await mount();
+        const answers: Record<string, boolean> = {};
+        await act(async () => {
+            void askConsent(FIREWORKS).then((go) => (answers.first = go));
+            void askConsent({ key: 'unknown:other', about: 'chat', place: { where: 'unknown' } }).then((go) => (answers.second = go));
+        });
+        const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
+        await tap();
+        expect(answers).toEqual({});
+        await armed();
+        await tap();
+        expect(answers).toEqual({ first: true });
+        await waitFor(() => expect(all()).toContain('Send this chat anyway?'), { interval: 5 });
+        await tap();
+        expect(answers).toEqual({ first: true });
+        await fireEvent.press(screen.getAllByTestId('cloud-consent-cancel', HIDDEN).at(-1)!);
+        expect(answers).toEqual({ first: true, second: false });
     });
 
     it('leaves it to voice mode while that covers the app', async () => {
