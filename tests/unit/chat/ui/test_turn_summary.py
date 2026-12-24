@@ -467,6 +467,22 @@ def test_an_agent_that_cannot_locate_itself_is_not_called_local():
     assert _agent_location(SimpleNamespace(model_id="Gemma-4-E4B-it-GGUF")) is None
 
 
+def test_an_agents_local_answer_needs_proof():
+    """An agent calls any model it can't place local; the summary doesn't."""
+    known = SimpleNamespace(_inference_location=lambda: LOCAL)
+    assert _agent_location(known).remote is False
+    unplaced = InferenceLocation("lemonade", "somewhere-model", remote=False)
+    assert _agent_location(SimpleNamespace(_inference_location=lambda: unplaced)) is None
+    summary = _turn_summary(
+        SSEOutputHandler(),
+        SimpleNamespace(_inference_location=lambda: unplaced),
+        "hi",
+        None,
+    )
+    assert "model" not in summary
+    assert summary["cost"] == {"kind": "unknown"}
+
+
 def test_turn_summary_without_an_agent_has_no_location():
     handler = SSEOutputHandler()
     summary = _turn_summary(handler, None, "hi", None)

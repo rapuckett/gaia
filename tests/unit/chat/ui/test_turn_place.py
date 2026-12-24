@@ -72,6 +72,29 @@ def test_cloud_place_needs_no_lemonade():
     assert _cloud_place(_turn_location("Gemma-4-E4B-it-GGUF")) is None
 
 
+def test_a_turn_on_an_unplaced_model_is_neither_local_nor_cloud():
+    """Local only with proof: a model nothing places gets no place at all."""
+    assert _turn_location("Gemma-4-E4B-it-GGUF").remote is False
+    assert _turn_location("somewhere-model") is None
+    assert _cloud_place(None) is None
+
+
+async def test_an_unplaced_turn_claims_no_place_even_with_lemonade_up():
+    """The footer's "on your GPU" needs proof the model runs on this PC."""
+    client = _client([{"model_name": "somewhere-model", "device": "gpu"}])
+    done, saved = await _done_stats(
+        "somewhere-model", http=lambda *a, **k: _Up(client)
+    )
+    assert "place" not in done
+    assert "place" not in saved
+
+    known = _client([{"model_name": "Gemma-4-E4B-it-GGUF", "device": "gpu"}])
+    done, _saved = await _done_stats(
+        "Gemma-4-E4B-it-GGUF", http=lambda *a, **k: _Up(known)
+    )
+    assert done["place"] == "on your GPU"
+
+
 class _AnswerAgent:
     def __init__(self, model_id):
         self.model_id = model_id
@@ -104,6 +127,19 @@ class _NoLemonade:
         raise httpx.ConnectError(f"connection refused: {url}")
 
 
+class _Up:
+    """httpx.AsyncClient with Lemonade answering from *client*."""
+
+    def __init__(self, client):
+        self._client = client
+
+    async def __aenter__(self):
+        return self._client
+
+    async def __aexit__(self, *_exc):
+        return False
+
+
 class _RoutedAgent(_AnswerAgent):
     """A ``hybrid`` agent: built on the cheap model, the turn moves to the routed one."""
 
@@ -120,7 +156,9 @@ class _RoutedAgent(_AnswerAgent):
         return {"result": "Miso.", "route": dict(self.ROUTE)}
 
 
-async def _done_stats(model_id, agent_cls=_AnswerAgent, agent_model=None):
+async def _done_stats(
+    model_id, agent_cls=_AnswerAgent, agent_model=None, http=_NoLemonade
+):
     db = ChatDatabase(":memory:")
     helpers._agent_cache.clear()
     try:
@@ -129,7 +167,7 @@ async def _done_stats(model_id, agent_cls=_AnswerAgent, agent_model=None):
             patch.object(helpers, "_agent_registry", None),
             patch.object(helpers, "_maybe_load_expected_model"),
             patch.object(helpers, "_maybe_update_session_title", AsyncMock()),
-            patch("httpx.AsyncClient", _NoLemonade),
+            patch("httpx.AsyncClient", http),
             patch(
                 "gaia.llm.lemonade_manager.LemonadeManager.get_base_url",
                 return_value="http://127.0.0.1:1",
