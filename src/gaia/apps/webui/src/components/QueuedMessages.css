@@ -44,7 +44,8 @@
 
 .queued-message-text {
     flex: 1 1 0;
-    min-width: 0;
+    /* Keeps a readable share of the row: a long status (Arabic with its English gloss) wraps instead. */
+    min-width: min(12em, 30%);
     overflow: hidden;
     color: var(--text-primary);
     text-overflow: clip;
