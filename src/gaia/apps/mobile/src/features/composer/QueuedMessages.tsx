@@ -14,7 +14,7 @@ import { AnimatedRow, AnimatedRows, Button, Icon, IconButton, Presence, Row, Sta
 import { VScrollFade } from '@/ui/layout/VScrollFade';
 import { Image as ImageIcon, Pencil, RotateCcw, X } from '@/ui/icons';
 
-import type { HeldMessage } from './composerQueue';
+import { wasDeclined, type HeldMessage } from './composerQueue';
 
 /** What the list keeps while the message box grows: a card's text, its Remove and its Edit. */
 export const QUEUE_ROOM = 112;
@@ -53,7 +53,7 @@ export interface QueuedMessagesProps {
 function stateLine(item: HeldMessage, { replying, starting, busyRetry }: Pick<QueuedMessagesProps, 'replying' | 'starting' | 'busyRetry'>, t: Translate): string {
     switch (item.state) {
         case 'failed':
-            return t('queue.notSentBare');
+            return t(wasDeclined(item) ? 'mobileApp.cloudConsent.jobStopped' : 'queue.notSentBare');
         case 'queued':
             if (item.note) return t('queue.steerRefused');
             if (replying) return t('queue.queued');
@@ -148,6 +148,9 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                 // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
                 const { text, images } = splitUploadedImages(item.text);
                 const label = text || images.map((img) => img.name).join(', ');
+                // Declining is the person's choice, so nothing here looks like a failure.
+                const declined = wasDeclined(item);
+                const failed = item.state === 'failed' && !declined;
                 return (
                 <AnimatedRow key={item.id} kind="slideUp">
                 <View
@@ -157,7 +160,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                         backgroundColor: colors.bgSecondary,
                         borderRadius: radius.md,
                         borderWidth: 1,
-                        borderColor: item.state === 'failed' ? colors.danger : colors.border,
+                        borderColor: failed ? colors.danger : colors.border,
                         borderStyle: item.state === 'queued' ? 'dashed' : 'solid',
                         paddingHorizontal: space.sm,
                         paddingVertical: space.sm,
@@ -167,7 +170,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                         <Row gap="sm" align="center">
                             <Stack flex={1}>
                                 {text ? (
-                                    <Text role="ui" numberOfLines={1} largeLines={2}>
+                                    <Text role="ui" numberOfLines={declined ? 2 : 1} largeLines={2}>
                                         {text}
                                     </Text>
                                 ) : null}
@@ -231,10 +234,10 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                                 />
                             ) : null}
                         </Row>
-                        <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
+                        <Text role="caption" tone={failed ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
                             {stateLine(item, { replying, starting, busyRetry }, t)}
                         </Text>
-                        {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
+                        {failed ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>
                 </View>
                 </AnimatedRow>

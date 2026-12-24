@@ -147,6 +147,8 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
     'add-unsupported-type': scene({ docs: MIXED, start: { add: { kind: 'failed', upload: { filename: 'holiday.mov', error: unsupportedTypeMessage('holiday.mov') ?? '' } } } }),
     'add-too-large': scene({ docs: MIXED, start: { add: { kind: 'failed', upload: { filename: 'big-archive.pdf', status: 400, kind: 'too_large', error: { key: 'docs.tooLargeDetail', params: { max: '100' } } } } } }),
     'add-no-uploads': scene({ docs: MIXED, start: { add: { kind: 'unsupported', cause: new GaiaUploadUnsupportedError() } } }),
+    'add-canceled': scene({ docs: MIXED, start: { add: { kind: 'canceled', added: [], left: ['scan-0042.pdf'] } } }),
+    'add-canceled-partway': scene({ docs: MIXED, start: { add: { kind: 'canceled', added: ['supplier-contracts.pdf'], left: ['scan-0042.pdf', 'q4-forecast.xlsx'] } } }),
     'add-picker-failed': scene({ docs: MIXED, start: { add: { kind: 'picker', cause: new GaiaError('mobileApp.error.photosDenied') } } }),
     'path-empty': scene({ docs: MIXED }),
     'path-invalid': scene({

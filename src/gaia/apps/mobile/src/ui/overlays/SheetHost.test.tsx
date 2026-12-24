@@ -188,6 +188,25 @@ describe('Android back over sheets', () => {
         expect(back()).toBe(false);
     }, 20_000);
 
+    it('closes only the sheet shown over another', async () => {
+        const closeForm = jest.fn();
+        const closeOver = jest.fn();
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(
+                <SheetHost>
+                    <Sheet open onClose={closeForm} />
+                    <Sheet open over onClose={closeOver} />
+                </SheetHost>,
+            );
+        });
+        await act(async () => {
+            expect(back()).toBe(true);
+        });
+        expect(closeOver).toHaveBeenCalledTimes(1);
+        expect(closeForm).not.toHaveBeenCalled();
+    }, 20_000);
+
     it('lets back through while the sheet closes, and keeps it for a sheet that must be answered', () => {
         const onClose = jest.fn();
         expect(backFromSheet({ open: false, dismissible: true, onClose })).toBe(false);

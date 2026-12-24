@@ -61,6 +61,8 @@ const BARGE_IN_WORDS = 2;
 export interface VoiceHost {
     /** Send `text` as this chat's next message, spoken style. False when the chat can't take it now. */
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
+    /** Why the last turn failed, when it has a line of its own; null for the general one. */
+    failedAs?(): MessageKey | null;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
     /** Answer this chat's open permission prompt; false when there is none. `settled` is told once the PC took the answer (null), or why not and whether the prompt still waits. */
@@ -172,6 +174,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
+    /** A sheet needs an answer on screen: the recognizer stays off until it is gone. */
+    let held = false;
     /** The request the open question is about. */
     let askedId: string | undefined;
     /** What a yes could allow when the words being heard were begun: when the recognizer first hears speech, or at the press in push to talk. */
@@ -278,7 +282,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
 
     /** Listens whenever the floor is open: hands-free between turns and while GAIA speaks, push to talk only while held. */
     function listen(): void {
-        if (!alive || !running || listening || userPaused || get().error) return;
+        if (!alive || !running || held || listening || userPaused || get().error) return;
         if (pushToTalk() && !get().holding) return;
         const id = current;
         listening = true;
@@ -587,9 +591,11 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         replyComplete = true;
         if (outcome.failed) {
             bargeIn();
-            const text = outcome.reason ? failureLine(t, outcome.reason) : t('voice.turnFailed');
+            const why = host.failedAs?.();
+            const text = why ? t(why) : outcome.reason ? failureLine(t, outcome.reason) : t('voice.turnFailed');
             addRow({ kind: 'note', text });
             set({ caption: { kind: 'status', text, lit: Infinity } });
+            if (why) deps.announce(text);
         } else if (outcome.stopped) {
             // Stopped by the user's own new words: that turn follows, so no notice.
             if (!replacing) note('voice.stopped');
@@ -973,6 +979,16 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         pauseFor(by: Exclude<VoicePausedBy, 'user' | 'standby'>): void {
             if (!alive || get().phase === 'paused' || get().error) return;
             pause(by);
+        },
+
+        /** Stops listening while a sheet over voice mode waits for a tap, and listens again after. */
+        hold(on: boolean): void {
+            if (held === on) return;
+            held = on;
+            if (on) {
+                stopListening();
+                set({ heard: '', heardPartial: false });
+            } else listen();
         },
 
         resume,
