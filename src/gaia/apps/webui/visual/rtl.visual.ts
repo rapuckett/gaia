@@ -18167,6 +18167,16 @@ for (const locale of ['en', 'ar']) {
         await preview.locator('details:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
         await preview.scrollIntoViewIfNeeded();
         expect(await c390Small(page, '.skill-link-form input, .skill-link-form :is(.btn-primary, .btn-secondary), .skill-link-preview summary, .skill-link-actions :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        // The footer stacks: the checkbox has its own row above the buttons, and its label is at most two lines.
+        const footer = await page.locator('.skill-link-actions').evaluate((el) => {
+            const code = el.querySelector('.skill-link-code span')!;
+            const label = el.querySelector('.skill-link-code')!.getBoundingClientRect();
+            const buttons = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().top);
+            const line = parseFloat(getComputedStyle(code).lineHeight) || parseFloat(getComputedStyle(code).fontSize) * 1.4;
+            return { lines: Math.round(code.getBoundingClientRect().height / line), above: label.bottom <= Math.min(...buttons) + 1 };
+        });
+        expect(footer, 'the code checkbox is squeezed beside the buttons').toEqual({ lines: expect.any(Number), above: true });
+        expect(footer.lines).toBeLessThanOrEqual(2);
         await shot(page, `cover390/skills-link-preview-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await expect(dialog).toBeVisible();

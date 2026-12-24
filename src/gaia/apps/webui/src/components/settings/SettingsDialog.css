@@ -1669,6 +1669,13 @@
     .skill-link-form > .settings-input {
         flex: 1 1 100%;
     }
+    /* The footer stacks: the code checkbox has its own row, then the buttons. */
+    .skill-link-actions {
+        flex-wrap: wrap;
+    }
+    .skill-link-actions > .skill-link-code {
+        flex: 1 1 100%;
+    }
     .skill-link-warning summary,
     .skill-link-findings summary {
         display: flex;
