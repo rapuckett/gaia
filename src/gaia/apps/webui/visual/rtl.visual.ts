@@ -10343,7 +10343,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 expect((await from.boundingBox())!.height).toBeGreaterThan(8);
                 await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
                 await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
-                await expect(page.getByTestId('perm-always')).toHaveCount(0);
+                await expect(page.getByTestId('perm-always')).toHaveCount(1);
             }
         });
     }
