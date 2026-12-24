@@ -182,11 +182,14 @@ var confirmationRiskTiers = map[string]RiskTier{
 // before showing the one thing that mattered.
 var actionTitles = map[string]string{
 	// Not gated tools of the Agent UI's table: the TUI's own prompts.
-	"run_cli_command":      "Run this command?",
-	"allow_path_access":    "Allow access to this location?",
-	"trust_project_folder": "Trust this folder's instructions and skills?",
-	"continue_long_turn":   "Keep going?",
-	"write_files":          "Save these new files?",
+	"run_cli_command":            "Run this command?",
+	"allow_path_access":          "Allow access to this location?",
+	"trust_project_folder":       "Trust this folder's instructions and skills?",
+	"continue_long_turn":         "Keep going?",
+	"write_files":                "Save these new files?",
+	"share_engineering_context":  "Share this with your coding app?",
+	"append_engineering_context": "Add this to your coding app's context?",
+	"approve_engineering_code":   "Approve this code for your coding app?",
 
 	// The whole-sentence titles the Agent UI asks with (PLAIN_TITLES in
 	// permissionPrompts.core.ts, worded in en.ts); TestActionTitlesMatchTheAgentUI
