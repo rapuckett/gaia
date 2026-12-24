@@ -6,7 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
+import { unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
@@ -433,10 +433,10 @@ export function recipientArgs(args: Record<string, unknown>): Array<[string, str
   });
 }
 
-/** A command keeps its layout, a search query reads as prose, and anything else is a name. */
+/** A command keeps its layout, a search query is shown strictly like code, and anything else is a name. */
 export function shownField(key: string, text: string): { shown: string; coded: boolean } {
   if (COMMAND_ARG.test(key)) return { shown: visibleCommand(text), coded: unseenCommand(text) };
-  if (key === 'query') return { shown: visibleText(text, true), coded: unseen(text) };
+  if (key === 'query') return { shown: visibleCode(text, true), coded: unseenCode(text) };
   return { shown: visibleStrict(text), coded: unseenStrict(text) };
 }
 
