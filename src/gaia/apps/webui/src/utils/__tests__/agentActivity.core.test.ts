@@ -3,7 +3,7 @@
 
 /**
  * The activity timeline's shared logic, which the phone app renders from. The
- * Agent UI keeps its own copy in AgentActivity.tsx, so these are tested here.
+ * Agent UI keeps its own row wording in AgentActivity.tsx, so it is tested here too.
  */
 
 import { describe, expect, it } from 'vitest';
