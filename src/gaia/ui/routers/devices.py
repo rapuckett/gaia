@@ -160,7 +160,8 @@ router = APIRouter(
 feature_router = APIRouter(
     prefix="/api/devices",
     tags=["devices"],
-    dependencies=[Depends(require_local_pc), Depends(_no_store)],
+    dependencies=[Depends(require_local_pc)],
+    route_class=_NoStoreRoute,
 )
 
 _AT_THE_PC = [Depends(require_local_pc)]
