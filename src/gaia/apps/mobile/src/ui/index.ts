@@ -41,6 +41,7 @@ export { StatusRing, StatusWord, ringColor, ringTone, type RingStatus } from './
 export { ChatIcon, hueColor } from './lists/ChatIcon';
 export { CHAT_ICONS, CHAT_HUES, CHAT_ICON_NAMES, NEUTRAL_ICON, chatIconName, chatHue, type ChatIconName, type ChatHue } from './lists/chatIcons';
 export { Badge, type BadgeProps, type BadgeTone } from './lists/Badge';
+export { FactList, type Fact } from './lists/FactList';
 export { Skeleton, ListSkeleton, type SkeletonProps } from './lists/Skeleton';
 export { EmptyState, ErrorState, LoadingState, type StateAction } from './lists/states';
 export { Sheet, type SheetCloseReason, type SheetProps } from './overlays/Sheet';

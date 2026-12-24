@@ -8,6 +8,8 @@ import { LockMark, LockReason, useLockReason, type Locked } from '../controls/lo
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Spinner } from '../controls/Spinner';
+import { Badge, type BadgeTone } from '../lists/Badge';
+import { FactList, type Fact } from '../lists/FactList';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
 import { useTheme } from '../theme/ThemeProvider';
@@ -17,6 +19,10 @@ export interface ChoiceOption {
     value: string;
     label: string;
     description?: string;
+    /** A status tag after the label, read after it by a screen reader. */
+    tag?: { label: string; tone: BadgeTone };
+    /** Short facts as bullets under the description, each read after it. */
+    facts?: readonly Fact[];
     /** Shown but not choosable: muted, announced as disabled, and a tap does nothing. */
     disabled?: boolean;
     /** Why it is disabled; takes the place of `description` as the muted second line. */
@@ -57,7 +63,7 @@ export function ChoiceList(props: ChoiceListProps) {
                 const off = !!o.disabled;
                 const held = !!o.locked;
                 const second = off && o.reason ? o.reason : o.description;
-                const spoken = [second, o.note?.text].filter(Boolean).join(' ');
+                const spoken = [o.tag?.label, second, ...(o.facts ?? []).map((f) => `${f.label} ${f.value}`), o.note?.text].filter(Boolean).join(' ');
                 const row = (
                     <Pressable
                         ref={index === 0 ? props.firstRef : undefined}
@@ -110,6 +116,13 @@ export function ChoiceList(props: ChoiceListProps) {
                                         </View>
                                         <LockMark />
                                     </Row>
+                                ) : o.tag ? (
+                                    <Row gap="xs" align="center" wrap>
+                                        <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                            {o.label}
+                                        </Text>
+                                        <Badge label={o.tag.label} tone={o.tag.tone} />
+                                    </Row>
                                 ) : (
                                     <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
                                         {o.label}
@@ -120,6 +133,7 @@ export function ChoiceList(props: ChoiceListProps) {
                                         {second}
                                     </Text>
                                 ) : null}
+                                {o.facts ? <FactList facts={o.facts} testID={props.testID ? `${props.testID}-option-${o.value}-facts` : undefined} /> : null}
                                 {o.note ? (
                                     <Text role="caption" tone={o.note.tone} testID={props.testID ? `${props.testID}-option-${o.value}-note` : undefined}>
                                         {o.note.text}
