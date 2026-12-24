@@ -408,8 +408,13 @@ describe('adding files', () => {
         const calls = [client.uploadDocument({} as never, { batch: {} }), client.reindexDocument('d'), send(client), client.createGoal({} as never)];
         const refused = calls.map((call) => expect(call).rejects.toBeInstanceOf(GaiaConsentDeclinedError));
         await settle();
-        expect(asks()).toHaveLength(4);
-        cancelConsentAsks();
+        const asked: string[] = [];
+        while (asks().length > 0) {
+            expect(asks()).toHaveLength(1);
+            asked.push(asks()[0]!.about);
+            await answer(false);
+        }
+        expect(asked.sort()).toEqual(['chat', 'file', 'file', 'job']);
         await Promise.all(refused);
         expect(out).toHaveLength(3);
     });

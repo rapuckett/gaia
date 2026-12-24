@@ -14,7 +14,7 @@ import { sendTurn, stopTurn } from '@/data/chatStream';
 import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
-import { returnToDraft } from '@/features/composer/composerQueue';
+import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { useScreenReader } from '@/platform/useScreenReader';
@@ -288,6 +288,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 const deps = { client, queryClient };
                 const sent = sendTurn(deps, chatId, text, {
                     replyStyle: 'voice',
+                    // Voice mode has said it failed, so none goes out by itself.
+                    keep: (unsent, error) => (isBusyRefusal(error) ? queueNotSent(chatId, unsent) : queueUnsent(chatId, unsent, error)),
                     onDeclined: (unsent) => {
                         declined = true;
                         returnToDraft(chatId, unsent);
