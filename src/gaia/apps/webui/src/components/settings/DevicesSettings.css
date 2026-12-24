@@ -151,3 +151,10 @@
     cursor: pointer;
     text-align: start;
 }
+
+/* What shows under the phones and tablets switch keeps the pane's own spacing. */
+.devices-access {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}

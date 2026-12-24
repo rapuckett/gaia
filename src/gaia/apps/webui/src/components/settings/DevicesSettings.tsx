@@ -15,10 +15,12 @@ import {
     removeDevice,
     getDeviceChanges,
     resetDevicePairing,
+    setDeviceFeature,
     startAwayRoute,
     startDeviceListener,
     stopAwayRoute,
     stopDeviceListener,
+    type DeviceAccessStatus,
     type DeviceChange,
     type DevicePairingOffer,
     type PairedDevice,
@@ -392,18 +394,118 @@ function PairingQr({ offer }: { offer: DevicePairingOffer }) {
 
 type Confirm = { kind: 'remove'; device: PairedDevice } | { kind: 'reset' };
 
-/** Settings > Connectors > Phones and tablets: let paired devices connect over the home network, pair, allow and remove them. */
+/** Settings > Connectors > Phones and tablets: turn phones and tablets on, then everything under it once they are. */
 export function DevicesSettings() {
     const t = useT();
-    const { status, devices, loadError, refresh, setStatus } = useDeviceStore();
+    const { enabled, status, devices, loadError, refresh } = useDeviceStore();
+    // The switch's value while its request runs; cleared after, so a failure springs back.
+    const [switching, setSwitching] = useState<boolean | null>(null);
+    const [enableError, setEnableError] = useState<string | null>(null);
+    const [offError, setOffError] = useState<string | null>(null);
+    const [confirmOff, setConfirmOff] = useState(false);
+
+    useEffect(() => { void refresh(); }, [refresh]);
+
+    const paired = devices.filter((d) => d.status === 'allowed').length;
+    const turn = async (on: boolean) => {
+        setSwitching(on);
+        setEnableError(null);
+        setOffError(null);
+        try {
+            await setDeviceFeature(on);
+        } catch (err) {
+            log.ui.error(`Turning phones and tablets ${on ? 'on' : 'off'} failed`, err);
+            (on ? setEnableError : setOffError)(errorText(err));
+        } finally {
+            setConfirmOff(false);
+            await refresh();
+            setSwitching(null);
+        }
+    };
+    const onSwitch = () => {
+        if (enabled !== true) void turn(true);
+        else if (paired > 0) setConfirmOff(true);
+        else void turn(false);
+    };
+
+    if (enabled === null) {
+        return (
+            <div className="settings-pane">
+                <h2 className="settings-pane-title">{t('settings.section.devices')}</h2>
+                {loadError ? <p className="settings-error" role="alert">{loadError}</p> : <p className="settings-hint">{t('settings.loading')}</p>}
+            </div>
+        );
+    }
+
+    const enableLabel = t('settings.devices.enable');
+    return (
+        <div className="settings-pane devices-pane">
+            <h2 className="settings-pane-title">{t('settings.section.devices')}</h2>
+            <p className="settings-pane-lede">{t('settings.devices.lede')}</p>
+
+            <section className="settings-card" aria-label={enableLabel}>
+                <div>
+                    <label className="setting-row">
+                        <strong id="devices-enable-title">{enableLabel}</strong>
+                        <span className="toggle-switch">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="devices-enable-switch"
+                                checked={switching ?? enabled}
+                                aria-describedby="devices-enable-hint"
+                                onChange={onSwitch}
+                                disabled={switching !== null}
+                                aria-busy={switching !== null}
+                            />
+                            <span className="toggle-track" />
+                        </span>
+                    </label>
+                    <p className="settings-hint" id="devices-enable-hint">{t('settings.devices.enableHint')}</p>
+                </div>
+                <Presence show={enableError !== null} kind="height">
+                    <p className="settings-error" role="alert">{t('settings.devices.enableFailed', { detail: (enableError ?? '').replace(/[.\s]+$/, '') })}</p>
+                </Presence>
+                <Presence show={offError !== null} kind="height">
+                    <p className="settings-error" role="alert">{offError}</p>
+                </Presence>
+            </section>
+
+            <Presence show={enabled} className="devices-access">
+                {status
+                    ? <DeviceControls status={status} />
+                    : loadError ? <p className="settings-error" role="alert">{loadError}</p> : <p className="settings-hint">{t('settings.loading')}</p>}
+            </Presence>
+
+            {confirmOff && (
+                <ConfirmSheet
+                    title={t('settings.devices.disableTitle')}
+                    confirmLabel={t('settings.devices.turnOff')}
+                    cancelLabel={t('settings.devices.cancel')}
+                    danger
+                    busy={switching !== null}
+                    onCancel={() => setConfirmOff(false)}
+                    onConfirm={() => void turn(false)}
+                >
+                    <span><MarkedText text={t.plural('settings.devices.disableBody', paired, { n: markLtr(String(paired)) })} /></span>
+                </ConfirmSheet>
+            )}
+        </div>
+    );
+}
+
+/** Connect, away routes, pairing, waiting and paired devices: shown while phones and tablets are on. */
+function DeviceControls({ status }: { status: DeviceAccessStatus }) {
+    const t = useT();
+    const { devices, refresh, setStatus } = useDeviceStore();
     const [offer, setOffer] = useState<DevicePairingOffer | null>(null);
     const [expired, setExpired] = useState(false);
     const [busy, setBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
     const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
-
-    useEffect(() => { void refresh(); }, [refresh]);
+    // Pair turned "Allow paired devices to connect" on first; the pairing panel says so.
+    const [connectTurnedOn, setConnectTurnedOn] = useState(false);
 
     const pending = devices.filter((d) => d.status === 'pending');
     const allowed = devices.filter((d) => d.status === 'allowed');
@@ -414,7 +516,7 @@ export function DevicesSettings() {
     useEffect(() => {
         const ids = pending.map((d) => d.id);
         if (seenPending.current === null) {
-            if (status) seenPending.current = new Set(ids);
+            seenPending.current = new Set(ids);
             return;
         }
         const fresh = ids.find((id) => !seenPending.current!.has(id));
@@ -425,13 +527,13 @@ export function DevicesSettings() {
         if (newcomer) allowRef.current?.focus();
     }, [newcomer]);
     const now = useNow(offer !== null || pending.length > 0);
-    const listening = status?.listening === true;
+    const listening = status.listening;
     // Left on before this PC had a home network: the switch stays on, and the backend starts it on its own.
-    const waiting = status?.waiting_for_home === true;
+    const waiting = status.waiting_for_home === true;
 
     // The window closes on the first pairing (or on the PC's Cancel): the code must vanish with it.
     useEffect(() => {
-        if (offer && status && !status.pairing_open) setOffer(null);
+        if (offer && !status.pairing_open) setOffer(null);
     }, [offer, status]);
     useEffect(() => {
         if (offer && secondsLeft(offer.exp * 1000, now) === 0) {
@@ -462,7 +564,7 @@ export function DevicesSettings() {
         }
     }, [refresh]);
 
-    const tailnet = status?.routes?.find((r) => r.kind === 'tailnet');
+    const tailnet = status.routes?.find((r) => r.kind === 'tailnet');
     const toggleTailnet = () => act(async () => {
         setStatus(await (tailnet?.on ? stopAwayRoute('tailnet') : startAwayRoute('tailnet')));
     });
@@ -479,9 +581,15 @@ export function DevicesSettings() {
     });
     const pair = () => act(async () => {
         setExpired(false);
+        let current = status;
+        setConnectTurnedOn(!listening);
+        if (!listening) {
+            current = await startDeviceListener();
+            setStatus(current);
+        }
         const opened = await openDevicePairing();
         // In the same render as the code, or the closed-window effect clears it before the refresh lands.
-        if (status) setStatus({ ...status, pairing_open: true, pairing_expires_at: new Date(opened.exp * 1000).toISOString() });
+        setStatus({ ...current, pairing_open: true, pairing_expires_at: new Date(opened.exp * 1000).toISOString() });
         setOffer(opened);
     });
     const copyLink = (current: DevicePairingOffer) => {
@@ -498,15 +606,6 @@ export function DevicesSettings() {
         setStatus(await closeDevicePairing());
     });
 
-    if (!status) {
-        return (
-            <div className="settings-pane">
-                <h2 className="settings-pane-title">{t('settings.section.devices')}</h2>
-                {loadError ? <p className="settings-error" role="alert">{loadError}</p> : <p className="settings-hint">{t('settings.loading')}</p>}
-            </div>
-        );
-    }
-
     const connectLabel = t('settings.devices.connect');
     const focusConnectSwitch = () => {
         const el = document.getElementById('devices-connect-switch');
@@ -519,10 +618,7 @@ export function DevicesSettings() {
     const failed = status.failed_redemptions ?? [];
 
     return (
-        <div className="settings-pane devices-pane">
-            <h2 className="settings-pane-title">{t('settings.section.devices')}</h2>
-            <p className="settings-pane-lede">{t('settings.devices.lede')}</p>
-
+        <>
             <section className="settings-card" aria-label={connectLabel}>
                 <div>
                     <label className="setting-row">
@@ -623,23 +719,18 @@ export function DevicesSettings() {
                 {!offer && (
                     <div className="settings-field">
                         <div className="settings-row">
-                            <button type="button" className="btn-primary" disabled={!listening || busy} onClick={() => void pair()}>
+                            <button type="button" className="btn-primary" disabled={waiting || busy} onClick={() => void pair()}>
                                 {expired ? t('settings.devices.newCode') : t('settings.devices.pair')}
                             </button>
                         </div>
                         {expired && <p className="settings-hint" role="status">{t('settings.devices.expired')}</p>}
-                        <Presence show={!listening} kind="height">
-                                <p className="settings-hint devices-needs-listener">
-                                    {t('settings.devices.needsListenerLead')}{' '}
-                                    <button type="button" className="devices-link-btn" onClick={focusConnectSwitch}>{connectLabel}</button>
-                                </p>
-                            </Presence>
                     </div>
                 )}
                 {offer && (
                     <div className="devices-pairing">
                         <PairingQr offer={offer} />
                         <div className="settings-field">
+                            {connectTurnedOn && <p className="settings-hint" role="status">{t('settings.devices.connectTurnedOn')}</p>}
                             <p className="settings-note">{t('settings.devices.scan')}</p>
                             <p className="settings-hint">
                                 <MarkedText text={t('settings.devices.expiresIn', { time: markLtr(formatCountdown(secondsLeft(offer.exp * 1000, now))) })} />
@@ -752,6 +843,6 @@ export function DevicesSettings() {
                     {t('settings.devices.resetBody')}
                 </ConfirmSheet>
             )}
-        </div>
+        </>
     );
 }
