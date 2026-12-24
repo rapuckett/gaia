@@ -10324,7 +10324,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             if (name === 'file-changes') {
                 await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
                 // Its explanation is in view under the list, so nothing asks to scroll for it.
-                await expect(page.getByTestId('perm-more-below')).not.toBeVisible();
+                await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
             }
             if (name === 'connector') {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
@@ -10332,7 +10332,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             }
             // The caption is only for a body that overflows: when the card's body fits, it stays hidden.
             const fits = await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight <= 1);
-            if (fits) await expect(page.getByTestId('perm-more-below')).not.toBeVisible();
+            if (fits) await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
             const shots = process.env.GAIA_VISUAL_SHOTS;
             const at = (suffix: string) => (shots ? `${shots}/titles-${name}-${locale}-${width}${suffix}.png` : info.outputPath(`titles-${name}-${locale}-${width}${suffix}.png`));
             await page.locator('.perm-card').screenshot({ path: at('') });
@@ -10342,7 +10342,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 await expect(from).toBeVisible();
                 // The body fits: nothing of it scrolls under the fade, and no caption asks to scroll.
                 expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-                await expect(page.getByTestId('perm-more-below')).not.toBeVisible();
+                await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
                 expect((await from.boundingBox())!.height).toBeGreaterThan(8);
                 await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
                 await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
