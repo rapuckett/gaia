@@ -12,7 +12,6 @@ import { openChat } from '@/features/nav/navigation';
 import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { useLookingAround } from '@/features/pairing/NeedsPc';
 import { reopenSetup } from '@/features/setup/reopenSetup';
-import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore, type ChatAlertBanner } from '@/state/chatAlertBanner';
@@ -24,6 +23,7 @@ import { Disclosure, Ltr, Notice, Presence, ProgressLine, Stack } from '@/ui';
 import { isServerDownBanner } from './pickBanner';
 import { ServerDownCard } from './ServerDownCard';
 import { useBannerPick } from './useBannerPick';
+import { useCheckAgain } from './useCheckAgain';
 
 export function ChatAlertNotice({ alert }: { alert: ChatAlertBanner }) {
     const t = useT();
@@ -70,13 +70,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     // The Pair-again card already explains the problem.
     const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;
     const queryClient = useQueryClient();
-    const recheckGate = useGateRecheck();
-    const [checking, setChecking] = useState(false);
-    const checkServer = async () => {
-        setChecking(true);
-        await Promise.all([refetch(), recheckGate?.()]);
-        setChecking(false);
-    };
+    const { checking, checkAgain } = useCheckAgain(banner?.id, refetch);
     // The PC forgets the failure, so it stays closed after a reload; a refused call brings the banner back.
     const dismissBanner = (b: NonNullable<typeof banner>) => {
         if (b.id === 'pickLoad') return usePickLoadStore.getState().clear();
@@ -102,7 +96,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
           : banner.pickRetry && client
             ? { label: t('banner.pickLoad.retry'), onPress: () => void usePickLoadStore.getState().retry(client) }
             : banner.retry
-              ? { label: t('settings.key.checkAgain'), onPress: () => void refetch() }
+              ? { label: t('settings.key.checkAgain'), onPress: checkAgain, busy: checking }
               : undefined;
     // With offline chat on offer, the retry moves into its row so it stays the first button.
     const offlineHere = offline && banner?.id === 'unreachable';
@@ -123,7 +117,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         <ServerDownCard
                             banner={banner}
                             onDismiss={() => dismiss(banner.id)}
-                            onCheckAgain={() => void checkServer()}
+                            onCheckAgain={checkAgain}
                             checking={checking}
                             onOpenSetup={banner.setup ? reopenSetup : undefined}
                         />
