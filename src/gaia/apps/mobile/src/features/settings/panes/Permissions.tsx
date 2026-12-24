@@ -14,13 +14,12 @@ import { useAllPermissions, useLoadGate, usePermissionActions, useSessions } fro
 import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import {
-    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, SegmentedControl, Sheet, SmallButton, Spinner, Stack, Text, useTheme,
-} from '@/ui';
+import { ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, SegmentedControl, Sheet, SmallButton, Spinner, Stack, Text, useTheme, LockGroup, LockBox, LockReason, useLockable, type Locked } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev scenes only: opens the full-access confirm sheet on arrival. */
 export const SeedConfirmFullAccess = createContext(false);
@@ -47,6 +46,7 @@ function grantKindKey(key: string) {
 
 /** "Allowed in every chat": each saved answer with its Remove, and Remove all past one, as on the PC. */
 function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoBar: ReactNode; saved: SavedGrant[]; refused: boolean; onRemove(): void; onRemoveOne(grant: SavedGrant): void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { space } = useTheme();
     return (
@@ -67,7 +67,7 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
                                     </View>
                                     {refused ? null : (
                                         <View style={{ flexShrink: 0 }} testID={`saved-grant-remove-slot-${i}`}>
-                                            <SmallButton
+                                            <SmallButton locked={pc}
                                                 label={t.bare('settings.permissions.remove')}
                                                 accessibilityLabel={t('settings.permissions.removeAria', { name: visibleStrict(g.label) })}
                                                 onPress={() => onRemoveOne(g)}
@@ -83,7 +83,7 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
                 {refused ? (
                     saved.length ? <PcOnlyNotice testID="saved-grants-pc-only" /> : null
                 ) : saved.length > 1 ? (
-                    <SmallButton label={t.bare('settings.permissions.removeAll')} accessibilityLabel={t('settings.permissions.removeAll')} onPress={() => onRemove()} testID="saved-grants-remove-all" />
+                    <SmallButton locked={pc} label={t.bare('settings.permissions.removeAll')} accessibilityLabel={t('settings.permissions.removeAll')} onPress={() => onRemove()} testID="saved-grants-remove-all" />
                 ) : null}
             </Stack>
         </Card>
@@ -92,6 +92,7 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
 
 /** Settings > Permissions: the default mode for new chats, the answers allowed in every chat, and every chat holding full access or "always allow" grants. */
 export default function Permissions() {
+    const pc = useNeedsPc();
     const t = useT();
     const all = useAllPermissions();
     const gate = useLoadGate([all]);
@@ -179,7 +180,7 @@ export default function Permissions() {
                         ) : (
                             defaultMode === null ? null : (
                                 <>
-                                    <SegmentedControl
+                                    <SegmentedControl locked={pc}
                                         options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label), disabled: setDefault.isPending && setDefault.variables !== m.mode }))}
                                         value={defaultMode}
                                         onChange={(v) => choose(v as DefaultPermissionMode)}
@@ -215,56 +216,55 @@ export default function Permissions() {
                         <Stack gap="md">
                             {rows.map((r) => (
                                 <Card key={r.session_id} padding="md">
-                                    <Stack gap="sm">
-                                        <Row gap="sm">
-                                            <Stack flex={1} gap="xs">
-                                                <Text role="label" weight="medium" dir="auto" numberOfLines={2}>{titleOf(r.session_id)}</Text>
-                                                <Row gap="sm" wrap>
-                                                    <Badge label={t.bare(MODE_LABEL[r.mode])} accessibilityLabel={t(MODE_LABEL[r.mode])} tone={r.mode === 'full_access' ? 'warning' : 'neutral'} />
-                                                    {r.mode !== 'ask' ? (
-                                                        <SmallButton
-                                                            label={t.bare(TURN_OFF[r.mode])}
-                                                            accessibilityLabel={t(TURN_OFF[r.mode])}
-                                                            testID={`perm-chat-turn-off-${r.session_id}`}
-                                                            onPress={() => run(setChatMode.mutateAsync({ sessionId: r.session_id, mode: 'ask' }))}
-                                                        />
-                                                    ) : null}
-                                                </Row>
-                                            </Stack>
-                                            {r.mode !== 'ask' || r.grants.length > 1 ? (
-                                                <IconButton
-                                                    icon={Ellipsis}
-                                                    variant="ghost"
-                                                    label={t('row.moreActions', { title: titleOf(r.session_id) })}
-                                                    testID={`perm-chat-menu-${r.session_id}`}
-                                                    onPress={() => setMenuFor(r)}
-                                                />
-                                            ) : (
-                                                <View style={{ width: PRESSABLE_MIN_SIZE }} testID="permissions-row-menu-slot" />
-                                            )}
-                                        </Row>
-                                        {r.grants.map((g, gi) => (
-                                            <Stack key={g.key} gap="xs">
-                                                <Divider />
-                                                <Row gap="sm">
-                                                    <Stack flex={1} gap="xs">
-                                                        {grantKindKey(g.key) ? <Text role="caption" tone="muted">{t(grantKindKey(g.key)!)}</Text> : null}
-                                                        <Text role="caption" mono numberOfLines={2}><Ltr>{g.label}</Ltr></Text>
-                                                    </Stack>
-                                                    <Pressable
-                                                        onPress={() => run(revoke.mutateAsync({ sessionId: r.session_id, key: g.key }))}
-                                                        accessibilityRole="button"
+                                    <LockGroup locked={pc}>
+                                        <Stack gap="sm">
+                                            <Row gap="sm">
+                                                <Stack flex={1} gap="xs">
+                                                    <Text role="label" weight="medium" dir="auto" numberOfLines={2}>{titleOf(r.session_id)}</Text>
+                                                    <Row gap="sm" wrap>
+                                                        <Badge label={t.bare(MODE_LABEL[r.mode])} accessibilityLabel={t(MODE_LABEL[r.mode])} tone={r.mode === 'full_access' ? 'warning' : 'neutral'} />
+                                                        {r.mode !== 'ask' ? (
+                                                            <SmallButton locked={pc}
+                                                                label={t.bare(TURN_OFF[r.mode])}
+                                                                accessibilityLabel={t(TURN_OFF[r.mode])}
+                                                                testID={`perm-chat-turn-off-${r.session_id}`}
+                                                                onPress={() => run(setChatMode.mutateAsync({ sessionId: r.session_id, mode: 'ask' }))}
+                                                            />
+                                                        ) : null}
+                                                    </Row>
+                                                </Stack>
+                                                {r.mode !== 'ask' || r.grants.length > 1 ? (
+                                                    <IconButton locked={pc}
+                                                        icon={Ellipsis}
+                                                        variant="ghost"
+                                                        label={t('row.moreActions', { title: titleOf(r.session_id) })}
+                                                        testID={`perm-chat-menu-${r.session_id}`}
+                                                        onPress={() => setMenuFor(r)}
+                                                    />
+                                                ) : (
+                                                    <View style={{ width: PRESSABLE_MIN_SIZE }} testID="permissions-row-menu-slot" />
+                                                )}
+                                            </Row>
+                                            {r.grants.map((g, gi) => (
+                                                <Stack key={g.key} gap="xs">
+                                                    <Divider />
+                                                    <Row gap="sm">
+                                                        <Stack flex={1} gap="xs">
+                                                            {grantKindKey(g.key) ? <Text role="caption" tone="muted">{t(grantKindKey(g.key)!)}</Text> : null}
+                                                            <Text role="caption" mono numberOfLines={2}><Ltr>{g.label}</Ltr></Text>
+                                                        </Stack>
+                                                    <RevokeLink
+                                                        locked={pc}
+                                                        label={t.bare('settings.permissions.revoke')}
                                                         accessibilityLabel={t('settings.permissions.revokeAria', { name: g.label })}
-                                                        minSize={44}
-                                                        inline
+                                                        onPress={() => run(revoke.mutateAsync({ sessionId: r.session_id, key: g.key }))}
                                                         testID={`perm-grant-revoke-${r.session_id}-${gi}`}
-                                                    >
-                                                        <Text role="caption" weight="medium" tone="accent">{t.bare('settings.permissions.revoke')}</Text>
-                                                    </Pressable>
-                                                </Row>
-                                            </Stack>
-                                        ))}
-                                    </Stack>
+                                                    />
+                                                    </Row>
+                                                </Stack>
+                                            ))}
+                                        </Stack>
+                                    </LockGroup>
                                 </Card>
                             ))}
                         </Stack>
@@ -278,7 +278,7 @@ export default function Permissions() {
                 title={t('settings.permissions.fullAccess')}
                 footer={
                     <Stack gap="sm">
-                        <Button
+                        <Button locked={pc}
                             label={t('settings.permissions.turnOn')}
                             testID="perm-confirm"
                             variant="danger"
@@ -309,5 +309,26 @@ export default function Permissions() {
                 ]}
             />
         </SettingsAnchor>
+    );
+}
+
+function RevokeLink({ locked, label, accessibilityLabel, onPress, testID }: { locked: Locked; label: string; accessibilityLabel: string; onPress: () => void; testID: string }) {
+    const lock = useLockable(locked);
+    return (
+        <LockBox locked={locked}>
+            <Pressable
+                onPress={() => (lock.held ? lock.press() : onPress())}
+                accessibilityRole="button"
+                accessibilityLabel={accessibilityLabel}
+                accessibilityHint={lock.held ? locked.reason : undefined}
+                aria-disabled={lock.held}
+                minSize={44}
+                inline
+                testID={testID}
+            >
+                <Text role="caption" weight="medium" tone="accent">{label}</Text>
+            </Pressable>
+            <LockReason reason={lock.shown?.reason ?? null} />
+        </LockBox>
     );
 }

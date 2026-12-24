@@ -1,0 +1,193 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform, Text } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { LIST_LOAD_TIMEOUT_MS } from '@/api/constants';
+import { GaiaNetworkError } from '@/api/errors';
+import { GaiaClientProvider } from '@/data';
+import { SETTINGS_SECTIONS } from '@/features/settings/sections';
+import { PAGE_SCENES } from '@/features/unreachable/pageScene';
+import { usePcReachStore } from '@/state/pcReach';
+import { walk } from '@/test-support/a11y';
+import { AWAY_OPACITY, LockBox, ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+
+jest.mock('expo-router', () => ({
+    router: { push: jest.fn(), replace: jest.fn() },
+    useIsFocused: () => true,
+    useFocusEffect: () => undefined,
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
+    useNavigation: () => ({ openDrawer: jest.fn(), addListener: () => () => undefined }),
+    useLocalSearchParams: () => ({}),
+    usePathname: () => '/',
+}));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const REASON = "Needs your PC, which can't be reached right now.";
+
+const PAGES = Object.keys(PAGE_SCENES).filter((p) => p !== 'chat');
+
+async function open(page: string) {
+    const scene = PAGE_SCENES[page]!;
+    const pc = { away: false };
+    const calls: string[] = [];
+    const client = new Proxy(scene.client(), {
+        get(target, key, receiver) {
+            const value = Reflect.get(target, key, receiver);
+            return typeof value === 'function' ? (...args: unknown[]) => (calls.push(String(key)), pc.away ? Promise.reject(new GaiaNetworkError('http://pc/api', new Error('refused'))) : (value as (...a: unknown[]) => unknown).apply(target, args)) : value;
+        },
+    });
+    const section = page === 'memory-settings' ? 'memory' : page;
+    const Pane = scene.screen ? null : SETTINGS_SECTIONS[section as keyof typeof SETTINGS_SECTIONS].pane;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+        <QueryClientProvider client={queryClient}>
+            <GaiaClientProvider client={client}>
+                <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                    <ThemeProvider>
+                        <SheetHost>{Pane ? <Pane /> : scene.screen!()}</SheetHost>
+                    </ThemeProvider>
+                </SafeAreaProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await act(async () => void (await jest.advanceTimersByTimeAsync(LIST_LOAD_TIMEOUT_MS + 1000)));
+    const reach = async (away: boolean) => {
+        pc.away = away;
+        await act(async () => {
+            usePcReachStore.setState({ reach: away ? 'unreachable' : 'answered' });
+            void queryClient.invalidateQueries();
+            await jest.advanceTimersByTimeAsync(LIST_LOAD_TIMEOUT_MS);
+        });
+    };
+    return { queryClient, reach, calls };
+}
+
+/** Everything that takes a tap or text and doesn't say it needs the PC. */
+const live = () =>
+    walk(screen.toJSON())
+        .filter((n) => {
+            const p = n.props;
+            const takes = (p.accessible && (p.onClick || p.onPress || p.onResponderRelease)) || n.type === 'TextInput';
+            const off = p['aria-disabled'] || (p.accessibilityState as { disabled?: boolean } | undefined)?.disabled || p.editable === false;
+            return takes && !off && p.accessibilityHint !== REASON;
+        })
+        .map((n) => String(n.props.testID ?? n.props.accessibilityLabel ?? n.type));
+
+describeNative('controls that need the PC', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        usePcReachStore.setState({ reach: 'answered', catchingUp: false });
+    });
+    afterEach(() => {
+        usePcReachStore.setState({ reach: 'answered', catchingUp: false });
+        jest.useRealTimers();
+    });
+
+    // What still takes a tap with the PC away: it opens something, unfolds something, or works on the phone alone.
+    const STAYS: Record<string, RegExp> = {
+        setup: /^setup-(chat-model|cloud-keys|server|gpu|models|context|connectors|memory|language)$/,
+        mode: /^(run-mode-more-|Change: )/,
+        model: /^(Compare the two|About context size|model-providers-|How this works|model-group-header-|Details|Add a model from Hugging Face|local-models-toggle|gpu-memory-toggle|More models GAIA can download)/,
+        features: /^features-customize-toggle$/,
+        images: /^$/,
+        voice: /^$/,
+        privacy: /^privacy-(undo|retention)-toggle$/,
+        advanced: /^(More details|advanced-view-logs|advanced-model-server-toggle|advanced-custom-toggle)$/,
+        developer: /^developer-(about|diagnostics-share)$/,
+        messaging: /^Open in Discord$/,
+        automations: /^$/,
+        'memory-settings': /^memory-open-dashboard$/,
+        skills: /^(How this works|Built into GAIA|Try it|Yours)$/,
+        permissions: /^(How this works|Chats with extra access)$/,
+        memory: /^(Back|memory-tab-|memory-about-(more|reveal)-)/,
+        documents: /^(Open sidebar|docs-filter)$/,
+        'skills-library': /^(Open sidebar|How this works|Built into GAIA|Try it|Yours)$/,
+        scheduled: /^(Open sidebar|schedules-automations-link|schedule-card-|Past runs: )/,
+        connectors: /^(Open sidebar|connectors-group-connected|GitHub, |Slack, |connectors-mcp-guide)/,
+    };
+    /** How many controls say they need the PC. */
+    const held = () => walk(screen.toJSON()).filter((n) => n.props.accessibilityHint === REASON).length;
+
+    it.each(PAGES)('%s: only what works without the PC stays live, and all of it comes back', async (page) => {
+        const { queryClient, reach } = await open(page);
+        const before = live();
+        expect(held()).toBe(0);
+        await reach(true);
+        expect(live().filter((id) => !STAYS[page]!.test(id))).toEqual([]);
+        await reach(false);
+        expect(held()).toBe(0);
+        expect(live().length).toBeGreaterThanOrEqual(before.length);
+        queryClient.clear();
+    });
+
+    it.each([
+        ['switch', 'voice', 'voice-captions'],
+        ['choice list', 'features', 'features-modes-option-light'],
+        ['segmented control', 'permissions', 'permissions-default-mode-auto'],
+        ['select', 'images', 'images-size'],
+        ['button', 'setup', 'setup-run-again'],
+        ['icon button', 'memory', 'memory-refresh'],
+        ['small button', 'permissions', 'saved-grants-remove-all'],
+        ['text field', 'skills-library', 'skills-link-field'],
+        ['text link', 'permissions', 'perm-grant-revoke-a-0'],
+    ])('a %s says why when tapped, sends nothing, and folds the reason when the PC returns', async (_kind, page, id) => {
+        const { queryClient, reach, calls } = await open(page);
+        await reach(true);
+        const control = screen.getByTestId(id);
+        expect(control.props.accessibilityHint).toBe(REASON);
+        expect(screen.queryByText(REASON)).toBeNull();
+        calls.length = 0;
+        await fireEvent.press(control);
+        expect(screen.getByText(REASON)).toBeTruthy();
+        expect(calls).toEqual([]);
+        await reach(false);
+        expect(screen.queryByText(REASON)).toBeNull();
+        expect(screen.getByTestId(id).props.accessibilityHint).not.toBe(REASON);
+        queryClient.clear();
+    });
+
+    it('a row in a menu says why and leaves the menu open, while Copy still works', async () => {
+        const { queryClient, reach } = await open('memory');
+        await reach(true);
+        await fireEvent.press(screen.getByTestId('memory-about-more-k2'));
+        await fireEvent.press(screen.getByTestId('memory-about-forget-k2'));
+        expect(screen.getByText(REASON)).toBeTruthy();
+        expect(screen.getByTestId('memory-about-copy-k2').props.accessibilityHint).not.toBe(REASON);
+        queryClient.clear();
+    });
+
+    it('Privacy says the PC is away once, with no guess about where answers are made', async () => {
+        const guess = /can.t tell right now/;
+        const { queryClient, reach } = await open('privacy');
+        usePcReachStore.setState({ reach: 'unreachable' });
+        await reach(true);
+        expect(screen.queryByText(guess)).toBeNull();
+        queryClient.clear();
+    });
+
+    it('the control fades back and forth even under Reduce Motion', async () => {
+        const timing = jest.spyOn(Reanimated, 'withTiming');
+        const box = (away: boolean) => (
+            <ThemeProvider>
+                <LockBox locked={{ reason: REASON, away }}>
+                    <Text>Run</Text>
+                </LockBox>
+            </ThemeProvider>
+        );
+        const { rerender } = await render(box(false));
+        for (const [away, to] of [[true, AWAY_OPACITY], [false, 1]] as const) {
+            timing.mockClear();
+            await rerender(box(away));
+            expect(timing.mock.calls.map(([value, config]) => [value, config?.reduceMotion])).toEqual([[to, Reanimated.ReduceMotion.Never]]);
+        }
+        timing.mockRestore();
+    });
+});

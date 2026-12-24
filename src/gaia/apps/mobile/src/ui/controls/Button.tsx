@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, type ComponentRef, type Ref } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
 import { Icon } from './Icon';
-import { LockMark, LockReason, useLockReason, type Locked } from './locked';
+import { AWAY_OPACITY, LockMark, LockReason, useLockable, type Locked } from './locked';
 import { Pressable, RIPPLE } from './Pressable';
 import { Spinner } from './Spinner';
 import { Row } from '../layout/layout';
@@ -77,14 +77,20 @@ export function Button({
     testID,
 }: ButtonProps) {
     const { colors, radius } = useTheme();
-    const lock = useLockReason(!!locked);
+    const lock = useLockable(locked);
     const largeText = useLargeText();
     const motion = useMotion();
     // A held button dims like a disabled one but still takes taps; going live fades back instead of snapping.
-    const heldOpacity = useSharedValue(held ? 0.45 : 1);
+    const faded = held || lock.away;
+    // The PC's fade moves nothing, so Reduce Motion keeps it.
+    const awayFade = locked?.away !== undefined;
+    const heldOpacity = useSharedValue(faded ? AWAY_OPACITY : 1);
     useEffect(() => {
-        heldOpacity.value = withTiming(held ? 0.45 : 1, { duration: motion.reduced ? 0 : motion.duration.fast });
-    }, [held, heldOpacity, motion]);
+        heldOpacity.value = withTiming(faded ? AWAY_OPACITY : 1, {
+            duration: motion.reduced && !awayFade ? 0 : motion.duration.fast,
+            reduceMotion: awayFade ? ReduceMotion.Never : ReduceMotion.System,
+        });
+    }, [faded, awayFade, heldOpacity, motion]);
     const heldStyle = useAnimatedStyle(() => ({ opacity: heldOpacity.value }));
     const look: Record<NonNullable<ButtonProps['variant']>, { bg: string; border: string; tone: Tone }> = {
         primary: { bg: colors.actionFill, border: colors.actionFill, tone: 'onAction' },
@@ -104,12 +110,12 @@ export function Button({
             ]}
         >
             <Pressable
-                onPress={busy ? undefined : locked ? () => lock.show('self', locked.reason) : onPress}
-                disabled={disabled}
-                locked={!!locked}
-                dimmed={disabled || !!locked}
+                onPress={busy ? undefined : lock.held ? () => lock.press() : onPress}
+                disabled={disabled && !lock.away}
+                locked={lock.held}
+                dimmed={lock.away ? false : disabled || lock.held}
                 quiet={quiet}
-                accessibilityHint={locked?.reason}
+                accessibilityHint={lock.held ? locked?.reason : undefined}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}
@@ -134,7 +140,7 @@ export function Button({
                     }}
                 >
                     <Row gap="sm" justify="center">
-                        {locked ? <LockMark /> : null}
+                        {lock.mark ? <LockMark /> : null}
                         {busy ? (
                             <Spinner size="sm" tone={v.tone} />
                         ) : icon ? (
@@ -154,7 +160,7 @@ export function Button({
     );
     if (!locked) return button;
     return (
-        <View style={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%' }}>
+        <View style={full ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: shrink ? 1 : 0 }}>
             {button}
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>

@@ -15,6 +15,7 @@ import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Button, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { ActionError } from './errors';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const MAX_MODEL_ID = 256;
 
@@ -26,6 +27,7 @@ export function customModelRefused(id: string): boolean {
 
 /** The saved ID is read once from the PC; the field edits a copy until Save. */
 export function CustomModel({ settings }: { settings: Settings }) {
+    const pc = useNeedsPc();
     const t = useT();
     const save = useUpdateSettings();
     const saved = settings.custom_model ?? '';
@@ -48,7 +50,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
     return (
         <Stack gap="sm">
             <Text role="caption" tone="muted">{t('settings.advanced.customDesc')}</Text>
-            <TextField
+            <TextField locked={pc}
                 value={value}
                 onChangeText={(text) => {
                     setValue(text);
@@ -67,7 +69,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 errorTone={typeFirst.tone}
                 testID="advanced-custom-model"
             />
-            <Button
+            <Button locked={pc}
                 label={save.isPending ? t('settings.models.applying') : justSaved ? t('settings.advanced.saved') : t('settings.advanced.save')}
                 accessibilityLabel={t('settings.advanced.customSave')}
                 variant="primary"

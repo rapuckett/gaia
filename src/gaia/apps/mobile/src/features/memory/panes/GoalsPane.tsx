@@ -13,7 +13,7 @@ import { useWaitsForPc } from '@/state/pcReach';
 import { plainFailureText, useLocaleCode, useT } from '@/i18n/useT';
 import { View } from 'react-native';
 
-import { Button, LoadingState, Notice, Row, Stack, Text, useTheme } from '@/ui';
+import { Button, LoadingState, Notice, Row, Stack, Text, useTheme, Swap } from '@/ui';
 import { Plus } from '@/ui/icons';
 
 import { GoalCard } from '../goals/GoalCard';
@@ -21,6 +21,7 @@ import { STAT_STATUSES, STATUS_KEYS } from '../goals/goalText';
 import { NewGoalSheet } from '../goals/NewGoalSheet';
 import { SuggestedGoals } from '../goals/SuggestedGoals';
 import type { MemoryPaneProps } from '../tabs';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const FAILURES: Record<GoalAction, MessageKey> = {
     approve: 'mem.goals.acceptFailed',
@@ -63,6 +64,7 @@ export function StatPill({ status, count }: { status: (typeof STAT_STATUSES)[num
 }
 
 export function GoalsPane({ notify }: MemoryPaneProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [creating, setCreating] = useState(false);
     const list = useGoals();
@@ -98,7 +100,7 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
                 health.data.damaged ? (
                     <Stack gap="sm" align="start" testID="goals-store-damaged">
                         <Notice tone="warning" message={t('mem.goals.storeDamaged')} />
-                        <Button label={t.bare('mem.goals.startNewList')} accessibilityLabel={t('mem.goals.startNewList')} variant="secondary" disabled={resetStore.isPending} onPress={startNewList} testID="goals-start-new-list" />
+                        <Button locked={pc} label={t.bare('mem.goals.startNewList')} accessibilityLabel={t('mem.goals.startNewList')} variant="secondary" disabled={resetStore.isPending} onPress={startNewList} testID="goals-start-new-list" />
                     </Stack>
                 ) : (
                     <Notice tone="warning" title={t('mem.goals.storeError')} message={health.data.error} testID="goals-store-error" />
@@ -111,30 +113,32 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
             </Row>
             <SuggestedGoals goals={suggested} busyId={busyId} onAccept={(goal) => run(goal, 'approve')} onReject={(goal) => run(goal, 'reject')} />
             <Stack align="start">
-                <Button label={t.bare('mem.goals.new')} accessibilityLabel={t('mem.goals.new')} icon={Plus} variant="secondary" onPress={() => setCreating(true)} testID="goals-new" />
+                <Button locked={pc} label={t.bare('mem.goals.new')} accessibilityLabel={t('mem.goals.new')} icon={Plus} variant="secondary" onPress={() => setCreating(true)} testID="goals-new" />
             </Stack>
-            {list.isError && !goals && isPcRefusal(list.error) ? (
-                <PcOnlyNotice testID="goals-pc-only" />
-            ) : gateError && !goals ? (
-                <Stack gap="md" align="start" testID="goals-failed">
-                    <Text tone="danger">{t('mobileApp.mem.sectionFailed')}</Text>
-                    <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={gate.retry} />
-                </Stack>
-            ) : !goals && away ? (
-                <WaitsForPc />
-            ) : !goals ? (
-                <LoadingState title={t('mem.goals.loading')} />
-            ) : shown.length === 0 ? (
-                <Text tone="secondary" testID="goals-empty">
-                    {t('mem.goals.empty')}
-                </Text>
-            ) : (
-                <Stack gap="md">
-                    {shown.map((goal) => (
-                        <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onRetry={(g) => run(g, 'retry')} onDelete={(g) => run(g, 'delete')} />
-                    ))}
-                </Stack>
-            )}
+            <Swap keyed={!goals && away}>
+                {list.isError && !goals && isPcRefusal(list.error) ? (
+                    <PcOnlyNotice testID="goals-pc-only" />
+                ) : gateError && !goals ? (
+                    <Stack gap="md" align="start" testID="goals-failed">
+                        <Text tone="danger">{t('mobileApp.mem.sectionFailed')}</Text>
+                        <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={gate.retry} />
+                    </Stack>
+                ) : !goals && away ? (
+                    <WaitsForPc />
+                ) : !goals ? (
+                    <LoadingState title={t('mem.goals.loading')} />
+                ) : shown.length === 0 ? (
+                    <Text tone="secondary" testID="goals-empty">
+                        {t('mem.goals.empty')}
+                    </Text>
+                ) : (
+                    <Stack gap="md">
+                        {shown.map((goal) => (
+                            <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onRetry={(g) => run(g, 'retry')} onDelete={(g) => run(g, 'delete')} />
+                        ))}
+                    </Stack>
+                )}
+            </Swap>
             <NewGoalSheet open={creating} onClose={() => setCreating(false)} />
         </Stack>
     );

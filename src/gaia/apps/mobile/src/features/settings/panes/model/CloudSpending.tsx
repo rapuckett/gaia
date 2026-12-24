@@ -16,9 +16,11 @@ import { Button, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { errorText, isolate } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** This month's cloud spending at list price, with the monthly limit; shown for cloud providers. */
 export function CloudSpending() {
+    const pc = useNeedsPc();
     const t = useT();
     const spending = useSpending();
     const setLimit = useSetSpendingLimit();
@@ -81,13 +83,13 @@ export function CloudSpending() {
                     <Notice
                         tone="danger"
                         message={t('mobileApp.settings.spend.reached')}
-                        action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
+                        action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); }, locked: pc } : undefined}
                     />
                 </Presence>
             ) : null}
             {report.state === 'allowed_over' ? <Text role="caption" tone="muted">{t('settings.spend.allowed')}</Text> : null}
 
-            <TextField
+            <TextField locked={pc}
                 label={t('settings.spend.limit')}
                 value={text}
                 onChangeText={(v) => {
@@ -102,7 +104,7 @@ export function CloudSpending() {
                 inputRef={amountField}
                 testID="spend-limit-input"
             />
-            <Button
+            <Button locked={pc}
                 variant="secondary"
                 full
                 label={t('settings.advanced.save')}
@@ -119,7 +121,7 @@ export function CloudSpending() {
                 testID="spend-limit-save"
             />
             {mayRaise && limit != null ? (
-                <Button
+                <Button locked={pc}
                     variant="secondary"
                     full
                     label={t('settings.spend.removeLimit')}

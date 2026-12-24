@@ -10,13 +10,15 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { plainFailure, plainFailureText, useT } from '@/i18n/useT';
-import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text } from '@/ui';
+import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text, Swap } from '@/ui';
 
 import { AddMemory } from '../about/AddMemory';
 import { MemoryRow } from '../about/MemoryRow';
 import type { MemoryPaneProps } from '../tabs';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced }: MemoryPaneProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [want, setWant] = useState(ABOUT_PAGE_SIZE);
     const [forgetting, setForgetting] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
         </Text>
     );
 
-    if (memoryEnabled === undefined) return away ? <WaitsForPc /> : <LoadingState />;
+    if (memoryEnabled === undefined) return <Swap keyed={away}>{away ? <WaitsForPc /> : <LoadingState />}</Swap>;
     if (!memoryEnabled) {
         return (
             <Stack gap="md" paddingX="lg" paddingY="md" align="start" testID="memory-pane-about">
@@ -137,7 +139,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                     <Text role="caption" tone="muted">
                         {t('mem.about.showing', { shown: items.length, total })}
                     </Text>
-                    <Button
+                    <Button locked={pc}
                         label={t.bare('mem.about.showMore')}
                         accessibilityLabel={t('mem.about.showMore')}
                         variant="secondary"

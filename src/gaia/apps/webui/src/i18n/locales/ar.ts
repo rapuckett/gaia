@@ -87,6 +87,7 @@ const messages: Messages = {
     'mobileApp.unreachable.checking': "جارٍ التحقق…",
     'mobileApp.unreachable.still': "لا يزال الوصول متعذرًا.",
     'mobileApp.unreachable.yourPc': "حاسوبك",
+    'mobileApp.unreachable.needsPc': "يتطلب حاسوبك، وتعذّر الوصول إليه الآن.",
     'mobileApp.unreachable.chat': 'ستُفتح هذه المحادثة عند عودة الكمبيوتر لديك.',
     'mobileApp.unreachable.waits': 'سيظهر هذا عند عودة الكمبيوتر لديك.',
     'mobileApp.unreachable.permission': "يمكنك تغيير هذا عند عودة الكمبيوتر لديك.",

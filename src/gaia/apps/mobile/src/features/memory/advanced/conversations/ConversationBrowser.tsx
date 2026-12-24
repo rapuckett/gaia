@@ -15,6 +15,7 @@ import { SectionEmpty, SectionTitle } from '../SectionTitle';
 import { SectionFailed } from '../SectionFailed';
 import { ConversationTurns } from './ConversationTurns';
 import { ContentText } from '../../ContentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The web's counts: the sessions listed, and the turns a search returns. */
 const SESSION_LIMIT = 20;
@@ -23,6 +24,7 @@ export const CONVERSATION_SEARCH_DEBOUNCE_MS = 300;
 
 /** The Advanced tab's conversation history: recent sessions, or the turns a search matches; tapping one reads it in a sheet. */
 export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpenChat'>) {
+    const pc = useNeedsPc();
     const t = useT();
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
     return (
         <Stack gap="md" testID="memory-conversations">
             <SectionTitle icon={MessageSquare} title={t('mem.conv.title')} note={!searching && recent.data && recent.data.length > 0 ? String(recent.data.length) : undefined} />
-            <SearchField
+            <SearchField locked={pc}
                 value={query}
                 onChangeText={setQuery}
                 placeholder={t.bare('mem.conv.searchPlaceholder')}

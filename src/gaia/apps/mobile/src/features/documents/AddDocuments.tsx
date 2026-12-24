@@ -25,6 +25,7 @@ import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fil
 import { useTypeFirst } from '../states/useTypeFirst';
 import { useNextChatDocs } from './nextChatDocs';
 import { phonePathExample } from './phonePathExample';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 // One line at a time: the indexing status, the result of the last add, or why it failed.
 export type AddLine =
@@ -127,6 +128,7 @@ interface AddDocumentsProps {
 }
 
 export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, initialLine, initialPath, menuOpen, onMenuOpenChange, showButton = true }: AddDocumentsProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const add = useAddDocument();
     const addPath = useAddPcPath();
@@ -286,7 +288,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 testID="docs-path"
                             />
                         </Stack>
-                        <Button label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
+                        <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
                     </Row>
                     <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
@@ -323,6 +325,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
 /** The one Add button; the empty state shows the same one under its message. */
 export function AddButton({ onPress, full }: { onPress: () => void; full?: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
-    return <Button label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
+    return <Button locked={pc} label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
 }

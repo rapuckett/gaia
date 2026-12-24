@@ -8,6 +8,7 @@ import { useDirection, useT } from '@/i18n/useT';
 import { Eye, EyeOff } from '../icons';
 import { isNumberPad, setNumberPadFocused } from './NumberPadDoneBar';
 import { IconButton } from './IconButton';
+import { LockBox, LockReason, useLockable, type Locked } from './locked';
 import { a11yVisibility, LARGE_TEXT_SCALE } from '../theme/a11y';
 import { fontFamily } from '../theme/fonts';
 import { useTheme } from '../theme/ThemeProvider';
@@ -61,6 +62,8 @@ export interface TextFieldProps {
     /** A web address: the URL keyboard, no autocapitalize or autocorrect. */
     url?: boolean;
     disabled?: boolean;
+    /** Read only while it holds; a tap says why. */
+    locked?: Locked;
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     accessibilityLabel?: string;
     /** What a screen reader adds after the label; a placeholder that shows only one language puts the full text here. */
@@ -96,7 +99,8 @@ export function TextField({
     bare,
     autoFocus,
     url,
-    disabled,
+    disabled: disabledProp,
+    locked,
     inputRef,
     accessibilityLabel,
     accessibilityHint,
@@ -106,6 +110,9 @@ export function TextField({
     testID,
 }: TextFieldProps) {
     const { colors, radius, type } = useTheme();
+    const lock = useLockable(locked);
+    // An away field looks faded by its box, not by the disabled fill.
+    const disabled = disabledProp && !lock.away;
     const t = useT();
     const uiRtl = useDirection() === 'rtl';
     // Typed text sets its own side, like a bubble; secrets and empty fields follow the UI, and a literal reads LTR.
@@ -158,7 +165,7 @@ export function TextField({
     const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
     const borderColor = error ? colors.danger : focused ? colors.accent : colors.borderControl;
     return (
-        <View style={{ gap: 6 }}>
+        <LockBox locked={locked} style={{ gap: 6 }}>
             {label ? (
                 <View style={{ opacity: disabled ? 0.45 : 1 }}>
                     <Text role="label" weight="medium" tone="secondary">
@@ -169,7 +176,7 @@ export function TextField({
             <Pressable
                 {...a11yVisibility({ accessible: false, importantForAccessibility: 'no' })}
                 disabled={disabled}
-                onPress={() => inner.current?.focus()}
+                onPress={() => (lock.held ? lock.press() : inner.current?.focus())}
                 testID={testID ? `${testID}-box` : undefined}
                 style={{
                     flexDirection: 'row',
@@ -196,7 +203,9 @@ export function TextField({
                 onChangeText={onChangeText}
                 placeholder={placeholder}
                 placeholderTextColor={colors.textMuted}
-                editable={!disabled}
+                editable={!disabled && !lock.held}
+                pointerEvents={lock.held ? 'none' : 'auto'}
+                aria-disabled={lock.held || undefined}
                 multiline={multiline}
                 // A web textarea starts at two rows; the box grows from one.
                 rows={multiline ? 1 : undefined}
@@ -213,7 +222,7 @@ export function TextField({
                 spellCheck={exact ? false : undefined}
                 {...(unlearned ? { textContentType: 'none' as const, autoComplete: 'off' as const, importantForAutofill: 'no' as const } : null)}
                 accessibilityLabel={accessibilityLabel ?? label}
-                accessibilityHint={accessibilityHint}
+                accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
                 onFocus={() => {
                     setFocused(true);
                     if (isNumberPad(keyboardType)) setNumberPadFocused(true);
@@ -263,6 +272,7 @@ export function TextField({
                     {hint}
                 </Text>
             ) : null}
-        </View>
+            <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
+        </LockBox>
     );
 }

@@ -12,6 +12,7 @@ import { Plus } from '@/ui/icons';
 
 import type { MemoryPaneProps } from '../tabs';
 import { parseWhen } from './whenInput';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The categories a person can add, in the web's order; "fact" is its "About you". */
 const KINDS = [
@@ -22,6 +23,7 @@ const KINDS = [
 ] as const;
 
 export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
+    const pc = useNeedsPc();
     const t = useT();
     const add = useAddMemory();
     const [text, setText] = useState('');
@@ -63,7 +65,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
 
     return (
         <Stack gap="md" testID="memory-about-add">
-            <TextField
+            <TextField locked={pc}
                 value={text}
                 onChangeText={setText}
                 placeholder={t.bare('mem.about.addPlaceholder')}
@@ -76,7 +78,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
             />
             <Row gap="sm" align="end">
                 <Stack flex={1}>
-                    <Select
+                    <Select locked={pc}
                         label={t('mem.about.kind')}
                         hideLabel
                         value={category}
@@ -85,7 +87,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                         testID="memory-about-add-kind"
                     />
                 </Stack>
-                <Button
+                <Button locked={pc}
                     label={t.bare('mem.about.add')}
                     accessibilityLabel={t('mem.about.add')}
                     icon={Plus}
@@ -96,7 +98,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                 />
             </Row>
             {reminder ? (
-                <TextField
+                <TextField locked={pc}
                     value={when}
                     onChangeText={setWhen}
                     label={t('mem.about.when')}

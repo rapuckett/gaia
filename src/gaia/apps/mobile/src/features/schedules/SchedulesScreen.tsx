@@ -23,6 +23,7 @@ import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The desktop's `.schedule-section h4`: a bold muted label above the list. */
 function ListHeading({ title }: { title: string }) {
@@ -93,6 +94,7 @@ export function SchedulesScreen(props: SchedulesScreenProps) {
 }
 
 function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const { space } = useTheme();
     const focused = useScreenFocused();
@@ -213,7 +215,7 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
                 <ShownAsOf />
                 <Row gap="sm" wrap>
                     {hasRows ? (
-                        <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
+                        <ChipButton locked={pc} label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
                     ) : null}
                     <ChipButton
                         label={t.bare('mobileApp.schedules.automationsLink')}
@@ -235,7 +237,7 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
                         {t('mobileApp.schedules.emptyHint')}
                     </Text>
                     <Row justify="center">
-                        <Button label={t('schedules.new')} icon={Plus} variant="secondary" testID="schedules-empty-new" onPress={() => setCreating(true)} />
+                        <Button locked={pc} label={t('schedules.new')} icon={Plus} variant="secondary" testID="schedules-empty-new" onPress={() => setCreating(true)} />
                     </Row>
                 </Stack>
             ) : null}

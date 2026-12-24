@@ -88,6 +88,7 @@ export const enMessages = {
     'mobileApp.unreachable.checking': "Checking…",
     'mobileApp.unreachable.still': "Still can't reach it.",
     'mobileApp.unreachable.yourPc': "your PC",
+    'mobileApp.unreachable.needsPc': "Needs your PC, which can't be reached right now.",
     'mobileApp.unreachable.chat': 'This chat will open when your PC is back.',
     'mobileApp.unreachable.waits': 'This will show when your PC is back.',
     'mobileApp.unreachable.permission': "You can change this when your PC is back.",

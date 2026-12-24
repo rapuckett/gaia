@@ -15,9 +15,11 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Select, Stack, Switch } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings › Read aloud: the speed replies are read at, and whether every reply is read; the voice is the phone's own (PhoneVoices), so the PC's voice check doesn't apply. */
 export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
+    const pc = useNeedsPc();
     const padding = embedded ? undefined : 'lg';
     const t = useT();
     const settings = useSpeechSettings();
@@ -61,7 +63,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
         <Stack gap="lg" padding={padding}>
             <SettingsAnchor name="speed">
                 <Card>
-                    <Select
+                    <Select locked={pc}
                         label={t('readAloud.settings.speed')}
                         value={String(data.speed)}
                         options={speeds}
@@ -73,7 +75,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
             </SettingsAnchor>
             <SettingsAnchor name="auto">
                 <Card>
-                    <Switch
+                    <Switch locked={pc}
                         label={t('readAloud.settings.auto')}
                         value={data.auto}
                         disabled={saving}

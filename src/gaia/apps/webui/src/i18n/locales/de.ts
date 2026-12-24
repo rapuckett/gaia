@@ -84,6 +84,7 @@ const messages: Messages = {
     'mobileApp.unreachable.checking': "Wird geprüft…",
     'mobileApp.unreachable.still': "Immer noch nicht erreichbar.",
     'mobileApp.unreachable.yourPc': "PC",
+    'mobileApp.unreachable.needsPc': "Braucht deinen PC, der gerade nicht erreichbar ist.",
     'mobileApp.unreachable.chat': 'Dieser Chat öffnet sich, sobald dein PC wieder da ist.',
     'mobileApp.unreachable.waits': 'Das erscheint, sobald dein PC wieder da ist.',
     'mobileApp.unreachable.permission': "Du kannst das ändern, sobald dein PC wieder da ist.",

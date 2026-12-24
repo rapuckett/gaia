@@ -7,7 +7,7 @@ import { cantRunHere, isNpu } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry } from '@webui/types';
 
 import { useLocaleCode, useT } from '@/i18n/useT';
-import { Badge, Pressable, Row, Stack, Text } from '@/ui';
+import { Badge, LockBox, LockReason, Pressable, Row, Stack, Text, useLockable, type Locked } from '@/ui';
 
 import { statusText, tooBigText } from './modelsView';
 
@@ -21,10 +21,11 @@ export function SupportBadge({ entry }: { entry: SetupCatalogEntry }) {
 }
 
 /** A pressable row with a radio or checkbox mark, its name and chips, and what it says below. */
-export function MarkedRow({ kind, checked, disabled, name, chips, onPress, children, label, description }: {
+export function MarkedRow({ kind, checked, disabled, name, chips, onPress, children, label, description, locked }: {
     kind: 'radio' | 'checkbox';
     checked: boolean;
     disabled?: boolean;
+    locked?: Locked;
     name: ReactNode;
     chips?: ReactNode;
     onPress: () => void;
@@ -33,27 +34,32 @@ export function MarkedRow({ kind, checked, disabled, name, chips, onPress, child
     /** What the row says below its name (status, warnings), read after the label: the label stands in for the row, so its children are not read. */
     description?: string;
 }) {
+    const lock = useLockable(locked);
     const mark = kind === 'radio' ? (checked ? '●' : '○') : checked ? '☑' : '☐';
     return (
-        <Pressable
-            onPress={onPress}
-            disabled={disabled}
-            accessibilityRole={kind}
-            accessibilityLabel={label}
-            accessibilityHint={description || undefined}
-            aria-checked={checked}
-        >
-            <Row gap="sm" align="start">
-                <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
-                <Stack flex={1} gap="xs">
-                    <Row gap="sm" wrap>
-                        {name}
-                        {chips}
-                    </Row>
-                    {children}
-                </Stack>
-            </Row>
-        </Pressable>
+        <LockBox locked={locked}>
+            <Pressable
+                onPress={() => (lock.held ? lock.press() : onPress())}
+                disabled={disabled && !lock.held}
+                aria-disabled={lock.held || disabled}
+                accessibilityRole={kind}
+                accessibilityLabel={label}
+                accessibilityHint={lock.held ? locked?.reason : description || undefined}
+                aria-checked={checked}
+            >
+                <Row gap="sm" align="start">
+                    <Text tone={checked ? 'accent' : 'muted'}>{mark}</Text>
+                    <Stack flex={1} gap="xs">
+                        <Row gap="sm" wrap>
+                            {name}
+                            {chips}
+                        </Row>
+                        {children}
+                    </Stack>
+                </Row>
+            </Pressable>
+            <LockReason reason={lock.shown?.reason ?? null} />
+        </LockBox>
     );
 }
 

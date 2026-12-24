@@ -14,9 +14,11 @@ import { SettingsAnchor } from '../targets';
 import { FastAgentNotice } from './FastAgentNotice';
 import MemoryEmbedder from './MemoryEmbedder';
 import MemorySummary from './MemorySummary';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Memory on or off, and the way into the Memory screen. */
 export default function Memory() {
+    const pc = useNeedsPc();
     const t = useT();
     const router = useRouter();
     const settings = useMemorySettings();
@@ -48,7 +50,7 @@ export default function Memory() {
             <SettingsAnchor name="remember">
                 <Card>
                     <Stack gap="md">
-                        <Switch
+                        <Switch locked={pc}
                             label={t('settings.memory.remember')}
                             value={settings.data?.memory_enabled ?? false}
                             disabled={!settings.data || update.isPending || offInFeatures}

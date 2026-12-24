@@ -23,6 +23,7 @@ import { lowDiskRequest, noFitAsk, serverConfirmRequest, setupConfirmFrom } from
 import { useDownloadQueue } from './downloadQueue';
 import { LocalError } from './LocalError';
 import { errorText } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
@@ -36,6 +37,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
     onToggle: (on: boolean) => void;
     onRemove: () => void;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const downloading = progress?.state === 'downloading' && progress.bytes_total > 0;
@@ -50,6 +52,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
         <Stack gap="xs">
             <MarkedRow
                 kind="checkbox"
+                locked={pc}
                 checked={ticked}
                 disabled={disabled}
                 label={e.name}
@@ -69,7 +72,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
             </MarkedRow>
             {canRemove ? (
                 <Row>
-                    <Button
+                    <Button locked={pc}
                         variant="danger"
                         size="sm"
                         label={t.bare('settings.models.remove')}
@@ -86,6 +89,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
 
 /** Settings > Model > "Manage downloads and disk space": tick what stays on the PC, remove downloads, set the default chat model. */
 export function LocalModels() {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const planQuery = useSetupPlan();
@@ -243,7 +247,7 @@ export function LocalModels() {
                                     <Stack gap="md">{more.map(row)}</Stack>
                                 </Disclosure>
                             ) : null}
-                            <Select
+                            <Select locked={pc}
                                 label={t('setup.models.defaultChat')}
                                 testID="default-chat-model"
                                 value={selection.defaultChat ?? ''}
@@ -253,7 +257,7 @@ export function LocalModels() {
                                 onChange={(id) => setSelection(chooseChat(selection, catalog, id))}
                             />
                             <SelectionSummary plan={plan} selection={selection} />
-                            <Button
+                            <Button locked={pc}
                                 variant="primary"
                                 full
                                 busy={save.isPending}

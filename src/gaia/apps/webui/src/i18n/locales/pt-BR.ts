@@ -6308,6 +6308,7 @@ const messages: Messages = {
     'mobileApp.unreachable.checking': "Verificando…",
     'mobileApp.unreachable.still': "Ainda não é possível acessá-lo.",
     'mobileApp.unreachable.yourPc': "seu PC",
+    'mobileApp.unreachable.needsPc': "Precisa do seu PC, que não pode ser acessado agora.",
     'mobileApp.unreachable.chat': 'Esta conversa será aberta quando seu PC estiver de volta.',
     'mobileApp.unreachable.waits': 'Isto aparecerá quando seu PC estiver de volta.',
     'mobileApp.unreachable.permission': "Você poderá mudar isso quando seu PC voltar.",

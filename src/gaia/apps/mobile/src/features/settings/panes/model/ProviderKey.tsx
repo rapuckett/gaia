@@ -23,6 +23,7 @@ import { KeyRound, Trash2 } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** `locked`: the PC's OS key store is locked (423), with Try again where this phone may ask. */
 type Outcome = { tone: 'success' | 'info' | 'warning' | 'danger'; text: string; detail?: string } | { tone: 'locked'; detail?: string };
@@ -58,6 +59,7 @@ function typedGateway(fields: typeof NO_GATEWAY): GatewayFields | undefined {
  * says the PC's current ones, so an empty field keeps them.
  */
 export function ProviderKey({ provider, connected }: { provider: ProviderRow; connected: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
     const name = providerName(t, provider);
     const isGateway = provider.id === 'amd';
@@ -248,7 +250,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         tone="warning"
                         message={t('settings.key.storeLocked')}
                         detail={lockedDetail}
-                        action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
+                        action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore, locked: pc }}
                         testID="provider-key-locked"
                     />
                 </Presence>
@@ -287,7 +289,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
 
             {showField ? (
                 <>
-                    <TextField
+                    <TextField locked={pc}
                         value={key}
                         onChangeText={setKey}
                         placeholder={t.bare(replacing ? 'settings.key.pasteNew' : 'settings.key.paste')}
@@ -305,7 +307,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     />
                     {isGateway ? (
                         <>
-                            <TextField
+                            <TextField locked={pc}
                                 value={gateway.base_url}
                                 onChangeText={(base_url) => setGateway((g) => ({ ...g, base_url }))}
                                 label={t('settings.key.gatewayUrl')}
@@ -314,7 +316,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                                 disabled={busy}
                                 testID="provider-key-gateway-url"
                             />
-                            <TextField
+                            <TextField locked={pc}
                                 value={gateway.auth_header_name}
                                 onChangeText={(auth_header_name) => setGateway((g) => ({ ...g, auth_header_name }))}
                                 label={t('settings.key.headerName')}
@@ -325,7 +327,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                             />
                         </>
                     ) : null}
-                    <Button
+                    <Button locked={pc}
                         variant="primary"
                         full
                         label={t(replacing ? 'settings.key.save' : 'settings.key.connect')}
@@ -352,7 +354,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             ) : null}
 
             {!connected && !replacing && hasKey ? (
-                <Button
+                <Button locked={pc}
                     variant="secondary"
                     full
                     label={t('settings.key.reconnect')}

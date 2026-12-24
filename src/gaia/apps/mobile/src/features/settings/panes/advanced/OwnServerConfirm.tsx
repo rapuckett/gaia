@@ -5,6 +5,7 @@ import { isolate } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { Button, Sheet, Stack, Text } from '@/ui';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The host and port of a typed address, as the PC will dial it; the text as typed when it names no scheme. */
 export function serverHost(url: string): string {
@@ -18,6 +19,7 @@ export function serverHost(url: string): string {
  * sends the switch confirmed: the PC refuses a phone's switch that isn't.
  */
 export function OwnServerConfirm({ url, open, onClose, onConfirm }: { url: string; open: boolean; onClose: () => void; onConfirm: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     return (
         <Sheet
@@ -26,7 +28,7 @@ export function OwnServerConfirm({ url, open, onClose, onConfirm }: { url: strin
             title={t('mobileApp.server.confirm.title')}
             footer={
                 <Stack gap="sm">
-                    <Button label={t('settings.server.use')} variant="primary" full onPress={onConfirm} testID="own-server-confirm" />
+                    <Button locked={pc} label={t('settings.server.use')} variant="primary" full onPress={onConfirm} testID="own-server-confirm" />
                     <Button label={t('mobileApp.server.confirm.cancel')} variant="secondary" full onPress={onClose} testID="own-server-cancel" />
                 </Stack>
             }

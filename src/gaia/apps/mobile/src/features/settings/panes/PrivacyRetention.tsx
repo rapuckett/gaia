@@ -16,6 +16,7 @@ import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField, Pres
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const MIN_DAYS = 1;
 const MAX_DAYS = 3650;
@@ -29,6 +30,7 @@ function isWholeInRange(value: string): boolean {
 
 /** When GAIA deletes old chats. A paired phone the PC allows can change it; otherwise it shows the PC's setting only. */
 export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const retention = useChatRetention();
@@ -90,14 +92,16 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                     ) : failure ? (
                         <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="retention-read-error" /></Presence>
                     ) : null}
-                    {away && saved === undefined ? <WaitsForPc /> : null}
+                    <Presence show={away && saved === undefined} kind="height">
+                        <WaitsForPc />
+                    </Presence>
                     {saved === undefined ? null : refused ? (
                         <Text role="body" weight="medium" testID="retention-value">
                             {saved > 0 ? `${t('settings.retention.enable')} ${isolate(`${saved} ${t('settings.retention.daysUnit')}`, 'ltr')}` : t('mobileApp.settings.off')}
                         </Text>
                     ) : (
                         <>
-                            <Switch
+                            <Switch locked={pc}
                                 label={t('settings.retention.enable')}
                                 value={enabled}
                                 onValueChange={(on) => {
@@ -107,7 +111,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                                 }}
                                 testID="retention-enabled"
                             />
-                            <TextField
+                            <TextField locked={pc}
                                 label={t('settings.retention.days')}
                                 value={daysText}
                                 onChangeText={(v) => {
@@ -131,7 +135,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                             <Text role="label" tone="muted" testID="retention-save-hint">
                                 {t('settings.retention.saveHint')}
                             </Text>
-                            <Button
+                            <Button locked={pc}
                                 variant="primary"
                                 full
                                 label={save.isPending ? t('settings.models.applying') : t('settings.advanced.save')}
@@ -152,7 +156,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                 title={t('settings.retention.confirmTitle', { days: isolate(String(asking ?? 0), 'ltr') })}
                 footer={
                     <Stack gap="sm">
-                        <Button variant="danger" full label={t('settings.retention.confirmYes')} onPress={send} testID="retention-confirm" />
+                        <Button locked={pc} variant="danger" full label={t('settings.retention.confirmYes')} onPress={send} testID="retention-confirm" />
                         <Button variant="secondary" full label={t('settings.privacy.deleteCancel')} onPress={() => setAsking(null)} testID="retention-cancel" />
                     </Stack>
                 }

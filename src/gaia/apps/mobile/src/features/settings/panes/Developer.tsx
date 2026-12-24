@@ -19,6 +19,7 @@ import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
 import { ActionError, RawDetails } from './advanced/errors';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings > Developer: developer mode, fixes and tool set are the PC's to change; Dynamic tools and MCP servers live here too. */
 export default function Developer() {
@@ -174,6 +175,7 @@ function CoderCard({ settings }: { settings: Settings }) {
 }
 
 function DynamicToolsCard() {
+    const pc = useNeedsPc();
     const t = useT();
     const settings = useSettings();
     const update = useUpdateSettings();
@@ -190,7 +192,7 @@ function DynamicToolsCard() {
                     description={t('settings.advanced.dynamicDesc')}
                     descriptionBelow
                     disabled={!data || update.isPending}
-                    locked={locked ? { reason: t('settings.advanced.dynamicLocked') } : undefined}
+                    locked={locked ? { reason: t('settings.advanced.dynamicLocked') } : pc}
                     onValueChange={(next) => update.mutate({ dynamic_tools: next })}
                     testID="developer-dynamic-switch"
                 />

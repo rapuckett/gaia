@@ -12,6 +12,7 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { Button, Notice, Row, SegmentedControl, Sheet, Stack, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 
 import { PRIORITY_CHOICES } from './goalText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export interface NewGoalSheetProps {
     open: boolean;
@@ -20,6 +21,7 @@ export interface NewGoalSheetProps {
 
 /** The web's inline form as a sheet: a failed create is said on the form, and the form stays as typed. */
 export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const create = useCreateGoal();
     const createFailure = create.isError ? plainFailure(t, 'mem.goals.failed', { what: ref('mem.goals.createFailed') }, create.error) : null;
@@ -67,7 +69,7 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
             footer={
                 <Row gap="sm" justify="end" stack>
                     <Button label={t.bare('mem.cancel')} accessibilityLabel={t('mem.cancel')} variant="ghost" onPress={() => close()} />
-                    <Button
+                    <Button locked={pc}
                         label={t.bare('mem.goals.create')}
                         accessibilityLabel={t('mem.goals.create')}
                         variant="primary"

@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useDirection } from '@/i18n/useT';
 import { physicalAlign } from '../text/direction';
-import { LockMark, LockReason, useLockReason, type Locked } from '../controls/locked';
+import { LockBox, LockMark, LockReason, useLockable, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
@@ -39,7 +39,7 @@ const TRAVEL = TRACK_W - KNOB - INSET * 2;
 
 // The whole row is the touch target; the knob slides toward the end edge when on.
 export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, accessibilityHint, dimSwitchOnly, locked, testID }: SwitchProps) {
-    const lock = useLockReason(!!locked);
+    const lock = useLockable(locked);
     const { colors, radius, space } = useTheme();
     const rtl = useDirection() === 'rtl';
     const restSide = physicalAlign(rtl);
@@ -59,11 +59,11 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     // One tree, locked or not: lifting the lock keeps the control mounted and lets the reason animate out.
     const row = (
         <Pressable
-            onPress={() => (locked ? lock.show('self', locked.reason) : onValueChange(!value))}
-            disabled={disabled}
-            locked={!!locked}
-            dimmed={dimSwitchOnly ? false : disabled || !!locked}
-            accessibilityHint={locked ? locked.reason : accessibilityHint}
+            onPress={() => (lock.held ? lock.press() : onValueChange(!value))}
+            disabled={disabled && !lock.away}
+            locked={lock.held}
+            dimmed={dimSwitchOnly || lock.away ? false : disabled || lock.held}
+            accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
             accessibilityRole="switch"
             accessibilityLabel={description ? `${label}. ${description}` : label}
             aria-checked={value}
@@ -80,7 +80,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         </Text>
                     ) : null}
                 </View>
-                {locked ? (
+                {lock.mark ? (
                     <FirstLine role="ui" inset={space.sm}>
                         <LockMark />
                     </FirstLine>
@@ -92,7 +92,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                             height: TRACK_H,
                             borderRadius: radius.full,
                             backgroundColor: value ? colors.accentSolid : colors.borderControl,
-                            opacity: dimSwitchOnly && disabled ? 0.45 : 1,
+                            opacity: dimSwitchOnly && disabled && !lock.away ? 0.45 : 1,
                         }}
                     >
                         <Animated.View
@@ -119,7 +119,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     );
     return (
         <View>
-            {row}
+            {locked ? <LockBox locked={locked}>{row}</LockBox> : row}
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );

@@ -12,8 +12,9 @@ import type { LogLineInfo } from '@/api/client.types';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { serverText, useT } from '@/i18n/useT';
-import { Button, Chip, ErrorState, IconButton, LoadingState, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
+import { Button, Chip, ErrorState, IconButton, LoadingState, LockGroup, Notice, Row, ScrollBox, Stack, Text, Swap } from '@/ui';
 import { Check, Copy, RotateCw, Share2 } from '@/ui/icons';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const REASONS: Record<string, MessageKey> = {
     no_file: 'logs.reason.noFile',
@@ -73,6 +74,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     initialFollow?: boolean;
     initialProblemsOnly?: boolean;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const narrow = useWindowDimensions().width < 360;
     const [follow, setFollow] = useState(initialFollow);
@@ -106,7 +108,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         );
     };
 
-    if (!state && away && !readError) return <WaitsForPc />;
+    if (!state && away && !readError) return <Swap keyed="away"><WaitsForPc /></Swap>;
     if (log.isPending && !state && !log.isError) return <LoadingState title={t('logs.loading')} />;
     if (!state) {
         return <ErrorState title={t('mobileApp.logs.readFailed')} detail={serverText(readError)} onRetry={() => void log.refresh()} />;
@@ -134,11 +136,13 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         </>
     );
     const actions = (
+        <LockGroup locked={pc}>
         <Row gap="xs">
-            <IconButton icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
+            <IconButton locked={pc} icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
             <IconButton icon={notice?.ok ? Check : Copy} variant="outlined" label={t('logs.copy')} onPress={copy} testID="log-copy" />
             <IconButton icon={Share2} variant="outlined" label={t('mobileApp.logs.share')} onPress={share} testID="log-share" />
         </Row>
+        </LockGroup>
     );
     return (
         <Stack gap="md">
@@ -175,7 +179,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
                 <Notice tone="danger" message={t('mobileApp.logs.earlierFailed')} detail={serverText(earlierError)} testID="log-earlier-failed" />
             ) : null}
             {read?.available && state.moreBefore ? (
-                <Button
+                <Button locked={pc}
                     label={t('mobileApp.logs.showEarlier')}
                     variant="ghost"
                     full

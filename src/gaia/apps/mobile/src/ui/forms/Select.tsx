@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
+import { LockBox, LockReason, useLockable, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { ChoiceList, type ChoiceOption } from '../feedback/ChoiceList';
 import { ChevronDown } from '../icons';
@@ -22,24 +23,30 @@ export interface SelectProps {
     onChange: (value: string) => void;
     placeholder?: string;
     disabled?: boolean;
+    locked?: Locked;
     testID?: string;
 }
 
-export function Select({ label, hideLabel, value, options, onChange, placeholder, disabled, testID }: SelectProps) {
+export function Select({ label, hideLabel, value, options, onChange, placeholder, disabled, locked, testID }: SelectProps) {
+    const lock = useLockable(locked);
     const { colors, radius, space } = useTheme();
     const [open, setOpen] = useState(false);
     const current = options.find((o) => o.value === value);
     const shown = current?.label ?? placeholder ?? '';
     return (
-        <View style={{ gap: 6 }}>
+        <View>
+            <LockBox locked={locked} style={{ gap: 6 }}>
             {hideLabel ? null : (
                 <Text role="label" weight="medium" tone="secondary">
                     {label}
                 </Text>
             )}
             <Pressable
-                onPress={() => setOpen(true)}
-                disabled={disabled}
+                onPress={() => (lock.held ? lock.press() : setOpen(true))}
+                disabled={disabled && !lock.away}
+                locked={lock.held}
+                dimmed={lock.away ? false : disabled}
+                accessibilityHint={lock.held ? locked?.reason : undefined}
                 accessibilityLabel={`${label}: ${shown}`}
                 aria-expanded={open}
                 aria-haspopup="listbox"
@@ -69,11 +76,14 @@ export function Select({ label, hideLabel, value, options, onChange, placeholder
                     </Row>
                 </View>
             </Pressable>
+            </LockBox>
+            <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
             <Sheet open={open} onClose={() => setOpen(false)} title={label}>
                 <ChoiceList
                     testID={testID}
                     options={options}
                     value={value}
+                    locked={locked}
                     onChange={(v) => {
                         onChange(v);
                         setOpen(false);

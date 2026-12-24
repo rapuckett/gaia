@@ -20,6 +20,7 @@ import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 import { daysPhrase, everyPhrase, formatWhen } from './automationText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev gallery only: opens the pane with this automation (by id) just removed and its Undo showing. */
 export const SeedAutomationRemove = createContext<string | null>(null);
@@ -61,6 +62,7 @@ function WhenLine({ item, t }: { item: Automation; t: Translate }) {
 }
 
 function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; busy: boolean; onToggle: () => void; onRemove: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const detail = item.say || item.prompt;
     return (
@@ -97,7 +99,7 @@ function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; 
                     </Text>
                 ) : null}
                 <Row gap="xs" wrap>
-                    <Button
+                    <Button locked={pc}
                         size="sm"
                         variant="secondary"
                         label={t(item.paused ? 'settings.automations.resume' : 'settings.automations.pause')}
@@ -106,7 +108,7 @@ function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; 
                         onPress={onToggle}
                         testID={`automation-toggle-${item.id}`}
                     />
-                    <Button size="sm" variant="danger" label={t('settings.automations.remove')} disabled={busy} onPress={onRemove} testID={`automation-remove-${item.id}`} />
+                    <Button locked={pc} size="sm" variant="danger" label={t('settings.automations.remove')} disabled={busy} onPress={onRemove} testID={`automation-remove-${item.id}`} />
                 </Row>
             </Stack>
         </Card>

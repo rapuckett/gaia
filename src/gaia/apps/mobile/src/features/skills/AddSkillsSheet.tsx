@@ -20,6 +20,7 @@ import { useTypeFirst } from '../states/useTypeFirst';
 import { focusNode } from '../setup/setupScroll';
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Reads this link on arrival (the inline Read field); dev scenes may also tick the code opt-in and add. */
 export interface SkillsAddSeed {
@@ -61,6 +62,7 @@ function summarize(result: LinkAddResult, t: Translate): string {
  * keeps the add to itself, the phone hands the link over to it.
  */
 export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose: () => void; seed?: SkillsAddSeed }) {
+    const pc = useNeedsPc();
     const t = useT();
     const client = useGaiaClient();
     const routeRefused = useDeviceRefused('POST', ENDPOINTS.skillsLinkAdd);
@@ -208,7 +210,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             scrollTestID="add-skills-scroll"
             footer={
                 !refused && preview ? (
-                    <Button
+                    <Button locked={pc}
                         label={t('settings.skills.link.add', { n: picked.size })}
                         full
                         disabled={adding}
@@ -284,7 +286,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                             ))}
                         </View>
                         {!refused && hasCode ? (
-                            <Switch
+                            <Switch locked={pc}
                                 value={allowCode}
                                 onValueChange={toggleCode}
                                 label={t('settings.skills.link.includeCode')}
@@ -345,6 +347,7 @@ function PreviewRow({
     onToggle: () => void;
     focusRef?: Ref<ComponentRef<typeof View>>;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const tag = s.error
         ? t(s.verdict === 'BLOCK' ? 'settings.skills.link.tagBlocked' : 'settings.skills.link.tagUnreadable')
@@ -370,7 +373,7 @@ function PreviewRow({
                 {s.description ? <SkillDescription text={s.description} /> : null}
                 {!refused ? (
                     <View ref={focusRef}>
-                    <Switch
+                    <Switch locked={pc}
                         value={can && picked}
                         onValueChange={onToggle}
                         label={t('settings.skills.link.addAria', { name: isolate(s.name, 'ltr') })}

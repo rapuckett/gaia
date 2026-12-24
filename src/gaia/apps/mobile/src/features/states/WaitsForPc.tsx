@@ -4,7 +4,7 @@
 import { isPcAwayError } from '@/api/errors';
 import { useT } from '@/i18n/useT';
 import { useWaitsForPc } from '@/state/pcReach';
-import { FirstLine, Row, Spinner, Stack, Swap, Text, type TextProps } from '@/ui';
+import { FirstLine, Row, Spinner, Stack, Swap, Text, type TextProps, Presence } from '@/ui';
 
 type WaitKey = 'mobileApp.unreachable.waits' | 'mobileApp.unreachable.chat' | 'mobileApp.chats.listUnavailable';
 
@@ -12,9 +12,11 @@ type WaitKey = 'mobileApp.unreachable.waits' | 'mobileApp.unreachable.chat' | 'm
 export function WaitsForPc({ message = 'mobileApp.unreachable.waits', fill = false }: { message?: WaitKey; fill?: boolean }) {
     const t = useT();
     return (
-        <Stack flex={fill ? 1 : undefined} justify="center" align="center" paddingX="lg" paddingY="xl" testID="waits-for-pc">
-            <Text role="label" tone="muted" align="center">{t(message)}</Text>
-        </Stack>
+        <Presence show kind={fill ? 'fade' : 'height'} style={fill ? { flex: 1 } : undefined}>
+            <Stack flex={fill ? 1 : undefined} justify="center" align="center" paddingX="lg" paddingY="xl" testID="waits-for-pc">
+                <Text role="label" tone="muted" align="center">{t(message)}</Text>
+            </Stack>
+        </Presence>
     );
 }
 

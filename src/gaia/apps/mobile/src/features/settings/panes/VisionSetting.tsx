@@ -13,12 +13,14 @@ import { Notice, Select, Stack, Text, Presence } from '@/ui';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import { errorText } from './model/modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** A downloaded model GAIA has tested for reading images. */
 const readsImages = (e: SetupCatalogEntry) => e.downloaded && (e.reads_images || e.roles.includes('vision'));
 
 /** Which model reads images: GAIA's choice (the chat model when it can), or one the user picks. */
 export function VisionSetting() {
+    const pc = useNeedsPc();
     const t = useT();
     const query = useSetupPlan();
     const choose = useChooseVisionModel();
@@ -52,7 +54,7 @@ export function VisionSetting() {
     return (
         <SettingsAnchor name="vision">
             <Stack gap="sm">
-                <Select
+                <Select locked={pc}
                     label={t('setup.job.vision')}
                     value={value}
                     options={options}

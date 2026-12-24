@@ -14,6 +14,7 @@ import { SettingsHeader } from '../settings/SettingsHeader';
 import { LogTabs } from './LogTabs';
 import { LogView } from './LogView';
 import { SaveReportAction } from './SaveReportAction';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The PC's logs on the phone: a tab per group, a file picker when a group has several, and the followed log under them. */
 export function LogsScreen({ onBack, active = true, initialSource, initialFollow, initialProblemsOnly }: {
@@ -24,6 +25,7 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
     initialFollow?: boolean;
     initialProblemsOnly?: boolean;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [source, setSource] = useState<LogSource>(initialSource ?? 'model_server');
     const [seenInitial, setSeenInitial] = useState(initialSource);
@@ -44,7 +46,7 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
                     <Notice tone="warning" message={t('mobileApp.logs.filesFailed')} detail={serverText(sourcesError)} testID="log-files-failed" />
                 ) : null}
                 {files.length > 1 ? (
-                    <Select
+                    <Select locked={pc}
                         label={t('logs.file')}
                         value={file ?? undefined}
                         onChange={(name) => setPicked({ source, file: name })}

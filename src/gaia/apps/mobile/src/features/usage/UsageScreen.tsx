@@ -24,6 +24,7 @@ import { SettingsHeader } from '../settings/SettingsHeader';
 import { LegendItem, PickedDay, SpeedChart, SpeedLegend, TimeSplit, TokensChart, useTimeLegend } from './UsageCharts';
 import { KpiTiles, ModelCard, Panel, SavedRows } from './UsageParts';
 import { answerTotal, pickCard, priceText } from './usageView';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 function Loading({ label }: { label: string }) {
     return (
@@ -51,6 +52,7 @@ export function UsageScreen(props: Parameters<typeof UsageScreenPage>[0]) {
 
 /** The PC's usage on the phone: answers, tokens, speed and cost over 7, 30 or 90 days. */
 function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { colors } = useTheme();
     const [days, setDays] = useState<(typeof WINDOWS)[number]>(initialDays);
@@ -148,7 +150,7 @@ function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { on
                     {clearRefused ? (
                         <PcOnlyAction label={t('usage.clear')} icon={Trash2} detail={t('mobileApp.settings.pcOnly')} full={false} testID="usage-clear-pc" />
                     ) : (
-                        <Button label={t('usage.clear')} variant="danger" icon={Trash2} wrap onPress={() => setConfirming(true)} busy={clear.isPending} testID="usage-clear" />
+                        <Button locked={pc} label={t('usage.clear')} variant="danger" icon={Trash2} wrap onPress={() => setConfirming(true)} busy={clear.isPending} testID="usage-clear" />
                     )}
                     {clearFailure ? <Notice tone="danger" message={clearFailure.text} detail={clearFailure.detail} testID="usage-clear-failed" /> : null}
                 </Stack>
@@ -170,7 +172,7 @@ function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { on
         >
             <Stack gap="lg" paddingX="gutter" paddingY="md">
                 <ShownAsOf />
-                <SegmentedControl
+                <SegmentedControl locked={pc}
                     options={WINDOWS.map((n) => ({ value: String(n), label: t.bare('usage.days', { n }), accessibilityLabel: t('usage.days', { n }) }))}
                     value={String(days)}
                     onChange={(v) => setDays(Number(v) as (typeof WINDOWS)[number])}
@@ -178,7 +180,7 @@ function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { on
                     testID="usage-range"
                 />
                 {report && report.rate_cards.length > 0 ? (
-                    <Select
+                    <Select locked={pc}
                         label={t('usage.priceAs')}
                         value={card?.model ?? ''}
                         onChange={(model) => setCardModel(model || null)}

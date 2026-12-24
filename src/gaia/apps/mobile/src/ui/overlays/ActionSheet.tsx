@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useT } from '@/i18n/useT';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
+import { LockBox, LockReason, useLockable, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { Row, Stack } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
@@ -19,6 +20,8 @@ export interface SheetAction {
     leading?: ReactNode;
     destructive?: boolean;
     disabled?: boolean;
+    /** Held rows stay in the sheet and a tap shows why. */
+    locked?: Locked;
     testID?: string;
     onPress: () => void;
 }
@@ -44,33 +47,46 @@ export function ActionSheet({ open, onClose, actions, title, message }: ActionSh
                     </Text>
                 ) : null}
                 {actions.map((a) => (
-                    <Pressable
-                        key={a.label}
-                        accessibilityLabel={a.label}
-                        testID={a.testID}
-                        aria-disabled={!!a.disabled}
-                        disabled={a.disabled}
-                        onPress={() => {
-                            onClose();
-                            a.onPress();
-                        }}
-                    >
-                        <Row gap="md" align="start">
-                            {a.leading ? (
-                                <FirstLine role="body">{a.leading}</FirstLine>
-                            ) : a.icon ? (
-                                <FirstLine role="body">
-                                    <Icon icon={a.icon} size="md" tone={a.destructive ? 'danger' : 'secondary'} />
-                                </FirstLine>
-                            ) : null}
-                            <Text role="body" tone={a.disabled ? 'muted' : a.destructive ? 'danger' : 'primary'} numberOfLines={2}>
-                                {a.label}
-                            </Text>
-                        </Row>
-                    </Pressable>
+                    <SheetRow key={a.label} action={a} onClose={onClose} />
                 ))}
                 <Button label={t('modelMenu.cancel')} variant="secondary" full onPress={onClose} />
             </Stack>
         </Sheet>
+    );
+}
+
+function SheetRow({ action: a, onClose }: { action: SheetAction; onClose: () => void }) {
+    const lock = useLockable(a.locked);
+    const off = a.disabled || lock.held;
+    return (
+        <LockBox locked={a.locked}>
+            <Pressable
+                accessibilityLabel={a.label}
+                accessibilityHint={lock.held ? a.locked?.reason : undefined}
+                testID={a.testID}
+                aria-disabled={!!off}
+                disabled={a.disabled && !lock.held}
+                dimmed={lock.held ? false : undefined}
+                onPress={() => {
+                    if (lock.held) return lock.press();
+                    onClose();
+                    a.onPress();
+                }}
+            >
+                <Row gap="md" align="start">
+                    {a.leading ? (
+                        <FirstLine role="body">{a.leading}</FirstLine>
+                    ) : a.icon ? (
+                        <FirstLine role="body">
+                            <Icon icon={a.icon} size="md" tone={a.destructive ? 'danger' : 'secondary'} />
+                        </FirstLine>
+                    ) : null}
+                    <Text role="body" tone={off ? 'muted' : a.destructive ? 'danger' : 'primary'} numberOfLines={2}>
+                        {a.label}
+                    </Text>
+                </Row>
+            </Pressable>
+            <LockReason reason={lock.shown?.reason ?? null} />
+        </LockBox>
     );
 }

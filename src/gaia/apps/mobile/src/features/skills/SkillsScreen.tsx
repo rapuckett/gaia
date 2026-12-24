@@ -40,6 +40,7 @@ import { SettingsGroup } from './SettingsGroup';
 import { SkillDescription } from './SkillDescription';
 
 import { filterSkills, GROUPS, isGrouped, SEARCH_ABOVE, SKILLS_HOW_PARAMS, skippedName, skipReason } from './skillList';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export function SkillsScreen({ onTry }: { onTry: (name: string, prompt: string) => void }) {
     const t = useT();
@@ -58,6 +59,7 @@ export const SeedSkillsAdd = createContext<boolean | SkillsAddSeed>(false);
 
 /** The skills list and its add sheet, for the screen and for the Settings pane. */
 export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const skills = useSkills();
     const gate = useLoadGate([skills]);
@@ -127,7 +129,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                         {featured.length > 0 ? (
                             <Row gap="sm" wrap>
                                 {featured.map((f) => (
-                                    <ChipButton
+                                    <ChipButton locked={pc}
                                         key={f.id}
                                         variant="plain"
                                         label={t('settings.skills.link.get', { name: f.name })}
@@ -144,7 +146,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError instanceof GaiaNetworkError ? undefined : technicalDetail(featuredError)} />
                             </Presence>
                         ) : null}
-                        <TextField
+                        <TextField locked={pc}
                             value={link}
                             onChangeText={setLink}
                             url
@@ -161,7 +163,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                             errorTone={typeFirst.tone}
                             testID="skills-link-field"
                         />
-                        <Button label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
+                        <Button locked={pc} label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
                     </Stack>
                 </Surface>
                 <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>
@@ -230,6 +232,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
 }
 
 function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => void; onRemove: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     return (
         <View style={{ paddingVertical: 9 }}>
@@ -246,7 +249,7 @@ function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => v
                                 <ChipButton variant="plain" label={t.bare('settings.skills.try')} accessibilityLabel={t('settings.skills.try')} onPress={onTry} />
                             ) : null}
                             {skill.source === 'user' ? (
-                                <ChipButton
+                                <ChipButton locked={pc}
                                     variant="danger"
                                     label={t.bare('settings.skills.remove')}
                                     accessibilityLabel={t('settings.skills.removeAria', { name: skill.name })}

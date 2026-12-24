@@ -18,6 +18,7 @@ import { KnowledgeCard } from './KnowledgeCard';
 import { KnowledgeDetail } from './KnowledgeDetail';
 import { dropKnowledgeDraft, KnowledgeForm } from './KnowledgeForm';
 import { categoryLabel } from './knowledgeUi';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The web's search delay. */
 export const KNOWLEDGE_SEARCH_DEBOUNCE_MS = 300;
@@ -29,6 +30,7 @@ interface KnowledgeBrowserProps extends Pick<MemoryPaneProps, 'notify'> {
 
 /** The Advanced tab's knowledge browser: search and filters, one card per memory, paging, and the detail and form sheets. */
 export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [search, setSearch] = useState('');
     const [categories, setCategories] = useState<string[]>([]);
@@ -82,10 +84,10 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                 <Stack flex={1}>
                     <SectionTitle icon={Brain} title={t('mem.knowledge.title')} note={total > 0 ? String(total) : undefined} />
                 </Stack>
-                <Button label={t.bare('mem.knowledge.add')} accessibilityLabel={t('mem.knowledge.addTitle')} icon={Plus} variant="secondary" size="sm" shrink={false} onPress={() => openForm()} testID="memory-knowledge-add" />
+                <Button locked={pc} label={t.bare('mem.knowledge.add')} accessibilityLabel={t('mem.knowledge.addTitle')} icon={Plus} variant="secondary" size="sm" shrink={false} onPress={() => openForm()} testID="memory-knowledge-add" />
             </Row>
 
-            <SearchField
+            <SearchField locked={pc}
                 value={search}
                 onChangeText={refilter(setSearch)}
                 placeholder={t.bare('mem.knowledge.searchPlaceholder')}
@@ -95,7 +97,7 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
             />
             <Row gap="sm" wrap accessibilityRole="toolbar">
                 {KNOWLEDGE_CATEGORIES.map((category) => (
-                    <Chip
+                    <Chip locked={pc}
                         key={category}
                         label={categoryLabel(category, undefined, t, true)}
                         accessibilityLabel={categoryLabel(category, undefined, t, false)}
@@ -105,24 +107,24 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                     />
                 ))}
                 {categories.length > 0 ? (
-                    <Chip label={t.bare('mem.knowledge.clear')} accessibilityLabel={t('mem.knowledge.clear')} icon={X} onPress={() => refilter(setCategories)([])} testID="memory-knowledge-filter-clear" />
+                    <Chip locked={pc} label={t.bare('mem.knowledge.clear')} accessibilityLabel={t('mem.knowledge.clear')} icon={X} onPress={() => refilter(setCategories)([])} testID="memory-knowledge-filter-clear" />
                 ) : null}
             </Row>
-            <Select
+            <Select locked={pc}
                 label={t('mem.knowledge.filterContext')}
                 value={context}
                 onChange={refilter(setContext)}
                 options={options(t.bare('mem.knowledge.allContexts'), contexts.map((c) => ({ value: c, label: c })))}
                 testID="memory-knowledge-context"
             />
-            <Select
+            <Select locked={pc}
                 label={t('mem.knowledge.filterEntity')}
                 value={entity}
                 onChange={refilter(setEntity)}
                 options={options(t.bare('mem.knowledge.allEntities'), (entities.data ?? []).map((e) => ({ value: e.entity, label: `${e.entity} (${e.count})` })))}
                 testID="memory-knowledge-entity"
             />
-            <Switch value={superseded} onValueChange={refilter(setSuperseded)} label={t('mem.knowledge.superseded')} description={t('mem.knowledge.supersededTitle')} testID="memory-knowledge-superseded" />
+            <Switch locked={pc} value={superseded} onValueChange={refilter(setSuperseded)} label={t('mem.knowledge.superseded')} description={t('mem.knowledge.supersededTitle')} testID="memory-knowledge-superseded" />
 
             {list.isError && !items ? (
                 <SectionFailed error={list.error} onRetry={() => void list.refetch()} />

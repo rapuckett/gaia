@@ -15,6 +15,7 @@ import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { isolate } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** webui's `PROVIDER_PRESETS` (settings/AddCloudProvider.tsx); AddCloudProvider.test.ts fails if they drift. */
 export const PROVIDER_PRESETS = [
@@ -39,6 +40,7 @@ type Failure = { text: string; detail?: string };
  * it clears once the provider is added, and goes with the form when it closes.
  */
 export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[]; onAdded: (id: string, name: string) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedAddProvider);
     const presets = PROVIDER_PRESETS.filter((p) => !taken.includes(p.id));
@@ -156,7 +158,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                 <PcOnlyNotice testID="add-provider-pc-only" />
             ) : (
                 <>
-                    <Select
+                    <Select locked={pc}
                         label={t('settings.providers.choose')}
                         value={choice}
                         options={options}
@@ -174,7 +176,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         </Stack>
                     ) : (
                         <>
-                            <TextField
+                            <TextField locked={pc}
                                 value={name}
                                 onChangeText={setName}
                                 label={t('settings.providers.name')}
@@ -186,7 +188,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 errorTone={nameFirst.tone}
                                 testID="add-provider-name"
                             />
-                            <TextField
+                            <TextField locked={pc}
                                 value={baseUrl}
                                 onChangeText={setBaseUrl}
                                 label={t('settings.providers.baseUrl')}
@@ -201,7 +203,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                             />
                         </>
                     )}
-                    <TextField
+                    <TextField locked={pc}
                         value={key}
                         onChangeText={setKey}
                         label={t('settings.providers.key')}
@@ -220,7 +222,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         <Disclosure title={t('settings.providers.advanced')} open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} headerTestID="add-provider-advanced">
                             <Stack gap="sm">
                                 <Text role="caption" tone="muted">{t('settings.providers.advancedHint')}</Text>
-                                <TextField
+                                <TextField locked={pc}
                                     value={headerName}
                                     onChangeText={setHeaderName}
                                     label={t('settings.providers.headerName')}
@@ -229,7 +231,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                     disabled={busy}
                                     testID="add-provider-header-name"
                                 />
-                                <TextField
+                                <TextField locked={pc}
                                     value={headerPrefix}
                                     onChangeText={setHeaderPrefix}
                                     label={t('settings.providers.headerPrefix')}
@@ -241,7 +243,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                             </Stack>
                         </Disclosure>
                     ) : null}
-                    <Button
+                    <Button locked={pc}
                         variant="primary"
                         full
                         label={t('settings.providers.connect')}

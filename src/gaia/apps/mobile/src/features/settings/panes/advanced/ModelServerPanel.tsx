@@ -17,6 +17,7 @@ import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ExperimentalBackendsSwitch } from './ExperimentalBackendsSwitch';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -31,6 +32,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 
 /** Which model server GAIA uses, where it is, what each loaded model runs on, and the llama.cpp backend. */
 export function ModelServerPanel() {
+    const pc = useNeedsPc();
     const t = useT();
     const queryClient = useQueryClient();
     const query = useModelServer();
@@ -130,7 +132,7 @@ export function ModelServerPanel() {
                     <Text role="caption" tone="muted">{t('mobileApp.settings.serverNoBackends')}</Text>
                 ) : (
                     <>
-                        <SegmentedControl
+                        <SegmentedControl locked={pc}
                             options={choices.map((name) =>
                                 untested.has(name)
                                     ? { value: name, label: `${backendLabel(name, t)} · ${t.bare('setup.label.untestedBackend')}`, accessibilityLabel: `${backendLabel(name, t)}, ${t('setup.label.untestedBackend')}` }
@@ -158,7 +160,7 @@ export function ModelServerPanel() {
             <Stack gap="sm">
                 {changeModel}
                 {chatIsLocalLlamacpp ? (
-                    <Button
+                    <Button locked={pc}
                         label={t('settings.server.reload')}
                         variant="secondary"
                         full

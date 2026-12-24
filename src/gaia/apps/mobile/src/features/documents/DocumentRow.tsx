@@ -21,8 +21,9 @@ import { formatSize, middleTruncate } from '@webui/utils/format';
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
 import { useLargeText } from '@/ui/theme/a11y';
-import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Text } from '@/ui';
+import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Text, LockGroup } from '@/ui';
 import { Eye, FileText, Link2, RotateCcw, Square, Trash2 } from '@/ui/icons';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface DocumentRowProps {
     document: DocumentListResponse['documents'][number];
@@ -48,6 +49,7 @@ interface DocumentRowProps {
 
 // Name (extension kept), then the state: size and when it was indexed, how far indexing has got, or why it failed.
 export function DocumentRow({ document: doc, progress, startedAt, now, retrying, inChat = false, inNextChat = false, hasChat = false, attach, onPreview, onCancel, onRetry, onRemove }: DocumentRowProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const largeText = useLargeText();
     const [reasonOpen, setReasonOpen] = useState(false);
@@ -86,7 +88,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(meta ? [meta] : [])].join(', ');
 
     const retryButton = (
-        <Button
+        <Button locked={pc}
             size="sm"
             variant={hint ? 'secondary' : 'ghost'}
             icon={RotateCcw}
@@ -98,12 +100,12 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     );
 
     const actions = running ? (
-        <Button size="sm" variant="secondary" icon={Square} label={t('docs.cancel')} accessibilityLabel={t('docs.cancelIndexingAria', { name: doc.filename })} onPress={() => onCancel(doc.id)} />
+        <Button locked={pc} size="sm" variant="secondary" icon={Square} label={t('docs.cancel')} accessibilityLabel={t('docs.cancelIndexingAria', { name: doc.filename })} onPress={() => onCancel(doc.id)} />
     ) : (
         <Row gap="xs" wrap={largeText} testID="doc-actions">
             {status === 'failed' && largeText ? retryButton : null}
             {attach && status === 'complete' ? (
-                <IconButton
+                <IconButton locked={pc}
                     icon={Link2}
                     size="sm"
                     testID="doc-attach"
@@ -112,64 +114,66 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                 />
             ) : null}
             {onPreview && doc.filepath && status === 'complete' ? (
-                <IconButton icon={Eye} label={t('mobileApp.docs.previewShare', { name: doc.filename })} size="sm" onPress={() => onPreview(doc.id, doc.filename)} />
+                <IconButton locked={pc} icon={Eye} label={t('mobileApp.docs.previewShare', { name: doc.filename })} size="sm" onPress={() => onPreview(doc.id, doc.filename)} />
             ) : null}
-            <IconButton icon={Trash2} label={t('docs.removeAria', { name: doc.filename })} size="sm" onPress={() => onRemove(doc.id)} />
+            <IconButton locked={pc} icon={Trash2} label={t('docs.removeAria', { name: doc.filename })} size="sm" onPress={() => onRemove(doc.id)} />
         </Row>
     );
 
     return (
-        <Stack>
-            <ListRow
-                title={isolate(middleTruncate(doc.filename), 'ltr')}
-                subtitle={running || badge ? undefined : indexed ? `${size} · ${indexed}` : size}
-                detail={meta || undefined}
-                detailTone="muted"
-                leading={<Icon icon={FileText} size="md" tone="secondary" />}
-                titleLines={2}
-                titleLargeLines={2}
-                titleEllipsize="middle"
-                trailing={largeText ? undefined : actions}
-                testID="doc-row-main"
-                accessibilityLabel={rowLabel}
-            />
-            {badge ? (
-                <Stack paddingX="lg" paddingY="xs">
-                    <Row gap="sm" align="center" wrap>
-                        <Stack>{badge}</Stack>
-                        {/* Not beside the name, where it leaves too little room for a file name to stay on one line. */}
-                        {status === 'failed' && !largeText ? retryButton : null}
-                    </Row>
-                </Stack>
-            ) : null}
-            {largeText ? (
-                <Stack paddingX="lg" paddingY="xs" align="start">
-                    {actions}
-                </Stack>
-            ) : null}
-            {running ? (
-                <Stack paddingX="lg" paddingY="xs">
-                    <ProgressLine
-                        value={pct === null ? undefined : pct / 100}
-                        label={progress ? `${progressLabel(progress, t)}${pct === null ? '' : ` · ${isolate(`${pct}%`, 'ltr')}`}` : indexingText}
-                    />
-                </Stack>
-            ) : null}
-            {status === 'failed' ? (
-                <Stack gap="xs" paddingX="lg" paddingY="xs">
-                    {hint ? <Text role="caption" tone="secondary">{hint}</Text> : null}
-                    {serverReason ? <Text role="caption" tone="secondary">{serverReason}</Text> : null}
-                    {reason && reason.more ? (
-                        <Disclosure title={reason.summary} open={reasonOpen} onToggle={() => setReasonOpen((o) => !o)}>
-                            <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.more}</Text>
-                        </Disclosure>
-                    ) : reason ? (
-                        <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.summary}</Text>
-                    ) : !hint && !serverReason ? (
-                        <Text role="caption" tone="secondary">{t('mobileApp.docs.failedSeePc')}</Text>
-                    ) : null}
-                </Stack>
-            ) : null}
-        </Stack>
+        <LockGroup locked={pc}>
+            <Stack>
+                <ListRow
+                    title={isolate(middleTruncate(doc.filename), 'ltr')}
+                    subtitle={running || badge ? undefined : indexed ? `${size} · ${indexed}` : size}
+                    detail={meta || undefined}
+                    detailTone="muted"
+                    leading={<Icon icon={FileText} size="md" tone="secondary" />}
+                    titleLines={2}
+                    titleLargeLines={2}
+                    titleEllipsize="middle"
+                    trailing={largeText ? undefined : actions}
+                    testID="doc-row-main"
+                    accessibilityLabel={rowLabel}
+                />
+                {badge ? (
+                    <Stack paddingX="lg" paddingY="xs">
+                        <Row gap="sm" align="center" wrap>
+                            <Stack>{badge}</Stack>
+                            {/* Not beside the name, where it leaves too little room for a file name to stay on one line. */}
+                            {status === 'failed' && !largeText ? retryButton : null}
+                        </Row>
+                    </Stack>
+                ) : null}
+                {largeText ? (
+                    <Stack paddingX="lg" paddingY="xs" align="start">
+                        {actions}
+                    </Stack>
+                ) : null}
+                {running ? (
+                    <Stack paddingX="lg" paddingY="xs">
+                        <ProgressLine
+                            value={pct === null ? undefined : pct / 100}
+                            label={progress ? `${progressLabel(progress, t)}${pct === null ? '' : ` · ${isolate(`${pct}%`, 'ltr')}`}` : indexingText}
+                        />
+                    </Stack>
+                ) : null}
+                {status === 'failed' ? (
+                    <Stack gap="xs" paddingX="lg" paddingY="xs">
+                        {hint ? <Text role="caption" tone="secondary">{hint}</Text> : null}
+                        {serverReason ? <Text role="caption" tone="secondary">{serverReason}</Text> : null}
+                        {reason && reason.more ? (
+                            <Disclosure title={reason.summary} open={reasonOpen} onToggle={() => setReasonOpen((o) => !o)}>
+                                <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.more}</Text>
+                            </Disclosure>
+                        ) : reason ? (
+                            <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.summary}</Text>
+                        ) : !hint && !serverReason ? (
+                            <Text role="caption" tone="secondary">{t('mobileApp.docs.failedSeePc')}</Text>
+                        ) : null}
+                    </Stack>
+                ) : null}
+            </Stack>
+        </LockGroup>
     );
 }

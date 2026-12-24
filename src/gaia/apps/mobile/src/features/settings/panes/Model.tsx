@@ -42,6 +42,7 @@ import { ModelInUse } from './model/ModelInUse';
 import { ModelList } from './model/ModelList';
 import { ProviderKey } from './model/ProviderKey';
 import { errorText, isolate, modelLabel, sameModelId } from './model/modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Memory for models, read from the PC only while "How this works" is open. */
 function LocalMemory() {
@@ -57,6 +58,7 @@ function LocalMemory() {
 const ADDING = '+add';
 
 export default function Model({ provider: requested }: { provider?: string }) {
+    const pc = useNeedsPc();
     const t = useT();
     // The PC serves its provider list (with key details) only to itself; a paired phone isn't asked.
     const providersQuery = useProviders();
@@ -240,7 +242,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 {removeRouteRefused || removeRefused ? (
                                     <PcOnlyNotice testID="model-provider-remove-pc-only" />
                                 ) : (
-                                    <Button
+                                    <Button locked={pc}
                                         variant="secondary"
                                         icon={Trash2}
                                         label={t('settings.providers.remove')}

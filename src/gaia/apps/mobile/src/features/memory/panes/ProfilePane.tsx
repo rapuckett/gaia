@@ -5,7 +5,7 @@ import { useMemorySettings } from '@/data';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { useT } from '@/i18n/useT';
-import { Button, LoadingState, Stack, Text } from '@/ui';
+import { Button, LoadingState, Stack, Text, Swap } from '@/ui';
 
 import { ProfileCard } from '../profile/ProfileCard';
 import type { MemoryPaneProps } from '../tabs';
@@ -14,7 +14,7 @@ export function ProfilePane({ notify, memoryEnabled, onOpenAdvanced }: MemoryPan
     const t = useT();
     const settings = useMemorySettings();
     const away = useWaitsForPc();
-    if (memoryEnabled === undefined) return away ? <WaitsForPc /> : <LoadingState />;
+    if (memoryEnabled === undefined) return <Swap keyed={away}>{away ? <WaitsForPc /> : <LoadingState />}</Swap>;
     if (!memoryEnabled) {
         return (
             <Stack gap="md" paddingX="lg" paddingY="md" align="start" testID="memory-pane-profile">

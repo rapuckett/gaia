@@ -22,6 +22,7 @@ import { ActionError, LoadAnywaySheet, RawDetails } from './advanced/errors';
 import { ServerControlsSlot } from './advanced/ServerControls';
 import { SetUpLocalButton } from './advanced/SetUpLocalButton';
 import { capabilitiesText, needsLocalSetup, needText, startHintText, statusFlags } from './advanced/statusText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings > Advanced: the PC's status and model actions, then the Logs card; the server controls go in the slot. */
 export default function Advanced() {
@@ -104,6 +105,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
     detailsOpen: boolean;
     onToggleDetails: () => void;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     useLocalModels(true);
     const displayName = useModelDisplayName();
@@ -173,7 +175,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                     <Divider />
                     <Text role="label" weight="semibold" accessibilityRole="header">{t('settings.advanced.notDownloaded')}</Text>
                     <Text role="caption" tone="muted">{t('settings.advanced.notDownloadedHint', { name: isolate(name, 'ltr'), need: needText(status) })}</Text>
-                    <Button
+                    <Button locked={pc}
                         label={downloading ? t('settings.advanced.downloading') : t('settings.model.download')}
                         variant="primary"
                         full
@@ -193,7 +195,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                     <Divider />
                     <Text role="label" weight="semibold" accessibilityRole="header">{wrongModel ? t('settings.advanced.wrongModel') : t('settings.advanced.smallContext')}</Text>
                     <Text role="caption" tone="muted">{t('settings.advanced.loadHint', { name: isolate(name, 'ltr') })}</Text>
-                    <Button
+                    <Button locked={pc}
                         label={actions.pending === 'load' ? t('settings.advanced.loading') : t('settings.advanced.load')}
                         variant="primary"
                         full
@@ -249,7 +251,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                             <Stack flex={1}>
                                 <Text role="caption" tone="muted">{t('settings.advanced.corrupted')}</Text>
                             </Stack>
-                            <Button
+                            <Button locked={pc}
                                 label={downloading ? t('settings.advanced.downloading') : t('settings.advanced.redownload')}
                                 accessibilityLabel={downloading ? t('settings.advanced.downloading') : t('settings.advanced.redownload')}
                                 variant="secondary"

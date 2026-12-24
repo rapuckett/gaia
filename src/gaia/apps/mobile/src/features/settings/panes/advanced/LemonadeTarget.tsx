@@ -20,6 +20,7 @@ import { Button, Notice, Stack, Text, TextField } from '@/ui';
 import { PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, RawDetails, SwitchError } from './errors';
 import { OwnServerConfirm } from './OwnServerConfirm';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev gallery only: the form opens with these typed, and the confirm sheet up when `confirming`. */
 export interface OwnServerSeed {
@@ -35,6 +36,7 @@ export const SeedOwnServer = createContext<OwnServerSeed | null>(null);
  * sends the switch. The key lives in this form until it is sent, and is cleared whether the switch worked or not.
  */
 function OwnServerForm({ target }: { target: Target }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedOwnServer);
     const sendSwitch = useSwitchToYourServer();
@@ -57,7 +59,7 @@ function OwnServerForm({ target }: { target: Target }) {
 
     return (
         <Stack gap="sm">
-            <TextField
+            <TextField locked={pc}
                 value={url}
                 onChangeText={(v) => {
                     setUrl(v);
@@ -72,7 +74,7 @@ function OwnServerForm({ target }: { target: Target }) {
                 errorTone={typeFirst.tone}
                 testID="own-server-url"
             />
-            <TextField
+            <TextField locked={pc}
                 value={key}
                 onChangeText={setKey}
                 label={t('settings.server.key')}
@@ -82,7 +84,7 @@ function OwnServerForm({ target }: { target: Target }) {
                 disabled={busy}
                 testID="own-server-key"
             />
-            <Button
+            <Button locked={pc}
                 label={busy ? t('settings.server.checking') : t('settings.server.use')}
                 variant="primary"
                 full
@@ -106,6 +108,7 @@ function OwnServerForm({ target }: { target: Target }) {
 
 /** Which model server GAIA uses: switch to your own (confirmed on a sheet), or back to GAIA's own. */
 export function LemonadeTarget() {
+    const pc = useNeedsPc();
     const t = useT();
     const query = useLemonadeTarget();
     const save = useSetLemonadeTarget();
@@ -152,7 +155,7 @@ export function LemonadeTarget() {
                 </>
             )}
             {external && !saveRefused ? (
-                <Button
+                <Button locked={pc}
                     label={t('settings.server.useOwn')}
                     variant="secondary"
                     full

@@ -25,7 +25,6 @@ jest.mock('react-native-reanimated', () => {
         LinearTransition: { duration() { return this; }, easing() { return this; } },
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => false,
-        ReduceMotion: { Never: 'never' },
         useSharedValue: (value: unknown) => ({ value }),
         withTiming: (value: unknown) => value,
         withRepeat: (value: unknown) => value,

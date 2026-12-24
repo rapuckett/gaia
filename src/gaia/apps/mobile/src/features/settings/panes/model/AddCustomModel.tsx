@@ -12,6 +12,7 @@ import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack
 import { Check, TriangleAlert, X } from '@/ui/icons';
 
 import { errorText, isolate, refusedOnPhone } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const EXAMPLE_LINK = 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF';
 
@@ -31,6 +32,7 @@ export interface AddCustomModelProps {
 
 /** Paste a Hugging Face link, see what GAIA checked, and add the model to the list. */
 export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomModelProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const check = useCheckCustomModel();
     const add = useAddCustomModel();
@@ -112,7 +114,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
         <SettingsGroup title={t('settings.custom.title')} open={open} onToggle={onToggle}>
             <Stack gap="md" paddingY="sm">
                 <Text role="caption" tone="muted">{t('mobileApp.settings.custom.hint')}</Text>
-                <TextField
+                <TextField locked={pc}
                     value={url}
                     onChangeText={(v) => { setUrl(v); setReport(null); setFile(''); setError(null); asked.current = ''; }}
                     label={t('settings.custom.title')}
@@ -126,7 +128,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                     disabled={busy}
                     testID="custom-model-url"
                 />
-                <Button
+                <Button locked={pc}
                     label={t.bare('settings.custom.check')}
                     accessibilityLabel={t('settings.custom.check')}
                     onPress={checkLink}
@@ -170,7 +172,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                 ) : null}
                 {report?.ok ? (
                     <Stack gap="xs">
-                        <Button
+                        <Button locked={pc}
                             variant="primary"
                             label={t('settings.custom.add', { name: report.display_name ?? '' })}
                             onPress={runAdd}

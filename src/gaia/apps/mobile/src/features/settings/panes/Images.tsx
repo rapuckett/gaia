@@ -22,9 +22,11 @@ import { failureLine } from './model/agentText';
 import { errorText } from './model/modelText';
 import { SettingsAnchor } from '../targets';
 import { VisionSetting } from './VisionSetting';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings › Image creation: the model, size and steps GAIA creates images with. */
 export default function Images() {
+    const pc = useNeedsPc();
     const t = useT();
     const settings = useImageSettings();
     const loadError = useReadError(settings.error);
@@ -122,7 +124,7 @@ export default function Images() {
                 <>
                     <SettingsAnchor name="model">
                         <Card>
-                            <Select
+                            <Select locked={pc}
                                 label={t('images.settings.model')}
                                 value={data.model_available ? data.model : undefined}
                                 placeholder={nameOf(data.model)}
@@ -144,7 +146,7 @@ export default function Images() {
                                 {downloadRefused || isPcRefusal(download.error) ? (
                                     <PcOnlyNotice testID="images-download-pc-only" />
                                 ) : (
-                                    <Button
+                                    <Button locked={pc}
                                         variant="primary"
                                         wrap
                                         label={downloading ? t('images.settings.downloadingShort') : failed ? t('images.settings.retryDownload') : t('images.settings.download')}
@@ -170,7 +172,7 @@ export default function Images() {
                         <>
                             <SettingsAnchor name="size">
                                 <Card>
-                                    <Select
+                                    <Select locked={pc}
                                         label={t('images.settings.size')}
                                         value={data.size ?? ''}
                                         options={sizeOptions}
@@ -183,7 +185,7 @@ export default function Images() {
                             <SettingsAnchor name="steps">
                                 <Card>
                                     <Stack gap="sm">
-                                        <Select
+                                        <Select locked={pc}
                                             label={t('images.settings.steps')}
                                             value={data.steps === null ? '' : String(data.steps)}
                                             options={stepOptions}

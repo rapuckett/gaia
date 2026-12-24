@@ -23,6 +23,7 @@ import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, St
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
 import { isPcRefusal } from '../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 // The PC serves the status and every button to an allowed phone. The pairing code comes only to the
 // device that started that pairing, and the bot token only ever travels in the connect request's body.
@@ -247,6 +248,7 @@ type Busy = DiscordAction | 'connect' | null;
 
 /** Step 2: the token lives only in this field until it is sent, and the field clears on every send. */
 function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean; onConnect: (token: string) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedDiscord);
     const [token, setToken] = useState(seed?.typed ?? '');
@@ -284,7 +286,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
         <Step n={2} title={t('settings.messaging.step2.title')}>
             <Row gap="sm" align="center" stack>
                 <Stack flex={1}>
-                    <TextField
+                    <TextField locked={pc}
                         value={token}
                         onChangeText={setToken}
                         placeholder={t.bare('settings.messaging.tokenPlaceholder')}
@@ -300,7 +302,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
                         testID="messaging-token"
                     />
                 </Stack>
-                <Button
+                <Button locked={pc}
                     variant="primary"
                     label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
                     busy={connecting}
@@ -316,6 +318,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
 
 /** The bridge as the PC answered, with its buttons; a button the PC refuses this phone keeps the PC-only pattern. */
 function StatusView({ s }: { s: DiscordStatus }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedDiscord);
     const action = useDiscordAction();
@@ -389,7 +392,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         <PcAction id="fix" label={t(fix)} icon={fixIcon} />
                     ) : (
                         <Row>
-                            <Button variant="primary" icon={fixIcon} label={t(fix)} disabled={busy !== null} onPress={() => run(fixAction)} testID="messaging-fix" />
+                            <Button locked={pc} variant="primary" icon={fixIcon} label={t(fix)} disabled={busy !== null} onPress={() => run(fixAction)} testID="messaging-fix" />
                         </Row>
                     )}
                     {SHOW_DETAIL.has(s.state) && s.detail ? (
@@ -435,7 +438,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                             <PcAction id="show-code" label={t('settings.messaging.showCode')} icon={Link2} />
                         ) : (
                             <Row>
-                                <Button variant="primary" icon={Link2} label={t('settings.messaging.showCode')} busy={busy === 'pair'} disabled={busy !== null} onPress={() => run('pair')} testID="messaging-show-code" />
+                                <Button locked={pc} variant="primary" icon={Link2} label={t('settings.messaging.showCode')} busy={busy === 'pair'} disabled={busy !== null} onPress={() => run('pair')} testID="messaging-show-code" />
                             </Row>
                         )
                     ) : null}
@@ -471,7 +474,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         ) : null}
                         {(['stop', 'restart', 'pair'] as const).map((what) =>
                             refused(what) ? null : (
-                                <Button
+                                <Button locked={pc}
                                     key={what}
                                     size="sm"
                                     label={t.bare(ANSWERING_KEYS[what])}
@@ -502,7 +505,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         <PcAction id="forget-always" label={t('settings.messaging.forgetAlways')} icon={RefreshCw} />
                     ) : (
                         <Row>
-                            <Button
+                            <Button locked={pc}
                                 size="sm"
                                 label={t('settings.messaging.forgetAlways')}
                                 busy={busy === 'forgetAlways'}
@@ -529,7 +532,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                     <Stack gap="md">
                         <Divider />
                         <Row>
-                            <Button
+                            <Button locked={pc}
                                 variant="danger"
                                 label={t('settings.messaging.disconnect')}
                                 busy={busy === 'disconnect'}

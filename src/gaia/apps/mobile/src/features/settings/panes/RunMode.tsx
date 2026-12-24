@@ -25,6 +25,7 @@ import { RotateCcw } from '@/ui/icons';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const FULL_AGENT_ONLY = new Set(['speech_to_text', 'images']);
 /** The PC's speech and voice models, grouped by capability, not by model id. */
@@ -42,6 +43,7 @@ export default function RunMode() {
 
 /** The PC's modes, each one's chat model, what stays on the PC, and Reset to defaults. */
 function PcRunModes({ after }: { /** The card that follows the PC's, shown whatever state the PC is in. */ after: ReactNode }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { colors } = useTheme();
     const modes = useRunModes();
@@ -172,7 +174,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Row>
                         <Row gap="xs" wrap>
                             {!mode.active ? (
-                                <SmallButton
+                                <SmallButton locked={pc}
                                     variant="primary"
                                     label={t(`runMode.settings.use.${mode.id}`)}
                                     disabled={!canUse || turnRunning || busy}
@@ -180,7 +182,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                     testID={`run-mode-use-${mode.id}`}
                                 />
                             ) : null}
-                            <SmallButton
+                            <SmallButton locked={pc}
                                 variant="plain"
                                 icon={RotateCcw}
                                 label={t('runMode.settings.reset')}
@@ -233,7 +235,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             <Notice
                                 tone="info"
                                 message={providerNotice(t, askCloud.provider)}
-                                action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider) }}
+                                action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider), locked: pc }}
                                 onDismiss={() => setAskCloud(null)}
                                 dismissLabel={t('modelMenu.cancel')}
                                 testID={`run-mode-consent-${mode.id}`}
@@ -244,7 +246,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                     {errLine ? <Presence show kind="height"><Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /></Presence> : null}
                     <Stack gap="xs">
                         {options.length > 0 ? (
-                            <Select
+                            <Select locked={pc}
                                 label={t('runMode.settings.chat')}
                                 value={current?.id}
                                 placeholder={t.bare('runMode.settings.notListed', { name: mode.chat.display_name })}

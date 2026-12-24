@@ -11,6 +11,7 @@ import { isolate } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
 
 import { PcOnlyAction } from './PcOnlyAction';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The web's report button: the PC writes the report and the phone shows its file name; a PC that refuses the route keeps the PC-only button. */
 export function SaveReportAction({ label, icon, note, failedKey, testID, full = true, refusedDetail }: {
@@ -23,6 +24,7 @@ export function SaveReportAction({ label, icon, note, failedKey, testID, full = 
     /** The line shown when the route refuses a phone. */
     refusedDetail: string;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const refused = useDeviceRefused('POST', ENDPOINTS.setupReport);
     const save = useSaveSetupReport();
@@ -31,7 +33,7 @@ export function SaveReportAction({ label, icon, note, failedKey, testID, full = 
     }
     return (
         <Stack gap="sm">
-            <Button
+            <Button locked={pc}
                 full={full}
                 wrap
                 label={label}
