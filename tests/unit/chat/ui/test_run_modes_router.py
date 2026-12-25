@@ -23,7 +23,11 @@ from gaia.ui.routers import providers, run_modes
 from . import test_providers_router as _providers_tests
 
 # The providers tests' Lemonade, credential store and database, reused as they are.
-_CATALOG = _providers_tests._CATALOG + [
+# Each local model has the recipe a real list gives it: GAIA places a model only on evidence.
+_CATALOG = [
+    m if m.get("recipe") or m.get("cloud_provider") else {**m, "recipe": "llamacpp"}
+    for m in _providers_tests._CATALOG
+] + [
     {
         "id": "fireworks.accounts/fireworks/models/hy4-flash",
         "recipe": "cloud",

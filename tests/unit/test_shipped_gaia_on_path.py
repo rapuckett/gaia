@@ -271,7 +271,7 @@ def test_backend_and_daemon_startup_expose_gaia_after_the_login_path(monkeypatch
         def parse_args(self, argv=None):
             return types.SimpleNamespace(action="chat")
 
-    monkeypatch.setattr(cli, "build_parser", lambda: Parser())
+    monkeypatch.setattr(cli, "build_parser", lambda *_a: Parser())
     with pytest.raises(SystemExit):
         cli.main()
     assert order == ["login", "gaia"]

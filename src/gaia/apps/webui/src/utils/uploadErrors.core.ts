@@ -199,7 +199,7 @@ export function describeUploadError(t: Translate, { filename, error, status, kin
         return { title: serverNotAddedText(kind, filename, t) ?? t('docs.notAddedServer', { name: filename }), detail: serverReason, icon: 'warning', report: null };
     }
     if (kind === DISK_FULL) {
-        return { title: t('docs.uploadError.failed', { name: filename }), detail: localizeDiskFull(t, error), icon: 'warning', report: null };
+        return { title: t('docs.indexFailed', { name: filename }), detail: localizeDiskFull(t, error), icon: 'warning', report: null };
     }
     if (kind === 'too_large') {
         return { title: t('docs.tooLarge', { name: filename }), detail: error, icon: 'warning', report: null };

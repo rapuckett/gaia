@@ -163,7 +163,7 @@ def test_the_relay_keeps_a_warnings_key_and_params():
 
 @pytest.mark.asyncio
 async def test_an_indexing_warning_is_saved_with_the_document_it_names(
-    runtime,  # noqa: F811
+    chat_runtime,
 ):
     """A reload from a device needs the name to show the stand-in, not the error."""
     warning = {
@@ -176,8 +176,8 @@ async def test_an_indexing_warning_is_saved_with_the_document_it_names(
     tool = {"type": "tool_start", "tool": "search_file", "detail": "notes"}
     result = {"type": "tool_result", "title": "Found 2 files", "success": True}
 
-    sid, _events = await _run(runtime, [warning, tool, result])
+    sid, _events = await _run(chat_runtime, [warning, tool, result])
 
-    step = runtime.get_messages(sid)[-1]["agent_steps"][0]
+    step = chat_runtime.get_messages(sid)[-1]["agent_steps"][0]
     assert step["label"] == warning["message"]
     assert step["failedDoc"] == "a.pdf"

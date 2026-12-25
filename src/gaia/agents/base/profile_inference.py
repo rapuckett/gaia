@@ -60,8 +60,7 @@ def require_discovery_consent() -> None:
     if not _system_context_is_enabled():
         raise DiscoveryConsentOff(
             "System discovery is off, so GAIA stopped reading this PC. Turn it on "
-            "in Memory › Advanced › System discovery (or run "
-            "`gaia memory bootstrap --system`), then try again."
+            "in Memory › Advanced › System discovery, then try again."
         )
 
 
