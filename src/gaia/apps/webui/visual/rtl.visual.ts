@@ -11704,39 +11704,39 @@ for (const locale of ['ar', 'en'] as const) {
 
 const LONG_COMMAND = `python -c "${Array.from({ length: 300 }, (_, i) => `rows.append(build_row(${i}))`).join('\n')}"`;
 
-for (const withNote of [true, false]) {
-    test(`a very long command leaves the prompt's buttons and the composer on screen (${withNote ? 'risk note' : 'no note'})`, async ({ page }) => {
+for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['ar', false]] as const) {
+    test(`a very long command leaves the prompt's buttons and the composer on screen (${withNote ? 'risk note' : 'no note'}, ${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'run_shell_command', tool_label: 'running a shell command', confirm_id: 'c-long',
             args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code with your permissions.' } : {}) },
         }]);
-        await open(page, `#${ANSWER_SESSION}`, 'en');
+        await open(page, `#${ANSWER_SESSION}`, locale);
         await page.locator('textarea').first().fill('build the workbook');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card')).toContainText('build_row(299)');
+        const command = page.getByTestId('perm-command');
+        await expect(command).toContainText('build_row(299)');
         await expect(page.locator('.perm-card-actions')).toBeInViewport();
-        await expect(page.locator('.perm-card').getByRole('button', { name: 'Deny' })).toBeInViewport();
+        await expect(page.locator('.perm-card').getByRole('button', { name: /Deny|رفض/ })).toBeInViewport();
         await expect(page.locator('textarea').first()).toBeInViewport();
-        // Nothing is cut: the command scrolls inside the card, down to its last line.
-        const lastLine = await page.locator('.perm-card-head').evaluate((el) => {
-            const pre = [...el.querySelectorAll('pre, code')].find((n) => n.textContent?.includes('build_row(299)'))!;
-            pre.scrollTop = pre.scrollHeight;
-            el.scrollTop = el.scrollHeight;
-            const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
-            let text: Node | null = walk.nextNode();
-            while (text && !text.textContent!.includes('build_row(299)')) text = walk.nextNode();
-            if (!text) throw new Error('build_row(299) is not in one text node of the command');
-            const range = document.createRange();
-            const at = text.textContent!.indexOf('build_row(299)');
-            range.setStart(text, at);
-            range.setEnd(text, at + 'build_row(299)'.length);
-            const line = range.getBoundingClientRect();
-            const box = el.getBoundingClientRect();
-            return { scrolls: el.scrollHeight > el.clientHeight, inside: line.top >= box.top && line.bottom <= box.bottom + 1 };
-        });
-        expect(lastLine).toEqual({ scrolls: true, inside: true });
-        await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}`);
+        // The command says how much of it is below, and the wheel brings every line into view, whichever box scrolls.
+        await expect(page.getByTestId('perm-lines-below')).toContainText(/\d{3}/);
+        const readable = (row: string) => command.evaluate((pre, text) => {
+            const line = [...pre.querySelectorAll('.perm-run-line')].find((n) => n.textContent?.includes(text))!.getBoundingClientRect();
+            const boxes = [pre, pre.closest('.perm-card-head')!, pre.closest('.perm-card')!].map((el) => el.getBoundingClientRect());
+            return boxes.every((box) => line.top >= box.top - 1 && line.bottom <= box.bottom + 1)
+                && pre.contains(document.elementFromPoint(line.left + 40, line.top + line.height / 2));
+        }, row);
+        expect(await readable('build_row(299)')).toBe(false);
+        for (const [by, row] of [[400, 'build_row(299)'], [-400, 'build_row(0)']] as const) {
+            await command.hover();
+            await expect(async () => {
+                for (let i = 0; i < 20; i++) await page.mouse.wheel(0, by);
+                expect(await readable(row), row).toBe(true);
+            }).toPass({ timeout: 15_000 });
+            await expect(page.getByTestId('perm-lines-below')).toHaveCount(by > 0 ? 0 : 1);
+        }
+        await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}-${locale}`);
     });
 }
 
