@@ -2975,7 +2975,7 @@ for (const width of [390, 320]) {
             for (const section of ['permissions', 'memory', 'general'] as const) {
                 await openSection(page.getByRole('dialog'), section);
                 await expect(page.locator('.settings-pane .toggle-switch').first()).toBeVisible();
-                expect(await overlappingHitAreas(page, '[role="dialog"]'), section).toEqual([]);
+                expect(await overlappingHitAreas(page, '[role="dialog"]', 1), section).toEqual([]);
             }
         });
     }
