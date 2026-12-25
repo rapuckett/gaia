@@ -67,7 +67,7 @@ const LRI = '\u2066';
 const RLI = '\u2067';
 const FSI = '\u2068';
 const PDI = '\u2069';
-const ISOLATES = /[\u2066-\u2069\u2060]/g;
+const ISOLATES = /[\u2066-\u2069]/g;
 
 /** `text` as its own bidi island, so neighbouring text can't reorder its brackets and punctuation. */
 export function isolate(text: string, dir: 'ltr' | 'rtl'): string {
