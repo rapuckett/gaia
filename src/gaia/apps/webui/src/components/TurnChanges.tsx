@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { AlertTriangle, FileDiff as FileDiffIcon, Undo2 } from 'lucide-react';
 import * as api from '../services/api';
 import { useTurnChanges } from '../hooks/useTurnChanges';
@@ -13,6 +13,9 @@ import { describeUntracked, groupUntracked, untrackedWarning } from '../utils/un
 import { ChangesReview } from './ChangesReview';
 import { QuietNote } from './QuietNote';
 import './TurnChanges.css';
+
+/** Raw text with a line-break point after each path separator. */
+const breakAtSeparators = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
@@ -105,7 +108,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                             text={untrackedWarning(turn.untracked, { also: count > 0 }, t)}
                         >
                             {groups.length > 0 && (
-                                <ul>
+                                <ul className="turn-changes-groups">
                                     {groups.map((g) => (
                                         <li key={g.kind}>
                                             {g.entries.length === 1 ? (
@@ -137,7 +140,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                 </div>
             )}
             {message && (
-                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
+                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : phase === 'conflict' ? ' is-warning' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
                     {message.text}
                     {phase === 'conflict' && (
                         <span className="turn-changes-confirm">
@@ -150,7 +153,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                     {message.detail && (
                         <details className="turn-changes-details">
                             <summary>{t('failedTurn.details')}</summary>
-                            <bdi dir="ltr" className="turn-changes-detail">{message.detail}</bdi>
+                            <bdi dir="ltr" className="turn-changes-detail">{breakAtSeparators(message.detail)}</bdi>
                         </details>
                     )}
                 </div>
