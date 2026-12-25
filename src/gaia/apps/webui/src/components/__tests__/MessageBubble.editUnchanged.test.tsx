@@ -28,7 +28,8 @@ describe('an unchanged message open for editing', () => {
         expect(onEdit).not.toHaveBeenCalled();
         expect(screen.getByText('Change the message to save it.').closest('[aria-live="polite"]')).not.toBeNull();
 
-        act(() => { vi.advanceTimersByTime(4600); });
+        act(() => { vi.advanceTimersByTime(4100); });
+        act(() => { vi.advanceTimersByTime(400); });
         expect(screen.queryByText('Change the message to save it.')).toBeNull();
     });
 

@@ -36,7 +36,8 @@ describe('TapReason', () => {
         expect(screen.queryByText('Reason A')).toBeNull();
         expect(screen.getByText('Reason B')).toBeInTheDocument();
 
-        act(() => { vi.advanceTimersByTime(TAP_REASON_MS + 400); });
+        act(() => { vi.advanceTimersByTime(TAP_REASON_MS + 100); });
+        act(() => { vi.advanceTimersByTime(400); });
         expect(screen.queryByText('Reason B')).toBeNull();
     });
 });
