@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import {
     useNotificationStore,
@@ -24,6 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
+import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
@@ -202,6 +203,11 @@ function UnknownToolRow({ name }: { name: string }) {
 /** A value longer than this gets a box that scrolls and counts, so it doesn't push the others off the card. */
 const LONG_VALUE_CHARS = 500;
 
+/** A name longer than this stands above its value rather than beside it. */
+const LONG_NAME_CHARS = 32;
+
+const longName = (key: string) => (key.length > LONG_NAME_CHARS ? 'is-long' : undefined);
+
 /** Arguments one to a row, whole: a value sits beside its name, so no text in one reads as another. */
 function ArgRows({ rows, cut }: { rows: ArgRow[]; cut: boolean }) {
     if (!rows.length) return null;
@@ -209,8 +215,8 @@ function ArgRows({ rows, cut }: { rows: ArgRow[]; cut: boolean }) {
         <dl className="perm-card-facts perm-card-listed" data-testid="perm-other-args">
             {rows.map(({ key, text }) => (
                 <Fragment key={key}>
-                    <dt><LtrValue text={key} /></dt>
-                    <dd>{text.includes('\n') || text.length > LONG_VALUE_CHARS ? <RunnableText text={text} cut={cut} /> : <code dir="ltr"><IsolatedRuns text={text} /></code>}</dd>
+                    <dt className={longName(key)}><LtrValue text={key} /></dt>
+                    <dd className={longName(key)}>{text.includes('\n') || text.length > LONG_VALUE_CHARS ? <RunnableText text={text} cut={cut} /> : <code dir="ltr"><IsolatedRuns text={text} /></code>}</dd>
                 </Fragment>
             ))}
         </dl>
@@ -286,31 +292,6 @@ function enteringAnimations(card: Element | null): Animation[] {
         const target = (a.effect as KeyframeEffect | null)?.target;
         return a.playState === 'running' && !!target && target.contains(card);
     });
-}
-
-/** Whether a scrolling box still has content below what shows, kept current as it scrolls or the window resizes. */
-function useMoreBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): boolean {
-    const [more, setMore] = useState(false);
-    useEffect(() => {
-        const box = ref.current;
-        if (!box) return;
-        const check = () => setMore(box.scrollHeight - box.clientHeight - box.scrollTop > 1);
-        check();
-        // Once more after layout settles; scroll and window resizes cover the rest.
-        const frame = requestAnimationFrame(check);
-        box.addEventListener('scroll', check, { passive: true });
-        window.addEventListener('resize', check);
-        // Its content can grow too, with a larger text size.
-        const grown = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
-        for (const el of [box, box.firstElementChild]) if (el) grown?.observe(el);
-        return () => {
-            grown?.disconnect();
-            cancelAnimationFrame(frame);
-            box.removeEventListener('scroll', check);
-            window.removeEventListener('resize', check);
-        };
-    }, deps);
-    return more;
 }
 
 /**
@@ -429,13 +410,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         deadline.current === null ? null : Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)),
     );
     const cardRef = useRef<HTMLElement>(null);
-    const headRef = useRef<HTMLDivElement>(null);
-    const bodyMore = useMoreBelow(headRef, [notification]);
-    // A file card's explanation sits below its scrolling list, in view, so only its fade says the list goes on.
-    const filesCard = !!askedFiles(notification);
-    const headMore = bodyMore && !filesCard;
-    // The "scroll" caption's slot is kept only for a body that overflows once the card has settled, measured once.
-    // A body that overflows later gets it then, growing in, and the buttons wait again.
+    // Ahead of the arming, whose observers must be the last word on a move.
+    const { more, refit } = useCardFit(cardRef);
+    // The "scroll" caption's slot is kept only for a card that overflows once it has settled, measured once.
+    // One that overflows later gets it then, growing in, and the buttons wait again.
     const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
     const actionsRef = useRef<HTMLDivElement>(null);
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
@@ -449,29 +427,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return [card, above?.classList.contains('presence') ? above.parentElement : above];
         },
     );
-    useLayoutEffect(() => {
-        const head = headRef.current;
-        if (!head) return;
-        const overflows = () => !filesCard && head.scrollHeight - head.clientHeight > 1;
-        // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
-        const entering = enteringAnimations(cardRef.current);
-        if (!entering.length) {
-            if (overflows()) setSlot('first');
-            return;
-        }
-        let live = true;
-        void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
-            if (!live || !overflows()) return;
-            setSlot('later');
-            rearm();
-        });
-        return () => { live = false; };
-    }, []);
-    useEffect(() => {
-        if (slot !== 'none' || !headMore || enteringAnimations(cardRef.current).length) return;
-        setSlot('later');
-        rearm();
-    }, [slot, headMore, rearm]);
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
     const cut = cutShort(notification);
     const cutNote = cutNoteKey(notification);
@@ -728,6 +683,31 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ro?.observe(header);
         return () => { window.removeEventListener('resize', place); ro?.disconnect(); card.style.removeProperty('--perm-room'); };
     }, []);
+    useLayoutEffect(() => {
+        // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
+        const entering = enteringAnimations(cardRef.current);
+        if (!entering.length) {
+            if (refit()) setSlot('first');
+            return;
+        }
+        let live = true;
+        void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
+            if (!live || !refit()) return;
+            setSlot('later');
+            rearm();
+        });
+        return () => { live = false; };
+    }, []);
+    useEffect(() => {
+        if (slot !== 'none' || !more || enteringAnimations(cardRef.current).length) return;
+        setSlot('later');
+        rearm();
+    }, [slot, more, rearm]);
+    // Tab can land on something partly out of view, which the browser leaves where it is.
+    const showFocused = (e: ReactFocusEvent) => {
+        const target = e.target as HTMLElement;
+        if (target !== cardRef.current && target.matches(':focus-visible')) target.scrollIntoView?.({ block: 'nearest' });
+    };
     const captionRef = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {
         const caption = captionRef.current;
@@ -780,8 +760,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             role="alertdialog"
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
+            onFocus={showFocused}
         >
-            <div ref={headRef} className={`perm-card-head${bodyMore ? ' has-more' : ''}`} data-testid="perm-card-head">
+            <div className="perm-card-port">
+            <div className="perm-card-head" data-testid="perm-card-head">
                 <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
                 <div className="perm-card-text">
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
@@ -828,8 +810,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <dl className="perm-card-facts perm-card-listed" data-testid="perm-recipients">
                             {recipients.map(([key, value]) => (
                                 <Fragment key={key}>
-                                    <dt><LtrValue text={key} /></dt>
-                                    <dd><LtrValue text={visibleStrict(value)} /></dd>
+                                    <dt className={longName(key)}><LtrValue text={key} /></dt>
+                                    <dd className={longName(key)}><LtrValue text={visibleStrict(value)} /></dd>
                                 </Fragment>
                             ))}
                         </dl>
@@ -884,15 +866,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </Presence>
             </div>
             <div className="perm-card-rest">
-            {/* A fixed slot: the caption fades in and out, so nothing below it moves.
-                A deny-only card has nothing to scroll for, so it has no slot. */}
-            {!cut && slot !== 'none' && (
-                <Presence show kind="height" appear={slot === 'later'}>
-                    <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
-                        {t('prompt.scrollFirst')}
-                    </p>
-                </Presence>
-            )}
             {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
                 <div className="perm-card-args">
@@ -919,9 +892,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     />
                 </p>
             </Presence>
-            <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height">
-                {everywhereBox}
-            </Presence>
             <Presence show={offerChanges && !expired} kind="height">
                 <div className="perm-card-more">
                     <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
@@ -945,6 +915,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             </Presence>
                 {shortScreen && !expired && lastingButton}
             </div>
+            {/* Outside the scrolling rows: it says how long a yes lasts, right above the answers. */}
+            <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height" className="perm-card-option">
+                {everywhereBox}
+            </Presence>
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
@@ -979,19 +953,30 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite"><span aria-hidden="true">{t('prompt.armingWait')}</span><span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span></p> : countdown}
                     </Swap>
                 </div>
-            ) : (
-                // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
-                <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
-                    <span aria-hidden="true">{t('prompt.armingWait')}</span>
-                    <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
-                </p>
-            )}
+            ) : null}
             <Presence show={!!error} kind="height">
                 {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
             </Presence>
             <Presence show={covered && !expired} kind="height">
                 <p className="perm-card-wait is-shown" role="status" data-testid="perm-covered">{t('prompt.coveredFirst')}</p>
             </Presence>
+            </div>
+            {/* A fixed slot: the caption fades in and out, so nothing around it moves. Outside the scrolling rows,
+                drawn above them or, when the card scrolls as one, under them. */}
+            {slot !== 'none' && (
+                <Presence show kind="height" appear={slot === 'later'} className="perm-card-slot">
+                    <p className={`perm-card-scroll${more ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={more ? undefined : true}>
+                        {t('prompt.scrollFirst')}
+                    </p>
+                </Presence>
+            )}
+            {!lineTimer && (
+                // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
+                <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
+                    <span aria-hidden="true">{t('prompt.armingWait')}</span>
+                    <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
+                </p>
+            )}
         </section>
     );
 }

@@ -10450,8 +10450,8 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
             // The card opens on its first line: nothing scrolled the body, and a location line is in view.
             expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
-            // No button is cut off by the card's bottom edge.
-            const cut = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('.perm-card-actions button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent));
+            // No button is cut off by the card's bottom edge, unless the whole card scrolls as one block.
+            const cut = await page.locator('.perm-card').evaluate((card) => (card.hasAttribute('data-whole') ? [] : [...card.querySelectorAll('.perm-card-actions button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent)));
             expect(cut, 'buttons below the card').toEqual([]);
             if (name === 'file-changes') {
                 const place = page.locator('.perm-card-head').getByText(TITLE_FOLDER).first();
@@ -10468,8 +10468,6 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
             if (name === 'file-changes') {
                 await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
-                // Its explanation is in view under the list, so nothing asks to scroll for it.
-                await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
             }
             if (name === 'connector') {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
@@ -10488,7 +10486,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 for (const row of rows) expect(row, JSON.stringify(rows)).toMatchObject({ apart: true, inside: true });
             }
             // The caption is only for a body that overflows: when the card's body fits, it stays hidden.
-            const fits = await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight <= 1);
+            const fits = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('.perm-card-port, .perm-card-head, .perm-card-rest, pre')].every((el) => el.scrollHeight - el.clientHeight <= 1));
             if (fits) await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
             const shots = process.env.GAIA_VISUAL_SHOTS;
             const at = (suffix: string) => (shots ? `${shots}/titles-${name}-${locale}-${width}${suffix}.png` : info.outputPath(`titles-${name}-${locale}-${width}${suffix}.png`));
@@ -10677,6 +10675,10 @@ for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']],
         await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        // In a window too small for it, the card scrolls as one block: its answers are a scroll away.
+        await page.evaluate(() => {
+            if (document.querySelector('.perm-card[data-whole]')) document.querySelector('.perm-card-actions')!.scrollIntoView({ block: 'nearest' });
+        });
         const room = await page.evaluate(() => {
             const card = document.querySelector('.perm-card')!.getBoundingClientRect();
             const header = document.querySelector('.task-header')!.getBoundingClientRect();
@@ -10692,7 +10694,8 @@ for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']],
         const body = await page.evaluate(() => {
             const card = document.querySelector('.perm-card')!;
             const actions = card.querySelector('.perm-card-actions')!.getBoundingClientRect();
-            const skip = '.perm-card-actions, .perm-card-line, .perm-card-wait, .perm-card-error';
+            // The scroll caption sits under the buttons where the card scrolls as one.
+            const skip = '.perm-card-actions, .perm-card-line, .perm-card-wait, .perm-card-error, .perm-card-scroll';
             const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
             const bleeding: string[] = [];
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -10713,6 +10716,270 @@ for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']],
         expect(room.denyInsideCard, `Deny is whole inside the card: ${JSON.stringify(room)}`).toBe(true);
         expect(room.denyTop, JSON.stringify(room)).toBeGreaterThanOrEqual(0);
         expect(room.denyBottom, JSON.stringify(room)).toBeLessThanOrEqual(room.innerHeight);
+    });
+}
+
+const LONG_COMMAND = `python -c "${Array.from({ length: 300 }, (_, i) => `rows.append(build_row(${i}))`).join('\n')}"`;
+
+// An approval in a small window: what runs stays readable, the lasting choice and the answers are never squeezed, and the card says when there is more.
+const LONG_FOLDER = '/private/tmp/a-very-long-project-folder-name-2026';
+const LONG_ARG = 'maximum_number_of_tide_tables_to_return';
+const SMALL_CARDS: Record<string, { request: Record<string, unknown>; keep: boolean; runs: string }> = {
+    'file-save': {
+        keep: true, runs: '.perm-card-change pre',
+        request: {
+            tool: 'write_file', tool_label: 'writing file', always_scope: `write_file on files in ${LONG_FOLDER}`,
+            args: { file_path: `${LONG_FOLDER}/a.md`, content: 'High water 06:12\nLow water 12:31\nHigh water 18:40\nLow water 00:55\n' },
+        },
+    },
+    'long-command': {
+        keep: true, runs: '[data-testid="perm-command"]',
+        request: { tool: 'run_shell_command', tool_label: 'Running a command', always_scope: 'bash_execute:cmd:python', args: { command: LONG_COMMAND, working_directory: LONG_FOLDER } },
+    },
+    'connector-args': {
+        keep: false, runs: '[data-testid="perm-other-args"]',
+        request: {
+            tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', always_scope: 'tide_height',
+            args: { [LONG_ARG]: 'all of them, newest first', ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1} from the northern harbour office`])) },
+        },
+    },
+    'image-question': { keep: false, runs: '[data-testid="perm-image-question"]', request: LONG_IMAGE_CARD.request },
+    'real-path': {
+        keep: true, runs: '.perm-card-change pre',
+        request: {
+            tool: 'write_file', tool_label: 'writing file', always_scope: 'write_file on files in /Users/you/Documents',
+            args: { file_path: '/Users/you/Documents/tide-notes.md', content: 'High water 06:12\nLow water 12:31\n', _resolved_file_path: '/Volumes/Harbour/shared/2026/tide-notes.md' },
+            call_args: { file_path: '/Users/you/Documents/tide-notes.md', content: 'High water 06:12\nLow water 12:31\n' },
+        },
+    },
+};
+
+/** What the card shows right now: cut lines with no fade, overlapping text, and whether anything under the heading is out of view. */
+function readCard(card: Element) {
+    type Box = { left: number; top: number; right: number; bottom: number };
+    const title = card.querySelector('.perm-card-title')!;
+    const pinned = getComputedStyle(title).position === 'sticky';
+    const sliced: string[] = [];
+    let below = false;
+    const lines: Array<{ node: Node; text: string; box: Box }> = [];
+    const unseen = (el: Element) => {
+        for (let p: Element | null = el; p && p !== card; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (s.visibility === 'hidden' || s.opacity === '0' || p.classList.contains('visually-hidden') || p.classList.contains('perm-card-line-size')) return true;
+        }
+        return false;
+    };
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const owner = node.parentElement!;
+        const text = node.textContent!.trim();
+        if (!text || unseen(owner)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const box of range.getClientRects()) {
+            if (box.width < 1 || box.height < 1) continue;
+            const mid = (box.top + box.bottom) / 2;
+            const seen: Box = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+            for (let p: Element | null = owner; p; p = p.parentElement) {
+                const s = getComputedStyle(p);
+                if (s.display === 'contents' || (s.overflowX === 'visible' && s.overflowY === 'visible')) continue;
+                const b = p.getBoundingClientRect();
+                const fade = (edge: 'top' | 'bottom') => s.maskImage !== 'none' && parseFloat(s.getPropertyValue(`--fade-${edge}`)) > 0;
+                if (box.bottom > b.bottom + 2 && !title.contains(owner)) below = true;
+                // Only what an inner box leaves showing can be sliced by an outer one.
+                if (seen.bottom > b.bottom + 2 && seen.top < b.bottom - 2 && !fade('bottom')) sliced.push(`"${text.slice(0, 30)}" at the bottom of ${p.className}`);
+                if (seen.top < b.top - 2 && seen.bottom > b.top + 2 && !fade('top')) sliced.push(`"${text.slice(0, 30)}" at the top of ${p.className}`);
+                seen.top = Math.max(seen.top, b.top);
+                seen.bottom = Math.min(seen.bottom, b.bottom);
+            }
+            const head = owner.closest('.perm-card-head');
+            const bar = title.getBoundingClientRect();
+            if (pinned && head && head.scrollTop > 1 && !title.contains(owner) && mid < bar.bottom + 1) {
+                const faded = getComputedStyle(head).maskImage !== 'none' && parseFloat(getComputedStyle(head).getPropertyValue('--fade-top')) > 0;
+                if (box.bottom > bar.bottom + 2 && !faded) sliced.push(`"${text.slice(0, 30)}" under the heading`);
+                seen.top = Math.max(seen.top, bar.bottom);
+            }
+            if (seen.bottom - seen.top > 2) lines.push({ node, text: text.slice(0, 30), box: seen });
+        }
+    }
+    const overlaps: string[] = [];
+    for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+        const [a, b] = [lines[i], lines[j]];
+        if (a.node === b.node) continue;
+        const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (x > 2 && y > 5) overlaps.push(`"${a.text}" and "${b.text}"`);
+    }
+    return { sliced, overlaps, below };
+}
+
+/** Whether all of an element shows: inside the window and every box that clips it, and on top there. */
+function wholeInView(el: Element): boolean {
+    const box = el.getBoundingClientRect();
+    let [top, bottom, left, right] = [0, innerHeight, 0, innerWidth];
+    for (let p = el.parentElement; p; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (s.display === 'contents' || (s.overflowX === 'visible' && s.overflowY === 'visible')) continue;
+        const b = p.getBoundingClientRect();
+        [top, bottom, left, right] = [Math.max(top, b.top), Math.min(bottom, b.bottom), Math.max(left, b.left), Math.min(right, b.right)];
+    }
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1 && box.left >= left - 1 && box.right <= right + 1 && !!hit && (el.contains(hit) || hit.contains(el));
+}
+
+/** The boxes around an element that scroll and leave the heading out: each squeezes it. */
+function squeezers(el: Element): string[] {
+    const card = el.closest('.perm-card')!;
+    const title = card.querySelector('.perm-card-title')!;
+    const out: string[] = [];
+    for (let p = el.parentElement; p && p !== card.parentElement; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        // A scroller inside the card may hold a button, never one it can't show whole.
+        if (s.display !== 'contents' && s.overflowY !== 'visible' && p.scrollHeight > p.clientHeight + 1 && !p.contains(title) && p.clientHeight < el.getBoundingClientRect().height) out.push(p.className);
+    }
+    return out;
+}
+
+/** Scrolls every scrolling box of the card to a fraction of its way, the inner ones too. */
+const scrollCard = (page: Page, to: number) => page.locator('.perm-card').evaluate(async (card, to) => {
+    for (const el of [card, ...card.querySelectorAll('*')]) {
+        const s = getComputedStyle(el);
+        if (s.display !== 'contents' && /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) el.scrollTop = (el.scrollHeight - el.clientHeight) * to;
+    }
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+}, to);
+
+async function openSmallCard(page: Page, request: Record<string, unknown>, locale: string, width: number, height: number): Promise<Locator> {
+    await page.setViewportSize({ width, height });
+    await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
+    await page.locator('textarea').first().fill('Go ahead');
+    await page.keyboard.press('Enter');
+    const card = page.locator('.perm-card');
+    await expect(card.locator('.perm-card-actions')).toBeAttached();
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+    await settled(card);
+    return card;
+}
+
+for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
+    for (const locale of ['en', 'de', 'ar']) {
+        for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
+            test(`an approval in a window keeps its answers and what runs readable, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, request, locale, width, height);
+                const shots = process.env.GAIA_VISUAL_SHOTS;
+                await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}.png` : info.outputPath(`window-${name}-${locale}-${width}.png`) });
+                const hint = card.locator('.perm-card-scroll.is-shown');
+                const first = await card.evaluate(readCard);
+                expect.soft(first.sliced, 'lines sliced at first sight').toEqual([]);
+                expect.soft(first.overlaps, 'text over text').toEqual([]);
+                // The first two lines of what runs, before anything is scrolled.
+                const unread = await card.locator(runs).first().evaluate((el) => {
+                    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                    const rows: DOMRect[] = [];
+                    for (let node = walker.nextNode(); node && rows.length < 2; node = walker.nextNode()) {
+                        if (!node.textContent!.trim()) continue;
+                        const range = document.createRange();
+                        range.selectNodeContents(node);
+                        for (const box of range.getClientRects()) if (box.width > 1 && rows.every((r) => Math.abs(r.top - box.top) > 4)) rows.push(box);
+                    }
+                    // Where the heading alone leaves no room for them, the card scrolls as one and they are whole a scroll away.
+                    const card = el.closest('.perm-card')!;
+                    const hint = card.querySelector('.perm-card-slot')?.getBoundingClientRect().height ?? 0;
+                    const fits = rows.length < 2 || rows[1].bottom - card.getBoundingClientRect().top + hint + 24 <= card.getBoundingClientRect().height;
+                    if (!fits && card.hasAttribute('data-whole')) return [];
+                    return rows.slice(0, 2).filter((r) => {
+                        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                        let shown = r.top >= 0 && r.bottom <= innerHeight && !!hit && el.contains(hit);
+                        for (let p: Element | null = el; p; p = p.parentElement) {
+                            const s = getComputedStyle(p);
+                            if (s.display === 'contents' || (s.overflowX === 'visible' && s.overflowY === 'visible')) continue;
+                            const b = p.getBoundingClientRect();
+                            if (r.top < b.top - 2 || r.bottom > b.bottom + 2) shown = false;
+                        }
+                        return !shown;
+                    }).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`);
+                });
+                expect.soft(unread, 'first lines of what runs, out of view at first sight').toEqual([]);
+                // The hint is there exactly when something under the heading is out of view.
+                await expect.soft(hint, `something is out of view: ${first.below}`).toHaveCount(first.below ? 1 : 0);
+                if (first.below) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
+                await expect.soft(card.getByTestId('perm-everywhere')).toHaveCount(keep ? 1 : 0);
+                const wanted = [...(await card.locator('.perm-card-everywhere').all()), ...(await card.locator('.perm-card-actions button, [data-testid="perm-always"]').all())];
+                for (const one of wanted) {
+                    await one.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+                    const where = await one.evaluate((el) => {
+                        const port = el.closest('.perm-card-port, .perm-card-rest')!.getBoundingClientRect();
+                        const box = el.getBoundingClientRect();
+                        return [box.top, box.bottom, port.top, port.bottom].map(Math.round).join(' ');
+                    });
+                    expect.soft(await one.evaluate(wholeInView), `whole once scrolled to (${where}): ${await one.innerText()}`).toBe(true);
+                    expect.soft(await one.evaluate(squeezers), `squeezed: ${await one.innerText()}`).toEqual([]);
+                }
+                for (const to of [0.5, 1]) {
+                    await scrollCard(page, to);
+                    const now = await card.evaluate(readCard);
+                    expect.soft(now.sliced, `lines sliced at ${to}`).toEqual([]);
+                    expect.soft(now.overlaps, `text over text at ${to}`).toEqual([]);
+                }
+                await expect.soft(hint, 'the hint goes once scrolled to the end').toHaveCount(0);
+                await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}-end.png` : info.outputPath(`window-${name}-${locale}-${width}-end.png`) });
+                // Keyboard focus brings what it lands on into view.
+                await scrollCard(page, 0);
+                await card.focus();
+                const stops = await card.locator('button, input, pre[tabindex]').count();
+                for (let i = 0; i < stops; i++) {
+                    await page.keyboard.press('Tab');
+                    const at = await page.evaluate((fn) => {
+                        const el = document.activeElement!;
+                        // A scrolling box of what runs can be taller than the card: its start is what must show.
+                        const port = el.closest('.perm-card-port, .perm-card-head');
+                        const tall = el.tagName === 'PRE' && !!port && el.getBoundingClientRect().height > (el.closest('.perm-card-port')?.getBoundingClientRect().height || port.getBoundingClientRect().height) - 24;
+                        const top = el.getBoundingClientRect().top;
+                        const shown = tall ? top >= 0 && top < innerHeight : (new Function(`return ${fn}`)() as (el: Element) => boolean)(el);
+                        return { inCard: !!el.closest('.perm-card'), shown, what: el.textContent || el.outerHTML.slice(0, 80) };
+                    }, wholeInView.toString());
+                    if (at.inCard) expect.soft(at.shown, `focused but out of view: ${at.what}`).toBe(true);
+                }
+                // A heading taller than three lines goes with the body instead of holding the top.
+                const title = await card.locator('.perm-card-title').evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight), position: getComputedStyle(el).position }));
+                if (title.height > title.line * 3 + 2) expect.soft(title.position, 'a tall heading is not pinned').not.toBe('sticky');
+                // A name too long to sit beside its value stands above it.
+                if (name === 'connector-args') {
+                    const long = card.getByTestId('perm-other-args').locator('dt').filter({ hasText: LONG_ARG });
+                    expect.soft(await long.evaluate((dt) => dt.nextElementSibling!.getBoundingClientRect().top - dt.getBoundingClientRect().bottom), 'the value is under its long name').toBeGreaterThanOrEqual(-1);
+                }
+                if (name === 'real-path' && locale === 'ar') {
+                    const tones = await card.getByTestId('perm-real-path').evaluate((el) => {
+                        const [amber, gray] = ['var(--accent-yellow)', 'var(--text-secondary)'].map((color) => {
+                            const probe = document.createElement('i');
+                            probe.style.color = color;
+                            el.append(probe);
+                            const drawn = getComputedStyle(probe).color;
+                            probe.remove();
+                            return drawn;
+                        });
+                        return { amber, gray, gloss: getComputedStyle(el.querySelector('.i18n-gloss')!).color, label: getComputedStyle(el.querySelector('.perm-card-real')!).color };
+                    });
+                    expect.soft(tones.label, 'the label stays amber').toBe(tones.amber);
+                    expect.soft(tones.gloss, 'its gloss is gray').toBe(tones.gray);
+                }
+            });
+        }
+    }
+}
+
+// Scrolling the one block takes the heading out of view; that is not something covering the card.
+for (const locale of ['en', 'ar']) {
+    test(`Allow still answers once a card that scrolls as one is scrolled to its buttons (${locale} 320, dark)`, async ({ page }) => {
+        const answered: string[] = [];
+        const card = await openSmallCard(page, SMALL_CARDS['file-save'].request, locale, 320, 568);
+        await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+        await expect(card).toHaveAttribute('data-whole', '');
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await card.locator('.perm-btn.is-primary').evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+        await card.locator('.perm-btn.is-primary').click();
+        await expect.poll(() => answered.length).toBe(1);
+        await expect(card.getByTestId('perm-covered')).toHaveCount(0);
     });
 }
 
@@ -11653,7 +11920,9 @@ for (const locale of ['ar', 'en']) {
             const note = page.getByTestId('perm-cut-short');
             await expect(note).toBeVisible();
             await expect(note).toBeInViewport();
-            await expect(page.getByTestId('perm-more-below')).toHaveCount(0);
+            // The scroll caption shows exactly while part of the card is out of view, on a deny-only card too.
+            const out = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('.perm-card-port, .perm-card-head, .perm-card-rest, pre')].some((el) => el.scrollHeight - el.clientHeight - el.scrollTop > 1));
+            await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(out ? 1 : 0);
             // Only part of the script shows, so the card offers Deny alone.
             await expect(page.locator('.perm-card-actions .perm-btn')).toHaveCount(1);
             await expect(page.locator('.perm-btn.is-primary')).toHaveCount(0);
@@ -11775,8 +12044,6 @@ for (const locale of ['ar', 'en'] as const) {
         await shot(page, `permission-unchecked-native-${locale}`);
     });
 }
-
-const LONG_COMMAND = `python -c "${Array.from({ length: 300 }, (_, i) => `rows.append(build_row(${i}))`).join('\n')}"`;
 
 for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['ar', false]] as const) {
     test(`a very long command leaves the prompt's buttons and the composer on screen (${withNote ? 'risk note' : 'no note'}, ${locale})`, async ({ page }) => {
@@ -17931,8 +18198,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
         await shot(page, `permission-keep-label-${locale}`);
         expect(seen.label, 'label clips its own content').toBe(true);
         expect(seen.text, 'label text clips its own content').toBe(true);
-        // seen.cut names a scroller that squeezes the label (perm-card-rest); that budget is Mobile's, so it is reported, not asserted.
-        if (seen.cut.length) test.info().annotations.push({ type: 'label-squeezed', description: seen.cut.join('; ') });
+        expect(seen.cut, 'label squeezed by a box around it').toEqual([]);
         if (locale === 'ar') {
             expect(seen.gloss, 'the English gloss is missing').not.toBeNull();
             expect(seen.gloss!.shown).toBe(true);
@@ -18201,7 +18467,8 @@ async function cardShowsAll(page: Page): Promise<void> {
         const slot = await caption.boundingBox();
         // The question stays in view at the top while the body scrolls.
         await expect(card.locator('.perm-card-title')).toBeInViewport();
-        await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        // To the end of the body and of the rows under it.
+        await card.evaluate((el) => { for (const box of el.querySelectorAll('.perm-card-head, .perm-card-rest, pre')) box.scrollTop = box.scrollHeight; });
         await expect(caption).not.toHaveClass(/is-shown/);
         expect(await caption.boundingBox(), 'the caption slot moved').toEqual(slot);
         const [title, body] = [(await card.locator('.perm-card-title').boundingBox())!, (await head.boundingBox())!];

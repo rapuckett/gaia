@@ -17,6 +17,8 @@
 
 .perm-card {
     --perm-caption-h: calc(13px * 1.4);
+    /* A pinned heading's height, set by useCardFit: the body's top fade starts below it. */
+    --perm-pinned: 0px;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -32,14 +34,53 @@
     overflow: hidden;
 }
 
-.perm-card-head {
+/* The body scrolls inside the card, down to its heading and the first lines of what runs (useCardFit sets that floor).
+   Where the room can't hold that and the rows under it, the card scrolls as one block instead. */
+.perm-card-port {
+    display: contents;
+}
+
+.perm-card[data-whole] > .perm-card-port {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+    /* Clear of the fades where the box has room; a short one needs every line for what Tab lands on. */
+    scroll-padding-block: clamp(0px, calc(50% - 64px), 24px);
+}
+
+.perm-card-port > * {
+    flex-shrink: 0;
+    order: 2;
+}
+
+.perm-card-slot {
+    order: 1;
+}
+
+.perm-card-port > .perm-card-head {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     min-height: 0;
-    /* The body gives up its height before the rows under it, so "Scroll to see what this does." is never cut. */
+    /* The body gives up its height before the rows under it. */
     flex-shrink: 1000;
+    order: 0;
     overflow-y: auto;
+    scroll-padding-bottom: 24px;
+}
+
+.perm-card-port > .perm-card-rest {
+    flex-shrink: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scroll-padding-block: 24px;
+}
+
+.perm-card[data-whole] > .perm-card-port > :is(.perm-card-head, .perm-card-rest) {
+    flex-shrink: 0;
+    overflow: visible;
 }
 
 .perm-card-icon {
@@ -71,6 +112,10 @@
 /* Only the words are marked: the path reads like the one it corrects. */
 .perm-card-real {
     color: var(--accent-yellow);
+}
+
+.perm-card .perm-card-real .i18n-gloss.i18n-gloss {
+    color: var(--text-secondary);
 }
 
 .perm-card code {
@@ -179,6 +224,10 @@
 
 .perm-card-facts dt {
     color: var(--text-secondary);
+}
+
+.perm-card-listed > .is-long {
+    grid-column: 1 / -1;
 }
 
 .perm-card-facts dd {
@@ -405,10 +454,6 @@
     unicode-bidi: isolate;
 }
 
-.perm-card-run.has-more {
-    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
-}
-
 /* A "›" opens each real line, so a wrapped line can't pass for a new one. */
 .perm-run-line {
     display: block;
@@ -429,32 +474,14 @@
     font-size: 12px;
 }
 
-/* A long card keeps room for the location line and the first rows (9rem, less on a short screen). Past that the body and the button row scroll inside their own boxes, so nothing shows below the buttons. */
-.perm-card-head.has-more {
-    min-height: clamp(6rem, calc(var(--perm-room) - 14rem), 9rem);
-}
-
 .perm-card-rest {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-height: 0;
-    overflow-y: auto;
-}
-
-.perm-card > .swap:has(.perm-card-actions) {
-    flex-shrink: 0.01;
-    min-height: 0;
-    overflow-y: auto;
 }
 
 /* On a short screen the primary button and Deny share one pinned row; the secondary button scrolls with the body. */
 @media (max-height: 700px) {
-    .perm-card > .swap:has(.perm-card-actions) {
-        flex-shrink: 0;
-        overflow: visible;
-    }
-
     .perm-card-actions {
         flex-wrap: nowrap;
     }
@@ -470,20 +497,31 @@
     }
 }
 
-/* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
-.perm-card-head.has-more {
-    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+/* A scrolling box fades at each edge with more past it, so no line is sliced; a caption says there is more. */
+.perm-card [data-more-above],
+.perm-card [data-more-below] {
+    --fade-from: 0px;
+    --fade-top: 0px;
+    --fade-bottom: 0px;
+    mask-image: linear-gradient(to bottom, black var(--fade-from), transparent var(--fade-from), black calc(var(--fade-from) + var(--fade-top)), black calc(100% - var(--fade-bottom)), transparent);
+}
+
+.perm-card [data-more-above] {
+    --fade-top: 24px;
+}
+
+.perm-card [data-more-below] {
+    --fade-bottom: 24px;
 }
 
 /* A fade over a whole row, so the last visible file name fades out instead of being cut through. */
-.perm-card-head.has-more:has(.perm-files) {
-    mask-image: linear-gradient(to bottom, black calc(100% - 44px), transparent);
+.perm-card .perm-card-head[data-more-below]:has(.perm-files) {
+    --fade-bottom: 44px;
 }
 
-/* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
-.perm-card:has([data-testid="perm-tool-rows"]) {
-    --perm-room: 75vh;
-    max-height: min(75vh, var(--perm-room));
+/* Under a pinned heading the fade starts below it, not over it. */
+.perm-card .perm-card-head[data-more-above]:not([data-loose]) {
+    --fade-from: var(--perm-pinned);
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
@@ -498,6 +536,11 @@
 .perm-card-timer {
     position: sticky;
     top: 0;
+}
+
+/* A tall heading, or a card scrolling as one block, pins nothing. */
+.perm-card-head[data-loose] :is(.perm-card-title, .perm-card-icon, .perm-card-timer) {
+    position: static;
 }
 
 .perm-card-scroll {

@@ -229,10 +229,10 @@ describe('a card body taller than the card', () => {
         expect(caption).toHaveTextContent('Scroll to see what this does.');
         expect(caption).toHaveClass('is-shown');
         expect(caption).not.toHaveAttribute('aria-hidden');
-        expect(head).toHaveClass('has-more');
+        expect(head).toHaveAttribute('data-more-below');
         top = 400;
         act(() => { head.dispatchEvent(new Event('scroll')); });
-        expect(head).not.toHaveClass('has-more');
+        expect(head).not.toHaveAttribute('data-more-below');
         // The same slot stays, faded out, so nothing below it moves.
         expect(screen.getByTestId('perm-more-below')).toBe(caption);
         expect(caption).not.toHaveClass('is-shown');
