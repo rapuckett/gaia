@@ -53,3 +53,9 @@
         align-items: center;
     }
 }
+
+/* A language's English gloss takes its own line after the whole sentence. */
+.quiet-note-chip .i18n-gloss.i18n-gloss,
+.quiet-note-detail > .i18n-gloss.i18n-gloss {
+    display: block;
+}
