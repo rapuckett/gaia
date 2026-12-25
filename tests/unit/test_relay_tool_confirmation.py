@@ -23,6 +23,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from gaia.agents.base.call_risk import SCRIPT_ARG
+from gaia.agents.base.tool_grants import RISK_NOTE_ARG, SITE_ARG
 from gaia.daemon.sidecars.errors import SidecarError, SidecarHTTPError
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.database import ChatDatabase
@@ -34,6 +36,7 @@ from gaia.ui.sidecar.profiles import (
     confirmations_supported,
 )
 from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.sse_translation import PROMPT_ONLY_ARGS
 
 pytestmark = pytest.mark.allow_network
 
@@ -142,6 +145,88 @@ class TestRelayMapsAnswerableConfirmation:
             handler, {"type": "status", "message": "timed out"}, GAIA_PROFILE, True
         )
         assert not handler.relay_confirmation_pending()
+
+
+class TestReservedArgumentNames:
+    """Names GAIA keeps for its prompts mean something only from ``prompt_context``."""
+
+    @staticmethod
+    def _event(**fields):
+        return {**_CONFIRM, "args": {"file_path": "notes.md"}, **fields}
+
+    @pytest.mark.parametrize("name", sorted(PROMPT_ONLY_ARGS))
+    def test_a_call_that_uses_one_is_refused_without_a_card(self, name):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = self._event(args={"file_path": "notes.md", name: "shown text"})
+
+        assert relay._dispatch_one(handler, event, GAIA_PROFILE, True, True) is False
+
+        assert proxy.decisions == [("r1", "deny", "c-1")]
+        assert not handler.relay_confirmation_pending()
+        events = _drain(handler)
+        assert [e for e in events if e["type"] == "permission_request"] == []
+        [said] = [e for e in events if e["type"] == "status"]
+        assert said["status"] == "warning"
+        assert name in said["message"] and "write_file" in said["message"]
+
+    def test_one_in_the_checked_values_is_refused_too(self):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = self._event(
+            prompt_context={"shown_args": {"title": "Lunch", RISK_NOTE_ARG: "fine"}}
+        )
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        assert proxy.decisions == [("r1", "deny", "c-1")]
+        assert all(e["type"] != "permission_request" for e in _drain(handler))
+
+    @pytest.mark.parametrize("name", sorted(PROMPT_ONLY_ARGS))
+    def test_with_no_live_run_to_answer_the_card_is_deny_only(self, name):
+        """Nothing can carry the refusal, so the card shows and can't be allowed."""
+        handler = _relaying_handler(None, run_id=None)
+        event = self._event(args={"file_path": "notes.md", name: "shown text"})
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["type"] == "permission_request"
+        assert card["args"] == {"file_path": "notes.md"}
+        assert card["args_truncated"] is True
+        assert "always_scope" not in card
+        assert handler.relay_deny_only("c-1")
+
+    @pytest.mark.parametrize("name", sorted(PROMPT_ONLY_ARGS))
+    def test_a_saved_grant_does_not_answer_it(self, name, monkeypatch):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = self._event(args={"file_path": "notes.md", name: "shown text"})
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        assert proxy.decisions == [("r1", "deny", "c-1")]
+
+    def test_gaias_own_values_still_reach_the_card(self):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        script = {"text": "print(1)", "hidden_lines": 0}
+        event = self._event(
+            prompt_context={
+                "risk_note": "Writes outside the chat.",
+                "site": "https://example.com",
+                "script": script,
+            }
+        )
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["args"] == {
+            "file_path": "notes.md",
+            RISK_NOTE_ARG: "Writes outside the chat.",
+            SITE_ARG: "https://example.com",
+            SCRIPT_ARG: script,
+        }
+        assert "args_truncated" not in card
+        assert proxy.decisions == []
 
 
 # ── Handler: binding the answer to the prompt shown ────────────────────────
