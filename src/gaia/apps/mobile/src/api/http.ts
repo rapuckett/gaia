@@ -1002,6 +1002,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
                 stream: true,
                 ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}),
                 ...(options?.replaceFrom != null ? { replace_from: options.replaceFrom } : {}),
+                ...(options?.imagesAllowed?.length ? { images_allowed: options.imagesAllowed } : {}),
             };
             return streamTurn('POST', ENDPOINTS.chatSend, body, 'send', SEND_HEADER_TIMEOUT_MS, options?.signal);
         },

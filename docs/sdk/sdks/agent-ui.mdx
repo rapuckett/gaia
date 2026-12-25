@@ -4455,7 +4455,9 @@ release.
     loopback, a private range, or a public address. They are `null` for a host
     name such as `studio.local`, which is never looked up, for link-local,
     `100.64.0.0/10` and wildcard addresses, and for every other provider. The
-    address is never sent. With an unreadable config, `model` is
+    address is never sent. `takes_images_allowed` is `true` when
+    `POST /api/chat/send` takes `images_allowed`; an older PC leaves it out.
+    With an unreadable config, `model` is
     `null` and `config_error` says why. On the first call of a backend run it also
     restores `last_model` from `~/.gaia/config.json`; `restore.status` is
     `restored`, `failed` (with the reason — another model is never switched in

@@ -757,7 +757,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
                     {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(notification.summary!, true)} /></bdi></p>}
-                    {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
+                    {freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>

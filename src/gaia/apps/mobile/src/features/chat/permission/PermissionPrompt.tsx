@@ -25,6 +25,8 @@ import {
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
     formatCountdown,
+    imageNoteText,
+    imageReader,
     mcpAlwaysLabel,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
@@ -743,6 +745,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const heldNote = heldWords(markedNote);
     const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t);
     const outsidePath = outsideFolderPath(riskNote);
+    const imageNote = imageNoteText(imageReader(prompt), t, markName);
     // A web read runs in no folder, so its card names none.
     const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
@@ -787,7 +790,9 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
     const others = asked || exactText || calendar ? null : unshownArgs(args, known);
-    const othersText = others ? shownExact(argsText(others)) : '';
+    // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments.
+    const imageQuestion = imageReader(prompt) && others && Object.keys(others).length === 1 && typeof others.question === 'string' ? others.question : '';
+    const othersText = imageQuestion ? shownProse(imageQuestion) : others ? shownExact(argsText(others)) : '';
     const mail = exactText ? splitMailHeader(exactText) : null;
     const names = toolNames(prompt);
     // The summary, when it is all there is to show.
@@ -804,8 +809,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         detailCoded ||
         automationHidden ||
         calendarHidden ||
-        [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
-        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, others].some(unseenExact) ||
+        [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : '', imageQuestion].some(unseen) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, imageQuestion ? null : others].some(unseenExact) ||
         // A name among them shows codes for more than the rest does.
         HAS_CODE.test(othersText) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
@@ -821,7 +826,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const warnings: CallWarning[] = [];
     if (cut) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t('prompt.cutShort') });
     if (riskNote) {
-        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
+        warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -842,7 +847,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, imageQuestion,
         shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -1065,7 +1070,8 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                 ) : null,
             )}
             {part('change', asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : fileChange(args) ? <ChangePreview args={args} whole={sheet} /> : null)}
-            {part('others', othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null)}
+            {facts.imageQuestion ? caption(t('prompt.image.asks')) : null}
+            {part('others', othersText ? <Exact text={othersText} boxed={sheet} code={!facts.imageQuestion} prose={!!facts.imageQuestion} testID="perm-other-args" /> : null)}
         </Stack>
     );
 });

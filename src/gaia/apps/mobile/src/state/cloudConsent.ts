@@ -6,7 +6,7 @@ import { create } from 'zustand';
 
 import type { ModelPlace } from './cloudConsentPrompt';
 
-// Phone-only: the cloud providers the person allowed for each paired PC. Never sent anywhere or logged.
+// The cloud providers the person allowed for each paired PC. Sent only to the PC they were given for, by id (`imageYeses`), and never logged.
 const KEY = 'gaia:cloud-consent';
 
 /** Provider names by provider id, by PC (`pcOf`). */
@@ -78,6 +78,17 @@ export function isCloudAllowed(pc: string, provider: string): boolean {
 /** Whether the person let this provider read the images of this chat, since the app started. */
 export function isImagesYesInChat(pc: string, chat: string, provider: string): boolean {
     return own(own(useCloudConsentStore.getState().imageReaders, pc), chat)?.includes(provider) ?? false;
+}
+
+/** What a PC takes in one message (`ChatRequest.images_allowed`). */
+const MAX_YESES = 64;
+const MAX_YES_LENGTH = 128;
+
+/** Every provider that may read images in this chat: those with a yes in it, then those allowed for whole chats on this PC. */
+export function imageYeses(pc: string, chat: string): string[] {
+    const { allowed, imageReaders } = useCloudConsentStore.getState();
+    const yeses = new Set([...(own(own(imageReaders, pc), chat) ?? []), ...Object.keys(own(allowed, pc) ?? {})]);
+    return [...yeses].filter((key) => key.length <= MAX_YES_LENGTH).slice(0, MAX_YESES);
 }
 
 export function allowImagesInChat(pc: string, chat: string, provider: string): void {

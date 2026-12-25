@@ -13,6 +13,7 @@ import asyncio
 import contextvars
 import json
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -481,24 +482,26 @@ def test_a_yes_in_this_process_ends_at_stop_and_with_the_run():
 # ── Which yes matches which reader ─────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "provider, network, key",
-    [
-        ("fireworks", None, "fireworks"),
-        ("amd", None, "amd"),
-        ("claude", None, "claude"),
-        ("venice", "internet", "venice"),
-        ("venice", "this_pc", "venice@this_pc"),
-        ("venice", "local_network", "venice@local_network"),
-        ("venice", None, "venice@unplaced"),
-    ],
-)
-def test_the_key_is_the_one_the_phone_keeps(monkeypatch, provider, network, key):
-    monkeypatch.setattr(providers, "provider_network", lambda _p: network)
-    place = InferenceLocation(provider, f"{provider}.m", remote=True)
+# The phone's tests read the same cases (cloud-consent/imageYeses.test.ts).
+_KEYS = json.loads(
+    (Path(__file__).parents[3] / "fixtures" / "image_consent_cases.json").read_text(
+        encoding="utf-8"
+    )
+)["keys"]
+
+
+@pytest.mark.parametrize("case", _KEYS, ids=lambda c: c["name"])
+def test_the_key_is_the_one_the_phone_keeps(monkeypatch, case):
+    provider, key = case["provider"] or "", case["key"]
+    monkeypatch.setattr(providers, "provider_network", lambda _p: case["network"])
+    place = (
+        None
+        if case["remote"] is None
+        else InferenceLocation(provider, f"{provider}.m", remote=case["remote"])
+    )
     assert consent_key(place) == key
-    assert is_agreed(place, [key])
     assert not is_agreed(place, None)
+    assert is_agreed(place, [key]) is (key is not None)
     others = {"venice", "venice@this_pc", "venice@local_network", "venice@unplaced"}
     assert not is_agreed(place, others - {key})
 
