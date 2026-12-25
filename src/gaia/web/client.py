@@ -1351,6 +1351,7 @@ class WebClient:
         filename: str = None,
         max_size: int = None,
         on_path_resolved=None,
+        should_stop: Optional[Callable[[], bool]] = None,
     ) -> dict:
         """Download a file from URL to local disk.
 
@@ -1375,10 +1376,12 @@ class WebClient:
             on_path_resolved: Optional callable invoked with the resolved
                 destination ``Path`` before the file is created. Raise from it
                 to refuse the download.
+            should_stop: Polled up to the moment the file is saved, so a turn's
+                Stop counts before the agent has given up on the tool.
 
         Raises:
-            ToolCancelled: The agent stopped waiting for the tool that asked;
-                no partial file is left.
+            ToolCancelled: The agent stopped waiting for the tool that asked,
+                or ``should_stop`` returned True; no partial file is left.
         """
         max_size = max_size or self._max_download_size
 
@@ -1387,12 +1390,30 @@ class WebClient:
         self._rate_limit_wait(domain)
         with _Deadline(self._download_deadline, url, "download") as deadline:
             return self._download_within(
-                url, save_dir, filename, max_size, on_path_resolved, deadline
+                url,
+                save_dir,
+                filename,
+                max_size,
+                on_path_resolved,
+                should_stop,
+                deadline,
             )
 
     def _download_within(
-        self, url, save_dir, filename, max_size, on_path_resolved, deadline
+        self,
+        url,
+        save_dir,
+        filename,
+        max_size,
+        on_path_resolved,
+        should_stop,
+        deadline,
     ) -> dict:
+        def check_stop() -> None:
+            raise_if_cancelled()
+            if should_stop is not None and should_stop():
+                raise ToolCancelled()
+
         # Stream the download
         response = self._send_hop(
             deadline,
@@ -1486,7 +1507,7 @@ class WebClient:
         if on_path_resolved is not None:
             try:
                 on_path_resolved(save_path)
-                raise_if_cancelled()
+                check_stop()
             except BaseException:
                 response.close()
                 raise
@@ -1516,7 +1537,7 @@ class WebClient:
         try:
             with part_file as f:
                 for chunk in self._read_chunks(response, deadline):
-                    raise_if_cancelled()
+                    check_stop()
                     downloaded += len(chunk)
                     if downloaded > max_size:
                         raise ValueError(
@@ -1529,7 +1550,7 @@ class WebClient:
                     f"Refusing to overwrite existing file: {save_path}. "
                     f"It appeared while the download was in flight."
                 )
-            raise_if_cancelled()
+            check_stop()
             os.replace(part_path, save_path)
         except BaseException:
             part_path.unlink(missing_ok=True)

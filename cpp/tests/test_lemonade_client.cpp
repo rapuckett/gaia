@@ -4,6 +4,7 @@
 // Unit tests for LemonadeClient — no running server required.
 
 #include <gtest/gtest.h>
+#include <gaia/agent.h>
 #include <gaia/lemonade_client.h>
 
 #include "hardware_facts.h"
@@ -1849,6 +1850,50 @@ TEST(LemonadeClientLoadParity, UnloadsAndSettlesBeforeGrowingContextSize) {
     EXPECT_EQ(srv.loadBodies[0].value("llamacpp_args", ""), LEMONADE_CHAT_LLAMACPP_ARGS);
 }
 
+TEST(LemonadeClientLoadParity, ANameTwoModelsShareIsNotLoaded) {
+    TempGaiaConfig cfg;
+    LoadParityMockServer srv;
+    const json first = {{"id", "Mine-GGUF"}, {"recipe", "llamacpp"}, {"size", 1.0}};
+    const json second = {{"id", "Mine-GGUF"}, {"recipe", "llamacpp"}, {"size", 6.2}};
+    srv.models = {{"data", json::array({first, second})}};
+    LemonadeClient c(LemonadeClientConfig{srv.baseUrl()});
+    try {
+        c.loadModel("user.Mine-GGUF", 65536);
+        ADD_FAILURE() << "one of the two was loaded";
+    } catch (const std::exception& e) {
+        EXPECT_NE(std::string(e.what()).find("lists more than one model called Mine-GGUF"), std::string::npos)
+            << e.what();
+        EXPECT_EQ(errorKindOf(e), "model_missing");
+    }
+    EXPECT_TRUE(srv.loadBodies.empty());
+
+    {
+        std::lock_guard<std::mutex> lk(srv.mu);
+        srv.models = {{"data", json::array({first})}};
+    }
+    c.loadModel("user.Mine-GGUF", 65536);
+    ASSERT_EQ(srv.loadBodies.size(), 1u);
+    EXPECT_EQ(srv.loadBodies[0].value("model_name", ""), "user.Mine-GGUF");
+    EXPECT_EQ(srv.loadBodies[0].value("llamacpp_args", ""), LEMONADE_CHAT_LLAMACPP_ARGS);
+}
+
+TEST(LemonadeClientLoadParity, ANameTwoModelsShareLeavesTheLoadedModelInPlace) {
+    TempGaiaConfig cfg;
+    LoadParityMockServer srv;
+    srv.health = {
+        {"status", "ok"},
+        {"all_models_loaded",
+         json::array({{{"model_name", "Mine-GGUF"},
+                       {"recipe", "llamacpp"},
+                       {"recipe_options", {{"ctx_size", 16384}}}}})},
+    };
+    srv.models = {{"data", json::array({{{"id", "Mine-GGUF"}, {"recipe", "llamacpp"}, {"size", 1.0}},
+                                        {{"id", "Mine-GGUF"}, {"recipe", "llamacpp"}, {"size", 6.2}}})}};
+    LemonadeClient c(LemonadeClientConfig{srv.baseUrl()});
+    EXPECT_THROW(c.ensureModelLoaded("user.Mine-GGUF", 65536), ModelNotListed);
+    EXPECT_TRUE(srv.callOrder.empty()) << "nothing was unloaded or loaded";
+}
+
 TEST(LemonadeClientLoadParity, UnloadSettleTimeoutFailsLoudly) {
     TempGaiaConfig cfg;
     LoadParityMockServer srv;
@@ -1960,6 +2005,63 @@ TEST(HostedContextWindow, AModelGetsTheWindowItsCatalogueListsCappedByTheUser) {
     EXPECT_EQ(hostedContextWindow(client, "big.model"), 65536);
     EXPECT_EQ(hostedContextWindow(client, "small.model"), 32768);
     EXPECT_EQ(hostedContextWindow(client, "missing.model"), 65536);
+}
+
+TEST(CatalogEntry, AUserAddedModelIsFoundWithOrWithoutItsPrefix) {
+    const json listed = json::parse(R"({"data":[{"id":"Mine-GGUF","size":1},{"id":"user.Other-GGUF","size":2}]})");
+    for (const char* id : {"Mine-GGUF", "user.Mine-GGUF", "USER.mine-gguf"}) {
+        const json* entry = findCatalogEntry(listed, id);
+        ASSERT_TRUE(entry) << id;
+        EXPECT_EQ((*entry)["id"], "Mine-GGUF") << id;
+    }
+    ASSERT_TRUE(findCatalogEntry(listed, "Other-GGUF"));
+    EXPECT_FALSE(findCatalogEntry(listed, "user.Missing-GGUF"));
+    EXPECT_FALSE(findCatalogEntry(listed, ""));
+    EXPECT_FALSE(findCatalogEntry(json("no list"), "Mine-GGUF"));
+}
+
+TEST(CatalogEntry, TheExactIdWinsAndATieBetweenOthersIsNoMatch) {
+    const json both = json::parse(R"({"data":[{"id":"Mine-GGUF"},{"id":"user.Mine-GGUF"}]})");
+    EXPECT_EQ((*findCatalogEntry(both, "Mine-GGUF"))["id"], "Mine-GGUF");
+    EXPECT_EQ((*findCatalogEntry(both, "user.Mine-GGUF"))["id"], "user.Mine-GGUF");
+    EXPECT_FALSE(findCatalogEntry(both, "mine-gguf"));
+}
+
+// A built-in X and an added user.X can both be listed as X.
+TEST(CatalogEntry, TwoDifferentEntriesUnderOneNameAreNoMatchAndTwoEqualOnesAre) {
+    const json different = json::parse(
+        R"({"data":[{"id":"Mine-GGUF","downloaded":true},{"id":"Mine-GGUF","downloaded":false}]})");
+    EXPECT_FALSE(findCatalogEntry(different, "user.Mine-GGUF"));
+    EXPECT_TRUE(findCatalogEntry(different, "Mine-GGUF")) << "the exact id still wins";
+    const json equal = json::parse(
+        R"({"data":[{"id":"Mine-GGUF","downloaded":true},{"id":"Mine-GGUF","downloaded":true}]})");
+    const json* entry = findCatalogEntry(equal, "user.Mine-GGUF");
+    ASSERT_TRUE(entry);
+    EXPECT_EQ((*entry)["id"], "Mine-GGUF");
+}
+
+TEST(CatalogEntry, ASharedNameIsExplainedWithAWayOut) {
+    const std::string start = "The model server lists more than one model called Mine-GGUF, so GAIA can't tell "
+                              "which one you mean. ";
+    const json sameId = json::parse(R"({"data":[{"id":"Mine-GGUF","size":1},{"id":"Mine-GGUF","size":2}]})");
+    EXPECT_EQ(sharedModelNameError(sameId, "user.Mine-GGUF"), start + "Remove or rename one of them.");
+    EXPECT_EQ(sharedModelNameError(sameId, "Mine-GGUF"), "") << "the exact id is chosen";
+    const json twoIds = json::parse(R"({"data":[{"id":"Mine-GGUF"},{"id":"user.Mine-GGUF"}]})");
+    EXPECT_EQ(sharedModelNameError(twoIds, "mine-gguf"),
+              start + "Use one of these names exactly as listed: Mine-GGUF, user.Mine-GGUF.");
+    for (const char* named : {"Mine-GGUF", "user.Mine-GGUF"}) EXPECT_TRUE(findCatalogEntry(twoIds, named)) << named;
+    EXPECT_EQ(sharedModelNameError(twoIds, "Missing-GGUF"), "");
+    EXPECT_EQ(sharedModelNameError(json("no list"), "Mine-GGUF"), "");
+}
+
+TEST(CatalogEntry, TheServersFiguresAreReadUnderTheSavedName) {
+    TempGaiaConfig noCap;
+    bench::MockLlmServer mock;
+    mock.setModelsList(R"({"data":[{"id":"Mine-GGUF","recipe":"llamacpp","max_context_window":40960}]})");
+    LemonadeClient client(LemonadeClientConfig{mock.baseUrl(), "user.Mine-GGUF", 4096, false});
+    const auto entry = catalogEntry(client, "user.Mine-GGUF");
+    ASSERT_TRUE(entry && entry->is_object());
+    EXPECT_EQ((*entry)["max_context_window"], 40960);
 }
 
 TEST(HostedContextWindow, ACatalogueThatCannotBeReadGivesTheDefault) {

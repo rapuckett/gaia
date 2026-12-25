@@ -233,7 +233,7 @@ class TestRefusalsAreNotStored:
         validator = PathValidator(allowed_paths=[str(allowed)])
 
         class _Client:
-            def download(self, url, save_dir, filename, on_path_resolved):
+            def download(self, url, save_dir, filename, on_path_resolved, should_stop):
                 on_path_resolved(Path(save_dir) / "credentials.json")
                 raise AssertionError("the screen must refuse first")
 

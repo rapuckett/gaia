@@ -598,7 +598,7 @@ bool StdioServer::askForPath(const std::string& path) {
     else if (fs::is_regular_file(fs::u8path(path), ec)) args["kind"] = "file";
     // Asked inside a turn, so the turn's stop or time limit ends the wait.
     const bool granted = events_->requestConfirmation(kPathAccessPrompt, args, [this] {
-        return agent_.isCancelled();
+        return agent_.turnOver();
     }) == ToolConfirmResult::ALLOW_ONCE;
     if (!granted) declinedPaths_.insert(path);
     return granted;
@@ -609,7 +609,7 @@ ToolConfirmResult StdioServer::askToRead(const std::vector<std::string>& files, 
     if (files.size() > 1) args = {{"paths", files}, {"kind", "files"}};
     readGrant_ = grant;
     const ToolConfirmResult answer =
-        events_->requestConfirmation(kPathAccessPrompt, args, [this] { return agent_.isCancelled(); });
+        events_->requestConfirmation(kPathAccessPrompt, args, [this] { return agent_.turnOver(); });
     readGrant_.clear();
     if (answer != ToolConfirmResult::ALLOW_ONCE && answer != ToolConfirmResult::ALWAYS_ALLOW) {
         declinedPaths_.insert(files.begin(), files.end());
@@ -665,9 +665,25 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
               : cancelled_ ? "the turn was cancelled"
               : inputClosed_ || hostGone_ ? "the host left before answering"
               : !stopped.empty() ? "the turn stopped (" + stopped + ")"
+              : agent_.turnOver() ? "the turn's time limit passed"
               : "no answer to the approval request in " + wire::waitWords(options_.confirmTimeout)));
     }
     return result;
+}
+
+// The server's own spelling of `wanted` in `ids`: it lists a registered user.X as X. "" when not
+// listed, or when different ids match and neither is exact.
+static std::string listedModelId(const json& ids, const std::string& wanted) {
+    std::string found;
+    bool ambiguous = false;
+    for (const auto& id : ids) {
+        const std::string name = id.get<std::string>();
+        if (name == wanted) return name;
+        if (!modelIdsMatch(name, wanted)) continue;
+        if (found.empty()) found = name;
+        else if (found != name) ambiguous = true;
+    }
+    return ambiguous ? "" : found;
 }
 
 json StdioServer::switchableModels() { return switchableChatModels(agent_); }
@@ -720,8 +736,9 @@ json StdioServer::runModelCommand(const std::string& arg) {
             text = listError + "\n\n";
         } else {
             text = "**Models this server can run now:**\n";
+            const std::string running = listedModelId(models, current.modelId);
             for (const auto& id : models) {
-                text += "- `" + id.get<std::string>() + "`" + (id == current.modelId ? " ← current" : "") + "\n";
+                text += "- `" + id.get<std::string>() + "`" + (id == running ? " ← current" : "") + "\n";
             }
             if (models.empty()) text += "- (none downloaded)\n";
             text += "\n";
@@ -740,13 +757,7 @@ json StdioServer::runModelCommand(const std::string& arg) {
             return {{"type", "error"}, {"detail", e.what()}};
         }
     }
-    std::string target;
-    for (const auto& id : models) {
-        const std::string name = id.get<std::string>();
-        // The server's own spelling: it lists a registered user.X as X, or the other way round.
-        if (name == wanted) target = name;
-        else if (target.empty() && ("user." + name == wanted || name == "user." + wanted)) target = name;
-    }
+    const std::string target = listedModelId(models, wanted);
     if (target.empty()) {
         std::string names;
         for (const auto& id : models) names += (names.empty() ? "" : ", ") + id.get<std::string>();

@@ -2672,7 +2672,10 @@ removed.
     didn't offer it, or `everywhere` for an answer that lasts one chat only (new
     files in, or reading files in, a folder outside the chat's); **403** for `everywhere` over
     mobile access or from another computer; **500** when a grant for every chat
-    couldn't be saved, in which case the prompt is still waiting.
+    couldn't be saved, in which case the prompt is still waiting. **502**
+    when the answer to a relayed turn was lost on the way: the reply is stopped,
+    a grant for every chat is taken back, and a lost yes may or may not have run
+    the call, so `permission_resolved` then carries no `approved`.
 
     A turn relayed to the GAIA agent sidecar offers `always_scope` only from
     agent contract 2.26, and never for a call that needs fresh consent each
