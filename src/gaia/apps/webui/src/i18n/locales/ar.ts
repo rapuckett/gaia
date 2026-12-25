@@ -6096,7 +6096,7 @@ const messages: Messages = {
     'mem.form.domainPlaceholder': 'python, frontend',
     'mem.form.entityPlaceholder': 'person:sarah_chen',
     'mem.form.dueAt': 'الموعد',
-    'mem.form.dueAtIso': 'الموعد (\u2066ISO 8601\u2069)',
+    'mem.form.dueAtIso': 'الموعد',
     'mem.form.dueAtPlaceholder': '2026-03-07T08:00',
     'mem.form.sensitive': 'حساسة',
     'mem.form.sensitiveHint': 'وضع علامة «حساسة» (لا تُضمَّن في موجّه النظام)',
