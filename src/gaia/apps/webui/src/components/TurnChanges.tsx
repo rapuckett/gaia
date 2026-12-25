@@ -9,7 +9,7 @@ import { pluralKey, type PluralKey, type Say } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { announceUndo } from '../utils/undoEvents';
 import { undoneText } from '../utils/undoneText';
-import { describeUntracked, groupUntracked, untrackedWarning } from '../utils/untrackedWork';
+import { groupUntracked, untrackedChip, untrackedWarning } from '../utils/untrackedWork';
 import { ChangesReview } from './ChangesReview';
 import { QuietNote } from './QuietNote';
 import './TurnChanges.css';
@@ -104,7 +104,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                         <QuietNote
                             className="turn-changes-warning is-warning"
                             icon={<AlertTriangle size={12} aria-hidden="true" />}
-                            label={t('untracked.chip', { work: describeUntracked(turn.untracked, t) })}
+                            label={untrackedChip(turn.untracked, t)}
                             text={untrackedWarning(turn.untracked, { also: count > 0 }, t)}
                         >
                             {groups.length > 0 && (

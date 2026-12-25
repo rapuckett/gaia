@@ -193,6 +193,10 @@ public:
     /// @return Tool execution result as JSON.
     json executeTool(const std::string& name, const json& args);
 
+    /// Argument names GAIA itself writes into an approval prompt. executeTool()
+    /// refuses a call that uses one, even when the tool's schema declares it.
+    static const std::vector<std::string>& reservedArgs();
+
     /// Validate tool arguments against declared ToolParameter schemas.
     /// Called automatically by executeTool() when no custom validateArgs is set.
     /// Checks: required params present, types match ToolParamType, no unknown params.
