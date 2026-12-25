@@ -201,6 +201,7 @@ from gaia.agents.base.tool_markup import (
     parse_text_tool_calls,
     strip_tool_markup,
 )
+from gaia.agents.base.tool_names import resolve_tool_call
 from gaia.agents.base.tool_outcome import (
     FAILED_STATUSES,
     tool_result_dict,
@@ -10585,18 +10586,12 @@ Do NOT wrap conversational replies in JSON.
                 "error_displayed": True,
             }
 
-        # Strip whitespace before matching: a stray space fails exact match,
-        # suffix-resolve, and prefix-candidate search identically.
-        # Exact name first — skill tools register with a literal hyphen
-        # (``rss-digest/fetch_rss``); the normalization below is only a typo rescue.
-        tool_name = tool_name.strip().removesuffix("()").strip()
         execution_registry = self._execution_tool_registry()
+        tool_name, tool_args, known = resolve_tool_call(self, tool_name, tool_args)
         # Dynamic tool loading records recency; it never widens this agent's
         # execution registry. Scope checks therefore remain authoritative even
         # when a tool name was registered globally but not shown here.
-        if tool_name not in execution_registry:
-            tool_name = tool_name.replace("-", "_")
-        if tool_name in self._tools_registry and tool_name not in execution_registry:
+        if not known and tool_name in self._tools_registry:
             return {
                 **NOT_EXECUTED,
                 "status": "error",
@@ -10608,63 +10603,52 @@ Do NOT wrap conversational replies in JSON.
         if not tool_name:
             return {**NOT_EXECUTED, "status": "error", "error": "No tool name provided"}
 
-        if tool_name not in execution_registry:
-            # Try to resolve unprefixed MCP tool names (e.g. "get_current_time"
-            # when registry has "mcp_time_get_current_time"). Local LLMs often
-            # strip the mcp_<server>_ prefix.
-            resolved = self._resolve_tool_name(tool_name)
-            if resolved:
-                logger.debug(f"Resolved tool '{tool_name}' -> '{resolved}'")
-                tool_name = resolved
-            else:
-                # When the name is a strict prefix of one or more registered
-                # tools, hand the model the candidate list so it can retry
-                # with the full name. Covers truncated-name emission like
-                # the bare server prefix some local models produce.
-                lower = tool_name.lower()
-                candidates = sorted(
-                    n for n in execution_registry if n.lower().startswith(lower + "_")
-                )[:10]
-                # Bare-prefix detection: EVERY candidate begins with the
-                # requested name + "_". Tells us the model emitted a strict
-                # prefix, not a typo. Don't re-quote the bad name in the
-                # error — re-emitting it puts the bad token back in the
-                # model's context and reinforces the failure loop.
-                is_bare_prefix = len(candidates) >= 2 and all(
-                    c.startswith(tool_name + "_") for c in candidates
+        if not known:
+            # When the name is a strict prefix of one or more registered
+            # tools, hand the model the candidate list so it can retry
+            # with the full name. Covers truncated-name emission like
+            # the bare server prefix some local models produce.
+            lower = tool_name.lower()
+            candidates = sorted(
+                n for n in execution_registry if n.lower().startswith(lower + "_")
+            )[:10]
+            # Bare-prefix detection: EVERY candidate begins with the
+            # requested name + "_". Tells us the model emitted a strict
+            # prefix, not a typo. Don't re-quote the bad name in the
+            # error — re-emitting it puts the bad token back in the
+            # model's context and reinforces the failure loop.
+            is_bare_prefix = len(candidates) >= 2 and all(
+                c.startswith(tool_name + "_") for c in candidates
+            )
+            if is_bare_prefix:
+                err = (
+                    "Incomplete tool name. Choose ONE of these complete "
+                    f"names and copy it exactly: {', '.join(candidates)}."
                 )
-                if is_bare_prefix:
-                    err = (
-                        "Incomplete tool name. Choose ONE of these complete "
-                        f"names and copy it exactly: {', '.join(candidates)}."
-                    )
-                elif candidates:
-                    err = "Unknown tool name. Use one of: " f"{', '.join(candidates)}."
-                else:
-                    # Native tool-calling models get schemas via ``tools=`` and
-                    # no longer receive an AVAILABLE TOOLS section, so naming it
-                    # here would point them at something that isn't there.
-                    err = "Unknown tool name. Use only the tools you were given."
-                logger.error(err)
-                return {**NOT_EXECUTED, "status": "error", "error": err}
+            elif candidates:
+                err = "Unknown tool name. Use one of: " f"{', '.join(candidates)}."
+            else:
+                # Native tool-calling models get schemas via ``tools=`` and
+                # no longer receive an AVAILABLE TOOLS section, so naming it
+                # here would point them at something that isn't there.
+                err = "Unknown tool name. Use only the tools you were given."
+            logger.error(err)
+            return {**NOT_EXECUTED, "status": "error", "error": err}
 
-        script_tool, script_args = as_script_call(tool_name, tool_args)
-        if script_tool != tool_name:
-            if script_tool in execution_registry:
-                tool_name, tool_args = script_tool, script_args
-            elif script_tool in self._tools_registry:
-                # Withheld from this agent: the path must not run by this route.
-                return {
-                    **NOT_EXECUTED,
-                    "status": "error",
-                    "error": (
-                        f"{tool_name} cannot run a saved script here: "
-                        f"{script_tool}, which runs it, is not available to "
-                        "this agent. Pass the code itself as `code`."
-                    ),
-                }
-            # An agent with no such tool: the call stays as sent, so the
-            # approval gate below answers it like any other run_python call.
+        # An agent with no such tool keeps the call as sent, so the approval gate
+        # below answers it like any other run_python call.
+        script_tool, _ = as_script_call(tool_name, tool_args)
+        if script_tool != tool_name and script_tool in self._tools_registry:
+            # Withheld from this agent: the path must not run by this route.
+            return {
+                **NOT_EXECUTED,
+                "status": "error",
+                "error": (
+                    f"{tool_name} cannot run a saved script here: "
+                    f"{script_tool}, which runs it, is not available to "
+                    "this agent. Pass the code itself as `code`."
+                ),
+            }
 
         # A stand-in written to disk replaces the real file with that word.
         stand_in = _write_stand_in(
