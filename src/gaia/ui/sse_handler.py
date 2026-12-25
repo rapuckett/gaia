@@ -244,6 +244,17 @@ _TOOL_CALL_JSON_SUB_RE = re.compile(
     re.DOTALL,
 )
 
+# A match starts where its blank space does; trying again from inside a long run costs its length squared.
+_TOOL_CALL_JSON_FROM_RUN_START_RE = re.compile(
+    r"(?<!\s)" + _TOOL_CALL_JSON_SUB_RE.pattern, _TOOL_CALL_JSON_SUB_RE.flags
+)
+
+
+def strip_tool_call_json(text: str) -> str:
+    """Return *text* without the tool-call JSON in it."""
+    return _TOOL_CALL_JSON_FROM_RUN_START_RE.sub("", text)
+
+
 # Regex to remove {"thought": "..."} JSON blocks from LLM output.
 _THOUGHT_JSON_SUB_RE = re.compile(r'\s*\{\s*"thought"\s*:\s*"[^"]*"[^}]*\}\s*')
 
@@ -1787,7 +1798,7 @@ class SSEOutputHandler(OutputHandler):
             # append to their plain-text response.
             answer = _ANSWER_JSON_SUB_RE.sub("", answer)
             answer = _RAG_RESULT_JSON_SUB_RE.sub("", answer)
-            answer = _TOOL_CALL_JSON_SUB_RE.sub("", answer)
+            answer = strip_tool_call_json(answer)
             answer = _THOUGHT_JSON_SUB_RE.sub("", answer)
             answer = answer.strip()
             if answer and scope_line:
@@ -2295,7 +2306,7 @@ class SSEOutputHandler(OutputHandler):
                         # model sometimes outputs before its think block.
                         before = self._stream_buffer[:open_idx]
                         before = _THOUGHT_JSON_SUB_RE.sub("", before)
-                        before = _TOOL_CALL_JSON_SUB_RE.sub("", before)
+                        before = strip_tool_call_json(before)
                         if before.strip():
                             self._json_filtered = False
                             self._emit({"type": "chunk", "content": before})
@@ -2356,7 +2367,7 @@ class SSEOutputHandler(OutputHandler):
                     # Also handle compound patterns where "tool"/"tool_args" are
                     # preceded by "thought"/"goal" keys, e.g.:
                     #   {"thought": "...", "goal": "...", "tool": "x", "tool_args": {...}}
-                    cleaned = _TOOL_CALL_JSON_SUB_RE.sub("", stripped)
+                    cleaned = strip_tool_call_json(stripped)
                     cleaned = _THOUGHT_JSON_SUB_RE.sub("", cleaned).strip()
                     if not cleaned:
                         logger.debug(
@@ -4136,7 +4147,7 @@ def clean_reply_text(text: str) -> str:
         return text
     original = text
     text = _strip_native_envelope(text)
-    text = _TOOL_CALL_JSON_SUB_RE.sub("", text)
+    text = strip_tool_call_json(text)
     # _clean_answer_json MUST run before _THOUGHT_JSON_SUB_RE, or a leaked
     # {"thought":..., "answer":...} blob is stripped whole, answer included.
     text = _clean_answer_json(text)
