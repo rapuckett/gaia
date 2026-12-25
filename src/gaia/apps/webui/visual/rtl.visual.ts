@@ -10323,6 +10323,25 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
+            // Measured once the card has finished growing in: its entrance squeezes the body.
+            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            // The card opens on its first line: nothing scrolled the body, and a location line is in view.
+            expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
+            // No button is cut off by the card's bottom edge.
+            const cut = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('.perm-card-actions button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent));
+            expect(cut, 'buttons below the card').toEqual([]);
+            if (name === 'file-changes') {
+                const place = page.locator('.perm-card-head').getByText(TITLE_FOLDER).first();
+                const inView = await place.evaluate((el) => {
+                    const box = el.getBoundingClientRect();
+                    const head = el.closest('.perm-card-head')!;
+                    const body = head.getBoundingClientRect();
+                    const scrolled: Record<string, number> = {};
+                    for (let up: Element | null = el; up; up = up.parentElement) if (up.scrollTop) scrolled[up.className || up.tagName] = up.scrollTop;
+                    return { ok: box.top >= body.top - 1 && box.bottom <= body.bottom + 1, top: box.top, bottom: box.bottom, bodyTop: body.top, bodyBottom: body.bottom, scrolled, text: el.textContent, headH: head.clientHeight, headScrollH: head.scrollHeight, card: head.closest('.perm-card')!.getBoundingClientRect().toJSON(), firstChild: head.firstElementChild?.className };
+                });
+                expect(inView.ok, `the location line is inside the body: ${JSON.stringify(inView)}`).toBe(true);
+            }
             if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
             if (name === 'file-changes') {
                 await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
@@ -10340,9 +10359,26 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             const at = (suffix: string) => (shots ? `${shots}/titles-${name}-${locale}-${width}${suffix}.png` : info.outputPath(`titles-${name}-${locale}-${width}${suffix}.png`));
             await page.locator('.perm-card').screenshot({ path: at('') });
             await page.screenshot({ path: at('-page') });
+            expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop), 'still at the top after the shots').toBeLessThanOrEqual(1);
             if (name === 'connector') {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
+                // Tool, From and the argument line all sit on the card's start edge, each reading left to right inside.
+                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-detail code').evaluateAll((els) => els.map((el) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    const text = range.getBoundingClientRect();
+                    const host = el.closest('dd, p')!;
+                    const hostBox = host.getBoundingClientRect();
+                    const style = getComputedStyle(host);
+                    return {
+                        id: el.getAttribute('data-testid') ?? 'args',
+                        left: text.left - (hostBox.left + parseFloat(style.paddingLeft)),
+                        right: (hostBox.right - parseFloat(style.paddingRight)) - text.right,
+                    };
+                }));
+                expect(edges).toHaveLength(3);
+                for (const edge of edges) expect(locale === 'ar' ? edge.right : edge.left, JSON.stringify(edges)).toBeLessThanOrEqual(2);
                 // The body fits: nothing of it scrolls under the fade, and no caption asks to scroll.
                 expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
                 await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
@@ -10352,6 +10388,54 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             }
         });
     }
+}
+
+for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
+    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height });
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-actions')).toBeVisible();
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        const room = await page.evaluate(() => {
+            const card = document.querySelector('.perm-card')!.getBoundingClientRect();
+            const header = document.querySelector('.task-header')!.getBoundingClientRect();
+            const deny = [...document.querySelectorAll('.perm-card button')].find((b) => /Deny|رفض/.test(b.textContent ?? ''))!.getBoundingClientRect();
+            const whole = document.querySelector('.perm-card')!.getBoundingClientRect();
+            return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
+        });
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
+        expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
+        // The body keeps some height, and none of its text shows below the button row.
+        const body = await page.evaluate(() => {
+            const card = document.querySelector('.perm-card')!;
+            const actions = card.querySelector('.perm-card-actions')!.getBoundingClientRect();
+            const skip = '.perm-card-actions, .perm-card-line, .perm-card-wait, .perm-card-error';
+            const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+            const bleeding: string[] = [];
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const owner = node.parentElement!;
+                if (!node.textContent?.trim() || owner.closest(skip)) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const box of range.getClientRects()) {
+                    if (!box.height || box.top < actions.top - 1 || box.top >= innerHeight) continue;
+                    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                    if (hit && owner.contains(hit) && !hit.closest(skip)) bleeding.push((node.textContent ?? '').trim().slice(0, 30));
+                }
+            }
+            return { headH: document.querySelector('.perm-card-head')!.getBoundingClientRect().height, bleeding };
+        });
+        expect(body.headH, JSON.stringify(body)).toBeGreaterThan(0);
+        expect(body.bleeding, 'body text below the button row').toEqual([]);
+        expect(room.denyInsideCard, `Deny is whole inside the card: ${JSON.stringify(room)}`).toBe(true);
+        expect(room.denyTop, JSON.stringify(room)).toBeGreaterThanOrEqual(0);
+        expect(room.denyBottom, JSON.stringify(room)).toBeLessThanOrEqual(room.innerHeight);
+    });
 }
 
 /** Colors the desktop window would refuse: main.cjs takes only #rrggbb. */
