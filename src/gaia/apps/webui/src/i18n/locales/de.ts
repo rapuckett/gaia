@@ -3042,6 +3042,7 @@ const messages: Messages = {
     'voice.error.settings_invalid.body': 'Der Sprachdienst von GAIA hat Einstellungen gesendet, die diese Version nicht versteht. Starte GAIA neu. Wenn es weiter passiert, speichere einen Fehlerbericht.',
     'voice.error.bad_request': 'Beim Sprachmodus ist ein Problem aufgetreten',
     'voice.error.bad_request.body': 'Versuche es erneut. Wenn es weiter passiert, melde es auf GitHub.',
+    'voice.refusal.leadIn': 'Der Sprachmodus wurde nicht gestartet:',
     'dictation.start': 'Diktieren',
     'dictation.stop': 'Diktat beenden',
     'dictation.live': 'Diktiert',
