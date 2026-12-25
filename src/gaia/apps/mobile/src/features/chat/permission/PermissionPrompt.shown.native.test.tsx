@@ -336,6 +336,8 @@ describeNative('the approval card shows a direction mark outside prose as a code
     const codeOf = (char: string) => `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
     const places: [string, (text: string) => GaiaNotification][] = [
         ["an unknown tool's argument", (text) => prompt({ tool: 'mcp_job', toolArgs: { note: text } })],
+        ["the name of an unknown tool's argument", (text) => prompt({ tool: 'mcp_job', toolArgs: { [text]: 1, note: 'x' } })],
+        ["a line of an unknown tool's text", (text) => prompt({ tool: 'mcp_job', toolArgs: { note: `one\n${text}\nthree` } })],
         ["a name in an unknown tool's arguments", (text) => prompt({ tool: 'mcp_job', toolArgs: { size: 1, target: text } })],
         ['a search', (text) => prompt({ tool: 'web_search', toolArgs: { query: text } })],
         ['the exact text of something other than an email', (text) => prompt({ tool: 'send_note', toolArgs: { _exact_text: text } })],
@@ -536,6 +538,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
     it.each([
         ['a command under a question', prompt({ tool: 'run_shell_command', toolArgs: { command: 'ls' }, rerunQuestion: 'Run it again?' }), 0],
         ['a script under its path', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 0],
+        ['the first of fourteen arguments', prompt({ tool: 'mcp_job', toolArgs: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) }), 0],
         ['an automation under its name and schedule', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: 'ls' } }), 60],
         ['a file under its folder', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }] } }), 60],
         ['an email under its sender', prompt({ tool: 'send_email', toolArgs: { _exact_text: 'From: me@example.com\nTo: ana@example.com\nSubject: Hi\n\nHello' } }), 60, 150],

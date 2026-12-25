@@ -10439,32 +10439,63 @@ const LONG_CALLS: Record<string, { args: Record<string, unknown>; box?: true }> 
     'long-line': { args: { board: 'harbour-office', text: 'tide-table '.repeat(4_546), pinned: true }, box: true },
     'many-args': { args: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) },
     'long-name': { args: { ['berth_'.repeat(500)]: 'Vessel 1', pinned: true } },
+    'fourteen-args': { args: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) },
+    'hidden-chars': { args: { note: 'berth\u200B 12 \u202Eopen', 'pi\u200Ber': 'north\nsouth\u200B', tag: 'a\u{E0041}b' } },
+    'long-word': { args: { token: 'k7Qz'.repeat(75), pinned: true } },
 };
+const SHORT_CALLS = ['own-labels', 'hidden-chars', 'long-word'];
 for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
-    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-        test(`a listed call keeps its answers in view, ${name} (en ${width}, dark)`, async ({ page }, info) => {
+    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 1440, 900], ['ar', 390, 844]] as const) {
+        test(`a listed call keeps its answers in view, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
             await page.setViewportSize({ width, height });
-            await open(page, `#${ANSWER_SESSION}`, 'en', (p) => replyWithApproval(p, { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args }), 'dark');
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args }), 'dark');
             await page.locator('textarea').first().fill('Go ahead');
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
-            for (const label of ['Allow once', 'Deny']) {
+            for (const label of [/^(Allow once|السماح مرة واحدة)$/, /^(Deny|رفض)$/]) {
                 // On top where it is drawn, not only inside the page.
                 expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
                     const at = el.getBoundingClientRect();
                     return at.top >= 0 && at.bottom <= innerHeight && el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2));
-                }), label).toBe(true);
+                }), String(label)).toBe(true);
             }
+            const [cardTop, headerBottom] = await page.evaluate(() => [document.querySelector('.perm-card')!.getBoundingClientRect().top, document.querySelector('.task-header')!.getBoundingClientRect().bottom]);
+            expect(cardTop, 'the card starts under the page header').toBeGreaterThanOrEqual(headerBottom - 1);
+            const list = page.getByTestId('perm-other-args');
+            // Every name and value reads left to right by itself, on the card's start edge, wrapped and never clipped.
+            const cells = await list.evaluate((el) => [...el.querySelectorAll('dt, dd')].map((cell) => {
+                const range = document.createRange();
+                range.selectNodeContents(cell);
+                const [text, own] = [range.getBoundingClientRect(), cell.getBoundingClientRect()];
+                const inner = cell.querySelector('pre, code, [dir="ltr"], bdi') ?? cell;
+                const style = getComputedStyle(inner);
+                return { text: cell.textContent!.slice(0, 40), ltr: style.direction, clipped: style.textOverflow === 'ellipsis' || cell.scrollWidth > cell.clientWidth + 1, start: document.documentElement.dir === 'rtl' ? own.right - text.right : text.left - own.left };
+            }));
+            for (const cell of cells) {
+                expect(cell, JSON.stringify(cell)).toMatchObject({ ltr: 'ltr', clipped: false });
+                expect(cell.start, JSON.stringify(cell)).toBeLessThanOrEqual(2);
+            }
+            if (name === 'hidden-chars') {
+                await expect(list).toContainText('berth[U+200B] 12 [U+202E]open');
+                await expect(list).toContainText('pi[U+200B]er');
+                await expect(list).toContainText('a[U+E0041]b');
+                await expect(list.locator('.perm-run-line')).toHaveCount(2);
+                await expect(list).not.toContainText('U+000A');
+                await expect(page.getByTestId('perm-hidden-note')).toBeVisible();
+            } else {
+                await expect(page.getByTestId('perm-hidden-note')).toHaveCount(0);
+            }
+            if (name === 'long-word') await expect(list).toContainText('k7Qz'.repeat(75));
             const font = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily);
             expect(await font('[data-testid="perm-other-args"] dt')).toBe(await font('[data-testid="perm-row-tool"]'));
             expect(await font('[data-testid="perm-tool-rows"] dt')).not.toBe(await font('[data-testid="perm-other-args"] dt'));
             const shots = process.env.GAIA_VISUAL_SHOTS;
-            await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/listed-${name}-en-${width}.png` : info.outputPath(`listed-${name}-${width}.png`) });
+            await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/listed-${name}-${locale}-${width}.png` : info.outputPath(`listed-${name}-${locale}-${width}.png`) });
             const head = page.locator('.perm-card-head');
             const over = await head.evaluate((el) => el.scrollHeight - el.clientHeight);
             await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(over > 1 ? 1 : 0);
-            if (name === 'own-labels') return;
+            if (SHORT_CALLS.includes(name)) return;
             if (box) {
                 // The count is of lines as drawn, so one long line isn't "1 more line".
                 const below = page.getByTestId('perm-lines-below');
@@ -10472,7 +10503,7 @@ for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
                 await page.locator('[data-testid="perm-other-args"] pre').evaluate((el) => { el.scrollTop = el.scrollHeight; });
                 await expect(below).toHaveCount(0);
             } else {
-                expect(over, 'the body scrolls').toBeGreaterThan(1);
+                if (name !== 'fourteen-args' || width === 390) expect(over, 'the body scrolls').toBeGreaterThan(1);
             }
             // The last argument can be scrolled to, clear of the body's edge.
             await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });

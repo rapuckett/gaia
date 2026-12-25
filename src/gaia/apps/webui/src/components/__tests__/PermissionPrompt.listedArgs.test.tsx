@@ -126,6 +126,31 @@ describe("an argument called like one of the card's own labels", () => {
     });
 });
 
+describe('characters that do not show', () => {
+    const note = () => screen.queryByTestId('perm-hidden-note');
+
+    it.each([['a zero-width space', '\u200B', '[U+200B]'], ['a bidi override', '\u202E', '[U+202E]'], ['a tag character', '\u{E0041}', '[U+E0041]']])('show as codes in a row, a box and a name: %s', (_, char, code) => {
+        for (const [args, want] of [
+            [{ note: `a${char}b`, n: 1 }, ['note', `a${code}b`]],
+            [{ note: `a${char}b\nc`, n: 1 }, ['note', [`a${code}b`, 'c']]],
+            [{ [`no${char}te`]: 'x', n: 1 }, [`"no${code}te"`, 'x']],
+            [{ note: [`a${char}b`], n: 1 }, ['note', ['[', `  "a${code}b"`, ']']]],
+        ] as const) {
+            const { unmount } = show('post_notice', args);
+            expect(listed()![0]).toEqual(want);
+            expect(note()).toHaveTextContent("characters that don't show");
+            unmount();
+            useNotificationStore.setState({ notifications: [] });
+        }
+    });
+
+    it('are not what a plain line break is', () => {
+        show('post_notice', { note: 'one\ntwo\n\nfour', n: 1 });
+        expect(listed()![0]).toEqual(['note', ['one', 'two', '', 'four']]);
+        expect(note()).toBeNull();
+    });
+});
+
 describe('a long call', () => {
     it('draws every line of a long text', () => {
         show('post_notice', { text: Array.from({ length: 500 }, (_, i) => `row ${i + 1}`).join('\n'), pinned: true });
