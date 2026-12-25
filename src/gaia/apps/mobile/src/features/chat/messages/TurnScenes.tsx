@@ -20,7 +20,7 @@ import { DocsBar } from '../header/DocsBar';
  * Developer scenes (`/dev/messages?state=`) for what a turn changed (PRM-13 to 16, CV-60; `turn-changes-untracked` is PRM-18, the untracked-work warning as a chip, opened with `#tap=turn-changes-untracked-chip`; `turn-changes-no-undo` is the Fast and light no-undo chip, `#tap=turn-changes-native-no-undo-chip`), the export-chat error (CV-05) and the documents bar limit notices (CV-63); `docs-waiting` is DOC-41 (a document waiting on the model server).
  * CMP-27: `#tap=docs-manage` on `docs-past-cap` opens the document library for the chat.
  * Taps: `turn-changes` and `turn-changes-undone` open the review with `#tap=turn-changes-review`; `turn-changes` shows the undo confirm after `#tap=turn-changes-undo`;
- * `turn-undo-conflict` shows the conflict (Undo anyway, Keep) after the same two taps; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
+ * `turn-undo-conflict` shows the conflict (Keep them), and `turn-undo-outside` and `turn-undo-unsafe` a refusal, after the same two taps; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
  */
 export const TURN_SCENES = [
     'turn-changes',
@@ -32,6 +32,8 @@ export const TURN_SCENES = [
     'turn-review-error',
     'turn-undo-hang',
     'turn-undo-conflict',
+    'turn-undo-outside',
+    'turn-undo-unsafe',
     'export-error-http',
     'export-error-unreachable',
     'docs-past-cap',
@@ -119,6 +121,10 @@ function clientFor(state: TurnScene) {
         const body = { status: 'conflict', message: 'q3-summary.md changed after this turn' };
         return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [TURN(false)] }, undoConflict: new GaiaApiError(409, body.message, undefined, undefined, body) });
     }
+    if (state === 'turn-undo-outside' || state === 'turn-undo-unsafe') {
+        const [status, code] = state === 'turn-undo-outside' ? [403, 'undo_outside_folders'] : [409, 'undo_unsafe_record'];
+        return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [TURN(false)] }, undoConflict: new GaiaApiError(status, code, undefined, undefined, { status: code }) });
+    }
     if (state === 'turn-undo-hang') return { ...fake, undoTurn: never };
     if (state === 'export-error-http') return { ...fake, exportSessionMarkdown: () => Promise.reject(new GaiaApiError(500, 'export failed')) };
     if (state === 'export-error-unreachable') return { ...fake, exportSessionMarkdown: () => Promise.reject(new Error('network')) };
@@ -142,7 +148,7 @@ export function TurnScenes({ state }: { state: TurnScene }) {
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <UIProvider>
-                    <Screen>
+                    <Screen scroll={state.startsWith('turn-undo')}>
                         <Stack gap="md" paddingX="gutter" paddingY="md">
                             <Body state={state} />
                         </Stack>

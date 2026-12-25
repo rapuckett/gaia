@@ -16,7 +16,7 @@ import { TriangleAlert } from '@/ui/icons';
 import { QuietNote } from '../QuietNote';
 
 import { ChangesReview } from './ChangesReview';
-import { loadFailure, undoneText, untrackedNotice } from './changesText';
+import { conflictText, loadFailure, undoneText, undoRefusalText, untrackedNotice } from './changesText';
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
@@ -71,6 +71,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
     const [phase, setPhase] = useState<Phase>('idle');
     const [message, setMessage] = useState<string | null>(null);
     const [detail, setDetail] = useState<string | undefined>(undefined);
+    const [refused, setRefused] = useState(false);
     const [reviewing, setReviewing] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -85,20 +86,25 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
     const undone = Boolean(turn.restored_at);
     const groups = groupUntracked(turn.untracked, t);
 
-    const undo = async (force: boolean) => {
+    const undo = async () => {
         setPhase('working');
         setMessage(null);
         setDetail(undefined);
         setDetailsOpen(false);
+        setRefused(false);
         try {
-            const result = await undoTurn(turn.turn_id, force);
+            const result = await undoTurn(turn.turn_id);
             setMessage(undoneText(result, t));
             setPhase('done');
         } catch (err) {
             const conflict = err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'conflict';
+            const refusal = undoRefusalText(err, t);
             if (conflict) {
-                setMessage(t('mobileApp.changes.undoTurnConflict'));
+                setMessage(conflictText(t, 'mobileApp.changes.undoTurnConflict'));
                 setDetail((err as GaiaApiError).detail);
+            } else if (refusal) {
+                setMessage(refusal);
+                setRefused(true);
             } else {
                 const split = describeHttpFailure(err, t);
                 setMessage(split.text);
@@ -136,7 +142,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                                 {t.plural('mobileApp.changes.confirm', count)}
                             </Text>
                             <Row gap="sm" wrap stack>
-                                <Button locked={pc} size="sm" variant="primary" label={t('mobileApp.changes.confirmYes')} onPress={() => void undo(false)} testID="turn-changes-confirm" />
+                                <Button locked={pc} size="sm" variant="primary" label={t('mobileApp.changes.confirmYes')} onPress={() => void undo()} testID="turn-changes-confirm" />
                                 <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="turn-changes-cancel" />
                             </Row>
                         </Stack>
@@ -155,7 +161,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
             ) : null}
             {message ? (
                 <Notice
-                    tone={phase === 'done' ? 'success' : 'danger'}
+                    tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'}
                     message={message}
                     detail={phase === 'conflict' ? undefined : detail}
                     testID="turn-changes-message"
@@ -163,7 +169,6 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                     {phase === 'conflict' ? (
                         <Stack gap="sm">
                             <Row gap="sm" wrap stack>
-                                <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAnyway')} onPress={() => void undo(true)} testID="turn-changes-force" />
                                 <Button size="sm" variant="secondary" label={t('chg.keep')} onPress={keep} testID="turn-changes-keep" />
                             </Row>
                             {detail ? (

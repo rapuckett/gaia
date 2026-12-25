@@ -611,16 +611,16 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<{ turn_id: string; files: FileDiff[] }>(sessionChangesDiffPath(sessionId, turnId), options?.signal);
         },
 
-        undoTurn(sessionId, turnId, force = false, options) {
-            return postJson<UndoResult>(sessionChangesUndoPath(sessionId, turnId), { force }, options?.signal);
+        undoTurn(sessionId, turnId, options) {
+            return postJson<UndoResult>(sessionChangesUndoPath(sessionId, turnId), {}, options?.signal);
         },
 
         getSessionChanges(sessionId, options) {
             return getJson<SessionChanges>(sessionChangesPartPath(sessionId, 'total'), options?.signal);
         },
 
-        undoAllChanges(sessionId, force = false, options) {
-            return postJson<UndoAllResult>(sessionChangesPartPath(sessionId, 'undoAll'), { force }, options?.signal);
+        undoAllChanges(sessionId, options) {
+            return postJson<UndoAllResult>(sessionChangesPartPath(sessionId, 'undoAll'), {}, options?.signal);
         },
 
         getSessionGit(sessionId, options) {

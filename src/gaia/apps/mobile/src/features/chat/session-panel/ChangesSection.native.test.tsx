@@ -3,14 +3,15 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { useLocaleStore } from '@/state/locale';
+import { ThemeProvider, useTheme } from '@/ui';
 
 import { ChangesSection } from './ChangesSection';
 
@@ -41,52 +42,81 @@ const changes: SessionChanges = {
     incomplete: false,
 };
 
-// Undo all is destructive: a file changed since is overwritten only after "Undo anyway".
-(Platform.OS === 'web' ? describe.skip : describe)('Undo all', () => {
-    it('posts force only after Undo anyway, then empties the list', async () => {
-        const conflict = new GaiaApiError(409, 'a.txt changed after this chat', undefined, undefined, { status: 'conflict' });
-        const client = createFakeClient({ sessionChanges: { s1: changes }, undoConflict: conflict });
-        await render(
-            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                <GaiaClientProvider client={client}>
-                    <ThemeProvider>
-                        <ChangesSection sessionId="s1" live={false} />
-                    </ThemeProvider>
-                </GaiaClientProvider>
-            </QueryClientProvider>,
-        );
+function Probe({ onColors }: { onColors: (c: { warning: string; danger: string }) => void }) {
+    const { colors } = useTheme();
+    onColors({ warning: colors.accentYellowDim, danger: colors.dangerDim });
+    return null;
+}
 
-        await fireEvent.press(await screen.findByTestId('changes-undo-all'));
-        await fireEvent.press(screen.getByTestId('changes-undo-confirm'));
-        await screen.findByText('a.txt changed after this chat');
-        expect(client.undone).toEqual([{ sessionId: 's1', turnId: '*', force: false }]);
+const refusal = (status: number, code: string) =>
+    new GaiaApiError(status, "the PC's own words", undefined, undefined, { status: code, message: "the PC's own words", restored: [], removed: [] });
 
-        await fireEvent.press(screen.getByTestId('changes-undo-force'));
-        await screen.findByText(t('mobileApp.changes.done', { parts: t.plural('mobileApp.changes.done.restored', 1) }));
-        expect(client.undone.map((u) => u.force)).toEqual([false, true]);
+async function undoAllAgainst(error: GaiaApiError) {
+    const client = createFakeClient({ sessionChanges: { s1: changes }, undoConflict: error });
+    let colors = { warning: '', danger: '' };
+    await render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <GaiaClientProvider client={client}>
+                <ThemeProvider>
+                    <Probe onColors={(c) => (colors = c)} />
+                    <ChangesSection sessionId="s1" live={false} />
+                </ThemeProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByTestId('changes-undo-all'));
+    await fireEvent.press(screen.getByTestId('changes-undo-confirm'));
+    const notice = await screen.findByTestId('changes-undo-message');
+    const fill = () => StyleSheet.flatten(notice.props.style).backgroundColor;
+    return { client, fill, colors: () => colors };
+}
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo all, refused', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it.each([
+        [403, 'undo_outside_folders', 'changes.undoOutsideFolders'],
+        [403, 'undo_force_on_pc', 'changes.undoForceOnPc'],
+        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecordShort'],
+    ] as const)('%i %s is said in amber, in our words, and Undo all stays usable', async (status, code, key) => {
+        const { client, fill, colors } = await undoAllAgainst(refusal(status, code));
+        screen.getByText(t(key));
+        expect(screen.queryByText("the PC's own words")).toBeNull();
+        expect(fill()).toBe(colors().warning);
+        expect(screen.queryByTestId('changes-undo-force')).toBeNull();
+        expect(client.undone).toEqual([{ sessionId: 's1', turnId: '*' }]);
+        await fireEvent.press(screen.getByTestId('changes-undo-all'));
+        screen.getByTestId('changes-undo-confirm');
     });
-});
 
-(Platform.OS === 'web' ? describe.skip : describe)('Undo all conflict', () => {
-    it('keeps the PC reason out of the sentence, on its own left-to-right line', async () => {
+    it("says a refusal in the app's language", async () => {
+        useLocaleStore.getState().setLocale('ar');
+        await undoAllAgainst(refusal(403, 'undo_outside_folders'));
+        screen.getByText(translator('ar').bare('changes.undoOutsideFolders'), { exact: false });
+    });
+
+    it('shows a status it does not know as an ordinary failure, in red', async () => {
+        const { fill, colors } = await undoAllAgainst(refusal(403, 'undo_something_new'));
+        screen.getByText(t('mobileApp.chg.undoFailedShort'));
+        screen.getByText("the PC's own words");
+        expect(fill()).toBe(colors().danger);
+    });
+
+    it('after a conflict says it has to be finished on the PC and offers only to keep the changes', async () => {
         const reason = 'a.txt changed after this chat';
-        const client = createFakeClient({ sessionChanges: { s1: changes }, undoConflict: new GaiaApiError(409, reason, undefined, undefined, { status: 'conflict' }) });
-        await render(
-            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                <GaiaClientProvider client={client}>
-                    <ThemeProvider>
-                        <ChangesSection sessionId="s1" live={false} />
-                    </ThemeProvider>
-                </GaiaClientProvider>
-            </QueryClientProvider>,
-        );
-
-        await fireEvent.press(await screen.findByTestId('changes-undo-all'));
-        await fireEvent.press(screen.getByTestId('changes-undo-confirm'));
-        const sentence = await screen.findByText(t('mobileApp.changes.undoConflict'));
+        const { client, fill, colors } = await undoAllAgainst(new GaiaApiError(409, reason, undefined, undefined, { status: 'conflict' }));
+        const sentence = screen.getByText(t.compose((say) => `${say('mobileApp.changes.undoConflict')} ${say('changes.undoForceOnPc')}`));
         expect(sentence.props.children).not.toContain(reason);
         const detail = (await screen.findByText(reason)) as unknown as { props: { style: { writingDirection?: string } } };
         expect(detail.props.style.writingDirection).toBe('ltr');
+        expect(fill()).toBe(colors().danger);
+        expect(screen.queryByTestId('changes-undo-force')).toBeNull();
+        expect(screen.queryByText(t('chg.undoAnyway'))).toBeNull();
+        expect(client.undone).toEqual([{ sessionId: 's1', turnId: '*' }]);
+
+        await fireEvent.press(screen.getByTestId('changes-undo-keep'));
+        expect(screen.queryByTestId('changes-undo-message')).toBeNull();
+        screen.getByTestId('changes-undo-all');
     });
 });
 

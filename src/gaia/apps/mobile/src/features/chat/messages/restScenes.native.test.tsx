@@ -143,12 +143,24 @@ describeNative('card, connector and undo scenes', () => {
         expect(await screen.findByText(t('chg.undoing'), opts)).toBeTruthy();
     });
 
-    it('turn-undo-conflict offers Undo anyway after the confirm tap', async () => {
+    it.each([
+        ['turn-undo-outside', 'changes.undoOutsideFolders'],
+        ['turn-undo-unsafe', 'changes.undoUnsafeRecordShort'],
+    ] as const)('%s says why after the confirm tap', async (state, key) => {
+        mockParams = { state };
+        await mount(route('messages'));
+        fireEvent.press(await screen.findByTestId('turn-changes-undo', opts));
+        fireEvent.press(await screen.findByTestId('turn-changes-confirm', opts));
+        expect(await screen.findByText(t(key), opts)).toBeTruthy();
+    });
+
+    it('turn-undo-conflict offers to keep the changes after the confirm tap', async () => {
         mockParams = { state: 'turn-undo-conflict' };
         await mount(route('messages'));
         fireEvent.press(await screen.findByTestId('turn-changes-undo', opts));
         fireEvent.press(await screen.findByTestId('turn-changes-confirm', opts));
-        expect(await screen.findByTestId('turn-changes-force', opts)).toBeTruthy();
+        expect(await screen.findByTestId('turn-changes-keep', opts)).toBeTruthy();
+        expect(screen.queryByTestId('turn-changes-force')).toBeNull();
         expect(screen.queryByText('q3-summary.md changed after this turn', opts)).toBeNull();
         fireEvent.press(screen.getByTestId('turn-changes-details-toggle', opts));
         expect(await screen.findByText('q3-summary.md changed after this turn', opts)).toBeTruthy();
