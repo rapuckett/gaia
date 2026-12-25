@@ -242,7 +242,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             type="text"
                             id="setup-other-url"
                             className="model-input"
-                            dir="auto"
+                            dir="ltr"
                             placeholder={t.bare('setup.offer.addressPlaceholder', { example: isolate(t.bare('setup.offer.addressExample'), 'ltr') })}
                             value={url}
                             onChange={(e) => { setUrl(e.target.value); setError(null); }}
