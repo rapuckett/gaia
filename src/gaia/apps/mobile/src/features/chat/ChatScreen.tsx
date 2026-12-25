@@ -321,8 +321,10 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                 >
                     <View onLayout={(e) => spaceIs('above', e.nativeEvent.layout.height)} testID="chat-footer-above">
                         <FlagshipAgentBanner />
-                        <ModelRestoreNotice />
-                        <RetiredModelNotice />
+                        <Stack paddingX="lg" gap="sm">
+                            <ModelRestoreNotice />
+                            <RetiredModelNotice />
+                        </Stack>
                         <Presence show={!!actionError} kind="height">
                             {actionError ? (
                                 <Stack paddingX="lg">

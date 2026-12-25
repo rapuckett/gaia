@@ -4,13 +4,14 @@
 import { useEffect, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
+import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useActiveModel } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
 import { appStorage } from '@/state/appStorage';
 import { pcOf, useConnectionStore } from '@/state/connection';
-import { Notice, Presence, Stack } from '@/ui';
+import { Notice, Presence } from '@/ui';
 
 const SEEN_KEY = 'gaia:retired-model-seen';
 
@@ -50,25 +51,27 @@ export function RetiredModelNotice() {
         if (move) appStorage.setItem(key, move).catch((err: unknown) => console.warn('Could not remember that the retired model notice was closed', err));
     };
 
+    // The full ids only where the short names can't tell the two apart.
+    const short = !!from && !!to && shortModelName(from) !== shortModelName(to);
+    const nameOf = (id: string) => isolate(short ? shortModelName(id) : id, 'ltr');
+
     return (
         <Presence show={show}>
             {show && from && to ? (
-                <Stack paddingX="lg">
-                    <Notice
-                        tone="info"
-                        message={t('model.retired.moved', { from: isolate(from, 'ltr'), to: isolate(to, 'ltr') })}
-                        action={{
-                            label: t('model.restore.pick'),
-                            onPress: () => {
-                                dismiss();
-                                openSettings('model');
-                            },
-                        }}
-                        onDismiss={dismiss}
-                        dismissLabel={t('banner.dismiss')}
-                        testID="retired-model-notice"
-                    />
-                </Stack>
+                <Notice
+                    tone="info"
+                    message={t('model.retired.moved', { from: nameOf(from), to: nameOf(to) })}
+                    action={{
+                        label: t('model.restore.pick'),
+                        onPress: () => {
+                            dismiss();
+                            openSettings('model');
+                        },
+                    }}
+                    onDismiss={dismiss}
+                    dismissLabel={t('banner.dismiss')}
+                    testID="retired-model-notice"
+                />
             ) : null}
         </Presence>
     );

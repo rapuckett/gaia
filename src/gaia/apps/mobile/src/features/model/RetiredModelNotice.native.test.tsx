@@ -38,6 +38,15 @@ async function mount(to = 'kimi-new') {
 }
 
 describeNative('the moved model notice', () => {
+    it('shows the short names, and the full ids only when the short ones match', async () => {
+        await mount('accounts/fireworks/models/kimi-k2p6');
+        expect(await screen.findByText(/kimi-k2p6/)).toBeTruthy();
+        expect(screen.queryByText(/accounts\/fireworks/)).toBeNull();
+        await screen.unmount();
+        await mount('accounts/other/models/kimi-old');
+        expect(await screen.findByText(/accounts\/other\/models\/kimi-old/)).toBeTruthy();
+    });
+
     it('names both models, and closing it is remembered for that move only', async () => {
         await mount();
         expect(await screen.findByText(SENTENCE)).toBeTruthy();
