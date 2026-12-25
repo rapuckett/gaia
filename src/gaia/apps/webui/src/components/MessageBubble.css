@@ -372,6 +372,9 @@
 .md-content > :is(p, ul, ol, blockquote, hr, h1, h2, h3, h4, h5, h6, .md-math-display) {
     max-width: var(--read-measure);
 }
+.md-content > :is(p, ul, ol, blockquote, hr, h1, h2, h3, h4, h5, h6, .md-math-display):dir(rtl) {
+    max-width: var(--read-measure-rtl);
+}
 
 /* dir="auto" skips children with their own dir, so a list or quote takes its first line's
    direction: its bullets and its rule belong on the side the reading starts. */
