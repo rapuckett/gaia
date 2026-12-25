@@ -17888,8 +17888,6 @@ for (const locale of ['en', 'de', 'ar'] as const) {
         await page.keyboard.press('Enter');
         const label = page.locator('.perm-card .perm-card-everywhere');
         await expect(label).toBeVisible();
-        await label.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(600);
         const seen = await label.evaluate((el) => {
             const text = el.querySelector('span') as HTMLElement;
             const own = (n: HTMLElement) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
