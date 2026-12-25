@@ -1696,23 +1696,37 @@ def test_model_status_tracks_cloud_and_local_switches(lemonade_http):
 
 
 @pytest.mark.parametrize(
-    "model, metadata, backend, remote",
+    "model, metadata, backend, remote, place",
     [
         (
             "custom.gemma",
             {"recipe": "cloud", "cloud_provider": "fireworks"},
             "fireworks",
             True,
+            "cloud",
         ),
-        ("custom.gemma", {"recipe": "cloud", "cloud_provider": "amd"}, "amd", True),
-        ("custom.gemma", {"recipe": "llamacpp", "downloaded": True}, "lemonade", False),
-        ("Gemma-4-E4B-it-GGUF", {"downloaded": True}, "lemonade", False),
-        ("fireworks.gemma", {}, "fireworks", True),
-        ("amd.gemma", {}, "amd", True),
+        (
+            "custom.gemma",
+            {"recipe": "cloud", "cloud_provider": "amd"},
+            "amd",
+            True,
+            "cloud",
+        ),
+        # Lemonade's catalog doesn't list it, so nothing proves it runs here.
+        (
+            "custom.gemma",
+            {"recipe": "llamacpp", "downloaded": True},
+            "lemonade",
+            False,
+            "unknown",
+        ),
+        ("Gemma-4-E4B-it-GGUF", {"downloaded": True}, "lemonade", False, "local"),
+        ("fireworks.gemma", {}, "fireworks", True, "cloud"),
+        ("amd.gemma", {}, "amd", True, "cloud"),
     ],
 )
 def test_model_status_uses_live_catalog(
-    model, metadata, backend, remote, lemonade_http
+    model, metadata, backend, remote, place, lemonade_http
 ):
     from gaia.llm.providers.lemonade import LemonadeProvider
 
@@ -1724,7 +1738,7 @@ def test_model_status_uses_live_catalog(
     event = stdio._model_state_event(agent)
     assert event["model_backend"] == backend
     assert event["model_remote"] is remote
-    assert event["model_place"] == ("cloud" if remote else "local")
+    assert event["model_place"] == place
     assert lemonade_http == []
 
 
