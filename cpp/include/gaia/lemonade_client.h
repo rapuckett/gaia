@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,6 +140,17 @@ GAIA_API bool modelIdsMatch(const std::string& a, const std::string& b);
 /// modelIdsMatch() finds, since Lemonade lists a user-added "user.X" as "X". Null when none
 /// matches, or when no id is exact and the entries that match differ in any field.
 GAIA_API const json* findCatalogEntry(const json& catalog, const std::string& modelId);
+
+/// Why findCatalogEntry() couldn't choose between the entries that match modelId, with what the
+/// user can do about it. "" when it found one, or when none matches.
+GAIA_API std::string sharedModelNameError(const json& catalog, const std::string& modelId);
+
+/// The model server lists no model by this name, or several it can't be told apart from, so no
+/// load or download can start.
+class GAIA_API ModelNotListed : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 /// A streamed reply began more tool calls than maxToolCallsPerReply() allows, so the rest of
 /// it was not read. Nothing from it may run: the calls past the limit are cut off part-way.

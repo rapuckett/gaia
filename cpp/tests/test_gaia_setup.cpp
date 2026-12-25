@@ -828,6 +828,19 @@ TEST_F(ModelCheck, TwoModelsUnderOneNameAreSaidToBeTwo) {
                                "which one you mean. Remove or rename one of them.");
     }
     EXPECT_EQ(check("Mine-GGUF", false, false), "") << "the exact name still works";
+
+    mock_.setModelsList(R"({"data":[
+        {"id":"Mine-GGUF","downloaded":true},{"id":"user.Mine-GGUF","downloaded":true}]})");
+    try {
+        checkServerAndModel(client, "mine-gguf", {ServerSource::GaiaRunning, "/home/.gaia/lemonade"}, true,
+                            DownloadPrompt{false, &in, &err_});
+        ADD_FAILURE() << "one of the two was taken";
+    } catch (const SetupError& e) {
+        EXPECT_EQ(e.kind, "model_missing");
+        EXPECT_NE(std::string(e.what()).find("exactly as listed: Mine-GGUF, user.Mine-GGUF."), std::string::npos)
+            << e.what();
+    }
+    EXPECT_EQ(check("user.Mine-GGUF", false, false), "");
 }
 
 // A checkpoint names a new model: one already on disk under a similar name is no yes to it.

@@ -77,7 +77,7 @@ using ModelGate =
 
 /// What kind of failure a model call's exception is, as `gaiacpp -p` reports it in
 /// `error_kind`: "model_unreachable" (no answer from the server), "model_missing"
-/// (the server lists no such model), "auth" (HTTP 401 or 403), "refused" (Local only
+/// (the server lists no such model, or several by that name), "auth" (HTTP 401 or 403), "refused" (Local only
 /// blocked a cloud model), "limit" (the reply or time limit, or HTTP 429), or "" when
 /// it is none of those. Read from the exception's type and HTTP status, never its text.
 GAIA_API std::string errorKindOf(const std::exception& e);

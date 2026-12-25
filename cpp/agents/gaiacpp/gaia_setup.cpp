@@ -984,14 +984,8 @@ void checkServerAndModel(LemonadeClient& client, const std::string& model, const
 
     const json* entry = findCatalogEntry(catalog, model);
     if (!entry) {
-        // Listed after all, so findCatalogEntry() couldn't choose between entries.
-        for (const auto& listed : catalog["data"]) {
-            const std::string id = listed.is_object() ? listed.value("id", "") : "";
-            if (!modelIdsMatch(id, model)) continue;
-            throw SetupError("model_missing", "The model server lists more than one model called " + id +
-                                                  ", so GAIA can't tell which one you mean. Remove or rename "
-                                                  "one of them.");
-        }
+        const std::string shared = sharedModelNameError(catalog, model);
+        if (!shared.empty()) throw SetupError("model_missing", shared);
         throw SetupError("model_missing", model + " isn't a model the model server at " + url +
                                               " knows, so gaiacpp can't run it. Run `gaiacpp models list` to see "
                                               "the models it has, and pass one with --model.");

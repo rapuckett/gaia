@@ -822,11 +822,6 @@ std::string reasoningTail(const std::string& text, size_t keep) {
     return text.substr(from);
 }
 
-/// The model server lists no model by this name, so no load or download can start.
-struct ModelNotListed : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
-
 // A cloud provider as it reads mid-sentence (gaia.llm.inference_location.provider_phrase).
 std::string cloudProviderPhrase(const std::string& provider) {
     if (provider == "amd") return "the AMD LLM Gateway";
