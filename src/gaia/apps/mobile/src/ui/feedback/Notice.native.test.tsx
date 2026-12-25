@@ -3,10 +3,12 @@
 
 import { render, screen } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { atFontScale } from '@/test-support/fontScale';
 import { Button, Notice, ThemeProvider } from '@/ui';
+import { PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -63,5 +65,64 @@ describeNative('Notice and VoiceOver', () => {
         expect(style.borderWidth).toBe(1);
         const button = screen.getByRole('button', { name: 'Check again' });
         expect(StyleSheet.flatten(button.props.style).minHeight).toBe(48);
+    });
+});
+
+describeNative('Notice at the largest text sizes', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const at = async (fontScale: number, notice: ReactElement) => {
+        atFontScale(fontScale);
+        await render(notice, { wrapper: wrap });
+    };
+    type Node = { parent: Node | null; props: { style?: StyleProp<ViewStyle> } };
+    const holds = (node: Node, target: Node): boolean => {
+        for (let n: Node | null = target; n; n = n.parent) if (n === node) return true;
+        return false;
+    };
+    const notice = <Notice tone="info" message="Saved" onDismiss={() => {}} />;
+    const styleOf = (node: Node) => StyleSheet.flatten(node.props.style) ?? {};
+    const close = () => screen.getByLabelText('Dismiss') as unknown as Node;
+    const up = (from: Node, match: (style: ViewStyle) => boolean) => {
+        let n: Node | null = from;
+        while (n && !match(styleOf(n))) n = n.parent;
+        return n;
+    };
+
+    it('puts the close button on a row above the words from 1.6', async () => {
+        await at(1.6, notice);
+        const corner = up(close(), (s) => s.position === 'absolute')!;
+        expect(styleOf(corner)).toEqual({ position: 'absolute', top: 0, end: 0 });
+        // The row kept free for it is as tall as its target, so the words start below it.
+        const column = corner.parent!;
+        expect(holds(column, screen.getByText('Saved') as unknown as Node)).toBe(true);
+        expect(JSON.stringify(screen.toJSON())).toContain(`"minHeight":${PRESSABLE_MIN_SIZE},"alignItems":"flex-start"`);
+    });
+
+    it('keeps the close button beside the words below 1.6', async () => {
+        await at(1.59, notice);
+        expect(up(close(), (s) => s.position === 'absolute')).toBeNull();
+        expect(holds(up(close(), (s) => s.flexDirection === 'row')!, screen.getByText('Saved') as unknown as Node)).toBe(true);
+    });
+
+    it.each([1, 3.1])('reads the words, then the buttons, then the close button at text size %s', async (scale) => {
+        await at(
+            scale,
+            <Notice tone="info" message="Saved" action={{ label: 'Check again', onPress: () => {} }} onDismiss={() => {}}>
+                <Button label="Attach" onPress={() => {}} />
+            </Notice>,
+        );
+        const tree = JSON.stringify(screen.toJSON());
+        const places = ['"Saved"', '"Attach"', '"Check again"', '"Dismiss"'].map((word) => tree.indexOf(word));
+        expect(places.every((place) => place >= 0)).toBe(true);
+        expect([...places].sort((x, y) => x - y)).toEqual(places);
+    });
+
+    it('adds no row to a notice with nothing to close', async () => {
+        await at(3.1, <Notice tone="info" message="Saved" />);
+        let n = screen.getByText('Saved') as unknown as Node;
+        while (StyleSheet.flatten(n.props.style)?.flexDirection !== 'row') n = n.parent!;
+        expect(screen.getAllByText('Saved')).toHaveLength(1);
+        expect(StyleSheet.flatten(n.props.style)?.alignItems).toBe('flex-start');
     });
 });

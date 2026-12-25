@@ -40,6 +40,8 @@ export interface VoiceHost {
     answerPermission: (allow: boolean, promptId?: string) => boolean | 'on_screen';
     /** The open prompt while its card is in view, uncovered, with Allow live, named by its id and content; null otherwise. */
     allowable: () => string | null;
+    /** Voice mode was left while refusing: the reason, and what was heard but never sent. */
+    refused?: (failure: VoiceFailure, unsent: string) => void;
 }
 
 /** Everything that lives only while the screen is open. */
@@ -710,7 +712,7 @@ function onVisibility(): void {
 
 /** Open voice mode on a chat. Call from the click or tap itself: it creates the AudioContext. */
 export function openVoice(sessionId: string, host: VoiceHost, { phone = false } = {}): void {
-    if (live) closeVoice();
+    if (live) closeVoice({ silent: true });
     const ctx = createVoiceContext();
     const player = new SpeechPlayer(ctx);
     const mic = new MicCapture(ctx, (frame) => live?.socket?.sendAudio(frame));
@@ -734,13 +736,19 @@ export function openVoice(sessionId: string, host: VoiceHost, { phone = false } 
     void connect();
 }
 
-export function closeVoice(): void {
+/** `silent`: the chat is changing, not the person leaving, so a refusal isn't recorded. */
+export function closeVoice(opts?: { silent?: boolean }): void {
     if (!live) {
         set({ ...VOICE_IDLE });
         return;
     }
     const me = live;
     live = null;
+    const { error, heard, heardPartial } = get();
+    if (error && opts?.silent !== true) {
+        const unsent = [...me.pending, heardPartial ? heard : ''].map((text) => text.trim()).filter(Boolean).join(' ');
+        me.host.refused?.(error, unsent);
+    }
     stopTickerFor(me);
     me.socket?.close();
     me.mic.stop();
