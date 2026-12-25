@@ -142,6 +142,20 @@ describeNative('the local network explainer and denied card', () => {
         expect(openSettings).toHaveBeenCalledTimes(1);
     });
 
+    itIos('keeps a pasted code the PC never saw, for after Settings', async () => {
+        recordingService([{ state: 'unreachable' }]);
+        await render(<PairingFlow initialStep="how" />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByText(t('mobileApp.pairing.how.paste')));
+        await fireEvent.changeText(await screen.findByTestId('pairing-input'), INVITE);
+        await fireEvent.press(screen.getByText(t('mobileApp.pairing.manual.submit')));
+        await fireEvent.press(await screen.findByTestId('pairing-confirm'));
+        await fireEvent.press(await screen.findByTestId('local-network-continue'));
+        await screen.findByText(t('mobileApp.localNetwork.deniedBody'));
+        await fireEvent.press(screen.getByText(t('mobileApp.pairing.manual.back')));
+        await fireEvent.press(await screen.findByText(t('mobileApp.pairing.how.paste')));
+        expect((await screen.findByTestId('pairing-input')).props.value).toBe(INVITE);
+    });
+
     itIos('goes back to how to pair from the denied card, and stops retrying there', async () => {
         const reached = recordingService([{ state: 'unreachable' }]);
         await render(<PairingFlow initialStep="how" />, { wrapper: wrap });

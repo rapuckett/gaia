@@ -16,6 +16,7 @@ const control = (patch: Partial<DictationControl['state']> = {}): DictationContr
     state: { ...DICTATION_IDLE, ...patch },
     start: async () => undefined,
     stop: () => undefined,
+    end: () => undefined,
     sendNow: () => undefined,
     dismissNotice: () => undefined,
     level: { get: () => 0, subscribe: () => () => undefined },

@@ -20,7 +20,7 @@ export function pastedFile(name: string): File {
 
 /**
  * Deletes what the app left in its own cache names; nothing else in the cache is touched. It runs at launch and while the
- * demo swaps the app out, when no composer is mounted, so no attached or uploading file is among them.
+ * demo swaps the app out, when nothing is attached, so no attached or uploading file is among them.
  */
 export function sweepTempFiles(): void {
     for (const name of OWN_FOLDERS) {

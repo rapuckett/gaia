@@ -11,7 +11,7 @@ import { SheetScope, useTheme, WindowPane } from '@/ui';
 export function MicModal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
     const { scheme, colors } = useTheme();
     return (
-        <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+        <Modal visible animationType="slide" presentationStyle="fullScreen" backdropColor={colors.bgPrimary} onRequestClose={onClose}>
             <SafeAreaProvider>
                 <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
                 <View style={{ flex: 1, backgroundColor: colors.bgPrimary }} accessibilityViewIsModal aria-modal onAccessibilityEscape={onClose} testID="mic-modal">

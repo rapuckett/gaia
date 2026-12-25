@@ -7,6 +7,7 @@ import { useT } from '@/i18n/useT';
 import { useDemoStore, useInDemo } from '@/state/demo';
 import { Icon, ListRow } from '@/ui';
 import { X } from '@/ui/icons';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { LeaveDemoSheet } from './DemoPill';
 import { useLeaveDemo } from './useLeaveDemo';
@@ -24,6 +25,7 @@ function LeaveRow() {
         <>
             <ListRow
                 title={t('mobileApp.demo.leave')}
+                titleMaxScale={TITLE_MAX_FONT_SCALE}
                 leading={<Icon icon={X} tone="secondary" />}
                 onPress={() => (useDemoStore.getState().changed ? setConfirming(true) : leave(false))}
                 testID="demo-leave"

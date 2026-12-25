@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 
-import { describeUntracked, groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
+import { groupUntracked, untrackedChip, untrackedWarning } from '@webui/utils/untrackedWork';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -146,7 +146,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
             {turn.incomplete ? (
                 <QuietNote
                     icon={TriangleAlert}
-                    label={t('untracked.chip', { work: describeUntracked(turn.untracked, t) })}
+                    label={untrackedChip(turn.untracked, t)}
                     text={untrackedWarning(turn.untracked, { also: count > 0 }, t)}
                     testID="turn-changes-untracked"
                 >
