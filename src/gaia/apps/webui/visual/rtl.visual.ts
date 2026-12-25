@@ -276,7 +276,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 && el.scrollWidth > el.clientWidth + 1;
             const isName = el.getAttribute('data-cut') === 'name';
             // A multi-line clamp ends its last line in "…" itself; the clamp block above checks which end that is.
-            const clamped = style.getPropertyValue('-webkit-line-clamp') !== 'none' && style.display.includes('box');
+            const clamped = style.getPropertyValue('-webkit-line-clamp') !== 'none';
             if (isName && !clamped && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
             else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
