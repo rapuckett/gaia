@@ -19323,6 +19323,7 @@ for (const locale of ['en', 'ar']) {
         const tail = page.locator('.fb-entry-name .split-name-tail').first();
         await expect(tail).toHaveText(/\.pdf$/);
         await expect(tail).toBeInViewport({ ratio: 0.99 });
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
     });
 }
