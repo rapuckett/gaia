@@ -5,12 +5,13 @@ import { useState } from 'react';
 
 import { isServerDown } from '@webui/utils/serverDown';
 
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { DemoRefusal } from '@/features/demo/refusal';
 import { describeError, technicalDetail, useT } from '@/i18n/useT';
 import { Button, Disclosure, Ltr, Notice, Sheet, Stack, Text } from '@/ui';
 import { isolate } from '@webui/i18n/registry';
 import { tEn } from '@webui/i18n/translator';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** A raw error or log line, one tap away and kept left to right. */
 export function RawDetails({ text }: { text: string }) {
@@ -34,7 +35,8 @@ export function ActionError({ error, title }: { error: unknown; title?: string }
     return (
         <Stack gap="sm">
             <Notice tone="danger" title={title} message={isServerDown(raw) ? t('settings.errors.serverDown') : t('mobileApp.settings.modelActionFailed')} />
-            <RawDetails text={technicalDetail(error)} />
+            {/* A request nothing answered has only its address to add. */}
+            {error instanceof GaiaNetworkError ? null : <RawDetails text={technicalDetail(error)} />}
         </Stack>
     );
 }
@@ -59,6 +61,7 @@ export function SwitchError({ error }: { error: unknown }) {
 
 /** Asks before a load that competes with chats that are answering; "Load anyway" sends it forced. */
 export function LoadAnywaySheet({ open, name, onClose, onConfirm }: { open: boolean; name: string; onClose: () => void; onConfirm: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     return (
         <Sheet
@@ -67,7 +70,7 @@ export function LoadAnywaySheet({ open, name, onClose, onConfirm }: { open: bool
             title={t('settings.advanced.load')}
             footer={
                 <Stack gap="sm">
-                    <Button label={t('mobileApp.settings.loadAnywayButton')} variant="danger" full onPress={onConfirm} />
+                    <Button locked={pc} label={t('mobileApp.settings.loadAnywayButton')} variant="danger" full onPress={onConfirm} />
                     <Button label={t('settings.key.cancel')} variant="secondary" full onPress={onClose} />
                 </Stack>
             }

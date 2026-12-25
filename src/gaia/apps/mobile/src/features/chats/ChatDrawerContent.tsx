@@ -24,6 +24,7 @@ import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
 import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import {
     Button,
     Chip,
@@ -270,6 +271,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const largeText = useLargeText();
     const reach = usePcReach();
     const pcAway = useWaitsForPc();
+    const pc = useNeedsPc();
     // No chats on the phone and no answer from the PC: loading until that is known, then one calm line.
     const unread = state === 'loading' || state === 'error';
     const waitsForPc = unread && pcAway;
@@ -400,7 +402,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             footer={largeText ? undefined : footerRows}
         >
             <Stack paddingX="lg" paddingY="sm">
-                <SearchField value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
+                <SearchField locked={pc} value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
             </Stack>
             {list ?? (
                 <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>

@@ -35,10 +35,11 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
 import { DemoConnect } from '@/features/demo/DemoConnect';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
-import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
+import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
@@ -72,6 +73,7 @@ import { useBrowserSignInAvailable } from './browserSignIn';
 import { ConnectorSetupSheet } from './ConnectorSetupSheet';
 import { OAuthClientLine } from './OAuthClientLine';
 import { DeviceCodeSignIn } from './DeviceCodeSignIn';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type Translator = ReturnType<typeof useT>;
 
@@ -88,9 +90,12 @@ interface ConnectorsBodyProps {
 export function ConnectorsScreen(props: ConnectorsBodyProps) {
     const t = useT();
     return (
-        <Screen scroll header={<ScreenHeader title={t('settings.section.connectors')} />}>
-            <ConnectorsBody {...props} />
-        </Screen>
+        <PageReads>
+            <Screen scroll header={<ScreenHeader title={t('settings.section.connectors')} />}>
+                <ShownAsOf />
+                <ConnectorsBody {...props} />
+            </Screen>
+        </PageReads>
     );
 }
 
@@ -365,6 +370,7 @@ function UnavailableTile({ connector }: { connector: UnavailableConnectorRow }) 
  * as Settings › Model's key notice offers. The list is read again once Try again settles.
  */
 function KeyStoreNotice({ state, onSettled }: { state: ConnectorKeyStore; onSettled: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const retry = useRetryKeyStore();
     const storePrompt = useDevicePrompt({ kind: 'keyStore', action: 'keyStoreRetry' });
@@ -400,7 +406,7 @@ function KeyStoreNotice({ state, onSettled }: { state: ConnectorKeyStore; onSett
             <Notice
                 tone="warning"
                 message={t('mobileApp.connectors.keyStore.locked')}
-                action={retryRefused || retry.isPending || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
+                action={retryRefused || retry.isPending || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore, locked: pc }}
                 testID="connectors-key-store-locked"
             />
             {!retryRefused ? <ApproveOnPcNotice kind="keyStore" action="keyStoreRetry" onRetry={onRetryStore} /> : null}
@@ -503,6 +509,7 @@ function ConnectorTile({
     onClearCheck: () => void;
     onSetup: () => void;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -535,7 +542,7 @@ function ConnectorTile({
     }
     const refuse = () => show({ tone: 'info', text: `${t('mobileApp.pcOnly.refusal')} ${t('mobileApp.connectors.connectPcOnly')}` });
     const connectChip = (
-        <ChipButton
+        <ChipButton locked={pc}
             label={t.bare('settings.key.connect')}
             accessibilityLabel={t('settings.key.connect')}
             variant="accent"
@@ -574,7 +581,7 @@ function ConnectorTile({
     const messageNotice = message ? <Notice tone={message.tone} message={message.text} detail={message.detail} /> : null;
     const setupButton = (
         <Stack align="start">
-            <Button
+            <Button locked={pc}
                 size="sm"
                 variant="primary"
                 wrap
@@ -593,31 +600,33 @@ function ConnectorTile({
         <Tile
             open={expanded}
             header={
-                <TileHeader
-                    name={connector.display_name}
-                    label={tileLabel(connector, server ? check : undefined, t)}
-                    account={tileAccount}
-                    onPress={onToggle}
-                    open={expanded}
-                    menu={
-                        server && connector.configured ? (
-                            <IconButton
-                                icon={Ellipsis}
-                                size="sm"
-                                label={t('settings.connectors.actions')}
-                                testID={`connector-actions-${connector.id}`}
-                                disabled={action.isPending}
-                                onPress={() => setMenuOpen(true)}
-                            />
-                        ) : undefined
-                    }
-                    trailing={
-                        <>
-                            {connector.configured ? <Pill label={connector.type === 'oauth_pkce' ? 'OAuth' : 'MCP'} /> : null}
-                            <StatusText connector={connector} check={server ? check : undefined} t={t} />
-                        </>
-                    }
-                />
+                <LockGroup locked={pc}>
+                    <TileHeader
+                        name={connector.display_name}
+                        label={tileLabel(connector, server ? check : undefined, t)}
+                        account={tileAccount}
+                        onPress={onToggle}
+                        open={expanded}
+                        menu={
+                            server && connector.configured ? (
+                                <IconButton locked={pc}
+                                    icon={Ellipsis}
+                                    size="sm"
+                                    label={t('settings.connectors.actions')}
+                                    testID={`connector-actions-${connector.id}`}
+                                    disabled={action.isPending}
+                                    onPress={() => setMenuOpen(true)}
+                                />
+                            ) : undefined
+                        }
+                        trailing={
+                            <>
+                                {connector.configured ? <Pill label={connector.type === 'oauth_pkce' ? 'OAuth' : 'MCP'} /> : null}
+                                <StatusText connector={connector} check={server ? check : undefined} t={t} />
+                            </>
+                        }
+                    />
+                </LockGroup>
             }
             overlays={
                 <>
@@ -628,9 +637,9 @@ function ConnectorTile({
                             title={connector.display_name}
                             actions={[
                                 paused
-                                    ? { label: t('settings.connectors.enable'), icon: Play, onPress: () => run('enable') }
-                                    : { label: t('settings.connectors.disable'), icon: Pause, onPress: () => run('disable') },
-                                ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, onPress: () => setConfirmOpen(true) }]),
+                                    ? { label: t('settings.connectors.enable'), icon: Play, locked: pc, onPress: () => run('enable') }
+                                    : { label: t('settings.connectors.disable'), icon: Pause, locked: pc, onPress: () => run('disable') },
+                                ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, locked: pc, onPress: () => setConfirmOpen(true) }]),
                             ]}
                         />
                     ) : null}
@@ -640,14 +649,14 @@ function ConnectorTile({
                         title={t('mobileApp.connectors.disconnectConfirm', {
                             name: connector.account_id ? `${connector.display_name} (${connector.account_id})` : connector.display_name,
                         })}
-                        actions={[{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, testID: 'connector-disconnect-confirm', onPress: () => run('disconnect') }]}
+                        actions={[{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, testID: 'connector-disconnect-confirm', locked: pc, onPress: () => run('disconnect') }]}
                     />
                     <ActionSheet
                         open={removeAll !== null}
                         onClose={() => setRemoveAll(null)}
                         title={t('settings.connectors.disconnectAllAsk', { n: removeAll?.length ?? 0, name: connector.display_name })}
                         message={`${(removeAll ?? []).map((address) => isolate(address, 'ltr')).join('\n')}\n\n${t('settings.connectors.disconnectAllBody')}`}
-                        actions={[{ label: t('settings.connectors.disconnectAll'), icon: Trash2, destructive: true, testID: 'connector-disconnect-all-confirm', onPress: () => run('disconnectAll') }]}
+                        actions={[{ label: t('settings.connectors.disconnectAll'), icon: Trash2, destructive: true, testID: 'connector-disconnect-all-confirm', locked: pc, onPress: () => run('disconnectAll') }]}
                     />
                 </>
             }
@@ -674,7 +683,7 @@ function ConnectorTile({
                     ) : server ? (
                         <>
                             <Row gap="sm" wrap>
-                                <ChipButton
+                                <ChipButton locked={pc}
                                     label={t.bare('settings.key.connect')}
                                     accessibilityLabel={t('settings.key.connect')}
                                     variant="accent"
@@ -713,7 +722,7 @@ function ConnectorTile({
                         {accountList ? null : (
                             <Row gap="sm" wrap>
                                 {server && !paused && !checkOnPc ? (
-                                    <Button
+                                    <Button locked={pc}
                                         size="sm"
                                         label={t('settings.connectors.check')}
                                         accessibilityLabel={t('settings.connectors.check')}
@@ -723,7 +732,7 @@ function ConnectorTile({
                                     />
                                 ) : null}
                                 {form === 'mcp' ? (
-                                    <Button
+                                    <Button locked={pc}
                                         size="sm"
                                         label={t('mobileApp.connectors.editSetup')}
                                         accessibilityLabel={t('mobileApp.connectors.editSetup')}
@@ -732,7 +741,7 @@ function ConnectorTile({
                                     />
                                 ) : null}
                                 {custom ? null : (
-                                    <Button
+                                    <Button locked={pc}
                                         size="sm"
                                         label={t('settings.connectors.disconnect')}
                                         accessibilityLabel={t('settings.connectors.disconnect')}
@@ -772,13 +781,14 @@ function ConnectorTile({
 
 /** The OAuth client the PC uses for this connector, by its ID only, and the way to change it. */
 function OAuthClientRow({ connector, onChange }: { connector: ConnectorRow; onChange: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     return (
         <Stack gap="xs">
             <Text role="label" weight="semibold" tone="muted">{t('settings.connectors.client')}</Text>
             <OAuthClientLine connector={connector} />
             <Row gap="sm" wrap>
-                <ChipButton
+                <ChipButton locked={pc}
                     label={t.bare('mobileApp.connectors.changeClient')}
                     accessibilityLabel={t('mobileApp.connectors.changeClient')}
                     onPress={onChange}
@@ -791,6 +801,7 @@ function OAuthClientRow({ connector, onChange }: { connector: ConnectorRow; onCh
 
 /** The desktop's Check line: starting, started, too slow, or didn't start with the server's own output behind Details. */
 function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; check?: ConnectorCheck; onCheck: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const prompt = useDevicePrompt({ kind: 'keyStore', action: CHECK_PROMPT_ACTION });
     const [details, setDetails] = useState(false);
@@ -842,7 +853,7 @@ function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; c
                     tone="warning"
                     message={t('settings.key.storeLocked')}
                     detail={check.detail}
-                    action={{ label: t('settings.key.unlockAgain'), onPress: onCheck }}
+                    action={{ label: t('settings.key.unlockAgain'), onPress: onCheck, locked: pc }}
                     testID={`connector-check-status-${connector.id}`}
                 />
             );
@@ -861,6 +872,7 @@ interface ServerSwitch {
 }
 
 function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted }: { connector: ConnectorRow; serverSwitch?: ServerSwitch; offer: boolean; onPersonalizeStarted: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const agents = useAgents();
     const grants = useConnectorGrants(connector.id, true);
@@ -868,7 +880,9 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
     const change = useChangeConnectorAccess(connector.id);
 
     const failure = agents.error ?? grants.error ?? activations.error;
-    if (failure) return <Notice tone="danger" message={describeHttpFailure(failure, t).text} detail={describeHttpFailure(failure, t).detail} />;
+    const read = !!agents.data && !!grants.data && !!activations.data;
+    // A refetch that failed only because the PC is away keeps what was last read.
+    if (failure && !(read && pc.away)) return <Notice tone="danger" message={describeHttpFailure(failure, t).text} detail={describeHttpFailure(failure, t).detail} />;
     if (!agents.data || !grants.data || !activations.data) return null;
 
     const list = agents.data.agents;
@@ -883,7 +897,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
         <Stack gap="sm">
             {connector.enabled !== false && !connector.custom ? <PersonalizeOffer connector={connector} offer={offer} onStarted={onPersonalizeStarted} /> : null}
             {sole ? (
-                <Switch
+                <Switch locked={pc}
                     label={t('settings.connectors.agentCanUse', { agent: sole.name, name: connector.display_name })}
                     description={connector.enabled === false ? t('settings.connectors.disabledHelp') : undefined}
                     value={connector.enabled !== false && !!active[sole.namespaced_agent_id]}
@@ -912,7 +926,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                               <Stack gap="xs">
                                 <Text role="label" weight="semibold">{agent.name}</Text>
                                 {scopes.map((scope) => (
-                                    <Switch
+                                    <Switch locked={pc}
                                         key={scope}
                                         label={scopeLabel(scope, t)}
                                         value={held.includes(scope)}
@@ -938,7 +952,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                     {perAgent.map((agent) => {
                         const on = !!active[agent.namespaced_agent_id];
                         return (
-                            <Switch
+                            <Switch locked={pc}
                                 key={agent.namespaced_agent_id}
                                 label={agent.name}
                                 description={t(on ? 'settings.connectors.toolsVisible' : 'settings.connectors.toolsHidden', {
@@ -963,7 +977,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                 </Stack>
             ) : null}
             {serverSwitch && !sole ? (
-                <Switch
+                <Switch locked={pc}
                     label={t(connector.enabled === false ? 'settings.connectors.enableServer' : 'settings.connectors.disableServer')}
                     description={connector.enabled === false ? t('settings.connectors.disabledHelp') : undefined}
                     value={connector.enabled !== false}
@@ -977,6 +991,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
 }
 
 function PersonalizeOffer({ connector, offer, onStarted }: { connector: ConnectorRow; offer: boolean; onStarted: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const router = useRouter();
     const agents = useAgents();
@@ -1022,7 +1037,7 @@ function PersonalizeOffer({ connector, offer, onStarted }: { connector: Connecto
                 <PcOnlyNotice testID={`personalize-pc-only-${connector.id}`} />
             ) : (
                 <Stack align="start">
-                    <Button
+                    <Button locked={pc}
                         size="sm"
                         variant={offer ? 'primary' : 'secondary'}
                         wrap

@@ -6,6 +6,7 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from 'rea
 import { ConfirmSheet } from './ConfirmSheet';
 
 jest.mock('@/ui', () => ({ Button: () => null, Stack: () => null, Text: () => null, Sheet: () => null }));
+jest.mock('@/features/states/useNeedsPc', () => ({ useNeedsPc: () => ({ reason: '', away: false }) }));
 
 describe('ConfirmSheet footer', () => {
     it('puts each button on its own full-width line that wraps a long label', () => {

@@ -9,9 +9,12 @@ import type { MessageKey } from '@webui/i18n/registry';
 
 import { isProblem, useLogRead, type LogSource, type LogState } from '@/data';
 import type { LogLineInfo } from '@/api/client.types';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { serverText, useT } from '@/i18n/useT';
-import { Button, Chip, ErrorState, IconButton, LoadingState, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
+import { Button, Chip, ErrorState, IconButton, LoadingState, LockGroup, Notice, Row, ScrollBox, Stack, Text, Swap } from '@/ui';
 import { Check, Copy, RotateCw, Share2 } from '@/ui/icons';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const REASONS: Record<string, MessageKey> = {
     no_file: 'logs.reason.noFile',
@@ -71,12 +74,16 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     initialFollow?: boolean;
     initialProblemsOnly?: boolean;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const narrow = useWindowDimensions().width < 360;
     const [follow, setFollow] = useState(initialFollow);
     const [problemsOnly, setProblemsOnly] = useState(initialProblemsOnly);
     const [notice, setNotice] = useState<{ ok: boolean; info?: boolean; text: string; detail?: string } | null>(null);
     const log = useLogRead(source, file, { follow, active });
+    const readError = useReadError(log.error);
+    const earlierError = useReadError(log.earlierError);
+    const away = useWaitsForPc();
     const state = log.data;
     const read = state?.read;
     const keep = (line: LogLineInfo) => !problemsOnly || isProblem(line);
@@ -101,9 +108,10 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         );
     };
 
+    if (!state && away && !readError) return <Swap keyed="away"><WaitsForPc /></Swap>;
     if (log.isPending && !state && !log.isError) return <LoadingState title={t('logs.loading')} />;
     if (!state) {
-        return <ErrorState title={t('mobileApp.logs.readFailed')} detail={serverText(log.error)} onRetry={() => void log.refresh()} />;
+        return <ErrorState title={t('mobileApp.logs.readFailed')} detail={serverText(readError)} onRetry={() => void log.refresh()} />;
     }
 
     // The line earns its place only when it adds to the picked file name, as a full path does.
@@ -128,11 +136,13 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         </>
     );
     const actions = (
+        <LockGroup locked={pc}>
         <Row gap="xs">
-            <IconButton icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
+            <IconButton locked={pc} icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
             <IconButton icon={notice?.ok ? Check : Copy} variant="outlined" label={t('logs.copy')} onPress={copy} testID="log-copy" />
             <IconButton icon={Share2} variant="outlined" label={t('mobileApp.logs.share')} onPress={share} testID="log-share" />
         </Row>
+        </LockGroup>
     );
     return (
         <Stack gap="md">
@@ -149,8 +159,8 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
             ) : null}
             {reason ? <Notice tone="warning" message={reason} detail={read?.detail ?? undefined} testID="log-reason" /> : null}
             {read?.available && read.detail ? <Notice tone="info" role="note" message={read.detail} /> : null}
-            {log.isError ? (
-                <Notice tone="danger" message={t('mobileApp.logs.updateFailed')} detail={serverText(log.error)} testID="log-update-failed" />
+            {readError ? (
+                <Notice tone="danger" message={t('mobileApp.logs.updateFailed')} detail={serverText(readError)} testID="log-update-failed" />
             ) : null}
 
             {/* The chips share the row with the icon buttons while there is room; below 360 pt the buttons drop under them, never a chip cut short. */}
@@ -165,11 +175,11 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
                 <Notice tone={notice.ok ? 'success' : notice.info ? 'info' : 'danger'} message={notice.text} detail={notice.detail} testID="log-notice" />
             ) : null}
 
-            {log.earlierError ? (
-                <Notice tone="danger" message={t('mobileApp.logs.earlierFailed')} detail={serverText(log.earlierError)} testID="log-earlier-failed" />
+            {earlierError ? (
+                <Notice tone="danger" message={t('mobileApp.logs.earlierFailed')} detail={serverText(earlierError)} testID="log-earlier-failed" />
             ) : null}
             {read?.available && state.moreBefore ? (
-                <Button
+                <Button locked={pc}
                     label={t('mobileApp.logs.showEarlier')}
                     variant="ghost"
                     full

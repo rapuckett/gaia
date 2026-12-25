@@ -65,7 +65,6 @@ function renderTable(node: Extract<RootContent, { type: 'table' }>, ctx: RenderC
         <Surface tone="card" radius="md" border key={key}>
             <View style={{ direction: dir }} {...dirProp(dir)}>
                 <ScrollFade
-                    dir={dir}
                     background={ctx.cardColor}
                     showsHorizontalScrollIndicator={false}
                     nestedScrollEnabled

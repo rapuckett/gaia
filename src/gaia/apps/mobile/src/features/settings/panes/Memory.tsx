@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 
 import { GaiaApiError } from '@/api/errors';
 import { useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Notice, SmallButton, Stack, Switch, Text, Presence } from '@/ui';
 
@@ -13,15 +14,18 @@ import { SettingsAnchor } from '../targets';
 import { FastAgentNotice } from './FastAgentNotice';
 import MemoryEmbedder from './MemoryEmbedder';
 import MemorySummary from './MemorySummary';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Memory on or off, and the way into the Memory screen. */
 export default function Memory() {
+    const pc = useNeedsPc();
     const t = useT();
     const router = useRouter();
     const settings = useMemorySettings();
     const update = useUpdateMemorySettings();
     const fast = useIsFastAgent();
-    const error = update.error ?? settings.error;
+    const readError = useReadError(settings.error);
+    const error = update.error ?? readError;
     const refused = error instanceof GaiaApiError && error.status === 403;
     // Only the notice depends on it; the memory switch's own state still loads.
     const offInFeatures = useHarness().data?.parts.memory === false;
@@ -46,7 +50,7 @@ export default function Memory() {
             <SettingsAnchor name="remember">
                 <Card>
                     <Stack gap="md">
-                        <Switch
+                        <Switch locked={pc}
                             label={t('settings.memory.remember')}
                             value={settings.data?.memory_enabled ?? false}
                             disabled={!settings.data || update.isPending || offInFeatures}

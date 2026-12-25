@@ -12,6 +12,7 @@ import { everyPhrase } from '@/features/settings/panes/automationText';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 import { formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The store's epoch seconds as the ISO string the schedule formatters read; null for never. */
 function epochIso(seconds: number): string | null {
@@ -31,6 +32,7 @@ export interface ChatScheduleCardProps {
 
 /** A reminder or automation GAIA set up when asked in chat, shown beside the schedules as the desktop does. */
 export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatScheduleCardProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const detail = item.say || item.prompt;
     const repeat =
@@ -96,7 +98,7 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                     </Text>
                 ) : null}
                 <Row gap="xs" wrap>
-                    <Button
+                    <Button locked={pc}
                         size="sm"
                         icon={item.paused ? Play : Pause}
                         label={t(item.paused ? 'schedules.card.resume' : 'schedules.card.pause')}
@@ -104,7 +106,7 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                         onPress={onTogglePaused}
                         testID={`chat-schedule-toggle-${item.id}`}
                     />
-                    <Button size="sm" variant="danger" icon={Trash2} label={t('schedules.card.delete')} accessibilityLabel={named('schedules.card.delete')} onPress={onDelete} testID={`chat-schedule-delete-${item.id}`} />
+                    <Button locked={pc} size="sm" variant="danger" icon={Trash2} label={t('schedules.card.delete')} accessibilityLabel={named('schedules.card.delete')} onPress={onDelete} testID={`chat-schedule-delete-${item.id}`} />
                 </Row>
             </Stack>
         </Surface>

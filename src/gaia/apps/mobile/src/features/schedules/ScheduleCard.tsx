@@ -9,11 +9,12 @@ import type { MessageKey, Say } from '@webui/i18n/registry';
 import type { Schedule } from '@/api/client.types';
 import { useScheduleResults } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction, FirstLine } from '@/ui';
+import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction, FirstLine, LockGroup } from '@/ui';
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
     active: { label: 'schedules.status.active', tone: 'success' },
@@ -64,6 +65,7 @@ export interface ScheduleCardProps {
 }
 
 export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, onToggleStatus, onDelete, onEdit, initialHistoryOpen = false }: ScheduleCardProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [menuOpen, setMenuOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(initialHistoryOpen);
@@ -79,8 +81,8 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
 
     const named = (key: MessageKey) => t('mobileApp.a11y.named', { action: t(key), name: schedule.name });
     const menuActions: SheetAction[] = [
-        { label: t('schedules.card.edit'), icon: Pencil, disabled: running, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
-        { label: t('schedules.card.delete'), icon: Trash2, destructive: true, onPress: onDelete, testID: `schedule-delete-${schedule.name}` },
+        { label: t('schedules.card.edit'), icon: Pencil, disabled: running, locked: pc, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
+        { label: t('schedules.card.delete'), icon: Trash2, destructive: true, locked: pc, onPress: onDelete, testID: `schedule-delete-${schedule.name}` },
     ];
 
     return (
@@ -144,31 +146,33 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         ) : null}
                     </Stack>
                 </Pressable>
-                <Row gap="xs" wrap>
-                    <Button size="sm"
-                        icon={Zap}
-                        label={t(running ? 'schedules.card.running' : 'schedules.card.runNow')}
-                        accessibilityLabel={named(running ? 'schedules.card.running' : 'schedules.card.runNow')}
-                        disabled={running}
-                        onPress={onRunNow}
-                        testID={`schedule-run-${schedule.name}`}
-                    />
-                    <Button size="sm"
-                        icon={schedule.status === 'active' ? Pause : Play}
-                        label={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
-                        accessibilityLabel={named(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
-                        onPress={onToggleStatus}
-                        testID={`schedule-toggle-${schedule.name}`}
-                    />
-                    <Stack flex={1} />
-                    <IconButton
-                        icon={Ellipsis}
-                        size="sm"
-                        label={t('row.moreActions', { title: schedule.name })}
-                        onPress={() => setMenuOpen(true)}
-                        testID={`schedule-more-${schedule.name}`}
-                    />
-                </Row>
+                <LockGroup locked={pc}>
+                    <Row gap="xs" wrap>
+                        <Button locked={pc} size="sm"
+                            icon={Zap}
+                            label={t(running ? 'schedules.card.running' : 'schedules.card.runNow')}
+                            accessibilityLabel={named(running ? 'schedules.card.running' : 'schedules.card.runNow')}
+                            disabled={running}
+                            onPress={onRunNow}
+                            testID={`schedule-run-${schedule.name}`}
+                        />
+                        <Button locked={pc} size="sm"
+                            icon={schedule.status === 'active' ? Pause : Play}
+                            label={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
+                            accessibilityLabel={named(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
+                            onPress={onToggleStatus}
+                            testID={`schedule-toggle-${schedule.name}`}
+                        />
+                        <Stack flex={1} />
+                        <IconButton locked={pc}
+                            icon={Ellipsis}
+                            size="sm"
+                            label={t('row.moreActions', { title: schedule.name })}
+                            onPress={() => setMenuOpen(true)}
+                            testID={`schedule-more-${schedule.name}`}
+                        />
+                    </Row>
+                </LockGroup>
                 <Disclosure title={t('schedules.history')} accessibilityLabel={named('schedules.history')} open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)}>
                     <Stack gap="sm">
                         {history.isPending ? <Text tone="muted">{t('schedules.historyLoading')}</Text> : null}

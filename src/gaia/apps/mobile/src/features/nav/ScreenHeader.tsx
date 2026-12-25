@@ -25,7 +25,7 @@ export function useIsPermanentDrawer(): boolean {
  * `titleNode` replaces the title text; `end` holds actions at the reading end.
  * At large text sizes the title gets a line of its own under the buttons, up to two lines.
  */
-export function ScreenHeader({ title, titleNode, end }: { title?: string; titleNode?: ReactNode; end?: ReactNode }) {
+export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { title?: string; titleNode?: ReactNode; end?: ReactNode; /** `end` shows the unreachable sign itself. */ signInEnd?: boolean }) {
     const t = useT();
     const navigation = useNavigation<DrawerNavigationProp<Record<string, object | undefined>>>();
     const permanent = useIsPermanentDrawer();
@@ -36,7 +36,7 @@ export function ScreenHeader({ title, titleNode, end }: { title?: string; titleN
     const signShown = useUnreachableSignStore((s) => s.shown);
     const trailing = (
         <Row>
-            <UnreachableSign />
+            {signInEnd ? null : <UnreachableSign />}
             {end}
         </Row>
     );

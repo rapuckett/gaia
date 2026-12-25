@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useDirection } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { NumberPadDoneBar } from './controls/NumberPadDoneBar';
+import { tapAway } from './controls/locked';
 import { SheetHost } from './overlays/SheetHost';
 import { fontFiles } from './theme/fonts';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -34,7 +35,7 @@ function Frame({ children }: { children: ReactNode }) {
                     {/* Both bars follow GAIA's theme, not the phone's; the navigation bar's style names its buttons' color. */}
                     <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
                     {Platform.OS === 'android' ? <NavigationBar style={scheme === 'dark' ? 'light' : 'dark'} /> : null}
-                    <View style={{ flex: 1 }} {...dirProp(direction)}>
+                    <View style={{ flex: 1 }} {...dirProp(direction)} {...tapAway}>
                         <SheetHost>{children}</SheetHost>
                     </View>
                     <NumberPadDoneBar />

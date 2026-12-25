@@ -10,6 +10,10 @@ import { useGaiaClient, useLoadGate, useSkills } from '@/data';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { useReadError } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
+import { GaiaNetworkError } from '@/api/errors';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { technicalDetail, useT } from '@/i18n/useT';
 import {
     Button,
@@ -26,7 +30,7 @@ import {
     Stack,
     Surface,
     Text,
-    TextField,
+    TextField, LockGroup
 } from '@/ui';
 
 import { ChipButton } from '../schedules/ChipButton';
@@ -36,13 +40,17 @@ import { SettingsGroup } from './SettingsGroup';
 import { SkillDescription } from './SkillDescription';
 
 import { filterSkills, GROUPS, isGrouped, SEARCH_ABOVE, SKILLS_HOW_PARAMS, skippedName, skipReason } from './skillList';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export function SkillsScreen({ onTry }: { onTry: (name: string, prompt: string) => void }) {
     const t = useT();
     return (
-        <Screen scroll header={<ScreenHeader title={t('settings.section.skills')} />}>
-            <SkillsBody onTry={onTry} />
-        </Screen>
+        <PageReads>
+            <Screen scroll header={<ScreenHeader title={t('settings.section.skills')} />}>
+                <ShownAsOf />
+                <SkillsBody onTry={onTry} />
+            </Screen>
+        </PageReads>
     );
 }
 
@@ -51,6 +59,7 @@ export const SeedSkillsAdd = createContext<boolean | SkillsAddSeed>(false);
 
 /** The skills list and its add sheet, for the screen and for the Settings pane. */
 export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const skills = useSkills();
     const gate = useLoadGate([skills]);
@@ -65,18 +74,23 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const [read, setRead] = useState<{ key: number; link: string } | null>(null);
     const client = useGaiaClient();
     const [featured, setFeatured] = useState<FeaturedLibrary[]>([]);
-    const [featuredError, setFeaturedError] = useState<string | null>(null);
+    const [featuredFailure, setFeaturedFailure] = useState<unknown>(null);
+    const featuredError = useReadError(featuredFailure);
+    const away = useWaitsForPc();
     useEffect(() => {
         if (!client) return;
         const controller = new AbortController();
         client
             .listFeaturedSkillLibraries({ signal: controller.signal })
-            .then((r) => setFeatured(r.libraries))
-            .catch((err) => {
-                if (!controller.signal.aborted) setFeaturedError(technicalDetail(err));
+            .then((r) => {
+                setFeatured(r.libraries);
+                setFeaturedFailure(null);
+            })
+            .catch((err: unknown) => {
+                if (!controller.signal.aborted) setFeaturedFailure(err);
             });
         return () => controller.abort();
-    }, [client]);
+    }, [client, away]);
     const readLink = (value: string) => {
         if (!value.trim()) {
             typeFirst.flag();
@@ -115,7 +129,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                         {featured.length > 0 ? (
                             <Row gap="sm" wrap>
                                 {featured.map((f) => (
-                                    <ChipButton
+                                    <ChipButton locked={pc}
                                         key={f.id}
                                         variant="plain"
                                         label={t('settings.skills.link.get', { name: f.name })}
@@ -129,27 +143,31 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                         ) : null}
                         {featuredError ? (
                             <Presence show kind="height">
-                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
+                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError instanceof GaiaNetworkError ? undefined : technicalDetail(featuredError)} />
                             </Presence>
                         ) : null}
-                        <TextField
-                            value={link}
-                            onChangeText={setLink}
-                            url
-                            placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
-                                github: isolate('GitHub', 'ltr'),
-                                skills: isolate('skills.sh', 'ltr'),
-                                zip: isolate('.zip', 'ltr'),
-                            })}
-                            accessibilityLabel={t('settings.skills.link.aria')}
-                            returnKeyType="go"
-                            onSubmitEditing={() => readLink(link)}
-                            inputRef={linkField}
-                            error={typeFirst.error}
-                            errorTone={typeFirst.tone}
-                            testID="skills-link-field"
-                        />
-                        <Button label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
+                        <LockGroup locked={pc}>
+                            <Stack gap="sm">
+                                <TextField locked={pc}
+                                    value={link}
+                                    onChangeText={setLink}
+                                    url
+                                    placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
+                                        github: isolate('GitHub', 'ltr'),
+                                        skills: isolate('skills.sh', 'ltr'),
+                                        zip: isolate('.zip', 'ltr'),
+                                    })}
+                                    accessibilityLabel={t('settings.skills.link.aria')}
+                                    returnKeyType="go"
+                                    onSubmitEditing={() => readLink(link)}
+                                    inputRef={linkField}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
+                                    testID="skills-link-field"
+                                />
+                                <Button locked={pc} label={t('settings.skills.link.read')} variant="secondary" full onPress={() => readLink(link)} testID="skills-add" />
+                            </Stack>
+                        </LockGroup>
                     </Stack>
                 </Surface>
                 <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>
@@ -218,6 +236,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
 }
 
 function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => void; onRemove: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     return (
         <View style={{ paddingVertical: 9 }}>
@@ -234,7 +253,7 @@ function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => v
                                 <ChipButton variant="plain" label={t.bare('settings.skills.try')} accessibilityLabel={t('settings.skills.try')} onPress={onTry} />
                             ) : null}
                             {skill.source === 'user' ? (
-                                <ChipButton
+                                <ChipButton locked={pc}
                                     variant="danger"
                                     label={t.bare('settings.skills.remove')}
                                     accessibilityLabel={t('settings.skills.removeAria', { name: skill.name })}

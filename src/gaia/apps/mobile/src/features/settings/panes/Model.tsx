@@ -19,9 +19,10 @@ import {
     useSystemStatus,
 } from '@/data';
 import { PLACE_HUES } from '@webui/components/modelMeta';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { KeysNeedPc } from '@/features/demo/KeysNeedPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { useInDemo } from '@/state/demo';
 import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -43,6 +44,7 @@ import { ModelInUse } from './model/ModelInUse';
 import { ModelList } from './model/ModelList';
 import { ProviderKey } from './model/ProviderKey';
 import { errorText, isolate, modelLabel, sameModelId } from './model/modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Memory for models, read from the PC only while "How this works" is open. */
 function LocalMemory() {
@@ -58,6 +60,7 @@ function LocalMemory() {
 const ADDING = '+add';
 
 export default function Model({ provider: requested }: { provider?: string }) {
+    const pc = useNeedsPc();
     const t = useT();
     const demo = useInDemo();
     // The PC serves its provider list (with key details) only to itself; a paired phone isn't asked.
@@ -90,11 +93,16 @@ export default function Model({ provider: requested }: { provider?: string }) {
     const local = provider?.id === 'local';
     const serverHung = !!systemStatus.data && !systemStatus.data.lemonade_running && !!systemStatus.data.lemonade_error;
     const lemonadeError = providersQuery.data?.lemonadeError;
-    const serverDown = (!!systemStatus.data && !systemStatus.data.lemonade_running) || !!lemonadeError;
+    const away = useWaitsForPc();
+    // A status read before the PC went away says nothing about the model server now.
+    const serverDown = !away && ((!!systemStatus.data && !systemStatus.data.lemonade_running) || !!lemonadeError);
     const serverDetail = lemonadeError || (systemStatus.data && !systemStatus.data.lemonade_running ? systemStatus.data.lemonade_error : null);
 
     const modelsQuery = useProviderModels(chosen, connected);
     const models = modelsQuery.data?.models;
+    const modelsError = useReadError(modelsQuery.error);
+    const activeError = useReadError(activeQuery.error);
+    const providersError = useReadError(providersQuery.error);
     const listedInUse = models?.find((m) => sameModelId(active?.model, m.id));
     if (listedInUse && listedInUse !== inUseRow) setInUseRow(listedInUse);
 
@@ -148,8 +156,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
         });
     };
 
-    const pcOnly = isPcRefusal(providersQuery.error);
-    const loadError = pcOnly || !providersQuery.error ? null : errorText(providersQuery.error, t);
+    const pcOnly = isPcRefusal(providersError);
+    const loadError = pcOnly || !providersError ? null : errorText(providersError, t);
     const row = listedInUse ?? (sameModelId(inUseRow?.id, active?.model) ? inUseRow : null);
 
     return (
@@ -159,7 +167,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
             <AgentChoice inSettings />
             <ModelInUse
                 active={active}
-                readFailed={!!activeQuery.error}
+                readFailed={!!activeError}
                 row={row}
                 localModels={localModels.data?.models}
                 waitingServer={serverHung}
@@ -241,7 +249,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 {removeRouteRefused || removeRefused ? (
                                     <PcOnlyNotice testID="model-provider-remove-pc-only" />
                                 ) : (
-                                    <Button
+                                    <Button locked={pc}
                                         variant="secondary"
                                         icon={Trash2}
                                         label={t('settings.providers.remove')}
@@ -276,10 +284,10 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 {demo ? <KeysNeedPc title={t('settings.key.title')} /> : <ProviderKey key={provider.id} provider={provider} connected={connected} />}
                             </SettingsAnchor>
                         ) : null}
-                        {isPcRefusal(modelsQuery.error) ? (
+                        {isPcRefusal(modelsError) ? (
                             <PcOnlyNotice testID="model-list-pc-only" />
-                        ) : modelsQuery.error ? (
-                            <Presence show kind="height"><Notice tone="danger" message={errorText(modelsQuery.error, t)} /></Presence>
+                        ) : modelsError ? (
+                            <Presence show kind="height"><Notice tone="danger" message={errorText(modelsError, t)} /></Presence>
                         ) : null}
                         {local && connected ? <LocalDownloads /> : null}
                         {connected ? (

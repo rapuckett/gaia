@@ -309,6 +309,44 @@ class TestImages:
         GaiaConfig(last_model="fireworks.x").save()
         assert self._images(active(GEMMA)) == (True, "fireworks")
 
+    @pytest.fixture(params=[lc.NPU_DEFAULT_MODEL_NAME, lc.NPU_LARGE_MODEL_NAME])
+    def npu_default(self, request):
+        """Chat starts on an NPU model nobody picked in the app; one reads images, one doesn't."""
+
+        def save(**settings):
+            npu = request.param
+            GaiaConfig(default_model=npu, last_model=npu, **settings).save()
+            return npu
+
+        return save
+
+    @pytest.mark.parametrize("vision", ["fireworks.vl", CLOUD["id"]])
+    def test_a_chosen_vision_model_reads_for_chats_off_the_npu(
+        self, npu_default, vision
+    ):
+        npu_default(vision_model=vision)
+        assert lc.resolve_default_vision_model(GEMMA) == vision
+        assert self._images(active("")) == (None, None)
+
+    def test_an_npu_model_picked_for_every_chat_reads_here(self, npu_default):
+        npu = npu_default(vision_model="fireworks.vl")
+        assert active(npu)["images_remote"] is False
+
+    @pytest.mark.parametrize("vision", [None, GEMMA])
+    def test_an_npu_model_without_a_cloud_reader_stays_here(self, npu_default, vision):
+        npu_default(vision_model=vision)
+        assert active("")["images_remote"] is False
+
+    @pytest.mark.parametrize("vision", [None, GEMMA])
+    @pytest.mark.parametrize("model", [None, GEMMA, QWEN])
+    def test_a_local_default_reads_images_here(self, model, vision):
+        GaiaConfig(default_model=model, vision_model=vision).save()
+        assert active("")["images_remote"] is False
+
+    def test_a_cloud_reader_is_named_without_a_picked_model(self):
+        GaiaConfig(vision_model="fireworks.vl").save()
+        assert self._images(active("")) == (True, "fireworks")
+
     def test_images_nobody_reads_leave_nothing(self, monkeypatch):
         monkeypatch.setattr(lc, "resolve_default_vision_model", lambda _m=None: None)
         assert active(GEMMA)["images_remote"] is False

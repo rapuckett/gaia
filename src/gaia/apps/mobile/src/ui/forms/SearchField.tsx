@@ -6,6 +6,7 @@ import { useT } from '@/i18n/useT';
 import { Icon } from '../controls/Icon';
 import { IconButton } from '../controls/IconButton';
 import { TextField } from '../controls/TextField';
+import type { Locked } from '../controls/locked';
 import { Search, X } from '../icons';
 import { INPUT_MAX_FONT_SCALE } from '../theme/a11y';
 
@@ -18,11 +19,12 @@ export interface SearchFieldProps {
     onSubmitEditing?: () => void;
     autoFocus?: boolean;
     disabled?: boolean;
+    locked?: Locked;
     accessibilityLabel?: string;
     testID?: string;
 }
 
-export function SearchField({ value, onChangeText, placeholder, debounceMs = 0, onSubmitEditing, autoFocus, disabled, accessibilityLabel, testID }: SearchFieldProps) {
+export function SearchField({ value, onChangeText, placeholder, debounceMs = 0, onSubmitEditing, autoFocus, disabled, locked, accessibilityLabel, testID }: SearchFieldProps) {
     const t = useT();
     const [text, setText] = useState(value);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -51,6 +53,8 @@ export function SearchField({ value, onChangeText, placeholder, debounceMs = 0, 
             onSubmitEditing={onSubmitEditing}
             autoFocus={autoFocus}
             disabled={disabled}
+            locked={locked}
+            holdWhileAway
             testID={testID}
             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
             leading={<Icon icon={Search} size="sm" tone="muted" />}

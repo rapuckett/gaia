@@ -14,6 +14,7 @@ import { Button, Chip, Notice, Row, Stack, Switch, Text, TextField, sheetDrafts,
 import { parseWhen, whenText } from '../../about/whenInput';
 import type { MemoryPaneProps } from '../../tabs';
 import { categoryLabel, failureFeedback, savedNotice, type KnowledgeFeedback } from './knowledgeUi';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface FormValues {
     content: string;
@@ -54,6 +55,7 @@ interface KnowledgeFormProps extends Pick<MemoryPaneProps, 'notify'> {
 
 /** The add and edit form, with the web's fields: content, category, context, domain, entity, due at and sensitive. */
 export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: KnowledgeFormProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const code = useLocaleCode();
     const [values, setValues, clearValues] = useSheetDraft(knowledgeDraftKey(item), startValues(item));
@@ -146,7 +148,7 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
             />
             <Switch value={values.sensitive} onValueChange={(on) => set('sensitive', on)} label={t('mem.form.sensitive')} description={t('mem.form.sensitiveHint')} testID="memory-knowledge-form-sensitive" />
             <Row gap="sm" wrap stack>
-                <Button
+                <Button locked={pc}
                     label={t.bare(item ? 'mem.form.update' : 'mem.form.save')}
                     accessibilityLabel={t(item ? 'mem.form.update' : 'mem.form.save')}
                     variant="primary"

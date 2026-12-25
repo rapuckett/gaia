@@ -12,6 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { exportChat } from '@/features/share/exportChat';
 import { SheetScope, ThemeProvider, UIProvider, useAppearance } from '@/ui';
 
@@ -241,6 +242,21 @@ describe('ChatHeader on a narrow window', () => {
         expect(await screen.findByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
         await fireEvent.press(await screen.findByTestId('export-chat'));
         expect(exportChat).toHaveBeenCalledWith(expect.anything(), 'chat-1', 'A chat');
+    });
+
+    it('gives the session panel button\'s place to the unreachable sign, so the title keeps its room', async () => {
+        useUnreachableSignStore.setState({ shown: true });
+        try {
+            const onPanel = jest.fn();
+            await mountAt(390, onPanel);
+            expect(screen.getByTestId('unreachable-sign')).toBeTruthy();
+            expect(screen.queryByTestId('session-panel-toggle')).toBeNull();
+            await fireEvent.press(screen.getByTestId('header-more'));
+            await fireEvent.press(await screen.findByTestId('session-panel-toggle'));
+            expect(onPanel).toHaveBeenCalledTimes(1);
+        } finally {
+            useUnreachableSignStore.setState({ shown: false });
+        }
     });
 
     it('shows More as busy while an export is pending, after the menu has closed', async () => {

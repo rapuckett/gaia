@@ -11,8 +11,9 @@ import {
 import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/types';
 
 import { useRemoveSetupModel, useSaveModelChoices, useSelectModel, useSetupPlan, useSetupStatus } from '@/data';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainOr, serverText, useLocaleCode, useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Stack, Text, Presence } from '@/ui';
 
 import { SelectionSummary } from '../../../setup/steps/Checklist';
 import { MarkedRow, Warn } from '../../../setup/steps/ModelRows';
@@ -22,6 +23,7 @@ import { lowDiskRequest, noFitAsk, serverConfirmRequest, setupConfirmFrom } from
 import { useDownloadQueue } from './downloadQueue';
 import { LocalError } from './LocalError';
 import { errorText } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
@@ -35,6 +37,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
     onToggle: (on: boolean) => void;
     onRemove: () => void;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const downloading = progress?.state === 'downloading' && progress.bytes_total > 0;
@@ -49,6 +52,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
         <Stack gap="xs">
             <MarkedRow
                 kind="checkbox"
+                locked={pc}
                 checked={ticked}
                 disabled={disabled}
                 label={e.name}
@@ -68,7 +72,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
             </MarkedRow>
             {canRemove ? (
                 <Row>
-                    <Button
+                    <Button locked={pc}
                         variant="danger"
                         size="sm"
                         label={t.bare('settings.models.remove')}
@@ -85,9 +89,11 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
 
 /** Settings > Model > "Manage downloads and disk space": tick what stays on the PC, remove downloads, set the default chat model. */
 export function LocalModels() {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const planQuery = useSetupPlan();
+    const planError = useReadError(planQuery.error);
     const plan = planQuery.data;
     const statusQuery = useSetupStatus();
     const save = useSaveModelChoices();
@@ -219,24 +225,19 @@ export function LocalModels() {
             <SettingsGroup title={t.bare('settings.models.manage')} hint={t('mobileApp.settings.models.manageHint')} open={open} onToggle={() => setPicked(!open)} headerTestID="local-models-toggle">
                 <Stack gap="md">
                     <Text role="caption" tone="muted">{t('mobileApp.settings.models.lede')}</Text>
-                    {planQuery.error ? (
+                    {planError ? (
                         <Presence show kind="height">
                             <Notice
                                 tone="danger"
-                                message={plainOr(t, 'setup.models.listFailed', {}, planQuery.error, 'reason')}
-                                detail={serverText(planQuery.error)}
+                                message={plainOr(t, 'setup.models.listFailed', {}, planError, 'reason')}
+                                detail={serverText(planError)}
                                 action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
                             />
                         </Presence>
                     ) : null}
                     {plan && !plan.lemonade.reachable ? <Text role="caption" tone="muted">{t('mobileApp.settings.models.unavailable')}</Text> : null}
-                    {!plan && !planQuery.error ? (
-                        <Row align="start" gap="sm">
-                            <FirstLine role="caption">
-                                <Spinner size="sm" />
-                            </FirstLine>
-                            <Text role="caption" tone="muted">{t('mobileApp.setup.models.loading')}</Text>
-                        </Row>
+                    {!plan && !planError ? (
+                        <PcLoading role="caption" label={t('mobileApp.setup.models.loading')} />
                     ) : null}
                     {plan && plan.lemonade.reachable && selection ? (
                         <>
@@ -246,7 +247,7 @@ export function LocalModels() {
                                     <Stack gap="md">{more.map(row)}</Stack>
                                 </Disclosure>
                             ) : null}
-                            <Select
+                            <Select locked={pc}
                                 label={t('setup.models.defaultChat')}
                                 testID="default-chat-model"
                                 value={selection.defaultChat ?? ''}
@@ -256,7 +257,7 @@ export function LocalModels() {
                                 onChange={(id) => setSelection(chooseChat(selection, catalog, id))}
                             />
                             <SelectionSummary plan={plan} selection={selection} />
-                            <Button
+                            <Button locked={pc}
                                 variant="primary"
                                 full
                                 busy={save.isPending}

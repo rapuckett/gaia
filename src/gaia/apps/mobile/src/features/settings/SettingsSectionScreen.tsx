@@ -9,6 +9,7 @@ import type { ScrollView } from 'react-native';
 
 import { leaveSettings } from '@/features/nav/settingsReturn';
 import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { useT } from '@/i18n/useT';
 import { Button, ErrorState, IconButton, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, Stack } from '@/ui';
 import { ArrowLeft, X } from '@/ui/icons';
@@ -104,7 +105,14 @@ export function SettingsSectionScreen() {
         >
             <SettingsTargets key={`${section}:${params.target ?? ''}`} section={section} target={params.target} scrollRef={scrollRef}>
                 <SectionErrorBoundary key={section} area={`settings.${section}`} onReload={() => void queryClient.resetQueries()}>
-                    <Pane provider={params.provider} />
+                    {SETTINGS_SECTIONS[section].local ? (
+                        <Pane provider={params.provider} />
+                    ) : (
+                        <PageReads>
+                            <ShownAsOf />
+                            <Pane provider={params.provider} />
+                        </PageReads>
+                    )}
                 </SectionErrorBoundary>
             </SettingsTargets>
         </Screen>

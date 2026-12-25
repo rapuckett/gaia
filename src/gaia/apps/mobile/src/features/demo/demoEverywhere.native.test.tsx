@@ -19,8 +19,12 @@ import { GaiaNetworkError } from '@/api/errors';
 import { useWaitsForPc, usePcReach, usePcReachStore } from '@/state/pcReach';
 import { GateReachProvider, useReachToSend } from '@/features/setup/gateReach';
 import { PcReachHost } from '@/features/setup/PcReachHost';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
+import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useDemoStore } from '@/state/demo';
-import { CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
+import { Button, CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
 import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
 import { useAppearance } from '@/ui/theme/appearanceStore';
 
@@ -340,6 +344,11 @@ describe('the PC in the demo', () => {
         return <Text>{JSON.stringify([usePcReach(), useWaitsForPc(), useReachToSend()])}</Text>;
     }
 
+    const pressed = jest.fn();
+    function Held() {
+        return <Button locked={useNeedsPc()} label="Save" onPress={pressed} testID="held" />;
+    }
+
     it('counts as there, even if a sample read fails or the launch check says otherwise', async () => {
         const client = createDemoClient(NO_WAIT);
         const lost = Object.create(client, { getSystemStatus: { value: () => Promise.reject(new GaiaNetworkError('/api/system/status', new Error('gone'))) } }) as typeof client;
@@ -349,6 +358,9 @@ describe('the PC in the demo', () => {
                     <GateReachProvider value="unreachable">
                         <PcReachHost />
                         <Reach />
+                        <Held />
+                        <UnreachableHost />
+                        <UnreachableSign />
                     </GateReachProvider>
                 </GaiaClientProvider>
             </App>,
@@ -356,6 +368,11 @@ describe('the PC in the demo', () => {
         await settle();
         expect(screen.getByText('["answered",false,"answered"]')).toBeTruthy();
         expect(usePcReachStore.getState()).toEqual({ reach: 'answered', catchingUp: false });
+        // Nothing is dimmed or held, and no sign says the PC is away.
+        await fireEvent.press(screen.getByTestId('held'));
+        expect(pressed).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(t('mobileApp.unreachable.needsPc'))).toBeNull();
+        expect(useUnreachableSignStore.getState().shown).toBe(false);
     });
 });
 

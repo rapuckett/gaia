@@ -8,9 +8,11 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { Button, ErrorState, Sheet, Stack, Text } from '@/ui';
 
 import { SKILLS_HOW_PARAMS } from './skillList';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Asks before deleting a skill the person added; a failure stays in the sheet with Try again. */
 export function RemoveSkillSheet({ name, onClose }: { name: string | null; onClose: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const remove = useRemoveSkill();
     const shown = name ? isolate(name, 'ltr') : '';
@@ -32,7 +34,7 @@ export function RemoveSkillSheet({ name, onClose }: { name: string | null; onClo
                     <Text role="body">{t('settings.skills.removeBody', SKILLS_HOW_PARAMS)}</Text>
                 )}
                 {failure ? null : (
-                    <Button variant="danger" full wrap label={t('settings.skills.remove')} busy={remove.isPending} onPress={run} testID="skill-remove-confirm" />
+                    <Button locked={pc} variant="danger" full wrap label={t('settings.skills.remove')} busy={remove.isPending} onPress={run} testID="skill-remove-confirm" />
                 )}
                 <Button full label={t('settings.skills.keep')} disabled={remove.isPending} onPress={close} testID="skill-remove-keep" />
             </Stack>
