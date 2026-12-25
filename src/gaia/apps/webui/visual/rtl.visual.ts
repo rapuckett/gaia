@@ -19460,6 +19460,7 @@ for (const width of [1440, 390]) {
                 await expect(editor).toBeFocused();
                 const edit = page.locator('.msg-edit');
                 // Playwright treats aria-disabled as not enabled; a person can tap it, so force the click.
+                await settled(edit.locator('.msg-edit-actions .btn-primary'));
                 await edit.locator('.msg-edit-actions .btn-primary').click({ force: true });
                 const line = edit.locator('.tap-reason');
                 await expect(line).toContainText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
@@ -19490,6 +19491,7 @@ for (const width of [1440, 390]) {
                 await holdTapReason(page);
                 await openModelPage(page, locale, { theme: 'dark' });
                 const card = page.locator('.run-mode-card[data-run-mode="local"]');
+                await settled(card.locator('.run-mode-card-actions .btn-secondary').last());
                 await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
                 const line = card.locator('.tap-reason');
                 await expect(line).toContainText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
