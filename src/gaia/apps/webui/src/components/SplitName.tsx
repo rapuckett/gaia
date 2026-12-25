@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useRef, type ElementType, type HTMLAttributes } from 'react';
+import { useRef, type CSSProperties, type ElementType, type HTMLAttributes } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
 
 /** Where a name splits so its last part (extension, or last folder or file of a path) never gets cut. */
@@ -33,7 +33,7 @@ export function SplitName({ name, className, as: Tag = 'span', dir = 'ltr', ...r
     const parts = splitName(name);
     if (!parts) return <Tag {...rest} className={className} dir={dir} data-cut="name">{name}</Tag>;
     return (
-        <Tag {...rest} ref={root} className={`${className} split-name`} dir="ltr">
+        <Tag {...rest} ref={root} className={`${className} split-name`} dir="ltr" style={{ ...rest.style, '--tail-ch': Array.from(parts.tail).length } as CSSProperties}>
             <span className="split-name-head" data-cut="name">{parts.head}</span>
             <span className="split-name-tail">{parts.tail}</span>
         </Tag>
