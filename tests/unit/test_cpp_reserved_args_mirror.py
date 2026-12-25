@@ -12,9 +12,7 @@ CPP_NAMES = REPO_ROOT / "cpp" / "src" / "reserved_args.inc"
 
 
 def test_the_cpp_list_matches_python():
-    names = re.findall(
-        r'^"([^"]+)",$', CPP_NAMES.read_text(encoding="utf-8"), re.MULTILINE
-    )
+    names = re.findall(r'"([^"]*)"', CPP_NAMES.read_text(encoding="utf-8"))
     assert names == sorted(PROMPT_ONLY_ARGS), (
         "cpp/src/reserved_args.inc and PROMPT_ONLY_ARGS in "
         "src/gaia/agents/base/tool_grants.py differ; mirror the change in the "

@@ -542,7 +542,8 @@ def _dispatch_one(
             # gaiacpp's names for a tool and its arguments, read as the flagship's.
             shown_tool, _ = as_flagship_call(tool, None)
             label = _tool_label(shown_tool, profile)
-            # Both agents refuse such a call themselves; an older one may still ask.
+            # Covers args and shown_args. The rest of prompt_context is trusted, though an
+            # older gaiacpp moves a risk note from the model's own call into it.
             if reserved and handler.resolve_relay_confirmation(False, confirm_id):
                 names = ", ".join(sorted(set(reserved)))
                 handler._emit(
