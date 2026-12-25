@@ -19,6 +19,7 @@ import type { Tone } from '../theme/tone';
 export interface ButtonProps {
     label: string;
     onPress?: () => void;
+    onPressIn?: () => void;
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     size?: 'md' | 'sm';
     icon?: LucideIcon;
@@ -56,6 +57,7 @@ export const BUTTON_MIN_WIDTH = 88;
 export function Button({
     label,
     onPress,
+    onPressIn,
     variant = 'secondary',
     size = 'md',
     icon,
@@ -111,6 +113,7 @@ export function Button({
         >
             <Pressable
                 onPress={lock.held ? () => lock.press() : busy ? undefined : onPress}
+                onPressIn={onPressIn}
                 disabled={disabled && !lock.away}
                 locked={lock.held}
                 dimmed={lock.away ? false : disabled || lock.held}

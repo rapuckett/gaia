@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import type { Translate } from '@/i18n/useT';
+import { systemAlert } from '@/platform/systemPanels';
 
 import { SUPPORT_EMAIL } from './privacyPolicy';
 
@@ -22,7 +23,7 @@ export function openMailDraft(t: Translate, link: string, copy: { label: string;
             if (globalThis.confirm(`${t('mobileApp.answerReport.noMail')}\n\n${SUPPORT_EMAIL}\n\n${copy.label}`)) copy.run();
             return;
         }
-        Alert.alert(t('mobileApp.answerReport.noMail'), SUPPORT_EMAIL, [
+        systemAlert(t('mobileApp.answerReport.noMail'), SUPPORT_EMAIL, [
             { text: t.bare('msg.editCancel'), style: 'cancel' },
             { text: copy.label, onPress: copy.run },
         ]);
