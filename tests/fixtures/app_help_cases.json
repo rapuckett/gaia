@@ -475,7 +475,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › 3. Chat",
             "where": [],
-            "text_bytes": 1605
+            "text_bytes": 1450
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -568,7 +568,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › 3. Chat",
             "where": [],
-            "text_bytes": 1605
+            "text_bytes": 1228
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -848,15 +848,15 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 3. Chat",
-            "where": [],
-            "text_bytes": 927
-          },
-          {
-            "app": "GAIA terminal app",
             "title": "Terminal UI",
             "where": [],
             "text_bytes": 1161
+          },
+          {
+            "app": "GAIA terminal app",
+            "title": "Terminal UI › The boot sequence › How full the context is",
+            "where": [],
+            "text_bytes": 1985
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1138,7 +1138,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Reading a turn",
             "where": [],
-            "text_bytes": 1585
+            "text_bytes": 1586
           },
           {
             "app": "GAIA terminal app",
@@ -1244,9 +1244,9 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 3. Chat",
+            "title": "Terminal UI › Reopening a session",
             "where": [],
-            "text_bytes": 927
+            "text_bytes": 526
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."

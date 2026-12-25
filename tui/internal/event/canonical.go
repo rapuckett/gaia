@@ -61,6 +61,9 @@ type CanonicalStatusEvent struct {
 	// the header chip's warning color is keyed on this, not on ModelBackend,
 	// so a future non-Claude remote backend still gets the warning.
 	ModelRemote bool `json:"model_remote,omitempty"`
+	// ModelPlace is "local" (proven on this PC or the user's own Lemonade),
+	// "cloud" or "unknown". Empty from an older agent, which is never read as local.
+	ModelPlace string `json:"model_place,omitempty"`
 	// LemonadeReachable/LemonadeVersion/LemonadeBaseURL report the local model
 	// server, and are sent even for a remote chat model: embeddings (RAG,
 	// memory) still run on Lemonade, so "chat is remote" does not make Lemonade
