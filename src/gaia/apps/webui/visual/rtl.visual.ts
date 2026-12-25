@@ -17911,7 +17911,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
         }, { intervals: [200] }).toBe(true);
         const seen = await label.evaluate((el) => {
             const text = el.querySelector('span') as HTMLElement;
-            const own = (n: HTMLElement) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
+            const own = (n: Element) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
             // Every ancestor's box that hides overflow must still contain the label's last line.
             const r = text.getBoundingClientRect();
             const cut: string[] = [];
