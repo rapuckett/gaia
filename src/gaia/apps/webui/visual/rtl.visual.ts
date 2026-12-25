@@ -19417,7 +19417,7 @@ for (const locale of ['en', 'ar']) {
 /** Line breaks that cut a word: the text before the break must end in a space, a hyphen, a soft hyphen or punctuation. */
 const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
     page.locator(scope).evaluateAll((roots) => {
-        const okBefore = /[\s\-\u00AD\u2010\u2011\u2013\u2014.,;:!?()\[\]\/\u2026\u2022\u00B7|&+]/;
+        const okBefore = /[\s\-\u00AD\u2010\u2011\u2013\u2014.,;:!?()\[\]\/\u2026\u2022\u00B7|&+\\]/;
         const cuts: string[] = [];
         const seen = new Set<Node>();
         for (const root of roots) {
@@ -19468,6 +19468,15 @@ for (const width of [320, 390]) {
             await nextFrames(page);
             cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}: ${c}`));
             if (section === 'general') await shot(page, `de-hyphens-settings-pane-${width}`);
+            const rows = await dialog.locator('[data-link]').evaluateAll((els) => els.map((el) => el.getAttribute('data-link')!));
+            for (const row of rows) {
+                await dialog.locator(`[data-link="${row}"]`).first().click();
+                await nextFrames(page);
+                if (!(await back.isVisible())) continue;
+                cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}/${row}: ${c}`));
+                await back.click();
+                await nextFrames(page);
+            }
         }
         expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
     });
