@@ -10390,6 +10390,30 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
     }
 }
 
+for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568]] as const) {
+    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height });
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-actions')).toBeVisible();
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        const room = await page.evaluate(() => {
+            const card = document.querySelector('.perm-card')!.getBoundingClientRect();
+            const header = document.querySelector('.task-header')!.getBoundingClientRect();
+            const deny = [...document.querySelectorAll('.perm-card button')].find((b) => /Deny|رفض/.test(b.textContent ?? ''))!.getBoundingClientRect();
+            return { cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
+        });
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
+        expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
+        expect(room.denyTop, JSON.stringify(room)).toBeGreaterThanOrEqual(0);
+        expect(room.denyBottom, JSON.stringify(room)).toBeLessThanOrEqual(room.innerHeight);
+    });
+}
+
 /** Colors the desktop window would refuse: main.cjs takes only #rrggbb. */
 const refusedColors = (page: Page): Promise<string[]> =>
     page.evaluate(() =>
