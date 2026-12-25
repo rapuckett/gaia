@@ -18526,12 +18526,14 @@ for (const locale of ['en', 'ar']) {
             const dialog = await c390Settings(page, locale, 'privacy');
             expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
             if (width === 390) {
-                const row = page.locator('[role="dialog"] label.setting-row').first();
+                const row = page.locator('[role="dialog"] label.setting-row').filter({ has: page.locator('[data-settings-target="local-only"]') });
+                await row.scrollIntoViewIfNeeded();
                 const box = (await row.boundingBox())!;
                 expect(box.height, 'the switch row is under 44 px').toBeGreaterThanOrEqual(43.5);
                 if (locale === 'en') {
                     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
                     await page.mouse.down();
+                    expect(await row.evaluate((el) => el.matches(':active') && getComputedStyle(el).backgroundColor), 'the pressed row shows no background').not.toMatch(/^(false|rgba\(0, 0, 0, 0\)|transparent)$/);
                     await shot(page, 'cover390c/settings-privacy-en-390-pressed');
                     await page.mouse.move(0, 0);
                     await page.mouse.up();
@@ -18600,11 +18602,25 @@ test('1440 px: the switch, message action and composer chip keep their desktop b
     await shot(page, 'cover390c/desktop-1440-en-settings');
 });
 
-test('390 px: the composer chips keep 44 px hit areas at the largest text size (en, dark)', async ({ page }) => {
+test('390 px: the composer chips at 150% zoom really grow (en, dark)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, `#${ANSWER_SESSION}`, 'en', withThread, 'dark');
-    await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-    await expect(page.locator('.composer-chip').first()).toBeVisible();
-    expect(await smallHitAreas(page, '.composer-stack')).toEqual([]);
+    const chip = page.locator('.composer-status .composer-chip').first();
+    await expect(chip).toBeVisible();
+    const before = (await chip.boundingBox())!.height;
+    await page.addStyleTag({ content: 'html { zoom: 1.5; }' });
+    await expect.poll(async () => (await chip.boundingBox())!.height).toBeGreaterThan(before * 1.3);
     await shot(page, 'cover390c/composer-chips-en-390-large-text');
+});
+
+test('390 px without touch: a message row is as tall as on integration, the actions reserve no space (en, ar)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const locale of ['en', 'ar']) {
+        await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+        expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
+        await expect(page.locator('.msg-user')).toHaveCount(2);
+        // Integration: a user row is its bubble plus the row's 10 px padding above and below.
+        const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
+        expect(extra).toEqual([20, 20]);
+    }
 });
