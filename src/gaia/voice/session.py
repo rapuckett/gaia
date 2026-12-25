@@ -469,14 +469,19 @@ class VoiceSession:
         finally:
             self._reopening = False
         self._listener = listener
+        # Speech under way when the recognizer dropped: its transcript is gone.
+        lost = self._in_speech or bool(self._voiced)
         self._in_speech = False
         self._unheard_ms = 0
         self._heard_at = time.monotonic()
+        heard_ms = sum(self._voiced) + self._meter.end()
         self._voiced.clear()
         self._after_speech.clear()
         self._onset = None
-        self._meter.end()
-        await self._emit({"type": "recovered"})
+        if lost and heard_ms >= MIN_VOICED_MS:
+            await self._emit({"type": "recovered", "lost_speech": True})
+        else:
+            await self._emit({"type": "recovered"})
         return True
 
     async def _watch(self, voiced_ms: int) -> None:
