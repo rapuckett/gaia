@@ -25,6 +25,8 @@ import { OfflineEta } from './downloadText';
 import { type DeviceFacts, modelFit } from './deviceFit';
 import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloadNotify';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
+import { inDemo } from '@/state/demo';
+
 import { defaultModelKey, isModelKey, isOffered, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, offeredModelKeys, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
 const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
@@ -85,9 +87,14 @@ function currentEngine(): OfflineEngineNative | null {
     return galleryEngine ?? offlineEngine();
 }
 
-/** Only an iOS build made with GAIA_OFFLINE_ENGINE=1 links the engine; every other build shows nothing of it. */
-export function offlineEngineAvailable(): boolean {
+/** Only an iOS build made with GAIA_OFFLINE_ENGINE=1 links the engine. */
+export function offlineEngineLinked(): boolean {
     return currentEngine() !== null;
+}
+
+/** Whether the app shows on-device chat: never without the engine, and not in the demo, whose chats are all samples. */
+export function offlineEngineAvailable(): boolean {
+    return offlineEngineLinked() && !inDemo();
 }
 
 function engine(): OfflineEngineNative {

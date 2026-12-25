@@ -39,6 +39,8 @@ changing the app.
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Models › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Models › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Voice | A spoken yes to an approval counts only if its card was in view, ready to allow, from the first word, and the app was quiet. Read aloud and audio cards stop when voice mode opens; a reply that finishes behind it is read once it closes. With a screen reader running, a yes is given on screen or with push to talk. On Android, an answer spoken while the notification shade is over the card still counts. | The phone's microphone hears its own speaker, and Android doesn't tell the app when the shade covers it. |
+| Setup | A phone with no PC paired can try a demo: the app on sample data, in memory only. It saves nothing except the phone's own theme, language and voice settings, and ends when the app quits or a PC is paired. | The desktop has GAIA right there; a phone has nothing to show before pairing. |
+| Everywhere | In the demo, a "Demo" pill sits in every header, over sheets, previews and voice mode too. What needs a PC (signing in to a connector, a cloud key, a model download, attaching a file) says so where you tapped, in a neutral tone, and a key field isn't shown at all. A pairing link asks before it ends the demo. Approved actions run in the demo only, and schedules never fire. | Sample content must never be mistaken for a real PC's. |
 | Setup | "Starting GAIA…" shows for 2 seconds at most, then the app opens and looks for the PC behind it. A PC that can't be reached is a small amber warning sign in the headers and the drawer; tap it for the likely reason and "Check again". Screens that need the PC say they fill in when it is back, and they do so by themselves. The desktop waits up to a minute. | The desktop starts its own backend, so waiting helps. A phone away from its PC would only look stuck, and a large notice would cover what still works. |
 | Setup | While the PC can't be reached, buttons, switches and fields that need it are dimmed and say why when tapped; they come back by themselves. | The desktop runs on the PC, so it never loses it. A control that looks live and does nothing reads as broken. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
@@ -125,6 +127,16 @@ PC. The simulator must reach the PC's home-network address, so run both on the s
   iOS, the per-app language on Android 13+ (`modules/gaia-app-language`; Kotlin tests
   `./gradlew :gaia-app-language:testDebugUnitTest`). Below Android 13 the app keeps the pick
   itself (`src/state/locale.ts`). Neither path touches the phone's own language.
+- **The demo.** `src/features/demo`: `AppSession.tsx` swaps the client and the query cache and remounts
+  the app; `appState.ts` clears or puts back every store; `demoClient.ts` answers from memory and says
+  "This needs your PC" for anything it has no sample for. A new zustand store must be listed in
+  `appState.ts` (or in the test as the phone's own), and anything saved goes through
+  `state/appStorage.ts`, not AsyncStorage: `demoIsolation.test.ts` fails otherwise, and on any new
+  file that reaches the network itself.
+  The samples are in `sample/`, in all five languages. The pill comes from `HeaderTag` (`src/ui/layout`): shared
+  headers and sheets draw it, and a screen with its own header must place `<HeaderTag />` in it, or
+  `demoEverywhere.native.test.tsx` fails. That test also taps every control on every page: each must change
+  something you can see, and a refusal must say what it needs. `/dev/demo?to=<path>` opens the demo in the gallery.
 - **Google sign-in from the phone.** Google's sign-in returns to a loopback address, so a paired
   phone catches it itself: `modules/gaia-oauth-loopback` (Swift `NWListener`, Kotlin
   `ServerSocket`) listens on the phone's `127.0.0.1` for one `GET /callback`, the browser runs in

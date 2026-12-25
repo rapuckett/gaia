@@ -11,10 +11,17 @@ jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('expo-file-system', () => ({
     Paths: { cache: 'file:///cache/' },
-    File: class {
+    Directory: class {
         uri: string;
         constructor(dir: string, name: string) {
-            this.uri = dir + name;
+            this.uri = `${dir}${name}/`;
+        }
+        create() {}
+    },
+    File: class {
+        uri: string;
+        constructor(dir: { uri: string }, name: string) {
+            this.uri = dir.uri + name;
         }
         create() {}
         write(...args: unknown[]) {
@@ -28,7 +35,7 @@ describe('pasteImage', () => {
         (Clipboard.getImageAsync as jest.Mock).mockResolvedValueOnce({ data: 'data:image/png;base64,QUJD' });
         const [file] = await pasteImage();
         expect(mockWrite).toHaveBeenCalledWith('QUJD', { encoding: 'base64' });
-        expect(file).toMatchObject({ mimeType: 'image/png', uri: expect.stringMatching(/^file:\/\/\/cache\/screenshot-.*\.png$/) });
+        expect(file).toMatchObject({ mimeType: 'image/png', uri: expect.stringMatching(/^file:\/\/\/cache\/pasted\/\d+-screenshot-.*\.png$/) });
     });
 
     it('attaches nothing when the clipboard holds no image', async () => {

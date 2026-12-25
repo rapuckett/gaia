@@ -449,6 +449,12 @@ function onEvent(event: ServerEvent): void {
             return;
         case 'recovered':
             if (get().phase === 'warming') set({ phase: resting() });
+            if (event.lost_speech) {
+                endUtterance();
+                set({ heard: '', heardPartial: false });
+                note('voice.lostSpeech');
+                say('voice.lostSpeech');
+            }
             return;
         case 'timing':
             log.ui.info(`voice timing: heard ${event.heard_ms} ms, think ${event.think_ms} ms, voice ${event.voice_ms} ms, total ${event.total_ms} ms`);

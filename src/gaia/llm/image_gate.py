@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import contextvars
 import threading
+from collections.abc import Hashable
 from contextlib import contextmanager
-from typing import Callable, Dict, Hashable, Iterator, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 from gaia.logger import get_logger
 

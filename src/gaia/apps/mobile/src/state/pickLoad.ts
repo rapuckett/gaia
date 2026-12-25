@@ -53,13 +53,15 @@ export const usePickLoadStore = create<PickLoadState>((set, get) => ({
     retry: async (client) => {
         const model = get().pickLoad?.model;
         if (!model) return;
+        const mine = generation;
         try {
             await client.requestWarmUp(true);
         } catch (err) {
+            if (mine !== generation) return;
             set({ pickLoad: { model, seconds: 0, error: { key: 'banner.pickLoad.startFailed', reason: err instanceof Error ? err.message : String(err) } } });
             return;
         }
-        get().watch(client, model);
+        if (mine === generation) get().watch(client, model);
     },
     clear: () => {
         generation += 1;

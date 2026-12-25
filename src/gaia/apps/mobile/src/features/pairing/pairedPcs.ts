@@ -13,6 +13,7 @@ import { forgetPcConsent } from '@/state/cloudConsent';
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
+import { usePickLoadStore } from '@/state/pickLoad';
 import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
@@ -52,6 +53,7 @@ export function useDropPcDataOnChange(): void {
                 resetChatRuns();
                 useChatAlertBannerStore.getState().dismiss();
                 clearNotifications();
+                usePickLoadStore.getState().clear();
             }),
         [queryClient],
     );

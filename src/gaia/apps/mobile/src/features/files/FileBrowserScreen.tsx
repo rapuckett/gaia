@@ -23,6 +23,7 @@ import {
     Icon,
     IconButton,
     List,
+    HeaderTag,
     ListRow,
     ListSkeleton,
     Notice,
@@ -225,6 +226,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
             header={
                 <Stack paddingX="lg" paddingY="sm">
                     <Row gap="sm" accessibilityRole="header">
+                        <HeaderTag />
                         <Stack flex={1}>
                             <Text role="title" weight="semibold" numberOfLines={1}>
                                 {t('fileBrowser.title')}

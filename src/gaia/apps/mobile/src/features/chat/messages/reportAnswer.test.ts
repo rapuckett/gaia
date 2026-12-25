@@ -21,6 +21,16 @@ describe('answerReport', () => {
         expect(fields.body).toBe("What's wrong with this answer? (write here)\r\n\r\n\r\nThe answer:\r\nTwo & two = 5?\r\n\r\nApp version: 1.2.3\r\nModel: glm");
     });
 
+    it('says an answer came from the demo, and only then', () => {
+        const report = answerReport(en, 'Two.', null, '1.2.3', true);
+        expect(report.text).toBe("What's wrong with this answer? (write here)\n\n\nThe answer:\nTwo.\n\nThis answer came from the GAIA demo.\nApp version: 1.2.3");
+        expect(parse(report.link).fields.body).toContain('This answer came from the GAIA demo.');
+        expect(answerReport(en, 'Two.', null, '1.2.3').text).not.toContain('demo');
+        const long = answerReport(en, 'word '.repeat(5000), null, '1.2.3', true);
+        expect(long.link.length).toBeLessThanOrEqual(REPORT_LINK_MAX);
+        expect(parse(long.link).fields.body).toContain('This answer came from the GAIA demo.');
+    });
+
     it.each(['en', 'ar'])('carries nothing invisible in %s, and keeps emoji whole', (locale) => {
         const hidden = 'a\u200Bb\u2066c\u2069\uFEFF\u{E0041}\u0007 \u{1F469}\u200D\u{1F4BB}';
         const report = answerReport(translator(locale), hidden, 'glm', '1.2.3');

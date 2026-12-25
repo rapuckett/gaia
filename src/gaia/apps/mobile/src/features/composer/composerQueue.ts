@@ -27,6 +27,7 @@ import { GaiaApiError, GaiaConfigError, GaiaConsentDeclinedError, GaiaError } fr
 import type { MessageKey, Params } from '@webui/i18n/registry';
 import { folderRefusalKey } from '@/features/files/folderRefusal';
 import { sendTurn, stillReplaces, useGaiaClient } from '@/data';
+import { onThisSide, sameSide } from '@/state/appStorage';
 import { undecidedOf } from '@/state/undecidedSends';
 
 /** Where text typed before its chat exists waits. */
@@ -102,7 +103,7 @@ function setBusy(chat: string, on: boolean): void {
 /** The chat refused a queued message as busy: it waits in line and is tried again shortly, as on the PC. */
 function holdBusy(chat: string): void {
     setBusy(chat, true);
-    setTimeout(() => setBusy(chat, false), QUEUE_BUSY_WAIT_MS);
+    setTimeout(onThisSide(() => setBusy(chat, false)), QUEUE_BUSY_WAIT_MS);
 }
 
 /** Not sent because the person declined its cloud provider, in this launch. */
@@ -180,14 +181,18 @@ export function takeFirst(): WaitingFirst | undefined {
     const first = nextToSend(itemsOf(NEW_CHAT));
     if (!first) return undefined;
     const { id, text } = first;
+    const here = sameSide();
+    const settle = (edit: (items: HeldMessage[]) => HeldMessage[]) => {
+        if (here()) change(NEW_CHAT, edit);
+    };
     change(NEW_CHAT, (items) => promote(items, id, 'queued', 'starting'));
     return {
         text,
-        handedOver: () => change(NEW_CHAT, (items) => items.map((m) => (m.id === id ? { ...m, handed: true } : m))),
-        sent: () => change(NEW_CHAT, (items) => remove(items, id)),
+        handedOver: () => settle((items) => items.map((m) => (m.id === id ? { ...m, handed: true } : m))),
+        sent: () => settle((items) => remove(items, id)),
         failed: (err) => {
             const { error, failure } = failureOf(err);
-            change(NEW_CHAT, (items) =>
+            settle((items) =>
                 markFailure(notStarted(items, id, error), id, failure).map((m) => (m.state === 'queued' ? { ...m, state: 'failed', error: '', failure: { messageKey: FIRST_NOT_SENT, params: {} } } : m)),
             );
         },
@@ -239,9 +244,10 @@ function readyToSend(chat: string): HeldMessage | undefined {
 /**
  * Sends the chat's held messages in order. A message that can't go (a turn is
  * already running) waits in line; one whose send failed stays `failed`, and
- * holds back the rest so order is kept.
+ * holds back the rest so order is kept. It ends, changing nothing, once the demo has begun or ended.
  */
 export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces: StillReplaces): Promise<void> {
+    const here = sameSide();
     for (let next = readyToSend(sessionId); next; next = readyToSend(sessionId)) {
         const { id, text } = next;
         let replaceFrom: number | undefined;
@@ -255,6 +261,7 @@ export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces
             } finally {
                 checking.delete(sessionId);
             }
+            if (!here()) return;
             // Taken out of the line, or the chat got busy, while it was read.
             if (readyToSend(sessionId)?.id !== id) continue;
         }
@@ -262,11 +269,13 @@ export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces
         try {
             if (unread) throw unread;
             const sent = await (replaceFrom === undefined ? send(sessionId, text) : send(sessionId, text, replaceFrom));
+            if (!here()) return;
             if (sent === false) {
                 change(sessionId, (items) => notStarted(items, id));
                 return;
             }
         } catch (err) {
+            if (!here()) return;
             if (isBusyRefusal(err)) {
                 change(sessionId, (items) => notStarted(items, id));
                 holdBusy(sessionId);
@@ -291,11 +300,13 @@ export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces
  */
 export async function settleOffered(client: GaiaClient, sessionId: string): Promise<void> {
     if (!needsOutcome(itemsOf(sessionId))) return;
+    const here = sameSide();
     try {
         const outcome = await client.getFollowUpOutcome(sessionId);
+        if (!here()) return;
         change(sessionId, (items) => reconcile(items, outcome));
     } catch (err) {
-        if (err instanceof GaiaApiError && err.status === 409) return;
+        if (!here() || (err instanceof GaiaApiError && err.status === 409)) return;
         if (isChatGone(err)) {
             dropGone(sessionId);
             return;
@@ -311,6 +322,8 @@ export async function settleOffered(client: GaiaClient, sessionId: string): Prom
 const restoring = new Set<string>();
 const unsettledSince = new Map<string, number>();
 
+export const forgetUnsettled = () => unsettledSince.clear();
+
 /** How long a stopped chat waits to learn what its reply did with an offered message before showing it as Not sent. */
 export const RESTORE_SETTLE_MS = 15_000;
 
@@ -321,10 +334,12 @@ export const RESTORE_SETTLE_MS = 15_000;
 export async function restoreStopped(client: GaiaClient | null, sessionId: string): Promise<'waiting' | 'done' | 'failed'> {
     if (restoring.has(sessionId)) return 'waiting';
     restoring.add(sessionId);
+    const here = sameSide();
     try {
         if (itemsOf(sessionId).some((m) => m.state === 'sending' || m.state === 'starting')) return 'waiting';
         if (needsOutcome(itemsOf(sessionId))) {
             if (client) await settleOffered(client, sessionId);
+            if (!here()) return 'done';
             if (needsOutcome(itemsOf(sessionId))) {
                 const since = unsettledSince.get(sessionId) ?? Date.now();
                 unsettledSince.set(sessionId, since);
@@ -451,7 +466,9 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
 
     const flush = useCallback(
         async (chat: string) => {
+            const here = sameSide();
             if (client) await settleOffered(client, chat);
+            if (!here()) return;
             await flushHeld(
                 chat,
                 (id, text, replaceFrom) => start(id, text, { replaceFrom }),
@@ -499,11 +516,11 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
             if (!item || !client) return;
             change(key, (items) => promote(items, id, 'queued', 'sending'));
             client.sendFollowUp(key, item.text).then(
-                () => change(key, (items) => promote(items, id, 'sending', 'delivered')),
-                (err: unknown) => {
+                onThisSide(() => change(key, (items) => promote(items, id, 'sending', 'delivered'))),
+                onThisSide((err: unknown) => {
                     if (!(err instanceof GaiaConsentDeclinedError)) return change(key, (items) => steerRefused(items, id));
                     change(key, (items) => items.map((m) => (m.id === id ? { ...m, ...failureOf(err), state: 'failed' } : m)));
-                },
+                }),
             );
         },
         [client, key],
