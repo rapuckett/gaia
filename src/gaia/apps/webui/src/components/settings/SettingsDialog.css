@@ -1683,6 +1683,15 @@
     .skill-link-actions > .skill-link-code {
         flex: 1 1 100%;
     }
+    /* The count takes its row; "None" or "All" gets the next one. */
+    .skill-link-head {
+        flex-wrap: wrap;
+    }
+    .skill-link-head > .skill-link-found {
+        flex: 1 1 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
     .skill-link-warning summary,
     .skill-link-findings summary {
         display: flex;
