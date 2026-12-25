@@ -4,6 +4,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
+import { isolate } from '@webui/i18n/registry';
+import { middleTruncate } from '@webui/utils/format';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -11,7 +13,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
-import { ThemeProvider, useTheme } from '@/ui';
+import { ThemeProvider, breakPath, useTheme } from '@/ui';
 
 import { TurnChanges } from './TurnChanges';
 
@@ -90,22 +92,37 @@ async function undoAgainst(error: GaiaApiError) {
         expect(fill()).toBe(colors().danger);
     });
 
-    it('after a conflict says it has to be finished on the PC and offers only to keep the changes', async () => {
-        const conflict = new GaiaApiError(409, 'a.txt changed after this turn', undefined, undefined, { status: 'conflict', message: 'a.txt changed after this turn' });
+    it('after a conflict says in amber that it has to be finished on the PC, offers to keep the changes, and names the files under Details', async () => {
+        const sentenceFromPc = '2 file(s) changed: /work/a.txt. Nothing was restored.';
+        const long = 'a-very-long-quarterly-report-name-edited-by-hand.txt';
+        const conflict = new GaiaApiError(409, sentenceFromPc, undefined, undefined, { status: 'conflict', conflicts: [{ path: '/work/a.txt', reason: 'edited' }, { path: `C:\\work\\${long}`, reason: 'edited' }] });
         const { client, fill, colors } = await undoAgainst(conflict);
         screen.getByText(t.compose((say) => `${say('mobileApp.changes.undoTurnConflict')} ${say('changes.undoForceOnPc')}`));
-        expect(fill()).toBe(colors().danger);
+        expect(fill()).toBe(colors().warning);
         expect(screen.queryByTestId('turn-changes-force')).toBeNull();
         expect(screen.queryByText(t('chg.undoAnyway'))).toBeNull();
-        expect(screen.queryByText('a.txt changed after this turn')).toBeNull();
+        expect(screen.queryByText(/a\.txt/)).toBeNull();
         await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
-        const detail = await screen.findByText('a.txt changed after this turn');
-        expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
+        await screen.findByText(isolate('a.txt', 'ltr'));
+        screen.getByText(isolate(middleTruncate(long), 'ltr'));
+        screen.getByLabelText(long);
+        expect(screen.queryByText(sentenceFromPc)).toBeNull();
         expect(client.undone).toEqual([{ sessionId: 's1', turnId: 't1' }]);
 
         await fireEvent.press(screen.getByTestId('turn-changes-keep'));
         expect(screen.queryByTestId('turn-changes-message')).toBeNull();
         screen.getByTestId('turn-changes-undo');
+    });
+
+    it('shows the PC sentence whole under Details when the conflict has no list of files', async () => {
+        const sentenceFromPc = 'You changed /work/reports/a.txt since. Nothing was restored.';
+        await undoAgainst(new GaiaApiError(409, sentenceFromPc, undefined, undefined, { status: 'conflict' }));
+        expect(screen.queryByTestId('turn-changes-details-text')).toBeNull();
+        await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
+        const detail = await screen.findByTestId('turn-changes-details-text');
+        expect(detail.props.children).toBe(breakPath(sentenceFromPc));
+        expect(detail.props.accessibilityLabel).toBe(sentenceFromPc);
+        expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 });
 

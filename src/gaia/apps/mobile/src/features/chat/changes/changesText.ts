@@ -46,6 +46,17 @@ export function conflictText(t: Translate, key: 'mobileApp.changes.undoTurnConfl
     return t.compose((say) => `${say(key)} ${say('changes.undoForceOnPc')}`);
 }
 
+/** The paths a conflict names; undefined when it carries no list of them. */
+export function conflictFiles(err: GaiaApiError): string[] | undefined {
+    const list = err.body?.conflicts;
+    if (!Array.isArray(list)) return undefined;
+    const paths = list.flatMap((entry: unknown) => {
+        const path = (entry as { path?: unknown } | null)?.path;
+        return typeof path === 'string' && path ? [path] : [];
+    });
+    return paths.length ? paths : undefined;
+}
+
 /** The done line after an undo, composed once per language so the English gloss appears once; the counts agree per half. */
 export function undoneText(result: { restored: unknown[]; removed: unknown[]; kept_folders: unknown[] }, t: Translate): string {
     return t.compose((say, code) => {

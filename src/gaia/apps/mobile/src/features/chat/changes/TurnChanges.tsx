@@ -10,13 +10,14 @@ import { GaiaApiError } from '@/api/errors';
 import { useTurnChanges, useUndoTurn } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Notice, Row, Stack, Text } from '@/ui';
 import { TriangleAlert } from '@/ui/icons';
 
 import { QuietNote } from '../QuietNote';
 
 import { ChangesReview } from './ChangesReview';
-import { conflictText, loadFailure, undoneText, undoRefusalText, untrackedNotice } from './changesText';
+import { ConflictNotice } from './ConflictNotice';
+import { conflictFiles, conflictText, loadFailure, undoneText, undoRefusalText, untrackedNotice } from './changesText';
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
@@ -72,14 +73,13 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
     const [message, setMessage] = useState<string | null>(null);
     const [detail, setDetail] = useState<string | undefined>(undefined);
     const [refused, setRefused] = useState(false);
+    const [files, setFiles] = useState<string[] | undefined>(undefined);
     const [reviewing, setReviewing] = useState(false);
-    const [detailsOpen, setDetailsOpen] = useState(false);
 
     const keep = () => {
         setPhase('idle');
         setMessage(null);
         setDetail(undefined);
-        setDetailsOpen(false);
     };
 
     const count = turn.files.length;
@@ -90,7 +90,6 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
         setPhase('working');
         setMessage(null);
         setDetail(undefined);
-        setDetailsOpen(false);
         setRefused(false);
         try {
             const result = await undoTurn(turn.turn_id);
@@ -102,6 +101,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
             if (conflict) {
                 setMessage(conflictText(t, 'mobileApp.changes.undoTurnConflict'));
                 setDetail((err as GaiaApiError).detail);
+                setFiles(conflictFiles(err as GaiaApiError));
             } else if (refusal) {
                 setMessage(refusal);
                 setRefused(true);
@@ -159,28 +159,9 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                     <UntrackedList groups={groups} />
                 </QuietNote>
             ) : null}
-            {message ? (
-                <Notice
-                    tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'}
-                    message={message}
-                    detail={phase === 'conflict' ? undefined : detail}
-                    testID="turn-changes-message"
-                >
-                    {phase === 'conflict' ? (
-                        <Stack gap="sm">
-                            <Row gap="sm" wrap stack>
-                                <Button size="sm" variant="secondary" label={t('chg.keep')} onPress={keep} testID="turn-changes-keep" />
-                            </Row>
-                            {detail ? (
-                                <Disclosure title={t('failedTurn.details')} open={detailsOpen} onToggle={() => setDetailsOpen((v) => !v)} headerTestID="turn-changes-details-toggle">
-                                    <Text role="caption" tone="muted" dir="ltr" selectable testID="turn-changes-details-text">
-                                        {detail}
-                                    </Text>
-                                </Disclosure>
-                            ) : null}
-                        </Stack>
-                    ) : null}
-                </Notice>
+            {message && phase === 'conflict' ? <ConflictNotice message={message} files={files} detail={detail} onKeep={keep} testID="turn-changes" /> : null}
+            {message && phase !== 'conflict' ? (
+                <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="turn-changes-message" />
             ) : null}
             {reviewing ? <ChangesReview sessionId={sessionId} turn={turn} onClose={() => setReviewing(false)} /> : null}
         </Stack>

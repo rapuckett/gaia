@@ -445,7 +445,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             sessions: seeded || ctx ? [sp34 ? SP34_SESSION : SESSION] : undefined,
             sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
             sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
-            undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict' }) : state === 'chgOutside' ? new GaiaApiError(403, 'undo_outside_folders', undefined, undefined, { status: 'undo_outside_folders' }) : undefined,
+            undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict', conflicts: [{ path: CHANGES.files[0]!.path }] }) : state === 'chgOutside' ? new GaiaApiError(403, 'undo_outside_folders', undefined, undefined, { status: 'undo_outside_folders' }) : undefined,
             environments: seeded || ctx ? { dev: environment } : undefined,
             fileFolders: env ? (state === 'envPickRefused' ? { ...BROWSE_FOLDERS, '': BROWSE_FOLDERS['/Users/avery']! } : BROWSE_FOLDERS) : undefined,
             permissions: state === 'envOffline' || state === 'envFullWaiting' ? { dev: 'full_access' } : state.startsWith('envWorkspace') ? { dev: 'workspace' } : undefined,
@@ -543,7 +543,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             state === 'chgConfirm' || state === 'chgOutside'
                 ? { phase: 'confirm' }
                 : state === 'chgConflict'
-                  ? { phase: 'conflict', detail: UNDO_CONFLICT }
+                  ? { phase: 'conflict', detail: UNDO_CONFLICT, files: [CHANGES.files[0]!.path] }
                   : null,
         );
         writeTurn(

@@ -14,7 +14,8 @@ import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Notice, Row, Stack, Text } from '@/ui';
 
 import { ChatChangesReview } from '../changes/ChatChangesReview';
-import { conflictText, countsText, filesRef, summaryText, totalText, undoneText, undoRefusalText, untrackedNotice } from '../changes/changesText';
+import { ConflictNotice } from '../changes/ConflictNotice';
+import { conflictFiles, conflictText, countsText, filesRef, summaryText, totalText, undoneText, undoRefusalText, untrackedNotice } from '../changes/changesText';
 import { GitSheet, repoName, type GitKind } from '../changes/GitSheet';
 import { failureNoticeProps } from '../header/failureText';
 import { PanelSection } from './PanelSection';
@@ -65,6 +66,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
     const [message, setMessage] = useState<string | null>(seed?.phase === 'conflict' ? conflictText(t, 'mobileApp.changes.undoConflict') : null);
     const [detail, setDetail] = useState<string | undefined>(seed?.detail);
     const [refused, setRefused] = useState(false);
+    const [files, setFiles] = useState<string[] | undefined>(seed?.files);
     const [reviewing, setReviewing] = useState(false);
     const count = changes.files.length;
     const groups = groupUntracked(changes.untracked, t);
@@ -85,6 +87,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
             if (conflict) {
                 setMessage(conflictText(t, 'mobileApp.changes.undoConflict'));
                 setDetail((err as GaiaApiError).detail);
+                setFiles(conflictFiles(err as GaiaApiError));
             } else if (refusal) {
                 setMessage(refusal);
                 setRefused(true);
@@ -153,22 +156,20 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
                     </Row>
                 </Stack>
             ) : null}
-            {message ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
-            {phase === 'conflict' ? (
-                <Row gap="sm" wrap stack>
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        label={t('chg.keep')}
-                        onPress={() => {
-                            setPhase('idle');
-                            setMessage(null);
-                            setDetail(undefined);
-                        }}
-                        testID="changes-undo-keep"
-                    />
-                </Row>
+            {message && phase === 'conflict' ? (
+                <ConflictNotice
+                    message={message}
+                    files={files}
+                    detail={detail}
+                    onKeep={() => {
+                        setPhase('idle');
+                        setMessage(null);
+                        setDetail(undefined);
+                    }}
+                    testID="changes-undo"
+                />
             ) : null}
+            {message && phase !== 'conflict' ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
             {reviewing ? <ChatChangesReview changes={changes} onClose={() => setReviewing(false)} /> : null}
         </Stack>
     );

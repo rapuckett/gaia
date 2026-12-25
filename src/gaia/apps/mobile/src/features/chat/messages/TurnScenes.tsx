@@ -118,7 +118,7 @@ function clientFor(state: TurnScene) {
     if (state === 'turn-review-loading') return { ...fake, getTurnDiff: never };
     if (state === 'turn-review-error') return { ...fake, getTurnDiff: () => Promise.reject(new GaiaApiError(500, 'diff store unreadable')) };
     if (state === 'turn-undo-conflict') {
-        const body = { status: 'conflict', message: 'q3-summary.md changed after this turn' };
+        const body = { status: 'conflict', message: 'q3-summary.md changed after this turn', conflicts: [{ path: TURN(false).files[0]!.path }] };
         return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [TURN(false)] }, undoConflict: new GaiaApiError(409, body.message, undefined, undefined, body) });
     }
     if (state === 'turn-undo-outside' || state === 'turn-undo-unsafe') {

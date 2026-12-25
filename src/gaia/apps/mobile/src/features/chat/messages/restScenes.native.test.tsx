@@ -161,9 +161,9 @@ describeNative('card, connector and undo scenes', () => {
         fireEvent.press(await screen.findByTestId('turn-changes-confirm', opts));
         expect(await screen.findByTestId('turn-changes-keep', opts)).toBeTruthy();
         expect(screen.queryByTestId('turn-changes-force')).toBeNull();
-        expect(screen.queryByText('q3-summary.md changed after this turn', opts)).toBeNull();
+        expect(screen.queryByText(/q3-summary\.md/, opts)).toBeNull();
         fireEvent.press(screen.getByTestId('turn-changes-details-toggle', opts));
-        expect(await screen.findByText('q3-summary.md changed after this turn', opts)).toBeTruthy();
+        expect(await screen.findByText(/q3-summary\.md/, opts)).toBeTruthy();
     });
 
     it.each([
