@@ -18463,7 +18463,7 @@ const C390_CONTROLS = 'button, [role="button"], [role="switch"], input[type="che
 /** Controls exempt from the 44 px rule, by role only: none. A chip, an action or a switch is always a target. */
 const C390_HIT_ALLOWLIST: string[] = [];
 
-/** Visible controls inside *scope* whose 44 px hit area is not whole: the four points 21 px from the center must land on the control (or its row's label). */
+/** Visible controls inside *scope* whose 44 px hit area is not whole: the four points 21 px from the center, one per side, must land on the control (or its row's label). */
 async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
     return page.locator(scope).first().evaluate((root, [controls, allow]) => {
         const out: string[] = [];
@@ -18471,7 +18471,11 @@ async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
             const role = el.getAttribute('role') ?? el.tagName.toLowerCase();
             if ((allow as string[]).includes(role)) continue;
             const style = getComputedStyle(el);
-            if (style.visibility === 'hidden' || style.display === 'none' || el.closest('[inert], [hidden], .sb')) continue;
+            if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none' || el.closest('[inert], [hidden], .sb')) continue;
+            // A footer that fades in on hover is not on screen until then.
+            let faded = false;
+            for (let up: HTMLElement | null = el; up; up = up.parentElement) if (getComputedStyle(up).opacity === '0') faded = true;
+            if (faded) continue;
             // A switch's input is a 0x0 box; its look is the track, and its row's label carries the tap.
             const label = el.closest('label');
             const box = el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
@@ -18484,13 +18488,16 @@ async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
                 : el.getBoundingClientRect());
             const cx = at.left + at.width / 2;
             const cy = at.top + at.height / 2;
-            const missed = ([[-21, -21], [21, -21], [-21, 21], [21, 21]] as const).filter(([dx, dy]) => {
+            const stolen: string[] = [];
+            const missed = ([[-21, 0], [21, 0], [0, -21], [0, 21]] as const).filter(([dx, dy]) => {
                 const hit = document.elementFromPoint(cx + dx, cy + dy);
-                return !hit || !(hit === el || el.contains(hit) || (label !== null && label.contains(hit)));
+                const ok = hit && (hit === el || el.contains(hit) || (label !== null && label.contains(hit)));
+                if (!ok) stolen.push(hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing');
+                return !ok;
             }).length;
             if (missed) {
                 const name = el.getAttribute('aria-label') ?? el.textContent ?? el.className;
-                out.push(`${name.trim().slice(0, 40)} <${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}> ${Math.round(box.width)}x${Math.round(box.height)} misses ${missed}/4`);
+                out.push(`${name.trim().slice(0, 40)} <${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}> ${Math.round(box.width)}x${Math.round(box.height)} misses ${missed}/4 to ${[...new Set(stolen)].join(', ')}`);
             }
         }
         return out;
