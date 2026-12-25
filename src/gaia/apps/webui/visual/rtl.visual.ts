@@ -18456,3 +18456,126 @@ for (const locale of ['en', 'ar']) {
         expect((await audit(page)).filter((p) => /notification|scrolls sideways/.test(p))).toEqual([]);
     });
 }
+
+// ── Phone width (390 and 320 px), dark, batch 3: 44 px hit areas for toggles, message actions and composer chips ──
+
+const C390_CONTROLS = 'button, [role="button"], [role="switch"], input[type="checkbox"], a';
+/** Controls exempt from the 44 px rule, by role only: none. A chip, an action or a switch is always a target. */
+const C390_HIT_ALLOWLIST: string[] = [];
+
+/** Visible controls inside *scope* whose 44 px hit area is not whole: the four points 21 px from the center must land on the control (or its row's label). */
+async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
+    return page.locator(scope).first().evaluate((root, [controls, allow]) => {
+        const out: string[] = [];
+        for (const el of root.querySelectorAll<HTMLElement>(controls as string)) {
+            const role = el.getAttribute('role') ?? el.tagName.toLowerCase();
+            if ((allow as string[]).includes(role)) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === 'hidden' || style.display === 'none' || el.closest('[inert], [hidden], .sb')) continue;
+            // A switch's input is a 0x0 box; its look is the track, and its row's label carries the tap.
+            const label = el.closest('label');
+            const box = el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect();
+            if (box.width === 0 || box.height === 0) continue;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const at = (el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect());
+            const cx = at.left + at.width / 2;
+            const cy = at.top + at.height / 2;
+            const missed = ([[-21, -21], [21, -21], [-21, 21], [21, 21]] as const).filter(([dx, dy]) => {
+                const hit = document.elementFromPoint(cx + dx, cy + dy);
+                return !hit || !(hit === el || el.contains(hit) || (label !== null && label.contains(hit)));
+            }).length;
+            if (missed) {
+                const name = el.getAttribute('aria-label') ?? el.textContent ?? el.className;
+                out.push(`${name.trim().slice(0, 40)} <${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}> ${Math.round(box.width)}x${Math.round(box.height)} misses ${missed}/4`);
+            }
+        }
+        return out;
+    }, [C390_CONTROLS, C390_HIT_ALLOWLIST] as const);
+}
+
+const DESKTOP_CHIP_WIDTH = 58;
+
+const C390_THREAD = {
+    messages: [
+        { ...MESSAGES.messages[0], id: 1 },
+        { ...MESSAGES.messages[1], id: 2, agent_steps: [], library_notices: [] },
+        { ...MESSAGES.messages[0], id: 3, content: 'And the trail conditions?' },
+        { ...MESSAGES.messages[1], id: 4, agent_steps: [], library_notices: [], content: 'The upper trails are snowed in until late June.' },
+        { ...MESSAGES.messages[1], id: 5, agent_steps: [], library_notices: [], content: 'Lower trails are open and dry.' },
+    ],
+    total: 5,
+};
+
+const withThread = (p: Page) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: C390_THREAD }));
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 320]) {
+        test(`${width} px: Settings toggles take a 44 px tap on Safety and privacy and Agent & model (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const dialog = await c390Settings(page, locale, 'privacy');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) await shot(page, `cover390c/settings-privacy-${locale}-390`);
+            await page.getByRole('dialog').locator('.settings-back').click();
+            await openSection(dialog, 'agent');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) await shot(page, `cover390c/settings-agent-${locale}-390`);
+        });
+
+        test(`${width} px: a chat's message actions and the composer's chips take a 44 px tap (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+            await expect(page.locator('.msg-assistant')).toHaveCount(3);
+            expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
+            expect(await smallHitAreas(page, '.composer-stack')).toEqual([]);
+        });
+    }
+}
+
+test.describe('phone width on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    for (const locale of ['en', 'ar']) {
+        for (const width of [390, 320]) {
+            test(`${width} px: every answer keeps its actions in view, and none covers the next message (${locale}, dark)`, async ({ page }) => {
+                await page.setViewportSize({ width, height: 844 });
+                await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+                expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+                await expect(page.locator('.msg-assistant')).toHaveCount(3);
+                const shown = await page.locator('.msg-actions').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+                expect(shown).toEqual(shown.map(() => '1'));
+                expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
+                const rows = await page.locator('.messages-column > [data-message-id]').evaluateAll((els) => els.map((el) => {
+                    const actions = el.querySelector('.msg-actions')!.getBoundingClientRect();
+                    const wraps = [...el.querySelectorAll('.msg-actions > *')].map((b) => b.getBoundingClientRect().top);
+                    return { bottom: actions.bottom, own: el.getBoundingClientRect().bottom, oneRow: new Set(wraps.map(Math.round)).size === 1 };
+                }));
+                for (const row of rows) {
+                    expect(row.oneRow, 'the actions wrapped onto a second row').toBe(true);
+                    expect(row.bottom, 'the actions hang over the next message').toBeLessThanOrEqual(row.own + 1);
+                }
+                await shot(page, `cover390c/chat-actions-${locale}-${width}`);
+            });
+        }
+    }
+});
+
+test('1440 px: the switch, message action and composer chip keep their desktop boxes', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withSettingsPanes(p); await withThread(p); }, 'dark');
+    const size = (selector: string) => page.locator(selector).first().evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10];
+    });
+    await expect(page.locator('.msg-action-btn').first()).toBeAttached();
+    // Measured on integration before this change.
+    expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
+    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    await shot(page, 'cover390c/desktop-1440-en-chat');
+    await page.getByRole('button', { name: /Settings/ }).first().click();
+    await openSection(page.getByRole('dialog'), 'privacy');
+    expect(await size('.toggle-switch')).toEqual([30, 17]);
+    await shot(page, 'cover390c/desktop-1440-en-settings');
+});
