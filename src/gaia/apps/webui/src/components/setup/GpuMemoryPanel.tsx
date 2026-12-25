@@ -334,7 +334,11 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                     <p className="setup-hint">
                         {t.compose((say) => `${say('gpu.reserve', { gb: formatMemorySize(status.reserve_gb ?? 16), os: osName(status.os) })} ${say('gpu.needs')}`)}
                     </p>
-                    {!canApply && status.method_reason && <p className="setup-hint"><bdi dir="ltr">{status.method_reason}</bdi></p>}
+                    {!canApply && status.method_reason && (
+                        status.os === 'windows' && status.method === 'guided'
+                            ? <p className="setup-hint">{t('gpu.reason.windows')}</p>
+                            : <p className="setup-hint"><bdi dir="ltr">{status.method_reason}</bdi></p>
+                    )}
                 </>
             )}
             {!restartPending && !guided && presets.length === 0 && (
@@ -377,8 +381,8 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                 </div>
             )}
 
-            {busy === 'apply' || busy === 'revert' ? (
-                <p className="setup-hint" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('gpu.waiting')}</p>
+            {busy === 'apply' || busy === 'revert' || busy === 'keep' || busy === 'done' ? (
+                <p className="setup-hint" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t(busy === 'keep' ? 'gpu.saving' : busy === 'done' ? 'gpu.checking' : 'gpu.waiting')}</p>
             ) : null}
             {outcome?.kind === 'denied' && (
                 <div className="gpu-notice is-warn" role="alert">

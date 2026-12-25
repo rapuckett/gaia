@@ -7,8 +7,8 @@
  * remembered per device; everything else is shared with the TUI.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Download, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Clock, Download, Loader2 } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import {
     downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettings,
@@ -105,13 +105,28 @@ export function VoiceSettings() {
         }
     };
 
+    // A model tapped while another downloads waits here and starts when the running one ends.
+    const [queuedModel, setQueuedModel] = useState<string | null>(null);
+    const nextRef = useRef<string | null>(null);
+
     const download = (model: string) => {
+        if (downloading !== null) {
+            nextRef.current = model;
+            setQueuedModel(model);
+            return;
+        }
         setDownloading(model);
         setDownloadError(null);
         downloadVoiceModel(model)
             .then(refreshStatus)
             .catch((err) => setDownloadError(errorText(err)))
-            .finally(() => setDownloading(null));
+            .finally(() => {
+                setDownloading(null);
+                const next = nextRef.current;
+                nextRef.current = null;
+                setQueuedModel(null);
+                if (next) download(next);
+            });
     };
 
     const unlabeled = mics.some((m) => !m.label);
@@ -198,10 +213,10 @@ export function VoiceSettings() {
                                             {m.downloaded ? (
                                                 <span className="voice-settings-ok"><Check size={13} aria-hidden="true" /> {t('voice.settings.downloaded')}</span>
                                             ) : (
-                                                <button type="button" className="btn-secondary voice-settings-dl" disabled={downloading !== null} onClick={() => download(m.id)}>
-                                                    {downloading === m.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-                                                    {downloading === m.id ? t('voice.downloading') : t('voice.download')}
-                                                    {downloading !== m.id && m.size_gb != null && <bdi dir="ltr" className="voice-settings-size">{m.size_gb} GB</bdi>}
+                                                <button type="button" className="btn-secondary voice-settings-dl" disabled={downloading === m.id || queuedModel === m.id} aria-busy={downloading === m.id || undefined} onClick={() => download(m.id)}>
+                                                    {downloading === m.id ? <Loader2 size={13} className="spin" /> : queuedModel === m.id ? <Clock size={13} /> : <Download size={13} />}
+                                                    {downloading === m.id ? t('voice.downloading') : queuedModel === m.id ? t('voice.queued') : t('voice.download')}
+                                                    {downloading !== m.id && queuedModel !== m.id && m.size_gb != null && <bdi dir="ltr" className="voice-settings-size">{m.size_gb} GB</bdi>}
                                                 </button>
                                             )}
                                         </li>

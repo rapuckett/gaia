@@ -6545,7 +6545,12 @@ const leftoverEnglish = (root: Page) =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            if (parent.closest('bdi, .i18n-gloss, pre, code, [dir="ltr"], .setup-result-error')) continue;
+            // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
+            const island = parent.closest('bdi, [dir="ltr"]');
+            // Known gap: the provider's refusal line (key-failed) is still English in Arabic.
+            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text) && !/did not accept this key/.test(text);
+            if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
+            if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
         }
         return left;
@@ -20279,4 +20284,119 @@ for (const locale of ['en', 'ar']) {
             await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
         });
     });
+}
+
+// ── Silent taps, batch 4 ─────────────────────────────────────────────────────
+
+/** English sentences (four words or more, ending in a full stop) sitting in a <bdi> or left-to-right island inside `root`. */
+const englishSentences = (root: Locator): Promise<string[]> =>
+    root.evaluate((el) => {
+        const left: string[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const text = n.textContent?.trim() ?? '';
+            const parent = n.parentElement!;
+            if (/[\u0600-\u06ff]/.test(text) || !/^(?:\S+\s+){3,}\S+\.$/.test(text)) continue;
+            if (!parent.closest('.i18n-gloss') && parent.checkVisibility()) left.push(text);
+        }
+        return left;
+    });
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps b4 (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('a document pill dims while its detach runs', async ({ page }) => {
+                const docs = [
+                    { id: 'd3', filename: 'garden-notes.txt', filepath: 'C:/garden-notes.txt', file_size: 7270, chunk_count: 7, indexing_status: 'complete', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 1 },
+                    { id: 'd4', filename: 'plant-care.md', filepath: 'C:/plant-care.md', file_size: 3270, chunk_count: 4, indexing_status: 'complete', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 1 },
+                ];
+                let detaches = 0;
+                await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                    await p.route((url) => url.pathname === '/api/documents', (route) =>
+                        route.fulfill({ json: { documents: docs, total: docs.length, total_size_bytes: 9318, total_chunks: 7 } }));
+                    const sessions = SESSIONS.map((s) => (s.id === ANSWER_SESSION ? { ...s, document_ids: docs.map((d) => d.id) } : s));
+                    await p.route((url) => url.pathname === '/api/sessions', (route) => route.fulfill({ json: { sessions, total: sessions.length } }));
+                    await p.route((url) => /\/api\/sessions\/[^/]+\/documents\/d3$/.test(url.pathname), () => { detaches += 1; });
+                }, 'dark');
+                const pill = page.locator('.doc-pill', { hasText: 'garden-notes.txt' });
+                await expect(pill).toBeVisible();
+                await pill.hover();
+                const x = pill.locator('.doc-pill-remove');
+                await x.click();
+                await x.click({ force: true });
+                await expect(pill).toHaveClass(/doc-pill-detaching/);
+                await expect(x).toHaveAttribute('aria-busy', 'true');
+                await expect.poll(async () => Number(await pill.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.8);
+                expect(detaches, 'one detach however often it is clicked').toBe(1);
+                if (width > 600) expect(await audit(page)).toEqual([]);
+                await page.locator('.doc-context-bar').scrollIntoViewIfNeeded();
+                if (process.env.GAIA_VISUAL_SHOTS) await page.locator('.doc-context-bar').screenshot({ path: `${process.env.GAIA_VISUAL_SHOTS}/silent-taps-b4/pill-detaching-${locale}-${width}.png` });
+                await shot(page, `silent-taps-b4/pill-detaching-page-${locale}-${width}`);
+            });
+
+            test('Pause flips the pill and the button before the server answers', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withSchedules(p);
+                    await p.route((url) => /\/api\/schedules\/Morning(%20|\+| )brief$/.test(url.pathname), () => {});
+                }, 'dark');
+                if (width < 600) await page.getByRole('button', { name: locale === 'ar' ? /فتح الشريط الجانبي/ : 'Open sidebar' }).click();
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+                const card = page.locator('.schedule-card').first();
+                await card.getByRole('button', { name: locale === 'ar' ? /إيقاف مؤقت/ : /Pause/ }).click();
+                await expect(card.locator('.schedule-card-status')).toHaveClass(/paused/);
+                await expect(card.getByRole('button', { name: locale === 'ar' ? /استئناف/ : /Resume/ })).toBeVisible();
+                expect((await audit(page)).filter((p) => p.includes('schedule') || p.includes('scrolls sideways'))).toEqual([]);
+                await card.scrollIntoViewIfNeeded();
+                await shot(page, `silent-taps-b4/pause-flipped-${locale}-${width}`);
+            });
+
+            test('a second voice model download waits in line', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await p.route('**/api/voice/status**', (route) => route.fulfill({ json: statusFor(locale, { models: [
+                        { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: false, size_gb: 0.1 },
+                        { id: 'kokoro-v1', purpose: 'tts', downloaded: false, size_gb: 0.34 },
+                    ] }) }));
+                    await p.route('**/api/voice/models/download', () => {});
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'voice');
+                const rows = dialog.locator('.voice-settings-dl');
+                await rows.first().click();
+                await rows.nth(1).click();
+                await expect(rows.nth(1)).toContainText(translateBare(locale, 'voice.queued'));
+                await expect(rows.nth(1)).toBeDisabled();
+                await rows.nth(1).scrollIntoViewIfNeeded();
+                await insideScreen(rows.nth(1), width);
+                expect(await rows.nth(1).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the label is not cut off').toBe(true);
+                await shot(page, `silent-taps-b4/voice-queued-${locale}-${width}`);
+            });
+
+            test('Keep as it is on Windows words its reason in the interface language', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                    await p.route('**/api/gpu-memory', (route) => route.fulfill({ json: SETUP_GPU }));
+                    await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: { gpu_name: 'Radeon 8060S', npu_detected: true, ram_gb: 128 } }));
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'setup');
+                await dialog.locator('.settings-setup-row').filter({ hasText: /GPU memory|ذاكرة GPU/ }).click();
+                const keep = dialog.locator('.gpu-presets [role="radio"]').first();
+                await keep.scrollIntoViewIfNeeded();
+                await keep.click();
+                const reason = dialog.locator('.gpu .setup-hint', { hasText: 'AMD Software' });
+                await expect(reason).toBeVisible();
+                expect(stripIsolates((await reason.textContent()) ?? '').startsWith(stripIsolates(translateBare(locale, 'gpu.reason.windows')))).toBe(true);
+                await reason.scrollIntoViewIfNeeded();
+                await insideScreen(reason, width);
+                if (locale === 'ar') expect(await englishSentences(dialog.locator('.gpu'))).toEqual([]);
+                await shot(page, `silent-taps-b4/gpu-windows-reason-${locale}-${width}`);
+            });
+        });
+    }
 }
