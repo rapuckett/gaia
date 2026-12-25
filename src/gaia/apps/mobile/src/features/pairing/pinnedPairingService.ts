@@ -11,7 +11,7 @@ import { isRouteMissingOnOldPc } from '@/api/routeAccess';
 import { normalizeBaseUrl } from '@/api/http';
 import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetch';
-import { readBrowsingWithoutPc, useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useForgetNoticeStore } from '@/state/forgetNotice';
 import { clearPcLastReached } from '@/state/pcLastReached';
 import { clearUnsent } from '@/state/unsentMessages';
@@ -196,6 +196,20 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
         return dropPending(pending);
     }
 
+    /** Takes back a pairing the PC allowed after the person canceled it: the PC is told again, as it may have heard the cancel before the key moved. */
+    async function undoAllowed(pc: SavedPc): Promise<void> {
+        const state = await load();
+        // Its old key gave way to this one, so the PC stays listed with the key it now has; if the cancel reached the PC, it refuses that key and is removed as any PC that does.
+        if (state.pcs.some((p) => p.id === pc.id)) {
+            await updatePc(pc.id, () => pc);
+            return;
+        }
+        // Saved first, so a kill from here is finished at the next start.
+        await save({ ...state, leaving: [...state.leaving.filter((p) => leavingId(p) !== leavingId(pc)), pc] });
+        await GaiaTransport.promote(pc.id, leavingId(pc));
+        void finishLeaving(pc);
+    }
+
     async function checkStatus(): Promise<PairingStatus> {
         const { pending } = await load();
         if (!pending) return { state: 'none' };
@@ -224,6 +238,11 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
         const pc: SavedPc = { id: pending.id, name: pending.name, origin: pending.origin, origins: pending.origins, deviceId: pending.deviceId, pairedAt: new Date().toISOString() };
         // Read again: the other PCs' routes may have been refreshed while this one was being checked.
         const latest = await load();
+        // Canceled while its key was being saved. No await from here to the save, so a later cancel finds nothing pending.
+        if (superseded()) {
+            await undoAllowed(pc);
+            return { state: 'none' };
+        }
         await save({ ...latest, pcs: [...latest.pcs.filter((p) => p.id !== pc.id), pc], currentId: pc.id, pending: null });
         onAllowed?.(pc.id);
         return { state: 'paired', pc: pairedOf(pc) };
@@ -480,12 +499,11 @@ export function installPinnedPairing(): void {
     keeper = startRouteKeeper({ service, probe: probeOrigin });
     const connection = useConnectionStore.getState();
     connection.beginRestore();
-    const browsing = readBrowsingWithoutPc();
     service
         .restore()
-        .then(async (restored) => useConnectionStore.getState().finishRestore(restored, await browsing))
-        .catch(async (err: unknown) => {
+        .then((restored) => useConnectionStore.getState().finishRestore(restored))
+        .catch((err: unknown) => {
             console.error('Could not read the paired PC saved on this phone', err);
-            useConnectionStore.getState().finishRestore(null, await browsing);
+            useConnectionStore.getState().finishRestore(null);
         });
 }

@@ -3,6 +3,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { inDemo } from './demo';
+
 // Beside the new-chat draft (newChatDraft.ts), and like it one entry per paired PC.
 const keyOf = (pcId: string) => `gaia:draft:unsent:${pcId}`;
 
@@ -50,7 +52,9 @@ export function readUnsent(pcId: string): Promise<UnsentMessages> {
     });
 }
 
+/** Nothing from the demo is kept for a PC. */
 export function writeUnsent(pcId: string, unsent: UnsentMessages): void {
+    if (inDemo()) return;
     const empty = Object.keys(unsent.undecided).length === 0 && Object.keys(unsent.held).length === 0 && !unsent.box;
     inOrder(() => (empty ? AsyncStorage.removeItem(keyOf(pcId)) : AsyncStorage.setItem(keyOf(pcId), JSON.stringify(unsent)))).catch((err: unknown) =>
         console.warn('Could not keep the unsent messages for the next launch', err),

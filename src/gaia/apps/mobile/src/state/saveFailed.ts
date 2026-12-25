@@ -3,6 +3,8 @@
 
 import { create } from 'zustand';
 
+import { settleOn, storageSide } from './appStorage';
+
 interface SaveFailedState {
     /** One retry per setting whose save failed; the banner shows while any is left. */
     retries: Record<string, () => Promise<void>>;
@@ -24,12 +26,13 @@ export const useSaveFailedStore = create<SaveFailedState>((set) => ({
 /** Runs the save of a setting that already applies in memory; a failure is logged and shown with a Try again. */
 export function saveSetting(name: string, write: () => Promise<unknown> | void): void {
     const attempt = async (): Promise<void> => {
+        const side = storageSide();
         try {
             await write();
-            useSaveFailedStore.getState().clear(name);
+            settleOn(side, () => useSaveFailedStore.getState().clear(name));
         } catch (err) {
             console.error(`Could not save the ${name}: ${err instanceof Error ? err.message : String(err)}`);
-            useSaveFailedStore.getState().fail(name, attempt);
+            settleOn(side, () => useSaveFailedStore.getState().fail(name, attempt));
         }
     };
     void attempt();

@@ -3,6 +3,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { inDemo } from './demo';
+
 // Phone-only: when each paired PC last answered a health check, by PC id. Never sent anywhere or logged.
 const KEY = 'gaia:pc-last-reached';
 
@@ -40,9 +42,9 @@ export function readLastReached(): Promise<Record<string, string>> {
     return readAll();
 }
 
-/** Notes that this PC just answered a health check; writes at most once a minute per PC. */
+/** Notes that this PC just answered a health check; writes at most once a minute per PC, and never for the demo's own checks. */
 export function markPcReached(pcId: string | null | undefined, now: number = Date.now()): void {
-    if (!pcId) return;
+    if (!pcId || inDemo()) return;
     const last = lastWrite.get(pcId);
     if (last !== undefined && now - last < LAST_REACHED_WRITE_MS) return;
     lastWrite.set(pcId, now);

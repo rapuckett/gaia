@@ -82,15 +82,17 @@ describeNative('the composer menu', () => {
     it('with no PC, the Attach rows are disabled and say why, and the + button still opens the menu', async () => {
         await mount({ options: { research: { on: false, onChange: noop } } });
         await fireEvent.press(screen.getByTestId('composer-attach', opts));
-        expect(screen.getByTestId('composer-menu-attach-off', opts)).toHaveTextContent('This needs your PC');
         expect(screen.getByTestId('composer-menu-photo', opts)).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('composer-menu-photo', opts));
+        expect(screen.getByTestId('composer-menu-photo-reason', opts)).toHaveTextContent('This needs your PC');
     });
 
     it('a blocked box keeps the chat options working while Attach says why it is off', async () => {
         const onChange = jest.fn();
         await mount({ options: { research: { on: false, onChange } }, attachments: ATTACHMENTS, disabledReason: 'Read-only chat' });
         await fireEvent.press(screen.getByTestId('composer-attach', opts));
-        expect(screen.getByTestId('composer-menu-attach-off', opts)).toHaveTextContent('Read-only chat');
+        await fireEvent.press(screen.getByTestId('composer-menu-photo', opts));
+        expect(screen.getByTestId('composer-menu-photo-reason', opts)).toHaveTextContent('Read-only chat');
         await fireEvent.press(screen.getByTestId('composer-menu-research', opts));
         expect(onChange).toHaveBeenCalledWith(true);
     });

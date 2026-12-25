@@ -49,6 +49,8 @@ export function dropUnsavedDocument(chat: string, path: string): void {
     unsaved.delete(unsavedKey(chat, path));
 }
 
+export const dropUnsavedDocuments = (): void => unsaved.clear();
+
 /** The PC won't take a save from this phone: a 403 with no document `status` (not this device's to do), or a PC too old to have the route (405). */
 export function isEditRefused(err: unknown): boolean {
     if (!(err instanceof GaiaApiError)) return false;
