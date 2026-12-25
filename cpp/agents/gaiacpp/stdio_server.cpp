@@ -337,6 +337,7 @@ json StdioServer::statusEvent() {
                   // The reply_style values a gaia_query may carry; "voice" is what the TUI's voice mode needs.
                   {"reply_styles", json::array({"text", "voice"})},
                   {"commands_ask", nullptr}};
+    std::string resolved = provider;
     // Its own short-lived client: a server that doesn't answer must not hold up the first line.
     try {
         HttpClientConfig hc;
@@ -351,11 +352,8 @@ json StdioServer::statusEvent() {
         event["lemonade_reachable"] = true;
         event["lemonade_status"] = "ok";
         if (provider.empty()) {
-            const std::string resolved = agent_.resolveCloudProvider(cfg);
-            if (!resolved.empty()) {
-                event["model_backend"] = resolved;
-                event["model_remote"] = true;
-            }
+            resolved = agent_.resolveCloudProvider(cfg);
+            agent_.settleModelPlace(cfg);
         }
         if (health.is_object() && health.contains("version") && health["version"].is_string()) {
             event["lemonade_version"] = health["version"];
@@ -371,7 +369,20 @@ json StdioServer::statusEvent() {
         std::lock_guard<std::mutex> lock(logMutex_);
         log() << "[gaiacpp] the model server at " << base << " did not answer: " << e.what() << std::endl;
     }
+    const ModelPlace place = modelPlace(cfg, resolved);
+    event["model_place"] = place.kind;
+    if (place.kind == "cloud") {
+        event["model_backend"] = place.provider.empty() ? std::string("fireworks") : place.provider;
+        event["model_remote"] = true;
+    }
     return event;
+}
+
+StdioServer::ModelPlace StdioServer::modelPlace(const AgentConfig& cfg, const std::string& knownProvider) const {
+    const std::string sentTo = !knownProvider.empty() ? knownProvider : agent_.cachedCloudProvider(cfg);
+    if (!sentTo.empty() || isHostedModel(cfg.modelId, cfg.baseUrl)) return {"cloud", sentTo};
+    if (agent_.provenLocal(cfg)) return {"local", ""};
+    return {"unknown", ""};
 }
 
 void StdioServer::cancelInFlightLocked(const std::string& why) {
@@ -760,12 +771,13 @@ json StdioServer::runModelCommand(const std::string& arg) {
     agent_.rebuildSystemPrompt();
     write(statusEvent());
     std::string place;
-    const std::string sentTo = !provider.empty() ? provider : agent_.cachedCloudProvider(cfg);
-    if (!sentTo.empty() || isHostedModel(target, cfg.baseUrl)) {
+    const ModelPlace where = modelPlace(cfg, provider);
+    if (where.kind == "cloud") {
+        const std::string& sentTo = where.provider;
         place = "(cloud: chat is sent to " +
                 (sentTo.empty() ? std::string("Fireworks AI") : sentTo == "cloud" ? std::string("a cloud provider") : sentTo) +
                 ").";
-    } else if (agent_.provenLocal(cfg)) {
+    } else if (where.kind == "local") {
         place = isLoopbackUrl(cfg.baseUrl) ? "(runs on this PC)." : "(runs on your own Lemonade server).";
     } else {
         place = "(GAIA can't tell whether it runs on this PC or with a cloud provider).";

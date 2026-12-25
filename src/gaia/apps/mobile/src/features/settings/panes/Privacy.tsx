@@ -22,6 +22,7 @@ import { Archive, Check, Copy, ExternalLink } from '@/ui/icons';
 import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
 import { AllowedProviders } from '@/features/cloud-consent';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
+import { useInDemo } from '@/state/demo';
 import { groupOfSection } from '../groups';
 import { PcOnlyNotice } from '../PcOnlyNotice';
 import { modelLabel } from './model/modelText';
@@ -196,15 +197,16 @@ function WhereYourDataIs() {
     const answers = useAnswersFrom();
     const away = useWaitsForPc();
     const dataDir = useSystemStatus().data?.data_dir;
+    const demo = useInDemo();
     return (
         <Card>
             <Stack gap="sm">
                 <Text role="label" weight="medium" accessibilityRole="header">
                     {t('settings.privacy.whereTitle')}
                 </Text>
-                <Text role="label">{t('mobileApp.settings.privacy.stays')}</Text>
-                {/* The page already says the PC is away; a guess about it adds nothing. */}
-                <Presence show={!(away && answers.state === 'unknown')} kind="height">
+                <Text role="label">{t(demo ? 'mobileApp.demo.bodyShort' : 'mobileApp.settings.privacy.stays')}</Text>
+                {/* The page already says the PC is away; a guess about it adds nothing. The demo has none. */}
+                <Presence show={!demo && !(away && answers.state === 'unknown')} kind="height">
                     <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
                         {answers.state === 'remote'
                             ? t('settings.privacy.remote', { name: answers.name })

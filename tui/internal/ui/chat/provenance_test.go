@@ -45,6 +45,10 @@ func lastAnswer(m ChatModel) Message {
 
 func TestWebResearchListsThePagesItUsed(t *testing.T) {
 	m, now := frameChat(t, 100, 40)
+	at(t, m, now, 0, event.CanonicalStatusEvent{
+		Type: "status", ModelID: "Gemma-4-E4B-it-GGUF", ModelDisplay: "Gemma-4-E4B-it-GGUF",
+		ModelBackend: "lemonade", ModelPlace: "local",
+	})
 	researchTurn(t, m, now)
 	p := lastAnswer(*m).Provenance
 	if p == nil {
@@ -110,24 +114,39 @@ func TestLookAlikeSourcesStayApartWhenCut(t *testing.T) {
 	}
 }
 
-func TestACloudTurnNamesTheProvider(t *testing.T) {
-	for _, tc := range []struct{ backend, model, want string }{
-		{"fireworks", "fireworks.kimi-k2", "ran on Fireworks AI"},
-		{"amd", "amd.gpt-oss-120b", "ran on AMD LLM Gateway"},
-		{"lemonade", "Gemma-4-E4B-it-GGUF", "ran on this PC"},
+// "This PC" only when the agent proved it; an unproven place is left out.
+func TestATurnSaysWhereItRanOnlyWhenKnown(t *testing.T) {
+	for _, tc := range []struct{ name, backend, model, place, want string }{
+		{"fireworks", "fireworks", "fireworks.kimi-k2", "cloud", "ran on Fireworks AI · read 1 page"},
+		{"amd", "amd", "amd.gpt-oss-120b", "cloud", "ran on AMD LLM Gateway · read 1 page"},
+		{"local", "lemonade", "Gemma-4-E4B-it-GGUF", "local", "ran on this PC · read 1 page"},
+		{"unknown", "lemonade", "someones-model", "unknown", "read 1 page"},
+		{"older agent", "lemonade", "someones-model", "", "read 1 page"},
 	} {
 		m, now := frameChat(t, 100, 30)
 		at(t, m, now, 0, event.CanonicalStatusEvent{
 			Type: "status", ModelID: tc.model, ModelDisplay: tc.model,
-			ModelBackend: tc.backend, ModelRemote: tc.backend != "lemonade",
+			ModelBackend: tc.backend, ModelRemote: tc.place == "cloud", ModelPlace: tc.place,
 		})
-		startTurn(m, *now, "list the files here")
-		at(t, m, now, time.Second, call("list_directory", `{"path":"."}`))
-		at(t, m, now, time.Second, result("list_directory", `{"success":true}`))
-		at(t, m, now, time.Second, event.CanonicalFinalEvent{Type: "final", Answer: "Three files."})
-		if got := screen(*m); !strings.Contains(got, tc.want) {
-			t.Errorf("%s: want %q in\n%s", tc.backend, tc.want, got)
+		startTurn(m, *now, "what does this page say?")
+		at(t, m, now, time.Second, call("fetch_page", `{"url":"https://example.com/a"}`))
+		at(t, m, now, time.Second, result("fetch_page", `{"success":true}`))
+		at(t, m, now, time.Second, event.CanonicalFinalEvent{Type: "final", Answer: "It says hello."})
+		got := screen(*m)
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: want %q in\n%s", tc.name, tc.want, got)
 		}
+		if tc.place != "local" && tc.place != "cloud" && strings.Contains(got, "ran on") {
+			t.Errorf("%s: claimed a place it can't prove:\n%s", tc.name, got)
+		}
+	}
+}
+
+// A turn with nothing to say but where it ran adds no line when that is unknown.
+func TestAnUnknownPlaceWithNothingElseAddsNoLine(t *testing.T) {
+	m, _ := frameChat(t, 100, 30)
+	if rows := m.renderProvenance(&provenance{}); len(rows) != 0 {
+		t.Errorf("rows = %q, want none", rows)
 	}
 }
 

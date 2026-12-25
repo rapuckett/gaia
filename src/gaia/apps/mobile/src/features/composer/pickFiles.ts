@@ -3,8 +3,9 @@
 
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
-import { File as DeviceFile, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+
+import { pastedFile } from '@/features/files/shareTemp';
 
 export interface PickedFile {
     uri: string;
@@ -47,8 +48,7 @@ export async function pasteImage(): Promise<PickedFile[]> {
     const image = await Clipboard.getImageAsync({ format: 'png' });
     if (!image) return [];
     const name = screenshotName();
-    const file = new DeviceFile(Paths.cache, name);
-    file.create({ overwrite: true });
+    const file = pastedFile(name);
     await file.write(image.data.slice(image.data.indexOf(',') + 1), { encoding: 'base64' });
     return [{ uri: file.uri, name, mimeType: 'image/png' }];
 }

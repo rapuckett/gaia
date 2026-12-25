@@ -38,7 +38,7 @@ var (
 
 // provenance is where a finished turn ran and what it drew on.
 type provenance struct {
-	// place is "this PC" or the cloud provider the model ran on.
+	// place is "this PC" or the cloud provider the model ran on; "" when unproven.
 	place  string
 	online []string
 	// liveFailed is set when every web search and page fetch failed.
@@ -46,11 +46,14 @@ type provenance struct {
 	sources    []string
 }
 
-// turnPlace names where this session's model runs.
+// turnPlace names where this session's model runs, as the model chip does:
+// "this PC" only when the agent proved it, "" when nothing says where.
 func (m ChatModel) turnPlace() string {
 	switch {
-	case !m.modelRemote:
+	case m.modelPlace == "local":
 		return "this PC"
+	case m.modelPlace != "cloud" && (m.modelPlace != "" || !m.modelRemote):
+		return ""
 	case m.modelBackend == "claude":
 		return "Anthropic"
 	case m.modelBackend != "" && m.modelBackend != "lemonade":
@@ -182,11 +185,18 @@ func (m ChatModel) renderProvenance(p *provenance) []string {
 	}
 	width := max(m.width-4, 8)
 	// Whole parts give way on a narrow screen, never half a word.
-	parts := append([]string{"ran on " + p.place}, p.online...)
+	var parts []string
+	if p.place != "" {
+		parts = append(parts, "ran on "+p.place)
+	}
+	parts = append(parts, p.online...)
 	for len(parts) > 1 && displayWidth(strings.Join(parts, " · ")) > width {
 		parts = parts[:len(parts)-1]
 	}
-	rows := []string{"  " + activityStyle.Render(truncateRunes(strings.Join(parts, " · "), width))}
+	var rows []string
+	if len(parts) > 0 {
+		rows = append(rows, "  "+activityStyle.Render(truncateRunes(strings.Join(parts, " · "), width)))
+	}
 	if p.liveFailed {
 		rows = append(rows, "  "+provenanceWarnStyle.Render(truncateRunes(
 			"[!] Couldn't get live data: every web search and page fetch failed, so this answer is not from the web.", width)))

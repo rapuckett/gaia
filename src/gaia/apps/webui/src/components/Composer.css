@@ -795,3 +795,41 @@
 .popover.permission-menu {
     max-height: min(640px, 85vh, var(--popover-room, 100vh));
 }
+
+/* Chips keep their 28 px look and get a 44 px hit area; wrapped lines sit 44 px apart. */
+@media (max-width: 480px) {
+    .composer-chip { position: relative; }
+    .composer-chip::after {
+        content: '';
+        position: absolute;
+        inset-block: -8px;
+        inset-inline: 0;
+    }
+    .composer-status {
+        min-height: 44px;
+        row-gap: 16px;
+        align-items: center;
+    }
+    .composer-status > .swap > .presence { row-gap: 16px; }
+    /* The row is tall enough that no hit area reaches the box above or the screen edge; the gaps keep neighbors' areas apart. */
+    .composer-row {
+        align-items: center;
+        min-block-size: 44px;
+    }
+    .composer-row-left { gap: 16px 8px; }
+    .composer-row-right { gap: 9px; }
+    .composer-row .composer-icon-btn,
+    .composer-row .composer-send,
+    .composer-row .composer-stop-too { position: relative; }
+    .composer-row .composer-icon-btn::after {
+        content: '';
+        position: absolute;
+        inset: -7px;
+    }
+    .composer-row .composer-send::after,
+    .composer-row .composer-stop-too::after {
+        content: '';
+        position: absolute;
+        inset: -6px -2px;
+    }
+}

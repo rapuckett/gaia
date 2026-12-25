@@ -6,12 +6,13 @@ import { View } from 'react-native';
 
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
-import { Row, Spacer, Stack, Text, UpButton } from '@/ui';
+import { HeaderTag, Row, Spacer, Stack, Text, UpButton, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 /** The settings header: back (when given), the title, and a badge beside the title, and actions at the end. At large text sizes the title goes under the buttons. */
 export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { title: string; backLabel?: string; onBack?: () => void; titleEnd?: ReactNode; end?: ReactNode }) {
     const largeText = useLargeText();
+    const tag = useHeaderTag();
     const signShown = useUnreachableSignStore((s) => s.shown);
     const trailing = (
         <Row>
@@ -24,9 +25,10 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
     if (largeText) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {back || end || signShown ? (
+                {back || tag || end || signShown ? (
                     <Row gap="sm">
                         {back}
+                        <HeaderTag />
                         <Spacer />
                         {trailing}
                     </Row>
@@ -42,6 +44,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
                 {back}
+                <HeaderTag />
                 <Row gap="sm" flex={1}>
                     <View style={{ flexShrink: 1, minWidth: 0 }}>{titleText}</View>
                     {titleEnd}

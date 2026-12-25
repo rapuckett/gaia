@@ -15,7 +15,7 @@ import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
-import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
+import { ActionSheet, Badge, ErrorState, HeaderTag, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -24,6 +24,8 @@ import { MemoryScrollContext } from './revealNotice';
 import { MEMORY_TABS, type MemoryTabKey } from './tabs';
 import { useMemoryNotice } from './useMemoryNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+
+const SHOWN_REFRESH_MS = 400;
 
 export interface MemoryScreenProps {
     onBack: () => void;
@@ -63,7 +65,8 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
     const pullToRefresh = async () => {
         setRefreshing(true);
         try {
-            await refresh();
+            // A PC that answers at once would turn the icon for a frame, too short to see.
+            await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, SHOWN_REFRESH_MS))]);
         } finally {
             setRefreshing(false);
         }
@@ -103,6 +106,7 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
             <Stack paddingX="lg">
                 <Row gap="sm" accessibilityRole="header">
                     <UpButton label={t('mem.back')} onPress={onBack} />
+                    <HeaderTag />
                     <Stack flex={1}>
                         <Row gap="sm" wrap>
                             <Text role="title" weight="semibold" accessibilityRole="header">

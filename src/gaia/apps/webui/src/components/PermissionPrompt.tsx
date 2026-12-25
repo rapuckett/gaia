@@ -22,17 +22,15 @@ import { approvalCardCovered } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useApprovalArming } from '../hooks/useApprovalArming';
 import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
-    APPROVAL_ARM_MS,
-    armDelay,
     argsText,
-    buttonsMoved,
-    type ButtonsBox,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -76,9 +74,6 @@ import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles
 import { isForwardedNote, riskNoteText } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
-
-/** How long an early tap's "read it first" caption stays before the line returns to the countdown. */
-const HELD_BACK_MS = 1500;
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
 const AUTO_REASONS: Record<string, MessageKey> = {
@@ -413,7 +408,18 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // The "scroll" caption's slot is kept only for a body that overflows once the card has settled, measured once.
     // A body that overflows later gets it then, growing in, and the buttons wait again.
     const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
-    const rearmRef = useRef<() => void>(() => {});
+    const actionsRef = useRef<HTMLDivElement>(null);
+    // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
+    const { armed, rearm, early, waitShown, accepts } = useApprovalArming<PermissionDecision>(
+        () => actionsRef.current ?? cardRef.current,
+        // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
+        // queued message) changing size can move the buttons. A fade keeps the card's place; its wrapper is not the column.
+        () => {
+            const card = cardRef.current;
+            const above = card?.parentElement;
+            return [card, above?.classList.contains('presence') ? above.parentElement : above];
+        },
+    );
     useLayoutEffect(() => {
         const head = headRef.current;
         if (!head) return;
@@ -428,15 +434,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
             if (!live || !overflows()) return;
             setSlot('later');
-            rearmRef.current();
+            rearm();
         });
         return () => { live = false; };
     }, []);
     useEffect(() => {
         if (slot !== 'none' || !headMore || enteringAnimations(cardRef.current).length) return;
         setSlot('later');
-        rearmRef.current();
-    }, [slot, headMore]);
+        rearm();
+    }, [slot, headMore, rearm]);
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
     const cut = cutShort(notification);
     const cutNote = cutNoteKey(notification);
@@ -584,56 +590,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Take focus from the composer so its Enter can't land on a button here.
     useEffect(() => { cardRef.current?.focus({ preventScroll: true }); }, []);
 
-    // A ref for the check, so a click in the same frame as a move reads it disarmed; state only marks the card.
-    const ready = useRef(false);
-    const [armed, setArmed] = useState(false);
-    // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
-    const [early, setEarly] = useState<PermissionDecision | null>(null);
-    const [heldBack, setHeldBack] = useState(false);
-    const heldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(heldTimer.current), []);
-    const actionsRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let where: ButtonsBox | null = null;
-        const firstPaint = Date.now();
-        let armedOnce = false;
-        const place = (): ButtonsBox | null => {
-            const box = (actionsRef.current ?? cardRef.current)?.getBoundingClientRect();
-            return box ? { top: box.top, left: box.left, width: box.width, height: box.height } : null;
-        };
-        const rearm = () => {
-            ready.current = false;
-            setArmed(false);
-            clearTimeout(timer);
-            where = place();
-            timer = setTimeout(() => {
-                ready.current = true;
-                armedOnce = true;
-                setArmed(true);
-                setEarly(null);
-            }, armedOnce ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint));
-        };
-        rearmRef.current = rearm;
-        // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
-        // queued message) changing size can move the buttons; only an actual move restarts the wait.
-        const moved = () => {
-            const now = place();
-            if (now && buttonsMoved(where, now)) rearm();
-        };
-        rearm();
-        const card = cardRef.current;
-        const resized = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(moved) : null;
-        // A fade keeps the card's place; its wrapper is not the column.
-        const above = card?.parentElement;
-        const column = above?.classList.contains('presence') ? above.parentElement : above;
-        for (const el of [card, column]) if (el) resized?.observe(el);
-        return () => {
-            clearTimeout(timer);
-            resized?.disconnect();
-        };
-    }, []);
-
     // A click on Allow while something covers the card is refused, and says why.
     const [covered, setCovered] = useState(false);
 
@@ -682,13 +638,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return;
         }
         setCovered(false);
-        if (e.detail > 0 && !ready.current) {
-            setEarly(decision);
-            setHeldBack(true);
-            clearTimeout(heldTimer.current);
-            heldTimer.current = setTimeout(() => setHeldBack(false), HELD_BACK_MS);
-            return;
-        }
+        if (!accepts(e, decision)) return;
         void answer(decision);
     };
 
@@ -696,12 +646,34 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
     const lineTimer = slot === 'none' && remaining !== null && !expired;
     const headTimer = slot !== 'none' && remaining !== null && !expired;
-    const waitShown = heldBack && !armed;
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
         : null;
     // The padding under the buttons is as tall as the early-tap caption at this width, so the caption never leaves the card.
     // Its text is fixed, so only a width change can change that height; a tap only fades it in.
+    // The card may use only the room between the chat header and the composer's own rows: it publishes that as --perm-room.
+    useLayoutEffect(() => {
+        const card = cardRef.current;
+        const area = card?.closest<HTMLElement>('.input-area');
+        const header = document.querySelector<HTMLElement>('.task-header');
+        const slot = card?.closest<HTMLElement>('.perm-slot');
+        if (!card || !area || !header || !slot) return;
+        const place = () => {
+            const others = area.getBoundingClientRect().height - slot.getBoundingClientRect().height;
+            const view = header.parentElement ?? area;
+            const list = view.querySelector<HTMLElement>('.messages-scroll');
+            const listStyle = list ? getComputedStyle(list) : null;
+            const listMin = listStyle ? ['paddingTop', 'paddingBottom', 'marginBottom'].reduce((sum, k) => sum + parseFloat(listStyle[k as 'paddingTop']), 0) : 0;
+            const room = Math.min(view.clientHeight, window.innerHeight - view.offsetTop) - header.offsetHeight - others - listMin;
+            card.style.setProperty('--perm-room', `${Math.max(0, Math.floor(room))}px`);
+        };
+        place();
+        window.addEventListener('resize', place);
+        const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+        ro?.observe(area);
+        ro?.observe(header);
+        return () => { window.removeEventListener('resize', place); ro?.disconnect(); card.style.removeProperty('--perm-room'); };
+    }, []);
     const captionRef = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {
         const caption = captionRef.current;
@@ -714,6 +686,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ro.observe(caption);
         return () => { ro.disconnect(); card.style.removeProperty('--perm-caption-h'); };
     }, [lineTimer]);
+    // On a short screen the secondary button scrolls with the body, so the primary button and Deny stay in one pinned row.
+    const shortScreen = useMediaQuery('(max-height: 700px)');
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -725,6 +699,24 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             />
             <span>{t('prompt.everywhere')}</span>
         </label>
+    );
+    const lastingButton = scope && (
+        <button
+            type="button"
+            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
+            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
+            disabled={busy}
+            title={scopeText}
+            aria-label={alwaysAria}
+            data-testid="perm-always"
+        >
+            <span className="perm-btn-label"><MarkedText
+                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
+                text={chatOnly
+                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
+                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+            /></span>
+        </button>
     );
     return (
         <section
@@ -821,6 +813,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {headTimer ? countdown : null}
                 </Presence>
             </div>
+            <div className="perm-card-rest">
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
                 A deny-only card has nothing to scroll for, so it has no slot. */}
             {!cut && slot !== 'none' && (
@@ -880,6 +873,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             </Presence>
+                {shortScreen && !expired && lastingButton}
+            </div>
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
@@ -897,24 +892,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                         </button>
                     )}
-                    {scope && (
-                        <button
-                            type="button"
-                            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
-                            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
-                            disabled={busy}
-                            title={scopeText}
-                            aria-label={alwaysAria}
-                            data-testid="perm-always"
-                        >
-                            <span className="perm-btn-label"><MarkedText
-                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
-                                text={chatOnly
-                                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
-                            /></span>
-                        </button>
-                    )}
+                    {!shortScreen && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>

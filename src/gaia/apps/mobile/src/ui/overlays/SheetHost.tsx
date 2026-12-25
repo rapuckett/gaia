@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
 import { X } from '../icons';
+import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { Row } from '../layout/layout';
 import { EasedFade } from '../layout/VScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
@@ -118,6 +119,8 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const t = useT();
     const { colors, radius, space, shadows } = useTheme();
     const { width, height } = useWindowDimensions();
+    const appTag = useHeaderTag();
+    const tag = appTag && entry.tagged !== false;
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const { at: edges, more, measure, scrolled } = useBodyEdges();
@@ -128,7 +131,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const reduced = useReducedMotion();
     const content = useRef<ComponentRef<typeof View>>(null);
     const wide = width >= WIDE_BREAKPOINT;
-    const hasTitleRow = !!(entry.title || (wide && entry.dismissible));
+    const hasTitleRow = !!(entry.title || tag || (wide && entry.dismissible));
     // Heights that are the same in either mode, so the choice can't flip back and forth.
     const [sizes, setSizes] = useState<{ title?: number; content?: number; footer?: number }>({});
     const size = (part: keyof typeof sizes) => (e: LayoutChangeEvent) => {
@@ -263,6 +266,8 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const titleRow = hasTitleRow ? (
             <View testID="sheet-title-box" onLayout={size('title')}>
                 <Row gap="sm" justify="between">
+                    {/* With no title beside it to set the gap, the tag keeps the title's own from what follows. */}
+                    {tag ? <View testID="sheet-tag" style={{ paddingStart: space.lg, paddingVertical: entry.title ? 0 : space.sm }}><HeaderTag /></View> : null}
                     <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
                             <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>

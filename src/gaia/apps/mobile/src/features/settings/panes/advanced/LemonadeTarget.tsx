@@ -15,7 +15,8 @@ import { reopenSetup } from '@/features/setup/SetupGate';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Notice, Stack, Text, TextField, LockGroup } from '@/ui';
+import { useInDemo } from '@/state/demo';
+import { Button, Notice, Presence, Stack, Text, TextField, LockGroup } from '@/ui';
 
 import { PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, RawDetails, SwitchError } from './errors';
@@ -114,6 +115,7 @@ function OwnServerForm({ target }: { target: Target }) {
 export function LemonadeTarget() {
     const pc = useNeedsPc();
     const t = useT();
+    const demo = useInDemo();
     const query = useLemonadeTarget();
     const save = useSetLemonadeTarget();
     const saveRefused = useDeviceRefused('POST', ENDPOINTS.lemonadeTarget);
@@ -155,7 +157,7 @@ export function LemonadeTarget() {
                 <>
                     <Text role="caption" tone="muted">{t('settings.server.useYours')}</Text>
                     <Text role="caption" tone="muted">{t('setup.offer.whatGaiaDoesText')}</Text>
-                    {saveRefused ? <PcOnlyNotice testID="advanced-lemonade-pc-only" /> : <OwnServerForm target={target} />}
+                    {demo ? <Presence show><Notice tone="info" role="note" message={t('mobileApp.noPc.needs')} testID="own-server-needs-pc" /></Presence> : saveRefused ? <PcOnlyNotice testID="advanced-lemonade-pc-only" /> : <OwnServerForm target={target} />}
                 </>
             )}
             {external && !saveRefused ? (

@@ -457,6 +457,9 @@ type ChatModel struct {
 	modelDisplay string
 	modelBackend string
 	modelRemote  bool
+	// modelPlace is the agent's model_place: "local", "cloud", "unknown", or
+	// "" when no agent has placed the model the header names.
+	modelPlace string
 	// plan is the running turn's plan checklist (plan.go).
 	plan livePlan
 	// stageCall is true while the legacy stream is inside an update_plan call.
@@ -920,6 +923,7 @@ func (m ChatModel) updateChat(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if c, ok := m.client.(interface{ SetModelBeforeStart(string) bool }); ok && c.SetModelBeforeStart(id) {
 				m.claudeMode = false
 				m.modelRemote = false
+				m.modelPlace = ""
 				m = m.applyLaunchClaude()
 			}
 			return m.submit("/model " + id)

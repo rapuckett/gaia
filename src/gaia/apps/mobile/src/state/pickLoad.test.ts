@@ -58,6 +58,17 @@ describe('pick load', () => {
         expect(usePickLoadStore.getState().pickLoad).toMatchObject({ model: MODEL, seconds: 1, error: null });
     });
 
+    it('drops a retry answered after it was cleared, for another PC or the demo', async () => {
+        for (const failing of [true, false]) {
+            usePickLoadStore.setState({ pickLoad: { model: MODEL, seconds: 0, error: { reason: 'x' } } });
+            const client = createFakeClient(failing ? { warmUpError: new GaiaApiError(500, 'no') } : { warmUp: { state: 'warming', elapsed_seconds: 1, model: MODEL } });
+            const late = usePickLoadStore.getState().retry(client);
+            usePickLoadStore.getState().clear();
+            await late;
+            expect(usePickLoadStore.getState().pickLoad).toBeNull();
+        }
+    });
+
     it('reports a retry the PC refused', async () => {
         usePickLoadStore.setState({ pickLoad: { model: MODEL, seconds: 0, error: { reason: 'x' } } });
         const client = createFakeClient({ warmUpError: new GaiaApiError(500, 'no') });

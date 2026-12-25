@@ -45,6 +45,14 @@ describeNative('composer and retry scenes', () => {
     }, 60000);
     beforeEach(() => sheetStore.reset());
 
+    it('private-memoryOff says why Private is off when it is tapped', async () => {
+        mockState = 'private-memoryOff';
+        await mount(composerRoute());
+        if (!screen.queryByTestId('composer-menu-private', opts)) await fireEvent.press(screen.getByTestId('composer-attach', opts));
+        await fireEvent.press(await screen.findByTestId('composer-menu-private', opts));
+        expect(screen.getByText(/Remember across chats is off in Settings/, opts)).toBeTruthy();
+    });
+
     it('attachPaste opens the attach menu with Paste image', async () => {
         mockState = 'attachPaste';
         await mount(composerRoute());
@@ -112,7 +120,6 @@ describeNative('composer and retry scenes', () => {
         ['private-on', 'Private'],
         ['private-menu', 'Private chat'],
         ['private-menu', /Not saved to memory/],
-        ['private-memoryOff', /Remember across chats is off in Settings/],
         ['pasteOffer', /Pasted text · 205 lines/],
         ['spendOpen', 'Cloud spending'],
         ['spendOpen', /Not counted: 1 stopped answer/],

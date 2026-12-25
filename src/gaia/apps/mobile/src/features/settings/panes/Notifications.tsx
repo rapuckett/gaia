@@ -8,6 +8,7 @@ import { LocalTestBanner } from '@/features/push/LocalTestBanner';
 import { PcTestBanner } from '@/features/push/PcTestBanner';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { useT } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 import { useAlertSettings } from '@/state/alertSettings';
 import { Card, SegmentedControl, Stack, Switch, Text } from '@/ui';
 
@@ -28,6 +29,7 @@ const MODES: { value: AlertMode; label: MessageKey }[] = [
 /** When a chat alerts you, and how; keep-awake belongs to the PC. */
 export default function Notifications() {
     const t = useT();
+    const demo = useInDemo();
     const { modes, sound, setMode, update } = useAlertSettings();
     return (
         <Stack gap="lg" padding="lg">
@@ -55,8 +57,8 @@ export default function Notifications() {
                                 />
                             </Stack>
                         ))}
-                        <LocalTestBanner />
-                        <PcTestBanner />
+                        {demo ? null : <LocalTestBanner />}
+                        {demo ? null : <PcTestBanner />}
                     </Stack>
                 </Card>
                 <Card>

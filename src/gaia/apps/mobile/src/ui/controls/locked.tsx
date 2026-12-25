@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { View, type GestureResponderEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Platform, View, type GestureResponderEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Presence } from '../motion/Presence';
 import { Lock } from '../icons';
@@ -63,6 +63,9 @@ export function useLockReason(anyLocked: boolean) {
     const show = useCallback(
         (key: string, reason: string) => {
             stop();
+            // A screen reader's tap makes no touch, so `tapAway` never folds the one before it.
+            dismissers.forEach((dismiss) => dismiss(tapped));
+            if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(reason);
             setShown({ key, reason, at: ++tapped });
             timer.current = setTimeout(() => {
                 timer.current = null;
@@ -143,7 +146,8 @@ export function LockBox({ locked, ...rest }: ViewProps & { locked?: Locked }) {
 /** The reason under a tapped locked control: a warning line whose height grows in and collapses out. */
 export function LockReason({ reason, testID }: { reason: string | null; testID?: string }) {
     return (
-        <Presence show={reason !== null} kind="height">
+        // Keyed, so a reason that takes another's place in the same line lets that one fade out.
+        <Presence key={reason} show={reason !== null} kind="height">
             <Text role="caption" tone="warning" testID={testID}>
                 {reason}
             </Text>
