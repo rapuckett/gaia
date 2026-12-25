@@ -574,9 +574,9 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     for (const key of clearedFields(tool, args)) rows.push({ label: t(CLEARABLE[key]), text: t('mobileApp.approval.cleared'), dir: 'auto' });
     if (!rows.length) return null;
     // What it will do each time, under its name and schedule.
-    const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
+    const runs: readonly (MessageKey | undefined)[] = ['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'];
     // An edit leads with everything it changes, under the automation's name.
-    const changed = tool === 'edit_automation' ? rows.filter((r) => r.key !== 'permission.automation.target') : rows.filter((r) => runs && r.key === runs);
+    const changed = tool === 'edit_automation' ? rows.filter((r) => r.key !== 'permission.automation.target') : rows.filter((r) => runs.includes(r.key));
     const leadRows = changed.length ? changed : rows.slice(0, 1);
     const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">

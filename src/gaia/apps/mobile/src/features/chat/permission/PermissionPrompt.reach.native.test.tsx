@@ -25,6 +25,12 @@ const mailed = (more = '') => prompt('send_email', { _exact_text: `From: me@exam
 const saveTo = `/srv/${'reports/'.repeat(50)}last.pdf`;
 const event = { title: 'Harbor review', start: '2026-12-26T10:00:00', end: '2026-12-26T11:00:00', calendar_account: 'me@example.com', location: 'Pier 4', notify_attendees: guests };
 
+const does = {
+    check: Array.from({ length: 12 }, (_, i) => `echo First words of check ${i + 1}`).join('\n'),
+    say: Array.from({ length: 12 }, (_, i) => (i ? `Say ${i + 1}` : 'First words to say')).join('\n'),
+    prompt: Array.from({ length: 12 }, (_, i) => (i ? `Step ${i + 1}` : 'First words of prompt')).join('\n'),
+};
+
 /** Each call with a long value that says where it goes, and texts that must have shown to their ends. */
 const TO_THE_END: [string, GaiaNotification, RegExp[]][] = [
     ['an address GAIA opens', prompt('open_url', { url: longHost }), [/example\.net/]],
@@ -42,6 +48,15 @@ const TO_THE_END: [string, GaiaNotification, RegExp[]][] = [
     ['everyone an email goes to, and its first words', mailed(), [/person14@/, /First words/]],
     ['every file an email carries', mailed(`Attachments: ${Array.from({ length: 14 }, (_, i) => `file${i + 1}.pdf`).join(', ')}\n`), [/person14@/, /file14\.pdf/, /First words/]],
     ["an event's title and its guests", prompt('calendar/create_calendar_event', event), [/Harbor review/, /person14@/]],
+    ...(['create_automation', 'edit_automation'] as const).flatMap((tool): [string, GaiaNotification, RegExp[]][] => {
+        const base = tool === 'create_automation' ? { name: 'Tidy', every: '1h' } : { ref: 'Tidy' };
+        const { check, say, prompt: ask } = does;
+        return [
+            [`what ${tool} checks and asks`, prompt(tool, { ...base, check, prompt: ask }), [/First words of check 1$/, /First words of prompt/]],
+            [`what ${tool} checks and says`, prompt(tool, { ...base, check, say }), [/First words of check 1$/, /First words to say/]],
+            [`what ${tool} checks, says and asks`, prompt(tool, { ...base, ...does }), [/First words of check 1$/, /First words to say/, /First words of prompt/]],
+        ];
+    }),
 ];
 
 describeNative('Allow waits', () => {
@@ -60,7 +75,7 @@ describeNative('Allow waits', () => {
             for (const what of needed) {
                 const found = drawn.find(({ text }) => what.test(text));
                 if (!found) throw new Error(`${what} is not on the card: ${JSON.stringify(drawn.map(({ text }) => text))}`);
-                // The first words of a body, or the whole of a value.
+                // The first words of a text, or the whole of a value.
                 expect(shown).toBeGreaterThanOrEqual(/First words/.test(what.source) ? found.top + found.line : found.bottom);
             }
         });
