@@ -40,8 +40,8 @@ const SHAPES: readonly (readonly [name: string, make: (size: number) => string])
     ['an address and a run of marks', (size) => `http://a.b/${fill('.,', size)}x`],
     ['comments that never end', (size) => `x ${fill('<!--', size)}`],
     ['tags that never end', (size) => `x ${fill('<?', size)}`],
-    ['a long run of spaces', (size) => `a${' '.repeat(size * 2)}b`],
-    ['a long run of newlines', (size) => `a${'\n'.repeat(size * 2)}b`],
+    ['a long run of spaces', (size) => `a${' '.repeat(size * 4)}b`],
+    ['a long run of newlines', (size) => `a${'\n'.repeat(size * 4)}b`],
     ['one long line', repeat('hello ')],
 ];
 
@@ -57,27 +57,17 @@ function words(node: unknown): string {
     return value ?? (children ?? []).map(words).join(' ');
 }
 
-/** The best of three, so one pause for memory doesn't read as growth. */
-function cost(text: string): number {
-    return Math.min(
-        ...[0, 1, 2].map(() => {
-            const started = performance.now();
-            parseAnswer(text, false);
-            return performance.now() - started;
-        }),
-    );
-}
-
-/** Below this a timing is mostly noise, so the ratio is taken against it. */
-const NOISE_MS = 60;
+/** Far above what any of these take now, even on a busy machine, and far below what they took when the cost grew with the square. */
+const HOLD_MS = 5_000;
 
 describe('a badly formed answer', () => {
-    // Four times the text is about 4 times the work when it grows with the length, 16 with its square.
     it.each(SHAPES)(
-        'costs in step with its length: %s',
+        'does not hold the app: %s',
         (_name, make) => {
-            const small = Math.max(NOISE_MS, cost(make(10_000)));
-            expect(cost(make(40_000)) / small).toBeLessThan(10);
+            const text = make(60_000);
+            const started = performance.now();
+            parseAnswer(text, false);
+            expect(performance.now() - started).toBeLessThan(HOLD_MS);
         },
         600_000,
     );

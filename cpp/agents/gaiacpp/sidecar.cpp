@@ -150,12 +150,18 @@ constexpr size_t kMaxSessions = 256;      // idle chats beyond this are forgotte
 constexpr size_t kMaxEarlyCancels = 256;
 constexpr size_t kMaxBodyBytes = 64u * 1024 * 1024;
 constexpr int kDefaultContextSize = 32768;
+constexpr auto kTurnOverPoll = std::chrono::milliseconds(100);  // how often a waiting card checks the turn's limits
 
 std::string frame(const json& ev) { return "data: " + dumps(ev) + "\n\n"; }
 
 bool validSessionId(const std::string& id) {
     static const std::regex re("^[A-Za-z0-9_.:-]{1,128}$");
     return std::regex_match(id, re);
+}
+
+// Whether a tool_decision says yes to its card.
+bool approves(const std::string& decision) {
+    return decision == "allow" || decision == "always" || decision == "always_changes";
 }
 
 // ---- one turn ----
@@ -1434,15 +1440,34 @@ private:
         if (s.agent) s.agent->releaseNpu();
         if (s.turnLock) s.turnLock->unlock();
         std::string d;
-        bool answered = false;
+        bool answered = false, turnEnded = false;
+        // Asked with run->mu free: the agent's cancel check takes locks of its own.
+        const auto turnOver = [&] { return run->cancelled.load() || (s.agent && s.agent->turnOver()); };
         {
+            const auto deadline = std::chrono::steady_clock::now() + opts_.confirmTimeout;
             std::unique_lock<std::mutex> lock(run->mu);
-            answered = run->cv.wait_for(lock, opts_.confirmTimeout,
-                                        [&] { return run->cancelled.load() || !run->decisions[confirmId].empty(); });
+            while (!answered && !turnEnded) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline) break;
+                answered = run->cv.wait_until(lock, (std::min)(deadline, now + kTurnOverPoll), [&] {
+                    return run->cancelled.load() || !run->decisions[confirmId].empty();
+                });
+                if (answered) break;
+                lock.unlock();
+                turnEnded = turnOver();
+                lock.lock();
+            }
             d = run->decisions[confirmId];
             run->decisions.erase(confirmId);
+            answered = answered || !d.empty();  // it came while the lock was free, as the wait ran out
         }
-        if (!answered) {
+        if (turnEnded && !run->cancelled && s.agent->stopReason() != "cancelled") {
+            run->push({{"type", "status"},
+                       {"message", "The turn reached its limit, so " +
+                                       (pathAccess                  ? std::string("nothing was opened.")
+                                        : tool == kSendImagePrompt ? std::string("the image wasn't sent.")
+                                                                   : shownTool + " was not run.")}});
+        } else if (!answered && !turnEnded) {
             run->push({{"type", "status"},
                        {"message", pathAccess ? "No answer to the folder request in " +
                                                     wire::waitWords(opts_.confirmTimeout) + ", so " +
@@ -1470,6 +1495,8 @@ private:
             std::error_code ec;
             if (!s.shellDir.empty()) fs::current_path(s.shellDir, ec);
         }
+        // A yes the turn did not live to use runs nothing and keeps no grant.
+        if (approves(d) && turnOver()) return ToolConfirmResult::UNATTENDED;
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
         if (d == "always_changes" && !card.changes.empty()) {
             s.agent->coverChanges();
@@ -1654,8 +1681,11 @@ private:
                     return sendDetail(res, 409, "No pending approval" + (confirmId.empty() ? "" : " " + confirmId));
                 }
                 // A late yes for an approval that already closed must not approve the next one.
-                if (confirmId.empty() && decision != "deny" && decision != "timeout") {
+                if (confirmId.empty() && approves(decision)) {
                     return sendDetail(res, 422, "Approving needs the confirm_id of the approval card");
+                }
+                if (run->cancelled && approves(decision)) {
+                    return sendDetail(res, 409, "Run " + id + " was stopped, so nothing was approved");
                 }
                 it->second = decision;
             }
