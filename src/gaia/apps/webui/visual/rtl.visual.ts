@@ -14452,11 +14452,28 @@ for (const locale of ['en', 'ar', 'de']) {
             await expect(logs).toHaveAccessibleName(/\S/);
             const railBox = (await rail.boundingBox())!;
             expect(railBox.height, 'the rail is one line').toBeLessThanOrEqual(box.height + 24);
-            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
-            const cut = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
-            expect(cut.ellipsis).toBe('ellipsis');
-            if (width === 390) expect(cut.scroll, 'the current step is not truncated at 390').toBeLessThanOrEqual(cut.client);
             await shot(page, `setup-rail-${locale}-${width}`);
+        });
+
+        test(`no setup rail label is cut, it wraps (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await openFailedSetup(page, locale);
+            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
+            await expect(label).toBeVisible();
+            const cut = await label.evaluate((el) => {
+                const hiding: string[] = [];
+                for (let n: Element | null = el.parentElement; n && n !== document.body; n = n.parentElement) {
+                    if (getComputedStyle(n).overflowX !== 'visible' && n.scrollWidth > n.clientWidth + 1) hiding.push(String(n.className));
+                }
+                const cs = getComputedStyle(el);
+                const box = el.getBoundingClientRect();
+                return { scroll: el.scrollWidth, client: el.clientWidth, ellipsis: cs.textOverflow, hiding, right: box.right, left: box.left, text: el.textContent };
+            });
+            expect(cut.scroll, `"${cut.text}" is cut`).toBeLessThanOrEqual(cut.client + 1);
+            expect(cut.ellipsis, `"${cut.text}" ends in an ellipsis`).not.toBe('ellipsis');
+            expect(cut.hiding, `"${cut.text}" is clipped by an ancestor`).toEqual([]);
+            expect(cut.left, 'the label starts on screen').toBeGreaterThanOrEqual(0);
+            expect(cut.right, 'the label ends on screen').toBeLessThanOrEqual(width);
         });
     }
 }
