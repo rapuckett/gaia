@@ -42,6 +42,7 @@ import { useChatTurn } from '@/state/chatStreamSelectors';
 import { isHeldForConsent } from '@/state/cloudConsentPrompt';
 import { onThisSide, sameSide } from '@/state/appStorage';
 import { noteUndecided, settleUndecided, undecidedOf } from '@/state/undecidedSends';
+import { addUnsavedReply, dropUnsavedReplies, unsavedId, unsavedOf } from '@/state/unsavedReplies';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { clearBackendStalled, markBackendStalled, queryKeys } from './queries';
@@ -77,6 +78,8 @@ interface Run {
     /** Events the tap has seen across this turn's runs, and how many of this run's first events it already saw. */
     tapSeen: number;
     readonly tapSkip: number;
+    /** The turn's `done` said the PC couldn't save its reply: kept on this phone as the run ends. */
+    notSaved?: { readonly queryClient: QueryClient; readonly done: StreamEvent };
     /** A queued send waiting to learn whether GAIA took it. */
     queued?: QueuedSend;
     /** A sent message no event has acknowledged; the transcript decides if the run ends first. */
@@ -191,9 +194,38 @@ function finishRun(sessionId: string): void {
     runs.delete(sessionId);
     // A queued send that ends before GAIA said whether it took it may not have gone out.
     if (!run) return;
+    if (run.notSaved) keepUnsaved(sessionId, run.notSaved);
     settleQueued(sessionId, run, { taken: false, error: new GaiaStreamError('queue.errorInterrupted') });
     if (run.aside) putBackUnlessRead(sessionId, run.aside, run.sawEvent);
     if (run.unsure) watchUnsure(sessionId, run.unsure);
+}
+
+/** Takes the reply the PC couldn't save off the live turn, to stay in the chat under its question. */
+function keepUnsaved(sessionId: string, { queryClient, done }: NonNullable<Run['notSaved']>): void {
+    const turn = readTurn(sessionId);
+    if (!turn.liveText) return;
+    const shown = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages ?? [];
+    const { asked } = turn;
+    const last = shown.at(-1);
+    const after = asked?.after ?? Math.max(0, ...shown.map((m) => m.id).filter((id) => id !== last?.id));
+    const found = asked
+        ? shown.find((m) => m.role === 'user' && !m.automation && (m.id > after || m.id < 0) && m.content.trim() === asked.text)
+        : last?.role === 'user'
+          ? last
+          : undefined;
+    addUnsavedReply(sessionId, {
+        id: unsavedId(),
+        question: found ?? (asked ? { id: unsavedId(), session_id: sessionId, role: 'user', content: asked.text, created_at: new Date().toISOString(), rag_sources: null } : null),
+        after,
+        endedAt: new Date().toISOString(),
+        content: turn.liveText,
+        events: turn.events,
+        done,
+        stopState: turn.stopState,
+        failed: turn.failed,
+        failure: turn.failure,
+        retryable: turn.retryable,
+    });
 }
 
 /** Whether the PC saved the message around the time this phone sent it. A time that can't be read says no. */
@@ -382,7 +414,8 @@ function awaitReply(queryClient: QueryClient, sessionId: string, holds: (list: M
 function lostRunError(queryClient: QueryClient, sessionId: string, run: Run, liveText: string): GaiaError | null {
     if (run.kind !== 'attach' || liveText) return null;
     const last = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages.at(-1);
-    return last?.role === 'user' ? new GaiaStreamError('chatError.runLost') : null;
+    // Its answer is here, only the PC couldn't save it.
+    return last?.role === 'user' && !unsavedOf(sessionId).some((r) => r.question?.id === last.id) ? new GaiaStreamError('chatError.runLost') : null;
 }
 
 /** After the transcript is re-read: an idle chat with no run and no other note says the lost run's answer is gone. */
@@ -520,6 +553,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 // Only a finished answer takes the old exchange's place on the PC.
                 if (!event.failed && !event.no_answer && !event.cancelled) run.aside = undefined;
             }
+            if (event.type === 'done' && event.not_saved) run.notSaved = { queryClient: deps.queryClient, done: event };
             update(sessionId, run, (turn) => applyEvent(turn, event));
             // A re-attach replays the turn from its start; the tap saw those events already.
             run.tapSeen += 1;
@@ -602,6 +636,12 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     await endWithTranscript(deps.queryClient, sessionId, holds, (hasReply) => {
         if (!isCurrent(sessionId, run)) return;
         finishRun(sessionId);
+        // The reply now stands in the chat itself, so nothing of it stays under it.
+        if (run.notSaved) {
+            const { pendingConfirmation } = readTurn(sessionId);
+            writeTurn(sessionId, pendingConfirmation ? { ...IDLE_TURN, pendingConfirmation } : null);
+            return;
+        }
         const { error, stopState, stopError, liveText, events, failed, failure, retryable, policyAlert, pendingConfirmation } = readTurn(sessionId);
         // The stop note, a failure and a policy block outlive the turn; a stop GAIA never confirmed has no saved answer to show, so its text stays too.
         const kept = error || stopState || failed || policyAlert || pendingConfirmation;
@@ -938,6 +978,7 @@ export function dropAllTurns(): void {
         run.view.abort();
         run.unsure = undefined;
         run.aside = undefined;
+        run.notSaved = undefined;
         finishRun(sessionId);
     }
     for (const set of watches.values()) for (const watch of [...set]) watch.stop();
@@ -946,6 +987,7 @@ export function dropAllTurns(): void {
     // A chat screen behind another route is frozen, so its own clean-up may come much later.
     for (const listener of foregroundListeners.values()) listener.remove();
     foregroundListeners.clear();
+    dropUnsavedReplies();
     useChatStreamStore.setState({ turns: {}, resolved: {} });
 }
 

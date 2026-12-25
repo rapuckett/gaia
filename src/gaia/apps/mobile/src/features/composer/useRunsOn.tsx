@@ -4,8 +4,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { isolate, ref } from '@webui/i18n/registry';
+import { lostModelShort } from '@webui/utils/lostModel';
 
 import { useActiveModel } from '@/data';
+import { useT } from '@/i18n/useT';
 import { OFFLINE_MODELS, type OfflineModelKey } from '@/features/offline/modelFiles';
 import { useNextChatPlace, usePlaceSwitch } from '@/features/offline/placeSwitch';
 
@@ -34,6 +36,7 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
     // A chat on this phone reads nothing from the PC until the sheet opens.
     const active = useActiveModel({ enabled: place.where !== 'phone' }).data;
     const cross = usePlaceSwitch();
+    const t = useT();
     const [open, setOpen] = useState(false);
     const close = () => setOpen(false);
     const model = place.where === 'pc' ? null : place.model;
@@ -71,7 +74,8 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
                 };
     const menu = useRunModeSheet({ sessionId, turnRunning, phone, control: { open, setOpen } });
     const mode = activeRunMode(active);
-    const unplaced = !model && !mode && active?.model ? active.display_name || active.model : null;
+    const gone = !model && active?.lost ? `${isolate(active.lost.name, 'ltr')} · ${lostModelShort(t, active.lost)}` : null;
+    const unplaced = gone ?? (!model && !mode && active?.model ? active.display_name || active.model : null);
     const openSheet = setOpen;
     const option = useMemo<RunsOn['option']>(() => {
         const onOpen = () => openSheet(true);

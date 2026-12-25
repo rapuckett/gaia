@@ -13,10 +13,16 @@ interface ChipFit {
     report(id: RoomId, width: number): void;
     /** The row's width for chips; undefined until measured. */
     room?: number;
+    /** What is left of it for the model chip, for a name that is cut rather than scrolled. */
+    modelRoom?: number;
 }
 
 /** What the composer's chip row tells its chips: who shows an icon alone, and where to report full widths. */
 export const ChipFitContext = createContext<ChipFit>({ collapsed: [], report: () => undefined });
+
+export function useModelRoom(): number | undefined {
+    return useContext(ChipFitContext).modelRoom;
+}
 
 /** The width the chip row has, for a chip that must fit whole rather than scroll. */
 export function useChipRoom(): number | undefined {

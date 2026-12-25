@@ -108,7 +108,7 @@ _REPEAT_SEARCH_NOTE = (
 )
 
 
-def _search_stop_requested(mixin) -> bool:
+def _stop_requested(mixin) -> bool:
     """True once the user stopped the turn or the agent gave up on the tool."""
     cancel_event = getattr(mixin, "_cancel_event", None)
     console_cancelled = getattr(getattr(mixin, "console", None), "cancelled", None)
@@ -1001,7 +1001,7 @@ class BrowserToolsMixin:
                     results = mixin._web_client.search_duckduckgo(
                         query,
                         num_results=num_results,
-                        should_stop=lambda: _search_stop_requested(mixin),
+                        should_stop=lambda: _stop_requested(mixin),
                     )
                 except ToolCancelled as e:
                     return f"Web search stopped: {e}."
@@ -1146,6 +1146,7 @@ class BrowserToolsMixin:
                     save_dir=save_to,
                     filename=filename,
                     on_path_resolved=_screen_destination,
+                    should_stop=lambda: _stop_requested(mixin),
                 )
             except _DownloadRefused as e:
                 return _download_refusal(str(e))

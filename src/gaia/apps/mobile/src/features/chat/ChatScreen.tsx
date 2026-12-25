@@ -18,7 +18,8 @@ import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { GaiaConsentDeclinedError, type GaiaError } from '@/api/errors';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
-import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { NoticeArea } from '@/features/banners/NoticeArea';
+import { ModelNotices } from '@/features/model/ModelNotices';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { cursorComesTo, takeCursor } from '@/features/composer/keepKeyboard';
@@ -45,6 +46,7 @@ import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
 import { RefreshFailedNotice } from './messages/RefreshFailedNotice';
+import { useTranscript } from './messages/useTranscript';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { useSessionPanelStore } from './session-panel/panelStore';
@@ -149,8 +151,9 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const pcAway = useWaitsForPc();
     const waitsForPc = pcAway && undecided.length === 0 && (!session.data || !messages.data);
 
-    const tail = tailFor(saved, stream, retiredAgent);
-    const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
+    const shown = useTranscript(sessionId, saved);
+    const tail = tailFor(shown, stream, retiredAgent);
+    const lastReply = shown.filter((m) => m.role !== 'system').at(-1);
     const connectProviders = connectCardProviders(lastReply);
     const connectAccounts = connectCardAccounts(lastReply);
     // A Connect card names its connectors outright; a reply with only its wording is read for them.
@@ -316,25 +319,30 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                         promptRearm.current?.();
                     }}
                 >
-                    <View onLayout={(e) => spaceIs('above', e.nativeEvent.layout.height)} testID="chat-footer-above">
-                        <FlagshipAgentBanner />
-                        <ModelRestoreNotice />
-                        <Presence show={!!actionError} kind="height">
-                            {actionError ? (
-                                <Stack paddingX="lg">
-                                    <Notice
-                                        tone="danger"
-                                        message={actionError.text}
-                                        detail={actionError.detail}
-                                        action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
-                                        testID="action-error"
-                                    />
-                                </Stack>
-                            ) : null}
-                        </Presence>
-                        <Presence show={!!connectorError} kind="height">
-                            {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
-                        </Presence>
+                    {/* Gives way to the box; not beside a card, which is sized from this height. */}
+                    <View onLayout={(e) => spaceIs('above', e.nativeEvent.layout.height)} style={{ flexShrink: permission ? 0 : 1, minHeight: 0 }} testID="chat-footer-above">
+                        <NoticeArea room={space.room}>
+                            <FlagshipAgentBanner />
+                            <Stack paddingX="lg" gap="sm">
+                                <ModelNotices />
+                            </Stack>
+                            <Presence show={!!actionError} kind="height">
+                                {actionError ? (
+                                    <Stack paddingX="lg">
+                                        <Notice
+                                            tone="danger"
+                                            message={actionError.text}
+                                            detail={actionError.detail}
+                                            action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
+                                            testID="action-error"
+                                        />
+                                    </Stack>
+                                ) : null}
+                            </Presence>
+                            <Presence show={!!connectorError} kind="height">
+                                {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                            </Presence>
+                        </NoticeArea>
                         <DemoChips sessionId={sessionId} busy={hold} onSend={(message) => void send(message)} />
                     </View>
                     {permission ? (

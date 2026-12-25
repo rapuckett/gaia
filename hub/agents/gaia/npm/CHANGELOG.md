@@ -83,6 +83,16 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   on a tool, the tool no longer asks, its card closes as a no, and a yes or an
   "Always allow" for it runs and grants nothing. A `status` with the new
   `closes_request` names the card to take down.
+- **In `gaiacpp`, Stop and the time limit also close a card that's waiting for you.**
+  A yes to a run already stopped gets a `409`.
+- **A stopped reply never keeps the file it was downloading.** A download that
+  finished within half a second of the stop was still saved.
+- **`gaiacpp` finds a model you added by its saved name.** Lemonade lists `user.X`
+  as `X`, so `-m user.X`, or that name saved as the default model, stopped with
+  "isn't a model the model server knows".
+- **`gaiacpp` says so when two listed models share a name.** It loaded the name
+  anyway, without your llama.cpp backend choice or GAIA's own settings. Now it
+  loads neither and tells you what to do.
 - **`always` is refused on a card that can only be allowed once.** A prompt with
   a `rerun_question` answers it with a `409` and keeps waiting.
 - **A download stopped partway after its approval leaves no partial file.**

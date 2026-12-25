@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { CHIP_GAP, collapsedChips, ICON_ONLY_WIDTH } from './chipRoom';
+import { CHIP_GAP, collapsedChips, ICON_ONLY_WIDTH, modelRoom } from './chipRoom';
 
 const FULL = { folder: 90, private: 100, permission: 70, model: 200 };
 
@@ -99,5 +99,22 @@ describe('collapsedChips', () => {
             expect(collapsedChips(ROW, 270)).toEqual(['spend']);
             expect(collapsedChips(ROW, 228)).toEqual(['spend', 'research']);
         });
+    });
+});
+
+describe('a lost model in a narrow row', () => {
+    const row = { meter: 140, meterWord: 40, model: 250 };
+
+    it('drops the word "Context" first, then leaves the name the room that is over', () => {
+        expect(collapsedChips(row, 400)).toEqual([]);
+        expect(collapsedChips(row, 360)).toEqual(['meter']);
+        expect(collapsedChips(row, 260)).toEqual(['meter', 'meterWord']);
+        // The lone "41%" is still a 44 pt target.
+        expect(modelRoom(row, 260)).toBe(260 - 44 - CHIP_GAP);
+    });
+
+    it('leaves a row that fits as it was, with room for the whole name', () => {
+        expect(collapsedChips(row, 398)).toEqual([]);
+        expect(modelRoom(row, 398)).toBe(250);
     });
 });

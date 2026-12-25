@@ -14,6 +14,7 @@ import { bytes, createRecordingFetch, jsonResponse, type RecordedCall } from '@/
 import { attachTurn, detachTurn, sendTurn, stopTurn, type ChatStreamDeps } from './chatStream';
 import { answerQuestion, confirmPermission } from './mutations';
 import { queryKeys } from './queries';
+import { unsavedOf } from '@/state/unsavedReplies';
 
 interface View {
     status: string;
@@ -301,6 +302,33 @@ describe('a chat turn on this phone', () => {
         const h = await setup(name);
         try {
             for (const step of steps) await run(h, step);
+        } finally {
+            h.close();
+        }
+    });
+});
+
+describe('a reply the PC could not save', () => {
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] }));
+    afterEach(() => jest.useRealTimers());
+
+    const NOTE = 'The disk is full (C:), so GAIA couldn\'t save this answer; copy it if you need it.';
+
+    it('stays with its question through a re-read and the next send, and is not reported as a lost run', async () => {
+        const h = await setup('disk-full');
+        try {
+            h.saved.push(toMessage('earlier', 0), toMessage('an older reply', 1));
+            await run(h, { send: 'Write it up' });
+            h.saved.push(toMessage('Write it up', 2));
+            await run(h, { events: [{ type: 'chunk', content: 'Here it is.' }, { type: 'done', content: 'Here it is.', not_saved: NOTE }] });
+            await run(h, { end: true });
+            expect(view(h)).toMatchObject(IDLE);
+            expect(unsavedOf(h.sessionId)).toMatchObject([{ content: 'Here it is.', question: { id: 3, content: 'Write it up' }, done: { not_saved: NOTE } }]);
+            await h.deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(h.sessionId) });
+            attachTurn(h.deps, h.sessionId);
+            await settle();
+            expect(view(h).error).toBeNull();
+            expect(unsavedOf(h.sessionId)).toHaveLength(1);
         } finally {
             h.close();
         }

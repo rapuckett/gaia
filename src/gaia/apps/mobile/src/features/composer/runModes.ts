@@ -26,6 +26,8 @@ export function shownInPhoneMenus(p: ProviderRow): boolean {
 /** The run mode the active model runs in; null with no model, and when the PC can't say where it runs. */
 export function activeRunMode(active: ActiveModel | null | undefined): RunModeId | null {
     if (!active?.model) return null;
+    // A lost model is in a mode only where the PC still says it was a cloud one.
+    if (active.lost && active.place !== 'cloud') return null;
     const place = placeOfActive(active);
     if (place.where === 'unknown') return null;
     if (place.where === 'local') return 'local';

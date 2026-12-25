@@ -113,6 +113,11 @@ describeNative('/dev/composer new-chat scenes', () => {
         expect(await screen.findByText(/^.?GAIA can only use folders inside your home folder on the PC from a phone\. Pick a folder there\..?$/)).toBeTruthy();
         expect(screen.getByText(/browses only your home folder on the PC/)).toBeTruthy();
     });
+
+    it('lays New chat notices straight into the page, with no box that would take a gap when none shows', async () => {
+        await mount('new-chat-starters');
+        expect(screen.queryByTestId('notice-area')).toBeNull();
+    });
 });
 
 describeNative('a new chat given a folder', () => {

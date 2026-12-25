@@ -414,6 +414,46 @@ TEST(TuiApp, AlwaysAllowPersistsToTheAllowedToolsStore) {
     EXPECT_TRUE(reloaded.isAlwaysAllowed("confirm_me"));
 }
 
+// Both calls of one reply, answered past the limit: the first yes is dropped and the second never asks.
+TEST(TuiApp, AYesPastTheTimeLimitRunsNothingAndIsNotReportedAsStored) {
+    for (const char key : {'y', 'a'}) {
+        SCOPED_TRACE(key);
+        bench::MockLlmServer mock;
+        json calls = json::array();
+        for (const char* message : {"one", "two"}) {
+            calls.push_back(
+                {{"id", message},
+                 {"type", "function"},
+                 {"function", {{"name", "confirm_me"}, {"arguments", json{{"message", message}}.dump()}}}});
+        }
+        const json said = {{"role", "assistant"}, {"content", nullptr}, {"tool_calls", calls}};
+        mock.pushResponse(json{{"choices", json::array({{{"message", said}}})}}.dump());
+        mock.pushResponse(kAnswer);
+
+        TempDir dir;
+        AgentConfig cfg = makeConfig(mock.baseUrl());
+        cfg.nativeToolCalls = NativeToolCalls::Always;
+        cfg.timeLimitSec = 2;
+        TuiTestAgent agent(cfg);
+        auto store = std::make_shared<AllowedToolsStore>(dir.str());
+        agent.toolRegistry().setAllowedToolsStore(store);
+
+        TuiApp app(agent);
+        submitText(app, "run both");
+        ASSERT_TRUE(waitFor([&] { return app.modalVisible(); }));
+        app.renderFrame();
+        std::this_thread::sleep_for(2200ms);
+        app.handleEvent(ftxui::Event::Character(key));
+        EXPECT_TRUE(app.waitForIdle(10s)) << "a second prompt came up";
+
+        EXPECT_EQ(agent.confirmToolRuns.load(), 0);
+        EXPECT_FALSE(store->isAlwaysAllowed("confirm_me"));
+        const std::string screen = app.renderToString(100, 60);
+        EXPECT_TRUE(contains(screen, "answer sent")) << screen;
+        EXPECT_FALSE(contains(screen, "stored")) << screen;
+    }
+}
+
 TEST(TuiApp, AToolWithNoStandingGrantOffersNoAlwaysAllow) {
     bench::MockLlmServer mock;
     mock.pushResponse(
@@ -437,7 +477,7 @@ TEST(TuiApp, AToolWithNoStandingGrantOffersNoAlwaysAllow) {
 
     app.handleEvent(ftxui::Event::Character('a'));
     EXPECT_TRUE(app.modalVisible()) << "'a' answered a modal that offers no \"always\"";
-    EXPECT_FALSE(contains(app.renderToString(80, 24), "always allowed"));
+    EXPECT_FALSE(contains(app.renderToString(80, 24), "answer sent: always allow"));
 
     app.handleEvent(ftxui::Event::Character('y'));
     ASSERT_TRUE(app.waitForIdle(10s));

@@ -105,6 +105,8 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
             policyAlert: turn.policyAlert,
         };
     }
+    // A reply only this phone has can't be asked again in place.
+    if (lastReply?.notSaved) return null;
     // A failed reply read back from GAIA keeps its Try again, as on the desktop.
     if (lastReply && (cutOff || cancelled || lastReply.failed === true)) {
         const canTryAgain = !!cutOff || cancelled || failedRetryable(lastReply);

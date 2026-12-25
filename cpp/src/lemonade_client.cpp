@@ -305,18 +305,6 @@ int gpuCountInDevices(const json& devices) {
     return count;
 }
 
-const json* findCatalogEntry(const json& catalog, const std::string& modelName) {
-    if (!catalog.is_object()) return nullptr;
-    const auto data = catalog.find("data");
-    if (data == catalog.end() || !data->is_array()) return nullptr;
-    for (const auto& entry : *data) {
-        if (entry.is_object() && modelIdsMatch(entry.value("id", ""), modelName)) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
 } // namespace
 
 void setFullModelServerOff(bool off) { g_fullModelServerOff = off; }
@@ -468,6 +456,38 @@ bool modelIdsMatch(const std::string& a, const std::string& b) {
     return !na.empty() && na == nb;
 }
 
+const json* findCatalogEntry(const json& catalog, const std::string& modelId) {
+    if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return nullptr;
+    const json* match = nullptr;
+    bool ambiguous = false;
+    for (const auto& model : catalog["data"]) {
+        if (!model.is_object()) continue;
+        const std::string id = model.value("id", "");
+        if (id == modelId) return &model;
+        if (!modelIdsMatch(id, modelId)) continue;
+        if (!match) match = &model;
+        else if (*match != model) ambiguous = true;  // a built-in X and an added one can both be listed as X
+    }
+    return ambiguous ? nullptr : match;
+}
+
+std::string sharedModelNameError(const json& catalog, const std::string& modelId) {
+    if (findCatalogEntry(catalog, modelId)) return "";
+    if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return "";
+    std::vector<std::string> ids;
+    for (const auto& model : catalog["data"]) {
+        const std::string id = model.is_object() ? model.value("id", "") : "";
+        if (modelIdsMatch(id, modelId) && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    }
+    if (ids.empty()) return "";
+    std::string error = "The model server lists more than one model called " + ids[0] +
+                        ", so GAIA can't tell which one you mean. ";
+    if (ids.size() == 1) return error + "Remove or rename one of them.";
+    error += "Use one of these names exactly as listed: " + ids[0];
+    for (size_t i = 1; i < ids.size(); ++i) error += ", " + ids[i];
+    return error + ".";
+}
+
 int loadedContextSize(const json& entry) {
     if (!entry.is_object()) return 0;
     const auto positive = [](const json& v) { return v.is_number_integer() && v.get<long long>() > 0; };
@@ -536,10 +556,8 @@ std::optional<json> catalogEntry(LemonadeClient& client, const std::string& mode
     try {
         const json catalog = client.listModels(true);
         if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return std::nullopt;
-        for (const auto& model : catalog["data"]) {
-            if (model.is_object() && model.value("id", "") == modelId) return model;
-        }
-        return json();
+        const json* entry = findCatalogEntry(catalog, modelId);
+        return entry ? *entry : json();
     } catch (const std::exception& e) {
         if (client.debug()) {
             std::cerr << logTag << " no model catalog at " << client.displayUrl() << ": " << e.what() << "\n";
@@ -1042,6 +1060,8 @@ json LemonadeClient::loadModel(const std::string& modelName, int ctxSize, int ti
                         payload["llamacpp_backend"] = chosenBackend;
                     }
                 }
+            } else if (const std::string shared = sharedModelNameError(catalog, modelName); !shared.empty()) {
+                throw ModelNotListed(shared);
             }
         }
     }
@@ -1168,6 +1188,19 @@ void LemonadeClient::ensureModelLoaded(const std::string& modelName, int ctxSize
     }
 
     if (!unloadBeforeReload.empty()) {
+        // Checked before the unload too: loadModel() would refuse once the working model is gone.
+        if (!isEmbedderModel(effectiveModel)) {
+            json catalog;
+            try {
+                catalog = listModels(/*showAll=*/true);
+            } catch (const std::exception& e) {
+                if (debug_) {
+                    std::cerr << "[Lemonade] Could not read /models before the unload: " << e.what() << std::endl;
+                }
+            }
+            const std::string shared = sharedModelNameError(catalog, effectiveModel);
+            if (!shared.empty()) throw ModelNotListed(shared);
+        }
         unloadModel(unloadBeforeReload, /*ignoreIfNotLoaded=*/true);
         waitUntilModelUnloaded(effectiveModel);
     }
