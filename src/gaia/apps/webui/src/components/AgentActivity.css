@@ -232,6 +232,16 @@
 
 .flow-warning {
     flex-wrap: wrap;
+    align-items: flex-start;
+    line-height: 1.4;
+}
+/* The icon centers on the text's first line; the text fills the rest of the row, so it wraps beside the icon. */
+.flow-warning > svg {
+    margin-block-start: calc((1lh - 13px) / 2);
+}
+.flow-warning > span {
+    flex: 1 1 0;
+    min-width: 0;
 }
 .flow-warning-details {
     flex-basis: 100%;

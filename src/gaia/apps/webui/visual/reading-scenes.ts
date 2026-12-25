@@ -164,6 +164,20 @@ export const ARABIC = `عرض **Nordvik** هو الأفضل قيمة. حفظت �
 
 > الأسعار سارية لمدة 30 يومًا.`;
 
+/** An Arabic answer whose opening paragraph wraps over several lines, then a list and a table. */
+export const ARABIC_LONG = `قارنت عروض مضخات التدفئة الثلاثة التي وضعتها في مجلد العروض، وأخذت في الحسبان السعر الإجمالي مع التركيب، ومدة الضمان، وكفاءة التشغيل في الشتاء البارد، وسرعة البدء بالعمل. أنصحك بعرض Nordvik لأنه يجمع بين أفضل ضمان وأقصر مدة انتظار، ويبقى سعره ضمن ميزانيتك حتى بعد إضافة تكلفة التركيب التي لا تظهر في العروض الأخرى.
+
+- الضمان عشر سنوات على الجهاز والتركيب معًا.
+- يبدأ العمل خلال أسبوعين من توقيع العقد.
+- يشمل السعر إزالة الجهاز القديم والتخلص منه.
+
+| العرض | السعر الإجمالي | الضمان | بدء العمل |
+|---|---|---|---|
+| Nordvik | 9800 | عشر سنوات | أسبوعان |
+| Halden | 7900 | خمس سنوات | أربعة أسابيع |
+| Brightair | 8600 | سبع سنوات | ثلاثة أسابيع |
+`;
+
 /** The answer chat holding one question and `answer`, in place of the fixture's messages. */
 export async function withAnswer(page: Page, answer: string, question = 'Compare the three heat pump quotes in C:\\Users\\me\\Documents\\Quotes and tell me which one to take. I care about the total price and about not being cold next winter.', steps: unknown[] = []): Promise<void> {
     const created_at = NOW.toISOString();
