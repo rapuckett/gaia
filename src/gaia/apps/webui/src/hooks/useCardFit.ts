@@ -35,6 +35,15 @@ const PINNED_TITLE_LINES = 3;
 
 const px = (value: string) => parseFloat(value) || 0;
 
+/** The animations still running that grow or move the card in. */
+export function enteringAnimations(card: Element | null): Animation[] {
+    if (!card || typeof document.getAnimations !== 'function') return [];
+    return document.getAnimations().filter((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        return a.playState === 'running' && !!target && target.contains(card);
+    });
+}
+
 /** The bottom of an element's first drawn line from the top of the body's content, wherever anything is scrolled to. */
 function firstLineBottom(el: Element, body: HTMLElement): number {
     const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
@@ -64,14 +73,20 @@ function chrome(card: HTMLElement, body: HTMLElement): number {
     return taken;
 }
 
-/** The room the card needs, with every answer pinned, to show the first line of what is approved. */
-function neededRoom(card: HTMLElement, body: HTMLElement): number {
+/** The bottom of the first line of what is approved, or of what leads it, from the top of the body's content. */
+function firstRead(body: HTMLElement): number {
     const text = body.querySelector('.perm-card-text');
     const found = SUBJECTS.find(([block]) => text?.querySelector(block));
     const subject = found && text?.querySelector(found[1]);
     if (!subject) return 0;
     const first = [subject, ...LEADS.map((selector) => text!.querySelector(selector))];
-    const read = Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
+    return Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
+}
+
+/** The room the card needs, with every answer pinned, to show the first line of what is approved. */
+function neededRoom(card: HTMLElement, body: HTMLElement): number {
+    const read = firstRead(body);
+    if (!read) return 0;
     const style = getComputedStyle(card);
     const gap = px(style.rowGap);
     let pinned = chrome(card, body);
@@ -125,26 +140,38 @@ function fitAnswers(card: HTMLElement): void {
 
 /**
  * How a card too small to pin both answers is drawn: `short` pins only Deny, with Allow at the body's end;
- * `scrolls` pins nothing. Either way the body holds its heading and two lines.
+ * `scrolls` pins nothing. Both answers stay pinned only where the body still holds its heading and two lines,
+ * and where a connector's From row doesn't push what is approved out of view.
  */
 function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { short: boolean; scrolls: boolean } {
     const none = { short: false, scrolls: false };
     const allow = card.querySelector<HTMLElement>('.perm-btn.is-primary');
     const deny = card.querySelector<HTMLElement>('.perm-card-actions .perm-btn:last-child');
-    // The room isn't measured yet where the card sits outside the composer.
-    if (!allow || !deny || !card.style.getPropertyValue('--perm-room')) return none;
+    // The room isn't measured yet where the card sits outside the composer. A card still growing in draws its
+    // buttons out of shape, so it is measured once that ends.
+    if (!allow || !deny || !card.style.getPropertyValue('--perm-room') || enteringAnimations(card).length) return none;
     const style = getComputedStyle(card);
     const room = px(style.maxHeight);
-    // The rows with both answers pinned can only be measured while they are drawn, so they are remembered.
-    if (card.hasAttribute('data-compact') && !card.hasAttribute('data-short') && !card.hasAttribute('data-scrolls')) {
-        const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
-        card.dataset.rows = String(chrome(card, body) + caption + px(style.rowGap));
-        card.dataset.rowsAt = String(card.offsetWidth);
-    }
     const line = px(getComputedStyle(title).lineHeight);
     const least = title.offsetHeight + Math.max(2 * line, allow.offsetHeight);
-    const known = card.dataset.rowsAt === String(card.offsetWidth);
-    if (!known || room >= Number(card.dataset.rows) + least) return none;
+    // What both answers pinned would need can only be measured while they are, so it is remembered, for as
+    // long as the width and the caption's height (the fonts) stay as they were.
+    const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
+    const at = `${card.offsetWidth} ${caption}`;
+    const squeezed = card.hasAttribute('data-short') || card.hasAttribute('data-scrolls');
+    if (card.hasAttribute('data-compact') && !squeezed) {
+        // A body that fits whole needs no caption; a clipped one shows it under what must be read.
+        const needs = (read: number) => chrome(card, body) + Math.min(body.scrollHeight, read + caption + px(style.rowGap));
+        card.dataset.both = String(needs(title.offsetHeight + 2 * line));
+        // A connector's From row, above what is approved, can be what pushes it under the pinned answers.
+        const from = body.querySelector<HTMLElement>('[data-testid="perm-from-rows"]');
+        const approved = from ? needs(firstRead(body)) : 0;
+        card.dataset.pushed = `${approved} ${approved - (from?.offsetHeight ?? 0)}`;
+        card.dataset.bothAt = at;
+    }
+    const [approved, withoutFrom] = (card.dataset.pushed ?? '0 0').split(' ').map(Number);
+    const pushedOut = room < approved && room >= withoutFrom;
+    if (card.dataset.bothAt !== at || (room >= Number(card.dataset.both) && !pushedOut)) return none;
     // The short card's own frame, as PermissionPrompt.css draws it.
     const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
     return room >= frame + deny.offsetHeight + least ? { short: true, scrolls: false } : { short: false, scrolls: true };
@@ -229,7 +256,9 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     more = unread || (more && !counted);
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector('.perm-card-head .perm-btn.is-primary');
-    return { more, allowSeen: !allow || shows(allow, box) };
+    // At the very end there is nowhere further to scroll, however little of Allow the card can show.
+    const ended = scrolls && view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
+    return { more, allowSeen: !allow || ended || shows(allow, box) };
 }
 
 /**

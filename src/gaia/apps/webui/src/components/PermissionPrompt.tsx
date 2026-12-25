@@ -23,7 +23,7 @@ import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { useCardFit } from '../hooks/useCardFit';
+import { enteringAnimations, useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {
@@ -199,7 +199,7 @@ function ConnectorRows({ call, part }: { call: { server: string; tool: string };
     const tool = part !== 'from' && call.tool;
     if (part === 'tool' && !tool) return null;
     return (
-        <dl className={`perm-card-facts${part === 'tool' ? ' perm-card-tool' : ''}`} data-testid={part === 'from' ? 'perm-from-rows' : 'perm-tool-rows'}>
+        <dl className={`perm-card-facts${part ? ' perm-card-tool' : ''}`} data-testid={part === 'from' ? 'perm-from-rows' : 'perm-tool-rows'}>
             {tool && (
                 <>
                     <dt>{t('prompt.row.tool')}</dt>
@@ -310,15 +310,6 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
             )}
         </>
     );
-}
-
-/** Animations running on the card or a wrapper around it, such as its entrance. */
-function enteringAnimations(card: Element | null): Animation[] {
-    if (!card || typeof document.getAnimations !== 'function') return [];
-    return document.getAnimations().filter((a) => {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        return a.playState === 'running' && !!target && target.contains(card);
-    });
 }
 
 /**
@@ -444,6 +435,21 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
     const [crowded, setCrowded] = useState(false);
     const actionsRef = useRef<HTMLDivElement>(null);
+    // An answer that scrolls with the card can slide under the pointer while the rows below stay still,
+    // so it waits on its own, from the last scroll or change of what it scrolls with.
+    // Declared first, so the buttons' own observer is the one made last.
+    const scrollWait = useApprovalArming<PermissionDecision>(
+        () => cardRef.current?.querySelector('.perm-card-text'),
+        () => [cardRef.current?.querySelector('.perm-card-head'), cardRef.current?.querySelector('.perm-card-text')],
+    );
+    const rescrolled = scrollWait.rearm;
+    useEffect(() => {
+        const card = cardRef.current;
+        if (!card) return;
+        const again = () => rescrolled();
+        card.addEventListener('scroll', again, { capture: true, passive: true });
+        return () => card.removeEventListener('scroll', again, { capture: true });
+    }, [rescrolled]);
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
     const { armed, rearm, early: earlyMoved, waitShown: waitMoved, accepts } = useApprovalArming<PermissionDecision>(
         () => actionsRef.current ?? cardRef.current,
@@ -456,19 +462,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return [card, above?.classList.contains('presence') ? above.parentElement : above, card?.querySelector('.perm-card-head'), card?.querySelector('.perm-card-actions')];
         },
     );
-    // An answer that scrolls with the card can slide under the pointer while the rows below stay still,
-    // so it waits on its own, from the last scroll or change of what it scrolls with.
-    const scrollWait = useApprovalArming<PermissionDecision>(() => cardRef.current?.querySelector('.perm-card-head'), () => []);
-    const rescrolled = scrollWait.rearm;
-    useEffect(() => {
-        const card = cardRef.current;
-        if (!card) return;
-        const again = () => rescrolled();
-        const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
-        for (const el of card.querySelectorAll('.perm-card-head, .perm-card-text')) sized?.observe(el);
-        card.addEventListener('scroll', again, { capture: true, passive: true });
-        return () => { sized?.disconnect(); card.removeEventListener('scroll', again, { capture: true }); };
-    }, [rescrolled]);
     const early = earlyMoved ?? scrollWait.early;
     const waitShown = waitMoved || scrollWait.waitShown;
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
