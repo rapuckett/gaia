@@ -88,6 +88,16 @@ describe('ArtifactPane', () => {
         expect(ready).not.toBe(loading);
     });
 
+    it('keeps the same fade container when the content changes within one state', async () => {
+        await openPlan();
+        const before = document.querySelector('.dp-fade');
+        expect(before?.getAttribute('data-state')).toBe('ready');
+        read.mockResolvedValue(content({ content: '# Plan\n\nGAIA rewrote this.\n', version: 'v9' }));
+        act(() => push({ type: 'changed', version: 'v9', size: 30 }));
+        expect(await screen.findByText('GAIA rewrote this.')).toBeTruthy();
+        expect(document.querySelector('.dp-fade')).toBe(before);
+    });
+
     it('saves an edit by itself once typing pauses, naming the version it started from', async () => {
         await openPlan();
         vi.useFakeTimers();
