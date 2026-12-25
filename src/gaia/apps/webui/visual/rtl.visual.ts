@@ -19434,7 +19434,8 @@ const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
                 for (let i = 0; i < text.length; i++) {
                     range.setStart(node, i);
                     range.setEnd(node, i + 1);
-                    const rect = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+                    // A hyphenated break gives the next letter a second rect, the hyphen's, first: the last rect is the letter itself.
+                    const rect = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).pop();
                     if (!rect) continue;
                     const word = text.slice(text.lastIndexOf(' ', i) + 1).split(/\s/)[0];
                     if (prev && (/^[a-z0-9]+([._-][a-z0-9]+)+$/.test(word) || /[\/\\]/.test(word))) { prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom }; continue; }
