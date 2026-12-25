@@ -8,6 +8,7 @@ import type { TurnSummary } from '@webui/types';
 import { isolate, pluralKey, type Say } from '@webui/i18n/registry';
 
 import { useFileStatus, useLocalModels, useMessages } from '@/data';
+import { whileSystemPanel } from '@/platform/systemPanels';
 import { openPcFile } from '@/features/files/openPcFile';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Icon, Notice, Pressable, Row, Stack, Text, FirstLine } from '@/ui';
@@ -86,7 +87,7 @@ function Sources({ summary }: { summary: TurnSummary }) {
                         key={p.url}
                         accessibilityRole="link"
                         accessibilityLabel={p.title || hostOf(p.url)}
-                        onPress={() => void WebBrowser.openBrowserAsync(p.url)}
+                        onPress={() => void whileSystemPanel(() => WebBrowser.openBrowserAsync(p.url))}
                     >
                         <Row gap="sm" align="start">
                             <FirstLine>

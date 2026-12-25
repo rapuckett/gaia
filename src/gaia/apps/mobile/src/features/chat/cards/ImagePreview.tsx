@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SHARE_IMAGE_PREFIX } from '@/features/files/shareTemp';
 import { useT } from '@/i18n/useT';
+import { whileSystemPanel } from '@/platform/systemPanels';
 import { ClearOfControls, IconButton, Notice, Row, SheetScope, useTheme, WindowPane } from '@/ui';
 import { Share2, X } from '@/ui/icons';
 
@@ -22,7 +23,7 @@ async function shareImage(image: LoadedImage): Promise<void> {
     file.create();
     try {
         file.write(Uint8Array.from(atob(image.base64), (c) => c.charCodeAt(0)));
-        await Sharing.shareAsync(file.uri, { mimeType: image.mime });
+        await whileSystemPanel(() => Sharing.shareAsync(file.uri, { mimeType: image.mime }));
     } finally {
         if (file.exists) file.delete();
     }

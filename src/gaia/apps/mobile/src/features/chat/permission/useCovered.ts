@@ -2,27 +2,24 @@
 // SPDX-License-Identifier: MIT
 
 import { useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
 
+import { useSystemCover } from '@/platform/systemPanels';
 import { useScreenFocused } from '@/platform/useScreenFocused';
 import { useAppActivity } from '@/state/appActivity';
 import { isCovered, subscribeCovers } from '@/ui/overlays/covers';
 import { useSheetScope } from '@/ui/overlays/SheetHost';
 
-const subscribeAway = (onChange: () => void) => {
-    const sub = AppState.addEventListener('change', onChange);
-    return () => sub.remove();
-};
-const isAway = () => AppState.currentState === 'background' || AppState.currentState === 'inactive';
-
-/** Whether anything but the card's own sheets (`owner`) and its own open window (`page`) is over it. */
-export function useCovered(owner: string, page: string | null): boolean {
+/**
+ * Whether anything but the card's own sheets (`owner`) and its own open window (`page`) is over it. `panel`: one of the phone's own.
+ * What must be seen has to be seen again after each new `times`: one of the phone's panels opened, or the app was left.
+ */
+export function useCovered(owner: string, page: string | null): { covered: boolean; panel: boolean; times: number } {
     const scope = useSheetScope();
     const shownIn = page ?? scope;
     const layer = useSyncExternalStore(subscribeCovers, () => isCovered(shownIn, owner));
-    const away = useSyncExternalStore(subscribeAway, isAway);
+    const { panel, away, times } = useSystemCover();
     // The menu slides over the app itself, under any window.
     const menu = useAppActivity((s) => s.drawerOpen) && shownIn === undefined;
     const focused = useScreenFocused();
-    return layer || away || menu || !focused;
+    return { covered: layer || panel || away || menu || !focused, panel, times };
 }

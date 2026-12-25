@@ -179,9 +179,9 @@ export function usePreviewSizes(maxScale: number): { line: number; min: number; 
  * With `cut` the text is only a beginning, whose lines would be the wrong count, so there is none.
  * `onLeadView` is told whether the first lines of what runs are in view, or were read or dragged past; a scroll nobody made
  * doesn't count. Null once the box is gone. `onNeeds` is told the height that holds everything that must be seen, without scrolling the box.
- * While `paused` something is over the box: nothing in it counts as in view, and what was read before stays read.
+ * While `paused` something is over the box: nothing in it counts as in view, and what was read before stays read until `since` changes.
  */
-export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, onContent, onNeeds, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; onContent?(height: number): void; onNeeds?(height: number): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, since = 0, onContent, onNeeds, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; since?: number; onContent?(height: number): void; onNeeds?(height: number): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
     const { row: leadRow } = usePreviewSizes(maxScale);
@@ -250,14 +250,20 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     // The scroller reports its content and its own height apart from the parts inside.
     const measured = part !== null && body !== null && (win.content > 0 ? win.view > 0 : body.height <= 1);
     const now = useMemo(() => shownIn(win, part), [win, part]);
+    // Once read, scrolling on doesn't unread it.
+    const [read, setRead] = useState<readonly string[]>([]);
+    const [readSince, setReadSince] = useState(since);
+    if (readSince !== since) {
+        setReadSince(since);
+        setRead([]);
+        setCovered(null);
+    }
     // Any layout that moves what runs starts the wait again.
     useEffect(() => {
         if (!measured || paused) return undefined;
         const timer = setTimeout(() => setCovered((c) => join(c, now)), APPROVAL_ARM_MS);
         return () => clearTimeout(timer);
-    }, [measured, paused, now, lead, body, sizes]);
-    // Once read, scrolling on doesn't unread it.
-    const [read, setRead] = useState<readonly string[]>([]);
+    }, [measured, paused, since, now, lead, body, sizes]);
     let view: LeadView = 'measuring';
     let toward: Toward | null = null;
     let needs = 0;
@@ -286,7 +292,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         if (win.content > 0) needs = Math.min(win.content, Math.ceil(Math.max(...needed.map(({ end }) => end)) + SCROLL_FADE_WIDTH + strip)) + 2;
         const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
         const unread = needed.filter(({ id }) => !read.includes(id));
-        const nowRead = sizedFor === sizes ? unread.filter((it) => holds(covered, it)) : [];
+        const nowRead = sizedFor === sizes && readSince === since ? unread.filter((it) => holds(covered, it)) : [];
         if (nowRead.length) setRead([...read, ...nowRead.map(({ id }) => id)]);
         const unseen = unread.find((it) => !nowRead.includes(it) && !holds(now, it));
         view = unseen ? 'scroll' : 'seen';

@@ -86,6 +86,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
+import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
@@ -1205,12 +1206,14 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             )}
             {command ? null : detailPart}
             {realPath ? (
-                <Stack gap="xs">
-                    <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
-                        {t('mobileApp.approval.realPath')}
-                    </Text>
-                    {pathLine(realPath, 'perm-real-path')}
-                </Stack>
+                <Lead own whole name="real-path">
+                    <Stack gap="xs">
+                        <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
+                            {t('mobileApp.approval.realPath')}
+                        </Text>
+                        {pathLine(realPath, 'perm-real-path')}
+                    </Stack>
+                </Lead>
             ) : null}
             {site ? inFolder(site) : null}
             {folder ? <Lead own whole name="folder">{inFolder(folder)}</Lead> : null}
@@ -1382,6 +1385,7 @@ function ApprovalPage({
             importantForAccessibility="yes"
             onAccessibilityEscape={onEscape}
             onLayout={onRelayout}
+            onTouchStart={appTouched}
             testID="perm-modal"
         >
             <ScrollView
@@ -1523,8 +1527,15 @@ export function PermissionPrompt({
     // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
     const cardId = useId();
     const pageScope = useId();
-    const covered = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
     const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll });
+    // One that came and went at once restarts the wait too.
+    const timesSeen = useRef(times);
+    useLayoutEffect(() => {
+        if (timesSeen.current === times) return;
+        timesSeen.current = times;
+        arm.rearm();
+    }, [times, arm]);
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
@@ -1738,10 +1749,11 @@ export function PermissionPrompt({
     const measured = fixedH.head > 0 && fixedH.answers > 0;
     const overflows = measured && !typing && (fit === 'measured' ? inSheet && room - rowH < previewMin : fit === 'short' && inSheet);
     useEffect(() => {
-        if (!overflows) return undefined;
+        // iOS opens no window while a panel of its own is up.
+        if (!overflows || panel) return undefined;
         const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
         return () => clearTimeout(timer);
-    }, [overflows]);
+    }, [overflows, panel]);
     const page = fullScreen && !expired;
     const [pageMore, setPageMore] = useState(false);
     // Kept for this window: the room it frees would otherwise bring the note straight back.
@@ -1841,7 +1853,7 @@ export function PermissionPrompt({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} cut={facts.cut} paused={covered || detailsUp} onContent={onContent} onNeeds={onNeeds} onLeadView={onLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} cut={facts.cut} paused={covered || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onLeadView={onLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>
@@ -2170,54 +2182,56 @@ export function PermissionPrompt({
     const motionProps = ENTERING_ENABLED ? { entering: reduced ? undefined : FadeIn, exiting: FadeOut } : { kind: 'fade' as const };
     return (
         <Card {...motionProps}>
-            <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
-                <Stack gap="md">
-                    <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
-                        {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
-                    </View>
-                    <Swap keyed={answersHidden}>
-                        {answersHidden ? (
-                            <Button
-                                label={t('mobileApp.approval.hideKeyboard')}
-                                full
-                                wrap
-                                maxScale={CARD_MAX_SCALE}
-                                onPress={() => Keyboard.dismiss()}
-                                testID="perm-hide-keyboard"
-                            />
-                        ) : (
-                            <Stack gap="md">
-                                {expired && typing ? null : preview(previewMax, setPreviewH)}
-                                {!showDetailsBody || (expired && typing) ? null : maxHeight === undefined && !typing ? (
-                                    <ScrollBox maxHeight={looseBodyMax} hint testID="perm-details-scroll">
-                                        {details()}
-                                    </ScrollBox>
-                                ) : inSheet ? (
-                                    rowFits ? (
-                                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}><DetailsButton onPress={openDetails} /></View>
-                                    ) : null
-                                ) : (
-                                    <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
-                                        {details()}
-                                    </VScrollFade>
-                                )}
-                                <View
-                                    onLayout={(e) => {
-                                        const { width: w, height: h } = e.nativeEvent.layout;
-                                        const key = typing ? 'compact' : 'answers';
-                                        setFixedH((f) => (f[key] === Math.round(h) ? f : { ...f, [key]: Math.round(h) }));
-                                        setAnswersWidth(Math.floor(w));
-                                    }}
-                                    testID="perm-answers"
-                                >
-                                    {answers}
-                                </View>
-                            </Stack>
-                        )}
-                    </Swap>
-                    {failure(true)}
-                </Stack>
-            </Surface>
+            <View onTouchStart={appTouched} testID="perm-card-touch">
+                <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
+                    <Stack gap="md">
+                        <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
+                            {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
+                        </View>
+                        <Swap keyed={answersHidden}>
+                            {answersHidden ? (
+                                <Button
+                                    label={t('mobileApp.approval.hideKeyboard')}
+                                    full
+                                    wrap
+                                    maxScale={CARD_MAX_SCALE}
+                                    onPress={() => Keyboard.dismiss()}
+                                    testID="perm-hide-keyboard"
+                                />
+                            ) : (
+                                <Stack gap="md">
+                                    {expired && typing ? null : preview(previewMax, setPreviewH)}
+                                    {!showDetailsBody || (expired && typing) ? null : maxHeight === undefined && !typing ? (
+                                        <ScrollBox maxHeight={looseBodyMax} hint testID="perm-details-scroll">
+                                            {details()}
+                                        </ScrollBox>
+                                    ) : inSheet ? (
+                                        rowFits ? (
+                                            <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}><DetailsButton onPress={openDetails} /></View>
+                                        ) : null
+                                    ) : (
+                                        <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
+                                            {details()}
+                                        </VScrollFade>
+                                    )}
+                                    <View
+                                        onLayout={(e) => {
+                                            const { width: w, height: h } = e.nativeEvent.layout;
+                                            const key = typing ? 'compact' : 'answers';
+                                            setFixedH((f) => (f[key] === Math.round(h) ? f : { ...f, [key]: Math.round(h) }));
+                                            setAnswersWidth(Math.floor(w));
+                                        }}
+                                        testID="perm-answers"
+                                    >
+                                        {answers}
+                                    </View>
+                                </Stack>
+                            )}
+                        </Swap>
+                        {failure(true)}
+                    </Stack>
+                </Surface>
+            </View>
             {inSheet ? detailsSheet : null}
         </Card>
     );

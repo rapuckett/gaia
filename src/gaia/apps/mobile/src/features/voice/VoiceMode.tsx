@@ -18,6 +18,7 @@ import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
 import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
+import { whileSystemQuestion } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
@@ -194,7 +195,7 @@ function VoiceSession({ speech, target, chatId, useMic, onClose, onBackToChat, o
                     return;
                 }
                 // The speech prompt waits on the person, so it's answered before the loop's first listen.
-                const permission = await timedStep('requestPermissions', speech.requestPermissions());
+                const permission = await timedStep('requestPermissions', whileSystemQuestion(() => speech.requestPermissions()));
                 if (cancelled) return;
                 if (!permission.ok) {
                     const { ok: _ok, ...refused } = permission;

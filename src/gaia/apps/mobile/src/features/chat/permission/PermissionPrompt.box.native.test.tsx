@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AppState, Dimensions, Platform, StyleSheet } from 'react-native';
+import { Alert, AppState, Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -11,6 +11,7 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { setAppActivity } from '@/state/appActivity';
 import { useLocaleStore } from '@/state/locale';
+import { QUESTION_SHOWS_MS, systemAlert, whileSystemPanel, whileSystemQuestion } from '@/platform/systemPanels';
 import { ThemeProvider } from '@/ui';
 import { isCovered } from '@/ui/overlays/covers';
 import { SheetHost, SheetScope } from '@/ui/overlays/SheetHost';
@@ -157,6 +158,149 @@ describeNative('Allow while something is over the card', () => {
         expect(await tap()).toBe(true);
     });
 
+    describe("while one of the phone's own panels is up", () => {
+        let settle: () => void;
+        const show = (way = whileSystemPanel) => act(async () => { void way(() => new Promise<void>((resolve) => { settle = resolve; })); });
+        const touch = () => fireEvent(screen.getByTestId('perm-card', HIDDEN), 'touchStart');
+        /** Leaves the app and comes back. */
+        const leave = async () => {
+            await act(async () => setAppState('background'));
+            await act(async () => setAppState('active'));
+        };
+        const long = async () => {
+            await render(app(card(shell(LONG, { working_directory: FOLDER }))));
+            await at('perm-lead-part', 0, 40);
+            await at('perm-lead-folder', 300, 40);
+            await at('perm-preview-scroll', 0, 120);
+            await holds(400);
+            await still();
+            await drag(280);
+            await still();
+        };
+        afterEach(() => act(async () => settle?.()));
+
+        it.each([['under a card that shows already', false], ['before the card arrives', true]])('waits, with Deny live, then starts over: %s', async (_, first) => {
+            if (first) await show();
+            await render(element());
+            await still();
+            if (!first) await show();
+            await still();
+            expect(await tap()).toBe(false);
+            await fireEvent.press(screen.getByTestId('perm-deny', HIDDEN));
+            expect(answered.mock.calls).toEqual([['deny']]);
+            answered.mockClear();
+            await act(async () => settle());
+            expect(await tap()).toBe(false);
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it.each<[string, () => Promise<unknown>]>([
+            ['a panel', async () => { await show(); await act(async () => settle()); }],
+            ['the app left', leave],
+        ])('asks for all of it to be seen again after %s', async (_, over) => {
+            await long();
+            await drag(0);
+            await still();
+            await over();
+            await still();
+            expect(await tap()).toBe(false);
+            expect(hint()).toBeTruthy();
+            await drag(280);
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it('keeps what was seen when the phone had nothing to ask', async () => {
+            await long();
+            await drag(0);
+            await show(whileSystemQuestion);
+            expect(await tap()).toBe(false);
+            await act(async () => settle());
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it('starts the wait over for one that came and went at once', async () => {
+            jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => buttons![0]!.onPress!());
+            await render(element());
+            await still();
+            await act(async () => systemAlert('a', undefined, [{ text: 'OK' }]));
+            expect(await tap()).toBe(false);
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it('keeps waiting for a new panel when an old one never said it closed', async () => {
+            await render(element());
+            await show();
+            const old = settle;
+            await leave();
+            await show();
+            await touch();
+            await still();
+            expect(await tap()).toBe(false);
+            await act(async () => settle());
+            await still();
+            expect(await tap()).toBe(true);
+            old();
+        });
+
+        it('does not stay blocked by a question the phone never shows', async () => {
+            await render(element());
+            await show(whileSystemQuestion);
+            await still();
+            expect(await tap()).toBe(false);
+            await wait(QUESTION_SHOWS_MS);
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it('waits until an alert is answered', async () => {
+            const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+            await render(element());
+            await act(async () => systemAlert('a', undefined, [{ text: 'OK' }]));
+            await leave();
+            await still();
+            expect(await tap()).toBe(false);
+            await act(async () => alert.mock.calls[0]![2]![0]!.onPress!());
+            await still();
+            expect(await tap()).toBe(true);
+        });
+
+        it('does not stay blocked by a panel that never says it closed', async () => {
+            await render(element());
+            await show();
+            await touch();
+            await still();
+            expect(await tap()).toBe(false);
+            await leave();
+            await still();
+            // iOS may still show the panel, until the card itself is touched.
+            if (Platform.OS === 'ios') {
+                expect(await tap()).toBe(false);
+                await touch();
+                expect(await tap()).toBe(false);
+                await still();
+            }
+            expect(await tap()).toBe(true);
+        });
+
+        it('opens the full-screen page only once it is gone', async () => {
+            await size({ width: 320, height: 568, fontScale: 2 });
+            await show();
+            await render(app(card(shell(LONG), 300)));
+            await at('perm-head', 0, 60);
+            await at('perm-answers', 0, 400);
+            await wait(FULL_SCREEN_SETTLE_MS + 50);
+            expect(screen.queryByTestId('perm-modal')).toBeNull();
+            await act(async () => settle());
+            await wait(FULL_SCREEN_SETTLE_MS + 50);
+            expect(screen.getByTestId('perm-modal')).toBeTruthy();
+            await size({});
+        });
+    });
+
     it('does not wait in a window of its own for what is under that window', async () => {
         await act(async () => setAppActivity({ drawerOpen: true }));
         await render(app(<SheetScope>{card(shell('ls'))}</SheetScope>));
@@ -189,6 +333,8 @@ describeNative('Allow waits until these have been in view', () => {
     it.each<[string, GaiaNotification, string]>([
         ['the folder a command runs in', shell('ls', { working_directory: FOLDER }), 'perm-lead-folder'],
         ['the folder of a command the PC only sums up', prompt({ tool: 'run_shell_command', summary: `ls\n(in ${FOLDER})` }), 'perm-lead-part'],
+        ['where the path really leads', prompt({ tool: 'write_file', toolArgs: { file_path: '/Users/Shared/a.md', content: 'x', _resolved_file_path: `${FOLDER}/a.md` }, addedArgs: ['_resolved_file_path'] }), 'perm-lead-real-path'],
+        ['where a list of files really leads', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }, { path: '/Users/Shared/b.md', content: 'y' }], _resolved_file_path: FOLDER }, addedArgs: ['_resolved_file_path'] }), 'perm-lead-real-path'],
         ['the folder a lasting answer covers', prompt({ tool: 'edit_file', toolArgs: { file_path: `${FOLDER}/a.md`, old_content: 'a', new_content: 'b' }, alwaysScope: `changes to files in ${FOLDER}` }), 'perm-lead-grant'],
         ['the folder files are saved in', prompt({ tool: 'write_files', toolArgs: { folder: FOLDER, files: [{ path: `${FOLDER}/a.md`, content: 'x' }] } }), 'perm-lead-folder'],
         ['what encoded PowerShell runs', shell(`powershell -EncodedCommand ${utf16Base64('Remove-Item x')}`), 'perm-lead-decoded'],

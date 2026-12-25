@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { whileSystemQuestion } from '@/platform/systemPanels';
+
 import { isSpeechUnavailable, type GaiaSpeech, type SpeechListenError, type SpeechUnavailable } from './speechTypes';
 import { endpointDelay, OFFLINE_VOICE_SETTINGS } from './voiceLoop';
 import { timedStep, VoiceNotInBuild, VoiceStepTimeout, voiceStep, type TimedStep } from './voiceSteps';
@@ -153,7 +155,7 @@ export class Dictation {
         ];
         try {
             // The speech prompt waits on the person, so it comes before the listen that has to answer quickly.
-            const permission = await timedStep('requestPermissions', speech.requestPermissions());
+            const permission = await timedStep('requestPermissions', whileSystemQuestion(() => speech.requestPermissions()));
             if (!permission.ok) {
                 const { ok: _ok, ...refused } = permission;
                 throw refused as SpeechUnavailable;
