@@ -155,6 +155,8 @@ class VoiceSession:
         self._meter = SpeechMeter()
         # Voiced milliseconds of utterances whose transcript is still to come.
         self._voiced: Deque[int] = deque()
+        # Voiced milliseconds heard before a reconnect, owed to the next final.
+        self._carried_ms = 0
         self._sustained = False
         self._in_speech = False
         self._speech_at = 0.0
@@ -469,14 +471,22 @@ class VoiceSession:
         finally:
             self._reopening = False
         self._listener = listener
+        # Speech under way when the recognizer dropped: its transcript is gone.
+        lost = self._in_speech or bool(self._voiced)
         self._in_speech = False
         self._unheard_ms = 0
         self._heard_at = time.monotonic()
+        heard_ms = sum(self._voiced) + self._meter.end()
         self._voiced.clear()
         self._after_speech.clear()
         self._onset = None
-        self._meter.end()
-        await self._emit({"type": "recovered"})
+        if lost and heard_ms >= MIN_VOICED_MS:
+            # The reopened recognizer may join mid-sentence, with no speech_started.
+            self._carried_ms += heard_ms
+            self._meter.begin()
+            await self._emit({"type": "recovered", "lost_speech": True})
+        else:
+            await self._emit({"type": "recovered"})
         return True
 
     async def _watch(self, voiced_ms: int) -> None:
@@ -522,6 +532,8 @@ class VoiceSession:
             text = event.get("text", "")
             after_speech = self._take_after_speech()
             voiced = self._voiced.popleft() if self._voiced else self._meter.end()
+            voiced += self._carried_ms
+            self._carried_ms = 0
             reason = self._noise_reason(text, voiced)
             log.info(
                 "voice: heard %d chars, %d ms voiced: %s",
