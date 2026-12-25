@@ -3,8 +3,7 @@
 
 import { useEffect } from 'react';
 
-import { pcOf, useConnectionStore } from '@/state/connection';
-import { useInDemo } from '@/state/demo';
+import { useOwner } from '@/state/owner';
 
 /** The chat the chat page is on and whose it is: its PC's, or the demo's. Kept outside the page, whose address outlives a change of PC. */
 let opened: { chat: string; owner: string } | null = null;
@@ -16,9 +15,7 @@ export function forgetOpenedChat(): void {
 
 /** Whether this chat was opened on another PC than the one in use, which can't be asked for it. */
 export function useChatOfAnotherPc(chat: string): boolean {
-    const demo = useInDemo();
-    const pc = useConnectionStore((s) => pcOf(s.connection));
-    const owner = demo ? 'demo' : pc;
+    const owner = useOwner();
     useEffect(() => {
         if (owner && opened?.chat !== chat) opened = { chat, owner };
     }, [chat, owner]);

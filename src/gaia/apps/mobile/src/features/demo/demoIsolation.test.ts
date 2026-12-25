@@ -11,6 +11,7 @@ import { createFakeClient } from '@/api/fake';
 import { diagLine, snapshot } from '@/features/diagnostics/diagLog';
 import { useAlertSettings } from '@/state/alertSettings';
 import { appStorage, storageSide } from '@/state/appStorage';
+import { attachedIn, beginUpload, boxOf, changeAttached } from '@/state/attachments';
 import { useDemoStore } from '@/state/demo';
 import { useLastChatStore } from '@/state/lastChat';
 import { removeRetiredKeys } from '@/state/retiredKeys';
@@ -138,6 +139,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
     'platform/windowControls.ts': ['frames subscription watchers', 'what the system draws over the window'],
     'state/appStorage.ts': ['current waiting visit', 'which side is in use'],
+    'state/attachments.ts': ['uploads', 'dropAllAttached ends every upload, both ways'],
     'state/cloudConsent.ts': ['loading writes', 'answers under their PC, in order'],
     'state/cloudConsentPrompt.ts': ['waiting settling dropped sentByItself', 'cancelConsentAsks, both ways'],
     'state/eventArrival.ts': ['ARRIVED', 'by event object'],
@@ -335,6 +337,18 @@ describe('app state across the demo', () => {
         useNotificationStore.setState({ items: [item] });
         leaveDemoState();
         expect(useNotificationStore.getState().items).toEqual([]);
+    });
+
+    it('drops attached files and ends their uploads both ways', () => {
+        const file = { id: 'f', key: 'f', name: 'a.pdf', uri: 'file:///a.pdf', isImage: false, isMedia: false, status: 'uploading' } as const;
+        for (const cross of [enterDemoState, leaveDemoState]) {
+            const box = boxOf('pc-a', 'chat');
+            changeAttached(box, () => [file]);
+            const upload = beginUpload('f');
+            cross();
+            expect(attachedIn(box)).toEqual([]);
+            expect(upload.signal.aborted).toBe(true);
+        }
     });
 
     it("keeps a real setting's failed save for after the demo", () => {

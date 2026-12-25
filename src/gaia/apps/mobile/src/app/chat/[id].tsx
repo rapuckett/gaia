@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { useSession } from '@/data';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatScreen } from '@/features/chat/ChatScreen';
+import { PageShown } from '@/features/composer/pageShown';
 import { leaveMissingChat } from '@/features/nav/launch';
 import { openLibrary } from '@/features/nav/libraryEntry';
 import { COMPOSER_FOCUS_KEYS } from '@/features/nav/focusKeys';
@@ -38,7 +39,9 @@ function ChatPage({ id }: { id: string }) {
     }, [error, router]);
     return (
         <AppErrorBoundary resetKey={id}>
-            <ChatScreen sessionId={id} onManageDocuments={() => openLibrary(router, id)} />
+            <PageShown.Provider value={useIsFocused()}>
+                <ChatScreen sessionId={id} onManageDocuments={() => openLibrary(router, id)} />
+            </PageShown.Provider>
         </AppErrorBoundary>
     );
 }

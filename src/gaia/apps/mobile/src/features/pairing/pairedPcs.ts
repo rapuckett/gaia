@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { dropAllTurns, resetBackendHealth } from '@/data';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { dropAllAttached } from '@/state/attachments';
 import { resetChatRuns } from '@/state/chatRuns';
 import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { cancelConsentAsks } from '@/state/cloudConsentPrompt';
@@ -52,6 +53,7 @@ export function useDropPcDataOnChange(): void {
                 cancelConsentAsks();
                 dropAllTurns();
                 resetChatRuns();
+                dropAllAttached();
                 useChatAlertBannerStore.getState().dismiss();
                 clearNotifications();
                 usePickLoadStore.getState().clear();

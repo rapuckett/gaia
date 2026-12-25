@@ -84,7 +84,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const messages = useMessages(sessionId);
     const stream = useChatStream(sessionId);
     const queue = useComposerQueue(sessionId);
-    const attachments = useAttachments();
+    const attachments = useAttachments(sessionId);
     const research = useResearch(sessionId);
     const permissionMode = usePermissionMode(sessionId);
     const queryClient = useQueryClient();

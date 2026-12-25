@@ -21,6 +21,7 @@ import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { voiceStep } from '@/features/voice/voiceSteps';
 import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
+import { sameSide } from '@/state/appStorage';
 import { inDemo } from '@/state/demo';
 import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
@@ -37,6 +38,7 @@ import { actionKind, actionWordKey } from './actionWord';
 import { hasOptionChips, OptionChips, TARGET_PAD } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
+import { usePageShown } from './pageShown';
 import { SkillMenu } from './SkillMenu';
 import { useKeyboardRefocus } from './useKeyboardRefocus';
 import type { Attachments } from './useAttachments';
@@ -239,6 +241,8 @@ export function Composer({
     const micShown = speechGate.speech !== null;
     // From the tap until the recognizer starts or says why not: the mic shows it's busy.
     const [checking, setChecking] = useState(false);
+    // Words heard in the demo go nowhere once it is over.
+    const [here] = useState(sameSide);
     const dictation = useDictation({
         speech: speechGate.speech,
         onUnavailable: speechGate.report,
@@ -255,7 +259,7 @@ export function Composer({
             sendAfterDictation.current = true;
         },
         onText: (heard) => {
-            if (!heard) return;
+            if (!heard || !here()) return;
             // Words heard go at the end of what is in the box, unsent.
             const joined = latest.current && !/\s$/.test(latest.current) ? `${latest.current} ${heard}` : `${latest.current}${heard}`;
             latest.current = joined;
@@ -265,6 +269,20 @@ export function Composer({
     });
     const mic = useMicAccess({ permission: micPermission });
     const dictating = dictation.state.phase !== 'idle';
+    // Another chat or page took the screen: the microphone stops, and a start still being prepared never begins.
+    const pageShown = usePageShown();
+    const onScreen = useRef(true);
+    const endDictation = useRef(dictation.end);
+    useEffect(() => {
+        endDictation.current = dictation.end;
+    });
+    useEffect(() => {
+        onScreen.current = pageShown;
+        if (!pageShown) endDictation.current();
+        return () => {
+            onScreen.current = false;
+        };
+    }, [pageShown]);
     const micPrompt = mic.element != null;
     useEffect(() => {
         setAppActivity({ dictating, micPrompt });
@@ -294,6 +312,7 @@ export function Composer({
                 if (!tag) return;
                 const outcome = await mic.ask();
                 voiceStep('dictation.tap', 'mic', { outcome });
+                if (!onScreen.current) return;
                 if (outcome === 'granted') {
                     setChecking(false);
                     await dictation.start(tag);
@@ -507,7 +526,7 @@ export function Composer({
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
-                    {attachments ? <AttachmentChips attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
+                    {attachments ? <AttachmentChips key={attachments.box} attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
                     <Swap keyed={dictating}>
                     {dictating ? (
                         <Pressable
