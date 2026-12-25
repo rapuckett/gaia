@@ -26,7 +26,10 @@
     border: 1px solid var(--border-light);
     border-radius: var(--radius-lg);
     /* A long command scrolls inside the card, so its buttons and the composer stay on screen. */
-    max-height: 50vh;
+    /* The card's room is measured on mount and set inline; until then, half the screen. */
+    --perm-room: 50vh;
+    max-height: var(--perm-room);
+    overflow: hidden;
 }
 
 .perm-card-head {
@@ -71,6 +74,18 @@
 /* The command lines up on the left like the Details block below it, in any UI language. */
 .perm-card-command {
     display: block;
+    text-align: start;
+}
+
+/* A one-line value follows the card's start edge and reads left to right inside its own isolate. */
+.perm-card-detail > code.perm-card-command,
+.perm-card-facts dd > code[dir="ltr"] {
+    display: inline;
+    unicode-bidi: isolate;
+}
+
+.perm-card-detail,
+.perm-card-facts dd {
     text-align: start;
 }
 
@@ -380,6 +395,47 @@
     font-size: 12px;
 }
 
+/* A long card keeps room for the location line and the first rows (9rem, less on a short screen). Past that the body and the button row scroll inside their own boxes, so nothing shows below the buttons. */
+.perm-card-head.has-more {
+    min-height: clamp(6rem, calc(var(--perm-room) - 14rem), 9rem);
+}
+
+.perm-card-rest {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.perm-card > .swap:has(.perm-card-actions) {
+    flex-shrink: 0.01;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* On a short screen the primary button and Deny share one pinned row; the secondary button scrolls with the body. */
+@media (max-height: 700px) {
+    .perm-card > .swap:has(.perm-card-actions) {
+        flex-shrink: 0;
+        overflow: visible;
+    }
+
+    .perm-card-actions {
+        flex-wrap: nowrap;
+    }
+
+    .perm-card-actions .perm-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+    }
+
+    .perm-card-rest > .perm-btn.is-lasting {
+        align-self: stretch;
+    }
+}
+
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
@@ -392,7 +448,8 @@
 
 /* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
 .perm-card:has([data-testid="perm-tool-rows"]) {
-    max-height: 75vh;
+    --perm-room: 75vh;
+    max-height: min(75vh, var(--perm-room));
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
