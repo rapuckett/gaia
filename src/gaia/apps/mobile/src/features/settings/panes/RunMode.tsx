@@ -9,13 +9,15 @@ import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
+import { isPcAwayError } from '@/api/errors';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
 import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, Presence, useTheme } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { RotateCcw } from '@/ui/icons';
@@ -23,6 +25,7 @@ import { RotateCcw } from '@/ui/icons';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const FULL_AGENT_ONLY = new Set(['speech_to_text', 'images']);
 /** The PC's speech and voice models, grouped by capability, not by model id. */
@@ -40,9 +43,12 @@ export default function RunMode() {
 
 /** The PC's modes, each one's chat model, what stays on the PC, and Reset to defaults. */
 function PcRunModes({ after }: { /** The card that follows the PC's, shown whatever state the PC is in. */ after: ReactNode }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { colors } = useTheme();
     const modes = useRunModes();
+    const modesError = useReadError(modes.error);
+    const away = useWaitsForPc();
     const providers = useProviders();
     const rows = providers.data?.providers;
     const lists = useProviderLists(rows);
@@ -69,7 +75,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
         send(next);
     };
 
-    if (modes.error && !modes.data) {
+    if (modesError && !modes.data) {
         const line = { text: t.compose((say) => say('runMode.settings.loadFailed', { reason: reasonFreeWith(modes.error, say) })), detail: serverText(modes.error) };
         return (
             <Stack gap="lg" padding="lg">
@@ -168,7 +174,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Row>
                         <Row gap="xs" wrap>
                             {!mode.active ? (
-                                <SmallButton
+                                <SmallButton locked={pc}
                                     variant="primary"
                                     label={t(`runMode.settings.use.${mode.id}`)}
                                     disabled={!canUse || turnRunning || busy}
@@ -176,7 +182,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                     testID={`run-mode-use-${mode.id}`}
                                 />
                             ) : null}
-                            <SmallButton
+                            <SmallButton locked={pc}
                                 variant="plain"
                                 icon={RotateCcw}
                                 label={t('runMode.settings.reset')}
@@ -219,7 +225,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Presence>
                     ) : null}
                     {modeLists
-                        .filter((l) => l.error)
+                        .filter((l) => l.error && !(away && isPcAwayError(l.error)))
                         .map((l) => {
                             const line = describeHttpFailure(l.error, t);
                             return <Notice key={l.provider.id} tone="danger" message={line.text} detail={line.detail} />;
@@ -229,7 +235,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             <Notice
                                 tone="info"
                                 message={providerNotice(t, askCloud.provider)}
-                                action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider) }}
+                                action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider), locked: pc }}
                                 onDismiss={() => setAskCloud(null)}
                                 dismissLabel={t('modelMenu.cancel')}
                                 testID={`run-mode-consent-${mode.id}`}
@@ -240,7 +246,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                     {errLine ? <Presence show kind="height"><Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /></Presence> : null}
                     <Stack gap="xs">
                         {options.length > 0 ? (
-                            <Select
+                            <Select locked={pc}
                                 label={t('runMode.settings.chat')}
                                 value={current?.id}
                                 placeholder={t.bare('runMode.settings.notListed', { name: mode.chat.display_name })}

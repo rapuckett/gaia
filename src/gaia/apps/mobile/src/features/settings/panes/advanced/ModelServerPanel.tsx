@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn } from '@webui/utils/modelServer.core';
 
 import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBackend } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, LabelValueRow, Ltr, Notice, SegmentedControl, Stack, Text, Presence } from '@/ui';
 
@@ -17,6 +17,7 @@ import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ExperimentalBackendsSwitch } from './ExperimentalBackendsSwitch';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -31,9 +32,11 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 
 /** Which model server GAIA uses, where it is, what each loaded model runs on, and the llama.cpp backend. */
 export function ModelServerPanel() {
+    const pc = useNeedsPc();
     const t = useT();
     const queryClient = useQueryClient();
     const query = useModelServer();
+    const readError = useReadError(query.error);
     const setBackend = useSetModelServerBackend();
     const info = query.data;
     const chat = info?.chat_model ?? null;
@@ -53,7 +56,7 @@ export function ModelServerPanel() {
         <Button label={t('settings.server.changeModel')} variant="secondary" full onPress={() => openSettings('model', undefined, 'advanced')} testID="advanced-change-model" />
     );
 
-    if (query.isPending) {
+    if (query.isPending || (!info && !readError)) {
         return (
             <PcLoading label={t('settings.server.checkingServer')} />
         );
@@ -129,7 +132,7 @@ export function ModelServerPanel() {
                     <Text role="caption" tone="muted">{t('mobileApp.settings.serverNoBackends')}</Text>
                 ) : (
                     <>
-                        <SegmentedControl
+                        <SegmentedControl locked={pc}
                             options={choices.map((name) =>
                                 untested.has(name)
                                     ? { value: name, label: `${backendLabel(name, t)} · ${t.bare('setup.label.untestedBackend')}`, accessibilityLabel: `${backendLabel(name, t)}, ${t('setup.label.untestedBackend')}` }
@@ -157,7 +160,7 @@ export function ModelServerPanel() {
             <Stack gap="sm">
                 {changeModel}
                 {chatIsLocalLlamacpp ? (
-                    <Button
+                    <Button locked={pc}
                         label={t('settings.server.reload')}
                         variant="secondary"
                         full

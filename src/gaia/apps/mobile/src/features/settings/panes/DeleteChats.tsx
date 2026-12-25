@@ -7,6 +7,7 @@ import { useDeleteAllChats, useSessions } from '@/data';
 import { describeDetail, describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Card, Notice, Sheet, Stack, Text, Presence } from '@/ui';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const DETAIL_LINES = 5;
 
@@ -19,6 +20,7 @@ export function failedChatsDetail(t: Translate, failed: readonly { title: string
 
 /** Deletes every chat after a confirmation sheet; one failing chat doesn't stop the rest. */
 export function DeleteChats() {
+    const pc = useNeedsPc();
     const t = useT();
     const sessions = useSessions().data?.sessions ?? [];
     const deleteAll = useDeleteAllChats();
@@ -52,7 +54,7 @@ export function DeleteChats() {
                 <Text role="label" tone="muted">
                     {sessions.length === 0 ? t('settings.privacy.nothingToDelete') : t('settings.privacy.deleteWarning')}
                 </Text>
-                <Button
+                <Button locked={pc}
                     variant="danger"
                     label={t('settings.privacy.delete')}
                     busy={deleteAll.isPending}
@@ -68,7 +70,7 @@ export function DeleteChats() {
                 title={t.plural('mobileApp.settings.privacy.deleteAsk', asking ?? 0)}
                 footer={
                     <Stack gap="sm">
-                        <Button variant="danger" full label={t.plural('mobileApp.settings.privacy.deleteYes', asking ?? 0)} onPress={() => void confirm()} testID="privacy-delete-confirm" />
+                        <Button locked={pc} variant="danger" full label={t.plural('mobileApp.settings.privacy.deleteYes', asking ?? 0)} onPress={() => void confirm()} testID="privacy-delete-confirm" />
                         <Button variant="secondary" full label={t('setup.cancel')} onPress={() => setAsking(null)} />
                     </Stack>
                 }

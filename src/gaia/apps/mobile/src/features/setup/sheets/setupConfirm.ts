@@ -20,6 +20,8 @@ export interface ConfirmRequest {
     cancelLabel: string;
     /** Danger styling for a choice that deletes something. */
     danger?: boolean;
+    /** What it confirms happens on this phone, so it works while the PC is away. */
+    local?: boolean;
 }
 
 /** The confirmation a setup choice's 409 asks for, or null for any other error; the web UI's `setupConfirmFrom`. */

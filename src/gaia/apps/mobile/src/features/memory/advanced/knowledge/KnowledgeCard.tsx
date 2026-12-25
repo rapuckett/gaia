@@ -3,7 +3,7 @@
 
 import { formatRelativeDate, isOverdue, type KnowledgeEntry } from '@webui/utils/memoryFormat.core';
 
-import { useT } from '@/i18n/useT';
+import { useT, timeWords } from '@/i18n/useT';
 import { Badge, Card, Icon, Row, Spacer, StatusDot, Stack, Text } from '@/ui';
 import { Shield } from '@/ui/icons';
 
@@ -26,7 +26,7 @@ export function KnowledgeCard({ item, onOpen }: { item: KnowledgeEntry; onOpen: 
                     {item.sensitive ? <Icon icon={Shield} size="sm" tone="warning" label={t('mem.form.sensitive')} /> : null}
                     {superseded ? <Badge label={t.bare('mem.knowledge.superseded')} accessibilityLabel={t('mem.knowledge.superseded')} /> : null}
                     {item.due_at ? (
-                        <Badge label={formatRelativeDate(item.due_at, t)} tone={isOverdue(item.due_at) ? 'danger' : 'warning'} />
+                        <Badge label={formatRelativeDate(item.due_at, timeWords(t))} tone={isOverdue(item.due_at) ? 'danger' : 'warning'} />
                     ) : null}
                     <Spacer />
                     {item.has_embedding !== undefined ? (
@@ -46,7 +46,7 @@ export function KnowledgeCard({ item, onOpen }: { item: KnowledgeEntry; onOpen: 
                         </Text>
                     ) : null}
                     <Text role="caption" tone="muted">
-                        {`· ${formatRelativeDate(item.updated_at, t)}`}
+                        {`· ${formatRelativeDate(item.updated_at, timeWords(t))}`}
                     </Text>
                 </Row>
             </Stack>

@@ -6,6 +6,7 @@
 import type { ScheduleDescription } from '../types';
 import { dateLocale, type Translate } from '../i18n/translator';
 import { DEFAULT_LOCALE } from '../i18n/registry';
+import { spelledIn, type InUnit } from './relativeTime.core';
 import { describeSchedule } from './scheduleText.core';
 
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -49,7 +50,7 @@ function parseEvery(text: string): number | null {
 const DELAY_UNIT = '(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)';
 const DELAY_RE = new RegExp(`^(?:in\\s+|\\+)?((?:\\s*\\d+\\s*${DELAY_UNIT}\\s*(?:and\\s*)?)+)$`, 'i');
 const DELAY_PART_RE = new RegExp(`(\\d+)\\s*${DELAY_UNIT}`, 'gi');
-const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+const RELATIVE_UNITS: Array<[InUnit, number]> = [
     ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60],
 ];
 
@@ -63,6 +64,7 @@ function delayPhrase(at: string, t: Translate): string | null {
     }
     if (seconds <= 0) return null;
     const [unit, size] = RELATIVE_UNITS.find(([, s]) => seconds % s === 0)!;
+    if (typeof Intl.RelativeTimeFormat !== 'function') return spelledIn(t, unit, seconds / size);
     const locale = t.locale === DEFAULT_LOCALE ? DEFAULT_LOCALE : dateLocale(t);
     return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(seconds / size, unit);
 }

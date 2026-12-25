@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { Button, Sheet, Stack, Text } from '@/ui';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 import type { ConfirmRequest } from './setupConfirm';
 
@@ -18,10 +19,14 @@ export interface ConfirmSheetProps {
     onCancel: () => void;
     danger?: boolean;
     busy?: boolean;
+    /** What it confirms happens on this phone, so it works while the PC is away. */
+    local?: boolean;
 }
 
 /** Asks before something costly: one full-width button per line, so a long bracketed label wraps instead of widening the sheet. The action sits on top and Cancel nearest the thumb; the scrim, back and swipe all cancel. */
-export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cancelLabel, onConfirm, onCancel, danger, busy }: ConfirmSheetProps) {
+export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cancelLabel, onConfirm, onCancel, danger, busy, local }: ConfirmSheetProps) {
+    // Read here, not by the opener: the PC can drop while the sheet is up.
+    const pc = useNeedsPc();
     return (
         <Sheet
             open={open}
@@ -30,7 +35,7 @@ export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cance
             dismissible={!busy}
             footer={
                 <Stack gap="sm">
-                    <Button label={confirmLabel} variant={danger ? 'danger' : 'primary'} full wrap busy={busy} onPress={onConfirm} testID="confirm-ok" />
+                    <Button locked={local ? undefined : pc} label={confirmLabel} variant={danger ? 'danger' : 'primary'} full wrap busy={busy} onPress={onConfirm} testID="confirm-ok" />
                     <Button label={cancelLabel} variant="secondary" full wrap disabled={busy} onPress={onCancel} testID="confirm-cancel" />
                 </Stack>
             }
@@ -99,6 +104,7 @@ export function useConfirmSheet(): { ask: (request: ConfirmRequest) => Promise<b
             confirmLabel={shown.confirmLabel}
             cancelLabel={shown.cancelLabel}
             danger={shown.danger}
+            local={shown.local}
             onConfirm={() => b.settle(true)}
             onCancel={() => b.settle(false)}
         />

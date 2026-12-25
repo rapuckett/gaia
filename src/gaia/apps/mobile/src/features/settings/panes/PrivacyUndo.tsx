@@ -10,6 +10,7 @@ import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField, Presence } fro
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 function isWholeInRange(value: string, min: number, max: number): boolean {
     if (!/^\d+$/.test(value.trim())) return false;
@@ -24,6 +25,7 @@ function formatBytes(bytes: number): string {
 
 /** How long, and how much, GAIA keeps the copies that make "Undo this turn" work. */
 export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const undo = useUndoSettings();
@@ -78,7 +80,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 <Text role="label">{t.plural('settings.undo.used', settings.turns, { size: formatBytes(settings.used_bytes) })}</Text>
                                 <Ltr>{settings.path}</Ltr>
                             </Stack>
-                            <TextField
+                            <TextField locked={pc}
                                 label={t('settings.undo.days')}
                                 value={daysText}
                                 onChangeText={(v) => {
@@ -91,7 +93,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 errorTone="warning"
                                 testID="undo-days"
                             />
-                            <TextField
+                            <TextField locked={pc}
                                 label={t('settings.undo.mb')}
                                 value={mbText}
                                 onChangeText={(v) => {
@@ -107,7 +109,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                             <Text role="label" tone="muted" testID="undo-save-hint">
                                 {t('settings.undo.saveHint')}
                             </Text>
-                            <Button
+                            <Button locked={pc}
                                 variant="primary"
                                 full
                                 label={save.isPending ? t('settings.models.applying') : t('settings.advanced.save')}
