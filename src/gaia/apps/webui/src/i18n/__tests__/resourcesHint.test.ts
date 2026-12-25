@@ -16,6 +16,6 @@ const EXTRA_READINGS: Record<string, string[]> = {
 describe('the resource usage setting hint', () => {
     it.each(LOCALES.map((l) => l.meta.code))('names power, temperature and model speed in %s', (code) => {
         const hint = LOCALES.find((l) => l.meta.code === code)!.messages['resources.settingsHint'];
-        for (const word of EXTRA_READINGS[code]) expect(hint.toLowerCase()).toContain(word);
+        for (const word of EXTRA_READINGS[code]) expect(hint.replace(/\u00AD/g, '').toLowerCase()).toContain(word);
     });
 });

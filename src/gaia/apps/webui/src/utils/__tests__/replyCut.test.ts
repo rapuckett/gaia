@@ -66,7 +66,7 @@ describe('a reply that broke off', () => {
                 const note = `${tEn(`server.cut.${key}`, { provider })} Try again.`;
                 expect(splitReplyCut(note, 'reply_cut')).toEqual({ body: '', note });
                 expect(localizeReplyCut(translator('en'), note)).toBe(note);
-                const de = localizeReplyCut(translator('de'), note);
+                const de = localizeReplyCut(translator('de'), note).replace(/\u00AD/g, '');
                 expect(de).toContain(german);
                 expect(de).toContain(provider === 'Fireworks AI' ? provider : 'Der Cloud-Anbieter');
                 expect(de).toContain('Versuche es erneut.');
@@ -87,13 +87,13 @@ describe('a reply that broke off', () => {
             ar: 'فشل الاتصال مع \u2068Fireworks AI\u2069: \u2068Out of memory.\u2069 ما كُتب منها',
         } as const;
         for (const [locale, words] of Object.entries(opening) as [keyof typeof opening, string][]) {
-            expect(localizeReplyCut(translator(locale), kept)).toContain(words);
+            expect(localizeReplyCut(translator(locale), kept).replace(/\u00AD/g, '')).toContain(words);
         }
         for (const provider of ['Fireworks AI', 'The AMD LLM Gateway', 'The cloud provider']) {
             const note = `${provider}'s connection failed: Out of memory. Try again.`;
             expect(splitReplyCut(note, 'reply_cut')).toEqual({ body: '', note });
             expect(localizeReplyCut(translator('en'), note)).toBe(note);
-            const de = localizeReplyCut(translator('de'), note);
+            const de = localizeReplyCut(translator('de'), note).replace(/\u00AD/g, '');
             expect(de).toContain('Verbindungsfehler: Out of memory. Versuche es erneut.');
             expect(de).not.toContain('The ');
             if (provider === 'The cloud provider') expect(de).toMatch(/^Der Cloud-Anbieter hatte/);

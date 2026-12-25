@@ -399,7 +399,7 @@
     color: var(--text-secondary);
     background: var(--bg-secondary);
 }
-.doc-folder-notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.doc-folder-notice > span { flex: 1; min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
 .doc-folder-notice > svg { flex: none; margin-block-start: calc((1lh - 14px) / 2); }
 .doc-action-error { color: var(--danger); background: var(--danger-dim); }
 .doc-removed-notice .doc-undo { align-self: center; }
@@ -436,7 +436,7 @@
     background: var(--bg-secondary);
 }
 .doc-folder-job-head { display: flex; align-items: center; gap: 8px; }
-.doc-folder-job-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.doc-folder-job-title { flex: 1; min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
 .doc-folder-job-cancel { flex-shrink: 0; }
 .doc-folder-job-files {
     list-style: none;
