@@ -168,10 +168,32 @@
     font-size: 13px;
 }
 
-/* Names the caller chose: in the code font and set apart, so one called "From" isn't read as the card's own label.
-   A long one wraps, and never takes the values' room. */
+/* What the call hands its tool, in a box from the card's start edge: the card's own rows stay outside it. */
+.perm-card-box {
+    margin-block-start: 10px;
+    margin-inline-start: -26px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+}
+
+.perm-card-box-title {
+    margin: 0 0 4px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.perm-card-box-title .i18n-gloss.i18n-gloss {
+    display: inline;
+}
+
+/* Shorter by the box's heading and frame, so the rows under a long text stay in view. */
+.perm-card-box .perm-card-run {
+    max-height: calc(40vh - 48px);
+}
+
+/* Names the caller chose, in the code font. A long one wraps, and never takes the values' room. */
 .perm-card-listed {
-    margin-top: 14px;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
 }
 
@@ -183,10 +205,6 @@
 .perm-card-listed dt,
 .perm-card-argname {
     font-family: var(--font-mono);
-}
-
-.perm-card-listed + .perm-card-listed {
-    margin-top: 4px;
 }
 
 .perm-card-facts dt {
@@ -564,13 +582,16 @@
     padding-inline-start: 0;
 }
 
-/* GAIA's rows stay well apart from the names a caller chose. */
-.perm-card[data-compact] .perm-card-listed {
-    margin-top: 14px;
+.perm-card[data-compact] .perm-card-box {
+    margin-block-start: 2px;
+    margin-inline-start: 0;
+    padding-block: 4px;
 }
 
-.perm-card[data-compact] .perm-card-listed + .perm-card-listed {
-    margin-top: 4px;
+.perm-card[data-compact] .perm-card-box-title {
+    margin-block-end: 0;
+    font-size: 12px;
+    line-height: 1.2;
 }
 
 /* Too short to pin both answers: Deny keeps the row, beside the way down to Allow at the body's end. */

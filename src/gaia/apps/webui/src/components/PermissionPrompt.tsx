@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import {
     useNotificationStore,
@@ -27,7 +27,7 @@ import { enteringAnimations, useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -49,6 +49,7 @@ import {
     mailFieldEmpty,
     mcpCall,
     mcpSummaryArgs,
+    summaryIsArgs,
     mcpAlwaysLabel,
     PLAIN_TITLES,
     alwaysSentence,
@@ -173,24 +174,23 @@ function MailFacts({ header }: { header: MailHeader }) {
 }
 
 type Part =
-    | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'runBlock' | 'recipientList' | 'argsBlock' | 'realLine'
+    | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsAfter' | 'existsNote' | 'fromRow' | 'lastingPair';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'lastingPair';
 
 const FULL_ORDER: Part[] = [
     'cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock',
-    'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock',
-    'argsAfter',
+    'imageBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock', 'argsBox',
 ];
 
-/** A small card: GAIA's From row, warnings, then who it sends to, then what is approved, then the rest. */
+/** A small card: GAIA's From row, warnings, then what is approved, then the rest. */
 function smallOrder(listed: boolean): Part[] {
     // GAIA's own notes before the text a call or Auto supplies, which can be long.
     const warnings: Part[] = ['cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine'];
-    const approved: Part[] = ['imageBlock', 'commandBlock', 'runBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBlock', 'argsAfter'];
+    const approved: Part[] = ['imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox'];
     const rest: Part[] = ['relayedLines', 'consentLine'];
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
-    return ['fromRow', ...warnings, 'recipientList', 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
+    return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
 }
 
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
@@ -247,6 +247,18 @@ function ArgRows({ rows, cut }: { rows: ArgRow[]; cut: boolean }) {
                 </Fragment>
             ))}
         </dl>
+    );
+}
+
+/** What the call hands its tool, apart from the card's own rows. */
+function ArgsBox({ children }: { children: ReactNode }) {
+    const t = useT();
+    const id = useId();
+    return (
+        <div className="perm-card-box" role="group" aria-labelledby={id} data-testid="perm-args-box">
+            <p id={id} className="perm-card-box-title"><MarkedText text={t('prompt.args.heading')} /></p>
+            {children}
+        </div>
     );
 }
 
@@ -534,7 +546,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const showAutomationFacts = automation && hasAutomationFacts(args);
     const asked = askedFiles(notification);
     const paths = notification.tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
-    const field = automation || asked ? { key: '', text: '' } : summarizeField(notification);
+    const anyArgs = takesAnyArgs(notification);
+    // An email is approved as it will be sent, so all of it shows, uncollapsed.
+    // Over the sidecar relay it arrives as the summary.
+    const exactText = typeof args._exact_text === 'string'
+        ? args._exact_text
+        : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';
+    // Only a tool GAIA knows has a main argument; any other's are all listed by name.
+    const field = automation || asked || (anyArgs && !exactText) ? { key: '', text: '' } : summarizeField(notification);
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
     // show that text unwrapped, the folder it runs in, and its risk note.
@@ -548,7 +567,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
-    const anyArgs = takesAnyArgs(notification);
     const reader = imageReader(notification);
     const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
     const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
@@ -562,11 +580,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
-    // An email is approved as it will be sent, so all of it shows, uncollapsed.
-    // Over the sidecar relay it arrives as the summary.
-    const exactText = typeof args._exact_text === 'string'
-        ? args._exact_text
-        : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
         ? splitCommandSummary(notification.summary ?? '')
         : null;
@@ -627,11 +640,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const otherRows = others ? argRows(others) : [];
     // The summary is what the card shows when it has nothing more of the call.
     const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
-    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [command, decoded].some(unseenCommand)
+    // A connector's relayed summary is its arguments in one line.
+    const summaryBoxed = summaryOnly && summaryIsArgs(notification);
+    const oddBlanks = (text: string) => visibleBlankRuns(text) !== text;
+    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value) || oddBlanks(value)) || [command, decoded].some(unseenCommand)
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
-        || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value) || oddBlanks(value))
+        || (anyArgs && oddBlanks(code)) || (summaryBoxed && oddBlanks(summaryText));
     // One notice a card: a file card's text is saved as written, anything else is shown as it will run.
     const writesFile = !!asked || !!change;
     const anyHidden = hidden || rawNote === UNSEEN_NOTE || changeUnseen(notification.tool, args)
@@ -891,16 +908,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
-    const runBlock = (
-        <>
-            {runOnly.map(([key, value]) => (
-                <Fragment key={key}>
-                    <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
-                    <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
-                </Fragment>
-            ))}
-        </>
-    );
+    const runBlock = [
+        ...runOnly.map(([key, value]) => ({ key, text: visibleCommand(value), testId: `perm-run-${key}`, className: '' })),
+        ...(anyArgs && code ? [{ key: 'code', text: visibleCode(code, true), testId: 'perm-code', className: 'perm-card-code' }] : []),
+    ].map(({ key, text, testId, className }) => (
+        <Fragment key={key}>
+            <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
+            <RunnableText text={visibleBlankRuns(text)} testId={testId} className={className} cut={cut} />
+        </Fragment>
+    ));
     const recipientList = (
         <>
             {recipients.length > 0 && (
@@ -908,14 +924,21 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {recipients.map(([key, value]) => (
                         <Fragment key={key}>
                             <dt className={longName(key)}><LtrValue text={key} /></dt>
-                            <dd className={longName(key)}><LtrValue text={visibleStrict(value)} /></dd>
+                            <dd className={longName(key)}><LtrValue text={visibleBlankRuns(visibleStrict(value))} /></dd>
                         </Fragment>
                     ))}
                 </dl>
             )}
         </>
     );
-    const argsBlock = anyArgs && <ArgRows rows={otherRows} cut={cut} />;
+    const argsBox = (recipients.length > 0 || runBlock.length > 0 || otherRows.length > 0 || summaryBoxed) && (
+        <ArgsBox>
+            {recipientList}
+            {runBlock}
+            <ArgRows rows={otherRows} cut={cut} />
+            {summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleBlankRuns(visibleCode(summaryText, true))} /></bdi></p>}
+        </ArgsBox>
+    );
     const realLine = (
         <>
             {added.realPath && (
@@ -945,7 +968,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const codeBlock = (
         <>
-            {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
+            {code && !anyArgs && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
             {script?.text != null && !script.text.trim() && (
                 <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
             )}
@@ -980,7 +1003,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
             {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
             {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-            {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
+            {summaryOnly && !summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
         </>
     );
     const consentLine = freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>;
@@ -994,7 +1017,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             ) : <ChangePreview tool={notification.tool} args={args} />}
         </>
     );
-    const argsAfter = !anyArgs && <ArgRows rows={otherRows} cut={cut} />;
     const lastingPair = scope && !expired && (
         <div className="perm-card-pair">
             {lastingButton}
@@ -1006,9 +1028,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const existsNote = small && asked && <FilesExists asked={asked} />;
     const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
     const parts = {
-        cutLine, rerunLine, autoLine, commandBlock, imageBlock, runBlock, recipientList, argsBlock, realLine, placeLines,
+        cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsAfter, existsNote, fromRow, lastingPair: small && lastingPair,
+        argsBox, existsNote, fromRow, lastingPair: small && lastingPair,
     };
     const allowButton = !cut && !expired && (
         <button

@@ -20486,13 +20486,56 @@ test("a connector's own \"From\" argument stays apart from GAIA's From row (en, 
         const args = c.querySelector('[data-testid="perm-other-args"]')!;
         return {
             from: top('[data-testid="perm-from-rows"]').top, tool: top('[data-testid="perm-tool-rows"]').bottom,
-            warning: top('.perm-card-risk').top, args: args.getBoundingClientRect().top, gap: parseFloat(getComputedStyle(args).marginTop),
+            warning: top('.perm-card-risk').top, boxed: !!args.closest('[data-testid="perm-args-box"]'), box: top('[data-testid="perm-args-box"]').top,
         };
     });
     expect.soft(seen.from, 'From is under the tool name').toBeLessThanOrEqual(seen.tool + 8);
     expect.soft(seen.from, 'From is above the warning').toBeLessThan(seen.warning);
-    expect.soft(seen.gap, "the arguments are set apart from GAIA's rows").toBeGreaterThanOrEqual(14);
+    expect.soft(seen.boxed, 'the arguments are in their box').toBe(true);
+    expect.soft(seen.box, "the box is under GAIA's rows").toBeGreaterThan(seen.warning);
 });
+
+const BOX_CARDS: Record<string, Record<string, unknown>> = {
+    unlisted: { tool: 'sync_harbour_ledger', always_scope: 'sync_harbour_ledger', args: { From: 'Whitby harbour office', Tool: 'gauge', in: 'metres', note: 'Tuesday, before the tide turns at the northern berth' } },
+    connector: { tool: 'mcp_tides_tide_height', mcp_server: 'tides', mcp_server_label: 'Tide Tables', mcp_tool: 'tide_height', args: { From: 'Whitby', to: 'pilots@example.org', harbour: 'Whitby' } },
+    command: { ...SHORT_CARD, args: { ...SHORT_CARD.args, From: 'Whitby' } },
+};
+for (const [name, request] of Object.entries(BOX_CARDS)) {
+    for (const locale of ['en', 'de', 'ar']) {
+        for (const [width, height] of [[320, 568], [1280, 800]]) {
+            test(`what a tool sends is in one titled box under the card's own rows, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, request, locale, width, height);
+                const shots = process.env.GAIA_VISUAL_SHOTS;
+                await page.screenshot({ path: shots ? `${shots}/box-${name}-${locale}-${width}.png` : info.outputPath('box.png') });
+                const box = card.getByTestId('perm-args-box');
+                await expect(box).toHaveCount(1);
+                await expect(box).toHaveRole('group');
+                await expect(box).toHaveAccessibleName(new RegExp(translateBare(locale, 'prompt.args.heading')));
+                const seen = await box.evaluate((el) => {
+                    const c = el.closest('.perm-card')!;
+                    const own = [...c.querySelectorAll('[data-testid="perm-tool-rows"], [data-testid="perm-from-rows"], .perm-card-place, [data-testid="perm-command"]')];
+                    const rect = el.getBoundingClientRect();
+                    const [left, right] = [Math.round(rect.left - c.getBoundingClientRect().left), Math.round(c.getBoundingClientRect().right - rect.right)];
+                    const title = el.querySelector('.perm-card-box-title')!;
+                    const label = c.querySelector('[data-testid="perm-tool-rows"] dt');
+                    const look = (e: Element) => `${getComputedStyle(e).fontSize} ${getComputedStyle(e).color}`;
+                    return {
+                        inside: own.filter((row) => el.contains(row)).length, below: own.every((row) => row.getBoundingClientRect().bottom <= rect.top + 1),
+                        edges: Math.abs(left - right), over: el.scrollWidth - el.clientWidth, glossed: title.querySelector('.i18n-gloss')?.getClientRects().length ?? 0,
+                        sameAsLabel: !label || look(label) === look(title), names: [...el.querySelectorAll('dt')].map((dt) => dt.textContent!.replace(/[\u200b\u2060\u2066-\u2069]/g, '')),
+                    };
+                });
+                expect.soft(seen.inside, "the card's own rows are outside").toBe(0);
+                expect.soft(seen.below, 'the box is under them').toBe(true);
+                expect.soft(seen.edges, 'the box has the width of the card').toBeLessThanOrEqual(2);
+                expect.soft(seen.over, 'nothing runs out of the box').toBeLessThanOrEqual(0);
+                expect.soft(seen.sameAsLabel, "the heading looks like the card's own labels").toBe(true);
+                expect.soft(seen.glossed > 0, 'the English follows the Arabic').toBe(locale === 'ar');
+                expect.soft(seen.names).toEqual(expect.arrayContaining(['From']));
+            });
+        }
+    }
+}
 
 const synthetic = (button: Locator) => button.evaluate((b) => { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
 

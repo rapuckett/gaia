@@ -2798,6 +2798,7 @@ const messages: Messages = {
     'prompt.title.unknownTool': 'هل تسمح لـ GAIA باستخدام هذه الأداة؟',
     'prompt.row.tool': 'الأداة',
     'prompt.row.from': 'المصدر',
+    'prompt.args.heading': 'ما سيرسله GAIA',
     'prompt.email.none': 'لا أحد',
     'prompt.mcp.title': 'هل تسمح لـ GAIA باستخدام {server}؟',
     'prompt.mcp.ask': 'يحتاج GAIA إلى موافقتك قبل أن يشغّل {server} الأداة {tool}.',

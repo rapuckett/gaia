@@ -2800,6 +2800,7 @@ export const enMessages = {
     'prompt.title.unknownTool': 'Allow GAIA to use this tool?',
     'prompt.row.tool': 'Tool',
     'prompt.row.from': 'From',
+    'prompt.args.heading': 'What GAIA will send',
     'prompt.email.none': 'None',
     'prompt.mcp.title': 'Let GAIA use {server}?',
     'prompt.mcp.ask': 'GAIA needs your OK before {server} runs {tool}.',
