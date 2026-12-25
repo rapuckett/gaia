@@ -260,7 +260,9 @@ const audit = async (page: Page): Promise<string[]> => {
                 if (want && style.direction !== want) problems.push(`clamped ${want} text is cut at the wrong end: ${label(el)}`);
                 // Aligned to its end, the last line's "…" lands past the edge and is clipped: "preparation a."
                 const toEnd = style.textAlign === 'end' || style.textAlign === (style.direction === 'rtl' ? 'left' : 'right');
-                if (toEnd) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
+                // An LTR name in an RTL UI sits at the UI's start edge, keeps its "…" in view.
+                const atUiStart = el.getAttribute('data-cut') === 'name' && style.direction === 'ltr' && document.documentElement.dir === 'rtl' && style.textAlign === 'right';
+                if (toEnd && !atUiStart) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
                 // A fade down the block is taller than one line, so a one-line clamp would dim all of it.
                 const mask = style.maskImage || style.getPropertyValue('-webkit-mask-image');
                 const oneLine = el.clientHeight < 2 * (parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2);
@@ -275,7 +277,9 @@ const audit = async (page: Page): Promise<string[]> => {
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
             const isName = el.getAttribute('data-cut') === 'name';
-            if (isName && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
+            // A multi-line clamp ends its last line in "…" itself; the clamp block above checks which end that is.
+            const clamped = style.getPropertyValue('-webkit-line-clamp') !== 'none';
+            if (isName && !clamped && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
             else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
@@ -19696,7 +19700,7 @@ for (const locale of ['en', 'ar']) {
                 label: 'DeepSeek-V4.1-Flash · AMD LLM Gateway', remote: true, is_default: false, restore: { status: 'none', message: null },
             } })));
         const name = page.locator('.sb-location-name');
-        await expect(name).toHaveText('DeepSeek-V4.1-Flash');
+        await expect(name).toHaveText('DeepSeek-V4.1-Flash'.replace(/-/g, '-\u2060'));
         const cut = await name.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
         expect(cut, 'the model name is cut off').toBe(false);
         await expect(page.locator('.sb-location')).toHaveAttribute('title', /amd\.DeepSeek-V4\.1-Flash/);
@@ -19714,6 +19718,64 @@ for (const locale of ['en', 'ar']) {
         expect(box.y + box.height, 'the panel covers the model name').toBeLessThanOrEqual(label.y);
         expect(box.y, 'the panel runs off the top').toBeGreaterThanOrEqual(0);
         await shot(page, `footer-long-model-panel-${locale}`);
+    });
+}
+
+// The footer's model name wraps to 3 lines and ends in "…"; in Arabic its LTR text starts at the right (start) edge.
+const FOOTER_LONG_NAMES = {
+    dotted: 'amd.DeepSeek-V4.1-Flash-Instruct-Preview-1214-Extended-Context-Reasoning-Long-Running-Gateway-Build-Candidate-7',
+    hyphened: 'deepseek-v4-1-flash-instruct-preview-1214-extended-context-reasoning-long-running-gateway-build-candidate-7',
+};
+for (const [kind, FOOTER_LONG_NAME] of Object.entries(FOOTER_LONG_NAMES))
+for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const) {
+    test(`the sidebar footer clamps a very long model name at its end (${kind}, ${locale}, ${width}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) =>
+            route.fulfill({ json: {
+                provider: 'amd', model: FOOTER_LONG_NAME, display_name: FOOTER_LONG_NAME,
+                label: `${FOOTER_LONG_NAME} · AMD LLM Gateway`, remote: true, is_default: false, restore: { status: 'none', message: null },
+            } })), 'dark');
+        const opener = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+        if (await opener.isVisible()) await opener.click();
+        const name = page.locator('.sb-bottom .sb-location-name');
+        await expect(name).toHaveText(FOOTER_LONG_NAME.replace(/-/g, '-\u2060'));
+        await expect(name).toHaveAttribute('data-cut', 'name');
+        const m = await name.evaluate((el) => {
+            const s = getComputedStyle(el);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            // Each visible line's text, read character by character.
+            const lines: string[] = [];
+            const widths: number[] = [];
+            let top = -1;
+            const node = el.firstChild as Text;
+            for (let i = 0; i < node.length; i++) {
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const r = range.getClientRects()[0];
+                if (!r || r.width === 0) continue;
+                if (Math.abs(r.top - top) > 4) { lines.push(''); widths.push(0); top = r.top; }
+                lines[lines.length - 1] += node.data[i];
+                widths[widths.length - 1] += r.width;
+            }
+            range.selectNodeContents(el);
+            return {
+                // A line that ends at a hyphen but stops well short of the edge broke there by choice.
+                hyphenBreaks: lines.slice(0, -1).filter((l, i) => l.endsWith('-') && widths[i] < box.width - 16),
+                clamp: s.getPropertyValue('-webkit-line-clamp'), dir: s.direction, cutOff: el.scrollHeight > el.clientHeight + 1,
+                startGap: document.documentElement.dir === 'rtl' ? box.right - text.right : text.left - box.left,
+                endGap: document.documentElement.dir === 'rtl' ? text.left - box.left : box.right - text.right,
+            };
+        });
+        expect(m.hyphenBreaks, 'a line ends at a hyphen the name did not need to break at').toEqual([]);
+        expect(m.clamp).toBe('3');
+        expect(m.cutOff, 'the name is long enough to be clamped').toBe(true);
+        expect(m.dir, 'the Latin name reads left to right').toBe('ltr');
+        expect(m.startGap, 'the name starts at the start edge of its box').toBeLessThanOrEqual(1);
+        await shot(page, `footer-clamp-${kind}-${locale}-${width}`);
+        expect(await audit(page)).toEqual([]);
     });
 }
 
