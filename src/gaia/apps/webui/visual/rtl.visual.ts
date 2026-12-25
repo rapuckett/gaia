@@ -10294,17 +10294,27 @@ test.describe('first-run setup leaves no English in Arabic', () => {
     }
 });
 
-for (const width of [1440, 390]) {
-    test(`key-failed: the provider's refusal reads in Arabic (dark, ${width}px)`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
-        const s = scene('key-failed');
-        await open(page, '', 'ar', (p) => withSetup(p, s.answers), 'dark');
-        await s.reach(page);
-        await expect(page.locator('.setup-error')).toContainText('تحقق من المفتاح');
-        await page.locator('.setup-error').scrollIntoViewIfNeeded();
-        expect(await leftoverEnglish(page)).toEqual([]);
-        await shot(page, `setup-dark-ar-key-failed-${width}`);
-    });
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [1440, 390]) {
+        test(`key-failed: the provider's refusal is amber and reads in ${locale} (dark, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const s = scene('key-failed');
+            await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+            await s.reach(page);
+            const refusal = page.locator('.setup-error');
+            await expect(refusal).toContainText(locale === 'ar' ? 'تحقق من المفتاح' : 'Check the key');
+            await expect(refusal).toHaveClass(/is-fixable/);
+            const [amber, red] = await page.evaluate(() => {
+                const probe = (v: string) => { const el = document.createElement('i'); el.style.color = `var(${v})`; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
+                return [probe('--accent-yellow'), probe('--danger')];
+            });
+            expect(await refusal.evaluate((el) => getComputedStyle(el).color)).toBe(amber);
+            expect(amber).not.toBe(red);
+            await refusal.scrollIntoViewIfNeeded();
+            if (locale === 'ar') expect(await leftoverEnglish(page)).toEqual([]);
+            await shot(page, `setup-dark-${locale}-key-failed-${width}`);
+        });
+    }
 }
 
 /** The desktop app's install bridge, stuck on one status. */
