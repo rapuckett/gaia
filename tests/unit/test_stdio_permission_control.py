@@ -215,6 +215,9 @@ class TestFullAccessMode:
             def session_grant_scopes(self):
                 return {}
 
+            def settled_grants(self):
+                return set(), {}
+
         state = PermissionState(full_access=enabled)
         handler = _Handler()
         state.attach(handler)
@@ -514,6 +517,9 @@ class TestTheHandoffIsAtomic:
 
         def session_grant_scopes(self):
             return {}
+
+        def settled_grants(self):
+            return set(), {}
 
         def resolve_tool_confirmation(self, **kwargs):
             self.calls.append(kwargs)

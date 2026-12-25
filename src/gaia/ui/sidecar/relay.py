@@ -416,6 +416,44 @@ def _with_relayed_failure_record(
     return f"{content}\n\n{note}" if content else note
 
 
+#: Events only the agent's own loop sends, so one after a prompt or question
+#: means it is no longer parked there. A status, a context count or a speed can
+#: come from a tool or a thread that runs beside the wait.
+_LOOP_EVENTS = frozenset(
+    {
+        "tool_call",
+        "tool_result",
+        "token",
+        "reasoning",
+        "needs_confirmation",
+        "needs_input",
+        "final",
+        "error",
+    }
+)
+
+
+def _stopped(handler: Any) -> bool:
+    cancelled = getattr(handler, "cancelled", None)
+    return cancelled is not None and cancelled.is_set() is True
+
+
+def _ends_wait(event: Dict[str, Any], waiting_id: str) -> bool:
+    """Whether *event* shows the sidecar stopped waiting on *waiting_id*."""
+    if event.get("closes_request") == waiting_id:
+        return True
+    return event.get("type") in _LOOP_EVENTS
+
+
+def _still_parked(handler: Any, event: Dict[str, Any], waiting_id: str) -> bool:
+    """Whether the sidecar still waits on the user for *waiting_id*."""
+    pending = (
+        getattr(handler, "_relay_confirm_id", None),
+        getattr(handler, "_relay_question_id", None),
+    )
+    return waiting_id in pending and not _ends_wait(event, waiting_id)
+
+
 def _dispatch_one(
     handler: Any,
     event: Dict[str, Any],
@@ -449,10 +487,21 @@ def _dispatch_one(
         session_environment.forget_approved_before(session_id, approved_before or [])
     etype = event.get("type")
     if answers_confirmations:
-        # Any event after a prompt means the sidecar has stopped waiting on it.
-        handler.set_relay_confirmation(None)
-    # Likewise for a question: the run is parked until it is answered.
-    handler.set_relay_question(None)
+        older = getattr(handler, "_relay_confirm_id", None)
+        if older and _ends_wait(event, older):
+            handler._emit(
+                {
+                    "type": "permission_resolved",
+                    "confirm_id": older,
+                    "approved": False,
+                }
+            )
+            older = None
+        if not older:
+            handler.set_relay_confirmation(None)
+    question = getattr(handler, "_relay_question_id", None)
+    if not question or _ends_wait(event, question):
+        handler.set_relay_question(None)
 
     if etype == "needs_confirmation" and answers_confirmations:
         confirm_id = str(event.get("confirm_id") or "")
@@ -512,6 +561,8 @@ def _dispatch_one(
             ):
                 if handler.allow_relay_without_asking(confirm_id):
                     return False
+            if _stopped(handler):
+                return False
             always_scope = (
                 offered
                 if offers_always
@@ -608,12 +659,13 @@ def _dispatch_one(
                     if handler.resolve_relay_confirmation(True, confirm_id):
                         handler.note_auto_ran(shown_tool, args)
                         return False
-                    logger.warning(
-                        "Auto mode cleared %s, but prompt %s was no longer "
-                        "pending; showing it",
-                        shown_tool,
-                        confirm_id,
-                    )
+                    if not _stopped(handler):
+                        logger.warning(
+                            "Auto mode cleared %s, but prompt %s was no longer "
+                            "pending; showing it",
+                            shown_tool,
+                            confirm_id,
+                        )
                 elif verdict is not None:
                     request.update(verdict.prompt_fields())
             timeout = getattr(handler, "confirm_timeout_seconds", None)
@@ -625,6 +677,10 @@ def _dispatch_one(
                 # rather than race the sidecar, which ends a session-less run
                 # on its own and then 404s a deny.
                 raise _NobodyToApprove(_unattended_approval_text(shown_tool, profile))
+            if _stopped(handler):
+                # Stop landed during Auto's check: no card for a turn that is over.
+                handler.set_relay_confirmation(None)
+                return False
             handler._emit(request)
             return False
 
@@ -1391,6 +1447,7 @@ def relay_query(
     # Gave the chat's model slot up while the sidecar waits on the user.
     stepped_away = False
     asked = False
+    parked_on: Optional[str] = None
     try:
         events = proxy.query_stream(
             body, read_timeout=read_timeout, on_response=_register_response
@@ -1413,11 +1470,12 @@ def relay_query(
         for event in events:
             if handler.cancelled.is_set():
                 break
-            if asked:
-                # Any event after a question means the sidecar stopped waiting.
+            if parked_on is not None and not _still_parked(handler, event, parked_on):
+                parked_on = None
+            if asked and parked_on is None:
                 handler.set_relay_question(None)
                 asked = False
-            if stepped_away:
+            if stepped_away and parked_on is None:
                 stepped_away = False
                 # The user answered or the sidecar's wait ended. A last event
                 # needs no model, so the turn ends without waiting in line.
@@ -1445,6 +1503,7 @@ def relay_query(
                 break
             waiting_on = _user_wait(event, answers_confirmations, handler)
             if waiting_on is not None:
+                parked_on = waiting_on
                 if event.get("type") == "needs_input":
                     handler.set_relay_question(waiting_on)
                     asked = True

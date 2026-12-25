@@ -229,7 +229,7 @@ def _answer_next_prompt(handler, **decision):
     while time.monotonic() < deadline:
         while not handler.event_queue.empty():
             events.append(handler.event_queue.get_nowait())
-        if handler._confirm_event is not None and any(
+        if handler._confirm_id is not None and any(
             e.get("type") == "permission_request" for e in events
         ):
             break
@@ -307,7 +307,7 @@ def test_pre_approved_tools_never_widen_the_scope_for_a_write(layout):
     assert result["status"] == "error"
     assert "Access denied" in result["error"]
     assert not target.exists()
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
     assert not agent.path_validator.is_path_allowed(str(target), prompt_user=False)
 
 

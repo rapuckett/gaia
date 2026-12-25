@@ -6,6 +6,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 
+import { cutNoteKey } from '@webui/utils/permissionPrompts.core';
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
 import type { StreamEvent } from '@/api/client.types';
@@ -17,6 +18,7 @@ import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
 import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
+import { whileSystemQuestion } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
@@ -193,7 +195,7 @@ function VoiceSession({ speech, target, chatId, useMic, onClose, onBackToChat, o
                     return;
                 }
                 // The speech prompt waits on the person, so it's answered before the loop's first listen.
-                const permission = await timedStep('requestPermissions', speech.requestPermissions());
+                const permission = await timedStep('requestPermissions', whileSystemQuestion(() => speech.requestPermissions()));
                 if (cancelled) return;
                 if (!permission.ok) {
                     const { ok: _ok, ...refused } = permission;
@@ -329,7 +331,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             allowable: () => (covers.current.sheet || covers.current.consent || covers.current.away ? null : (allowableRef.current?.() ?? null)),
-            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet'),
+            notAllowed: () => {
+                if (!permissionRef.current) return false;
+                const cut = cutNoteKey(permissionRef.current.prompt);
+                return cut === 'prompt.scriptCantRead' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
+            },
             screenReader: () => screenReader.current,
         };
         const onPc = target === 'pc' && client;

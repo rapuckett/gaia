@@ -18,7 +18,7 @@ from gaia.ui.routers import chat
 from gaia.ui.run_activity import RunActivity
 from gaia.ui.run_manager import RunManager
 from gaia.ui.server import create_app
-from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.sse_handler import SSEOutputHandler, _Prompt
 
 
 @pytest.fixture
@@ -203,9 +203,9 @@ def test_a_db_error_recording_the_outcome_does_not_fail_the_answer(client):
 def test_handler_reports_what_the_turn_waits_on():
     h = SSEOutputHandler()
     assert h.waiting_on() is None
-    h._confirm_id = "c1"
+    h._prompt = _Prompt("write_file", {}, False, False)
     assert h.waiting_on() == "permission"
-    h._confirm_id = None
+    h._prompt = None
     h.set_relay_confirmation("r1")
     assert h.waiting_on() == "permission"
     h.set_relay_confirmation(None)
@@ -222,8 +222,10 @@ def test_a_relayed_question_waits_on_the_user_until_the_run_moves_on():
     )
     assert h.waiting_on() == "question"
     assert h.awaiting_user_input()
-    # Any later event means the sidecar stopped waiting on it.
+    # A tool or a background job can report beside the wait.
     _dispatch_one(h, {"type": "status", "message": "Reading file"})
+    assert h.waiting_on() == "question"
+    _dispatch_one(h, {"type": "tool_result", "tool": "read_file", "data": {}})
     assert h.waiting_on() is None
 
 
@@ -321,7 +323,7 @@ def test_a_second_question_still_waiting_keeps_the_chat_needing_you():
 async def test_active_runs_name_the_chats_waiting_on_the_user():
     manager = RunManager()
     asking, working, starting = SSEOutputHandler(), SSEOutputHandler(), None
-    asking._confirm_id = "c1"
+    asking._prompt = _Prompt("write_file", {}, False, False)
     manager._runs = {
         "a": SimpleNamespace(handler=asking, activity=RunActivity()),
         "b": SimpleNamespace(handler=working, activity=RunActivity()),

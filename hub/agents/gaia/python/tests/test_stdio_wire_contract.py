@@ -407,6 +407,26 @@ def test_answer_check_status_matches_the_fixture():
     )
 
 
+def test_a_closed_request_status_matches_the_fixture():
+    from gaia.ui.sse_translation import CanonicalTranslator
+
+    translator = CanonicalTranslator(run_id=None, agent_id="gaia")
+    for request_id in ("c-1", "c-2"):
+        # Sent each time, with the same words, since each closes its own card.
+        (event,) = translator.translate(
+            {
+                "type": "status",
+                "status": "warning",
+                "message": "GAIA stopped waiting",
+                "closes_request": request_id,
+            }
+        )
+        assert event["closes_request"] == request_id
+        assert set(event) - {"type"} == set(EVENTS["status"]["fields"]) | set(
+            EVENTS["status"]["closes_request_extension"]
+        ) | set(EVENTS["status"]["warning_extension"])
+
+
 def test_command_output_status_matches_the_fixture():
     from gaia.ui.sse_translation import CanonicalTranslator
 

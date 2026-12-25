@@ -30,7 +30,7 @@ from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 
 from gaia.llm.retry import parse_retry_after
 from gaia.logger import get_logger
-from gaia.tool_cancellation import ToolCancelled
+from gaia.tool_cancellation import ToolCancelled, raise_if_cancelled
 from gaia.utils.paths import WINDOWS_DEVICE_NAMES
 
 log = get_logger(__name__)
@@ -1375,6 +1375,10 @@ class WebClient:
             on_path_resolved: Optional callable invoked with the resolved
                 destination ``Path`` before the file is created. Raise from it
                 to refuse the download.
+
+        Raises:
+            ToolCancelled: The agent stopped waiting for the tool that asked;
+                no partial file is left.
         """
         max_size = max_size or self._max_download_size
 
@@ -1482,6 +1486,7 @@ class WebClient:
         if on_path_resolved is not None:
             try:
                 on_path_resolved(save_path)
+                raise_if_cancelled()
             except BaseException:
                 response.close()
                 raise
@@ -1511,6 +1516,7 @@ class WebClient:
         try:
             with part_file as f:
                 for chunk in self._read_chunks(response, deadline):
+                    raise_if_cancelled()
                     downloaded += len(chunk)
                     if downloaded > max_size:
                         raise ValueError(
@@ -1523,6 +1529,7 @@ class WebClient:
                     f"Refusing to overwrite existing file: {save_path}. "
                     f"It appeared while the download was in flight."
                 )
+            raise_if_cancelled()
             os.replace(part_path, save_path)
         except BaseException:
             part_path.unlink(missing_ok=True)

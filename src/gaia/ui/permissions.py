@@ -173,6 +173,11 @@ class SessionPermissions:
             self._grants[scope.key] = scope
         return scope.label
 
+    def holds(self, key: str) -> bool:
+        """Whether this chat has its own grant *key*."""
+        with self._lock:
+            return key in self._grants
+
     def revoke(self, key: Optional[str] = None) -> int:
         """Revoke one grant, or every grant when *key* is None. Returns the count.
 

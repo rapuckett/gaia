@@ -12,6 +12,7 @@ import type { LogLineInfo } from '@/api/client.types';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
 import { serverText, useT } from '@/i18n/useT';
+import { whileSystemPanel } from '@/platform/systemPanels';
 import { Button, Chip, ErrorState, IconButton, LoadingState, LockGroup, Notice, Row, ScrollBox, Stack, Text, Swap } from '@/ui';
 import { Check, Copy, RotateCw, Share2 } from '@/ui/icons';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -102,7 +103,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     // The text goes straight to the share sheet; no file is written.
     const share = () => {
         if (!text) return nothing();
-        Share.share({ message: text }).then(
+        whileSystemPanel(() => Share.share({ message: text })).then(
             () => setNotice(null),
             (err: unknown) => setNotice({ ok: false, text: t('mobileApp.logs.shareFailed'), detail: serverText(err) }),
         );

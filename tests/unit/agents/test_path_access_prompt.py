@@ -16,6 +16,7 @@ from gaia.agents.base.tool_grants import PATH_ACCESS_PROMPT_TOOL, grant_scope
 from gaia.agents.tools.file_io_tools import FileIOToolsMixin
 from gaia.agents.tools.filesystem_tools import FileSystemToolsMixin
 from gaia.security import PathValidator
+from gaia.tool_cancellation import set_tool_cancel_event
 from gaia.ui.sse_handler import SSEOutputHandler
 
 
@@ -161,7 +162,7 @@ def test_relayed_full_access_grants_a_named_folder_without_asking(layout):
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] == "success"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_relayed_full_access_still_refuses_the_home_folder(layout, monkeypatch):
@@ -174,7 +175,7 @@ def test_relayed_full_access_still_refuses_the_home_folder(layout, monkeypatch):
     )
 
     assert "too broad" in json.dumps(result)
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_full_access_grants_no_path_on_an_unattended_run(layout):
@@ -183,7 +184,7 @@ def test_full_access_grants_no_path_on_an_unattended_run(layout):
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] != "success"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 @pytest.mark.parametrize("approved", [True, False])
@@ -230,7 +231,7 @@ def test_pre_approval_still_answers_ordinary_prompts_when_watched():
     handler.answers_confirmations = True
 
     assert handler.confirm_tool_execution("write_file", {"file_path": "a"}) is True
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_path_prompt_offers_no_always():
@@ -271,7 +272,6 @@ def test_always_answer_grants_only_the_prompted_path(layout):
     assert handler.session_grants() == set()
 
     # A different folder is asked about again, not covered by that "always".
-    handler._confirm_event = None
     worker = threading.Thread(
         target=read_into, args=("second", layout["other"] / "notes.txt")
     )
@@ -407,7 +407,7 @@ def test_relayed_full_access_stays_inside_gaia_allowed_paths(layout, monkeypatch
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] == "error"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
     assert _granted(agent) == {layout["scope"].resolve()}
 
 
@@ -451,11 +451,11 @@ def test_an_answer_to_an_earlier_prompt_cannot_approve_this_one(layout):
     )
     worker.start()
     deadline = time.monotonic() + 5
-    while handler._confirm_event is None and time.monotonic() < deadline:
+    while handler._confirm_id is None and time.monotonic() < deadline:
         time.sleep(0.01)
 
     late = handler.resolve_tool_confirmation(approved=True, confirm_id="stale-id")
-    still_waiting = not handler._confirm_event.is_set()
+    still_waiting = handler.waiting_prompt() is not None
     handler.resolve_tool_confirmation(approved=False, confirm_id=handler._confirm_id)
     worker.join(timeout=5)
 
@@ -682,3 +682,91 @@ def test_every_named_folder_is_granted_when_approved(layout, home):
     assert len(named) == 4
     for folder in named:
         assert "Access denied" not in _browse(agent, folder)
+
+
+@pytest.mark.parametrize("full_access", [False, True])
+def test_a_read_the_agent_gave_up_on_opens_nothing_and_asks_nothing(
+    layout, full_access
+):
+    handler = SSEOutputHandler()
+    handler.auto_approve_gated_tools = handler.full_access = full_access
+    agent = _ReadAgent(layout["scope"], handler)
+    gave_up = threading.Event()
+    gave_up.set()
+    result = []
+
+    def late():
+        set_tool_cancel_event(gave_up)
+        result.append(agent._confirm_path_access(layout["file"]))
+
+    worker = threading.Thread(target=late, daemon=True)
+    worker.start()
+    worker.join(timeout=5)
+
+    assert result == [False]
+    assert handler.event_queue.empty()
+    # Nobody declined it, so the turn may still ask about the same file.
+    assert agent._refused_paths == []
+
+
+def test_a_folder_card_whose_read_is_given_up_on_grants_nothing(layout):
+    handler = SSEOutputHandler()
+    agent = _ReadAgent(layout["scope"], handler)
+    gave_up = threading.Event()
+    allowed = []
+
+    def late():
+        set_tool_cancel_event(gave_up)
+        allowed.append(
+            agent.path_validator.is_path_allowed(str(layout["file"]), prompt_user=True)
+        )
+
+    worker = threading.Thread(target=late, daemon=True)
+    worker.start()
+    deadline = time.monotonic() + 5
+    while handler.waiting_prompt() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    prompt = handler.waiting_prompt()
+    gave_up.set()
+    late_yes = handler.resolve_tool_confirmation(
+        True, always=True, confirm_id=prompt.confirm_id
+    )
+    worker.join(timeout=5)
+
+    assert late_yes is False
+    assert allowed == [False]
+    assert not agent.path_validator.is_path_allowed(
+        str(layout["file"]), prompt_user=False
+    )
+    assert handler.session_grants() == set()
+    assert agent._refused_paths == []
+
+
+def test_a_card_that_was_replaced_is_not_a_no_to_its_path(layout):
+    handler = SSEOutputHandler()
+    agent = _ReadAgent(layout["scope"], handler)
+    worker = threading.Thread(
+        target=lambda: agent._confirm_path_access(layout["file"]), daemon=True
+    )
+    worker.start()
+    deadline = time.monotonic() + 5
+    while handler.waiting_prompt() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    newer = threading.Thread(
+        target=lambda: handler.confirm_tool_execution("write_file", {}), daemon=True
+    )
+    newer.start()
+    worker.join(timeout=5)
+    handler.cancelled.set()
+    newer.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert agent._path_access_refusal_unasked(layout["file"]) == ""
+
+
+def test_a_prompt_that_ran_out_is_not_put_up_again_this_turn(layout):
+    handler = SSEOutputHandler()
+    handler.confirm_timeout_seconds = 0.2
+    agent = _ReadAgent(layout["scope"], handler)
+    assert agent._confirm_path_access(layout["file"]) is False
+    assert "this turn" in agent._path_access_refusal_unasked(layout["file"])

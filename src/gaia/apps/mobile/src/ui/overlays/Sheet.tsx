@@ -25,15 +25,17 @@ export interface SheetProps {
     maxScale?: number;
     /** Shows over a sheet already open here instead of waiting for it to close: for a question that sheet's own action waits on. */
     over?: boolean;
+    /** Who opened it, for one that must tell its own sheet from any other over it. */
+    owner?: string;
 }
 
 // Renders nothing in place: the content shows in the SheetHost, one sheet at a time, except that a sheet opened from inside another shows over it.
-export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, tagged = true, maxScale, over }: SheetProps) {
+export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, tagged = true, maxScale, over, owner }: SheetProps) {
     const id = useId();
     const scope = useSheetScope();
     const parent = useParentSheet();
     useEffect(() => {
-        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over });
+        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over, owner });
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);

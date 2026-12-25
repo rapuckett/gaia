@@ -35,6 +35,7 @@ from gaia.llm.image_gate import current_gate
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.llm.vlm_client import VisionModelMissingError
 from gaia.logger import get_logger
+from gaia.tool_cancellation import tool_cancelled, waiting_for_user
 
 logger = get_logger(__name__)
 
@@ -62,6 +63,15 @@ VISION_MISSING_IN_APP_HINT = (
     "images, that the button downloads it, and to ask again afterwards. Do not "
     "name a model file, a size, a settings path or another app. Then stop."
 )
+
+
+def _abandoned(path: Path) -> Dict[str, Any]:
+    """The answer of an image tool that outlived its time limit."""
+    return {
+        "status": "error",
+        "error": "GAIA is no longer waiting for this image, so it was not read.",
+        "image_path": str(path),
+    }
 
 
 def _vision_model_missing(
@@ -210,8 +220,11 @@ class VLMToolsMixin:
         """The tool's answer when the image may not go to *reader*; None when it may.
 
         Asks only in a turn started on a phone, and only about a model not
-        proven to run on this PC.
+        proven to run on this PC. A tool the agent stopped waiting for asks
+        nothing, and a yes that comes after that sends nothing.
         """
+        if tool_cancelled():
+            return _abandoned(path)
         gate = current_gate()
         if gate is None:
             return None
@@ -224,6 +237,8 @@ class VLMToolsMixin:
         stop = getattr(self, "_cancel_event", None)
         if stop is not None and stop.is_set():
             why = "Stopped, so this image was not read."
+        elif tool_cancelled():
+            return _abandoned(path)
         if why is None:
             return None
         return {"status": "error", "error": why, "image_path": str(path)}
@@ -232,7 +247,6 @@ class VLMToolsMixin:
         self, provider: Optional[str], path: Path, question: str
     ) -> Optional[bool]:
         """The user's answer to sending an image to *provider*; None when nobody gave one."""
-        from gaia.agents.base.agent import _TOOL_USER_WAIT
         from gaia.agents.base.call_risk import (
             IMAGE_READER_ARG,
             NEEDS_PERSON_ARG,
@@ -262,17 +276,12 @@ class VLMToolsMixin:
         }
         if provider:
             args[IMAGE_READER_ARG] = provider
-        # The tool's time limit doesn't run while the user decides.
         started = time.perf_counter()
-        clock = _TOOL_USER_WAIT.get()
-        if clock is not None:
-            clock.begin()
         try:
-            if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
-                return True
+            with waiting_for_user():
+                if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
+                    return True
         finally:
-            if clock is not None:
-                clock.end()
             self._confirmation_wait_s = (
                 getattr(self, "_confirmation_wait_s", 0.0) or 0.0
             ) + (time.perf_counter() - started)

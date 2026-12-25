@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import socket
-import threading
 import time
 from types import SimpleNamespace
 
@@ -514,14 +513,14 @@ def test_a_clearing_push_skips_a_watching_phone(sender):
 
 
 def test_answering_and_expiring_a_prompt_both_clear_the_phone(sender):
-    from gaia.ui.sse_handler import SSEOutputHandler
+    from gaia.ui.sse_handler import SSEOutputHandler, _Prompt
 
     handler = SSEOutputHandler()
     handler.confirm_timeout_seconds = 10
     for confirm_id in ("c-8", "c-9"):
         sender.notifier.approval(sender.session_id, confirm_id, "approval")
-    handler._confirm_id = "c-8"
-    handler._confirm_event = threading.Event()
+    handler._prompt = _Prompt("write_file", {}, False, False)
+    handler._prompt.confirm_id = "c-8"
     assert handler.resolve_tool_confirmation(True, confirm_id="c-8")
     handler.set_relay_confirmation("c-9")
     handler.active_relay_run_id = "run"
@@ -1111,10 +1110,13 @@ def test_a_run_cancelled_on_a_pending_prompt_clears_the_phone(sender):
     from gaia.ui.sse_handler import SSEOutputHandler
 
     handler = SSEOutputHandler()
-    handler._emit = lambda event: push.observe_run_frame(
-        sender.session_id, "data: " + json.dumps(event) + "\n\n"
-    )
-    handler.cancelled.set()
+
+    def emit(event):
+        push.observe_run_frame(sender.session_id, "data: " + json.dumps(event) + "\n\n")
+        if event["type"] == "permission_request":
+            handler.cancelled.set()  # Stop, with the card up
+
+    handler._emit = emit
     assert handler.confirm_tool_execution("write_file", {}, timeout=10) is False
     alert, silent = sender.relay.calls
     approval_id = _opened(sender, alert)["approval_id"]

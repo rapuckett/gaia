@@ -9,7 +9,7 @@ import { isolate } from '@webui/i18n/registry';
 import { middleTruncate } from '@webui/utils/format';
 import { useDirection, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
-import { ClearOfControls, Icon, IconButton, Spinner, Text, useTheme, WindowPane } from '@/ui';
+import { ClearOfControls, Icon, IconButton, SheetScope, Spinner, Text, useTheme, WindowPane } from '@/ui';
 import { ChevronLeft, ChevronRight, ImageOff, X } from '@/ui/icons';
 
 import type { SentAttachment } from './attachedLinks';
@@ -48,9 +48,11 @@ export function ImageViewer(props: ImageViewerProps) {
     return (
         <Modal visible transparent animationType="fade" onRequestClose={props.onClose} supportedOrientations={['portrait', 'landscape']}>
             <SafeAreaProvider>
-                <WindowPane>
-                    <ViewerBody {...props} />
-                </WindowPane>
+                <SheetScope>
+                    <WindowPane>
+                        <ViewerBody {...props} />
+                    </WindowPane>
+                </SheetScope>
             </SafeAreaProvider>
         </Modal>
     );
