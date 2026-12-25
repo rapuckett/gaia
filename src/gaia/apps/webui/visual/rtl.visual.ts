@@ -2908,9 +2908,9 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
 }
 
 /** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
-const overlappingHitAreas = (page: Page, within = 'body'): Promise<string[]> => page.evaluate((within) => {
+const overlappingHitAreas = (page: Page, within = 'body', atLeast = 2): Promise<string[]> => page.evaluate(([within, atLeast]) => {
     const boxes: { name: string; left: number; top: number; right: number; bottom: number }[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(`${within} :is(button, .toggle-switch, [role="button"], a)`)) {
+    for (const el of document.querySelectorAll<HTMLElement>(`${within as string} :is(button, .toggle-switch, [role="button"], a)`)) {
         const hit = getComputedStyle(el, '::after');
         if (hit.content !== '""' || hit.position !== 'absolute') continue;
         const r = el.getBoundingClientRect();
@@ -2934,8 +2934,10 @@ const overlappingHitAreas = (page: Page, within = 'body'): Promise<string[]> => 
             if (x > eps && y > eps) found.push(`${a.name} and ${b.name} overlap by ${x.toFixed(1)} x ${y.toFixed(1)} px`);
         }
     }
+    // A rule that finds no hit areas passes for the wrong reason.
+    if (boxes.length < (atLeast as number)) found.push(`only ${boxes.length} hit areas found, expected at least ${atLeast}`);
     return found;
-}, within);
+}, [within, atLeast] as const);
 
 // A tap between two neighbors must land on the one it is nearest: their 44 px hit areas never overlap.
 for (const width of [390, 320]) {
