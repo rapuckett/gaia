@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { ActiveModel, ProviderModel } from '@/api/client.types';
+import { useRunModeSheet } from '@/features/composer/RunModeChip';
+import { isLost, LostModelNotice } from '@/features/model/LostModelNotice';
 import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Badge, Ltr, Notice, Row, Select, Stack, Surface, Text, Presence } from '@/ui';
@@ -32,6 +34,8 @@ export interface ModelInUseProps {
 export function ModelInUse({ active, readFailed, row, localModels, waitingServer, choices, busy, onSwitch }: ModelInUseProps) {
     const pc = useNeedsPc();
     const t = useT();
+    const menu = useRunModeSheet();
+    const lost = isLost(active) ? active : null;
     const model = active?.model ?? null;
     const remote = !!active?.remote;
     const offered = choices.some((m) => sameModelId(model, m.id));
@@ -55,9 +59,13 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
             <Surface tone="card" radius="lg" padding="lg" border="accent">
                 <Stack gap="md">
                     <Text role="caption" tone="muted" weight="semibold" accessibilityRole="header">
-                        {t('settings.model.inUseTitle')}
+                        {t(lost ? 'settings.model.lastPickedTitle' : 'settings.model.inUseTitle')}
                     </Text>
-                    {model ? (
+                    {lost ? (
+                        <Text role="title" weight="semibold" numberOfLines={1} ellipsize="tail" dir="ltr">
+                            {lost.lost.name}
+                        </Text>
+                    ) : model ? (
                         <Text role="title" weight="semibold">
                             <Ltr>{inUseName(model, row, localModels, active?.display_name)}</Ltr>
                         </Text>
@@ -67,10 +75,11 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                         <PcLoading label={waitingServer ? t('settings.model.waitingServer') : t('settings.loading')} />
                     )}
                     {active?.config_error ? <Presence show kind="height"><Notice tone="danger" message={active.config_error} /></Presence> : null}
-                    {model && !remote && row?.available === false ? (
+                    <Presence show={!!lost}>{lost ? <LostModelNotice active={lost} onPick={() => menu.setOpen(true)} testID="model-in-use-lost" /> : null}</Presence>
+                    {model && !lost && !remote && row?.available === false ? (
                         <Presence show kind="height"><Notice tone="danger" message={t('mobileApp.settings.model.inUseCantRun')} /></Presence>
                     ) : null}
-                    {model ? (
+                    {model && !lost ? (
                         <Row gap="sm" wrap>
                             {remote ? <Badge label={t.bare('settings.model.cloud')} accessibilityLabel={t('settings.model.cloud')} /> : null}
                             {remote && active?.provider_name ? <Badge label={active.provider_name} /> : null}
@@ -97,11 +106,12 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                             testID="model-switch"
                         />
                     ) : null}
-                    {model && !remote && active?.downloaded !== false ? <ContextSize model={model} /> : null}
+                    {model && !lost && !remote && active?.downloaded !== false ? <ContextSize model={model} /> : null}
                     {model ? <ContextCap model={model} /> : null}
-                    {model && !remote && active?.downloaded !== false ? <ThinkingLevel model={model} /> : null}
+                    {model && !lost && !remote && active?.downloaded !== false ? <ThinkingLevel model={model} /> : null}
                 </Stack>
             </Surface>
+            {menu.sheet}
         </SettingsAnchor>
     );
 }

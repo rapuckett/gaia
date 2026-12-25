@@ -7,9 +7,12 @@ import { keepTogether } from '@webui/i18n/registry';
 import { restoreFailedText } from '@webui/utils/restoreNotice';
 
 import { useActiveModel } from '@/data';
+import { useRunModeSheet } from '@/features/composer/RunModeChip';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
 import { Notice, Presence } from '@/ui';
+
+import { isLost, LostModelNotice } from './LostModelNotice';
 
 /** How long a restore that worked stays up, and how often a pending or retrying one is read again. */
 const RESTORED_NOTICE_MS = 6000;
@@ -23,10 +26,13 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
     const t = useT();
     const active = useActiveModel();
     const restore = active.data?.restore;
+    const lost = isLost(active.data) ? active.data : null;
+    const menu = useRunModeSheet();
     const [dismissed, setDismissed] = useState<string | null>(null);
     const [rechecks, setRechecks] = useState(0);
-    const ok = restore?.status === 'restored';
-    const message = restore && restore.status !== 'none' ? restore.message : null;
+    const ok = !lost && restore?.status === 'restored';
+    // A lost model says more than a failed restore, and shows with nothing to restore.
+    const message = lost ? lost.lost.message : restore && restore.status !== 'none' ? restore.message : null;
     const name = active.data?.display_name ?? active.data?.label;
     // The PC's own sentence stays off ours: it goes on the detail line.
     const failed = restore?.status === 'failed';
@@ -56,8 +62,11 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
     };
     const show = !!message && dismissed !== message && !dismissedThisLaunch.has(message);
     return (
+        <>
         <Presence show={show} kind="height">
-            {show ? (
+            {show && lost ? (
+                <LostModelNotice active={lost} onPick={() => menu.setOpen(true)} onDismiss={dismiss} testID="model-restore-notice" />
+            ) : show ? (
                 <Notice
                     tone={ok ? 'info' : 'warning'}
                     message={sentence ?? message}
@@ -70,5 +79,7 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
                 />
             ) : null}
         </Presence>
+        {menu.sheet}
+        </>
     );
 }

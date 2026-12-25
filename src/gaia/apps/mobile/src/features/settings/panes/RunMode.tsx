@@ -11,6 +11,8 @@ import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } fro
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { isPcAwayError } from '@/api/errors';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { useRunModeSheet } from '@/features/composer/RunModeChip';
+import { isLost, LostModelNotice } from '@/features/model/LostModelNotice';
 import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
@@ -53,6 +55,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
     const rows = providers.data?.providers;
     const lists = useProviderLists(rows);
     const active = useActiveModel().data;
+    const menu = useRunModeSheet();
     const turnRunning = (useActiveRuns().data?.session_ids.length ?? 0) > 0;
     const change = useChangeRunMode();
     const isFastAgent = useIsFastAgent();
@@ -170,7 +173,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t(`runMode.${mode.id}`)}
                             </Text>
-                            {mode.active ? <Badge label={t('runMode.settings.inUse')} tone="accent" /> : null}
+                            {mode.active && !active?.lost ? <Badge label={t('runMode.settings.inUse')} tone="accent" /> : null}
                         </Row>
                         <Row gap="xs" wrap>
                             {!mode.active ? (
@@ -288,6 +291,8 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
             <Text role="body" tone="secondary">
                 {t('runMode.settings.lede')}
             </Text>
+            <Presence show={isLost(active)}>{isLost(active) ? <LostModelNotice active={active} onPick={() => menu.setOpen(true)} testID="run-mode-lost" /> : null}</Presence>
+            {menu.sheet}
             {turnRunning ? (
                 <Text role="label" tone="secondary" testID="run-mode-turn-running">
                     {t('runMode.settings.turnRunning')}

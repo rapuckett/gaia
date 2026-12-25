@@ -12,6 +12,7 @@ import type { FlagshipInstallState } from '@/data';
 import type { ConsentAsk } from '@/state/cloudConsentPrompt';
 
 import type { NeedPromptInitial } from './ModelNeededHost';
+import { LOST_ACTIVE } from './lostScene';
 
 /** What a model-server scene shows, and the state its component can't be tapped into. */
 export interface ModelScene {
@@ -156,6 +157,7 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'whats-new-short': { view: 'whatsnew', whatsNew: note([{ ...WHATS_NEW, fixed: [], more: 0 }]) },
     'whats-new-several': { view: 'whatsnew', whatsNew: note([WHATS_NEW, WHATS_NEW_EARLIER], 3) },
     'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'failed', message: 'The saved model Claude Sonnet could not be restored: its API key is missing.' }) } },
+    'restore-lost': { view: 'restore', data: { activeModel: { ...LOST_ACTIVE, restore: { status: 'none', message: null } } } },
     'restore-ok': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'restored', message: 'Restored your saved model, Gemma 4 E4B.' }) } },
     'resources-full': { view: 'resources', data: { resources: RESOURCES } },
     'resources-reading': { view: 'resources', data: { resources: { interval_ms: 1000, ready: false } } },

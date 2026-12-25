@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { PLACE_HUES } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
+import { lostModelShort, lostModelText } from '@webui/utils/lostModel';
 
 import type { RunModeId } from '@/api/client.types';
 import { useQueryClient } from '@tanstack/react-query';
@@ -109,12 +110,13 @@ export function RunModeChip(props: RunModeSheetOptions) {
     const { open, setOpen, queued, switchError, sheet } = useRunModeSheet(props);
     const active = useActiveModel({ poll: true }).data;
 
+    const lost = queued ? null : (active?.lost ?? null);
     const place = active ? placeOfActive(active) : null;
     const mode: RunModeId | null = activeRunMode(active);
     // A model whose place the PC can't say is named alone, with no word about where.
-    const unplaced = !mode && !!active?.model;
+    const unplaced = !mode && !!active?.model && !lost;
     const name = active?.display_name || active?.model || t.bare('runMode.noModel');
-    const label = mode ? t(`runMode.${mode}`) : unplaced ? name : t('runMode.unknown');
+    const label = lost ? lost.name : mode ? t(`runMode.${mode}`) : unplaced ? name : t('runMode.unknown');
     // A queued switch to the other mode is named by the mode; within a mode, by the model.
     const next = queued ? `${queued.mode !== mode ? t.bare(`runMode.${queued.mode}`) : isolate(queued.name, 'ltr')} ${t.bare('modelChip.next')}` : null;
     const notDownloaded = active?.downloaded === false;
@@ -122,22 +124,25 @@ export function RunModeChip(props: RunModeSheetOptions) {
         ? switchError.message
         : active?.config_error
           ? active.config_error
-          : notDownloaded
+          : lost
+            ? lostModelText(t, lost)
+            : notDownloaded
             ? t('modelChip.notDownloadedTitle', { name })
             : unplaced
               ? undefined
               : !mode
                 ? t('modelStatus.unknownPlace')
                 : `${isolate(name, 'ltr')} · ${place?.where === 'cloud' ? t('modelStatus.runsRemote', { name: place.name || t.bare('mobileApp.settings.privacy.cloudProvider') }) : t('modelStatus.runsHere')}`;
-    const spoken = unplaced ? t('mobileApp.runMode.modelOnly', { name: isolate(name, 'ltr') }) : t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
+    const spoken = lost ? `${t('mobileApp.runMode.modelOnly', { name: isolate(lost.name, 'ltr') })}, ${lostModelShort(t, lost)}` : unplaced ? t('mobileApp.runMode.modelOnly', { name: isolate(name, 'ltr') }) : t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
     return (
         <>
             <ControlChip
                 label={label}
                 place={next}
-                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : unplaced ? Bot : CircleHelp}
-                value={unplaced ? 'ltr' : undefined}
-                warning={notDownloaded || !!switchError}
+                icon={switchError || lost ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : unplaced ? Bot : CircleHelp}
+                value={unplaced || lost ? 'ltr' : undefined}
+                truncate={!!lost}
+                warning={notDownloaded || !!switchError || !!lost}
                 iconColor={mode ? hueColor(colors, PLACE_HUES[mode]) : undefined}
                 accessibilityHint={queued ? undefined : hint}
                 menu
