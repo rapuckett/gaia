@@ -60,3 +60,11 @@ describeNative('Screen content width', () => {
         expect(screen.getByTestId('screen-content').props.dataSet).toEqual({ contentWidth: 'full' });
     });
 });
+
+describeNative('Screen scrolling body', () => {
+    it.each(['none', 'avoid'] as const)('sits in a box that takes only the height the footer leaves (keyboard %s)', async (keyboard) => {
+        await render(<Screen scroll keyboard={keyboard} scrollTestID="body" footer={<Text>Actions</Text>}><Text>Body</Text></Screen>, { wrapper: wrap });
+        const box = screen.getByTestId('body').parent!;
+        expect(StyleSheet.flatten(box.props.style)).toEqual({ flex: 1, minHeight: 0 });
+    });
+});
