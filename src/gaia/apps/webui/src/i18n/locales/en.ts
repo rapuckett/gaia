@@ -3264,6 +3264,7 @@ export const enMessages = {
     'voice.turnFailed': "This turn didn't finish. The chat says why.",
     'voice.needsYou': 'I need your answer to the request on screen.',
     'voice.stopped': 'Stopped.',
+    'voice.lostSpeech': "I lost the connection while you were speaking. Please say that again.",
     'voice.quick.open': "Voice settings",
     'voice.quick.volume': "Volume",
     'voice.quick.speed': "Speed",

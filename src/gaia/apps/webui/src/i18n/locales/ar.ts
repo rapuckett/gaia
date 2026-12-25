@@ -3262,6 +3262,7 @@ const messages: Messages = {
     'voice.turnFailed': 'لم يكتمل هذا الدور. تجد السبب في المحادثة.',
     'voice.needsYou': 'أحتاج إلى ردك على الطلب المعروض على الشاشة.',
     'voice.stopped': 'توقف.',
+    'voice.lostSpeech': "فقدت الاتصال أثناء حديثك. من فضلك قلها مرة أخرى.",
     'voice.quick.open': "إعدادات الصوت",
     'voice.quick.volume': "مستوى الصوت",
     'voice.quick.speed': "السرعة",
