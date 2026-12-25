@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { Dimensions, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import type { ActiveModel, Session } from '@/api/client.types';
@@ -38,6 +38,15 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
 jest.mock('@/features/chat/header', () => ({ ChatHeader: () => null }));
 jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
+const mockPans: { activeOffsetY?: number; onUpdate(e: { translationY: number }): void; onDeactivate(e: { velocityY: number }): void }[] = [];
+jest.mock('react-native-gesture-handler', () => {
+    const actual = jest.requireActual('react-native-gesture-handler');
+    return {
+        ...actual,
+        GestureDetector: ({ children }: { children: unknown }) => children,
+        usePanGesture: (config: (typeof mockPans)[number]) => (mockPans.push(config), {}),
+    };
+});
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
@@ -284,6 +293,41 @@ describeNative('the cloud question for messages the phone sends', () => {
         await advance(POLLED_MS);
         expect(states('a')).toEqual(['A1:failed']);
         expect(pc.net).toEqual([]);
+    });
+
+    it('dragging the sheet down at rest is Cancel, also where the buttons are scrolled out of view', async () => {
+        const window = Dimensions.get('window');
+        const device = Dimensions.get('screen');
+        await act(async () => Dimensions.set({ window: { ...window, width: 320, height: 568 }, screen: { ...device, width: 320, height: 568 } }));
+        try {
+            const pc = await start();
+            await wrote({ a: ['A1'] });
+            await go('/chat/a');
+            pc.up = true;
+            await advance(POLLED_MS);
+            expect(asks()).toHaveLength(1);
+            for (const [box, height] of [['sheet-title-box', 210], ['sheet-footer', 185], ['sheet-content', 700]] as const)
+                await fireEvent(screen.getByTestId(box, HIDDEN), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height } } });
+            expect(within(screen.getByTestId('sheet-scroll', HIDDEN)).getByTestId('cloud-consent-continue', HIDDEN)).toBeTruthy();
+
+            const sheet = mockPans.filter((p) => p.activeOffsetY === 8).at(-1)!;
+            await act(async () => {
+                sheet.onUpdate({ translationY: 200 });
+                sheet.onDeactivate({ velocityY: 0 });
+            });
+            await advance(2_000);
+
+            expect(asks()).toEqual([]);
+            expect(screen.queryByTestId('cloud-consent-continue', HIDDEN)).toBeNull();
+            expect(states('a')).toEqual(['A1:failed']);
+            expect(screen.getByText(t('queue.notSentBare'), HIDDEN)).toBeTruthy();
+            await advance(POLLED_MS);
+            expect(asks()).toEqual([]);
+            expect(undecided()).toEqual([]);
+            expect(pc.net).toEqual([]);
+        } finally {
+            await act(async () => Dimensions.set({ window, screen: device }));
+        }
     });
 
     it("a new chat's first message goes back in the box when it is declined", async () => {

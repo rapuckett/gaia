@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -22,6 +22,8 @@ import { sheetStore, type SheetEntry } from './sheetStore';
 export const WIDE_BREAKPOINT = 600;
 const DISMISS_DISTANCE = 100;
 const DISMISS_VELOCITY = 900;
+/** With less than this share of the sheet's height left for a body that doesn't fit, the title and footer scroll with it. */
+const MIN_BODY_SHARE = 1 / 3;
 
 const SheetScopeContext = createContext<string | undefined>(undefined);
 /** What a sheet's content can scroll into view: a measured child, its top edge brought to the top of the sheet's body. */
@@ -108,7 +110,7 @@ function useBodyEdges() {
         const below = overflowing && offset < content - view - 1;
         setMore((was) => (was.above === above && was.below === below ? was : { above, below }));
     };
-    return { more, measure, scrolled: (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y }) };
+    return { at, more, measure, scrolled: (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y }) };
 }
 
 /** `covered`: another sheet is drawn over this one. `shaded`: that sheet is open, so its scrim darkens the screen and this one's steps back. */
@@ -118,13 +120,30 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const { more, measure, scrolled } = useBodyEdges();
+    const { at: edges, more, measure, scrolled } = useBodyEdges();
     const surface = colors.bgPrimary;
     const keyboardHeight = useKeyboardState((k) => (k.isVisible ? k.height : 0));
     // The keyboard pads the panel upward; cap it so its header stays below the status bar and the body scrolls.
     const maxHeight = Math.min(height * 0.9, height - keyboardHeight - insets.top - space.sm);
     const reduced = useReducedMotion();
     const content = useRef<ComponentRef<typeof View>>(null);
+    const wide = width >= WIDE_BREAKPOINT;
+    const hasTitleRow = !!(entry.title || (wide && entry.dismissible));
+    // Heights that are the same in either mode, so the choice can't flip back and forth.
+    const [sizes, setSizes] = useState<{ title?: number; content?: number; footer?: number }>({});
+    const size = (part: keyof typeof sizes) => (e: LayoutChangeEvent) => {
+        const h = e.nativeEvent.layout.height;
+        setSizes((was) => (was[part] === h ? was : { ...was, [part]: h }));
+    };
+    // Without the keyboard, which must not move a form's buttons.
+    const fullHeight = Math.min(height * 0.9, height - insets.top - space.sm);
+    const titleHeight = hasTitleRow ? sizes.title : 0;
+    const footerHeight = entry.footer ? sizes.footer : 0;
+    const bodyRoom = fullHeight - (wide ? 0 : insets.bottom + space.sm + 4 + space.xs) - (titleHeight ?? 0) - (footerHeight ?? 0);
+    const compact =
+        titleHeight !== undefined && footerHeight !== undefined && sizes.content !== undefined && bodyRoom < fullHeight * MIN_BODY_SHARE && sizes.content + space.lg > bodyRoom;
+    // The wide layout's title row holds the close button, so it stays put.
+    const titleScrolls = compact && !wide;
     const scrollHandle = useMemo<SheetScrollHandle>(
         () => ({
             scrollTo(target) {
@@ -132,14 +151,13 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                 if (!target || !inner) return;
                 target.measureLayout(
                     inner,
-                    (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: !reduced }),
+                    (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y + (titleScrolls ? (titleHeight ?? 0) : 0)), animated: !reduced }),
                     () => undefined,
                 );
             },
         }),
-        [reduced],
+        [reduced, titleScrolls, titleHeight],
     );
-    const wide = width >= WIDE_BREAKPOINT;
     const progress = useSharedValue(0);
     const drag = useSharedValue(0);
     const latest = useRef(entry);
@@ -165,6 +183,12 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         focus.current.placed = true;
         focusFirst();
     }, [focusFirst]);
+    // A title that moved into or out of the scroller is a new view: a focus already given to it is given again.
+    useEffect(() => {
+        if (!focus.current.done) return;
+        focus.current.done = false;
+        focusFirst();
+    }, [titleScrolls, focusFirst]);
     const onArrived = useCallback(() => {
         focus.current.arrived = true;
         focusFirst();
@@ -236,14 +260,8 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
             : { transform: [{ translateY: (1 - progress.value) * height + drag.value }] },
     );
 
-    const header = (
-        <View>
-            {wide ? null : (
-                <View style={{ alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs }}>
-                    <View testID="sheet-handle" style={{ width: 40, height: 4, borderRadius: radius.full, backgroundColor: colors.border }} />
-                </View>
-            )}
-            {entry.title || (wide && entry.dismissible) ? (
+    const titleRow = hasTitleRow ? (
+            <View testID="sheet-title-box" onLayout={size('title')}>
                 <Row gap="sm" justify="between">
                     <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
@@ -254,9 +272,26 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     </View>
                     {wide && entry.dismissible ? <IconButton icon={X} label={t('sp.closeShort')} variant="ghost" onPress={dismiss} /> : null}
                 </Row>
-            ) : null}
+            </View>
+    ) : null;
+
+    const header = (
+        <View>
+            {wide ? null : (
+                // A taller drag area once the title has scrolled away from it.
+                <View style={{ alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs, ...(titleScrolls ? { minHeight: 44, justifyContent: 'center' } : null) }}>
+                    <View testID="sheet-handle" style={{ width: 40, height: 4, borderRadius: radius.full, backgroundColor: colors.border }} />
+                </View>
+            )}
+            {titleScrolls ? null : titleRow}
         </View>
     );
+
+    const footer = entry.footer ? (
+        <View testID="sheet-footer" onLayout={size('footer')} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
+            {entry.footer}
+        </View>
+    ) : null;
 
     return (
         <ParentSheetContext.Provider value={entry.id}>
@@ -313,24 +348,34 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                             onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
                             onContentSizeChange={(_w, content) => {
                                 measure({ content });
-                                if (entry.scrollToEnd) scrollRef.current?.scrollToEnd({ animated: true });
+                                if (!entry.scrollToEnd) return;
+                                // The end of the body, not of the buttons that scroll below it.
+                                if (compact) scrollRef.current?.scrollTo({ y: Math.max(0, content - (footerHeight ?? 0) - edges.current.view), animated: true });
+                                else scrollRef.current?.scrollToEnd({ animated: true });
                             }}
                             keyboardShouldPersistTaps="handled"
                             style={{ flexGrow: 0, flexShrink: 1 }}
-                            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
                         >
-                            <View ref={content} collapsable={false} onLayout={entry.title ? undefined : onPlaced}>
-                                {entry.children}
+                            {titleScrolls ? titleRow : null}
+                            <View style={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
+                                <View
+                                    ref={content}
+                                    collapsable={false}
+                                    testID="sheet-content"
+                                    onLayout={(e) => {
+                                        size('content')(e);
+                                        if (!entry.title) onPlaced();
+                                    }}
+                                >
+                                    {entry.children}
+                                </View>
                             </View>
+                            {compact ? footer : null}
                         </ScrollView>
                         <EasedFade show={more.above} side="top" color={surface} testID="sheet-fade-start" />
                         <EasedFade show={more.below} side="bottom" color={surface} testID="sheet-fade" />
                     </View>
-                    {entry.footer ? (
-                        <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
-                            {entry.footer}
-                        </View>
-                    ) : null}
+                    {compact ? null : footer}
                 </Animated.View>
             </KeyboardAvoidingView>
         </View>
