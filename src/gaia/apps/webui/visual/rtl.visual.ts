@@ -13621,7 +13621,7 @@ for (const locale of ['ar', 'en']) {
 }
 
 
-const SKILL_LINK = 'https://github.com/michael-denyer/pstack-claude';
+const SKILL_LINK = 'https://github.com/example-org/garden-skills';
 const SKILL_LINK_PIN = `commit:${'4f2a9c1e'.repeat(5)}`;
 const linkSkill = (name: string, description: string, over: Record<string, unknown> = {}) => ({
     name, description, path: `skills/${name}`, has_code: false, permissions: [], permissions_unreadable: false, verdict: 'ALLOW',
@@ -13629,7 +13629,7 @@ const linkSkill = (name: string, description: string, over: Record<string, unkno
 });
 const SKILL_LINK_PREVIEW = {
     link: SKILL_LINK,
-    source: 'michael-denyer/pstack-claude',
+    source: 'example-org/garden-skills',
     pin: SKILL_LINK_PIN,
     warning: 'Skills from a link are written by someone else. A skill\'s instructions steer what GAIA does with your files, shell, and accounts, and a skill that ships code (tools.py or scripts/) runs that code on this PC. GAIA audits each skill and refuses anything the audit blocks, but an audit is not a guarantee. Only add skills from people you trust, and read what they do first.',
     skills: [
@@ -18193,6 +18193,14 @@ for (const locale of ['en', 'ar']) {
         });
         expect(footer, 'the code checkbox is squeezed beside the buttons').toEqual({ lines: expect.any(Number), above: true });
         expect(footer.lines).toBeLessThanOrEqual(2);
+        // The repo name is one left-to-right isolate that may wrap at its slash, and "None" has its own line.
+        const head = await page.locator('.skill-link-head').evaluate((el) => {
+            const found = el.querySelector(':scope > span')!.getBoundingClientRect();
+            const none = el.querySelector(':scope > button')!.getBoundingClientRect();
+            const source = el.querySelector(':scope > span bdi[dir="ltr"]');
+            return { source: source?.textContent, breaks: source?.querySelectorAll('wbr').length, ownLine: none.top >= found.bottom - 1 };
+        });
+        expect(head, 'the repo name is not isolated left to right, or None shares the count line').toEqual({ source: 'example-org/garden-skills', breaks: 1, ownLine: true });
         await shot(page, `cover390/skills-link-preview-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await expect(dialog).toBeVisible();
@@ -18209,6 +18217,9 @@ for (const locale of ['en', 'ar']) {
         await chip.click();
         await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
         await page.locator('.turn-changes').scrollIntoViewIfNeeded();
+        // "Commands ×2" is a heading line, not a list item with a bullet.
+        const bullets = await page.locator('.turn-changes-warning li:has(> details)').evaluateAll((els) => els.map((el) => getComputedStyle(el).listStyleType));
+        expect(bullets, 'the repeated-command line keeps its bullet').toEqual(['none']);
         await shot(page, `cover390/undo-footer-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
@@ -18231,6 +18242,15 @@ for (const locale of ['en', 'ar']) {
         await expect(details.locator('.turn-changes-detail')).toBeVisible();
         expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
         expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
+        // A refusal to overwrite is a warning (amber, like the footer note), and its paths break at their separators.
+        const tone = await message.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { color: getComputedStyle(el).color, amber: probe('--accent-yellow'), red: probe('--danger') };
+        });
+        expect(tone.color, 'the conflict refusal is not amber').toBe(tone.amber);
+        expect(tone.color).not.toBe(tone.red);
+        const paths = await details.locator('.turn-changes-detail').evaluate((el) => ({ breaks: el.querySelectorAll('wbr').length, wrap: getComputedStyle(el).overflowWrap, word: getComputedStyle(el).wordBreak }));
+        expect(paths, 'the raw paths break anywhere, not at their separators').toEqual({ breaks: 12, wrap: 'anywhere', word: 'normal' });
         await details.scrollIntoViewIfNeeded();
         await shot(page, `cover390/undo-conflict-${locale}`);
         expect(await c390Audit(page)).toEqual([]);

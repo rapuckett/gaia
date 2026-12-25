@@ -76,6 +76,11 @@
     word-break: break-all;
 }
 
+.turn-changes-warning ul.turn-changes-groups {
+    padding-inline-start: 0;
+    list-style: none;
+}
+
 .turn-changes-warning summary {
     cursor: pointer;
 }
@@ -94,6 +99,10 @@
 
 .turn-changes-message.is-error {
     color: var(--danger);
+}
+
+.turn-changes-message.is-warning {
+    color: var(--accent-yellow);
 }
 
 .changes-review.modal-panel {
@@ -133,6 +142,11 @@
     font-size: 12px;
     color: var(--text-muted);
     overflow-wrap: anywhere;
+}
+
+.turn-changes-details .turn-changes-detail {
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .turn-changes-details summary {
