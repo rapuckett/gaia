@@ -3059,6 +3059,7 @@ const messages: Messages = {
     'voice.error.settings_invalid.body': 'O serviço de voz do GAIA enviou configurações que esta versão não entende. Reinicie o GAIA. Se continuar acontecendo, salve um relatório de solução de problemas.',
     'voice.error.bad_request': 'A voz encontrou um problema',
     'voice.error.bad_request.body': 'Tente de novo. Se continuar acontecendo, relate no GitHub.',
+    'voice.refusal.leadIn': 'O modo de voz não foi iniciado:',
     'dictation.start': 'Ditar',
     'dictation.stop': 'Parar o ditado',
     'dictation.live': 'Ditando',

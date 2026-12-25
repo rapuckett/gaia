@@ -7,11 +7,31 @@ import { indexFailureText } from '../utils/documentLibrary.core';
 import { libraryNoticeId, libraryNoticeText, type LibraryNotice } from '../utils/libraryNotices.core';
 import { breakableAtFolders } from '../utils/breakableAtFolders';
 import { MarkedText, markLtr } from './MarkedText';
+import { VOICE_ERROR_TEXT } from '../voice/errors';
+import type { VoiceErrorCode } from '../voice/protocol';
 
 /** Under a repeated question that got no finished answer: nothing above it was replaced. */
 export function EarlierKeptNotice() {
     const t = useT();
     return <div className="earlier-kept-notice" role="note">{t('msg.earlierKept')}</div>;
+}
+
+const withStop = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
+/** After leaving a refused voice mode: why it didn't start, with the screen's own action to try again. */
+export function VoiceRefusalLine({ code, onAction }: { code: VoiceErrorCode; onAction?: () => void }) {
+    const t = useT();
+    const { title, action } = VOICE_ERROR_TEXT[code];
+    return (
+        <div className="voice-refusal-note" role="note" dir="auto">
+            <span>{t.compose((say) => `${say('voice.refusal.leadIn')} ${withStop(say(title))}`)}</span>
+            {action !== 'none' && onAction && (
+                <button type="button" className="voice-refusal-action" onClick={onAction}>
+                    {t(action === 'download' ? 'voice.download' : 'voice.retry')}
+                </button>
+            )}
+        </div>
+    );
 }
 
 /** One quiet line saying older turns left the model's view. */

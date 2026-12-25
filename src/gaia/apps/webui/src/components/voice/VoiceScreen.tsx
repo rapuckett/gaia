@@ -145,7 +145,7 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
     const bigRef = useRef<HTMLButtonElement>(null);
     const screenRef = useRef<HTMLDivElement>(null);
 
-    useEscapeToClose(true, closeVoice);
+    useEscapeToClose(true, () => closeVoice());
     useFocusTrap(screenRef, true);
     useEffect(() => { bigRef.current?.focus(); }, []);
 
@@ -242,7 +242,7 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
                         {ccButton}
                         <VoiceQuickSettings />
                         {!phone && (
-                            <button type="button" className="vs-tbtn" onClick={closeVoice} aria-label={t('voice.close')} title={t.hint(t('voice.close'), 'Esc')}>
+                            <button type="button" className="vs-tbtn" onClick={() => closeVoice()} aria-label={t('voice.close')} title={t.hint(t('voice.close'), 'Esc')}>
                                 <X size={16} />
                             </button>
                         )}
@@ -283,7 +283,7 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
                     )}
                     {big}
                     {phone && (
-                        <button type="button" className="vs-side" onClick={closeVoice} aria-label={t('voice.close')} title={t('voice.close')}>
+                        <button type="button" className="vs-side" onClick={() => closeVoice()} aria-label={t('voice.close')} title={t('voice.close')}>
                             <X size={20} />
                         </button>
                     )}

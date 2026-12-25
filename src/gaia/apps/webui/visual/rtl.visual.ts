@@ -16722,6 +16722,26 @@ for (const locale of ['en', 'ar']) {
         await checkVoice(page, locale, `voice-${locale}-error-mic-denied`);
     });
 
+    for (const [width, height, name] of [[390, 844, '390'], [1440, 900, '1440']] as const) {
+        if (locale === 'ar' && width === 1440) continue;
+        test(`voice mode, leaving a refusal keeps its reason in the chat (${locale}, ${name})`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, withVoice(locale, { micDenied: true }), 'dark');
+            if (width < 640) await hideClosedDrawer(page);
+            await page.locator('.composer-send.is-voice').click();
+            await expect(page.locator('.vs-error.is-mic_denied')).toBeVisible();
+            await page.keyboard.press('Escape');
+            const line = page.locator('.voice-refusal-note');
+            await expect(line).toBeVisible();
+            await expect(line).toHaveAttribute('role', 'note');
+            await expect(line.getByRole('button')).toBeVisible();
+            await expect(page.locator('.voice-screen')).toHaveCount(0);
+            await page.waitForTimeout(400);
+            await shot(page, `voice-esc-line-${locale}-${name}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+
     test(`dictation in the composer (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withVoice(locale));
         await page.locator('textarea').first().fill(locale === 'ar' ? 'ملاحظة للفريق:' : 'Note for the team:');
