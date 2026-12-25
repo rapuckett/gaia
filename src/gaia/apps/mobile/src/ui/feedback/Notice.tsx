@@ -7,6 +7,7 @@ import { useT } from '@/i18n/useT';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { IconButton } from '../controls/IconButton';
+import { PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 import type { Locked } from '../controls/locked';
 import { Spinner } from '../controls/Spinner';
 import { Check, CircleAlert, Info, TriangleAlert, X } from '../icons';
@@ -112,11 +113,10 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
         >
             {closeAbove ? (
                 <View style={{ gap: space.xs }}>
-                    <Row justify="between">
-                        {mark}
-                        {close}
-                    </Row>
+                    <View style={{ minHeight: PRESSABLE_MIN_SIZE, alignItems: 'flex-start', justifyContent: 'center' }}>{mark}</View>
                     {words}
+                    {/* After the words in the tree, so it is last in reading and Tab order. */}
+                    <View style={{ position: 'absolute', top: 0, end: 0 }}>{close}</View>
                 </View>
             ) : (
                 <Row gap="md" align="start">
