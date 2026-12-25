@@ -19516,11 +19516,11 @@ test('the German hyphen rule flags a word cut without a hyphen and accepts a sof
         document.querySelector('#hyphen-probe')?.remove();
         const el = document.createElement('p');
         el.id = 'hyphen-probe';
-        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:60px;overflow-wrap:anywhere;font-size:16px';
+        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:150px;overflow-wrap:anywhere;font-size:16px';
         el.textContent = t;
         document.body.append(el);
     }, text);
-    await probe('Benachrichtigungen');
+    await probe('Benachrichtigungen Benachrichtigungen');
     expect((await unhyphenatedBreaks(page, '#hyphen-probe')).length, 'a cut word is reported').toBeGreaterThan(0);
     await probe('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
     expect(await unhyphenatedBreaks(page, '#hyphen-probe'), 'a soft hyphen is a valid break').toEqual([]);
