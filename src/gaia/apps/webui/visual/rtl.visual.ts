@@ -254,8 +254,9 @@ const audit = async (page: Page): Promise<string[]> => {
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
-            if (cut && box.width < 40) {
-                problems.push(`text squeezed to ${Math.round(box.width)}px: ${label(el)}`);
+            const seenWidth = el.classList.contains('split-name-head') ? el.parentElement!.getBoundingClientRect().width : box.width;
+            if (cut && seenWidth < 40) {
+                problems.push(`text squeezed to ${Math.round(seenWidth)}px: ${label(el)}`);
             }
 
             // An English name cut off in rtl keeps its end and loses its start.
@@ -487,7 +488,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (node.parentElement?.closest('.md-p, .md-li') !== block || node.parentElement.closest('math')) continue;
-                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error');
+                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error, .attachment-link');
                 for (let i = 0; i < (node.textContent ?? '').length; i++) {
                     const range = document.createRange();
                     range.setStart(node, i);
@@ -1870,8 +1871,8 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withSentLongAttachment);
         const link = page.locator('.msg-user .attachment-link');
         await expect(link).toBeVisible();
-        // Shortened as the composer chip shortens it, never the whole name.
-        expect((await link.textContent())!.length).toBeLessThanOrEqual(33);
+        // Cut in the middle with "…" by width, so the extension is a part of its own that is never cut.
+        await expect(link.locator('.split-name-tail')).toHaveText(/\.\w+$/);
         await link.scrollIntoViewIfNeeded();
         const oneLine = async () => {
             const boxes = await page.evaluate(() => {
@@ -2136,7 +2137,7 @@ for (const locale of ['ar', 'en']) {
             // The closed sidebar drawer waits off screen at phone width; judge the menu.
             const menuProblems = (await audit(page)).filter((p) => !p.startsWith('popover opens scrolled') && (width > 500 || /popover|model|composer|scrolls sideways/.test(p)));
             expect(menuProblems).toEqual([]);
-            // A long Latin name keeps its first letter; the fade takes its right end, in either UI direction.
+            // A menu label wraps rather than being cut, and a long Latin name keeps its first letter in either UI direction.
             const name = menu.locator('.popover-item-title.is-model').filter({ hasText: 'Qwen3-4B-Instruct-2507' });
             const cut = await name.evaluate((el) => {
                 const box = el.getBoundingClientRect();
@@ -2145,11 +2146,12 @@ for (const locale of ['ar', 'en']) {
                 range.setEnd(el.firstChild as Node, 1);
                 const first = range.getBoundingClientRect();
                 const mask = getComputedStyle(el).maskImage;
-                return { overflows: el.scrollWidth > el.clientWidth, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
+                return { overflows: el.scrollWidth > el.clientWidth + 1, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
             });
             expect(cut.direction).toBe('ltr');
             expect(cut.firstLeft).toBeGreaterThanOrEqual(0);
-            expect(cut.mask).toContain('to right');
+            expect(cut.overflows, 'a menu label is cut instead of wrapping').toBe(false);
+            expect(cut.mask).toBe('none');
         });
     }
 }
@@ -5558,17 +5560,23 @@ test('a long folder path stays on its row and gives way to the folder name', asy
     const el = page.locator('.sp-item-path', { hasText: 'h-r6' });
     await expect(el).toBeVisible();
     const layout = await el.evaluate((node) => {
-        const text = document.createRange();
-        text.selectNodeContents(node);
+        const rects: DOMRect[] = [];
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            rects.push(...range.getClientRects());
+        }
         const name = node.parentElement!.querySelector('.sp-item-name')!;
         return {
-            lines: new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size,
-            clipped: node.scrollWidth > node.clientWidth,
+            lines: new Set(rects.map((r) => Math.round(r.top))).size,
+            tops: rects.map((r) => [Math.round(r.top), Math.round(r.left), Math.round(r.width)].join(':')).join(' '),
+            clipped: (node.querySelector('.split-name-head') ?? node).scrollWidth > (node.querySelector('.split-name-head') ?? node).clientWidth,
             nameCut: name.scrollWidth > name.clientWidth + 1,
             sameRow: Math.abs(name.getBoundingClientRect().top - node.getBoundingClientRect().top) < 6,
         };
     });
-    expect(layout.lines, 'the path wraps onto a second line').toBe(1);
+    expect(layout.lines, `the path wraps onto a second line: ${layout.tops}`).toBe(1);
     expect(layout.clipped, 'the path should be long enough to be cut short').toBe(true);
     expect(layout.nameCut, 'the folder name is cut instead of the path').toBe(false);
     expect(layout.sameRow, 'the path dropped below its name').toBe(true);
@@ -15252,7 +15260,7 @@ const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread rec
 
 for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
     for (const width of [320, 390]) {
-        test(`a long chat title fades out at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
+        test(`a long chat title ends in "…" at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
             await page.setViewportSize({ width, height: 700 });
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await p.route('**/api/sessions?*', async (route) => {
@@ -15270,17 +15278,14 @@ for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as 
                 return {
                     cut: el.scrollWidth > el.clientWidth + 1,
                     mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
-                    dir: style.direction,
+                    ellipsis: style.textOverflow,
                     insideHeader: box.left >= header.left - 1 && box.right <= header.right + 1,
                 };
             });
             expect(seen.cut, 'the fixture title must overflow').toBe(true);
             expect(seen.insideHeader, 'the title runs past the header').toBe(true);
-            expect(seen.mask, 'a cut title fades').not.toBe('none');
-            expect(seen.mask, 'the fade is at the end the text is cut').toMatch(seen.dir === 'rtl' ? /to left|270deg/ : /to right|90deg/);
-            // As long as the drawer rows' fade (2.5em), so the last visible letters are clearly dimmed.
-            const fade = Number(/calc\(100% - ([\d.]+)px\)/.exec(seen.mask)?.[1] ?? 0);
-            expect(fade, `the fade is ${fade}px, a hard-looking cut`).toBeGreaterThanOrEqual(32);
+            expect(seen.ellipsis, 'a cut title ends in "…"').toBe('ellipsis');
+            expect(seen.mask, 'a cut name has no fade').toBe('none');
             await shot(page, `chat-title-${locale}-${script}-${width}`);
         });
     }
