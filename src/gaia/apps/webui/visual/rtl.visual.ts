@@ -2276,6 +2276,43 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const width of [1440, 390]) {
+    for (const locale of ['ar', 'en']) {
+        test(`undo footer: the English gloss sits on its own line after the whole Arabic sentence (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+            const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+            await expect(chip).toBeVisible();
+            await chip.click();
+            const note = page.locator('.turn-changes');
+            if (locale === 'en') {
+                await expect(note.locator('.i18n-gloss')).toHaveCount(0);
+            } else {
+                for (const [host, own] of [['.turn-changes-warning .quiet-note-chip', ':scope > span > .i18n-gloss'], ['.turn-changes-warning .quiet-note-detail', ':scope > .i18n-gloss']]) {
+                    expect(await page.locator(host).locator(own).count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
+                    const box = await page.locator(host).evaluate((el, ownSelector) => {
+                        const g = el.querySelector(ownSelector)!;
+                        const range = document.createRange();
+                        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                        let sentenceBottom = 0;
+                        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                            if (g.contains(n) || n.parentElement?.closest('.turn-changes-groups')) continue;
+                            range.selectNodeContents(n);
+                            for (const r of range.getClientRects()) sentenceBottom = Math.max(sentenceBottom, r.bottom);
+                        }
+                        return { sentenceBottom, glossTop: g.getBoundingClientRect().top, block: getComputedStyle(g).display === 'block', text: g.textContent };
+                    }, own);
+                    expect(box.block, `${host} gloss is its own block`).toBe(true);
+                    expect(box.glossTop, `${host} gloss starts below the sentence's last line`).toBeGreaterThanOrEqual(box.sentenceBottom - 1);
+                    expect(box.text).toContain('commands');
+                }
+            }
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) await note.screenshot({ path: `${dir}/undo-gloss-${locale}-${width}.png` });
+        });
+    }
+}
+
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
 
 test('undo conflict: the raw server text waits behind Details (en, dark)', async ({ page }) => {
@@ -2903,6 +2940,80 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
             const wide = await content.evaluate((el) => [...el.children].filter((c) => c.getBoundingClientRect().width > el.clientWidth + 1).map((c) => c.className));
             expect(wide, 'wider than the phone').toEqual([]);
             expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        });
+    }
+}
+
+/** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
+const overlappingHitAreas = (page: Page, within = 'body', atLeast = 2): Promise<string[]> => page.evaluate(([within, atLeast]) => {
+    const boxes: { name: string; left: number; top: number; right: number; bottom: number }[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(`${within as string} :is(button, .toggle-switch, [role="button"], a)`)) {
+        const hit = getComputedStyle(el, '::after');
+        if (hit.content !== '""' || hit.position !== 'absolute') continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const own = getComputedStyle(el);
+        // A control fading out takes no taps.
+        if (own.position === 'static' || el.closest('.is-exiting') || own.pointerEvents === 'none') continue;
+        const left = r.left + parseFloat(own.borderLeftWidth) + parseFloat(hit.left);
+        const top = r.top + parseFloat(own.borderTopWidth) + parseFloat(hit.top);
+        const name = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
+        boxes.push({ name, left, top, right: left + parseFloat(hit.width), bottom: top + parseFloat(hit.height) });
+    }
+    const eps = 0.5;
+    const found: string[] = [];
+    for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (x > eps && y > eps) found.push(`${a.name} and ${b.name} overlap by ${x.toFixed(1)} x ${y.toFixed(1)} px`);
+        }
+    }
+    // A rule that finds no hit areas passes for the wrong reason.
+    if (boxes.length < (atLeast as number)) found.push(`only ${boxes.length} hit areas found, expected at least ${atLeast}`);
+    return found;
+}, [within, atLeast] as const);
+
+// A tap between two neighbors must land on the one it is nearest: their 44 px hit areas never overlap.
+for (const width of [390, 320]) {
+    for (const locale of ['en', 'ar']) {
+        test(`hit areas in the message box never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale, async (p) => {
+                await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                await withAgentPrograms(p, { current: 'gaiacpp' });
+            }, 'dark');
+            await expect(page.locator('main .composer-chip-agent')).toBeVisible();
+            expect(await page.locator('main .composer-chip, main .composer-row button').count()).toBeGreaterThan(2);
+            expect(await overlappingHitAreas(page)).toEqual([]);
+            await shot(page, `hit-areas-composer-${width}-${locale}`);
+            await page.locator('main .composer-input').fill(locale === 'ar' ? 'مرحبا' : 'Hello');
+            expect(await overlappingHitAreas(page)).toEqual([]);
+        });
+
+        test(`hit areas in an open chat's message box and replies never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                await withAgentPrograms(p, { current: 'gaiacpp' });
+            }, 'dark');
+            await expect(page.locator('main .composer-chip').first()).toBeVisible();
+            expect(await overlappingHitAreas(page)).toEqual([]);
+            await shot(page, `hit-areas-chat-${width}-${locale}`);
+        });
+
+        test(`hit areas in the settings switches never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale, withSettingsPanes, 'dark');
+            await page.locator('.sidebar-toggle').first().click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            for (const section of ['permissions', 'memory', 'general'] as const) {
+                await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.settings-pane .toggle-switch').first()).toBeVisible();
+                expect(await overlappingHitAreas(page, '[role="dialog"]', 1), section).toEqual([]);
+            }
         });
     }
 }
@@ -10444,13 +10555,26 @@ for (const [locale, scope, expected] of [
     });
 }
 
-for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
-    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+// An image with a long question and a long company name.
+const IMAGE_READER = 'Harbour Authority Tide Tables And Marine Forecasts';
+const LONG_IMAGE_CARD = {
+    request: {
+        tool: 'send_image_to_cloud', summary: `Send this image to ${IMAGE_READER}?`,
+        args: {
+            path: TITLE_LONG.replace('.md', '.png'), question: 'What does the error message say, and which row of the table is it about? '.repeat(8),
+            _risk_note: `${IMAGE_READER} gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.`,
+        },
+    },
+    title: /Harbour Authority Tide Tables And Marine Forecasts/,
+};
+
+for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']], ['image ', LONG_IMAGE_CARD]] as const) for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
+    test(`${name}approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
-        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
         await page.locator('textarea').first().fill('Go ahead');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
         const room = await page.evaluate(() => {
@@ -10461,7 +10585,7 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
             return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
         });
         const shots = process.env.GAIA_VISUAL_SHOTS;
-        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        await page.screenshot({ path: shots ? `${shots}/room-${name.trim()}${locale}-${width}-page.png` : info.outputPath(`room-${name.trim()}${locale}-${width}-page.png`) });
         expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
         expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
         // The body keeps some height, and none of its text shows below the button row.
@@ -11588,6 +11712,42 @@ for (const withNote of [true, false]) {
         expect(lastLine).toEqual({ scrolls: true, inside: true });
         await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}`);
     });
+}
+
+// An image GAIA opened: the PC words the card only in English.
+const IMAGE_CARDS = {
+    named: {
+        summary: 'Send this image to Fireworks AI?',
+        note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+        ar: 'هذه الصورة وما يسأله',
+        en: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+    },
+    unknown: {
+        summary: 'Send this image to a model outside GAIA?',
+        note: "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it. Your answer covers images for the rest of this reply.",
+        ar: 'لا يستطيع',
+        en: "GAIA can't tell whether your PC reads this image itself or sends it to a cloud model.",
+    },
+} as const;
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const [reader, card] of Object.entries(IMAGE_CARDS)) {
+        test(`the card for an image GAIA opened reads in the UI's language, ${reader} (${locale})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c-image', summary: card.summary,
+                args: { path: '/Users/you/shots/checkout-error.png', question: 'What does the error message say?', _risk_note: card.note },
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('what went wrong at checkout');
+            await page.keyboard.press('Enter');
+            const risk = page.locator('.perm-card-risk');
+            await expect(risk).toContainText(card[locale]);
+            await expect(page.getByTestId('perm-image-question')).toContainText('What does the error message say?');
+            if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
+            expect(await audit(page)).toEqual([]);
+            await shot(page, `permission-image-${reader}-${locale}`);
+        });
+    }
 }
 
 // Fast and light, a web read that hands another address to a site: the card says so, and names no folder.

@@ -7,7 +7,7 @@ import { useNavigation } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { HeaderTag, IconButton, Row, Spacer, Stack, Text, useHeaderTag } from '@/ui';
+import { HeaderRow, HeaderTag, IconButton, Row, Spacer, Stack, Text, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Menu } from '@/ui/icons';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
@@ -45,12 +45,12 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
                 {menu || tag || end || signShown ? (
-                    <Row gap="sm">
+                    <HeaderRow role={false}>
                         {menu}
                         <HeaderTag />
                         <Spacer />
                         {trailing}
-                    </Row>
+                    </HeaderRow>
                 ) : null}
                 {titleNode ?? titleText}
             </Stack>
@@ -58,7 +58,7 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
     }
     return (
         <Stack paddingX="lg" paddingY="sm">
-            <Row gap="sm" accessibilityRole="header">
+            <HeaderRow>
                 {menu}
                 <HeaderTag />
                 {titleNode ? (
@@ -69,7 +69,7 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
                     <Stack flex={1} />
                 )}
                 {trailing}
-            </Row>
+            </HeaderRow>
         </Stack>
     );
 }

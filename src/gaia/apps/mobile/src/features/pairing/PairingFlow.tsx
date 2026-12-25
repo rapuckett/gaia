@@ -7,7 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { Button, Card, Icon, Notice, NumberMarker, Presence, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
+import { Button, Card, HeaderRow, Icon, Notice, NumberMarker, Presence, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
 import { CircleAlert, Clock, Monitor, Smartphone, Wifi } from '@/ui/icons';
 
 import { TryDemo } from '../demo/TryDemo';
@@ -594,7 +594,7 @@ function Page({
             banner={null}
             keyboard="avoid"
             scroll
-            header={up ? <Stack paddingX="lg" paddingY="sm"><Row>{up}</Row></Stack> : undefined}
+            header={up ? <Stack paddingX="lg" paddingY="sm"><HeaderRow role={false}>{up}</HeaderRow></Stack> : undefined}
             footer={
                 footer ? (
                     <Stack gap="sm">

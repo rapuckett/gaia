@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextvars
 import io
+import json
 import re
 import threading
 from pathlib import Path
@@ -279,6 +280,30 @@ def _auto(handler):
 
 def _granted(handler):
     handler.call_is_granted = lambda *_a, **_k: True
+
+
+# The app words the card from these exact lines (permissionTitles.core.test.ts).
+_CARDS = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "image_consent_cases.json").read_text(
+        encoding="utf-8"
+    )
+)["cards"]
+
+
+@pytest.mark.parametrize("case", _CARDS, ids=lambda c: str(c["shown"]))
+def test_the_card_is_worded_as_the_app_reads_it(picture, case):
+    handler = SSEOutputHandler()
+    handler.answers_confirmations = True
+    handler.confirm_timeout_seconds = 0.1
+    _Agent(handler, _reader(CLOUD))._send_answer(
+        case["provider"], Path(picture), "word?"
+    )
+    events = []
+    while not handler.event_queue.empty():
+        events.append(handler.event_queue.get_nowait())
+    [card] = [e for e in events if e and e["type"] == "permission_request"]
+    assert card["summary"] == case["summary"]
+    assert card["args"]["_risk_note"] == case["note"]
 
 
 @pytest.mark.parametrize("setting", [_preapprove, _full_access, _auto, _granted])
