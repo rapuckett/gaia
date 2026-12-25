@@ -48,6 +48,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from gaia.agents.base.tool_grants import reserved_args_refusal
+from gaia.agents.base.tool_names import resolve_tool_call
+
 from .action_mapper import map_gaia_tool_call_to_action_request
 from .adapter import GaiaGovernanceAdapter
 from .config import GovernanceCallback, GovernanceConfig, GovernanceReviewer
@@ -119,13 +122,15 @@ class GovernedAgentMixin:
         if adapter is None:
             return super()._execute_tool(tool_name, tool_args)  # type: ignore[misc]
 
-        # HIGH-2 fix: resolve the canonical tool name BEFORE governance so
-        # risk tags keyed to the canonical name (e.g. ``mcp_time_get_current_time``)
-        # cannot be bypassed by the LLM calling the unprefixed alias
-        # (e.g. ``get_current_time``). Falls through to the raw name when
-        # the base Agent does not expose a resolver.
-        canonical = self._resolve_canonical_tool_name(tool_name)
-        action = self._build_action_request(canonical, tool_args)
+        # The review shows these arguments, so the reserved names are refused first.
+        reserved = reserved_args_refusal(tool_name, tool_args)
+        if reserved:
+            return reserved
+
+        # Resolved once, as dispatch resolves it, so the tags, the card and the
+        # run are all about the same tool.
+        tool_name, tool_args = self._resolve_call(tool_name, tool_args)
+        action = self._build_action_request(tool_name, tool_args)
         decision = adapter.govern_action(action)
         self._invoke_callback(tool_name, tool_args, action, decision)
 
@@ -175,30 +180,26 @@ class GovernedAgentMixin:
 
     # ---- internals --------------------------------------------------------
 
-    def _resolve_canonical_tool_name(self, tool_name: str) -> str:
-        """Return the canonical tool name if the base Agent can resolve it.
+    def _resolve_call(self, tool_name: str, tool_args: Any) -> tuple[str, Any]:
+        """The tool and arguments this call runs, read as dispatch reads them.
 
-        GAIA's ``Agent._resolve_tool_name`` maps unprefixed aliases
-        (e.g. ``get_current_time``) to registry keys
-        (e.g. ``mcp_time_get_current_time``). Governance must key on the
-        canonical name or risk tags can be trivially bypassed.
+        Risk tags are keyed on registered names, so a call by another spelling
+        (``get_current_time`` for ``mcp_time_get_current_time``) must be judged
+        under the name that runs.
         """
-        resolver = getattr(self, "_resolve_tool_name", None)
-        if callable(resolver):
-            try:
-                resolved = resolver(tool_name)  # pylint: disable=not-callable
-                if resolved:
-                    return resolved
-            except LookupError:
-                pass  # Tool not in registry — fall through to raw name.
-            except Exception:  # pylint: disable=broad-exception-caught
-                logger.warning(
-                    "governance: _resolve_tool_name raised unexpectedly for %r; "
-                    "falling back to raw name — canonical tag lookup may be incomplete",
-                    tool_name,
-                    exc_info=True,
-                )
-        return tool_name
+        try:
+            name, args, _ = resolve_tool_call(self, tool_name, tool_args)
+            return name, args
+        except LookupError:
+            pass  # Not a registered tool: judged under the name as sent.
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.warning(
+                "governance: resolving %r raised unexpectedly; judging it under "
+                "the name as sent, so its risk tags may not all apply",
+                tool_name,
+                exc_info=True,
+            )
+        return tool_name, tool_args
 
     def _build_action_request(
         self, tool_name: str, tool_args: dict[str, Any]
@@ -220,13 +221,16 @@ class GovernedAgentMixin:
             },
         )
 
-    @staticmethod
-    def _lookup_tool_fn(tool_name: str) -> Any | None:
-        """Return the registered tool function, or None if absent.
+    def _lookup_tool_fn(self, tool_name: str) -> Any | None:
+        """Return the function this agent runs for *tool_name*, or None if absent.
 
-        Read through GAIA's tool registry so we can inspect
-        ``__gaia_governance__`` attributes placed by :func:`govern`.
+        Read so we can inspect ``__gaia_governance__`` attributes placed by
+        :func:`govern`. The agent's own registry comes first: another agent may
+        have registered a different tool under the same name.
         """
+        own = (getattr(self, "_tools_registry", None) or {}).get(tool_name)
+        if own:
+            return own.get("function")
         try:
             from gaia.agents.base.tools import _TOOL_REGISTRY  # type: ignore
         except ImportError:

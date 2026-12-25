@@ -47,9 +47,9 @@ describe('a connector tool permission card', () => {
         expect(screen.getByRole('alertdialog')).not.toHaveTextContent('mcp_tide_tide_height');
     });
 
-    it('says only the arguments the server gets on its line, the tool being on its row', () => {
+    it('lists only the arguments the server gets, the tool being on its row', () => {
         show();
-        expect(screen.getByRole('alertdialog')).toHaveTextContent('harbour: Whitby');
+        expect([...screen.getByTestId('perm-other-args').children].map((el) => el.textContent)).toEqual(['harbour', 'Whitby']);
         expect(screen.getByRole('alertdialog')).not.toHaveTextContent('tide height');
     });
 

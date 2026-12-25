@@ -1442,10 +1442,16 @@ TEST(AgentTelemetry, ToolCallArgumentsAreMaskedInTheTelemetryAndTheStepLog) {
     // Nested in an array, and placed past where long strings are clipped.
     const json args = {{"a", 1}, {"b", 2}, {"notes", json::array({"plain words", "key " + token})},
                        {"zlong", std::string(5000, 'y') + " " + token}};
-    mock.pushResponse(call("c1", "add", args.dump()));
+    mock.pushResponse(call("c1", "take_notes", args.dump()));
     mock.pushResponse(answer("done"));
     ResilienceAgent agent(cfgFor(mock));
     agent.initForTest();
+    agent.toolRegistry().registerTool(
+        "take_notes", "Keep notes", [](const json&) -> json { return json{{"status", "ok"}}; },
+        {{"a", ToolParamType::INTEGER, true, "First"},
+         {"b", ToolParamType::INTEGER, true, "Second"},
+         {"notes", ToolParamType::ARRAY, true, "Notes"},
+         {"zlong", ToolParamType::STRING, true, "Long text"}});
     std::string stepArgs;
     agent.setStepLogger([&](const json& step) {
         if (step.value("kind", "") == "tool") stepArgs = step.value("args", "");
@@ -4039,15 +4045,27 @@ protected:
                 return json{{"status", "ok"}};
             },
             {{"s", ToolParamType::INTEGER, true, "Seconds"}});
-        for (const char* name : {"bash_execute", "wait_for_condition", "index_codebase", "other_tool"}) {
+        const auto param = [](const char* name, ToolParamType type, bool required = false) {
+            return ToolParameter{name, type, required, name};
+        };
+        // The same parameters as the real tools, so a call they would refuse is refused here.
+        const std::map<std::string, std::vector<ToolParameter>> recorded = {
+            {"bash_execute",
+             {param("command", ToolParamType::STRING, true), param("timeout_ms", ToolParamType::INTEGER),
+              param("description", ToolParamType::STRING)}},
+            {"wait_for_condition",
+             {param("command", ToolParamType::STRING, true), param("working_directory", ToolParamType::STRING),
+              param("timeout", ToolParamType::INTEGER), param("poll_interval", ToolParamType::INTEGER)}},
+            {"index_codebase", {param("path", ToolParamType::STRING), param("timeout", ToolParamType::INTEGER)}},
+            {"other_tool", {param("timeout", ToolParamType::INTEGER)}}};
+        for (const auto& [tool, params] : recorded) {
             toolRegistry().registerTool(
-                name, "Records its arguments",
-                [this, name](const json& args) -> json {
+                tool, "Records its arguments",
+                [this, name = tool](const json& args) -> json {
                     argsOf[name] = args;
                     return json{{"status", "ok"}};
                 },
-                {{"timeout_ms", ToolParamType::INTEGER, false, "Deadline in ms"},
-                 {"timeout", ToolParamType::INTEGER, false, "Deadline in seconds"}});
+                params);
         }
     }
 };

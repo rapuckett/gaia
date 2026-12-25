@@ -354,6 +354,14 @@ struct ToolInfo {
     /// Arguments that only title the call for a person (a command's "description").
     /// The tool ignores them, and an approval or a no is remembered without them.
     std::vector<std::string> displayOnlyArgs;
+
+    /// True when a call may use names `parameters` doesn't list, as with **kwargs in Python.
+    /// Otherwise such a call is refused before anyone is asked.
+    bool takesOtherArgs = false;
+
+    /// Other names models use for a parameter, read as that parameter:
+    /// {"max_results", "num_results"}. The parameter's own name wins when both are sent.
+    std::map<std::string, std::string> argAliases;
 };
 
 // ---- LLM Usage Statistics ----

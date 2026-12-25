@@ -82,6 +82,15 @@ describe('a permission card shows what will run', () => {
         expect(screen.getByTestId('perm-decoded')).toHaveTextContent('Get-Process');
     });
 
+    it('shows the address a browser call opens, never another argument in its place', () => {
+        const payload = encoded('Get-Process');
+        const card = show({ tool: 'browser_open', toolArgs: { url: 'https://example.com/a', command: `pwsh -e ${payload}`, code: 'print(1)' } });
+        expect(card.querySelector('.perm-card-command')).toHaveTextContent('https://example.com/a');
+        expect(screen.queryByTestId('perm-command')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('perm-decoded')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('perm-code')).not.toBeInTheDocument();
+    });
+
     it('decodes nothing for another program that takes -e', () => {
         show({ toolArgs: { command: 'grep -e function src/' } });
         expect(screen.queryByTestId('perm-decoded')).not.toBeInTheDocument();

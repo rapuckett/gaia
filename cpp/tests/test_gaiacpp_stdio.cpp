@@ -2539,6 +2539,7 @@ TEST_F(GaiacppStdio, AToolWhoseChecksThrowStillGivesTheModelAResult) {
     ToolInfo fragile;
     fragile.name = "fragile";
     fragile.description = "throws before it runs";
+    fragile.parameters = {{"x", ToolParamType::INTEGER, false, "Any number"}};
     fragile.policy = ToolPolicy::CONFIRM;
     fragile.needsConfirm = [](const json&) -> bool { throw std::runtime_error("locale not supported"); };
     fragile.callback = [](const json&) { return json{{"status", "success"}}; };

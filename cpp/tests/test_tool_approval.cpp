@@ -524,6 +524,7 @@ TEST(PreApprove, IsRefusedForAToolGrantedPerScope) {
     ToolRegistry r;
     int runs = 0;
     ToolInfo shell = confirmTool("bash_execute", &runs);
+    shell.parameters = {{"command", ToolParamType::STRING, true, "Command"}};
     shell.grantScope = [](const json& args) { return "cmd:" + args.value("command", std::string()); };
     r.registerTool(shell);
     try {

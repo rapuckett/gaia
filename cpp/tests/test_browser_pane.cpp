@@ -2344,11 +2344,12 @@ TEST(BrowserPaneLoginHandoffTest, WaitForLoginDefaultReturnsImmediatelyAndPasses
     const auto forcedWaitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now() - startForcedWait).count();
 
-    EXPECT_EQ(forcedWaitRes.value("status", ""), "ok");
-    EXPECT_TRUE(forcedWaitRes.value("paused_for_login", false));
-    EXPECT_FALSE(forcedWaitRes.value("resumed", true));
-    EXPECT_EQ(pauseCalls.load(), 2);
-    EXPECT_EQ(listCalls.load(), 2);
+    // A made-up wait is refused, and no wait or hand-off starts.
+    EXPECT_EQ(forcedWaitRes.value("error_type", ""), "invalid_arguments") << forcedWaitRes.dump();
+    EXPECT_EQ(forcedWaitRes.value("executed", true), false);
+    EXPECT_FALSE(forcedWaitRes.contains("paused_for_login")) << forcedWaitRes.dump();
+    EXPECT_EQ(pauseCalls.load(), 1);
+    EXPECT_EQ(listCalls.load(), 1);
     EXPECT_LT(forcedWaitMs, 1000);
 
     std::error_code ec;

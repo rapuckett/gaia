@@ -33,9 +33,9 @@ function EditDiff({ lines, style }: { lines: string[]; style: RunStyle }) {
 }
 
 /** The file content a write will save, or the lines an edit will change, as they will land. */
-export function ChangePreview({ args }: { args: Record<string, unknown> }) {
+export function ChangePreview({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
     const t = useT();
-    const change = fileChange(args);
+    const change = fileChange(tool, args);
     if (!change) return null;
     // A character that hides or reorders text would make the preview read unlike the file.
     const path = typeof args.file_path === 'string' ? args.file_path : typeof args.path === 'string' ? args.path : '';

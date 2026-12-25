@@ -291,6 +291,75 @@ TEST(GaiaAgentTest, ThePromptAnswersSettledFactsAndLooksUpWhatChanges) {
         << search->second.description;
 }
 
+// Every tool of gaiacpp's own, registered again with a callback that only records the call.
+struct RecordedTools {
+    ToolRegistry registry;
+    json got;
+
+    explicit RecordedTools(const std::map<std::string, ToolInfo>& tools) {
+        for (const auto& [name, tool] : tools) {
+            ToolInfo copy = tool;
+            copy.policy = ToolPolicy::ALLOW;
+            copy.enabled = true;
+            copy.validateArgs.reset();
+            copy.callback = [this](const json& args) {
+                got = args;
+                return json{{"status", "success"}};
+            };
+            registry.registerTool(std::move(copy));
+        }
+    }
+
+    static json requiredArgs(const ToolInfo& tool) {
+        json args = json::object();
+        for (const auto& param : tool.parameters) {
+            if (!param.required) continue;
+            switch (param.type) {
+                case ToolParamType::INTEGER:
+                case ToolParamType::NUMBER: args[param.name] = 1; break;
+                case ToolParamType::BOOLEAN: args[param.name] = true; break;
+                case ToolParamType::ARRAY: args[param.name] = json::array(); break;
+                case ToolParamType::OBJECT: args[param.name] = json::object(); break;
+                default: args[param.name] = "x";
+            }
+        }
+        return args;
+    }
+};
+
+TEST(GaiaAgentTest, EveryToolRefusesAnArgumentItDoesNotTake) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    GaiaAgent::Options o = optionsFor(w);
+    o.webTools = true;
+    GaiaAgent agent(cfgFor(mock), o);
+    RecordedTools tools(agent.toolRegistry().allTools());
+    ASSERT_GT(tools.registry.size(), 20u);
+    for (const auto& [name, tool] : tools.registry.allTools()) {
+        json args = RecordedTools::requiredArgs(tool);
+        tools.got = json();
+        EXPECT_EQ(tools.registry.executeTool(name, args).value("status", ""), "success") << name;
+        args["not_an_argument"] = "x";
+        tools.got = json();
+        const json refused = tools.registry.executeTool(name, args);
+        EXPECT_EQ(refused.value("error", "").rfind("Unexpected argument(s) for " + name + ": not_an_argument.", 0), 0u)
+            << name << ": " << refused.dump();
+        EXPECT_TRUE(tools.got.is_null()) << name;
+    }
+}
+
+TEST(GaiaAgentTest, WebSearchReadsMaxResultsAsNumResults) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    GaiaAgent::Options o = optionsFor(w);
+    o.webTools = true;
+    GaiaAgent agent(cfgFor(mock), o);
+    RecordedTools tools(agent.toolRegistry().allTools());
+    EXPECT_EQ(tools.registry.executeTool("web_search", {{"query", "gaia"}, {"max_results", 3}}).value("status", ""),
+              "success");
+    EXPECT_EQ(tools.got, (json{{"query", "gaia"}, {"num_results", 3}}));
+}
+
 // A link the user gives is opened with web_fetch, not looked for on disk or curled (#10843).
 TEST(GaiaAgentTest, ThePromptOpensAGivenLinkWithWebFetchFirst) {
     Workdir w;
