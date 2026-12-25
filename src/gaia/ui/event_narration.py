@@ -177,6 +177,7 @@ _SALIENT_ARG_KEYS = (
 #: small — the generic deriver is the contract, this is the exception list.
 _NARRATION_OVERRIDES = {
     "trust_project_folder": "Asking to trust this folder",
+    "send_image_to_cloud": "Asking to send an image",
     "list_skills": "Checking your installed skills",
     "list_directory": "Listing folder contents",
     "browse_directory": "Listing folder",

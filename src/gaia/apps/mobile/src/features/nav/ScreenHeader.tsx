@@ -7,7 +7,7 @@ import { useNavigation } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { IconButton, Row, Spacer, Stack, Text } from '@/ui';
+import { HeaderTag, IconButton, Row, Spacer, Stack, Text, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Menu } from '@/ui/icons';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
@@ -31,6 +31,7 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
     const permanent = useIsPermanentDrawer();
     const drawerPresent = useDrawerPresent();
     const largeText = useLargeText();
+    const tag = useHeaderTag();
     const menu = permanent || !drawerPresent ? null : <IconButton icon={Menu} variant="raised" label={t('sidebar.open')} onPress={() => navigation.openDrawer()} />;
     const signShown = useUnreachableSignStore((s) => s.shown);
     const trailing = (
@@ -43,9 +44,10 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
     if (largeText && (titleNode || titleText)) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                {menu || end || signShown ? (
+                {menu || tag || end || signShown ? (
                     <Row gap="sm">
                         {menu}
+                        <HeaderTag />
                         <Spacer />
                         {trailing}
                     </Row>
@@ -58,6 +60,7 @@ export function ScreenHeader({ title, titleNode, end, signInEnd = false }: { tit
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
                 {menu}
+                <HeaderTag />
                 {titleNode ? (
                     <Stack flex={1}>{titleNode}</Stack>
                 ) : title ? (

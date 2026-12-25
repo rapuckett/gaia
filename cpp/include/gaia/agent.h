@@ -443,6 +443,12 @@ public:
     /// answer; skipped when the model's id, its server or an earlier read already settles it.
     void settleModelPlace(const AgentConfig& cfg);
 
+    /// Stricter than provenLocal, for a question that must not be skipped on a guess: true only when the
+    /// server's catalog lists cfg's model with a recipe that runs on the server's own machine. Asks the
+    /// server if it hasn't been read. An address on this machine or a declared id proves nothing here: a
+    /// proxy can listen on loopback and answer to any name.
+    bool listedLocal(const AgentConfig& cfg);
+
     /// The window cfg's model gets on a hosted provider when nobody chose one: the window
     /// the server's catalogue lists for it, else kHostedDefaultWindow, capped by the user's
     /// max_context_tokens. The catalogue is asked once per model (gaia::hostedContextWindow).

@@ -433,6 +433,7 @@ class ChatRequest(BaseModel):
     document_ids: Optional[List[str]] = None
     stream: bool = True   # SSE streaming by default
     replace_from: Optional[int] = None  # id of the question this one asks again
+    images_allowed: Optional[List[str]] = None  # providers already let read images (phone)
 
 class ChatResponse(BaseModel):
     """Non-streaming response from POST /api/chat/send."""
@@ -1442,6 +1443,13 @@ Deleting a chat deletes its copies.
     good only when the new answer finishes. If the turn is refused, fails, is
     stopped, or the server closes, they come back with the same ids, and the
     repeated question carries `retry_of`.
+
+    A turn that reaches the server from a phone or over mobile access asks
+    before an image GAIA opens goes to a model not proven to run on this PC: a
+    `permission_request` for `send_image_to_cloud`. `images_allowed` lists the
+    providers the user already agreed to (at most 64, for example
+    `["fireworks"]`, or `"<provider>@local_network"` for a server they added),
+    for this turn only. It is ignored for a turn from the PC, which never asks.
 
     **Streaming response** (SSE events):
 

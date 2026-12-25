@@ -68,7 +68,7 @@ describeNative('Research in the composer', () => {
         expect(await screen.findByRole('switch', { name: /^Research\./, checked: false, ...opts })).toBeTruthy();
     });
 
-    it('a retired agent leaves the row disabled, with the reason in words', async () => {
+    it('a retired agent leaves the row off, and a tap gives the reason in words', async () => {
         const queryClient = new QueryClient();
         function Retired() {
             const research = useResearch('chat-1', 'Read-only: this chat used a retired agent.');
@@ -86,8 +86,8 @@ describeNative('Research in the composer', () => {
             </SafeAreaProvider>,
         );
         await fireEvent.press(screen.getByTestId('composer-attach', opts));
-        expect(await screen.findByText('Not available for this chat: Read-only: this chat used a retired agent.', opts)).toBeTruthy();
         await fireEvent.press(row());
+        expect(await screen.findByText('Not available for this chat: Read-only: this chat used a retired agent.', opts)).toBeTruthy();
         expect(useResearchStore.getState().research['chat-1']).toBeFalsy();
     });
 

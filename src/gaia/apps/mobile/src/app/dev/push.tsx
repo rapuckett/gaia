@@ -30,6 +30,7 @@ export default function PushGalleryRoute() {
                             refusal="send_token: must be 32 bytes of base64url"
                             onTurnOn={() => setLast('turn on')}
                             onOpenSettings={() => setLast('open settings')}
+                            onPair={() => setLast('pair')}
                         />
                     ) : null}
                     {only === 'explainer' || refused
@@ -39,7 +40,7 @@ export default function PushGalleryRoute() {
                                   <Text role="caption" tone="muted">
                                       {state}
                                   </Text>
-                                  <PushSettingsRowView state={state} onTurnOn={() => setLast(`${state}: turn on`)} onOpenSettings={() => setLast(`${state}: open settings`)} />
+                                  <PushSettingsRowView state={state} onTurnOn={() => setLast(`${state}: turn on`)} onOpenSettings={() => setLast(`${state}: open settings`)} onPair={() => setLast(`${state}: pair`)} />
                               </Stack>
                           ))}
                 </Stack>

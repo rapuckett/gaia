@@ -5038,6 +5038,13 @@ TEST_F(GaiacppSidecar, MalformedBodiesAndUnknownRoutesGet4xxAndTheServerKeepsSer
         {R"({"query":"hi","run_id":"r1","context":[],"vision_model":7})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"vision_unavailable":""})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"vision_model":"m","vision_unavailable":"none"})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":null})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":true})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":null}})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{}})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":"yes"}})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":true,"allowed_model":7}})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":true,"provider_name":[]}})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"reasoning_effort":""})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"reasoning_effort":3})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"ctx_size":512})", 422},
@@ -5102,6 +5109,7 @@ TEST_F(GaiacppSidecar, VersionAdvertisesTheOneShotFieldsWithoutClaimingContract2
         ASSERT_TRUE(v.contains("capabilities")) << path << " " << r->body;
         EXPECT_EQ(v["capabilities"]["one_shot_fields"].get<std::vector<std::string>>(), want) << path;
         EXPECT_EQ(v["capabilities"]["vision_model"], true) << path;
+        EXPECT_EQ(v["capabilities"]["image_consent"], true) << path;
         EXPECT_EQ(v["capabilities"]["reasoning_effort"], true) << path;
         EXPECT_EQ(v["capabilities"]["ctx_size"], true) << path;
         EXPECT_EQ(v["capabilities"]["turns_complete"], true) << path;
@@ -5492,6 +5500,190 @@ TEST_F(GaiacppSidecar, WithNoModelToReadImagesThePictureGoesNowhereAndTheUserIsT
     EXPECT_NE(said.find("isn't downloaded"), std::string::npos) << said;
     EXPECT_NE(said.find("Manage downloads"), std::string::npos) << said;
     EXPECT_NE(said.find("Tell the user this"), std::string::npos) << said;
+}
+
+// ---- image_consent: a turn started on a phone asks before a cloud model gets an image ----
+
+class ImageConsentTurn : public GaiacppSidecar {
+protected:
+    void SetUp() override {
+        GaiacppSidecar::SetUp();
+        pic_ = work_ / "pic.png";
+        fs::copy_file(fs::path(GAIA_TEST_FIXTURES_DIR) / "tiny.png", pic_);
+        mock().setModelsList(R"({"data":[
+            {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
+            {"id":"Gemma-4-E4B-it-GGUF","recipe":"llamacpp","labels":["vision"]}]})");
+    }
+    std::string look(const std::string& question = "What word is it?") const {
+        return toolReply("analyze_image", {{"path", pic_.string()}, {"question", question}});
+    }
+    json turnBody(const std::string& reader = "venice.reader") const {
+        return {{"session_id", "chat-consent"},
+                {"allowed_paths", json::array({work_.string()})},
+                {"vision_model", reader},
+                {"image_consent", {{"required", true}, {"allowed_model", nullptr}, {"provider_name", "Venice AI"}}}};
+    }
+    int imagesSent() {
+        int n = 0;
+        for (const auto& req : modelRequests()) n += req.dump().find("data:image/") != std::string::npos ? 1 : 0;
+        return n;
+    }
+    // The card shows, a no to it holds, and no image goes out.
+    void expectAskedAndDenied(const std::string& run, const json& body) {
+        Turn t(port_, queryBody(run, "What does the picture say?", body));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << "nobody was asked: " << t.describe();
+        EXPECT_EQ(card->value("action", ""), "send_image_to_cloud");
+        ASSERT_TRUE(decide(run, "deny", card->value("confirm_id", "")));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 1) << t.describe();
+        EXPECT_EQ(imagesSent(), 0) << t.describe();
+    }
+    fs::path pic_;
+};
+
+TEST_F(ImageConsentTurn, TheCardNamesWhoGetsTheImageAndOffersNoAlways) {
+    mock().pushResponse(look());
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(look("What color is it?"));
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(answerReply("It says APPLE."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-consent", "What does the picture say?", turnBody()));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ(card->value("action", ""), "send_image_to_cloud");
+    EXPECT_EQ(card->value("summary", ""), "Send this image to Venice AI?");
+    EXPECT_EQ((*card)["args"], (json{{"path", pic_.string()}, {"question", "What word is it?"}}));
+    EXPECT_EQ((*card)["prompt_context"].value("risk_note", ""),
+              "Venice AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this "
+              "reply.");
+    EXPECT_EQ((*card)["needs_person"], true);
+    for (const char* lasting : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(card->contains(lasting)) << card->dump();
+    }
+    EXPECT_EQ(imagesSent(), 0) << "sent before the answer";
+    ASSERT_TRUE(decide("run-consent", "allow", card->value("confirm_id", "")));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(t.events(), "final")) << t.describe();
+    EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 1) << "one yes covers the reply: " << t.describe();
+    EXPECT_EQ(imagesSent(), 2);
+}
+
+TEST_F(ImageConsentTurn, ALocalReaderOrAnEarlierYesShowsNoCard) {
+    for (int i = 0; i < 2; ++i) {
+        mock().pushResponse(look());
+        mock().pushResponse(reply("APPLE"));
+        mock().pushResponse(answerReply("It says APPLE."));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json agreed = turnBody();
+    agreed["image_consent"]["allowed_model"] = "venice.reader";
+    int run = 0;
+    for (const json& body : {turnBody("Gemma-4-E4B-it-GGUF"), agreed}) {
+        Turn t(port_, queryBody("run-quiet-" + std::to_string(++run), "What does the picture say?", body));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+        EXPECT_EQ(imagesSent(), run) << t.describe();
+    }
+}
+
+TEST_F(ImageConsentTurn, StopWhileTheCardIsUpSendsNothing) {
+    mock().pushResponse(look());
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-stop", "What does the picture say?", turnBody()));
+    ASSERT_TRUE(t.waitType("needs_confirmation")) << t.describe();
+    const auto cancel = send("POST", "/v1/gaia/query/run-stop/cancel", bearer());
+    ASSERT_TRUE(cancel && cancel->status == 200);
+    ASSERT_TRUE(t.waitDone(seconds(30))) << t.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(t.events(), "final")) << t.describe();
+    EXPECT_EQ(imagesSent(), 0) << t.describe();
+}
+
+TEST_F(ImageConsentTurn, FullAccessDoesNotAnswerIt) {
+    mock().pushResponse(answerReply("hi"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn hello(port_, queryBody("run-hello", "hello", turnBody()));
+    ASSERT_TRUE(hello.waitDone()) << hello.describe();
+    const auto on = send("POST", "/v1/gaia/sessions/chat-consent/bypass", bearer(), R"({"enabled":true})");
+    ASSERT_TRUE(on && on->status == 200);
+    mock().pushResponse(look());
+    mock().pushResponse(answerReply("I couldn't see it."));
+    ASSERT_NO_FATAL_FAILURE(expectAskedAndDenied("run-full", turnBody()));
+}
+
+TEST_F(ImageConsentTurn, AutoApproveToolsDoesNotAnswerIt) {
+    mock().pushResponse(look());
+    mock().pushResponse(answerReply("I couldn't see it."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar({{"GAIA_AUTO_APPROVE_TOOLS", std::string("1")}}));
+    ASSERT_NO_FATAL_FAILURE(expectAskedAndDenied("run-auto", turnBody()));
+}
+
+TEST_F(ImageConsentTurn, SkipPermissionsDoesNotAnswerItAndTheRunSaysWhyItStopped) {
+    mock().pushResponse(look());
+    mock().pushResponse(answerReply("could not"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json body = turnBody();
+    body.erase("session_id");
+    body["skip_permissions"] = true;
+    Turn t(port_, queryBody("run-skip", "What does the picture say?", body));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_EQ(imagesSent(), 0) << t.describe();
+    const std::string said = t.events().back().value("answer", "");
+    EXPECT_NE(said.find("before sending an image to a model outside this computer"), std::string::npos) << said;
+    EXPECT_EQ(said.find("install"), std::string::npos) << said;
+}
+
+TEST_F(ImageConsentTurn, AnAlwaysAnswerIsOnlyThatReplysYes) {
+    for (int i = 0; i < 2; ++i) {
+        mock().pushResponse(look());
+        if (i == 0) mock().pushResponse(reply("APPLE"));
+        mock().pushResponse(answerReply("Done."));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    {
+        Turn t(port_, queryBody("run-always-1", "What does the picture say?", turnBody()));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+        ASSERT_TRUE(decide("run-always-1", "always", card->value("confirm_id", "")));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        EXPECT_EQ(imagesSent(), 1);
+    }
+    Turn t(port_, queryBody("run-always-2", "And now?", turnBody()));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << "an always answer carried into the next turn: " << t.describe();
+    ASSERT_TRUE(decide("run-always-2", "deny", card->value("confirm_id", "")));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_EQ(imagesSent(), 1);
+}
+
+TEST_F(ImageConsentTurn, NoAnswerInTimeSendsNothingAndSaysSo) {
+    mock().pushResponse(look());
+    mock().pushResponse(answerReply("I couldn't see it."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar({{"GAIA_CONFIRM_TIMEOUT_MS", std::string("200")}}));
+    Turn t(port_, queryBody("run-late", "What does the picture say?", turnBody()));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_TRUE(t.waitEvent([](const json& e) {
+        return e.value("message", "") == "No answer in 200 ms, so the image wasn't sent.";
+    })) << t.describe();
+    EXPECT_EQ(imagesSent(), 0);
+}
+
+// The turn after a phone's, from the computer itself, names no consent: read as before the field existed.
+TEST_F(ImageConsentTurn, WithoutTheFieldACloudReaderIsUsedUnasked) {
+    mock().pushResponse(answerReply("hi"));
+    mock().pushResponse(look());
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(answerReply("It says APPLE."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn phone(port_, queryBody("run-phone", "hello", turnBody()));
+    ASSERT_TRUE(phone.waitDone()) << phone.describe();
+    json body = turnBody();
+    body.erase("image_consent");
+    Turn t(port_, queryBody("run-pc", "What does the picture say?", body));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+    EXPECT_EQ(imagesSent(), 1);
 }
 
 TEST_F(GaiacppSidecar, OneShotFieldsBesideASessionOrOfTheWrongTypeAre422) {

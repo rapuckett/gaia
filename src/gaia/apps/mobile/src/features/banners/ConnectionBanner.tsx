@@ -9,7 +9,6 @@ import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat, openNewChat } from '@/features/nav/navigation';
-import { useLookingAround } from '@/features/pairing/NeedsPc';
 import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useAnnounce } from '@/platform/useAnnounce';
@@ -58,7 +57,7 @@ function BannerDetails({ text }: { text: string }) {
     );
 }
 
-/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well. Looking around with no PC, nothing: pairing waits in the drawer. */
+/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well. */
 export function ConnectionBanner({ hideServerDown = false }: { /** Settings carries the model server's state in its own pane, so no server-down card sits above it. */ hideServerDown?: boolean } = {}) {
     const t = useT();
     const client = useGaiaClient();
@@ -89,8 +88,6 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const saveFailed = useSaveFailedStore((s) => Object.keys(s.retries).length > 0);
-    const lookingAround = useLookingAround();
-    if (lookingAround) return null;
     if (!banner && !alert && !saveFailed) return null;
     const action = !banner
         ? undefined
