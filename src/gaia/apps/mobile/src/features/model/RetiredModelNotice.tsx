@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { isolate } from '@webui/i18n/registry';
+import { glossParts, isolate } from '@webui/i18n/registry';
 import { sameModelId, shortModelName } from '@webui/utils/modelList.core';
 
 import { useActiveModel, useProviderModels } from '@/data';
@@ -56,19 +56,29 @@ export function RetiredModelNotice() {
 
     const displayName = (id: string) =>
         (active?.model && sameModelId(active.model, id) ? active.display_name : null) ?? listed?.find((m) => sameModelId(m.id, id))?.display_name ?? null;
-    // The sentence in pieces, so an id with no name can be set in mono inside it.
-    const pieces = from && to ? t('model.retired.moved', { from: '\u0001', to: '\u0002' }).split(/([\u0001\u0002])/) : [];
-    const model = (id: string, key: number) => {
-        const name = displayName(id);
-        if (name) return isolate(name, 'ltr');
+    const lastPart = (id: string) => {
         const last = shortModelName(id);
-        const cut = last.length > 32 ? `${last.slice(0, 16)}\u2026${last.slice(-12)}` : last;
-        return (
+        return last.length > 32 ? `${last.slice(0, 16)}\u2026${last.slice(-12)}` : last;
+    };
+    const plain = (id: string) => isolate(displayName(id) ?? lastPart(id), 'ltr');
+    const mono = (id: string, key: string) =>
+        displayName(id) ? (
+            plain(id)
+        ) : (
             <Text key={key} role="label" tone="secondary" mono>
-                {isolate(cut, 'ltr')}
+                {plain(id)}
             </Text>
         );
-    };
+    // The sentence in pieces, so an id with no name can be set in mono inside it. An English gloss stays one string, which Text sets apart.
+    const sentence = from && to ? t('model.retired.moved', { from: '\u0001', to: '\u0002' }) : '';
+    const body =
+        from && to
+            ? (glossParts(sentence) ?? [{ text: sentence, gloss: false }]).map((part, i) =>
+                  part.gloss
+                      ? part.text.replace('\u0001', plain(from)).replace('\u0002', plain(to))
+                      : part.text.split(/([\u0001\u0002])/).map((piece, j) => (piece === '\u0001' ? mono(from, `${i}.${j}`) : piece === '\u0002' ? mono(to, `${i}.${j}`) : piece)),
+              )
+            : null;
 
     return (
         <Presence show={show}>
@@ -87,7 +97,7 @@ export function RetiredModelNotice() {
                     testID="retired-model-notice"
                 >
                     <Text role="label" tone="secondary">
-                        {pieces.map((piece, i) => (piece === '\u0001' ? model(from, i) : piece === '\u0002' ? model(to, i) : piece))}
+                        {body}
                     </Text>
                 </Notice>
             ) : null}

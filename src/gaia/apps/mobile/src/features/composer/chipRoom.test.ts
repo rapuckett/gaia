@@ -109,7 +109,8 @@ describe('a lost model in a narrow row', () => {
         expect(collapsedChips(row, 400)).toEqual([]);
         expect(collapsedChips(row, 360)).toEqual(['meter']);
         expect(collapsedChips(row, 260)).toEqual(['meter', 'meterWord']);
-        expect(modelRoom(row, 260)).toBe(260 - 40 - CHIP_GAP);
+        // The lone "41%" is still a 44 pt target.
+        expect(modelRoom(row, 260)).toBe(260 - 44 - CHIP_GAP);
     });
 
     it('leaves a row that fits as it was, with room for the whole name', () => {

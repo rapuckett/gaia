@@ -16,6 +16,8 @@ export const ICON_ONLY_WIDTH = 36;
 /** The context meter's bar and its gap; without it the meter is its percentage alone. */
 export const METER_BAR_WIDTH = 48;
 
+/** A chip's touch target, which a lone percentage is narrower than. */
+const TOUCH_WIDTH = 44;
 const widthIn = (full: Partial<Record<RoomId, number>>, id: RoomId): number | undefined => {
     const w = full[id];
     return w === undefined || w <= 0 ? undefined : w;
@@ -35,7 +37,7 @@ function rowWidth(full: Partial<Record<RoomId, number>>, collapsed: readonly Roo
             if (id === 'internetOff') return sum + ((collapsed.includes('internetOffShort') ? width('internetOffShort') : undefined) ?? width(id) ?? 0);
             if (id === 'model') return sum + ((placed ? width('place') : width('model')) ?? 0);
             if (!collapsed.includes(id)) return sum + (width(id) ?? 0);
-            if (id === 'meter') return sum + (collapsed.includes('meterWord') ? (width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
+            if (id === 'meter') return sum + (collapsed.includes('meterWord') ? Math.max(TOUCH_WIDTH, width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
             return sum + ICON_ONLY_WIDTH;
         }, 0) +
         CHIP_GAP * Math.max(0, present.length - 1 - (collapsed.includes('spend') ? 1 : 0))
