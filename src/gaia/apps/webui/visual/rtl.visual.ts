@@ -19443,7 +19443,8 @@ for (const width of [1440, 390]) {
                 const editor = page.locator('.msg-edit-input');
                 await expect(editor).toBeFocused();
                 const edit = page.locator('.msg-edit');
-                await edit.locator('.msg-edit-actions .btn-primary').click();
+                // Playwright treats aria-disabled as not enabled; a person can tap it, so force the click.
+                await edit.locator('.msg-edit-actions .btn-primary').click({ force: true });
                 const line = edit.locator('.tap-reason');
                 await expect(line).toHaveText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
                 await expectReasonLine(line, edit, width);
@@ -19470,7 +19471,7 @@ for (const width of [1440, 390]) {
             test('Reset chat model when nothing is customized', async ({ page }) => {
                 await openModelPage(page, locale, { theme: 'dark' });
                 const card = page.locator('.run-mode-card[data-run-mode="local"]');
-                await card.locator('.run-mode-card-actions .btn-secondary').last().click();
+                await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
                 const line = card.locator('.tap-reason');
                 await expect(line).toHaveText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
                 await expectReasonLine(line, card, width);
