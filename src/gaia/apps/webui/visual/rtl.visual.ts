@@ -7217,7 +7217,12 @@ for (const locale of ['ar', 'en']) {
     test(`Local only blocks cloud model picker (${locale})`, async ({ page }) => {
         await openModelPage(page, locale, { localOnly: true });
         const cloud = page.getByRole('radio', { name: /Fireworks AI/ });
-        await expect(cloud).toBeDisabled();
+        // The tab stays a focusable button, greyed; a tap opens its page, which says why and offers no key form.
+        await expect(cloud).toBeEnabled();
+        await expect(cloud).toHaveClass(/is-disabled/);
+        await cloud.click();
+        await expect(page.locator('.settings-error[role="alert"]')).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
         await shot(page, `model-${locale}-local-only-blocked`);
         expect(await audit(page)).toEqual([]);
     });
@@ -19912,6 +19917,197 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+/** Fields whose placeholder is cut off, or whose Latin run in Arabic text isn't isolated. */
+const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
+    const paint = document.createElement('canvas').getContext('2d')!;
+    const out: string[] = [];
+    for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')) {
+        const type = (field as HTMLInputElement).type;
+        if (['checkbox', 'radio', 'hidden', 'range', 'file'].includes(type) || field.value) continue;
+        const box = field.getBoundingClientRect();
+        if (!box.width || !box.height || getComputedStyle(field).visibility === 'hidden') continue;
+        const hint = field.placeholder;
+        const s = getComputedStyle(field);
+        const ph = getComputedStyle(field, '::placeholder');
+        paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
+        const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
+        const need = paint.measureText(hint.replace(/[\u2066-\u2069]/g, '')).width;
+        const id = `${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''}`;
+        if (need > room + 1 && !(field instanceof HTMLTextAreaElement && field.rows > 1)) out.push(`${id} cut off (${Math.round(need)}px in ${Math.round(room)}px): "${hint}"`);
+        const outside = hint.replace(/\u2066[^\u2069]*\u2069/g, '').replace(/GAIA/g, '');
+        if (/[\u0600-\u06ff]/.test(hint) && /[A-Za-z]{2,}/.test(outside) && field.dir !== 'ltr') out.push(`${id} has a Latin run not isolated: "${hint}"`);
+    }
+    return out;
+});
+
+/** Which side of its field a placeholder sits on, read off the painted pixels; null when it spans the field. */
+const inkSide = (page: Page, shot: Buffer): Promise<'left' | 'right' | null> => page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    // Stay inside the border and its rounded corners: scan the middle band, clear of the edges.
+    const inset = Math.min(24, Math.floor(c.width / 8));
+    const rows = [Math.floor(c.height * 0.3), Math.ceil(c.height * 0.7)];
+    const at = (x: number, y: number) => (y * c.width + x) * 4;
+    const bg = [px[at(inset, rows[0])], px[at(inset, rows[0]) + 1], px[at(inset, rows[0]) + 2]];
+    let left = -1;
+    let right = -1;
+    for (let x = inset; x < c.width - inset; x++) {
+        for (let y = rows[0]; y <= rows[1]; y++) {
+            const i = at(x, y);
+            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 40) { if (left < 0) left = x; right = x; break; }
+        }
+    }
+    if (left < 0) return null;
+    const gapLeft = left - inset;
+    const gapRight = c.width - inset - 1 - right;
+    return Math.abs(gapLeft - gapRight) < 12 ? null : gapLeft < gapRight ? 'left' : 'right';
+}, shot.toString('base64'));
+
+/** A placeholder and a value typed in the same script start on the same side of the field. */
+async function placeholderSideProblems(page: Page): Promise<string[]> {
+    await page.addStyleTag({ content: '* { caret-color: transparent !important; }' });
+    const out: string[] = [];
+    const fields = page.locator('input[placeholder]:visible, textarea[placeholder]:visible');
+    for (let i = 0; i < await fields.count(); i++) {
+        const field = fields.nth(i);
+        const info = await field.evaluate((el: HTMLInputElement) => ({
+            skip: !!el.value || el.readOnly || el.disabled || ['checkbox', 'radio', 'range', 'file', 'password'].includes(el.type),
+            hint: el.placeholder, id: `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`,
+        }));
+        if (info.skip) continue;
+        await field.scrollIntoViewIfNeeded();
+        const before = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement, text) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, text);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }, /[\u0600-\u06ff]/.test(info.hint.replace(/\u2066[^\u2069]*\u2069/g, '')) ? '\u0645\u0645' : 'MM');
+        const after = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, '');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (before && after && before !== after) out.push(`${info.id}: the placeholder sits ${before} but typing starts ${after}: "${info.hint}"`);
+    }
+    return out;
+}
+
+const placeholderProblems = async (page: Page): Promise<string[]> => [...await placeholderFit(page), ...await placeholderSideProblems(page)];
+
+for (const locale of ['en', 'de', 'ar']) {
+    test.describe(`placeholders fit at 390 (${locale})`, () => {
+        test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 390, height: 844 }); });
+        const settingsButton = (page: Page) => page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first();
+        const toSidebar = async (page: Page) => { await page.locator('.sidebar-toggle').click(); };
+        const nav = (page: Page, key: 'sidebar.schedules' | 'sidebar.documents') =>
+            page.locator('.sb-nav-item').filter({ hasText: translateBare(locale, key) }).click();
+
+        test('new chat composer', async ({ page }) => {
+            await open(page, '', locale);
+            await expect(page.locator('.new-chat textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('chat composer', async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await expect(page.locator('main textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('documents', async ({ page }) => {
+            await open(page, '', locale);
+            await toSidebar(page);
+            await nav(page, 'sidebar.documents');
+            await expect(page.locator('.path-input').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('schedules', async ({ page }) => {
+            await open(page, '', locale, (p) => withSchedules(p));
+            await toSidebar(page);
+            await nav(page, 'sidebar.schedules');
+            await page.locator('.schedule-lead .btn-primary').click();
+            await expect(page.locator('.schedule-nl-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        const panes: SettingsSection[] = ['general', 'features', 'permissions', 'notifications', 'privacy', 'advanced', 'developer', 'model', 'messaging', 'connectors', 'skills'];
+        for (const section of panes) {
+            test(`settings ${section}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); });
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+                await page.locator('.settings-disclosure:not([open]) > summary, .settings-more:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page)).toEqual([]);
+            });
+        }
+
+        // Dark shots of the fields this rule fixed, for a person to read.
+        const fixed: Array<[SettingsSection, string, string]> = [
+            ['skills', 'skills-link', 'settings.skills.link.placeholder'],
+            ['messaging', 'bot-token', 'settings.messaging.tokenPlaceholder'],
+            ['model', 'custom-model', ''],
+            ['advanced', 'server-key', 'settings.server.keyOptional'],
+        ];
+        for (const [section, name, key] of fixed) {
+            test(`dark shot: ${name}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); await withModelPage(p, MODEL_LIST, SETUP_PLAN); }, 'dark');
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
+                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
+                const el = handle.asElement();
+                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                await el!.scrollIntoViewIfNeeded();
+                const dir = process.env.GAIA_VISUAL_SHOTS;
+                if (dir) await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+            });
+        }
+
+        test('settings model: every provider tab and the add form', async ({ page }) => {
+            await open(page, '', locale, (p) => withModelPage(p, MODEL_LIST, SETUP_PLAN));
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'model');
+            const tabs = page.locator('.provider-tab');
+            await expect(tabs.first()).toBeVisible();
+            for (let i = 0; i < await tabs.count(); i++) {
+                await tabs.nth(i).click();
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page), `provider tab ${i}`).toEqual([]);
+            }
+        });
+
+        test('settings connectors: a keyed server and an account form', async ({ page }) => {
+            const slack = {
+                id: 'mcp-slack', display_name: 'Slack', type: 'mcp_server', description: 'Read channels, threads, and DMs in your Slack workspace.',
+                configured: false, configurable: true, enabled: true, mcp_env_keys: ['SLACK_MCP_XOXB_TOKEN'], oauth_setup_fields: [],
+                config_fields: [{ key: 'SLACK_MCP_XOXB_TOKEN', label: 'Slack bot token', kind: 'secret', required: true, placeholder: 'xoxb-…' }],
+            };
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p, [...(CONNECTORS as Array<{ display_name?: string }>).filter((c) => c.display_name !== 'Slack'), slack]); });
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'connectors');
+            await expect(page.locator('.connector-tile').first()).toBeVisible();
+            await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+            await page.locator('.connector-tile-header', { hasText: 'Slack' }).click();
+            await expect(page.locator('.mcp-key-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+    });
+}
+
 // ── Silent taps, batch 3 ─────────────────────────────────────────────────────
 
 const setupRailStep = (page: Page, locale: string, key: 'setup.plan.step') =>
@@ -20074,6 +20270,19 @@ for (const locale of ['en', 'ar']) {
                 expect(field!.text, `"${example}" fits in its field`).toBeLessThanOrEqual(field!.room + 1);
             }
             await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
+            expect(await placeholderSideProblems(page)).toEqual([]);
+            // Their examples start on the form's start edge, the same as the fields around them.
+            for (const example of examples) {
+                const side = await inkSide(page, await form.locator(`input[placeholder="${example}"]`).screenshot());
+                expect(side, `"${example}" starts on the ${locale === 'ar' ? 'right' : 'left'}`).toBe(locale === 'ar' ? 'right' : 'left');
+            }
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) {
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-empty.png` });
+                const typed = form.locator('input[placeholder]');
+                for (let i = 0; i < await typed.count(); i++) await typed.nth(i).fill(['alpha', 'person:x', '2026-01-02'][i % 3]);
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-typed.png` });
+            }
             await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
         });
     });
