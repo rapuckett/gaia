@@ -25,16 +25,25 @@ export type FileChange =
     | { kind: 'append'; text: string }
     | { kind: 'edit'; lines: string[] };
 
-/** What a file write or edit will leave on disk, from the call's arguments; null for any other call. */
-export function fileChange(args: Record<string, unknown>): FileChange | null {
-    if (typeof args.old_content === 'string' && typeof args.new_content === 'string') {
+const EDIT_TOOLS: ReadonlySet<string> = new Set(['edit_file', 'file_edit', 'edit_python_file']);
+const WRITE_TOOLS: ReadonlySet<string> = new Set(['write_file', 'file_write', 'write_python_file', 'write_markdown_file']);
+
+/** What a file write or edit will leave on disk; null for any other tool, whatever its arguments are called. */
+export function fileChange(tool: string | undefined, args: Record<string, unknown>): FileChange | null {
+    if (EDIT_TOOLS.has(tool ?? '') && typeof args.old_content === 'string' && typeof args.new_content === 'string') {
         return { kind: 'edit', lines: editLines(args.old_content, args.new_content) };
     }
-    if (typeof args.content === 'string' && (typeof args.file_path === 'string' || typeof args.path === 'string')) {
+    if (WRITE_TOOLS.has(tool ?? '') && typeof args.content === 'string' && (typeof args.file_path === 'string' || typeof args.path === 'string')) {
         // An append keeps the file and adds these lines at its end: not what a write replaces.
         return { kind: args.append === true ? 'append' : 'write', text: args.content };
     }
     return null;
+}
+
+/** The arguments the preview of `change` shows; an `append` that isn't a yes or no is left to be listed. */
+export function changeArgs(change: FileChange, args: Record<string, unknown>): string[] {
+    if (change.kind === 'edit') return ['old_content', 'new_content'];
+    return typeof args.append === 'boolean' ? ['content', 'append'] : ['content'];
 }
 
 /** The edit as diff lines: `-` removed, `+` added, ` ` unchanged context. */

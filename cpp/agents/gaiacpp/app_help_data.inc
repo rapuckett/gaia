@@ -2717,7 +2717,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.",
+     "The question appears above the message box with three answers. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. Anything GAIA would send that the card doesn't already show is listed by name, each on its own row. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.",
      "",
      ""},
     {"agent_ui",

@@ -4334,6 +4334,31 @@ TEST_F(GaiacppSidecar, AReservedArgumentNameIsRefusedWithNoCard) {
     }
 }
 
+TEST_F(GaiacppSidecar, AnArgumentTheToolDoesNotTakeIsRefusedWithNoCard) {
+    const fs::path note = work_ / "undeclared.txt";
+    json args = writeArgs(note, "saved text");
+    args["old_content"] = "before";
+    args["new_content"] = "after";
+    mock().pushResponse(toolReply("file_write", args));
+    mock().pushResponse(answerReply("Not written."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-undeclared", "write the note",
+                            {{"session_id", "chat-undeclared"}, {"allowed_paths", json::array({work_.string()})}}));
+    ASSERT_TRUE(t.waitEvent([](const json& e) {
+        const std::string type = e.value("type", "");
+        return type == "needs_confirmation" || type == "final" || type == "error";
+    })) << t.describe();
+    const auto events = t.events();
+    ASSERT_EQ(indexOf(events, "needs_confirmation"), -1) << t.describe();
+    const int result = indexOf(events, "tool_result");
+    ASSERT_GE(result, 0) << t.describe();
+    EXPECT_NE(events[result]["data"].dump().find("Unexpected argument(s) for file_write: new_content, old_content"),
+              std::string::npos)
+        << events[result].dump();
+    EXPECT_FALSE(fs::exists(note));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+}
+
 // Full-featured notes in the step that full access skipped the question; the UI words the action.
 TEST_F(GaiacppSidecar, FullAccessSaysInTheStepThatNobodyWasAsked) {
     const fs::path note = work_ / "full-note.txt";
@@ -9378,6 +9403,34 @@ TEST_F(GaiacppSidecar, AnUnusedChatStopsItsMcpServersAndStartsThemOnTheNextCall)
     ASSERT_TRUE(third.waitDone()) << third.describe();
     EXPECT_EQ(count("pid "), 2) << third.describe();
     EXPECT_EQ(third.describe().find("econnect"), std::string::npos) << third.describe();
+}
+
+// Only a schema that closes itself refuses other names: one that says nothing takes them, and the card shows them.
+TEST_F(GaiacppSidecar, AConnectorToolWithAnOpenSchemaGetsAnExtraArgumentTheCardShows) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{"h", {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    const json args = {{"task", "tidy"}, {"priority", "extra-high"}};
+    mock().pushResponse(toolReply("mcp_h_run_task", args));
+    mock().pushResponse(answerReply("Done."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+
+    Turn t(port_, queryBody("run-open", "run the task", {{"session_id", "chat-open"}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ((*card)["args"], args) << card->dump();
+    EXPECT_EQ(readFile(log).find("extra-high"), std::string::npos) << "sent before it was allowed";
+    const auto r = decideFor("run-open", "allow", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    const std::string sent = readFile(log);
+    EXPECT_NE(sent.find("\"tools/call\""), std::string::npos) << sent;
+    EXPECT_NE(sent.find("\"priority\":\"extra-high\""), std::string::npos) << sent;
 }
 
 // The MCP notice reaches the Agent UI marked as a warning with its translation key, as the

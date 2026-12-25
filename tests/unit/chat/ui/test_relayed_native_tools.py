@@ -753,6 +753,35 @@ def test_index_document_path_arg_is_mapped_to_file_path():
     )
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"path": "used.md", "file_path": "ignored.md"},
+        {"file_path": "ignored.md", "path": "used.md"},
+    ],
+)
+def test_the_path_gaiacpp_uses_is_shown_as_the_file(call):
+    assert as_flagship_call("file_write", call) == (
+        "write_file",
+        {"file_path": "used.md", "path": "ignored.md"},
+    )
+
+
+def test_index_document_with_both_names_leads_with_the_one_the_python_agent_uses():
+    call = {"path": "ignored.md", "file_path": "used.md"}
+    assert as_flagship_call("index_document", call) == ("index_document", call)
+
+
+def test_a_search_count_is_read_under_either_name():
+    for call, count in (
+        ({"max_results": 5}, 5),
+        ({"num_results": 2, "max_results": 9}, 2),
+        ({"num_results": None, "max_results": 9}, 9),
+    ):
+        name, args = as_flagship_call("web_search", {"query": "tides", **call})
+        assert (name, args) == ("search_web", {"query": "tides", "num_results": count})
+
+
 def test_relayed_generate_image_produces_inline_media_card_and_output(
     tmp_path, monkeypatch
 ):
