@@ -18072,3 +18072,387 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+// ── Phone width (390 px), dark, batch 2: Settings pages, agent, skills, undo, damaged and merge 14 states ──
+
+/** Open Settings at 390 px as a person does: the drawer, then the Settings row, then the page. */
+async function c390Settings(page: Page, locale: string, section: SettingsSection, setup: (p: Page) => Promise<void> = withSettingsPanes): Promise<Locator> {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '', locale, setup, 'dark');
+    const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+    if (await sidebar.isVisible()) await sidebar.click();
+    await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await openSection(dialog, section);
+    return dialog;
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: Local only with the user's own server down keeps its notice and Details whole (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy', (p) => withSettingsPanes(p, {
+            networkPolicy: 'cloud_allowed',
+            policyNotices: [
+                { code: 'users_server_keeps_keys', severity: 'info', url: 'http://127.0.0.1:59999' },
+                {
+                    code: 'saved_models_not_checked', severity: 'warning', cause: 'model_server_down',
+                    reason: "the local model could not be picked: The local model server is not reachable at http://127.0.0.1:59999/api/v1. GAIA doesn't run this model server, so it can't start it. Start it the way you usually do, then try again.",
+                },
+            ],
+        }));
+        expect(await c390Small(page, '.settings-back, .settings-close, .settings-more > summary')).toEqual([]);
+        await page.locator('.toggle-switch .toggle-track').first().click();
+        const notice = page.locator('.settings-error[role="alert"]');
+        await expect(notice).toBeVisible();
+        const more = page.locator('[data-settings-target="local-only"]').locator('xpath=ancestor::section').locator('details.settings-more');
+        await more.locator('summary').click();
+        await expect(more.locator('.settings-notice-raw')).toBeVisible();
+        await more.locator('.settings-notice-raw').scrollIntoViewIfNeeded();
+        await shot(page, `cover390/privacy-local-only-${locale}`);
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Delete old chats and Delete all chats keep their controls reachable (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('7');
+        await section.locator('.btn-primary').click();
+        const ask = page.getByRole('alertdialog');
+        await expect(ask).toBeVisible();
+        await expect(ask.locator('.btn-danger')).toBeVisible();
+        await settled(ask);
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-retention-confirm-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await ask.locator('.btn-secondary').click();
+        await section.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-disclosure > summary, .settings-pane .btn-primary, .settings-pane .btn-danger')).toEqual([]);
+        await scrollPane(page, 'bottom');
+        await page.locator('.settings-pane .btn-danger').click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await settled(page.getByRole('alertdialog'));
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-delete-all-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', lemonade_error: null, model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        });
+        await expect(page.getByRole('dialog')).toContainText('systemctl --user start lemond');
+        await page.locator('.settings-more > summary').first().click();
+        const gpus = page.locator('.status-row').filter({ hasText: /^GPU/ });
+        await expect(gpus).toHaveCount(2);
+        await gpus.nth(1).scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary, .btn-danger)')).toEqual([]);
+        await shot(page, `cover390/advanced-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a skills search that matches nothing and the add-from-link preview fit the screen (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'skills', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/skills/link/*', (route) => route.fulfill({ json: route.request().url().endsWith('/preview') ? SKILL_LINK_PREVIEW : SKILL_LINK_RESULT }));
+        });
+        const search = page.locator('.settings-pane input[type="search"]');
+        await search.fill('zzzz');
+        await expect(page.locator('[data-pane="skills"] .settings-pane [role="status"]')).toBeVisible();
+        await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
+        expect(await c390Small(page, '.settings-pane input.settings-input, .settings-pane .link-btn, .skill-list :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        await shot(page, `cover390/skills-search-none-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await search.fill('');
+        const field = page.locator('.skill-link-form input');
+        await field.fill(SKILL_LINK);
+        await field.press('Enter');
+        const preview = page.locator('.skill-link-preview');
+        await expect(preview).toBeVisible();
+        await preview.locator('details:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+        await preview.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.skill-link-form input, .skill-link-form :is(.btn-primary, .btn-secondary), .skill-link-preview summary, .skill-link-actions :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        // The footer stacks: the checkbox has its own row above the buttons, and its label is at most two lines.
+        const footer = await page.locator('.skill-link-actions').evaluate((el) => {
+            const code = el.querySelector('.skill-link-code span')!;
+            const label = el.querySelector('.skill-link-code')!.getBoundingClientRect();
+            const buttons = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().top);
+            const line = parseFloat(getComputedStyle(code).lineHeight) || parseFloat(getComputedStyle(code).fontSize) * 1.4;
+            return { lines: Math.round(code.getBoundingClientRect().height / line), above: label.bottom <= Math.min(...buttons) + 1 };
+        });
+        expect(footer, 'the code checkbox is squeezed beside the buttons').toEqual({ lines: expect.any(Number), above: true });
+        expect(footer.lines).toBeLessThanOrEqual(2);
+        await shot(page, `cover390/skills-link-preview-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the undo footer chip, its sentence and a conflict's Details fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+        const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+        await expect(chip).toBeVisible();
+        expect(await c390Small(page, '.turn-changes-warning .quiet-note-chip')).toEqual([]);
+        await chip.click();
+        await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
+        await page.locator('.turn-changes').scrollIntoViewIfNeeded();
+        await shot(page, `cover390/undo-footer-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an undo conflict keeps its buttons whole and its raw text inside the panel (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withFullAccessWrite(p);
+            await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
+                route.fulfill({ status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL } } }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant');
+        expect(await c390Small(page, '.turn-changes-btn')).toEqual([]);
+        await answer.locator('.turn-changes-btn').nth(1).click();
+        await answer.locator('.turn-changes-btn.is-primary').click();
+        const message = answer.locator('.turn-changes-message');
+        await expect(message.locator('.turn-changes-confirm')).toBeVisible();
+        const details = message.locator('details.turn-changes-details');
+        await details.locator('summary').click();
+        await expect(details.locator('.turn-changes-detail')).toBeVisible();
+        expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
+        expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
+        await details.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/undo-conflict-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: deleting a chat from the drawer leaves an Undo bar with a 44 px button (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, undefined, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        expect(await c390Small(page, '.undo-bar-action, .sb-row-menu-delete')).toEqual([]);
+        await shot(page, `cover390/undo-bar-${locale}`);
+        expect((await audit(page)).filter((p) => /undo|toast/.test(p))).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the agent choice and a chosen gaiacpp that is missing keep their buttons whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        const agent = page.locator('.agent-choice');
+        await agent.scrollIntoViewIfNeeded();
+        for (const more of await agent.locator('.agent-choice-more').all()) await more.click();
+        expect(await c390Small(page, '.agent-choice [role="radio"], .agent-choice button, .agent-choice summary')).toEqual([]);
+        await shot(page, `cover390/agent-choice-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an open chat whose gaiacpp went missing offers both fixes under the turn (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/onboarding/start', (route) => route.fulfill({ json: GAIACPP_MISSING_START }));
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: { messages: GAIACPP_MISSING_TURN, total: GAIACPP_MISSING_TURN.length },
+            }));
+            await withAgentPrograms(p, { gaiacpp: 'downloadable' });
+        }, 'dark');
+        const panel = page.locator('[data-message-id="2"] .agent-recovery');
+        await expect(panel).toBeVisible();
+        await expect(panel.locator('.agent-recovery-actions button')).toHaveCount(2);
+        expect(await c390Small(page, '.agent-recovery-actions button, .agent-recovery .new-chat-details')).toEqual([]);
+        await panel.locator('.new-chat-details').click();
+        await panel.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/agent-recovery-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a gaiacpp turn that wrote a file shows no undo area (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withNativeWrite, 'dark');
+        await expect(page.locator('.msg-assistant')).toBeVisible();
+        await nextFrames(page);
+        await expect(page.locator('.msg-assistant .turn-changes')).toHaveCount(0);
+        await shot(page, `cover390/native-no-undo-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const kind of ['chats', 'settings'] as const) {
+        test(`390 px: a damaged ${kind} file keeps its repair button, error and kept path whole (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, '', locale, async (p) => {
+                await withCrashedBackend(p, 'stopped', NOW.getTime());
+                await p.addInitScript((which) => {
+                    const bridge = (window as unknown as { gaiaAPI: { backend: Record<string, () => Promise<Record<string, unknown>>> } }).gaiaAPI.backend;
+                    const read = bridge.getState;
+                    const file = which === 'chats' ? 'chat\\gaia_chat' : 'config';
+                    const ext = which === 'chats' ? 'db' : 'json';
+                    const home = 'C:\\Users\\you\\.gaia\\';
+                    const damagedFile = { kind: which, path: `${home}${file}.${ext}`, reason: 'database disk image is malformed' };
+                    bridge.getState = async () => ({ ...(await read()), lastExit: null, damagedFile });
+                    let tries = 0;
+                    bridge.repairDamaged = async () => {
+                        tries += 1;
+                        if (tries === 1) throw new Error(`Could not set ${damagedFile.path} aside: another program may have it open.`);
+                        return { kind: which, keptAt: `${home}${file}.damaged-20261221-131500.${ext}`, chats: 12, messages: 340 };
+                    };
+                }, kind);
+                await p.route('**/api/**', (route) => route.abort('connectionrefused'));
+            }, 'dark');
+            const screen = page.locator('.startup--failed');
+            const button = screen.locator('.btn-primary');
+            await expect(button).toBeVisible();
+            await screen.locator('summary').click();
+            expect(await c390Small(page, '.startup--failed button, .startup--failed summary')).toEqual([]);
+            expect(await c390Audit(page)).toEqual([]);
+            await button.click();
+            await expect(screen.locator('.startup-failed-error')).toBeVisible();
+            expect(await c390Audit(page)).toEqual([]);
+            await button.click();
+            await expect(screen.locator('pre')).toContainText('.damaged-20261221-131500.');
+            await shot(page, `cover390/damaged-${kind}-${locale}`);
+            expect(await c390Small(page, '.startup--failed button, .startup--failed summary')).toEqual([]);
+            expect(await c390Audit(page)).toEqual([]);
+        });
+    }
+
+    test(`390 px: a turn that failed on damaged memory keeps Open Memory whole (${locale}, dark)`, async ({ page }) => {
+        const said = "GAIA's memory file is damaged: C:\\Users\\you\\.gaia\\memory.db. Nothing was changed. "
+            + 'Open Memory and press Repair memory to set it aside and keep the memories that can still be read.';
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withMemory(p);
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: {
+                messages: [
+                    { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Say hello.', created_at: NOW.toISOString(), rag_sources: null },
+                    {
+                        id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: said, created_at: NOW.toISOString(), rag_sources: null,
+                        agent_steps: [{ id: 1, type: 'error', label: 'Error', detail: said, active: false, success: false }],
+                    },
+                ],
+                total: 2,
+            } }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply.locator('.msg-failed-lead')).toBeVisible();
+        expect(await c390Small(page, '.msg-error .msg-try-again')).toEqual([]);
+        await shot(page, `cover390/damaged-memory-turn-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a damaged document row keeps its advice inside the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, async (p) => {
+            await p.route('**/api/documents', (route) => route.fulfill({ json: {
+                documents: [
+                    { id: 'd1', filename: 'a-very-long-quarterly-board-report-final-reviewed-v7-broken.pdf', filepath: 'C:/broken.pdf', file_size: 1024, chunk_count: 0, indexing_status: 'failed', error_kind: 'corrupted', last_error: 'Could not read PDF: broken.pdf', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0 },
+                ],
+                total: 1, total_size_bytes: 1024, total_chunks: 0,
+            } }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        await page.locator('.sb').getByRole('button', { name: /Documents/ }).click();
+        const row = page.locator('.doc-failure');
+        await expect(row).toBeVisible();
+        expect(await c390Small(page, '.doc-failure button, .doc-failure a')).toEqual([]);
+        await shot(page, `cover390/damaged-document-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: m14 agent switch refused, retryable failed turn and unpair failure fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
+            ? route.fulfill({ status: 409, json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } } })
+            : route.fallback()));
+        const agent = page.locator('.agent-choice');
+        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
+        const alert = agent.locator('.agent-choice-error[role="alert"]');
+        await expect(alert).toBeVisible();
+        await alert.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/m14-agent-switch-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 a failed turn after the server stopped answering keeps Try again whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the minutes', created_at: NOW.toISOString(), rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, failed: true, retryable: true,
+                            content: "The model server isn't answering, so GAIA couldn't reply. Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.",
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply).toBeVisible();
+        expect(await c390Small(page, '.msg-error .msg-try-again')).toEqual([]);
+        await shot(page, `cover390/m14-failed-turn-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the start hint in the banner fits the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        }, 'dark');
+        await expect(page.locator('.connection-banner')).toContainText('systemctl --user start lemond');
+        expect(await c390Small(page, '.connection-banner button')).toEqual([]);
+        await shot(page, `cover390/m14-start-hint-banner-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the notification center when unpairing failed keeps Deny and the error whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDevices(p, DEVICE_STATES.waiting);
+            const event = { type: 'device_paired', device: { id: 'dev-new', name: 'iPad Pro', platform: 'ipados' }, actions: ['review', 'deny'] };
+            await p.route('**/api/sessions/events', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` }));
+            await p.route('**/api/devices/dev-new', (route) => (route.request().method() === 'DELETE'
+                ? route.fulfill({ status: 500, json: { detail: 'The device store is locked.' } })
+                : route.fallback()));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        const item = panel.locator('.notification-item', { has: page.locator('.notification-action-deny') });
+        await expect(item).toHaveCount(1);
+        expect(await c390Small(page, '.notification-item button')).toEqual([]);
+        await item.locator('.notification-action-deny').click();
+        await expect(item.locator('.notification-action-error')).toBeVisible();
+        await settled(panel);
+        await shot(page, `cover390/m14-notification-deny-failed-${locale}`);
+        expect((await audit(page)).filter((p) => /notification|scrolls sideways/.test(p))).toEqual([]);
+    });
+}

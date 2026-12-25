@@ -460,3 +460,19 @@
     border: none;
   }
 }
+
+/* A notification's actions and Dismiss are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .notification-action-btn {
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .notification-dismiss {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
