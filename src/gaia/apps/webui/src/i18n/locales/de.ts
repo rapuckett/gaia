@@ -6573,6 +6573,8 @@ const messages: Messages = {
     'mobileApp.notify.testPcSetUpAgain': "Erneut einrichten",
     'mobileApp.notify.testNoBanner': "Kein Banner? Prüfe Fokus oder „Bitte nicht stören“.",
     'mobileApp.notify.testPcFailed': "Dein PC konnte den Test nicht senden.",
+    'mobileApp.yourPc.diskFull.message': 'Der Datenträger deines PCs ist voll ({drive}), daher konnte GAIA das nicht speichern; gib dort Speicherplatz frei, dann kannst du weitermachen.',
+    'mobileApp.yourPc.diskFull.answerNotSaved': 'Der Datenträger deines PCs ist voll ({drive}), daher konnte GAIA diese Antwort nicht speichern; kopiere sie, wenn du sie brauchst, und gib dann Speicherplatz frei, um weiterzumachen.',
     'mobileApp.yourPc.usage.kpi.localTokens': "Auf deinem PC ausgeführt",
     'mobileApp.notify.testOff': "Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen sind für GAIA auf diesem Handy ausgeschaltet.",
     'mobileApp.notify.openPhoneSettings': "Handy-Einstellungen öffnen",

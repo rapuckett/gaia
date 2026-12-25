@@ -7149,6 +7149,8 @@ const messages: Messages = {
     'mobileApp.notify.testPcSetUpAgain': "Configurar de novo",
     'mobileApp.notify.testNoBanner': "Sem banner? Verifique Foco ou Não perturbe.",
     'mobileApp.notify.testPcFailed': "Seu PC não conseguiu enviar o teste.",
+    'mobileApp.yourPc.diskFull.message': 'O disco do seu PC está cheio ({drive}), então o GAIA não conseguiu salvar isto; libere espaço nele e você poderá continuar.',
+    'mobileApp.yourPc.diskFull.answerNotSaved': 'O disco do seu PC está cheio ({drive}), então o GAIA não conseguiu salvar esta resposta; copie-a se precisar, depois libere espaço e você poderá continuar.',
     'mobileApp.yourPc.usage.kpi.localTokens': "Executado no seu PC",
     'mobileApp.notify.testOff': "As notificações do GAIA estão desativadas neste telefone.",
     'mobileApp.notify.openPhoneSettings': "Abrir os ajustes do telefone",

@@ -6974,6 +6974,8 @@ export const enMessages = {
     'mobileApp.notify.testPcSetUpAgain': "Set up again",
     'mobileApp.notify.testNoBanner': "No banner? Check Focus or Do Not Disturb.",
     'mobileApp.notify.testPcFailed': "Your PC couldn't send the test.",
+    'mobileApp.yourPc.diskFull.message': 'Your PC\'s disk is full ({drive}), so GAIA couldn\'t save this; free some space on it and you can carry on.',
+    'mobileApp.yourPc.diskFull.answerNotSaved': 'Your PC\'s disk is full ({drive}), so GAIA couldn\'t save this answer; copy it if you need it, then free some space and you can carry on.',
     'mobileApp.yourPc.usage.kpi.localTokens': "Run on your PC",
     'mobileApp.notify.testOff': "Notifications are off for GAIA on this phone.",
     'mobileApp.notify.openPhoneSettings': "Open phone settings",

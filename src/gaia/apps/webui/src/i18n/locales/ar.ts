@@ -6968,6 +6968,8 @@ const messages: Messages = {
     'mobileApp.notify.testPcSetUpAgain': "إعداد مرة أخرى",
     'mobileApp.notify.testNoBanner': "لم يظهر إشعار؟ تحقق من وضع التركيز أو عدم الإزعاج.",
     'mobileApp.notify.testPcFailed': "تعذّر على جهاز الكمبيوتر إرسال التجربة.",
+    'mobileApp.yourPc.diskFull.message': 'قرص حاسوبك ممتلئ ({drive})، لذا لم يتمكن GAIA من حفظ هذا؛ حرّر بعض المساحة عليه ويمكنك المتابعة.',
+    'mobileApp.yourPc.diskFull.answerNotSaved': 'قرص حاسوبك ممتلئ ({drive})، لذا لم يتمكن GAIA من حفظ هذه الإجابة؛ انسخها إن كنت تحتاجها، ثم حرّر بعض المساحة ويمكنك المتابعة.',
     'mobileApp.yourPc.usage.kpi.localTokens': "تم التشغيل على جهاز الكمبيوتر",
     'mobileApp.notify.testOff': "إشعارات GAIA متوقفة على هذا الهاتف.",
     'mobileApp.notify.openPhoneSettings': "فتح إعدادات الهاتف",

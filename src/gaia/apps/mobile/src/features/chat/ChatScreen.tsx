@@ -45,6 +45,7 @@ import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
 import { RefreshFailedNotice } from './messages/RefreshFailedNotice';
+import { useTranscript } from './messages/useTranscript';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { useSessionPanelStore } from './session-panel/panelStore';
@@ -149,8 +150,9 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const pcAway = useWaitsForPc();
     const waitsForPc = pcAway && undecided.length === 0 && (!session.data || !messages.data);
 
-    const tail = tailFor(saved, stream, retiredAgent);
-    const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
+    const shown = useTranscript(sessionId, saved);
+    const tail = tailFor(shown, stream, retiredAgent);
+    const lastReply = shown.filter((m) => m.role !== 'system').at(-1);
     const connectProviders = connectCardProviders(lastReply);
     const connectAccounts = connectCardAccounts(lastReply);
     // A Connect card names its connectors outright; a reply with only its wording is read for them.
