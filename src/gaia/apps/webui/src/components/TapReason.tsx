@@ -39,10 +39,10 @@ export function useTapReason(): TapReasonState {
     return { reason, show };
 }
 
-/** The reason line under a control: a polite live region that stays mounted so the text is announced, fading in and out. */
+/** The reason line under a control: a polite live region that stays mounted so the text is announced, fading in and out. It has no status role of its own, so an idle one is not an empty status on the page. */
 export function TapReason({ message, id, className = 'tap-reason' }: { message: string | null; id?: string; className?: string }) {
     return (
-        <div role="status" aria-live="polite" id={id}>
+        <div aria-live="polite" id={id}>
             <Presence show={!!message} kind="height">
                 {message ? <p className={className}>{message}</p> : null}
             </Presence>

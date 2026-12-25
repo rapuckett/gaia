@@ -142,7 +142,7 @@ describe('RunModeSettings', () => {
 
         fireEvent.click(reset);
 
-        expect(within(local).getByRole('status')).toHaveTextContent("You're already using the default model.");
+        expect(within(local).getByText("You're already using the default model.").closest('[aria-live="polite"]')).not.toBeNull();
         expect(mockedApi.resetRunMode).not.toHaveBeenCalled();
         expect(within(await card('Cloud')).queryByText("You're already using the default model.")).toBeNull();
     });

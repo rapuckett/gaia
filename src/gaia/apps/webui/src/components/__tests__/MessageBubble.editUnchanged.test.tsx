@@ -26,7 +26,7 @@ describe('an unchanged message open for editing', () => {
         fireEvent.click(send);
 
         expect(onEdit).not.toHaveBeenCalled();
-        expect(screen.getByRole('status')).toHaveTextContent('Change the message to save it.');
+        expect(screen.getByText('Change the message to save it.').closest('[aria-live="polite"]')).not.toBeNull();
 
         act(() => { vi.advanceTimersByTime(4600); });
         expect(screen.queryByText('Change the message to save it.')).toBeNull();

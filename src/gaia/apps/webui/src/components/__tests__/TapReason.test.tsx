@@ -26,11 +26,10 @@ describe('TapReason', () => {
     it('keeps a polite live region mounted, shows one reason at a time and clears it after about 4 s', () => {
         vi.useFakeTimers();
         render(<Two />);
-        const regions = screen.getAllByRole('status');
-        expect(regions[0]).toHaveAttribute('aria-live', 'polite');
+        expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(2);
 
         fireEvent.click(screen.getByText('a'));
-        expect(screen.getByText('Reason A')).toBeInTheDocument();
+        expect(screen.getByText('Reason A').closest('[aria-live="polite"]')).not.toBeNull();
 
         fireEvent.click(screen.getByText('b'));
         act(() => { vi.advanceTimersByTime(400); });
