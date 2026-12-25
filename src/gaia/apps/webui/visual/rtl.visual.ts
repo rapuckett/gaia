@@ -2268,32 +2268,42 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
-test('undo footer: the English gloss sits on its own line after the whole Arabic sentence (ar)', async ({ page }) => {
-    await open(page, `#${ANSWER_SESSION}`, 'ar', withUntrackedCommands);
-    const chip = page.locator('.turn-changes-warning .quiet-note-chip');
-    await expect(chip).toBeVisible();
-    await chip.click();
-    for (const host of ['.turn-changes-warning .quiet-note-chip', '.turn-changes-warning .quiet-note-detail']) {
-        const gloss = page.locator(`${host} .i18n-gloss`);
-        expect(await gloss.count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
-        const box = await page.locator(host).evaluate((el, selector) => {
-            const g = el.querySelector(selector)!;
-            const range = document.createRange();
-            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-            let sentenceBottom = 0;
-            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-                if (g.contains(n) || n.parentElement?.closest('.turn-changes-groups')) continue;
-                range.selectNodeContents(n);
-                for (const r of range.getClientRects()) sentenceBottom = Math.max(sentenceBottom, r.bottom);
+for (const width of [1440, 390]) {
+    for (const locale of ['ar', 'en']) {
+        test(`undo footer: the English gloss sits on its own line after the whole Arabic sentence (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+            const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+            await expect(chip).toBeVisible();
+            await chip.click();
+            const note = page.locator('.turn-changes');
+            if (locale === 'en') {
+                await expect(note.locator('.i18n-gloss')).toHaveCount(0);
+            } else {
+                for (const host of ['.turn-changes-warning .quiet-note-chip', '.turn-changes-warning .quiet-note-detail']) {
+                    expect(await page.locator(`${host} .i18n-gloss`).count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
+                    const box = await page.locator(host).evaluate((el) => {
+                        const g = el.querySelector('.i18n-gloss')!;
+                        const range = document.createRange();
+                        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                        let sentenceBottom = 0;
+                        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                            if (g.contains(n) || n.parentElement?.closest('.turn-changes-groups')) continue;
+                            range.selectNodeContents(n);
+                            for (const r of range.getClientRects()) sentenceBottom = Math.max(sentenceBottom, r.bottom);
+                        }
+                        return { sentenceBottom, glossTop: g.getBoundingClientRect().top, block: getComputedStyle(g).display === 'block', text: g.textContent };
+                    });
+                    expect(box.block, `${host} gloss is its own block`).toBe(true);
+                    expect(box.glossTop, `${host} gloss starts below the sentence's last line`).toBeGreaterThanOrEqual(box.sentenceBottom - 1);
+                    expect(box.text).toContain('commands');
+                }
             }
-            const gr = g.getBoundingClientRect();
-            return { sentenceBottom, glossTop: gr.top, glossBlock: getComputedStyle(g).display === 'block', text: g.textContent };
-        }, '.i18n-gloss');
-        expect(box.glossBlock, `${host} gloss is its own block`).toBe(true);
-        expect(box.glossTop, `${host} gloss starts below the sentence's last line`).toBeGreaterThanOrEqual(box.sentenceBottom - 1);
-        expect(box.text).toContain('commands');
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) await note.screenshot({ path: `${dir}/undo-gloss-${locale}-${width}.png` });
+        });
     }
-});
+}
 
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
 
