@@ -1951,6 +1951,36 @@ TEST(HostedContextWindow, AModelGetsTheWindowItsCatalogueListsCappedByTheUser) {
     EXPECT_EQ(hostedContextWindow(client, "missing.model"), 65536);
 }
 
+TEST(CatalogEntry, AUserAddedModelIsFoundWithOrWithoutItsPrefix) {
+    const json listed = json::parse(R"({"data":[{"id":"Mine-GGUF","size":1},{"id":"user.Other-GGUF","size":2}]})");
+    for (const char* id : {"Mine-GGUF", "user.Mine-GGUF", "USER.mine-gguf"}) {
+        const json* entry = findCatalogEntry(listed, id);
+        ASSERT_TRUE(entry) << id;
+        EXPECT_EQ((*entry)["id"], "Mine-GGUF") << id;
+    }
+    ASSERT_TRUE(findCatalogEntry(listed, "Other-GGUF"));
+    EXPECT_FALSE(findCatalogEntry(listed, "user.Missing-GGUF"));
+    EXPECT_FALSE(findCatalogEntry(listed, ""));
+    EXPECT_FALSE(findCatalogEntry(json("no list"), "Mine-GGUF"));
+}
+
+TEST(CatalogEntry, TheExactIdWinsAndATieBetweenOthersIsNoMatch) {
+    const json both = json::parse(R"({"data":[{"id":"Mine-GGUF"},{"id":"user.Mine-GGUF"}]})");
+    EXPECT_EQ((*findCatalogEntry(both, "Mine-GGUF"))["id"], "Mine-GGUF");
+    EXPECT_EQ((*findCatalogEntry(both, "user.Mine-GGUF"))["id"], "user.Mine-GGUF");
+    EXPECT_FALSE(findCatalogEntry(both, "mine-gguf"));
+}
+
+TEST(CatalogEntry, TheServersFiguresAreReadUnderTheSavedName) {
+    TempGaiaConfig noCap;
+    bench::MockLlmServer mock;
+    mock.setModelsList(R"({"data":[{"id":"Mine-GGUF","recipe":"llamacpp","max_context_window":40960}]})");
+    LemonadeClient client(LemonadeClientConfig{mock.baseUrl(), "user.Mine-GGUF", 4096, false});
+    const auto entry = catalogEntry(client, "user.Mine-GGUF");
+    ASSERT_TRUE(entry && entry->is_object());
+    EXPECT_EQ((*entry)["max_context_window"], 40960);
+}
+
 TEST(HostedContextWindow, ACatalogueThatCannotBeReadGivesTheDefault) {
     TempGaiaConfig noCap;
     bench::MockLlmServer mock;

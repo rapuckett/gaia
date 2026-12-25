@@ -670,6 +670,17 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
     return result;
 }
 
+// The server's own spelling of `wanted` in `ids`: it lists a registered user.X as X. "" when not listed.
+static std::string listedModelId(const json& ids, const std::string& wanted) {
+    std::string found;
+    for (const auto& id : ids) {
+        const std::string name = id.get<std::string>();
+        if (name == wanted) return name;
+        if (found.empty() && modelIdsMatch(name, wanted)) found = name;
+    }
+    return found;
+}
+
 json StdioServer::switchableModels() { return switchableChatModels(agent_); }
 
 json switchableChatModels(GaiaAgent& agent) {
@@ -720,8 +731,9 @@ json StdioServer::runModelCommand(const std::string& arg) {
             text = listError + "\n\n";
         } else {
             text = "**Models this server can run now:**\n";
+            const std::string running = listedModelId(models, current.modelId);
             for (const auto& id : models) {
-                text += "- `" + id.get<std::string>() + "`" + (id == current.modelId ? " ← current" : "") + "\n";
+                text += "- `" + id.get<std::string>() + "`" + (id == running ? " ← current" : "") + "\n";
             }
             if (models.empty()) text += "- (none downloaded)\n";
             text += "\n";
@@ -740,13 +752,7 @@ json StdioServer::runModelCommand(const std::string& arg) {
             return {{"type", "error"}, {"detail", e.what()}};
         }
     }
-    std::string target;
-    for (const auto& id : models) {
-        const std::string name = id.get<std::string>();
-        // The server's own spelling: it lists a registered user.X as X, or the other way round.
-        if (name == wanted) target = name;
-        else if (target.empty() && ("user." + name == wanted || name == "user." + wanted)) target = name;
-    }
+    const std::string target = listedModelId(models, wanted);
     if (target.empty()) {
         std::string names;
         for (const auto& id : models) names += (names.empty() ? "" : ", ") + id.get<std::string>();

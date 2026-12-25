@@ -135,6 +135,11 @@ GAIA_API int hostedWindowFor(int listed, int cap);
 /// Mirrors Python _model_ids_match.
 GAIA_API bool modelIdsMatch(const std::string& a, const std::string& b);
 
+/// modelId's entry in a model list (GET /models): the one with that exact id, else the one
+/// modelIdsMatch() finds, since Lemonade lists a user-added "user.X" as "X". Null when none
+/// matches, or when entries under different ids match and neither is exact.
+GAIA_API const json* findCatalogEntry(const json& catalog, const std::string& modelId);
+
 /// A streamed reply began more tool calls than maxToolCallsPerReply() allows, so the rest of
 /// it was not read. Nothing from it may run: the calls past the limit are cut off part-way.
 struct GAIA_API ToolCallFlood : std::runtime_error {
@@ -468,7 +473,7 @@ private:
     HttpClient http_;
 };
 
-/// modelId's entry in `client`'s catalogue: GET /models/{id}, else the whole catalogue. A json
+/// modelId's entry in `client`'s catalogue: GET /models/{id}, else findCatalogEntry(). A json
 /// null when the server answered without one, nullopt when neither request was answered.
 /// With client.debug(), each failed request is printed to stderr after `logTag`.
 GAIA_API std::optional<json> catalogEntry(LemonadeClient& client, const std::string& modelId,

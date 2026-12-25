@@ -305,18 +305,6 @@ int gpuCountInDevices(const json& devices) {
     return count;
 }
 
-const json* findCatalogEntry(const json& catalog, const std::string& modelName) {
-    if (!catalog.is_object()) return nullptr;
-    const auto data = catalog.find("data");
-    if (data == catalog.end() || !data->is_array()) return nullptr;
-    for (const auto& entry : *data) {
-        if (entry.is_object() && modelIdsMatch(entry.value("id", ""), modelName)) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
 } // namespace
 
 void setFullModelServerOff(bool off) { g_fullModelServerOff = off; }
@@ -468,6 +456,21 @@ bool modelIdsMatch(const std::string& a, const std::string& b) {
     return !na.empty() && na == nb;
 }
 
+const json* findCatalogEntry(const json& catalog, const std::string& modelId) {
+    if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return nullptr;
+    const json* match = nullptr;
+    bool ambiguous = false;
+    for (const auto& model : catalog["data"]) {
+        if (!model.is_object()) continue;
+        const std::string id = model.value("id", "");
+        if (id == modelId) return &model;
+        if (!modelIdsMatch(id, modelId)) continue;
+        if (!match) match = &model;
+        else if (match->value("id", "") != id) ambiguous = true;
+    }
+    return ambiguous ? nullptr : match;
+}
+
 int loadedContextSize(const json& entry) {
     if (!entry.is_object()) return 0;
     const auto positive = [](const json& v) { return v.is_number_integer() && v.get<long long>() > 0; };
@@ -536,10 +539,8 @@ std::optional<json> catalogEntry(LemonadeClient& client, const std::string& mode
     try {
         const json catalog = client.listModels(true);
         if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return std::nullopt;
-        for (const auto& model : catalog["data"]) {
-            if (model.is_object() && model.value("id", "") == modelId) return model;
-        }
-        return json();
+        const json* entry = findCatalogEntry(catalog, modelId);
+        return entry ? *entry : json();
     } catch (const std::exception& e) {
         if (client.debug()) {
             std::cerr << logTag << " no model catalog at " << client.displayUrl() << ": " << e.what() << "\n";

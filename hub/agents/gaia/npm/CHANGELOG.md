@@ -85,6 +85,9 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   folder and image prompts included. A yes to a run already stopped gets a `409`.
 - **A stopped reply never keeps the file it was downloading.** A download that
   finished within half a second of the stop was still saved.
+- **`gaiacpp` finds a model you added by its saved name.** Lemonade lists `user.X`
+  as `X`, so `-m user.X`, or that name saved as the default model, stopped with
+  "isn't a model the model server knows".
 - **`always` is refused on a card that can only be allowed once.** A prompt with
   a `rerun_question` answers it with a `409` and keeps waiting.
 - **A download stopped partway after its approval leaves no partial file.**

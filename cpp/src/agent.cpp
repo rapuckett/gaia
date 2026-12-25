@@ -2513,7 +2513,7 @@ bool Agent::foldOlderTurns(std::vector<Message>& messages, size_t& turnStart, co
     if (used > budget * kFoldFraction && !cfg.maxTokensFromWindow) {
         // Another program may have loaded the model with a larger window than the configured one.
         const LemonadeHealth h = lemonade_.healthCheck();
-        if (h.running && h.modelId == cfg.modelId && h.contextSize > window) {
+        if (h.running && modelIdsMatch(h.modelId, cfg.modelId) && h.contextSize > window) {
             window = h.contextSize;
             budget = historyBudget(cfg, window, overheadBytes);
         }
@@ -4560,7 +4560,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     if (cfg.maxTokensFromWindow || cfg.usersServer) {
         // Another client may have loaded the model with a larger window than the configured one.
         const LemonadeHealth h = lemonade_.healthCheck();
-        const bool loaded = h.running && h.modelId == cfg.modelId;
+        const bool loaded = h.running && modelIdsMatch(h.modelId, cfg.modelId);
         if (cfg.usersServer) {
             // GAIA never reloads the user's model, so its window is the budget, larger or smaller.
             cfg.loadedContextSize = loaded ? h.contextSize : 0;
@@ -6436,7 +6436,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         if (!foldsHistory && window > 0 && bytes > 0 && tokens > historyRoom(window, cfg.maxTokens)) {
             // Another program may have loaded the model with a larger window than the configured one.
             const LemonadeHealth h = lemonade_.healthCheck();
-            if (h.running && h.modelId == cfg.modelId && h.contextSize > window) window = h.contextSize;
+            if (h.running && modelIdsMatch(h.modelId, cfg.modelId) && h.contextSize > window) window = h.contextSize;
             const long room = historyRoom(window, cfg.maxTokens);
             if (tokens > room && evictor) {
                 // Earlier turns keep their key lines; the whole text stays readable by id.

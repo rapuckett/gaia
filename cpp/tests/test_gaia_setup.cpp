@@ -803,6 +803,26 @@ TEST_F(ModelCheck, UnknownModelIsNamed) {
     EXPECT_NE(e.find("Nope-GGUF isn't a model the model server"), std::string::npos) << e;
 }
 
+// Lemonade lists a user-added user.X as X, and takes either name in a request.
+TEST_F(ModelCheck, AUserAddedModelIsKnownByItsSavedName) {
+    EXPECT_EQ(check("user.Have-GGUF", false, false), "");
+    EXPECT_EQ(check("user.have-gguf", false, false), "");
+    const std::string absent = check("user.Missing-GGUF", false, false);
+    EXPECT_NE(absent.find("user.Missing-GGUF is not downloaded (6.2 GB)"), std::string::npos) << absent;
+    const std::string unknown = check("user.Nope-GGUF", true, true);
+    EXPECT_NE(unknown.find("user.Nope-GGUF isn't a model the model server"), std::string::npos) << unknown;
+}
+
+// A checkpoint names a new model: one already on disk under a similar name is no yes to it.
+TEST_F(ModelCheck, AddingAModelFromACheckpointIsAskedEvenBesideANamesake) {
+    LemonadeClient client(mock_.baseUrl());
+    std::istringstream in;
+    EXPECT_NO_THROW(pullModelAsked(client, "Have-GGUF", "", "", false, DownloadPrompt{false, &in, &err_}));
+    EXPECT_THROW(pullModelAsked(client, "user.Have-GGUF", "someone/Have-GGUF:Q4", "llamacpp", false,
+                                DownloadPrompt{false, &in, &err_}),
+                 std::runtime_error);
+}
+
 TEST_F(ModelCheck, UnreachableGaiaServerSaysHowToStartGaia) {
     LemonadeClient client("http://127.0.0.1:1/api/v1");
     std::istringstream in;

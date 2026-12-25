@@ -2218,6 +2218,18 @@ TEST_F(GaiacppCli, AModelGaiaListsStartsAtItsOwnSmallestWindowUnlessOneIsGiven) 
     }
 }
 
+// GAIA's own text-only build is saved as user.X and listed as X.
+TEST_F(GaiacppCli, AUserAddedModelRunsUnderItsSavedName) {
+    const std::string saved = "user.Qwen3.5-4B-Text-GGUF";
+    bench::MockLlmServer mock;
+    mock.setModelsList(R"({"data":[{"id":"Qwen3.5-4B-Text-GGUF","recipe":"llamacpp","downloaded":true}]})");
+    mock.pushResponse(withUsage(finalAnswer("ok"), 50, 0, 5));
+    const gaia::ProcessResult r = run(mock, "", " -m " + saved);
+    ASSERT_EQ(r.exitCode, 0) << r.stdout_output << r.stderr_output;
+    ASSERT_FALSE(mock.receivedBodies().empty());
+    EXPECT_EQ(json::parse(mock.receivedBodies().back())["model"], saved);
+}
+
 TEST_F(GaiacppCli, TheReplyLimitFollowsTheLoadedWindowUnlessOneIsGiven) {
     auto limitIn = [](const bench::MockLlmServer& mock) {
         return json::parse(mock.receivedBodies().back()).value("max_tokens", 0);
