@@ -342,7 +342,7 @@ def gaia_home(tmp_path, monkeypatch):
     monkeypatch.setattr(
         plat, "default_lock_path", lambda agent_id="email": tmp_path / "no.lock"
     )
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: False)
+    monkeypatch.setattr(fetchmod.sys, "frozen", False, raising=False)
     return home
 
 
@@ -485,7 +485,7 @@ def test_an_installer_agent_beside_the_frozen_gaia_is_verified(
 ):
     install_dir = tmp_path / "Programs" / "GAIA"
     agent = _installer_place(install_dir)
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: True)
+    monkeypatch.setattr(fetchmod.sys, "frozen", True, raising=False)
     monkeypatch.setattr(fetchmod.sys, "executable", str(install_dir / "gaia.exe"))
 
     assert Path(_fetch_flagship().binary_path) == agent

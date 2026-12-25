@@ -466,7 +466,7 @@ def _installed_package(tmp_path, monkeypatch, write_lock, serve, *, on_path):
     monkeypatch.setattr(
         plat, "default_lock_path", lambda agent_id="email": tmp_path / "no.lock"
     )
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     exe = "gaia.exe" if sys.platform == "win32" else "gaia"
     monkeypatch.setattr(sys, "executable", str(gaia_dir / exe))
     return agent_dir / name
