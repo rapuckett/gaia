@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import * as providersApi from '../../services/providersApi';
 import { ApiError } from '../../services/apiErrors';
-import { isKeyRefusal } from '../../utils/requestErrors';
+import { isKeyRefusal, requestErrorText } from '../../utils/requestErrors';
 import { useT } from '../../i18n/useT';
 import { isolate } from '../../i18n/registry';
 import { ErrorNotice } from './ErrorNotice';
@@ -43,11 +43,11 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
             onAdded(r.id, r.name);
         } catch (err) {
             if (err instanceof ApiError && err.reason === 'users_server_ask' && !allowServerChange) setServerAsk(err.detail);
-            else { setError(err instanceof Error ? err.message : String(err)); setFixable(isKeyRefusal(err)); }
+            else { setError(err instanceof ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err)); setFixable(isKeyRefusal(err)); }
         } finally {
             setBusy(false);
         }
-    }, [fields, key, onAdded, preset]);
+    }, [fields, key, onAdded, preset, t]);
 
     const name = preset ? preset.name : fields.name.trim();
     const needs = useFormNeeds();
