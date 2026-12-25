@@ -171,7 +171,7 @@ TEST(MemoryStoreTest, ASensitiveMemoryIsListedOnlyWhenTheUsersMessageAsksForIt) 
     const json searched = reg.executeTool("recall", json{{"query", "bike lock code"}});
     EXPECT_EQ(searched.dump().find(secret), std::string::npos) << searched.dump();
     EXPECT_EQ(searched.value("sensitive_withheld", 0), 1) << searched.dump();
-    for (const json& args : {json::object(), json{{"include_sensitive", true}}, json{{"category", "fact"}},
+    for (const json& args : {json::object(), json{{"category", "fact"}},
                              json{{"query", " ?! "}}}) {
         const json listed = reg.executeTool("recall", args);
         EXPECT_EQ(listed["count"], 1) << args.dump() << " -> " << listed.dump();
@@ -181,6 +181,19 @@ TEST(MemoryStoreTest, ASensitiveMemoryIsListedOnlyWhenTheUsersMessageAsksForIt) 
                   "1 sensitive entry not listed. They are listed only when the user's own message asks for "
                   "sensitive or private memories, or to forget something.");
     }
+
+    // A made-up switch for sensitive entries is refused, and returns no memory at all.
+    const auto expectNoSwitch = [&](ToolRegistry& tools) {
+        for (const json& args : {json{{"include_sensitive", true}},
+                                 json{{"query", "bike lock code"}, {"include_sensitive", true}}}) {
+            const json refused = tools.executeTool("recall", args);
+            EXPECT_EQ(refused.value("error_type", ""), "invalid_arguments") << refused.dump();
+            EXPECT_EQ(refused.value("executed", true), false) << refused.dump();
+            EXPECT_FALSE(refused.contains("count")) << refused.dump();
+            EXPECT_EQ(refused.dump().find(secret), std::string::npos) << refused.dump();
+        }
+    };
+    expectNoSwitch(reg);
 
     for (const char* asks : {"Show my private memories", "Forget my bike lock code"}) {
         said = asks;
@@ -197,7 +210,8 @@ TEST(MemoryStoreTest, ASensitiveMemoryIsListedOnlyWhenTheUsersMessageAsksForIt) 
     ToolRegistry bare;
     m.registerTools(bare);
     EXPECT_EQ(bare.executeTool("recall", json{{"query", "bike lock code"}}).dump().find(secret), std::string::npos);
-    EXPECT_EQ(bare.executeTool("recall", json{{"include_sensitive", true}})["sensitive_withheld"], 1);
+    EXPECT_EQ(bare.executeTool("recall", json::object())["sensitive_withheld"], 1);
+    expectNoSwitch(bare);
 }
 
 TEST(MemoryStoreTest, TwoWithheldMemoriesAreCountedInThePlural) {

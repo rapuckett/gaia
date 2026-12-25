@@ -12,15 +12,21 @@ import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
+    addedByGaia,
     alwaysBrowserSite,
     alwaysScopeRef,
     alwaysScopeWith,
     APPROVAL_ARM_MS,
     alwaysSentence,
+    argLines,
+    argRows,
+    type ArgRow,
     argsText,
     chatOnlyScope,
     isChatOnlyGrant,
     CODE_TOOLS,
+    callCode,
+    callCommand,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
@@ -49,7 +55,9 @@ import {
     splitCommandSummary,
     splitMailHeader,
     summarizeField,
+    takesAnyArgs,
     unlistedToolName,
+    unshownArgs,
 } from '@webui/utils/permissionPrompts.core';
 import {
     calendarFacts,
@@ -65,7 +73,7 @@ import {
     visibleText,
     visibleWith,
 } from '@webui/utils/calendarApproval.core';
-import { fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
+import { changeArgs, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, type AskedFile, type AskedFiles } from '@webui/utils/permissionFiles.core';
@@ -83,7 +91,6 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
-import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
@@ -187,7 +194,6 @@ const shownProse = (text: string, multiline = true): string => countBlanks(visib
 /** What text that isn't prose keeps as written: a direction mark in it would draw what follows out of order. */
 const EXACT_KEPT: ReadonlySet<string> = new Set(['\t', '\n', '\u200C', '\u200D']);
 const shownExact = (text: string, multiline = true): string => countBlanks(visibleWith(EXACT_KEPT, text, multiline));
-const HAS_CODE = /\[U\+[0-9A-F]{4,6}\]/;
 /** Whether any text in `value`, its keys too, has a character `shownExact` shows as a code. */
 function unseenExact(value: unknown): boolean {
     if (typeof value !== 'object' || value === null) return unseenWith(EXACT_KEPT, value);
@@ -386,9 +392,9 @@ function Written({ lines, whole, testID }: { lines: CodeLine[]; whole?: boolean;
 const writtenLines = (text: string): CodeLine[] => linesOf(countBlanks(fileText(text, true))).map((line) => ({ text: line }));
 
 /** The lines an edit changes, or the text a write saves, as they will land. */
-function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?: boolean }) {
+function ChangePreview({ tool, args, whole }: { tool: string; args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
-    const change = fileChange(args);
+    const change = fileChange(tool, args);
     if (!change) return null;
     return (
         <Stack gap="xs" testID="perm-change">
@@ -670,7 +676,7 @@ function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
 }
 
 /** Where the files go and what they hold. */
-function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
+function FilesDetails({ tool, asked, args, whole }: { tool: string; asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
@@ -688,7 +694,7 @@ function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<
                 asked.files.map((file, i) => <FileRow key={i} file={file} whole={whole} />)
             ) : (
                 <Lead row>
-                    <ChangePreview args={args} whole={whole} />
+                    <ChangePreview tool={tool} args={args} whole={whole} />
                 </Lead>
             )}
         </Stack>
@@ -713,28 +719,41 @@ function grantFolder(prompt: GaiaNotification, scope: string | undefined): strin
     return typeof folder === 'string' && folder ? folder : null;
 }
 
-/** The arguments the card shows nowhere else, so an unknown tool's are never left behind Show details. */
-function unshownArgs(args: Record<string, unknown>, shown: ReadonlySet<string>): Record<string, unknown> | null {
-    const left = Object.entries(args).filter(([key, value]) => !shown.has(key) && value !== undefined && value !== null);
-    return left.length ? Object.fromEntries(left) : null;
-}
-
 type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
 
 /** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
 const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
     forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
 
+/** Arguments that run something, in the order the card lists them: before the rest, as on the PC. */
+const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
+const runOrder = (key: string): number => (RUN_ARGS.includes(key) ? RUN_ARGS.indexOf(key) : RUN_ARGS.length);
+
+/** The listed arguments, what runs first. A list that runs shows an item to a line, without its brackets. */
+function listedRows(others: Record<string, unknown>): ArgRow[] {
+    return argRows(others)
+        .map((row) => (RUN_ARGS.includes(row.key) && Array.isArray(others[row.key]) ? { ...row, text: row.text.split('\n').slice(1, -1).map((line) => line.replace(/^ {2}|,$/g, '')).join('\n') || row.text } : row))
+        .sort((a, b) => runOrder(a.key) - runOrder(b.key));
+}
+
+/** Whether a listed argument may be what runs or is saved, so it is seen before Allow though the tool shouldn't take it. */
+function mayAct(key: string, args: Record<string, unknown>): boolean {
+    const text = (name: string) => typeof args[name] === 'string';
+    if (key === 'old_content' || key === 'new_content') return text('old_content') && text('new_content');
+    return RUN_ARGS.includes(key) || (key === 'content' && text(key) && (text('file_path') || text('path')));
+}
+
 /** What a call is, worked out once: the body shows it and the card pins its warnings above the buttons. */
 function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean) {
     const tool = prompt.tool ?? '';
     const args = prompt.toolArgs ?? {};
     const asked = askedFiles(prompt);
-    const paths = askedPaths(args);
+    const paths = tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
     const chatOnly = chatOnlyScope(offeredScope(prompt));
     // Also a connector's tool: its lasting answer is this chat's only.
     const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
+    const names = toolNames(prompt);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
     // A file list says where the files go itself, so the outside-the-folders note doesn't repeat it.
@@ -751,7 +770,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
-    const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
+    const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
     const codeNote = (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
@@ -769,41 +788,39 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const { shown, coded: detailCoded } = field.key === 'query' ? { shown: visibleWith(EXACT_KEPT, detail, true), coded: unseenExact(detail) } : shownField(field.key, detail);
     const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
-    const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
+    const command = callCommand(prompt) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
-    const change = fileChange(args);
+    const change = fileChange(tool, args);
     // A request that isn't all here can only be denied.
     const cut = !!prompt.argsTruncated;
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
-    // Only what the PC says it added: the same key without its word may be the model's, so it shows raw.
-    const added = new Set(prompt.addedArgs?.filter((key) => PROMPT_ONLY_ARGS.has(key)));
-    const addedText = (key: string) => (added.has(key) && typeof args[key] === 'string' ? args[key] : '');
-    const realPath = addedText('_resolved_file_path') === args.file_path ? '' : addedText('_resolved_file_path');
-    const site = field.key === '_site' ? '' : addedText('_site');
+    const added = addedByGaia(prompt);
+    const { realPath } = added;
+    const site = field.key === '_site' ? '' : added.site;
     const known = new Set([
         field.key,
-        ...added,
+        ...added.keys,
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),
-        ...(command ? ['command'] : []),
-        ...(typeof args.code === 'string' ? ['code'] : []),
+        ...(callCode(prompt) ? ['code'] : []),
         ...(folder || tool === 'fetch_page' ? ['working_directory'] : []),
-        ...(change ? (change.kind === 'edit' ? ['old_content', 'new_content'] : ['content', 'append']) : []),
+        ...(change ? changeArgs(change, args) : []),
         ...(automationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
-    const others = asked || exactText || calendar ? null : unshownArgs(args, known);
-    // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments.
-    const imageQuestion = imageReader(prompt) && others && Object.keys(others).length === 1 && typeof others.question === 'string' ? others.question : '';
-    const othersText = imageQuestion ? shownExact(imageQuestion) : others ? shownExact(argsText(others)) : '';
+    const others = asked || exactText || calendar ? null : unshownArgs(prompt, known);
+    const otherRows = others ? listedRows(others).map((row) => ({ ...row, text: countBlanks(row.text) })) : [];
+    // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments. With anything beside it, all of it is listed.
+    const imageQuestion = imageReader(prompt) && otherRows.length === 1 && typeof others?.question === 'string' && others.question.trim() ? others.question : '';
+    // Blanks were counted before the lines are barred: a bar would hide a blank line from the count.
+    const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows);
     const mail = exactText ? splitMailHeader(exactText) : null;
-    const names = toolNames(prompt);
     // The summary, when it is all there is to show.
-    const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
+    const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseenExact) ||
@@ -817,9 +834,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         automationHidden ||
         calendarHidden ||
         [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
-        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, others].some(unseenExact) ||
-        // A name among them shows codes for more than the rest does.
-        HAS_CODE.test(othersText) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone].some(unseenExact) ||
+        (imageQuestion ? unseenExact(imageQuestion) : otherRows.some(({ coded }) => coded)) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
@@ -854,7 +870,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, imageQuestion,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
         shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -975,14 +991,15 @@ type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation
 
 /** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
 function leadPart(facts: CallFacts): LeadPart {
-    const { args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
-    if (code) return 'code';
+    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
+    // Which argument is the code is the tool's to say, so one GAIA doesn't know leads with all of them.
+    if (code && !(othersText && takesAnyArgs({ tool }))) return 'code';
     if (exactText) return mail ? 'mail' : 'exact';
     if (relayed) return 'relayed';
     if (calendar) return 'calendar';
     if (automationFacts) return 'automation';
-    if (asked || fileChange(args)) return 'change';
-    if (command) return 'detail';
+    if (asked || fileChange(tool, args)) return 'change';
+    if (command && shownDetail) return 'detail';
     if (othersText) return 'others';
     if (paths.length) return 'paths';
     if (shownDetail) return 'detail';
@@ -992,7 +1009,7 @@ function leadPart(facts: CallFacts): LeadPart {
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText } = facts;
+    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText, otherRows } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
@@ -1028,6 +1045,26 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
         ) : (
             node
         );
+    const detailText = !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />;
+    const codeText = !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />;
+    const listed = (rows: ArgRow[], testID?: string) => <Exact text={argLines(rows)} boxed={sheet} code testID={testID} />;
+    // Beside what the tool is known to do, only what may act is waited for; with nothing known, the first lines of every argument.
+    const eachSeen = lead === 'others' && !facts.imageQuestion && !sheet;
+    const acting = lead === 'others' || sheet ? [] : otherRows.filter(({ key }) => mayAct(key, args));
+    const rest = otherRows.filter((row) => !acting.includes(row));
+    const othersNode = !othersText ? null : facts.imageQuestion ? (
+        <Exact text={othersText} boxed={sheet} prose testID="perm-other-args" />
+    ) : eachSeen ? (
+        <View testID="perm-other-args">
+            {rest.map((row) => (
+                <Lead key={row.key} row>
+                    {listed([row])}
+                </Lead>
+            ))}
+        </View>
+    ) : rest.length ? (
+        listed(rest, 'perm-other-args')
+    ) : null;
     return (
         <Stack gap="sm">
             {rerunQuestion ? (
@@ -1045,10 +1082,12 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     <ToolRows names={names} />
                 ),
             )}
-            {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
+            {lead === 'others' && detailText ? <Lead own>{detailText}</Lead> : part('detail', detailText)}
             {realPath ? (
                 <Stack gap="xs">
-                    {caption(t('mobileApp.approval.realPath'))}
+                    <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
+                        {t('mobileApp.approval.realPath')}
+                    </Text>
                     {pathLine(realPath, 'perm-real-path')}
                 </Stack>
             ) : null}
@@ -1060,7 +1099,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     {pathLine(place, 'perm-grant-folder')}
                 </Stack>
             ))}
-            {part('code', !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />)}
+            {lead !== 'code' && codeText ? <Lead own>{codeText}</Lead> : part('code', codeText)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
@@ -1085,9 +1124,10 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     </Lead>
                 ) : null,
             )}
-            {part('change', asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : fileChange(args) ? <ChangePreview args={args} whole={sheet} /> : null)}
+            {part('change', asked ? <FilesDetails tool={tool} asked={asked} args={args} whole={sheet} /> : fileChange(tool, args) ? <Lead row><ChangePreview tool={tool} args={args} whole={sheet} /></Lead> : null)}
             {facts.imageQuestion ? caption(t('prompt.image.asks')) : null}
-            {part('others', othersText ? <Exact text={othersText} boxed={sheet} code={!facts.imageQuestion} prose={!!facts.imageQuestion} testID="perm-other-args" /> : null)}
+            {acting.map((row) => <Lead key={row.key} own>{listed([row])}</Lead>)}
+            {part('others', othersNode)}
         </Stack>
     );
 });
@@ -1121,7 +1161,7 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
             {asked ? <FilesCover asked={asked} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} /> : null}
             {hasArgs && !exactText ? (
                 <Disclosure
-                    title={t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                    title={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     open={showArgs}
                     maxScale={CARD_MAX_SCALE}
                     onToggle={() => setShowArgs((v) => !v)}

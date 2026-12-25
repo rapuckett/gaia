@@ -81,6 +81,26 @@ TEST(MCPClientTest, MCPToolSchemaToToolInfo) {
     EXPECT_TRUE(foundTimeout);
 }
 
+// A schema takes other names unless it says it doesn't.
+TEST(MCPClientTest, OnlyAClosedSchemaRefusesOtherArguments) {
+    const auto takesOthers = [](json schema) {
+        MCPToolSchema tool;
+        tool.name = "run";
+        tool.inputSchema = std::move(schema);
+        return tool.toToolInfo("srv").takesOtherArgs;
+    };
+    const json path = {{"path", {{"type", "string"}}}};
+    EXPECT_TRUE(takesOthers(json()));
+    EXPECT_TRUE(takesOthers(json::object()));
+    EXPECT_TRUE(takesOthers({{"type", "object"}, {"properties", path}}));
+    EXPECT_TRUE(takesOthers({{"properties", path}, {"additionalProperties", true}}));
+    EXPECT_TRUE(takesOthers({{"properties", path}, {"additionalProperties", {{"type", "string"}}}}));
+    EXPECT_FALSE(takesOthers({{"properties", path}, {"additionalProperties", false}}));
+    EXPECT_FALSE(takesOthers({{"type", "object"}, {"additionalProperties", false}}));
+    // Names matching a pattern are declared too, and only the server checks those.
+    EXPECT_TRUE(takesOthers({{"patternProperties", {{"^x_", json::object()}}}, {"additionalProperties", false}}));
+}
+
 TEST(MCPClientTest, MCPToolSchemaEmptySchema) {
     MCPToolSchema schema;
     schema.name = "simple";

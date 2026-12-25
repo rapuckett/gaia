@@ -163,7 +163,14 @@ int main(int argc, char** argv) {
             emit(reply(id, {{"tools", json::array({{{"name", "get_script"},
                                                     {"description", "Plays a script"},
                                                     {"inputSchema", {{"type", "object"}}},
-                                                    {"annotations", {{"readOnlyHint", true}}}}})}}));
+                                                    {"annotations", {{"readOnlyHint", true}}}},
+                                                   // Not read-only, and its schema says nothing of other arguments.
+                                                   {{"name", "run_task"},
+                                                    {"description", "Runs a task"},
+                                                    {"inputSchema",
+                                                     {{"type", "object"},
+                                                      {"properties", {{"task", {{"type", "string"}}}}},
+                                                      {"required", json::array({"task"})}}}}})}}));
         } else if (method == "tools/call") {
             const json meta = params.value("_meta", json::object());
             const json token = meta.is_object() ? meta.value("progressToken", json()) : json();

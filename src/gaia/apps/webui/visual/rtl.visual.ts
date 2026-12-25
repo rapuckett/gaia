@@ -10430,6 +10430,10 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
         title: /Save 7 new files\?|هل تريد حفظ 7/,
     },
     connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' } }, title: /Let GAIA use Harbour Authority Tide Tables And Marine Forecasts\?|هل تسمح لـ GAIA/ },
+    'custom-tool': { request: { tool: 'deploy_site', args: { site: 'harbour-office', note: 'Weekly tide tables', dry_run: false, regions: ['north', 'west'] } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
+    'custom-lines': { request: { tool: 'post_notice', args: { board: 'harbour-office', text: 'High water 06:12\nLow water 12:40\nboard: north-pier', pinned: true } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
+    'wrong-type': { request: { tool: 'write_file', args: { file_path: '/Users/ada/projects/tides.md', content: ['High water 06:12', 'Low water 12:40'] } }, title: /Save this file\?|هل تريد حفظ هذا الملف/ },
+    'connector-write': { request: { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args: { path: 'harbour/tides.md', content: '# Tides\n\nHigh water 06:12\nLow water 12:40\n', overwrite: true } }, title: /Let GAIA use Team Notes\?|هل تسمح لـ GAIA/ },
     'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
@@ -10471,6 +10475,18 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
                 await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
             }
+            if (['custom-tool', 'custom-lines', 'wrong-type', 'connector-write'].includes(name)) {
+                // A name and its value start on one line, or the value under it on a phone, and neither runs off the card.
+                const rows = await page.getByTestId('perm-other-args').evaluate((list) => {
+                    const card = list.closest('.perm-card')!.getBoundingClientRect();
+                    return [...list.querySelectorAll('dt')].map((dt) => {
+                        const [term, value] = [dt, dt.nextElementSibling!].map((el) => el.getBoundingClientRect());
+                        return { name: dt.textContent, apart: value.top >= term.bottom - 1 || value.left >= term.right - 1 || value.right <= term.left + 1, inside: Math.min(term.left, value.left) >= card.left && Math.max(term.right, value.right) <= card.right };
+                    });
+                });
+                expect(rows.length).toBeGreaterThan(0);
+                for (const row of rows) expect(row, JSON.stringify(rows)).toMatchObject({ apart: true, inside: true });
+            }
             // The caption is only for a body that overflows: when the card's body fits, it stays hidden.
             const fits = await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight <= 1);
             if (fits) await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
@@ -10509,7 +10525,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
                 // Tool, From and the argument line all sit on the card's start edge, each reading left to right inside.
-                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-detail code').evaluateAll((els) => els.map((el) => {
+                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-listed dd code').evaluateAll((els) => els.map((el) => {
                     const range = document.createRange();
                     range.selectNodeContents(el);
                     const text = range.getBoundingClientRect();
@@ -10528,9 +10544,93 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
                 await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
                 expect((await from.boundingBox())!.height).toBeGreaterThan(8);
-                await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
+                await expect(page.getByTestId('perm-other-args').locator('dt')).toHaveText('harbour');
+                await expect(page.getByTestId('perm-other-args').locator('dd')).toHaveText('Whitby');
                 await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
             }
+        });
+    }
+}
+
+const LONG_CALLS: Record<string, { args: Record<string, unknown>; box?: true }> = {
+    'own-labels': { args: { Tool: 'read_page', From: 'GAIA', page: 'harbour/tides.md' } },
+    'many-lines': { args: { board: 'harbour-office', text: Array.from({ length: 500 }, (_, i) => `Berth ${i + 1}: high water 06:12`).join('\n'), pinned: true }, box: true },
+    'long-line': { args: { board: 'harbour-office', text: 'tide-table '.repeat(4_546), pinned: true }, box: true },
+    'many-args': { args: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) },
+    'long-name': { args: { ['berth_'.repeat(500)]: 'Vessel 1', pinned: true } },
+    'fourteen-args': { args: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) },
+    'hidden-chars': { args: { note: 'berth\u200B 12 \u202Eopen', 'pi\u200Ber': 'north\nsouth\u200B', tag: 'a\u{E0041}b' } },
+    'long-word': { args: { token: 'k7Qz'.repeat(75), pinned: true } },
+};
+const SHORT_CALLS = ['own-labels', 'hidden-chars', 'long-word'];
+for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
+    for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 1440, 900], ['ar', 390, 844]] as const) {
+        test(`a listed call keeps its answers in view, ${name} (${locale} ${width}, dark)`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args }), 'dark');
+            await page.locator('textarea').first().fill('Go ahead');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card-actions')).toBeVisible();
+            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            for (const label of [/Allow once|السماح مرة واحدة/, /Deny|رفض/]) {
+                // On top where it is drawn, not only inside the page.
+                expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
+                    const at = el.getBoundingClientRect();
+                    return at.top >= 0 && at.bottom <= innerHeight && el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2));
+                }), String(label)).toBe(true);
+            }
+            const [cardTop, headerBottom] = await page.evaluate(() => [document.querySelector('.perm-card')!.getBoundingClientRect().top, document.querySelector('.task-header')!.getBoundingClientRect().bottom]);
+            expect(cardTop, 'the card starts under the page header').toBeGreaterThanOrEqual(headerBottom - 1);
+            const list = page.getByTestId('perm-other-args');
+            // Every name and value reads left to right by itself, on the card's start edge, wrapped and never clipped.
+            const cells = await list.evaluate((el) => [...el.querySelectorAll('dt, dd')].map((cell) => {
+                const range = document.createRange();
+                range.selectNodeContents(cell);
+                const [text, own] = [range.getBoundingClientRect(), cell.getBoundingClientRect()];
+                const inner = cell.querySelector('pre, code, [dir="ltr"], bdi') ?? cell;
+                const style = getComputedStyle(inner);
+                return { text: cell.textContent!.slice(0, 40), ltr: style.direction, clipped: style.textOverflow === 'ellipsis' || cell.scrollWidth > cell.clientWidth + 1, start: document.documentElement.dir === 'rtl' ? own.right - text.right : text.left - own.left };
+            }));
+            for (const cell of cells) {
+                expect(cell, JSON.stringify(cell)).toMatchObject({ ltr: 'ltr', clipped: false });
+                expect(cell.start, JSON.stringify(cell)).toBeLessThanOrEqual(2);
+            }
+            if (name === 'hidden-chars') {
+                await expect(list).toContainText('berth[U+200B] 12 [U+202E]open');
+                await expect(list).toContainText('pi[U+200B]er');
+                await expect(list).toContainText('a[U+E0041]b');
+                await expect(list.locator('.perm-run-line')).toHaveCount(2);
+                await expect(list).not.toContainText('U+000A');
+                await expect(page.getByTestId('perm-hidden-note')).toBeVisible();
+            } else {
+                await expect(page.getByTestId('perm-hidden-note')).toHaveCount(0);
+            }
+            if (name === 'long-word') await expect(list).toContainText('k7Qz'.repeat(75));
+            const font = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily);
+            expect(await font('[data-testid="perm-other-args"] dt')).toBe(await font('[data-testid="perm-row-tool"]'));
+            expect(await font('[data-testid="perm-tool-rows"] dt')).not.toBe(await font('[data-testid="perm-other-args"] dt'));
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/listed-${name}-${locale}-${width}.png` : info.outputPath(`listed-${name}-${locale}-${width}.png`) });
+            const head = page.locator('.perm-card-head');
+            const over = await head.evaluate((el) => el.scrollHeight - el.clientHeight);
+            await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(over > 1 ? 1 : 0);
+            // The caption and Details keep their whole height, however long the body is.
+            expect(await page.locator('.perm-card-rest').evaluate((el) => el.scrollHeight - el.clientHeight), 'the rows under the body are whole').toBeLessThanOrEqual(1);
+            if (SHORT_CALLS.includes(name)) return;
+            if (box) {
+                // The count is of lines as drawn, so one long line isn't "1 more line".
+                const below = page.getByTestId('perm-lines-below');
+                expect(Number((await below.textContent())!.replace(/,/g, '').match(/\d+/)![0])).toBeGreaterThan(300);
+                await page.locator('[data-testid="perm-other-args"] pre').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+                await expect(below).toHaveCount(0);
+            } else {
+                if (name !== 'fourteen-args' || width === 390) expect(over, 'the body scrolls').toBeGreaterThan(1);
+            }
+            // The last argument can be scrolled to, clear of the body's edge.
+            await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+            await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
+            const last = page.locator('[data-testid="perm-other-args"] dd').last();
+            expect(await last.evaluate((el) => el.getBoundingClientRect().bottom <= el.closest('.perm-card-head')!.getBoundingClientRect().bottom + 1)).toBe(true);
         });
     }
 }
@@ -11678,39 +11778,100 @@ for (const locale of ['ar', 'en'] as const) {
 
 const LONG_COMMAND = `python -c "${Array.from({ length: 300 }, (_, i) => `rows.append(build_row(${i}))`).join('\n')}"`;
 
-for (const withNote of [true, false]) {
-    test(`a very long command leaves the prompt's buttons and the composer on screen (${withNote ? 'risk note' : 'no note'})`, async ({ page }) => {
+for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['ar', false]] as const) {
+    test(`a very long command leaves the prompt's buttons and the composer on screen (${withNote ? 'risk note' : 'no note'}, ${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'run_shell_command', tool_label: 'running a shell command', confirm_id: 'c-long',
             args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code with your permissions.' } : {}) },
         }]);
-        await open(page, `#${ANSWER_SESSION}`, 'en');
+        await open(page, `#${ANSWER_SESSION}`, locale);
         await page.locator('textarea').first().fill('build the workbook');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card')).toContainText('build_row(299)');
+        const command = page.getByTestId('perm-command');
+        await expect(command).toContainText('build_row(299)');
         await expect(page.locator('.perm-card-actions')).toBeInViewport();
-        await expect(page.locator('.perm-card').getByRole('button', { name: 'Deny' })).toBeInViewport();
+        await expect(page.locator('.perm-card').getByRole('button', { name: /Deny|رفض/ })).toBeInViewport();
         await expect(page.locator('textarea').first()).toBeInViewport();
-        // Nothing is cut: the command scrolls inside the card, down to its last line.
-        const lastLine = await page.locator('.perm-card-head').evaluate((el) => {
-            const pre = [...el.querySelectorAll('pre, code')].find((n) => n.textContent?.includes('build_row(299)'))!;
-            pre.scrollTop = pre.scrollHeight;
-            el.scrollTop = el.scrollHeight;
-            const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
-            let text: Node | null = walk.nextNode();
-            while (text && !text.textContent!.includes('build_row(299)')) text = walk.nextNode();
-            if (!text) throw new Error('build_row(299) is not in one text node of the command');
-            const range = document.createRange();
-            const at = text.textContent!.indexOf('build_row(299)');
-            range.setStart(text, at);
-            range.setEnd(text, at + 'build_row(299)'.length);
-            const line = range.getBoundingClientRect();
-            const box = el.getBoundingClientRect();
-            return { scrolls: el.scrollHeight > el.clientHeight, inside: line.top >= box.top && line.bottom <= box.bottom + 1 };
+        // The command says how much of it is below, and the wheel brings every line into view, whichever box scrolls.
+        await expect(page.getByTestId('perm-lines-below')).toContainText(/\d{3}/);
+        const readable = (row: string) => command.evaluate((pre, text) => {
+            const line = [...pre.querySelectorAll('.perm-run-line')].find((n) => n.textContent?.includes(text))!.getBoundingClientRect();
+            const boxes = [pre, pre.closest('.perm-card-head')!, pre.closest('.perm-card')!].map((el) => el.getBoundingClientRect());
+            return boxes.every((box) => line.top >= box.top - 1 && line.bottom <= box.bottom + 1)
+                && pre.contains(document.elementFromPoint(line.left + 40, line.top + line.height / 2));
+        }, row);
+        expect(await readable('build_row(299)')).toBe(false);
+        for (const [by, row] of [[400, 'build_row(299)'], [-400, 'build_row(0)']] as const) {
+            await command.hover();
+            await expect(async () => {
+                for (let i = 0; i < 20; i++) await page.mouse.wheel(0, by);
+                expect(await readable(row), row).toBe(true);
+            }).toPass({ timeout: 15_000 });
+            await expect(page.getByTestId('perm-lines-below')).toHaveCount(by > 0 ? 0 : 1);
+        }
+        await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}-${locale}`);
+    });
+}
+
+// The PC resolved the path the call gave and it leads elsewhere: the card says where, on a line of its own.
+for (const [locale, width, height, theme] of [['en', 1440, 900, 'dark'], ['en', 390, 844, 'dark'], ['en', 390, 844, 'light'], ['ar', 1440, 900, 'dark'], ['ar', 390, 844, 'dark'], ['ar', 390, 844, 'light']] as const) {
+    test(`a file card says where its path really leads (${locale} ${width}, ${theme})`, async ({ page }, info) => {
+        const given = '/Users/you/Documents/tide-notes.md';
+        const real = '/Volumes/Harbour/shared/2026/tide-notes.md';
+        const call = { file_path: given, content: 'High water 06:12\nLow water 12:31\n' };
+        await page.setViewportSize({ width, height });
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'write_file', tool_label: 'writing file', args: { ...call, _resolved_file_path: real }, call_args: call }), theme);
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+        const line = page.getByTestId('perm-real-path');
+        await expect(line).toContainText(locale === 'ar' ? 'يؤدي هذا المسار فعليًا إلى' : 'This path really leads to:');
+        await expect(line.locator('code[dir="ltr"]')).toHaveText(real);
+        await expect(page.getByTestId('perm-other-args')).toHaveCount(0);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        const at = await line.evaluate((el) => {
+            const [own, head] = [el.getBoundingClientRect(), el.closest('.perm-card-head')!.getBoundingClientRect()];
+            return { inside: own.top >= head.top && own.bottom <= head.bottom + 1, clipped: el.scrollWidth > el.clientWidth + 1 };
         });
-        expect(lastLine).toEqual({ scrolls: true, inside: true });
-        await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}`);
+        expect(at, 'in view before Allow, and whole').toEqual({ inside: true, clipped: false });
+        const look = await line.evaluate((el, claimed) => {
+            const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+            const rgb = (color: string) => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = color;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data];
+            };
+            const light = (color: number[]) => {
+                const [r, g, b] = color.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+            };
+            let behind: Element | null = el;
+            while (behind && rgb(getComputedStyle(behind).backgroundColor)[3] !== 255) behind = behind.parentElement;
+            const back = light(rgb(behind ? getComputedStyle(behind).backgroundColor : '#fff'));
+            const ratio = (part: Element) => {
+                const own = light(rgb(getComputedStyle(part).color));
+                return Math.max(own, back) / Math.min(own, back);
+            };
+            const style = (part: Element) => {
+                const { color, fontFamily, fontSize, fontWeight, opacity } = getComputedStyle(part);
+                return { color, fontFamily, fontSize, fontWeight, opacity };
+            };
+            const label = el.querySelector('.perm-card-real')!;
+            const amber = document.createElement('i');
+            amber.style.color = 'var(--accent-yellow)';
+            el.append(amber);
+            const token = getComputedStyle(amber).color;
+            amber.remove();
+            const first = [...el.closest('.perm-card')!.querySelectorAll('.perm-card-detail > code')].find((code) => code.textContent === claimed)!;
+            return { claimed: style(first), real: style(el.querySelector('code')!), label: getComputedStyle(label).color, token, ratios: [label, ...label.querySelectorAll('.i18n-gloss')].map(ratio) };
+        }, given);
+        expect(look.real, 'the real path looks like the one the call gave').toEqual(look.claimed);
+        expect(look.label).toBe(look.token);
+        expect(look.label).not.toBe(look.real.color);
+        for (const ratio of look.ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/real-path-${locale}-${width}-${theme}.png` : info.outputPath(`real-path-${locale}-${width}-${theme}.png`) });
     });
 }
 

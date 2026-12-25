@@ -321,6 +321,7 @@ TEST_F(ToolRegistryTest, AlwaysOnACallWithNoScopeGrantsNothing) {
         info.name = name;
         info.policy = ToolPolicy::CONFIRM;
         info.grantFamily = "change";
+        info.parameters = {makeParam("folder", ToolParamType::STRING, false)};
         info.grantScope = [](const json& args) { return args.value("folder", ""); };
         info.callback = [](const json&) -> json { return json{{"ran", true}}; };
         registry.registerTool(std::move(info));
@@ -730,6 +731,9 @@ TEST_F(ReservedArgsTest, AHeldBackToolCallIsRefusedToo) {
 }
 
 TEST_F(ReservedArgsTest, AnOrdinaryCallIsUnchanged) {
+    ToolInfo open = guarded("open");
+    open.takesOtherArgs = true;
+    registry.registerTool(std::move(open));
     // Only the exact top-level names mean anything to a card.
     const json args = {{"path", "a.txt"}, {"_Exact_Text", "x"}, {"options", {{"_exact_text", "y"}}}};
     json shown;
@@ -737,9 +741,117 @@ TEST_F(ReservedArgsTest, AnOrdinaryCallIsUnchanged) {
         shown = a;
         return ToolConfirmResult::ALLOW_ONCE;
     });
-    EXPECT_EQ(registry.executeTool("guarded", args).value("status", ""), "success");
+    EXPECT_EQ(registry.executeTool("open", args).value("status", ""), "success");
     EXPECT_EQ(shown, args);
     EXPECT_EQ(runs, 1);
+}
+
+// ---- Argument names a tool doesn't take ----
+
+class UndeclaredArgsTest : public ReservedArgsTest {
+protected:
+    void expectUnexpected(const json& result, const std::string& tool, const std::string& names,
+                          const std::string& accepted) {
+        EXPECT_EQ(result.value("error", ""),
+                  "Unexpected argument(s) for " + tool + ": " + names + ". Accepted argument(s): " + accepted + ".");
+        EXPECT_EQ(result.value("error_type", ""), "invalid_arguments");
+        EXPECT_EQ(result.value("executed", true), false);
+        EXPECT_EQ(confirms, 0);
+        EXPECT_EQ(checks, 0);
+        EXPECT_EQ(runs, 0);
+    }
+
+    void add(const std::string& name, std::vector<ToolParameter> params) {
+        ToolInfo info = guarded(name);
+        info.parameters = std::move(params);
+        registry.registerTool(std::move(info));
+    }
+};
+
+TEST_F(UndeclaredArgsTest, AnUndeclaredNameIsRefusedBeforeAnyCheckOrCard) {
+    add("file_write", {makeParam("path", ToolParamType::STRING, true), makeParam("content", ToolParamType::STRING, true)});
+    expectUnexpected(registry.executeTool("file_write", {{"path", "a.txt"},
+                                                         {"content", "x"},
+                                                         {"old_content", "y"},
+                                                         {"new_content", "z"}}),
+                     "file_write", "new_content, old_content", "content, path");
+}
+
+TEST_F(UndeclaredArgsTest, AToolWithNoParametersTakesNone) {
+    expectUnexpected(registry.executeTool("guarded", {{"command", "x"}}), "guarded", "command", "none");
+}
+
+TEST_F(UndeclaredArgsTest, AToolWithItsOwnValidatorIsCheckedToo) {
+    ToolInfo info = guarded("own");
+    info.parameters = {makeParam("ref", ToolParamType::STRING, true)};
+    info.validateArgs = [](const std::string&, const json& a) { return a; };
+    registry.registerTool(std::move(info));
+    expectUnexpected(registry.executeTool("own", {{"ref", "a"}, {"prompt", "x"}}), "own", "prompt", "ref");
+}
+
+TEST_F(UndeclaredArgsTest, AHeldBackToolIsCheckedToo) {
+    registry.setListed("guarded", false);
+    expectUnexpected(registry.callHeldBackTool("guarded", {{"url", "x"}}), "guarded", "url", "none");
+}
+
+TEST_F(UndeclaredArgsTest, AMissingArgumentIsNamedFirst) {
+    add("reader", {makeParam("path", ToolParamType::STRING, true)});
+    const std::string error = registry.executeTool("reader", {{"file_path", "a.txt"}}).value("error", "");
+    EXPECT_NE(error.find("missing required parameter 'path'"), std::string::npos) << error;
+    EXPECT_EQ(confirms, 0);
+}
+
+TEST_F(UndeclaredArgsTest, AToolThatTakesOtherArgumentsGetsThem) {
+    ToolInfo info = guarded("mcp_x_run");
+    info.parameters = {makeParam("path", ToolParamType::STRING, true)};
+    info.takesOtherArgs = true;
+    json got;
+    info.callback = [&](const json& a) -> json {
+        got = a;
+        return json{{"status", "success"}};
+    };
+    registry.registerTool(std::move(info));
+    const json args = {{"path", "a.txt"}, {"extra", 1}};
+    EXPECT_EQ(registry.executeTool("mcp_x_run", args).value("status", ""), "success");
+    EXPECT_EQ(got, args);
+}
+
+TEST_F(UndeclaredArgsTest, AnAliasIsReadAsItsParameter) {
+    ToolInfo info = guarded("finder");
+    info.parameters = {makeParam("count", ToolParamType::INTEGER, false)};
+    info.argAliases = {{"max_count", "count"}};
+    json got;
+    info.callback = [&](const json& a) -> json {
+        got = a;
+        return json{{"status", "success"}};
+    };
+    registry.registerTool(std::move(info));
+    // Text is turned into the declared type under either name.
+    EXPECT_EQ(registry.executeTool("finder", {{"max_count", "3"}}).value("status", ""), "success");
+    EXPECT_EQ(got, (json{{"count", 3}}));
+    // The declared name wins when both are sent.
+    EXPECT_EQ(registry.executeTool("finder", {{"count", 2}, {"max_count", 9}}).value("status", ""), "success");
+    EXPECT_EQ(got, (json{{"count", 2}}));
+    // A null is no value, so the alias counts.
+    EXPECT_EQ(registry.executeTool("finder", {{"count", nullptr}, {"max_count", 9}}).value("status", ""), "success");
+    EXPECT_EQ(got, (json{{"count", 9}}));
+}
+
+TEST_F(UndeclaredArgsTest, TheRefusalRepeatsAFewShortNames) {
+    add("reader", {makeParam("path", ToolParamType::STRING, false)});
+    json args = json::object();
+    // Two bytes a character, so the cut must not land inside one.
+    std::string name = "a";
+    for (int i = 0; i < 5000; ++i) name += "\xC3\xA9";
+    args[name] = 1;
+    for (int i = 0; i < 200; ++i) args["extra" + std::to_string(i)] = i;
+    const json refused = registry.executeTool("reader", args);
+    const std::string error = refused.value("error", "");
+    EXPECT_EQ(refused.value("error_type", ""), "invalid_arguments");
+    EXPECT_LT(error.size(), 400u);
+    EXPECT_NE(error.find("\xC3\xA9..., "), std::string::npos) << error;
+    EXPECT_NE(error.find(" and 196 more. Accepted argument(s): path."), std::string::npos) << error;
+    EXPECT_NO_THROW(refused.dump());
 }
 
 // ---- Per-call gate ----
