@@ -230,7 +230,9 @@ _USER_DATA_NAMES = (
     "skill-preferences",
     "skill-temp",
     "gateway.json",
+    "gateway_key.lock",
     "gpu_memory.json",
+    "gpu_memory.lock",
     "model-prices.json",
     "agent-manifest.json",
     # The speaker-labelling model; Lemonade's models are --purge-models.
