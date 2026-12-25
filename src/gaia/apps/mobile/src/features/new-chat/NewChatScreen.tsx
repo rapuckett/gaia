@@ -13,7 +13,6 @@ import { isStarting, useAgentDownload, useAgentPrograms, useDocuments, useGaiaCl
 import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
-import { NoticeArea } from '@/features/banners/NoticeArea';
 import { ModelNotices } from '@/features/model/ModelNotices';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
@@ -566,10 +565,10 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                 >
                 <Stack gap="lg">
                 {onPhone ? null : (
-                    <NoticeArea room={footerSpace.room}>
+                    <>
                         <FlagshipAgentBanner />
                         <ModelNotices />
-                    </NoticeArea>
+                    </>
                 )}
                 {failedSetup !== null && !onPhone && (
                     <Notice
