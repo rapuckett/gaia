@@ -19906,7 +19906,7 @@ for (const locale of ['en', 'ar']) {
 }
 
 /** Fields whose placeholder is cut off, or whose Latin run in Arabic text isn't isolated. */
-const placeholderProblems = (page: Page): Promise<string[]> => page.evaluate(() => {
+const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
     const paint = document.createElement('canvas').getContext('2d')!;
     const out: string[] = [];
     for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')) {
@@ -19927,6 +19927,64 @@ const placeholderProblems = (page: Page): Promise<string[]> => page.evaluate(() 
     }
     return out;
 });
+
+/** Which side of its field a placeholder sits on, read off the painted pixels; null when it spans the field. */
+const inkSide = (page: Page, shot: Buffer): Promise<'left' | 'right' | null> => page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    const inset = 4;
+    const bg = [px[(inset * c.width + inset) * 4], px[(inset * c.width + inset) * 4 + 1], px[(inset * c.width + inset) * 4 + 2]];
+    let left = -1;
+    let right = -1;
+    for (let x = inset; x < c.width - inset; x++) {
+        for (let y = inset; y < c.height - inset; y++) {
+            const i = (y * c.width + x) * 4;
+            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 90) { if (left < 0) left = x; right = x; break; }
+        }
+    }
+    if (left < 0) return null;
+    const gapLeft = left - inset;
+    const gapRight = c.width - inset - 1 - right;
+    return Math.abs(gapLeft - gapRight) < 12 ? null : gapLeft < gapRight ? 'left' : 'right';
+}, shot.toString('base64'));
+
+/** A placeholder and a value typed in the same script start on the same side of the field. */
+async function placeholderSideProblems(page: Page): Promise<string[]> {
+    await page.addStyleTag({ content: '* { caret-color: transparent !important; }' });
+    const out: string[] = [];
+    const fields = page.locator('input[placeholder]:visible, textarea[placeholder]:visible');
+    for (let i = 0; i < await fields.count(); i++) {
+        const field = fields.nth(i);
+        const info = await field.evaluate((el: HTMLInputElement) => ({
+            skip: !!el.value || el.readOnly || el.disabled || ['checkbox', 'radio', 'range', 'file', 'password'].includes(el.type),
+            hint: el.placeholder, id: `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`,
+        }));
+        if (info.skip) continue;
+        await field.scrollIntoViewIfNeeded();
+        const before = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement, text) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, text);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }, /[\u0600-\u06ff]/.test(info.hint.replace(/[\u2066-\u2069][^\u2066-\u2069]*[\u2066-\u2069]/g, '')) ? '\u0645\u0645' : 'MM');
+        const after = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, '');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (before && after && before !== after) out.push(`${info.id}: the placeholder sits ${before} but typing starts ${after}: "${info.hint}"`);
+    }
+    return out;
+}
+
+const placeholderProblems = async (page: Page): Promise<string[]> => [...await placeholderFit(page), ...await placeholderSideProblems(page)];
 
 for (const locale of ['en', 'de', 'ar']) {
     test.describe(`placeholders fit at 390 (${locale})`, () => {
@@ -20172,6 +20230,7 @@ for (const locale of ['en', 'ar']) {
                 expect(field!.text, `"${example}" fits in its field`).toBeLessThanOrEqual(field!.room + 1);
             }
             await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
+            expect(await placeholderSideProblems(page)).toEqual([]);
             await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
         });
     });
