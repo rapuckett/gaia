@@ -13479,8 +13479,8 @@ const memoryLeftovers = (page: Page): Promise<string[]> =>
         }
         for (const el of root.querySelectorAll('input[placeholder], textarea[placeholder]')) {
             const hint = el.getAttribute('placeholder') ?? '';
-            // "global" is the default context's literal value, offered as the example to type.
-            if (hint !== 'global' && /[A-Za-z]{3}/.test(hint) && !/[\u0600-\u06ff]/.test(hint)) left.add(`placeholder: ${hint}`);
+            // "global" is the default context's literal value; the others are bare examples of what to type.
+            if (!['global', 'python, frontend', 'person:sarah_chen'].includes(hint) && /[A-Za-z]{3}/.test(hint) && !/[\u0600-\u06ff]/.test(hint)) left.add(`placeholder: ${hint}`);
         }
         return [...left];
     });
