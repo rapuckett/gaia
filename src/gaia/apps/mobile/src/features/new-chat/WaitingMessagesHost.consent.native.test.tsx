@@ -80,7 +80,7 @@ function App() {
 }
 
 /** A PC whose chat turns go over the phone's real HTTP client; `net` is every one of them that left the phone. */
-async function start({ up = false, places = {} as Record<string, object>, active = undefined as object | undefined, pcId = 'pc-a' } = {}) {
+async function start({ up = false, places = {} as Record<string, object>, titles = {} as Record<string, string>, active = undefined as object | undefined, pcId = 'pc-a' } = {}) {
     const pc = Object.assign(fakePc(), { up, made: 0 });
     const { fetch, calls: net } = createRecordingFetch((call) =>
         call.url.endsWith('/api/chat/send') ? streamResponse(['data: {"type":"done","message_id":900,"content":"Yes."}\n\n']) : jsonResponse({ detail: 'not found' }, 404),
@@ -88,6 +88,8 @@ async function start({ up = false, places = {} as Record<string, object>, active
     const http = createHttpClient({ baseUrl: 'https://pc-a.local:4243', fetch });
     pc.client.createSession = async () => ({ id: `new-${(pc.made += 1)}`, title: '', document_ids: [] }) as unknown as Session;
     pc.client.getSession = async (id) => ({ id, title: `Chat ${id}`, document_ids: [], ...(places[id] ?? CLOUD) }) as unknown as Session;
+    const listed = Object.entries(titles).map(([id, title]) => ({ id, title, document_ids: [] }) as unknown as Session);
+    pc.client.listSessions = async () => ({ sessions: listed, total: listed.length });
     pc.client.getMessages = async () => ({ messages: [], total: 0 });
     if (active) pc.client.getActiveModel = async () => active as ActiveModel;
     pc.client.sendMessage = http.sendMessage;
@@ -181,7 +183,7 @@ describeNative('the cloud question for messages the phone sends', () => {
     });
 
     it('Cancel from another screen keeps the message in its chat, says so there, and asks once', async () => {
-        const pc = await start();
+        const pc = await start({ titles: { a: 'Chat a' } });
         await wrote({ a: ['A1', 'A2'], b: ['B1'] });
         pc.up = true;
         await advance(POLLED_MS);
@@ -189,7 +191,8 @@ describeNative('the cloud question for messages the phone sends', () => {
         await cancel();
         expect(states('a')).toEqual(['A1:failed', 'A2:queued']);
         expect(undecided()).toEqual([]);
-        expect(banner()).toMatchObject({ sessionId: 'a', event: 'notSent', title: t('queue.notSentBare') });
+        expect(banner()).toMatchObject({ sessionId: 'a', event: 'notSent', title: "A message in \u2068Chat a\u2069 wasn't sent." });
+        expect(banner()!.message).toBeUndefined();
         await advance(POLLED_MS);
         await advance(POLLED_MS);
         expect(asks()).toEqual([]);

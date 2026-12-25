@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react';
 
 import { LIST_LOAD_TIMEOUT_MS } from '@/api/constants';
-import { GaiaNetworkError } from '@/api/errors';
+import { GaiaNetworkError, isPcAwayError } from '@/api/errors';
+import { useWaitsForPc } from '@/state/pcReach';
 
 import { useGaiaClient } from './GaiaClientProvider';
 
@@ -12,6 +13,8 @@ import { useGaiaClient } from './GaiaClientProvider';
 export interface LoadQuery {
     isPending: boolean;
     error: unknown;
+    /** What an earlier read got, when the query keeps it. */
+    data?: unknown;
     refetch: () => unknown;
 }
 
@@ -36,7 +39,10 @@ export function useLoadGate(
     const [attempt, setAttempt] = useState(0);
     const [timedOutAttempt, setTimedOutAttempt] = useState<number | null>(null);
 
-    const failure = queries.find((q) => q.error)?.error ?? null;
+    const away = useWaitsForPc();
+    const error = queries.find((q) => q.error)?.error ?? null;
+    // With every value still held, the PC going away is no failure of the screen.
+    const failure = away && isPcAwayError(error) && queries.every((q) => q.data !== undefined) ? null : error;
     const pending = active && !noPc && !failure && queries.some((q) => q.isPending);
 
     useEffect(() => {

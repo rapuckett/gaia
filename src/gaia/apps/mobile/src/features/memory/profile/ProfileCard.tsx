@@ -18,6 +18,7 @@ import { useRevealOnMount } from '../revealNotice';
 import { SensitiveReveal, sensitiveName } from '../SensitiveReveal';
 import type { MemoryPaneProps } from '../tabs';
 import { useProfileRun, type LogLine, type ProfileKind } from './useProfileRun';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const COPY = {
     discovery: { title: 'mobileApp.mem.disc.title', desc: 'mem.disc.desc', run: 'mem.disc.run', saved: 'mem.disc.saved', empty: 'mem.disc.empty', icon: Cpu },
@@ -45,6 +46,7 @@ export function Log({ lines, running }: { lines: LogLine[]; running: boolean }) 
 }
 
 export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: MemoryPaneProps['notify'] }) {
+    const pc = useNeedsPc();
     const t = useT();
     const copy = COPY[kind];
     const run = useProfileRun(kind, notify);
@@ -113,13 +115,13 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                         <Text role="caption" tone="muted">
                             {t('mobileApp.mem.inf.note')}
                         </Text>
-                        <Switch label={t('mem.inf.browser')} value={includeBrowser} onValueChange={setIncludeBrowser} disabled={busy} testID="profile-browser" />
+                        <Switch locked={pc} label={t('mem.inf.browser')} value={includeBrowser} onValueChange={setIncludeBrowser} disabled={busy} testID="profile-browser" />
                     </>
                 ) : null}
                 {pinned ? <PcOnlyNotice testID={`profile-${kind}-pc-only`} /> : null}
                 {pinned ? null : (
                     <Row gap="sm" wrap stack>
-                        <Button
+                        <Button locked={pc}
                             label={t.bare(phase === 'running' ? 'mem.running' : copy.run)}
                             accessibilityLabel={t(phase === 'running' ? 'mem.running' : copy.run)}
                             variant="primary"
@@ -129,7 +131,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                             testID={`profile-${kind}-run`}
                         />
                         {phase === 'running' ? (
-                            <Button label={t.bare('composer.stop')} accessibilityLabel={t('composer.stop')} variant="ghost" icon={Square} onPress={run.stop} testID={`profile-${kind}-stop`} />
+                            <Button locked={pc} label={t.bare('composer.stop')} accessibilityLabel={t('composer.stop')} variant="ghost" icon={Square} onPress={run.stop} testID={`profile-${kind}-stop`} />
                         ) : null}
                     </Row>
                 )}
@@ -189,7 +191,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                                 <Notice tone="success" message={t(copy.saved, { n: savedCount })} testID={`profile-${kind}-saved`} />
                             </View>
                         ) : (
-                            <Button
+                            <Button locked={pc}
                                 label={t.bare(phase === 'saving' ? 'mem.saving' : 'mem.review.saveSelected', { n: kept })}
                                 accessibilityLabel={t(phase === 'saving' ? 'mem.saving' : 'mem.review.saveSelected', { n: kept })}
                                 variant="primary"

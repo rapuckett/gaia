@@ -12,6 +12,9 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useClearUsage, useLoadGate, useUsage } from '@/data';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { plainFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Swap, Text, useTheme } from '@/ui';
 import { ChartColumn, Trash2 } from '@/ui/icons';
@@ -21,6 +24,7 @@ import { SettingsHeader } from '../settings/SettingsHeader';
 import { LegendItem, PickedDay, SpeedChart, SpeedLegend, TimeSplit, TokensChart, useTimeLegend } from './UsageCharts';
 import { KpiTiles, ModelCard, Panel, SavedRows } from './UsageParts';
 import { answerTotal, pickCard, priceText } from './usageView';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 function Loading({ label }: { label: string }) {
     return (
@@ -38,8 +42,17 @@ function Loading({ label }: { label: string }) {
     );
 }
 
+export function UsageScreen(props: Parameters<typeof UsageScreenPage>[0]) {
+    return (
+        <PageReads>
+            <UsageScreenPage {...props} />
+        </PageReads>
+    );
+}
+
 /** The PC's usage on the phone: answers, tokens, speed and cost over 7, 30 or 90 days. */
-export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
+function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { colors } = useTheme();
     const [days, setDays] = useState<(typeof WINDOWS)[number]>(initialDays);
@@ -48,6 +61,8 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
     const [confirming, setConfirming] = useState(false);
     const usage = useUsage(days);
     const gate = useLoadGate([usage]);
+    const gateError = useReadError(gate.phase === 'failed' ? gate.error : null);
+    const away = useWaitsForPc();
     const clear = useClearUsage();
     const clearRefused = useDeviceRefused('DELETE', ENDPOINTS.usage);
     const timeLegend = useTimeLegend();
@@ -65,11 +80,13 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
         .join(', ');
 
     let body;
-    if (gate.phase === 'failed') {
-        const plain = plainFailure(t, 'usage.error', undefined, gate.error, 'reason');
+    if (gateError) {
+        const plain = plainFailure(t, 'usage.error', undefined, gateError, 'reason');
         body = <ErrorState title={plain.text} detail={plain.detail} onRetry={gate.retry} />;
     } else if (gate.phase === 'noPc') {
         body = <NeedsPc />;
+    } else if (!report && away) {
+        body = <WaitsForPc />;
     } else if (!report) {
         body = <Loading label={t('usage.loading')} />;
     } else if (answers === 0) {
@@ -133,7 +150,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
                     {clearRefused ? (
                         <PcOnlyAction label={t('usage.clear')} icon={Trash2} detail={t('mobileApp.settings.pcOnly')} full={false} testID="usage-clear-pc" />
                     ) : (
-                        <Button label={t('usage.clear')} variant="danger" icon={Trash2} wrap onPress={() => setConfirming(true)} busy={clear.isPending} testID="usage-clear" />
+                        <Button locked={pc} label={t('usage.clear')} variant="danger" icon={Trash2} wrap onPress={() => setConfirming(true)} busy={clear.isPending} testID="usage-clear" />
                     )}
                     {clearFailure ? <Notice tone="danger" message={clearFailure.text} detail={clearFailure.detail} testID="usage-clear-failed" /> : null}
                 </Stack>
@@ -154,7 +171,8 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
             }
         >
             <Stack gap="lg" paddingX="gutter" paddingY="md">
-                <SegmentedControl
+                <ShownAsOf />
+                <SegmentedControl locked={pc}
                     options={WINDOWS.map((n) => ({ value: String(n), label: t.bare('usage.days', { n }), accessibilityLabel: t('usage.days', { n }) }))}
                     value={String(days)}
                     onChange={(v) => setDays(Number(v) as (typeof WINDOWS)[number])}
@@ -162,7 +180,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
                     testID="usage-range"
                 />
                 {report && report.rate_cards.length > 0 ? (
-                    <Select
+                    <Select locked={pc}
                         label={t('usage.priceAs')}
                         value={card?.model ?? ''}
                         onChange={(model) => setCardModel(model || null)}
@@ -173,7 +191,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
                         testID="usage-price-as"
                     />
                 ) : null}
-                <Swap keyed={gate.phase === 'ready' ? (answers === 0 ? 'empty' : 'data') : gate.phase}>{body}</Swap>
+                <Swap keyed={gateError ? 'failed' : gate.phase === 'noPc' ? 'noPc' : report ? (answers === 0 ? 'empty' : 'data') : away ? 'away' : 'loading'}>{body}</Swap>
             </Stack>
             <ActionSheet
                 open={confirming}
@@ -184,6 +202,7 @@ export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: {
                         label: t('usage.clear.yes'),
                         icon: Trash2,
                         destructive: true,
+                        locked: pc,
                         onPress: () => {
                             setConfirming(false);
                             clear.mutate();

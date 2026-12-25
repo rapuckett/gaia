@@ -50,6 +50,7 @@ export function usePlaceSwitch() {
     const toPhone = useCallback(
         async (key: OfflineModelKey) => {
             const ok = await ask({
+local: true,
                 title: t('mobileApp.models.switchToPhone.title'),
                 body: [t('mobileApp.models.switchToPhone.body', { model: isolate(OFFLINE_MODELS[key].name, 'ltr') })],
                 confirmLabel: t('mobileApp.models.switchToPhone.confirm'),
@@ -63,6 +64,7 @@ export function usePlaceSwitch() {
     const toPc = useCallback(
         async (go: () => void) => {
             const ok = await ask({
+local: true,
                 title: t('mobileApp.models.switchToPc.title'),
                 body: [t('mobileApp.models.switchToPc.body')],
                 confirmLabel: t('mobileApp.models.switchToPc.confirm'),
@@ -81,6 +83,7 @@ export function usePlaceSwitch() {
         async (key: OfflineModelKey) => {
             if (useOfflineStore.getState().messages.length > 0) {
                 const ok = await ask({
+local: true,
                     title: t('mobileApp.models.switchPhoneModel.title', { model: isolate(OFFLINE_MODELS[key].name, 'ltr') }),
                     body: [t('mobileApp.models.switchPhoneModel.body')],
                     confirmLabel: t('mobileApp.models.switchPhoneModel.confirm'),

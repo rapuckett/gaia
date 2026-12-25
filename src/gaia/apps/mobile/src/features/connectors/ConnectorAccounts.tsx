@@ -14,6 +14,7 @@ import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useT
 import { CircleAlert, CircleCheck, Trash2 } from '@/ui/icons';
 
 import { ProviderConnect } from './ProviderConnect';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const addressOf = (a: ConnectorAccount) => a.email || a.account_id;
 
@@ -52,6 +53,7 @@ function DefaultPill() {
 
 /** Each signed-in account of an OAuth connector, with its own Reconnect, default choice and Disconnect. */
 export function ConnectorAccountList({ connector }: { connector: ConnectorRow }) {
+    const pc = useNeedsPc();
     const t = useT();
     const accounts = accountsOf(connector);
     const name = connector.display_name;
@@ -99,7 +101,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                                         />
                                     ) : null}
                                     {!account.is_default && account.status === 'ok' ? (
-                                        <Button
+                                        <Button locked={pc}
                                             size="sm"
                                             label={t('settings.connectors.makeDefault')}
                                             accessibilityLabel={t('settings.connectors.makeDefaultNamed', address)}
@@ -108,7 +110,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                                             testID={`connector-make-default-${ref}`}
                                         />
                                     ) : null}
-                                    <Button
+                                    <Button locked={pc}
                                         size="sm"
                                         label={t('settings.connectors.disconnect')}
                                         accessibilityLabel={t('settings.connectors.disconnectNamed', address)}
@@ -136,6 +138,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                         label: t('settings.connectors.disconnect'),
                         icon: Trash2,
                         destructive: true,
+                        locked: pc,
                         testID: 'connector-disconnect-account-confirm',
                         onPress: () => asking && run('disconnect', asking),
                     },

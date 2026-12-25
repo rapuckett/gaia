@@ -12,9 +12,10 @@ import { GaiaApiError } from '@/api/errors';
 import { useUpdateSettings } from '@/data';
 import { useT } from '@/i18n/useT';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
-import { Button, Notice, Stack, Text, TextField, Presence } from '@/ui';
+import { Button, Notice, Stack, Text, TextField, Presence, LockGroup } from '@/ui';
 
 import { ActionError } from './errors';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const MAX_MODEL_ID = 256;
 
@@ -26,6 +27,7 @@ export function customModelRefused(id: string): boolean {
 
 /** The saved ID is read once from the PC; the field edits a copy until Save. */
 export function CustomModel({ settings }: { settings: Settings }) {
+    const pc = useNeedsPc();
     const t = useT();
     const save = useUpdateSettings();
     const saved = settings.custom_model ?? '';
@@ -48,35 +50,39 @@ export function CustomModel({ settings }: { settings: Settings }) {
     return (
         <Stack gap="sm">
             <Text role="caption" tone="muted">{t('settings.advanced.customDesc')}</Text>
-            <TextField
-                value={value}
-                onChangeText={(text) => {
-                    setValue(text);
-                    save.reset();
-                }}
-                placeholder={t.bare('settings.advanced.customPlaceholder')}
-                accessibilityLabel={t('settings.advanced.customAria')}
-                disabled={save.isPending}
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                    if (!value.trim()) typeFirst.flag();
-                    else if (dirty && !save.isPending) apply();
-                }}
-                inputRef={field}
-                error={typeFirst.error}
-                errorTone={typeFirst.tone}
-                testID="advanced-custom-model"
-            />
-            <Button
-                label={save.isPending ? t('settings.models.applying') : justSaved ? t('settings.advanced.saved') : t('settings.advanced.save')}
-                accessibilityLabel={t('settings.advanced.customSave')}
-                variant="primary"
-                full
-                busy={save.isPending}
-                disabled={save.isPending || (!dirty && !justSaved && !!value.trim())}
-                onPress={apply}
-                testID="advanced-custom-save"
-            />
+            <LockGroup locked={pc}>
+                <Stack gap="sm">
+                    <TextField locked={pc}
+                        value={value}
+                        onChangeText={(text) => {
+                            setValue(text);
+                            save.reset();
+                        }}
+                        placeholder={t.bare('settings.advanced.customPlaceholder')}
+                        accessibilityLabel={t('settings.advanced.customAria')}
+                        disabled={save.isPending}
+                        returnKeyType="done"
+                        onSubmitEditing={() => {
+                            if (!value.trim()) typeFirst.flag();
+                            else if (dirty && !save.isPending) apply();
+                        }}
+                        inputRef={field}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
+                        testID="advanced-custom-model"
+                    />
+                    <Button locked={pc}
+                        label={save.isPending ? t('settings.models.applying') : justSaved ? t('settings.advanced.saved') : t('settings.advanced.save')}
+                        accessibilityLabel={t('settings.advanced.customSave')}
+                        variant="primary"
+                        full
+                        busy={save.isPending}
+                        disabled={save.isPending || (!dirty && !justSaved && !!value.trim())}
+                        onPress={apply}
+                        testID="advanced-custom-save"
+                    />
+                </Stack>
+            </LockGroup>
             <Text role="caption" tone="muted">{t('settings.advanced.customIds')}</Text>
             {invalid || refusedByPc ? <Presence show kind="height"><Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /></Presence> : null}
             {save.isError && !refusedByPc ? <ActionError error={save.error} title={t('settings.advanced.saveFailed')} /> : null}

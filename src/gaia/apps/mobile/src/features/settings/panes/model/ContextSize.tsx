@@ -14,12 +14,14 @@ import { RELOAD_POLL_MS, RELOAD_WAIT_MS } from '../../../chat/session-panel/Chat
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { AUTOMATIC, contextNotice, ctxLabel, errorText, isolate, type NoticeTone } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev scenes only: opens as a reload to this size left it after GAIA stopped waiting for the model to report back. */
 export const SeedReloadUnconfirmed = createContext<number | null>(null);
 
 /** Context size for one local model: Automatic, or a size up to the most that fits this PC. */
 export function ContextSize({ model }: { model: string }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [reloadTarget, setReloadTarget] = useState<number | null>(null);
     const choice = useContextChoice(model, true, reloadTarget != null ? RELOAD_POLL_MS : undefined);
@@ -93,7 +95,7 @@ export function ContextSize({ model }: { model: string }) {
     return (
         <SettingsAnchor name="ctx-size">
             <Stack gap="sm">
-                <Select
+                <Select locked={pc}
                     label={t('settings.ctx.label')}
                     value={view.chosen != null ? String(view.chosen) : AUTOMATIC}
                     options={options}

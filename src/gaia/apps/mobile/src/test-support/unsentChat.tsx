@@ -71,7 +71,7 @@ export function fakePc(): FakePc {
         if (from != null && at < 0) throw new GaiaApiError(404, 'The question to ask again is no longer in this chat.');
         const aside = at < 0 ? [] : saved.splice(at);
         const back = pc.fails ? keptAfterFailedResend(aside, text) : [];
-        const asked = { ...message(nextId++, 'user', text), ...(back.some((m) => m.id === from) ? { retryOf: from } : {}) };
+        const asked = { ...message(nextId++, 'user', text), created_at: new Date().toISOString(), ...(back.some((m) => m.id === from) ? { retryOf: from } : {}) };
         const reply = { ...message(nextId++, 'assistant', pc.fails ? 'The monthly limit was reached.' : 'The hours.'), ...(pc.fails ? { failed: true, noAnswer: true } : {}) };
         saved.push(...back, asked, reply);
         if (!pc.up) throw gone();

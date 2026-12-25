@@ -9,12 +9,13 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
-import { WaitsForPc } from '@/features/states/WaitsForPc';
-import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -22,6 +23,7 @@ import { MemoryTabs } from './MemoryTabs';
 import { MemoryScrollContext } from './revealNotice';
 import { MEMORY_TABS, type MemoryTabKey } from './tabs';
 import { useMemoryNotice } from './useMemoryNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export interface MemoryScreenProps {
     onBack: () => void;
@@ -31,7 +33,15 @@ export interface MemoryScreenProps {
     initialTab?: MemoryTabKey;
 }
 
-export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
+export function MemoryScreen(props: MemoryScreenProps) {
+    return (
+        <PageReads>
+            <MemoryScreenPage {...props} />
+        </PageReads>
+    );
+}
+
+function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
     const t = useT();
     const [tab, setTab] = useState<MemoryTabKey>(initialTab);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -40,8 +50,10 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const { notice, notify, dismiss } = useMemoryNotice();
     const settings = useMemorySettings();
     const store = useMemoryStore();
+    const pc = useNeedsPc();
     const pcAway = useWaitsForPc();
     const gate = useLoadGate([store, settings]);
+    const gateError = useReadError(gate.phase === 'failed' ? gate.error : null);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
     const maintenance = useMemoryMaintenance();
@@ -70,11 +82,12 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     };
 
     const actions: SheetAction[] = [
-        { label: t('mem.refresh'), testID: 'memory-action-refresh', onPress: () => void pullToRefresh() },
+        { label: t('mem.refresh'), testID: 'memory-action-refresh', locked: pc, onPress: () => void pullToRefresh() },
         ...MAINTENANCE_ACTIONS.map((action) => ({
             label: t(MAINTENANCE_LABELS[action][running === action ? 'busy' : 'idle']),
             disabled: action === 'refreshSystemContext' && systemContextRefused,
             testID: `memory-action-${action}`,
+            locked: pc,
             onPress: () => run(action),
         })),
     ];
@@ -86,6 +99,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
 
     const header = (
         <Stack gap="sm" paddingY="sm">
+            <LockGroup locked={pc} inset={16}>
             <Stack paddingX="lg">
                 <Row gap="sm" accessibilityRole="header">
                     <UpButton label={t('mem.back')} onPress={onBack} />
@@ -102,13 +116,15 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
                         </Row>
                     </Stack>
                     <UnreachableSign />
-                    <IconButton icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
+                    <IconButton locked={pc} icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
                     {tab === 'advanced' && store.data ? (
-                        <IconButton icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
+                        <IconButton locked={pc} icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
                     ) : null}
                 </Row>
             </Stack>
+            </LockGroup>
             <MemoryTabs value={tab} onChange={setTab} />
+            <ShownAsOf />
             {notice ? (
                 <Stack paddingX="lg">
                     <Notice tone={notice.tone} message={notice.text} detail={notice.detail} action={notice.action} onDismiss={dismiss} testID="memory-notice" />
@@ -120,27 +136,29 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     return (
         <Screen scroll scrollRef={scrollRef} refreshing={refreshing} onRefresh={() => void pullToRefresh()} header={header}>
             <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('mem.maint.label')} actions={actions} />
-            {gate.phase === 'noPc' ? (
-                <NeedsPc />
-            ) : !store.data && pcAway ? (
-                <WaitsForPc />
-            ) : gate.phase === 'failed' ? (
-                <ErrorState
-                    title={storeUnknown ? t('mem.store.unknown') : storeFailure!.text}
-                    detail={storeUnknown ? undefined : storeFailure!.detail}
-                    action={{ label: t('mem.retry'), onPress: gate.retry }}
-                />
-            ) : !store.data ? (
-                <LoadingState title={t('mem.loadingData')} />
-            ) : onlyNote ? (
-                <Stack paddingX="lg" paddingY="md" testID="memory-store-only">
-                    <Text tone="secondary">{t(onlyNote)}</Text>
-                </Stack>
-            ) : (
-                <MemoryScrollContext.Provider value={scrollRef}>
-                    <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
-                </MemoryScrollContext.Provider>
-            )}
+            <Swap keyed={!store.data && pcAway}>
+                {gate.phase === 'noPc' ? (
+                    <NeedsPc />
+                ) : !store.data && pcAway ? (
+                    <WaitsForPc />
+                ) : gateError ? (
+                    <ErrorState
+                        title={storeUnknown ? t('mem.store.unknown') : storeFailure!.text}
+                        detail={storeUnknown ? undefined : storeFailure!.detail}
+                        action={{ label: t('mem.retry'), onPress: gate.retry }}
+                    />
+                ) : !store.data ? (
+                    <LoadingState title={t('mem.loadingData')} />
+                ) : onlyNote ? (
+                    <Stack paddingX="lg" paddingY="md" testID="memory-store-only">
+                        <Text tone="secondary">{t(onlyNote)}</Text>
+                    </Stack>
+                ) : (
+                    <MemoryScrollContext.Provider value={scrollRef}>
+                        <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
+                    </MemoryScrollContext.Provider>
+                )}
+            </Swap>
         </Screen>
     );
 }

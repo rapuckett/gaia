@@ -26,7 +26,8 @@ jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 const POLLED_MS = 31_000;
-const waits = () => screen.queryAllByText(t('queue.starting'));
+/** The cards that wait, under the one line that says so. */
+const waits = () => (screen.queryByText(t('queue.starting')) ? screen.getAllByTestId(/^queued-remove-/) : []);
 const notSent = () => screen.queryAllByText(t('queue.notSentBare'));
 const box = () => screen.getByTestId('composer-input').props.value;
 const sent = (pc: FakePc) => pc.client.sent.map((s) => s.message);

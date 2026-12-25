@@ -5,6 +5,7 @@ import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Button, Icon, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Zap } from '@/ui/icons';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface SuggestedGoalsProps {
     goals: Goal[];
@@ -16,6 +17,7 @@ interface SuggestedGoalsProps {
 
 /** Goals GAIA suggested, each with compact Accept and Reject buttons that stack at large text. */
 export function SuggestedGoals({ goals, busyId, onAccept, onReject }: SuggestedGoalsProps) {
+    const pc = useNeedsPc();
     const t = useT();
     if (goals.length === 0) return null;
     return (
@@ -45,7 +47,7 @@ export function SuggestedGoals({ goals, busyId, onAccept, onReject }: SuggestedG
                                 ) : null}
                             </Stack>
                             <Row gap="sm" wrap stack>
-                                <Button
+                                <Button locked={pc}
                                     label={t.bare('mem.goals.accept')}
                                     accessibilityLabel={`${t('mem.goals.accept')}: ${goal.title}`}
                                     variant="secondary"
@@ -54,7 +56,7 @@ export function SuggestedGoals({ goals, busyId, onAccept, onReject }: SuggestedG
                                     onPress={() => onAccept(goal)}
                                     testID={`goals-accept-${goal.id}`}
                                 />
-                                <Button
+                                <Button locked={pc}
                                     label={t.bare('mem.goals.reject')}
                                     accessibilityLabel={`${t('mem.goals.reject')}: ${goal.title}`}
                                     variant="danger"

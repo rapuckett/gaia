@@ -133,7 +133,8 @@ describeNative('composer and retry scenes', () => {
     it('held shows two messages waiting for GAIA to start', async () => {
         mockState = 'held';
         await mount(composerRoute());
-        expect(await screen.findAllByText('Sends when GAIA is ready.', opts)).toHaveLength(2);
+        expect(await screen.findAllByText('Sends when GAIA is ready.', opts)).toHaveLength(1);
+        expect(screen.getAllByTestId(/^queued-remove-/, opts)).toHaveLength(2);
     });
 
     it.each([

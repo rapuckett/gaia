@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, TextInput } from 'react-native';
 
 import type { Session } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -29,7 +29,8 @@ jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const NEXT_STATUS_MS = 31_000;
-const waits = () => screen.queryAllByText(t('queue.starting'));
+/** The cards that wait, under the one line that says so. */
+const waits = () => (screen.queryByText(t('queue.starting')) ? screen.getAllByTestId(/^queued-remove-/) : []);
 const sent = (pc: FakePc) => pc.client.sent.map((s) => s.message);
 const box = () => screen.getByTestId('composer-input').props.value;
 const rowAction = (key: 'queue.editAria' | 'queue.removeAria' | 'queue.sendAgainAria', text: string) => screen.getByLabelText(t(key, { text }));
@@ -161,6 +162,34 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         await fireEvent.press(rowAction('queue.removeAria', 'First'));
         await size('new-chat-footer', 138);
         expect(gone()).toBe(false);
+    });
+
+    it('count the notices above the greeting when deciding whether it fits', async () => {
+        await open();
+        const size = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+        const gone = () => screen.getByTestId('new-chat-greeting', { includeHiddenElements: true }).props.importantForAccessibility === 'no-hide-descendants';
+        await size('new-chat-greeting-text', 88);
+        await size('screen-room', 436);
+        await type('First');
+        await size('new-chat-footer', 300);
+        expect(gone()).toBe(false);
+        await size('new-chat-notices', 90);
+        expect(gone()).toBe(true);
+        await size('new-chat-notices', 0);
+        expect(gone()).toBe(false);
+    });
+
+    it.each([true, false])('keep the keyboard as the chat opens (cursor in the box: %s)', async (inBox) => {
+        const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
+        const { pc, opened } = await open();
+        await type('First');
+        if (inBox) await fireEvent(screen.getByTestId('composer-input'), 'focus');
+        focus.mockClear();
+        pc.status = READY;
+        await advance(NEXT_STATUS_MS);
+        expect(opened).toHaveBeenCalledWith(CHAT);
+        expect(focus).toHaveBeenCalledTimes(inBox ? 1 : 0);
+        await fireEvent(screen.getByTestId('composer-input'), 'blur');
     });
 
     it('can be edited and removed, and the box stays open', async () => {

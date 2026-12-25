@@ -12,8 +12,10 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useActiveModel, useLocalModels, useSessions, useSetNetworkPolicy, useSettings, useSystemStatus } from '@/data';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
+import { useWaitsForPc } from '@/state/pcReach';
 import { Card, Disclosure, Icon, IconButton, ListRow, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
 import { Archive, Check, Copy, ExternalLink } from '@/ui/icons';
 
@@ -27,6 +29,7 @@ import { SettingsAnchor } from '../targets';
 import { DeleteChats } from './DeleteChats';
 import { PrivacyRetention } from './PrivacyRetention';
 import { PrivacyUndo } from './PrivacyUndo';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type PolicyNotices = NonNullable<Settings['policy_notices']>;
 
@@ -52,6 +55,7 @@ export function policyText(t: Translate, notices: PolicyNotices, on: boolean, na
 }
 
 function LocalOnly() {
+    const pc = useNeedsPc();
     const t = useT();
     const settings = useSettings();
     const set = useSetNetworkPolicy();
@@ -61,7 +65,9 @@ function LocalOnly() {
     const [detailsOpen, setDetailsOpen] = useState(false);
     // Local only is a PUT of the settings; the PC lets an allowed device make it and answers 403 to the rest.
     const pinned = useDeviceRefused('PUT', ENDPOINTS.settings);
-    const error = set.error ?? settings.error;
+    const readError = useReadError(settings.error);
+    const error = set.error ?? readError;
+    const away = useWaitsForPc();
     const refused = error instanceof GaiaApiError && error.status === 403;
     const on = set.isPending ? set.variables === 'local_ai_only' : settings.data?.network_policy === 'local_ai_only';
 
@@ -102,7 +108,7 @@ function LocalOnly() {
                             <PcOnlyNotice testID="privacy-pc-only" />
                         </>
                     ) : (
-                        <Switch
+                        <Switch locked={pc}
                             label={t('settings.privacy.localOnlyTitle')}
                             description={t('mobileApp.settings.privacy.localOnlyHint')}
                             descriptionBelow
@@ -112,6 +118,9 @@ function LocalOnly() {
                             testID="privacy-local-only"
                         />
                     )}
+                    <Presence show={away && !settings.data} kind="height">
+                        <WaitsForPc />
+                    </Presence>
                     {refused ? (
                         <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="privacy-pc-only" /></Presence>
                     ) : error ? (
@@ -185,6 +194,7 @@ function DataFolder({ path }: { path: string }) {
 function WhereYourDataIs() {
     const t = useT();
     const answers = useAnswersFrom();
+    const away = useWaitsForPc();
     const dataDir = useSystemStatus().data?.data_dir;
     return (
         <Card>
@@ -193,11 +203,14 @@ function WhereYourDataIs() {
                     {t('settings.privacy.whereTitle')}
                 </Text>
                 <Text role="label">{t('mobileApp.settings.privacy.stays')}</Text>
-                <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
-                    {answers.state === 'remote'
-                        ? t('settings.privacy.remote', { name: answers.name })
-                        : t(answers.state === 'local' ? 'mobileApp.settings.privacy.local' : 'mobileApp.settings.privacy.unknown')}
-                </Text>
+                {/* The page already says the PC is away; a guess about it adds nothing. */}
+                <Presence show={!(away && answers.state === 'unknown')} kind="height">
+                    <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
+                        {answers.state === 'remote'
+                            ? t('settings.privacy.remote', { name: answers.name })
+                            : t(answers.state === 'local' ? 'mobileApp.settings.privacy.local' : 'mobileApp.settings.privacy.unknown')}
+                    </Text>
+                </Presence>
                 {dataDir ? <DataFolder path={dataDir} /> : null}
             </Stack>
         </Card>

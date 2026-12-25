@@ -3,7 +3,6 @@
 
 import { createContext, forwardRef, useContext, useState, type ComponentRef } from 'react';
 import { Platform, Pressable as RNPressable, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
-import { useDirection } from '@/i18n/useT';
 import { useTheme } from '../theme/ThemeProvider';
 
 export const SCROLL_FADE_WIDTH = 24;
@@ -19,14 +18,11 @@ export interface ScrollFadeProps extends Omit<ScrollViewProps, 'horizontal'> {
     background?: string;
     /** Also the scroller's testID; the fades are `<testID>-fade-start` and `<testID>-fade`. */
     testID?: string;
-    /** The direction the content is pinned to, when it isn't the UI's: a formula reads left to right in Arabic too. */
-    dir?: 'ltr' | 'rtl';
 }
 
-function Fade({ side, color, testID, ltr }: { side: 'start' | 'end'; color: string; testID?: string; ltr: boolean }) {
-    // Slices run inner to outer in reading order at the end edge, so reverse them at the start edge.
-    const towardEdgeIsRight = side === 'end' ? ltr : !ltr;
-    const slices = towardEdgeIsRight ? RAMP : [...RAMP].reverse();
+function Fade({ side, color, testID }: { side: 'start' | 'end'; color: string; testID?: string }) {
+    // The row mirrors with the layout, so inner to outer needs no flip in a right-to-left UI.
+    const slices = side === 'end' ? RAMP : [...RAMP].reverse();
     return (
         <View
             pointerEvents="none"
@@ -45,14 +41,12 @@ export const ScrollLongPress = createContext<(() => void) | undefined>(undefined
 
 /** A horizontal ScrollView with a 24 pt fade at each edge while more content is hidden that way. */
 export const ScrollFade = forwardRef<ScrollFadeHandle, ScrollFadeProps>(function ScrollFade(
-    { background, testID, dir: pinned, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, children, ...rest },
+    { background, testID, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, children, ...rest },
     ref,
 ) {
     const { colors } = useTheme();
-    const uiDir = useDirection();
     const held = useContext(ScrollLongPress);
     const onLongPress = Platform.OS === 'ios' ? held : undefined;
-    const dir = pinned ?? uiDir;
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
     const color = background ?? colors.bgPrimary;
@@ -88,8 +82,8 @@ export const ScrollFade = forwardRef<ScrollFadeHandle, ScrollFadeProps>(function
                     children
                 )}
             </ScrollView>
-            {awayFromStart ? <Fade side="start" color={color} ltr={dir === 'ltr'} testID={testID ? `${testID}-fade-start` : undefined} /> : null}
-            {more ? <Fade side="end" color={color} ltr={dir === 'ltr'} testID={testID ? `${testID}-fade` : undefined} /> : null}
+            {awayFromStart ? <Fade side="start" color={color} testID={testID ? `${testID}-fade-start` : undefined} /> : null}
+            {more ? <Fade side="end" color={color} testID={testID ? `${testID}-fade` : undefined} /> : null}
         </View>
     );
 });

@@ -8,7 +8,7 @@ import type { SetupComponent, SetupModelProgress, SetupPlan, SetupRunStatus } fr
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Button, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Rules, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Rules, Spinner, Stack, Text, TextField, type Locked } from '@/ui';
 import { Check, ChevronDown, ChevronUp, CircleAlert, Circle, Pause, RotateCw, X } from '@/ui/icons';
 
 import { collapseProgress } from '../sheets/logLines';
@@ -26,6 +26,8 @@ function Details({ text }: { text: string }) {
 }
 
 export interface ModelRowProps {
+    /** Holds every button while the PC is away. */
+    locked?: Locked;
     model: SetupModelProgress;
     name: string;
     estimate: Estimate | undefined;
@@ -47,7 +49,7 @@ export interface ModelRowProps {
     onRestart(): void;
 }
 
-export function ModelRow({ model: m, name, estimate, now, freeGb, checking, checkingFor, retryLater, idle, busy, askKey = false, onRetry, onResume, onSkip, onRestart }: ModelRowProps) {
+export function ModelRow({ model: m, name, estimate, now, freeGb, checking, checkingFor, retryLater, idle, busy, askKey = false, onRetry, onResume, onSkip, onRestart, locked }: ModelRowProps) {
     const t = useT();
     const [showLog, setShowLog] = useState(false);
     const [key, setKey] = useState('');
@@ -113,8 +115,8 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
                                 />
                             ) : null}
                             <Row gap="sm" wrap stack>
-                                <Button label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy || (refused && !key.trim())} onPress={retry} testID="download-retry" />
-                                <Button label={t('setup.progress.skipModel')} variant="secondary" size="sm" disabled={busy} onPress={() => onSkip(m)} />
+                                <Button locked={locked} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy || (refused && !key.trim())} onPress={retry} testID="download-retry" />
+                                <Button locked={locked} label={t('setup.progress.skipModel')} variant="secondary" size="sm" disabled={busy} onPress={() => onSkip(m)} />
                             </Row>
                         </Stack>
                     )}
@@ -122,12 +124,12 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
             ) : null}
             {m.state === 'cancelled' && idle ? (
                 <Row gap="sm">
-                    <Button label={t('setup.progress.resume')} variant="secondary" size="sm" disabled={busy} onPress={() => onResume(m)} />
+                    <Button locked={locked} label={t('setup.progress.resume')} variant="secondary" size="sm" disabled={busy} onPress={() => onResume(m)} />
                 </Row>
             ) : null}
             {stalled >= STALL_STUCK_S ? (
                 <Row gap="sm">
-                    <Button label={t('setup.progress.retry')} icon={RotateCw} variant="secondary" size="sm" disabled={busy} onPress={onRestart} />
+                    <Button locked={locked} label={t('setup.progress.retry')} icon={RotateCw} variant="secondary" size="sm" disabled={busy} onPress={onRestart} />
                 </Row>
             ) : null}
         </Stack>
