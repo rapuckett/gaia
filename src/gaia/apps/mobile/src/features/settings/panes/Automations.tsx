@@ -37,6 +37,8 @@ function kindKey(item: Automation): MessageKey {
 function WhenLine({ item, t }: { item: Automation; t: Translate }) {
     const at = (key: MessageKey) => t.compose((say, code) => `${say(key)} ${formatWhen(item.next_at, dateLocale(translator(code)))}`);
     const parts: string[] = [];
+    // The PC sends 0 when it can't tell the next run.
+    const timed = item.next_at > 0;
     const withDays = item.every_seconds > 0 && item.days ? automationRepeatPhrase(item, t) : null;
     if (item.every_seconds > 0) {
         if (withDays) {
@@ -44,14 +46,15 @@ function WhenLine({ item, t }: { item: Automation; t: Translate }) {
         } else if (everyPhrase(item.every_seconds, t, t.locale) !== null) {
             parts.push(t.compose((say, code) => everyPhrase(item.every_seconds, say, code) ?? ''));
         }
-        if (!item.paused) parts.push(at('settings.automations.next'));
-    } else {
+        if (!item.paused && timed) parts.push(at('settings.automations.next'));
+    } else if (timed) {
         parts.push(at('settings.automations.once'));
     }
     if (item.quiet) parts.push(t.compose((say) => `${say('settings.automations.quiet')} ${isolateUnit(item.quiet)}`));
     if (item.days && !withDays) parts.push(t.compose((say) => `${say('settings.automations.days')} ${daysPhrase(item.days, say)}`));
+    if (parts.length === 0) return null;
     return (
-        <Row gap="md" wrap>
+        <Row gap="md" wrap testID={`automation-when-${item.id}`}>
             {parts.map((part) => (
                 <Text key={part} role="label" tone="muted">
                     {part}

@@ -7,6 +7,7 @@ import { isolate, keepTogether, type MessageKey } from '@webui/i18n/registry';
 import type { SetupComponent, SetupModelProgress, SetupPlan, SetupRunStatus } from '@webui/types';
 import { useState } from 'react';
 
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { useT } from '@/i18n/useT';
 import { Button, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Rules, Spinner, Stack, Text, TextField, type Locked } from '@/ui';
 import { Check, ChevronDown, ChevronUp, CircleAlert, Circle, Pause, RotateCw, X } from '@/ui/icons';
@@ -54,9 +55,11 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
     const [showLog, setShowLog] = useState(false);
     const [key, setKey] = useState('');
     const refused = askKey && m.error_kind === 'refused';
+    const typeFirst = useTypeFirst(key, t('formNeed.adminKey'));
     const retry = () => {
         if (!refused) return onRetry(m);
         const typed = key.trim();
+        if (!typed) return typeFirst.flag();
         setKey('');
         onRetry(m, typed);
     };
@@ -111,11 +114,13 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
                                     placeholder={t.bare('setup.fail.adminKey')}
                                     secret
                                     disabled={busy}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
                                     testID="download-admin-key"
                                 />
                             ) : null}
                             <Row gap="sm" wrap stack>
-                                <Button locked={locked} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy || (refused && !key.trim())} onPress={retry} testID="download-retry" />
+                                <Button locked={locked} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={retry} testID="download-retry" />
                                 <Button locked={locked} label={t('setup.progress.skipModel')} variant="secondary" size="sm" disabled={busy} onPress={() => onSkip(m)} />
                             </Row>
                         </Stack>

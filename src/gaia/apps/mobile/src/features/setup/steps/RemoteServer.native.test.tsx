@@ -151,7 +151,9 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         const client = await mount('download/admin-key');
         expect(await screen.findByText(/refused GAIA's key/)).toBeTruthy();
         expect(screen.getByTestId('download-admin-key').props.secureTextEntry).toBe(true);
-        expect(screen.getByTestId('download-retry')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('download-retry'));
+        expect(await screen.findByText(t('formNeed.adminKey'))).toBeTruthy();
+        expect(client.downloads).toHaveLength(0);
 
         await fireEvent.changeText(screen.getByTestId('download-admin-key'), TYPED);
         await fireEvent.press(screen.getByTestId('download-retry'));

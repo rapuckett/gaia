@@ -204,7 +204,8 @@ export function untangle(text: string): string {
             table = -1;
             continue;
         }
-        if (BLANK.test(line) || RULE.test(line)) {
+        // A line of nothing but quote marks looks blank, and nests as deep as one with words.
+        if ((BLANK.test(line) && !nestsTooDeep(line)) || RULE.test(line)) {
             endParagraph(i);
             start = i + 1;
             table = -1;
