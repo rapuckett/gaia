@@ -832,6 +832,26 @@ TEST_F(UndeclaredArgsTest, AnAliasIsReadAsItsParameter) {
     // The declared name wins when both are sent.
     EXPECT_EQ(registry.executeTool("finder", {{"count", 2}, {"max_count", 9}}).value("status", ""), "success");
     EXPECT_EQ(got, (json{{"count", 2}}));
+    // A null is no value, so the alias counts.
+    EXPECT_EQ(registry.executeTool("finder", {{"count", nullptr}, {"max_count", 9}}).value("status", ""), "success");
+    EXPECT_EQ(got, (json{{"count", 9}}));
+}
+
+TEST_F(UndeclaredArgsTest, TheRefusalRepeatsAFewShortNames) {
+    add("reader", {makeParam("path", ToolParamType::STRING, false)});
+    json args = json::object();
+    // Two bytes a character, so the cut must not land inside one.
+    std::string name = "a";
+    for (int i = 0; i < 5000; ++i) name += "\xC3\xA9";
+    args[name] = 1;
+    for (int i = 0; i < 200; ++i) args["extra" + std::to_string(i)] = i;
+    const json refused = registry.executeTool("reader", args);
+    const std::string error = refused.value("error", "");
+    EXPECT_EQ(refused.value("error_type", ""), "invalid_arguments");
+    EXPECT_LT(error.size(), 400u);
+    EXPECT_NE(error.find("\xC3\xA9..., "), std::string::npos) << error;
+    EXPECT_NE(error.find(" and 196 more. Accepted argument(s): path."), std::string::npos) << error;
+    EXPECT_NO_THROW(refused.dump());
 }
 
 // ---- Per-call gate ----

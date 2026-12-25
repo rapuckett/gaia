@@ -6,6 +6,7 @@
 
 #include "gaia/ignore.h"
 #include "gaia/process.h"
+#include "gaia/utf8.h"
 #include "tool_limits.h"
 #include "text_util.h"
 
@@ -419,10 +420,15 @@ json withoutAliases(const ToolInfo& tool, const json& args) {
         if (it == out.end()) continue;
         json value = std::move(*it);
         out.erase(it);
-        if (!out.contains(param)) out[param] = std::move(value);
+        // Models fill a parameter they don't use with null.
+        if (!out.contains(param) || out[param].is_null()) out[param] = std::move(value);
     }
     return out;
 }
+
+// The caller chose these names, so the refusal repeats only a few of them, cut short.
+constexpr size_t kMaxNamesRepeated = 5;
+constexpr size_t kMaxNameBytes = 64;
 
 // The refusal for a call using names the tool doesn't take, worded as on the Python agent.
 std::optional<json> undeclaredRefusal(const ToolInfo& tool, const json& args) {
@@ -430,10 +436,14 @@ std::optional<json> undeclaredRefusal(const ToolInfo& tool, const json& args) {
     std::set<std::string> accepted;
     for (const auto& param : tool.parameters) accepted.insert(param.name);
     std::string unexpected;
+    size_t count = 0;
     for (const auto& [key, _] : args.items()) {
-        if (!accepted.count(key)) unexpected += (unexpected.empty() ? "" : ", ") + key;
+        if (accepted.count(key) || ++count > kMaxNamesRepeated) continue;
+        unexpected += (unexpected.empty() ? "" : ", ") + utf8Clip(key, kMaxNameBytes) +
+                      (key.size() > kMaxNameBytes ? "..." : "");
     }
-    if (unexpected.empty()) return std::nullopt;
+    if (count == 0) return std::nullopt;
+    if (count > kMaxNamesRepeated) unexpected += " and " + std::to_string(count - kMaxNamesRepeated) + " more";
     std::string takes;
     for (const auto& key : accepted) takes += (takes.empty() ? "" : ", ") + key;
     return json{{"status", "error"},
