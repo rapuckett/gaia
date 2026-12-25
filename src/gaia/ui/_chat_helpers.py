@@ -3704,7 +3704,6 @@ class _CannotAskAboutImagesError(RuntimeError):
 
 def _relayed_image_consent(
     proxy,
-    agent_type: str,
     model_id: str | None,
     vision_model: str | None,
     vision_unavailable: str | None,
@@ -3779,7 +3778,6 @@ def _why_not_read_by(
     reader: str | None, images_allowed: list[str] | None
 ) -> str | None:
     """Why an agent that can't ask may not read images with *reader*; None when it may."""
-    from gaia.llm.hybrid import HybridConfigError
     from gaia.llm.inference_location import check_listed_as_local
     from gaia.llm.lemonade_client import LemonadeClientError, LemonadeServerDownError
 
@@ -4254,7 +4252,6 @@ def _dispatch_sidecar_query(
         if away:
             image_consent, vision_model, vision_unavailable = _relayed_image_consent(
                 proxy,
-                agent_type,
                 model_id,
                 vision_model,
                 vision_unavailable,
