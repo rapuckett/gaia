@@ -138,3 +138,21 @@ describe('the cover check looks at the corners, not only the middles', () => {
         expect(hits.some(([x, y]) => x > 190 && y > 200 && y < 210)).toBe(true);
     });
 });
+
+describe('an Allow that scrolls with its card', () => {
+    const at = (el: Element, top: number, bottom: number) => {
+        el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => '' }) as DOMRect;
+    };
+    it('does not take a spoken yes while it is out of view', () => {
+        document.body.innerHTML = '<section class="perm-card" aria-labelledby="perm-s1" data-armed><div class="perm-card-head" data-loose>'
+            + '<button class="perm-btn is-primary">Allow once</button></div></section>';
+        const card = document.querySelector('section')!;
+        const allow = card.querySelector('button')!;
+        at(card, 0, 100);
+        at(card.querySelector('.perm-card-head')!, 0, 100);
+        at(allow, 140, 170);
+        expect(spokenAllowCounts('s1')).toBe(false);
+        at(allow, 60, 90);
+        expect(spokenAllowCounts('s1')).toBe(true);
+    });
+});
