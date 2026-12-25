@@ -11,6 +11,7 @@ import {
 import type { MessageKey } from '../../i18n/registry';
 import { useT } from '../../i18n/useT';
 import { Presence } from '../motion';
+import { stripSoftHyphens } from '../../utils/softHyphen';
 
 const EVENTS: Array<{ id: AlertEvent; label: MessageKey }> = [
     { id: 'needs_approval', label: 'settings.alerts.approval' },
@@ -59,8 +60,8 @@ export function NotificationSettings() {
 
     // Alerts only fire for a chat you aren't looking at, so without this there is no way to see one.
     const sendTest = () => {
-        const title = t('settings.alerts.testTitle');
-        const body = t('settings.alerts.testBody');
+        const title = stripSoftHyphens(t('settings.alerts.testTitle'));
+        const body = stripSoftHyphens(t('settings.alerts.testBody'));
         const failed = (err: unknown) => {
             console.error('[alerts] Test banner failed', err);
             setTestResult(t('settings.alerts.testFailed', { detail: err instanceof Error ? err.message : String(err) }));
