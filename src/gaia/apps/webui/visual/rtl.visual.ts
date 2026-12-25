@@ -10328,7 +10328,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             // The card opens on its first line: nothing scrolled the body, and a location line is in view.
             expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
             // No button is cut off by the card's bottom edge.
-            const cut = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent));
+            const cut = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('.perm-card-actions button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent));
             expect(cut, 'buttons below the card').toEqual([]);
             if (name === 'file-changes') {
                 const place = page.locator('.perm-card-head').getByText(TITLE_FOLDER).first();

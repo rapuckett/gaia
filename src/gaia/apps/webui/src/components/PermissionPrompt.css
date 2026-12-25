@@ -26,7 +26,8 @@
     border: 1px solid var(--border-light);
     border-radius: var(--radius-lg);
     /* A long command scrolls inside the card, so its buttons and the composer stay on screen. */
-    max-height: 50vh;
+    max-height: var(--perm-room, 50vh);
+    overflow-y: auto;
 }
 
 .perm-card-head {
@@ -397,8 +398,12 @@
     min-height: 9rem;
 }
 
-.perm-card:has(.perm-card-head.has-more) {
-    max-height: 80vh;
+/* On a short screen the card scrolls inside its room and the buttons stay in view. */
+.perm-card > .swap:has(.perm-card-actions) {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg-card);
 }
 
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
@@ -413,7 +418,7 @@
 
 /* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
 .perm-card:has([data-testid="perm-tool-rows"]) {
-    max-height: 75vh;
+    max-height: min(75vh, var(--perm-room, 75vh));
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */

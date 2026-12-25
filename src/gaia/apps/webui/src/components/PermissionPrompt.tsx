@@ -702,6 +702,29 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : null;
     // The padding under the buttons is as tall as the early-tap caption at this width, so the caption never leaves the card.
     // Its text is fixed, so only a width change can change that height; a tap only fades it in.
+    // The card may use only the room between the chat header and the composer's own rows: it publishes that as --perm-room.
+    useLayoutEffect(() => {
+        const card = cardRef.current;
+        const area = card?.closest<HTMLElement>('.input-area');
+        const header = document.querySelector<HTMLElement>('.task-header');
+        const slot = card?.closest<HTMLElement>('.perm-slot');
+        if (!card || !area || !header || !slot) return;
+        const place = () => {
+            const others = area.getBoundingClientRect().height - slot.getBoundingClientRect().height;
+            const view = header.parentElement ?? area;
+            const list = view.querySelector<HTMLElement>('.messages-scroll');
+            const listStyle = list ? getComputedStyle(list) : null;
+            const listMin = listStyle ? ['paddingTop', 'paddingBottom', 'marginBottom'].reduce((sum, k) => sum + parseFloat(listStyle[k as 'paddingTop']), 0) : 0;
+            const room = Math.min(view.clientHeight, window.innerHeight - view.offsetTop) - header.offsetHeight - others - listMin;
+            card.style.setProperty('--perm-room', `${Math.max(0, Math.floor(room))}px`);
+        };
+        place();
+        window.addEventListener('resize', place);
+        const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+        ro?.observe(area);
+        ro?.observe(header);
+        return () => { window.removeEventListener('resize', place); ro?.disconnect(); card.style.removeProperty('--perm-room'); };
+    }, []);
     const captionRef = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {
         const caption = captionRef.current;
