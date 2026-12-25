@@ -3911,6 +3911,10 @@ const messages: Messages = {
     'settings.devices.change.chatRetentionOff': 'أوقف حذف المحادثات القديمة',
     'settings.devices.change.memoryPruned.one': 'حذف عنصرًا واحدًا من الذاكرة أقدم من الحد (الأيام: {days})',
     'settings.devices.change.memoryPruned.other': 'حذف عناصر من الذاكرة أقدم من الحد (الأيام: {days}، العناصر: {count})',
+    'settings.devices.change.turnUndone.one': 'تراجع عن دور واحد (ملف واحد)',
+    'settings.devices.change.turnUndone.other': 'تراجع عن دور واحد (الملفات: {files})',
+    'settings.devices.change.chatUndone.one': 'تراجع عن كل التغييرات في محادثة (ملف واحد)',
+    'settings.devices.change.chatUndone.other': 'تراجع عن كل التغييرات في محادثة (الملفات: {files})',
     'settings.devices.change.unknown': 'غيّر إعدادًا',
     'devices.promptBanner.keyStore': 'طلب {device} فتح مخزن المفاتيح. وافق على نافذة النظام فقط إذا كنت تتوقعها.',
     'devices.promptBanner.admin': 'طلب {device} إذن المسؤول من أجل {action}. وافق على نافذة النظام فقط إذا كنت تتوقعها.',
@@ -5296,6 +5300,9 @@ const messages: Messages = {
     'changes.tooLarge': 'أكبر من أن يُعرض: {before} ← {after} بايت.',
     'changes.binary': 'ملف ثنائي: {before} ← {after} بايت. لا يوجد فرق نصي.',
     'changes.truncated': 'تم اختصار الفرق: التغيير أطول من أن يُعرض كاملًا.',
+    'changes.undoOutsideFolders': 'بعض هذه الملفات خارج مجلدات هذه المحادثة. أكمل ذلك على حاسوبك.',
+    'changes.undoForceOnPc': 'أكمل ذلك على حاسوبك.',
+    'changes.undoUnsafeRecord': 'لا يستطيع GAIA التراجع عن هذا بأمان. لم يتغير شيء؛ يمكنك استعادة الملفات يدويًا.',
 
     // The model chip's status icons
     'modelChip.notDownloaded': 'غير منزَّل',

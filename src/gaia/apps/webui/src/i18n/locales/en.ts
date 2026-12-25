@@ -3913,6 +3913,10 @@ export const enMessages = {
     'settings.devices.change.chatRetentionOff': 'Turned off deleting old chats',
     'settings.devices.change.memoryPruned.one': 'Deleted 1 memory item older than {days} days',
     'settings.devices.change.memoryPruned.other': 'Deleted {count} memory items older than {days} days',
+    'settings.devices.change.turnUndone.one': 'Undid a turn ({files} file)',
+    'settings.devices.change.turnUndone.other': 'Undid a turn ({files} files)',
+    'settings.devices.change.chatUndone.one': 'Undid every change in a chat ({files} file)',
+    'settings.devices.change.chatUndone.other': 'Undid every change in a chat ({files} files)',
     'settings.devices.change.unknown': 'Changed a setting',
     'devices.promptBanner.keyStore': '{device} asked to unlock the key store. Approve the system prompt only if you expected it.',
     'devices.promptBanner.admin': '{device} asked for administrator permission to {action}. Approve the system prompt only if you expected it.',
@@ -5301,6 +5305,9 @@ export const enMessages = {
     'changes.tooLarge': 'Too large to show: {before} → {after} bytes.',
     'changes.binary': 'Binary file: {before} → {after} bytes. No text diff.',
     'changes.truncated': 'Diff shortened: the change is too long to show in full.',
+    'changes.undoOutsideFolders': "Some of these files are outside this chat's folders. Finish this on your PC.",
+    'changes.undoForceOnPc': 'Finish this on your PC.',
+    'changes.undoUnsafeRecord': "GAIA can't undo this safely. Nothing changed; you can restore the files by hand.",
 
     // The model chip's status icons
     'modelChip.notDownloaded': 'Not downloaded',
