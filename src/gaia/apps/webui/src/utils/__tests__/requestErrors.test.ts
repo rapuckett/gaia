@@ -54,10 +54,10 @@ describe('undo refusals', () => {
     it.each([
         [403, 'undo_outside_folders', 'changes.undoOutsideFolders', true],
         [403, 'undo_force_on_pc', 'changes.undoForceOnPc', true],
-        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', false],
+        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', true],
     ] as const)('maps %i %s to %s', (status, reason, key, fixable) => {
         const error = new ApiError('raw', status, 'raw', reason);
-        expect(requestErrorParam(error)).toEqual({ ref: key });
+        expect(requestErrorParam(error)).toEqual(key === 'changes.undoUnsafeRecord' ? { ref: key, params: { review: { ref: 'changes.label' } } } : { ref: key });
         expect(requestErrorText(error)).not.toBe('raw');
         expect(isUndoFixable(error)).toBe(fixable);
     });

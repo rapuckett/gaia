@@ -238,7 +238,7 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
         case 'chatUndone': {
             const files = p.files;
             if (typeof files !== 'number' || !Number.isFinite(files)) return missing('files');
-            return { what: ref(pluralKey(c.kind === 'turnUndone' ? 'settings.devices.change.turnUndone' : 'settings.devices.change.chatUndone', files), { files: markLtr(String(files)) }) };
+            return { what: ref(pluralKey(c.kind === 'turnUndone' ? 'settings.devices.change.turnUndone' : 'settings.devices.change.chatUndone', files), { n: files }) };
         }
         case 'deviceRemoved':
             return present(p.device)

@@ -50,9 +50,11 @@ UNDO_FORCE_ON_PC = "undo_force_on_pc"
 UNDO_UNSAFE_RECORD = "undo_unsafe_record"
 
 _OUTSIDE_FOLDERS_MESSAGE = (
-    "Some of these files are outside this chat's folders. Finish this on your PC."
+    "Some of these files are outside this chat's folders, so you can only undo "
+    "these changes on your PC."
 )
-_FORCE_ON_PC_MESSAGE = "Finish this on your PC."
+_FORCE_ON_PC_MESSAGE = "Undoing over later changes only works on your PC."
+_UNSAFE_RECORD_MESSAGE = "GAIA can't undo this safely, so it changed nothing."
 
 #: Fields that may spell out a PC path, hidden from anyone away from the PC.
 _PATH_FIELDS = frozenset(
@@ -263,7 +265,7 @@ def _snapshot_http_error(
     elif isinstance(e, file_snapshots.UnsafeRecord):
         error = HTTPException(
             status_code=409,
-            detail={"status": UNDO_UNSAFE_RECORD, "message": str(e)},
+            detail={"status": UNDO_UNSAFE_RECORD, "message": _UNSAFE_RECORD_MESSAGE},
         )
     elif isinstance(e, file_snapshots.SnapshotNotFound):
         error = HTTPException(status_code=404, detail=str(e))

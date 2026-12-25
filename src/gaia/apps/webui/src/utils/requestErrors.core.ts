@@ -39,12 +39,13 @@ const UNDO_REFUSAL_KEYS = {
 /** The backend's refusal of an undo (403 from a paired device, 409 for a record it won't act on) as a message reference. */
 export function undoRefusalRef(err: unknown): MessageRef | null {
     if (!(err instanceof ApiError) || err.reason === null || !Object.prototype.hasOwnProperty.call(UNDO_REFUSAL_KEYS, err.reason)) return null;
-    return ref(UNDO_REFUSAL_KEYS[err.reason as keyof typeof UNDO_REFUSAL_KEYS]);
+    const key = UNDO_REFUSAL_KEYS[err.reason as keyof typeof UNDO_REFUSAL_KEYS];
+    return key === 'changes.undoUnsafeRecord' ? ref(key, { review: ref('changes.label') }) : ref(key);
 }
 
-/** An undo refused only because it must be finished on the PC: shown amber, never as a failure. */
+/** An undo refused with nothing changed, which the person can finish another way: shown amber, never as a failure. */
 export function isUndoFixable(err: unknown): boolean {
-    return err instanceof ApiError && err.httpStatus === 403 && (err.reason === 'undo_outside_folders' || err.reason === 'undo_force_on_pc');
+    return undoRefusalRef(err) !== null;
 }
 
 /** fetch() could not reach GAIA at all: its process is gone or not listening. */

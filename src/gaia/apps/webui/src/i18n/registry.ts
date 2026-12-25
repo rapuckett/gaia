@@ -167,16 +167,15 @@ function messageText(locale: Locale, key: MessageKey): string {
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
-/** The `.one` form when the language's own rule says so for `n` (Portuguese counts 0 as singular), else `key`. */
+/** The plural form the language's own rule picks for `n` (Arabic has six), when the locale has it; else `key`. */
 function pluralForLocale(locale: Locale, key: MessageKey, params: Params | undefined): MessageKey {
     const n = params?.n;
     if (typeof n !== 'number' || !key.endsWith('.other')) return key;
-    const one = `${key.slice(0, -'.other'.length)}.one` as MessageKey;
-    if (!(one in locale.messages)) return key;
     // Hermes on iOS has no Intl.PluralRules.
     const hasRules = typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function';
     const form = hasRules ? new Intl.PluralRules(locale.meta.code).select(n) : pluralCategory(locale.meta.code, n);
-    return form === 'one' ? one : key;
+    const picked = `${key.slice(0, -'.other'.length)}.${form}` as MessageKey;
+    return form !== 'other' && picked in locale.messages ? picked : key;
 }
 
 function fill(locale: Locale, key: MessageKey, params: Params | undefined, isolateText = false): string {

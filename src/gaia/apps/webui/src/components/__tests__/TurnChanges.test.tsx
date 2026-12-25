@@ -249,7 +249,7 @@ describe('TurnChanges', () => {
     it.each([
         [403, 'undo_outside_folders', 'changes.undoOutsideFolders', 'is-warning'],
         [403, 'undo_force_on_pc', 'changes.undoForceOnPc', 'is-warning'],
-        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', 'is-error'],
+        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', 'is-warning'],
     ] as const)('words a %i %s refusal in the catalog: %s', async (status, reason, key, tone) => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
         vi.spyOn(api, 'undoTurn').mockRejectedValue(new api.ApiError('raw backend text', status, 'raw backend text', reason));
@@ -257,7 +257,7 @@ describe('TurnChanges', () => {
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
         fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(tEn(key));
+        expect(alert).toHaveTextContent(stripIsolates(tEn(key, { review: tEn('changes.label') })));
         expect(alert).not.toHaveTextContent('raw backend text');
         expect(alert).toHaveClass(tone);
         expect(screen.queryByRole('button', { name: new RegExp(tEn('chg.undoAnyway')) })).not.toBeInTheDocument();
