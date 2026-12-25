@@ -3,6 +3,7 @@
 
 /** Chat view state that went stale after a mutation. */
 
+import { nameOf } from '../../test/names';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatView } from '../ChatView';
@@ -71,7 +72,7 @@ describe('a file dropped onto the chat', () => {
             fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [file] } });
         });
 
-        expect(await screen.findByText('report.pdf')).toBeInTheDocument();
+        expect(await screen.findByText(nameOf('report.pdf'))).toBeInTheDocument();
         expect(screen.getByText('1 document')).toBeInTheDocument();
     });
 });
