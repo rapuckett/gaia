@@ -109,7 +109,8 @@ describeNative('controls that need the PC', () => {
         features: /^features-customize-toggle$/,
         images: /^$/,
         voice: /^$/,
-        privacy: /^privacy-(undo|retention)-toggle$/,
+        // The policy link opens on the phone, like the two settings it keeps itself.
+        privacy: /^privacy-((undo|retention)-toggle|policy-link)$/,
         advanced: /^(More details|advanced-view-logs|advanced-model-server-toggle|advanced-custom-toggle)$/,
         developer: /^developer-(about|diagnostics-share)$/,
         messaging: /^Open in Discord$/,
