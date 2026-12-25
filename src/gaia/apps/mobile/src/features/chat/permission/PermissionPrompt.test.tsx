@@ -59,6 +59,9 @@ jest.mock('@/ui', () => {
     const { Text: RNText, View: RNView } = jest.requireActual('react-native');
     const Pass = ({ children }: { children?: unknown }) => children ?? null;
     return {
+        ClearOfControls: Pass,
+        useHeaderTag: () => null,
+        WindowPane: Pass,
         Button: (p: { label: string } & ButtonSeen) => {
             buttons[p.label] = p;
             return null;

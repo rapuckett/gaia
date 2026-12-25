@@ -1,0 +1,138 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, render, screen } from '@testing-library/react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { followWindowControls, setCoveredFrames, type CoveredFrame, type WindowControlsNative } from '@/platform/windowControls';
+import { useLocaleStore } from '@/state/locale';
+import { HeaderRow, HeaderTagProvider, Screen, Stack, Text, ThemeProvider, WindowPane } from '@/ui';
+
+import { roomBeside } from './ClearOfControls';
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+// An iPad mini on iPadOS 27.2 reported these for an iPhone app's window, 378 points wide.
+const STATUS_BAR: CoveredFrame = { x: 0, y: 0, width: 756, height: 32 };
+const DOTS: CoveredFrame = { x: 21, y: 43, width: 41, height: 22 };
+const PAST_THE_DOTS = 62 + 8;
+
+const header = (
+    <Stack paddingX="lg" paddingY="sm">
+        <HeaderRow>
+            <Text>Chat</Text>
+        </HeaderRow>
+    </Stack>
+);
+
+function ui({ top = 32, content = <Screen banner={null} header={header} /> } = {}) {
+    return (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 378, height: 1158 }, insets: { top, left: 0, right: 0, bottom: 20 } }}>
+            <ThemeProvider>{content}</ThemeProvider>
+        </SafeAreaProvider>
+    );
+}
+
+/** The padding the row's box adds inside the bar's own 16. */
+function added(text = 'Chat'): { start: number; end: number } {
+    let start = 0;
+    let end = 0;
+    for (let node = screen.getByText(text).parent; node; node = node.parent) {
+        const style = StyleSheet.flatten(node.props.style) ?? {};
+        start += Number(style.paddingStart ?? 0);
+        end += Number(style.paddingEnd ?? 0);
+    }
+    return { start, end };
+}
+
+const covered = (...frames: CoveredFrame[]) => act(async () => setCoveredFrames(frames));
+
+beforeEach(() => {
+    Dimensions.set({ window: { width: 378, height: 1158, scale: 2, fontScale: 1 } });
+    setCoveredFrames([]);
+});
+afterEach(() => {
+    setCoveredFrames([]);
+    useLocaleStore.setState({ locale: null });
+});
+
+describeNative('a header beside the window controls', () => {
+    it('starts past them once they are reported, and goes back when they leave', async () => {
+        await render(ui());
+        expect(added()).toEqual({ start: 0, end: 0 });
+        await covered(STATUS_BAR, DOTS);
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+        expect(added().end).toBe(0);
+        await covered(STATUS_BAR);
+        expect(added()).toEqual({ start: 0, end: 0 });
+    });
+
+    it('keeps the room on the same side of the screen in Arabic', async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        await render(ui());
+        await covered(STATUS_BAR, DOTS);
+        expect(added()).toEqual({ start: 0, end: PAST_THE_DOTS - 16 });
+    });
+
+    it('leaves the room on the right when they are there', async () => {
+        await render(ui());
+        await covered({ ...DOTS, x: 378 - 62 });
+        expect(added()).toEqual({ start: 0, end: PAST_THE_DOTS - 16 });
+    });
+
+    it('ignores a status bar, a camera cutout above the header and anything lower on the page', async () => {
+        await render(ui({ top: 59 }));
+        await covered(STATUS_BAR, { x: 126, y: 14, width: 126, height: 37 }, { x: 0, y: 500, width: 40, height: 40 });
+        expect(added()).toEqual({ start: 0, end: 0 });
+    });
+
+    it('moves the Demo tag of a page with no header', async () => {
+        await render(ui({ content: <HeaderTagProvider tag={<Text>Demo</Text>}><Screen banner={null} /></HeaderTagProvider> }));
+        await covered(DOTS);
+        expect(16 + added('Demo').start).toBe(PAST_THE_DOTS);
+    });
+
+    it('needs no room beside the sidebar, which has them over it', async () => {
+        await render(ui({ content: <WindowPane left={320}><Screen banner={null} header={header} /></WindowPane> }));
+        await covered(DOTS);
+        expect(added()).toEqual({ start: 0, end: 0 });
+    });
+});
+
+describe('roomBeside', () => {
+    const bar = { top: 40, height: 48, sides: { left: 16, right: 16 } };
+
+    it('never leaves room for something across the middle or the whole width', () => {
+        expect(roomBeside([STATUS_BAR, { x: 126, y: 14, width: 126, height: 37 }], { ...bar, top: 8 }, 378)).toEqual({ left: 0, right: 0 });
+    });
+
+    it('leaves no room when the bar already starts past them', () => {
+        expect(roomBeside([DOTS], { ...bar, sides: { left: 72, right: 16 } }, 378)).toEqual({ left: 0, right: 0 });
+    });
+});
+
+describe('followWindowControls', () => {
+    afterEach(() => followWindowControls(null));
+
+    it('takes what was already reported, then each change', async () => {
+        let report: (event: { frames: CoveredFrame[] }) => void = () => undefined;
+        const remove = jest.fn();
+        const source: WindowControlsNative = {
+            frames: () => [DOTS],
+            addListener: (_event, listener) => {
+                report = listener;
+                return { remove };
+            },
+        };
+        followWindowControls(source);
+        if (Platform.OS !== 'web') {
+            await render(ui());
+            expect(16 + added().start).toBe(PAST_THE_DOTS);
+            await act(async () => report({ frames: [] }));
+            expect(added()).toEqual({ start: 0, end: 0 });
+        }
+        followWindowControls(null);
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+});

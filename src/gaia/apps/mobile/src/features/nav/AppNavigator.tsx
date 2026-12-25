@@ -12,10 +12,12 @@ import { useConnectionStore } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
 import { PairingRoute } from '@/features/demo/PairingRoute';
 import { NeedsPcRoute } from '@/features/pairing/NeedsPcRoute';
+import { WindowPane } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 import { AppDrawer } from './AppDrawer';
-import { drawerScreenOptions, FULL_SCREEN_ROUTES, fullScreenOptions } from './navigation';
+import { useIsPermanentDrawer } from './ScreenHeader';
+import { drawerScreenOptions, FULL_SCREEN_ROUTES, fullScreenOptions, PERMANENT_DRAWER_WIDTH } from './navigation';
 import { PAIRING_ROUTES, PC_ROUTES, ROUTES } from './routes';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 
@@ -72,7 +74,18 @@ export function AppNavigator() {
     );
 }
 
-function routeLayout({ children, route }: { children: ReactNode; route: { name: string } }) {
+/** The screens' part of the window, beside the sidebar where it is always shown. */
+function MainPane({ children, fullScreen }: { children: ReactNode; fullScreen: boolean }) {
+    const beside = useIsPermanentDrawer() && !fullScreen ? PERMANENT_DRAWER_WIDTH : 0;
+    const rtl = useDirection() === 'rtl';
+    return <WindowPane {...(rtl ? { right: beside } : { left: beside })}>{children}</WindowPane>;
+}
+
+function routeLayout(props: { children: ReactNode; route: { name: string } }) {
+    return <MainPane fullScreen={FULL_SCREEN_ROUTES.includes(props.route.name)}>{routeContent(props)}</MainPane>;
+}
+
+function routeContent({ children, route }: { children: ReactNode; route: { name: string } }) {
     if (PAIRING_ROUTES.includes(route.name)) return <PairingRoute list={route.name === 'pair/pcs'}>{children}</PairingRoute>;
     return PC_ROUTES.includes(route.name) ? <NeedsPcRoute routeName={route.name}>{children}</NeedsPcRoute> : <>{children}</>;
 }

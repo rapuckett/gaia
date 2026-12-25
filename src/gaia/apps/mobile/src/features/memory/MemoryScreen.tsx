@@ -15,7 +15,7 @@ import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
-import { ActionSheet, Badge, ErrorState, HeaderTag, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
+import { ActionSheet, Badge, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -104,7 +104,7 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
         <Stack gap="sm" paddingY="sm">
             <LockGroup locked={pc} inset={16}>
             <Stack paddingX="lg">
-                <Row gap="sm" accessibilityRole="header">
+                <HeaderRow>
                     <UpButton label={t('mem.back')} onPress={onBack} />
                     <HeaderTag />
                     <Stack flex={1}>
@@ -124,7 +124,7 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
                     {tab === 'advanced' && store.data ? (
                         <IconButton locked={pc} icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
                     ) : null}
-                </Row>
+                </HeaderRow>
             </Stack>
             </LockGroup>
             <MemoryTabs value={tab} onChange={setTab} />

@@ -72,7 +72,7 @@ import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
+import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { EnterView } from '@/ui/motion/EnterView';
@@ -1221,7 +1221,7 @@ function ApprovalPage({
                         onRelayout();
                     }}
                 >
-                    {head}
+                    <WindowPane>{head}</WindowPane>
                 </View>
                 {/* Never in view without what it answers: the answers scroll under it. */}
                 <View
@@ -1287,6 +1287,7 @@ export function PermissionPrompt({
     const t = useT();
     const { width, height, fontScale } = useWindowDimensions();
     const { space, colors } = useTheme();
+    const tag = useHeaderTag();
     // `answers` is the full-size answers' height, kept while they're compact.
     const [fixedH, setFixedH] = useState({ head: 0, answers: 0, compact: 0, error: 0, row: 0 });
     const [answersWidth, setAnswersWidth] = useState(0);
@@ -1866,9 +1867,20 @@ export function PermissionPrompt({
                                 pinned={showMain ? (room) => preview(Math.max(previewSizes.min, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
-                                        <HeaderTag />
+                                        {tag ? (
+                                            <ClearOfControls below={space.lg} margin={space.gutter}>
+                                                <HeaderTag />
+                                            </ClearOfControls>
+                                        ) : null}
                                         <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
-                                            {headingRow(undefined, true)}
+                                            {/* First on the page unless the tag is above it. */}
+                                            {tag ? (
+                                                headingRow(undefined, true)
+                                            ) : (
+                                                <ClearOfControls below={space.lg} margin={space.gutter}>
+                                                    {headingRow(undefined, true)}
+                                                </ClearOfControls>
+                                            )}
                                         </View>
                                         <CallWarnings warnings={facts.warnings.filter((w) => w.key !== 'cut')} />
                                     </Stack>

@@ -15,7 +15,7 @@ import { sessionArtifactsPath } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
-import { Button, EmptyState, ErrorState, HeaderTag, IconButton, LoadingState, Notice, Row, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, type StatusTone } from '@/ui';
+import { Button, EmptyState, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, Notice, Row, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
 import { NUMBER_PAD_DONE_BAR_FOOTPRINT, NumberPadDoneBar, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
@@ -88,7 +88,9 @@ export function DocumentView(props: DocumentViewProps) {
                         onAccessibilityEscape={() => leave.current()}
                         testID="document-view"
                     >
-                        <DocumentScreen {...props} backRef={back} leaveRef={leave} />
+                        <WindowPane>
+                            <DocumentScreen {...props} backRef={back} leaveRef={leave} />
+                        </WindowPane>
                         {/* The app's own bar sits in the window under this Modal, so the keyboard here needs its own. */}
                         <NumberPadDoneBar />
                     </View>
@@ -344,7 +346,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
             keyboard="avoid"
             header={
                 <Stack paddingX="lg" paddingY="sm" gap="sm">
-                    <Row gap="sm" accessibilityRole="header">
+                    <HeaderRow>
                         <UpButton onPress={requestLeave} testID="document-back" />
                         <HeaderTag />
                         <TitleName name={name} />
@@ -354,7 +356,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                             onPress={() => (shown !== null && shown.trim() !== '' ? copy(shown) : setAskedEmptyCopy(true))}
                             testID="document-copy"
                         />
-                    </Row>
+                    </HeaderRow>
                     {status ? (
                         <StatusLine tone={status.tone} text={t(status.key)} />
                     ) : unavailable && loaded.state === 'ready' ? (
