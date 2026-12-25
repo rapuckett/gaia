@@ -103,7 +103,7 @@ func TestRefusedCloudRestoreHandsTheHeaderBackToTheGateModel(t *testing.T) {
 			m.modelDisplay, m.modelBackend, m.modelRemote)
 	}
 	header := ansi.Strip(m.renderHeader())
-	if !strings.Contains(header, "Local · Gemma-4-E4B-it-GGUF") {
+	if !strings.Contains(header, "│ Gemma-4-E4B-it-GGUF") || strings.Contains(header, "Local") {
 		t.Fatalf("header after refusal = %q", header)
 	}
 }

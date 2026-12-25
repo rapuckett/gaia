@@ -194,6 +194,7 @@ def resolve_inference_location(
     *,
     use_claude: bool = False,
     cloud_provider_lookup: Optional[Callable[[str], Optional[str]]] = None,
+    proven_local: Optional[Callable[[str], bool]] = None,
 ) -> InferenceLocation:
     """Classify the backend a session's chat turns are answered by.
 
@@ -210,6 +211,10 @@ def resolve_inference_location(
     module-level rule applies: ``<provider>.<id>`` for the two providers GAIA
     knows by name. That rule is what the TUI's own remote badge uses, so the two
     always agree.
+
+    ``proven_local`` replaces the proof that a non-cloud model runs here, for a
+    caller that must not read Lemonade's catalog (the stdio status ping reads a
+    cached answer instead).
     """
     model_id = (model or "").strip() or "unknown"
     if use_claude:
@@ -217,7 +222,7 @@ def resolve_inference_location(
     provider = _ask(cloud_provider_lookup, model_id)
     if provider:
         return InferenceLocation(provider, model_id, remote=True)
-    if _proven_local(model_id):
+    if (proven_local or _proven_local)(model_id):
         return InferenceLocation("lemonade", model_id, remote=False)
     return InferenceLocation("lemonade", model_id, remote=False, unknown=True)
 
@@ -257,6 +262,13 @@ def known_cloud_provider(model_id: str) -> str | None:
     return cloud_model_provider(model_id, metadata)
 
 
+def declared_on_this_pc(model_id: str) -> bool:
+    """True when GAIA declares *model_id* in ``MODELS`` (exact id): local, no network call."""
+    from gaia.llm.lemonade_client import MODELS
+
+    return any(req.model_id == model_id for req in MODELS.values())
+
+
 def runs_on_this_pc(model_id: Optional[str]) -> bool:
     """True only when *model_id* is confirmed to run locally; for data that stays here.
 
@@ -268,7 +280,6 @@ def runs_on_this_pc(model_id: Optional[str]) -> bool:
     Raises:
         LemonadeClientError: the catalog couldn't be read, or wasn't a model list.
     """
-    from gaia.llm.lemonade_client import MODELS
     from gaia.llm.local_only import recipes_confirm_local, recipes_in_catalog
 
     model_id = (model_id or "").strip()
@@ -276,7 +287,7 @@ def runs_on_this_pc(model_id: Optional[str]) -> bool:
         return False
     if known_cloud_provider(model_id):
         return False
-    if any(req.model_id == model_id for req in MODELS.values()):
+    if declared_on_this_pc(model_id):
         return True
 
     recipes = recipes_in_catalog(model_id, {}, lambda: _read_catalog(model_id))

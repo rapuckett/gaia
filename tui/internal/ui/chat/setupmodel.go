@@ -25,6 +25,7 @@ func (m ChatModel) applySetupChatModel(model string) (ChatModel, tea.Cmd) {
 	// the normal command so the agent confirms its live switch.
 	if c, ok := m.client.(interface{ SetModelBeforeStart(string) bool }); ok && c.SetModelBeforeStart(model) {
 		m.modelDisplay = model
+		m.modelPlace = ""
 		m.modelBackend = "lemonade"
 		m.modelRemote = false
 		m.claudeMode = false
