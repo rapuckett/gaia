@@ -180,7 +180,8 @@ TuiApp::TuiApp(Agent& agent, TuiAppOptions options)
     auto broker = broker_;
     const ToolRegistry* tools = &agent_.tools();
     agent_.setToolConfirmCallback(
-        [broker, tools](const std::string& toolName, const json& args) -> ToolConfirmResult {
+        [agent = &agent_, broker, tools](const std::string& toolName, const json& args) -> ToolConfirmResult {
+            if (agent->turnOver()) return ToolConfirmResult::UNATTENDED;
             const ToolInfo* info = tools->findTool(toolName);
             return broker->request(toolName, args, info && offersAlways(*info, args));
         });
@@ -368,17 +369,17 @@ bool TuiApp::onModalEvent(const Event& event) {
     const unsigned long long id = renderedModalId_;
 
     // Only log what actually happened: resolve() refuses a stale or already
-    // answered request.
+    // answered request, and the agent drops a yes its turn didn't live to use.
     if (event == Event::Character('y') || event == Event::Character('Y')) {
         if (broker_->resolve(id, ToolConfirmResult::ALLOW_ONCE)) {
-            transcript_->addSystemLine("[ok] allowed once");
+            transcript_->addSystemLine("[ok] answer sent: allow once");
         }
         return true;
     }
     if (event == Event::Character('a') || event == Event::Character('A')) {
         if (!broker_->pending().allowAlways) return true;
         if (broker_->resolve(id, ToolConfirmResult::ALWAYS_ALLOW)) {
-            transcript_->addSystemLine("[ok] always allowed - stored in the allowed-tools file");
+            transcript_->addSystemLine("[ok] answer sent: always allow");
         }
         return true;
     }

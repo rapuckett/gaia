@@ -16,6 +16,8 @@ import { AGENT_PROGRAMS, COMMON, GPU, RUN } from '@/features/setup/devScenes';
 
 import type { SpeechSettingsSeed } from '@/features/voice/speechSettingsScene';
 
+import { LOST_ACTIVE } from '@/features/model/lostScene';
+
 import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
@@ -1018,6 +1020,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-reply-running': modeScene({}, { override: { getActiveRuns: async () => ({ session_ids: ['dev'], queued: [], awaiting_user: {} }) } }),
     'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
+    'mode-lost': modeScene({ activeModel: LOST_ACTIVE, runModes: { ...runModes(false), active: null, modes: runModes(false).modes.map((m) => ({ ...m, active: false })) } }),
+    'model-lost': { section: 'model', gpuMemory: GPU, data: { providers: providers(false), ...local([HAVE]), activeModel: LOST_ACTIVE } },
     'mode-untested': modeScene({ runModes: runModes(false, UNTESTED.id), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: [...MODE_LOCAL, UNTESTED] } } }),
     'mode-no-key': modeScene({ providers: providers(false) }),
     'mode-local-only': modeScene({ providers: blockedProviders }),

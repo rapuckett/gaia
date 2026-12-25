@@ -3,12 +3,15 @@
 
 import { useState } from 'react';
 
-import { useLocalModelStatus } from '@/data';
+import { lostModelShort } from '@webui/utils/lostModel';
+import { isolate } from '@webui/i18n/registry';
+
+import { useActiveModel, useLocalModelStatus } from '@/data';
 import { useT } from '@/i18n/useT';
 import { View } from 'react-native';
 
 import { FirstLine, Icon, Pressable, useTheme, Row, Stack, StatusDot, Text, type StatusTone } from '@/ui';
-import { Cloud, Cpu } from '@/ui/icons';
+import { CircleHelp, Cloud, Cpu } from '@/ui/icons';
 
 import { ModelStatusSheet } from './ModelStatusSheet';
 import { pillText, type ModelDot } from './modelStatusText';
@@ -33,8 +36,16 @@ export function ModelStatusPill({ onOpenSettings, compact }: ModelStatusPillProp
     const { colors, radius } = useTheme();
     const [open, setOpen] = useState(false);
     const { data } = useLocalModelStatus(open);
-    const pill = pillText(data, t);
-    const place = !pill.remote && pill.name ? t('mobileApp.model.onYourPc') : null;
+    const status = pillText(data, t);
+    const active = useActiveModel().data;
+    const lost = active?.lost;
+    // The server's status can't place a lost model, so it must not read as one on the PC.
+    const pill = lost
+        ? { ...status, name: null, text: `${lostModelShort(t, lost)} · ${isolate(lost.name, 'ltr')}`, aria: `${lostModelShort(t, lost)} · ${isolate(lost.name, 'ltr')}`, remote: active.place === 'cloud' }
+        : status;
+    const place = !lost && !pill.remote && pill.name ? t('mobileApp.model.onYourPc') : null;
+    const icon = lost && active.place !== 'cloud' ? CircleHelp : pill.remote ? Cloud : Cpu;
+    const dot = data && !pill.remote && !lost ? data : null;
     const firstRole = place ? 'caption' : 'label';
     if (compact) {
         return (
@@ -42,13 +53,13 @@ export function ModelStatusPill({ onOpenSettings, compact }: ModelStatusPillProp
                 <Pressable accessibilityLabel={pill.aria} aria-haspopup="dialog" onPress={() => setOpen(true)} minSize={44} testID="model-status-pill">
                     <View style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgTertiary }}>
                         <Row gap="sm">
-                            <Icon icon={pill.remote ? Cloud : Cpu} size="sm" tone="secondary" />
+                            <Icon icon={icon} size="sm" tone={lost ? 'warning' : 'secondary'} />
                             <Stack flex={1}>
                                 <Text role="label" tone="secondary" numberOfLines={1} ellipsize="tail" dir={pill.name ? 'ltr' : 'auto'}>
                                     {pill.name ?? pill.text}
                                 </Text>
                             </Stack>
-                            {data && !pill.remote ? <StatusDot solid tone={DOT_TONE[data.state]} label={t(`modelStatus.state.${data.state}`)} /> : null}
+                            {dot ? <StatusDot solid tone={DOT_TONE[dot.state]} label={t(`modelStatus.state.${dot.state}`)} /> : null}
                         </Row>
                     </View>
                 </Pressable>
@@ -62,7 +73,7 @@ export function ModelStatusPill({ onOpenSettings, compact }: ModelStatusPillProp
                 <Pressable accessibilityLabel={pill.aria} aria-haspopup="dialog" onPress={() => setOpen(true)} testID="model-status-pill">
                     <Row gap="sm" align="start">
                         <FirstLine role={firstRole}>
-                            <Icon icon={pill.remote ? Cloud : Cpu} size="sm" tone="secondary" />
+                            <Icon icon={icon} size="sm" tone={lost ? 'warning' : 'secondary'} />
                         </FirstLine>
                         <Stack flex={1}>
                             {place ? <Text role="caption" tone="muted" numberOfLines={1}>{place}</Text> : null}
@@ -70,9 +81,9 @@ export function ModelStatusPill({ onOpenSettings, compact }: ModelStatusPillProp
                                 {pill.name ?? pill.text}
                             </Text>
                         </Stack>
-                        {data && !pill.remote ? (
+                        {dot ? (
                             <FirstLine role={firstRole}>
-                                <StatusDot solid tone={DOT_TONE[data.state]} label={t(`modelStatus.state.${data.state}`)} />
+                                <StatusDot solid tone={DOT_TONE[dot.state]} label={t(`modelStatus.state.${dot.state}`)} />
                             </FirstLine>
                         ) : null}
                     </Row>

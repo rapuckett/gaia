@@ -13,9 +13,10 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Disclosure, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
-import { Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
+import { CircleHelp, Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
+import { lostModelShort, lostModelText } from '@webui/utils/lostModel';
 import { commandsAskNote } from '@webui/utils/permissionChip.core';
 import { environmentOffline } from '@webui/utils/sessionPanelSummary.core';
 
@@ -451,6 +452,25 @@ function RunsOn({ sessionId }: { sessionId: string }) {
     const place = placeOf(session.data, active.data);
     const local = useLocalModelStatus(false);
     const runs = t('env.runsOn');
+    const chatModel = session.data?.effective_model || active.data?.model || null;
+    const lost = active.data?.lost;
+    if (lost && chatModel === active.data?.model) {
+        const short = lostModelShort(t, lost);
+        return (
+            <>
+                <CompactRow
+                    icon={active.data?.place === 'cloud' ? Cloud : CircleHelp}
+                    accessibilityLabel={`${runs}: ${short}`}
+                    below={<Text role="caption" tone="warning">{lostModelText(t, lost)}</Text>}
+                >
+                    <RowText>{short}</RowText>
+                </CompactRow>
+                <CompactRow icon={Cpu}>
+                    <RowText tone="muted">{isolate(lost.name, 'ltr')}</RowText>
+                </CompactRow>
+            </>
+        );
+    }
     if (place?.remote) {
         const text = t('env.cloudPlace', { name: place.name ?? t('ctx.cloud') });
         return (
@@ -467,7 +487,7 @@ function RunsOn({ sessionId }: { sessionId: string }) {
             </CompactRow>
         );
     }
-    return <LocalPlace status={local.data} error={local.error} chatModel={session.data?.effective_model || active.data?.model || null} t={t} />;
+    return <LocalPlace status={local.data} error={local.error} chatModel={chatModel} t={t} />;
 }
 
 function LocalPlace({ status, error, chatModel, t }: { status: LocalModelStatus | undefined; error: unknown; chatModel: string | null; t: Translate }) {

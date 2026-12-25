@@ -361,7 +361,7 @@ def test_download_save_to_cannot_escape_the_chat_folder(remaining):
     written = []
 
     class WebClient:
-        def download(self, url, save_dir, filename, on_path_resolved):
+        def download(self, url, save_dir, filename, on_path_resolved, should_stop):
             dest = Path(save_dir).resolve() / "got.txt"
             on_path_resolved(dest)
             dest.parent.mkdir(parents=True, exist_ok=True)

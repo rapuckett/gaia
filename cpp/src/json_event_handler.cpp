@@ -189,7 +189,7 @@ struct JsonEventOutputHandler::State {
             if (forever) cv.wait(lock, settled);
             else cv.wait_until(lock, now + timeout, settled);
         } else {
-            // A stopped turn (a Stop, a cancel check, the run budget) ends the wait too.
+            // A stopped turn (a Stop, a cancel check, a time limit) ends the wait too.
             // Asked with no lock held: a cancel check is the embedder's code.
             const auto deadline = forever ? (std::chrono::steady_clock::time_point::max)() : now + timeout;
             while (!settled()) {
@@ -325,7 +325,7 @@ void JsonEventOutputHandler::attach(Agent& agent) {
     Agent* self = &agent;
     agent.setToolConfirmCallback(
         [state, self](const std::string& tool, const json& args) {
-            return state->confirm(tool, args, self, [self] { return self->isCancelled(); });
+            return state->confirm(tool, args, self, [self] { return self->turnOver(); });
         });
     // Weak: a handler since replaced must not keep stopping the agent's runs. Owned by the state,
     // so attaching again replaces this check and a destroyed handler's is dropped.

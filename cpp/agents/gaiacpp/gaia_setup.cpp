@@ -443,14 +443,6 @@ private:
     Clock::time_point startedAt_, drawnAt_;
 };
 
-const json* catalogEntry(const json& catalog, const std::string& model) {
-    if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return nullptr;
-    for (const auto& m : catalog["data"]) {
-        if (m.is_object() && m.value("id", "") == model) return &m;
-    }
-    return nullptr;
-}
-
 // A server that ignores show_all lists only what is on disk.
 bool onDisk(const json& entry) {
     return !entry.contains("downloaded") || entry.value("downloaded", false) == true;
@@ -516,12 +508,6 @@ bool historyCompactionEnabled() {
 }
 
 std::string savedThinkingLevel(const std::string& modelId) {
-    // Lemonade lists a user-added model with and without its "user." prefix.
-    const auto key = [](std::string id) {
-        id = gaia::detail::trim(id);
-        id = gaia::detail::lowerAscii(std::move(id));
-        return id.rfind("user.", 0) == 0 ? id.substr(5) : id;
-    };
     const fs::path path = gaiaConfigFile();
     const json cfg = readJsonObject(path);
     const auto levels = cfg.find("thinking_levels");
@@ -533,7 +519,7 @@ std::string savedThinkingLevel(const std::string& modelId) {
                                  ": \"thinking_levels\" must map model ids to a level." + fix);
     }
     for (const auto& [name, level] : levels->items()) {
-        if (key(name) != key(modelId)) continue;
+        if (!modelIdsMatch(name, modelId)) continue;
         if (!level.is_string() || gaia::detail::trim(level.get<std::string>()).empty() ||
             !validReasoningEffort(gaia::detail::trim(level.get<std::string>()))) {
             throw std::runtime_error("GAIA's settings at " + path.u8string() + ": the thinking level for " + name +
@@ -1019,8 +1005,10 @@ void checkServerAndModel(LemonadeClient& client, const std::string& model, const
     }
     if (model.empty() || model.rfind("fireworks.", 0) == 0 || model.rfind("amd.", 0) == 0) return;
 
-    const json* entry = catalogEntry(catalog, model);
+    const json* entry = findCatalogEntry(catalog, model);
     if (!entry) {
+        const std::string shared = sharedModelNameError(catalog, model);
+        if (!shared.empty()) throw SetupError("model_missing", shared);
         throw SetupError("model_missing", model + " isn't a model the model server at " + url +
                                               " knows, so gaiacpp can't run it. Run `gaiacpp models list` to see "
                                               "the models it has, and pass one with --model.");
@@ -1040,7 +1028,9 @@ void checkServerAndModel(LemonadeClient& client, const std::string& model, const
 void pullModelAsked(LemonadeClient& client, const std::string& model, const std::string& checkpoint,
                     const std::string& recipe, bool yes, const DownloadPrompt& prompt) {
     const json catalog = client.listModels(true);
-    const json* entry = catalogEntry(catalog, model);
+    const json* entry = findCatalogEntry(catalog, model);
+    // A checkpoint adds `model` itself, whatever the server holds under a similar id.
+    if (entry && !checkpoint.empty() && entry->value("id", "") != model) entry = nullptr;
     // Nothing new to agree to when the model is already on disk.
     downloadAfterYes(client, model, entry, yes || (entry && onDisk(*entry)), prompt, "", checkpoint, recipe);
 }

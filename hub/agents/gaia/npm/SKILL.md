@@ -518,9 +518,10 @@ reordering character in the name written as `[U+XXXX]`, and joiners, direction m
 tabs, line breaks and variation selectors too, so show them as sent. If your prompt expires unanswered, send
 `timeout`, not `deny`: it still refuses, but the agent tells the user the
 request timed out instead of claiming they said no. Unknown run → **404**; a
-prompt that is no longer pending, or an `always` on one with a `rerun_question` (allow once
+prompt that is no longer pending, a yes to a run that was stopped, or an `always` on one with a `rerun_question` (allow once
 or deny only) → **409**; any other decision → **422**. All loud,
-never a silent drop. Send `confirm_id`: without it, an approval is refused
+never a silent drop. A yes that crosses your cancel can still get a 200, but it
+runs nothing and grants nothing. Send `confirm_id`: without it, an approval is refused
 (**409**) once an earlier prompt of the run ended unanswered, because it may be
 meant for that one. Only one prompt waits at a time: a newer `needs_confirmation`
 ends an older one that is still waiting, as a no.

@@ -828,6 +828,56 @@ TEST_F(ModelCheck, UnknownModelIsNamed) {
     EXPECT_NE(e.find("Nope-GGUF isn't a model the model server"), std::string::npos) << e;
 }
 
+// Lemonade lists a user-added user.X as X, and takes either name in a request.
+TEST_F(ModelCheck, AUserAddedModelIsKnownByItsSavedName) {
+    EXPECT_EQ(check("user.Have-GGUF", false, false), "");
+    EXPECT_EQ(check("user.have-gguf", false, false), "");
+    const std::string absent = check("user.Missing-GGUF", false, false);
+    EXPECT_NE(absent.find("user.Missing-GGUF is not downloaded (6.2 GB)"), std::string::npos) << absent;
+    const std::string unknown = check("user.Nope-GGUF", true, true);
+    EXPECT_NE(unknown.find("user.Nope-GGUF isn't a model the model server"), std::string::npos) << unknown;
+}
+
+TEST_F(ModelCheck, TwoModelsUnderOneNameAreSaidToBeTwo) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"Mine-GGUF","downloaded":true},{"id":"Mine-GGUF","downloaded":false,"size":6.2}]})");
+    LemonadeClient client(mock_.baseUrl());
+    std::istringstream in;
+    try {
+        checkServerAndModel(client, "user.Mine-GGUF", {ServerSource::GaiaRunning, "/home/.gaia/lemonade"}, true,
+                            DownloadPrompt{false, &in, &err_});
+        FAIL() << "one of the two was taken";
+    } catch (const SetupError& e) {
+        EXPECT_EQ(e.kind, "model_missing");
+        EXPECT_STREQ(e.what(), "The model server lists more than one model called Mine-GGUF, so GAIA can't tell "
+                               "which one you mean. Remove or rename one of them.");
+    }
+    EXPECT_EQ(check("Mine-GGUF", false, false), "") << "the exact name still works";
+
+    mock_.setModelsList(R"({"data":[
+        {"id":"Mine-GGUF","downloaded":true},{"id":"user.Mine-GGUF","downloaded":true}]})");
+    try {
+        checkServerAndModel(client, "mine-gguf", {ServerSource::GaiaRunning, "/home/.gaia/lemonade"}, true,
+                            DownloadPrompt{false, &in, &err_});
+        ADD_FAILURE() << "one of the two was taken";
+    } catch (const SetupError& e) {
+        EXPECT_EQ(e.kind, "model_missing");
+        EXPECT_NE(std::string(e.what()).find("exactly as listed: Mine-GGUF, user.Mine-GGUF."), std::string::npos)
+            << e.what();
+    }
+    EXPECT_EQ(check("user.Mine-GGUF", false, false), "");
+}
+
+// A checkpoint names a new model: one already on disk under a similar name is no yes to it.
+TEST_F(ModelCheck, AddingAModelFromACheckpointIsAskedEvenBesideANamesake) {
+    LemonadeClient client(mock_.baseUrl());
+    std::istringstream in;
+    EXPECT_NO_THROW(pullModelAsked(client, "Have-GGUF", "", "", false, DownloadPrompt{false, &in, &err_}));
+    EXPECT_THROW(pullModelAsked(client, "user.Have-GGUF", "someone/Have-GGUF:Q4", "llamacpp", false,
+                                DownloadPrompt{false, &in, &err_}),
+                 std::runtime_error);
+}
+
 TEST_F(ModelCheck, UnreachableGaiaServerSaysHowToStartGaia) {
     LemonadeClient client("http://127.0.0.1:1/api/v1");
     std::istringstream in;

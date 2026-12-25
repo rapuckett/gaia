@@ -269,7 +269,9 @@ agent.setToolConfirmCallback([](const std::string&, const gaia::json&) {
 The default stdin callback is designed for interactive terminals. GUI applications, Electron apps, or remote approval workflows need their own callback. Call `setToolConfirmCallback()` after construction to replace the default:
 
 ```cpp
-agent.setToolConfirmCallback([](const std::string& tool, const json& args) {
+agent.setToolConfirmCallback([&agent](const std::string& tool, const json& args) {
+    // The turn was stopped or ran out of time: don't ask, a yes would be too late.
+    if (agent.turnOver()) return gaia::ToolConfirmResult::UNATTENDED;
     // Show a dialog, send a notification, or call a remote approval API.
     // Return ALLOW_ONCE, ALWAYS_ALLOW, or DENY based on the response.
     bool approved = showConfirmDialog(tool, args.dump());

@@ -26,13 +26,14 @@ import type { HeldMessage } from './composerQueue';
 import { QueuedMessages } from './QueuedMessages';
 import { ContextMeter, ContextWarning } from './ContextMeter';
 import type { ComposerOptions } from './composerOptions';
+import { LOST_ACTIVE } from '@/features/model/lostScene';
 import { RunModeChip } from './RunModeChip';
 import { SpendMeter } from './SpendMeter';
 import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'attachment-undo', 'queued-undo'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'chipLost', 'menuLost', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -92,7 +93,7 @@ const NAMES: Record<string, string> = {
 const CLOUD_NOTICE = tEn('providers.fireworks.notice');
 const CLOUD = [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null })];
 
-const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse'];
+const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'menuLost'];
 
 /** Both run modes, `local` set to `localChat`; Cloud runs Qwen3.6 on Fireworks. */
 function runModes(cloudActive: boolean, localChat: string, localName: string): RunModesView {
@@ -257,14 +258,15 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const cloud = cloudRow || state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
     const spendScene = cloud;
     // The product composer has no run mode chip; only the scenes about its menu keep it.
-    const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet' || state === 'chipHybrid' || state === 'chipNoPlace';
+    const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet' || state === 'chipHybrid' || state === 'chipNoPlace' || state === 'chipLost';
     const chipScene = state.startsWith('permission') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
         const noKey = ['menu', 'menuInfo', 'menuSwitching', 'menuNeverStarted', 'menuNoKey', 'menuKeyNotWorking'].includes(state);
         const localId = state === 'menuDownload' ? 'Qwen3.6-35B-A3B-GGUF' : state === 'menuDownloading' ? 'Qwen3-VL-4B-Instruct-GGUF' : 'Gemma-4-E4B-it-GGUF';
         const active = { provider: cloud ? 'fireworks' : 'local', model: cloud ? SPEND.model : 'Gemma-4-E4B-it-GGUF', display_name: cloud ? 'Qwen3.6' : 'Gemma 4 E4B', label: null, remote: cloud, inference_remote: state === 'chipHybrid' ? true : state === 'chipNoPlace' ? null : cloud, ...(state === 'chipHybrid' ? { display_name: 'Hybrid', inference_provider: null } : {}), is_default: true, downloaded: true } as ActiveModel;
+        const lost = state === 'chipLost' || state === 'menuLost';
         const base = createFakeClient({
-            activeModel: active,
+            activeModel: lost ? LOST_ACTIVE : active,
             localModel: cloud ? { ...LOCAL_STATUS, active_remote: true, active_display_name: 'Qwen3.6' } : LOCAL_STATUS,
             chatSpending: state === 'cloudRow' ? ZERO_SPEND : state.startsWith('cloudRow') ? LONG_SPEND : SPEND,
             skills: { skills: SKILLS, invalid: {} },

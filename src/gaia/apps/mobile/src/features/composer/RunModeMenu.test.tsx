@@ -38,6 +38,7 @@ jest.mock('@/ui', () => {
         ListRow: host('ListRow'),
         Ltr: host('Ltr'),
         Notice: host('Notice'),
+        Presence: (p: { show: boolean; children?: ReactNode }) => (p.show ? p.children : null),
         ProgressLine: () => null,
         Pressable: host('Pressable'),
         useTheme: () => ({ colors: {}, space: {} }),

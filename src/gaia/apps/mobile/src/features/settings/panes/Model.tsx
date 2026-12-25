@@ -75,7 +75,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
     const [inUseRow, setInUseRow] = useState<ProviderModel | null>(null);
     // A dev scene opens on Add provider.
     const addSeed = useContext(SeedAddProvider);
-    const [adding, setAdding] = useState(addSeed != null);
+    const [adding, setAdding] = useState(addSeed != null || requested === ADDING);
     // A provider just added or removed, said on the card the pane moves to.
     const [providerNote, setProviderNote] = useState<string | null>(null);
     const [removeRefused, setRemoveRefused] = useState(false);
@@ -218,20 +218,22 @@ export default function Model({ provider: requested }: { provider?: string }) {
             ) : null}
 
             {adding && providers ? (
-                <Card padding="md">
-                    {demo ? (
-                        <KeysNeedPc title={t('settings.providers.addTitle')} />
-                    ) : (
-                        <AddCloudProvider
-                            taken={providers.map((p) => p.id)}
-                            onAdded={(id, name) => {
-                                setAdding(false);
-                                setPicked(id);
-                                setProviderNote(t('settings.providers.added', { name: isolate(name) }));
-                            }}
-                        />
-                    )}
-                </Card>
+                <SettingsAnchor name="add-provider">
+                    <Card padding="md">
+                        {demo ? (
+                            <KeysNeedPc title={t('settings.providers.addTitle')} />
+                        ) : (
+                            <AddCloudProvider
+                                taken={providers.map((p) => p.id)}
+                                onAdded={(id, name) => {
+                                    setAdding(false);
+                                    setPicked(id);
+                                    setProviderNote(t('settings.providers.added', { name: isolate(name) }));
+                                }}
+                            />
+                        )}
+                    </Card>
+                </SettingsAnchor>
             ) : provider ? (
                 <Card padding="md">
                     <Stack gap="md">
