@@ -1193,7 +1193,6 @@ function DrawnFormula({ html, display }: { html: string; display: boolean }) {
     }, [html, display]);
     const Tag = display ? 'div' : 'span';
     const className = display ? 'md-math md-math-display' : wide ? 'md-math md-math-wide' : 'md-math';
-    if (html === null) return <code className="inline-code" dir="ltr">{tex}</code>;
     return <Tag ref={ref as React.Ref<never>} className={className} dir="ltr" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
