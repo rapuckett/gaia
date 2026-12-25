@@ -108,6 +108,14 @@
     text-align: start;
 }
 
+/* Whole on a line of its own, so a hyphen in a name never ends one. */
+.path-part {
+    display: inline-block;
+    max-width: 100%;
+    text-indent: 0;
+    word-break: break-all;
+}
+
 /* Paths and commands keep their spaces exactly: "Team Docs  -  AMD" is not "Team Docs - AMD". */
 .perm-card code,
 .perm-card bdi[dir="ltr"] {

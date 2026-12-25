@@ -12744,6 +12744,50 @@ test('two answers that would each need a third line take the whole width, Allow 
     await shot(page, 'permission-stacked-answers-ar-320');
 });
 
+// A folder or file path ends a line only after a separator; a part wider than the line breaks at any letter.
+const HYPHEN_FOLDER = '/Users/ada/projects/quarterly-reports-2026/regional-breakdowns/north-west-coast';
+const LINKED_FILE = { file_path: '/Users/ada/tide-notes.md', content: 'High water 06:12' };
+const WIDE_FOLDER = `/Users/ada/${'north-west-region-summary-'.repeat(4)}final/notes`;
+for (const [name, path] of [['hyphens', HYPHEN_FOLDER], ['a wide part', WIDE_FOLDER], ['backslashes', HYPHEN_FOLDER.replace('/Users', 'C:/Users').replaceAll('/', '\\')]] as const) {
+    const file = `${path}${path.includes('/') ? '/' : '\\'}tide-notes.md`;
+    for (const [locale, width] of [['en', 320], ['en', 390], ['ar', 390]] as const) {
+        for (const [line, request, selector, shown] of [
+            ['the folder', { tool: 'run_shell_command', args: { command: 'git status --short', working_directory: path } }, '.perm-card-place code', path],
+            ['the real path', { tool: 'write_file', args: { ...LINKED_FILE, _resolved_file_path: file }, call_args: LINKED_FILE }, '[data-testid="perm-real-path"] code', file],
+            ['the file', { tool: 'write_file', args: { file_path: file, content: 'High water 06:12' } }, '.perm-card-detail > code.perm-card-command', file],
+        ] as const) {
+            test(`a path on a card wraps only after a separator, ${name}, ${line} (${locale} ${width}, dark)`, async ({ page }) => {
+                const card = await openSmallCard(page, request, locale, width, 844);
+                const drawn = await card.locator(selector).first().evaluate((code) => {
+                    const chars: Array<{ char: string; top: number; left: number; part: Element }> = [];
+                    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+                    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                        for (let i = 0; i < node.textContent!.length; i++) {
+                            const range = document.createRange();
+                            range.setStart(node, i);
+                            range.setEnd(node, i + 1);
+                            const box = range.getBoundingClientRect();
+                            chars.push({ char: node.textContent![i], top: box.top, left: box.left, part: node.parentElement!.closest('.path-part') ?? code });
+                        }
+                    }
+                    const line = parseFloat(getComputedStyle(code).lineHeight) || 16;
+                    const ends = chars.slice(0, -1).flatMap((c, i) => (chars[i + 1].top - c.top > line / 2 ? [{ char: c.char, inside: c.part === chars[i + 1].part, startsLine: chars.find((o) => o.part === c.part)!.left <= Math.min(...chars.map((o) => o.left)) + 1 }] : []));
+                    const picked = getSelection()!;
+                    picked.selectAllChildren(code);
+                    const copied = picked.toString();
+                    picked.removeAllRanges();
+                    return { ends, copied, over: code.closest('p')!.scrollWidth - code.closest('p')!.clientWidth };
+                });
+                expect(drawn.ends.length, selector).toBeGreaterThan(0);
+                const bad = drawn.ends.filter(({ char, inside, startsLine }) => (name === 'a wide part' && inside ? !startsLine : !/[\\/]/.test(char)));
+                expect(bad, `line ends in ${selector}`).toEqual([]);
+                expect(drawn.copied).toBe(shown);
+                expect(drawn.over).toBeLessThanOrEqual(0);
+            });
+        }
+    }
+}
+
 test('a card that changes its layout makes its answers wait again, and Tab follows what is seen (en, dark)', async ({ page }) => {
     const card = await openSmallCard(page, SMALL_CARDS['file-save'].request, 'en', 1440, 900);
     await expect(card).toHaveAttribute('data-armed', 'true');

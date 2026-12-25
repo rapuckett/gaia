@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { pluralKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
@@ -9,7 +9,7 @@ import { type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
-import { IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { PathRuns } from './IsolatedRuns';
 import { fileRunStyle } from '../utils/bidiRuns.core';
 import { CodeBlock } from './PermissionPrompt';
 import './PermissionFiles.css';
@@ -21,13 +21,10 @@ const folderEnd = (path: string) => Math.max(path.lastIndexOf('/'), path.lastInd
 export function PathText({ path }: { path: string }) {
     const shown = visibleStrict(path);
     const at = folderEnd(shown);
-    const piece = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => (
-        <Fragment key={i}>{i > 0 && <wbr />}<IsolatedRuns text={part} /></Fragment>
-    ));
     return (
         <bdi dir="ltr" className="perm-path" data-testid="perm-path">
-            {at > 0 && <span className="perm-path-dir">{piece(shown.slice(0, at))}</span>}
-            <span className="perm-path-name">{piece(shown.slice(at))}</span>
+            {at > 0 && <span className="perm-path-dir"><PathRuns text={shown.slice(0, at)} /></span>}
+            <span className="perm-path-name"><PathRuns text={shown.slice(at)} /></span>
         </bdi>
     );
 }

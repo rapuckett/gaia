@@ -75,7 +75,7 @@ import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
-import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { FileLine, IsolatedRuns, LtrValue, PathRuns } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
 import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePreview';
 import { changeArgs } from '../utils/permissionChange.core';
@@ -888,11 +888,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
+    const shownRuns = /^(?:file_)?path$/.test(field.key) ? <PathRuns text={shownDetail} /> : <IsolatedRuns text={shownDetail} />;
     const commandBlock = (
         <>
             {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
-            {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
-            {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
+            {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact">{shownRuns}</pre>}
+            {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command">{shownRuns}</code></p>}
         </>
     );
     const imageBlock = (
@@ -944,7 +945,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         <>
             {added.realPath && (
                 <p className="perm-card-detail" data-testid="perm-real-path">
-                    <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                    <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><PathRuns text={visibleStrict(added.realPath)} /></code>
                 </p>
             )}
         </>
@@ -952,8 +953,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const placeLines = (
         <>
             {addedSite && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
-            {folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
-            {relayed?.folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
+            {folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><PathRuns text={visibleStrict(folder)} /></code></p>}
+            {relayed?.folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><PathRuns text={visibleStrict(relayed.folder)} /></code></p>}
         </>
     );
     const riskLine = (

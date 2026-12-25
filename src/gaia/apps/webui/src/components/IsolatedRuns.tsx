@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { Fragment } from 'react';
 import { bidiRuns, type RunStyle } from '../utils/bidiRuns.core';
 
 /**
@@ -34,4 +35,15 @@ export function FileLine({ text, style }: { text: string; style: RunStyle }) {
 /** A command, path or other value that reads left to right in any language, its RTL words isolated. */
 export function LtrValue({ text }: { text: string }) {
     return <bdi dir="ltr"><IsolatedRuns text={text} /></bdi>;
+}
+
+/** A path that wraps only after a separator, its text unchanged. A part longer than the line breaks at any letter. */
+export function PathRuns({ text }: { text: string }) {
+    return (
+        <>
+            {text.split(/(?<=[^\\/][\\/]+)(?=[^\\/])/).map((part, i) => (
+                <Fragment key={i}>{i > 0 && <wbr />}<span className="path-part"><IsolatedRuns text={part} /></span></Fragment>
+            ))}
+        </>
+    );
 }
