@@ -1659,19 +1659,19 @@ export function MemoryDashboard() {
                                             <label htmlFor={`${formUid}-domain`}>{t('mem.detail.domain')}</label>
                                             <input id={`${formUid}-domain`} type="text" value={formData.domain}
                                                 onChange={e => setFormData(prev => ({ ...prev, domain: e.target.value }))}
-                                                placeholder={t('mem.form.domainPlaceholder')} />
+                                                dir="ltr" placeholder={t.bare('mem.form.domainPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-entity`}>{t('mem.col.entity')}</label>
                                             <input id={`${formUid}-entity`} type="text" value={formData.entity}
                                                 onChange={e => setFormData(prev => ({ ...prev, entity: e.target.value }))}
-                                                placeholder={t('mem.form.entityPlaceholder')} />
+                                                dir="ltr" placeholder={t.bare('mem.form.entityPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label htmlFor={`${formUid}-dueAt`}>{t('mem.form.dueAt')}</label>
+                                            <label htmlFor={`${formUid}-dueAt`}>{t('mem.form.dueAtIso')}</label>
                                             <input id={`${formUid}-dueAt`} type="text" value={formData.due_at}
                                                 onChange={e => setFormData(prev => ({ ...prev, due_at: e.target.value }))}
-                                                placeholder={t('mem.form.dueAtPlaceholder')} />
+                                                dir="ltr" placeholder={t.bare('mem.form.dueAtPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-sensitive`}>{t('mem.form.sensitive')}</label>

@@ -19785,3 +19785,168 @@ for (const locale of ['en', 'ar']) {
         });
     });
 }
+
+// ── Silent taps, batch 3 ─────────────────────────────────────────────────────
+
+const setupRailStep = (page: Page, locale: string, key: 'setup.plan.step') =>
+    page.locator('.setup-rail-step').filter({ hasText: translateBare(locale, key) }).first();
+
+/** The line above setup's bottom bar is whole on screen and the bar's buttons stay where they were. */
+async function expectFooterNote(page: Page, line: Locator, width: number): Promise<void> {
+    await expect(line).toBeVisible();
+    await insideScreen(line, width);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the line is not cut off').toBe(true);
+    const [note, bar] = [(await line.boundingBox())!, (await page.locator('.setup-footer').boundingBox())!];
+    expect(note.y + note.height, 'the line ends where the bar starts').toBeLessThanOrEqual(bar.y + 2);
+}
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps b3: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Download and start and Customize while a run is going', async ({ page }) => {
+                await holdTapReason(page);
+                const s = scene('download-running');
+                await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+                await s.reach(page);
+                await setupRailStep(page, locale, 'setup.plan.step').click();
+                const start = page.locator('.setup-footer .btn-primary');
+                await expect(start).toHaveAttribute('aria-disabled', 'true');
+                await start.click();
+                const line = page.locator('.setup-footer-note-wrap .tap-reason');
+                await expect(line).toContainText(translateBare(locale, 'tapReason.availableAfterStep'));
+                await expectFooterNote(page, line, width);
+                await shot(page, `silent-taps-b3/footer-run-going-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+                await page.locator('.setup-footer .btn-secondary').first().click();
+                await expect(line).toContainText(translateBare(locale, 'tapReason.waitForStep'));
+                await expectFooterNote(page, line, width);
+            });
+
+            test('Keep as it is picked in Settings, then Show me how', async ({ page }) => {
+                await holdTapReason(page);
+                await open(page, '', locale, async (p) => {
+                    await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                    await p.route('**/api/gpu-memory', (route) => route.fulfill({ json: SETUP_GPU }));
+                    await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: { gpu_name: 'Radeon 8060S', npu_detected: true, ram_gb: 128 } }));
+                }, 'dark');
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'setup');
+                await dialog.locator('.settings-setup-row').filter({ hasText: /GPU memory|ذاكرة GPU/ }).click();
+                const keep = dialog.locator('.gpu-presets [role="radio"]').first();
+                await keep.scrollIntoViewIfNeeded();
+                await keep.click();
+                const show = dialog.locator('.gpu-actions .btn-primary');
+                await expect(show).toHaveAttribute('aria-disabled', 'true');
+                await settled(show);
+                await show.click();
+                const line = dialog.locator('.gpu .tap-reason');
+                await expect(line).toContainText(translateBare(locale, 'tapReason.pickSizeFirst'));
+                await expectReasonLine(line, dialog.locator('.gpu'), width);
+                await shot(page, `silent-taps-b3/gpu-keep-picked-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('Contact with GAIA is lost during a download', async ({ page }) => {
+                const s = scene('download-running');
+                await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+                await s.reach(page);
+                await page.route('**/api/setup/status', (route) => route.abort());
+                const line = page.locator('.setup-footer-note-wrap .dl-reconnecting');
+                await expect(line).toContainText(translateBare(locale, 'setup.progress.reconnecting'), { timeout: 15_000 });
+                await expectFooterNote(page, line, width);
+                await expect(page.locator('.setup-footer .btn-secondary').first()).toBeDisabled();
+                await shot(page, `silent-taps-b3/lost-contact-${locale}-${width}`);
+            });
+
+            test('Voice settings name why the microphone list is missing', async ({ page }) => {
+                await page.addInitScript(() => {
+                    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: () => Promise.reject(new Error('denied')), addEventListener() {}, removeEventListener() {} } });
+                });
+                await open(page, '', locale, undefined, 'dark');
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'voice');
+                const hint = dialog.locator('#voice-mic ~ .settings-hint');
+                await expect(hint).toContainText(translateBare(locale, 'voice.settings.micUnavailable'));
+                await hint.scrollIntoViewIfNeeded();
+                await insideScreen(hint, width);
+                const color = await hint.evaluate((el) => getComputedStyle(el).color);
+                const amber = await page.evaluate(() => { const p = document.createElement('p'); p.style.color = 'var(--accent-yellow)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+                expect(color, 'a muted hint, not the amber of a warning').not.toBe(amber);
+                await shot(page, `silent-taps-b3/mic-unavailable-${locale}-${width}`);
+            });
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    test.describe(`silent taps b3: placeholders (${locale}, 390px)`, () => {
+        test.use({ viewport: { width: 390, height: 844 } });
+
+        test('the server address reads as an example, not as a value', async ({ page }) => {
+            const s = scene('check-found');
+            await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+            await s.reach(page);
+            const other = page.locator('.setup-other-server').first();
+            await other.scrollIntoViewIfNeeded();
+            await other.locator('.setup-log-toggle').click();
+            const address = page.locator('#setup-other-url');
+            await expect(address).toHaveValue('');
+            const placeholder = await address.getAttribute('placeholder');
+            expect(stripIsolates(placeholder ?? '')).toBe(stripIsolates(translateBare(locale, 'setup.offer.addressPlaceholder', { example: 'http://192.168.1.20:8000' })));
+            expect(placeholder).toContain('http://192.168.1.20:8000');
+            await expect(page.locator('#setup-other-url-need')).toHaveCount(0);
+            const muted = await address.evaluate((el) => { const a = getComputedStyle(el, '::placeholder').color; const b = getComputedStyle(el).color; return { a, b }; });
+            expect(muted.a, 'the placeholder is lighter than typed text').not.toBe(muted.b);
+            await shot(page, `silent-taps-b3/server-address-example-${locale}-390`);
+        });
+
+        test('the optional API key placeholder reads in order', async ({ page }) => {
+            const s = scene('check-found');
+            await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+            await s.reach(page);
+            const other = page.locator('.setup-other-server').first();
+            await other.scrollIntoViewIfNeeded();
+            await other.locator('.setup-log-toggle').click();
+            const key = page.locator('#setup-other-server input[type="password"]');
+            await expect(key).toHaveAttribute('dir', 'auto');
+            const placeholder = (await key.getAttribute('placeholder')) ?? '';
+            if (locale === 'ar') expect(placeholder, 'API is its own island').toContain('\u2066API\u2069');
+            await shot(page, `silent-taps-b3/key-placeholder-${locale}-390`);
+        });
+
+        test('the memory editor placeholders are bare examples and fit', async ({ page }) => {
+            await openMemory(page, locale, {}, 'dark');
+            await memoryTab(page, /Advanced|متقدم/);
+            await page.locator('.mem-knowledge-table tbody tr', { hasText: locale === 'ar' ? 'يفضّل' : 'Lives in Calgary' }).locator('.mem-row-action-btn').first().click();
+            const form = page.locator('.mem-inline-form');
+            await expect(form).toBeVisible();
+            await form.scrollIntoViewIfNeeded();
+            const examples = ['python, frontend', 'person:sarah_chen', '2026-03-07T08:00'];
+            const fields = await form.locator('input[placeholder]').evaluateAll((els) => els.map((el) => {
+                const input = el as HTMLInputElement;
+                const probe = document.createElement('span');
+                const style = getComputedStyle(input);
+                probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${style.font}`;
+                probe.textContent = input.placeholder;
+                document.body.appendChild(probe);
+                const text = probe.getBoundingClientRect().width;
+                probe.remove();
+                const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                return { placeholder: input.placeholder, room: input.clientWidth - pad, text };
+            }));
+            for (const example of examples) {
+                const field = fields.find((f) => f.placeholder === example);
+                expect(field, `a field shows the bare example "${example}"`).toBeDefined();
+                expect(field!.text, `"${example}" fits in its field`).toBeLessThanOrEqual(field!.room + 1);
+            }
+            await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
+            await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
+        });
+    });
+}
