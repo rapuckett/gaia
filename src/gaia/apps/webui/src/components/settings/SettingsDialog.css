@@ -388,6 +388,10 @@
     overflow-wrap: anywhere;
 }
 
+.settings-error.is-fixable {
+    color: var(--accent-yellow);
+}
+
 .settings-error .i18n-gloss.i18n-gloss {
     color: inherit;
 }

@@ -97,6 +97,25 @@ describe('ModelSettings add provider', () => {
         expect(within(card).getByLabelText('Name')).toHaveValue('Venice');
     });
 
+    it('shows a refused key in amber and a server failure in red', async () => {
+        const refusal = 'Venice did not accept that key (no models were discovered). Check the key and try again.';
+        mockedProviders.addProvider.mockRejectedValueOnce(new api.ApiError(refusal, 422, refusal, null));
+        render(<ModelSettings />);
+        fireEvent.click(await screen.findByRole('radio', { name: /Add provider/ }));
+        const card = await screen.findByRole('region', { name: 'Add a cloud provider' });
+        fireEvent.change(within(card).getByLabelText('Provider'), { target: { value: 'other' } });
+        fireEvent.change(within(card).getByLabelText('Name'), { target: { value: 'Venice' } });
+        fireEvent.change(within(card).getByLabelText('API address'), { target: { value: 'https://api.venice.ai/api/v1' } });
+        fireEvent.change(within(card).getByLabelText('API key'), { target: { value: 'bad' } });
+        fireEvent.click(within(card).getByRole('button', { name: /Add and connect/ }));
+        expect(await within(card).findByText(/did not accept that key/)).toHaveClass('settings-error', 'is-fixable');
+        mockedProviders.addProvider.mockRejectedValueOnce(new api.ApiError('Server error', 500, 'Server error', null));
+        fireEvent.click(within(card).getByRole('button', { name: /Add and connect/ }));
+        const failure = await within(card).findByText('Server error');
+        expect(failure).toHaveClass('settings-error');
+        expect(failure).not.toHaveClass('is-fixable');
+    });
+
     it('adds another API by name and address, and leaves Venice out once it is added', async () => {
         withProviders(VENICE);
         mockedProviders.addProvider.mockResolvedValue({ ...VENICE, id: 'acme', name: 'Acme', remembered: true, remember_error: null });

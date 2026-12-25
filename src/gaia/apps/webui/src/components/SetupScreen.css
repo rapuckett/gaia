@@ -915,6 +915,10 @@ label.setup-choice {
     overflow-wrap: anywhere;
 }
 
+.setup-error.is-fixable {
+    color: var(--accent-yellow);
+}
+
 /* What went wrong in full: the words, the details and any button in one place. */
 div.setup-error {
     display: flex;

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../services/api';
-import { requestErrorParam, requestErrorText } from '../requestErrors';
+import { isKeyRefusal, requestErrorParam, requestErrorText } from '../requestErrors';
 
 describe('requestErrorText', () => {
     it('maps the CLI-only Local only remedy to the Agent UI Settings guidance', () => {
@@ -31,5 +31,14 @@ describe('requestErrorText', () => {
 
         expect(requestErrorParam(error)).toEqual({ ref: 'request.keyRefused', params: { name: 'Fireworks AI' } });
         expect(requestErrorText(error)).toBe(detail);
+    });
+
+    it('calls both key refusals fixable, and a server failure or a dropped connection not', () => {
+        const added = 'Venice did not accept that key (no models were discovered). Check the key and try again.';
+        const connect = 'Fireworks AI rejected the key. Check it and try again.';
+        expect(isKeyRefusal(new ApiError(added, 422, added, null))).toBe(true);
+        expect(isKeyRefusal(new ApiError(connect, 422, connect, null))).toBe(true);
+        expect(isKeyRefusal(new ApiError('Server error', 500, 'Server error', null))).toBe(false);
+        expect(isKeyRefusal(new TypeError('Failed to fetch'))).toBe(false);
     });
 });
