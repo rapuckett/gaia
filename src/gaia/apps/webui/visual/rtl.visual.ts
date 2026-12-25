@@ -19455,7 +19455,8 @@ for (const width of [1440, 390]) {
             test('Commit with an empty title', async ({ page }) => {
                 await withPanelOpen(page);
                 await open(page, `#${ANSWER_SESSION}`, locale, withCodingPanel, 'dark');
-                await page.locator('.session-panel [data-section="changes"] .sp-actions-row .sp-action').first().click();
+                if (await page.locator('.session-panel').count() === 0) await page.locator('.sp-toggle').first().click();
+                await page.locator('.session-panel [data-section="changes"] .sp-action', { hasText: /commit/i }).first().click();
                 const dialog = page.locator('.sp-git-dialog');
                 const title = dialog.locator('#git-title');
                 await title.fill('');
