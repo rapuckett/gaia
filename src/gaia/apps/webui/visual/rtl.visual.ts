@@ -19494,6 +19494,7 @@ for (const locale of ['en', 'ar']) {
             expect(hit.content).toBe('""');
             expect(hit.width, 'the Preview hit area is under 44 px wide').toBeGreaterThanOrEqual(43.5);
             expect(hit.height, 'the Preview hit area is under 44 px tall').toBeGreaterThanOrEqual(43.5);
+            expect(await overlappingHitAreas(page, '.fb-entry', 1), 'Preview overlaps a neighboring hit area').toEqual([]);
         });
     });
 
