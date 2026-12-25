@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { translator } from '../../i18n/translator';
 
-import { automationArgsPhrase } from '../automationSchedule.core';
+import { automationArgsPhrase, automationRepeatPhrase } from '../automationSchedule.core';
 
 const phrase = (at: string, locale: 'en' | 'pt-BR' = 'en') => automationArgsPhrase({ every: '', at, days: '' }, translator(locale));
 
@@ -15,5 +15,12 @@ describe('a one-time reminder schedule', () => {
         expect(phrase('1h 30m')).toBe('in 90 minutes');
         expect(phrase('2m', 'pt-BR')).toBe('em 2 minutos');
         expect(phrase('tomorrow 9am')).toBeNull();
+    });
+});
+
+describe('a saved daily automation whose next run could not be read', () => {
+    it('names no time of day rather than one from 1 January 1970', () => {
+        expect(automationRepeatPhrase({ every_seconds: 86400, days: 'mon,tue,wed,thu,fri', next_at: 0 }, translator('en')))
+            .toBe('Every day on weekdays');
     });
 });

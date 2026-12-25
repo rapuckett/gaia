@@ -1623,6 +1623,8 @@ def test_mobile_access_cannot_save_a_profile_scan(setup, monkeypatch, path, body
             return []
 
     monkeypatch.setattr(memory, "_get_store", _Store)
+    # Inference checks for a local model before it scans; there's no Lemonade here.
+    monkeypatch.setattr(memory, "local_chat_model", lambda: "local-model")
     ui = {"X-Gaia-UI": "1"}
     for caller in ("tunnel", "pending"):
         resp = clients[caller].post(path, json=body, headers=ui)

@@ -4,6 +4,7 @@
 import { ApiError, fileRefusalRef } from '../services/apiErrors';
 import { ref, type Param } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
+import { diskFullRef } from './diskFull.core';
 
 const NETWORK_ERROR_RE = /failed to fetch|networkerror|load failed/i;
 
@@ -36,9 +37,10 @@ export function requestErrorParam(err: unknown): Param {
             const refusal = fileRefusalRef(err.body);
             if (refusal) return refusal;
         }
-        return err.detail || err.message;
+        return diskFullRef(err.detail) ?? (err.detail || err.message);
     }
-    return err instanceof Error ? err.message : String(err);
+    const text = err instanceof Error ? err.message : String(err);
+    return diskFullRef(text) ?? text;
 }
 
 /** The same reason as a line of its own. */

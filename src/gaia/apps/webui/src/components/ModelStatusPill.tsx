@@ -11,6 +11,7 @@ import { useLogsStore } from '../stores/logsStore';
 import { useModelStore, useInferencePlace, displayModelName, sameModelId } from '../stores/modelStore';
 import { MODE_ICONS, ctxLabel } from './modelMeta';
 import { LocalStatusError } from './LocalStatusError';
+import { lostModelShort, lostModelText } from '../utils/lostModel';
 import { useT, type Translate } from '../i18n/useT';
 import { ref, type MessageKey } from '../i18n/registry';
 import './ModelPicker.css';
@@ -104,10 +105,12 @@ export function ModelStatusPill() {
         : !systemStatus.lemonade_running
             ? 'stopped'
             : sameModelId(systemStatus.model_loaded, active?.model) ? 'loaded' : 'idle';
-    const Icon = place ? MODE_ICONS[place.gateway ? 'gateway' : place.remote ? 'cloud' : 'local'] : HelpCircle;
+    const lost = active?.lost;
+    const Icon = lost ? (active.place === 'cloud' ? MODE_ICONS.cloud : HelpCircle) : place ? MODE_ICONS[place.gateway ? 'gateway' : place.remote ? 'cloud' : 'local'] : HelpCircle;
     const name = active?.model ? displayModelName(active.model) : null;
-    const text = [place?.label, name].filter(Boolean).join(' · ') || t('modelStatus.fallbackName');
-    const title = !place
+    const placeText = lost ? lostModelShort(t, lost) : place?.label;
+    const text = [placeText, name].filter(Boolean).join(' · ') || t('modelStatus.fallbackName');
+    const title = lost ? lostModelText(t, lost) : !place
         ? t('modelStatus.unknownPlace')
         : place.description ?? (place.remote ? t('modelStatus.sentTo', { name: place.label }) : t('modelStatus.runsHere'));
 
@@ -128,15 +131,15 @@ export function ModelStatusPill() {
                 onClick={() => setOpen((v) => !v)}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                aria-label={place?.remote ? text : t(PILL_ARIA[dot], { text })}
-                title={name ? `${text}. ${title}` : title}
+                aria-label={place?.remote || lost ? text : t(PILL_ARIA[dot], { text })}
+                title={name ? [`${text}. ${title}`, active?.model !== name ? active?.model : null].filter(Boolean).join('\n') : title}
             >
                 <Icon size={13} aria-hidden="true" />
                 <span className="sb-location-text">
-                    {place?.label && name && <span className="sb-location-place">{place.label}</span>}
-                    <span className="sb-location-name" dir="auto" data-cut="name">{name ?? place?.label ?? t('modelStatus.fallbackName')}</span>
+                    {placeText && name && <span className={`sb-location-place${lost ? ' is-warning' : ''}`}>{placeText}</span>}
+                    <span className="sb-location-name" dir="auto">{name ?? place?.label ?? t('modelStatus.fallbackName')}</span>
                 </span>
-                {!place?.remote && (
+                {!place?.remote && !lost && (
                     <span className={`sb-location-dot is-${dot}`} aria-hidden="true" />
                 )}
             </button>
@@ -151,15 +154,16 @@ export function ModelStatusPill() {
                                     {s.state === 'loaded' && s.busy_reason === 'request' ? t('modelStatus.state.loadedAnswering') : t(STATE_TEXT[s.state])}
                                 </span>
                             </div>
-                            {s.active_remote && (
+                            {lost && <span className="settings-error" role="alert">{lostModelText(t, lost)}</span>}
+                            {!lost && s.active_remote && (
                                 <span className="settings-hint">
                                     {t('modelStatus.cloudLine', { name: s.active_display_name ?? s.active_model ?? '—' })}
                                 </span>
                             )}
                             <dl className="model-status-grid">
                                 <dt>{t('modelStatus.model')}</dt>
-                                <dd data-cut="name" title={s.model ?? s.active_model ?? undefined}>
-                                    <bdi>{s.display_name ?? (s.active_remote ? '—' : s.active_display_name) ?? '—'}</bdi>
+                                <dd data-cut="name" title={s.model ?? (lost ? undefined : s.active_model) ?? undefined}>
+                                    <bdi>{s.display_name ?? (s.active_remote || lost ? '—' : s.active_display_name) ?? '—'}</bdi>
                                 </dd>
                                 {s.placement && (<><dt>{t('modelStatus.runsOn')}</dt><dd data-cut="name"><bdi>{placementLabel(s.placement, t)}</bdi></dd></>)}
                                 {s.state !== 'stopped' && (<><dt>{t('modelStatus.memory')}</dt><dd data-cut="name">{memoryText(s, t) ?? t('modelStatus.unknown')}</dd></>)}

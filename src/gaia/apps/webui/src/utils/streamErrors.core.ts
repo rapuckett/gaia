@@ -4,6 +4,7 @@
 import { ApiError, parseErrorDetail, StreamTimeoutError, type StreamDroppedError } from '../services/apiErrors';
 import { isolate } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
+import { diskFullRef } from './diskFull.core';
 
 /** How many times a turn's lost stream is re-attached before the view gives up. */
 export const MAX_STREAM_RECONNECTS = 3;
@@ -43,6 +44,8 @@ export function withDetail(text: string, detail: string | undefined): string {
  * or null to leave the message to the caller's generic handling.
  */
 export function describeStreamError(err: Error, t: Translate): string | null {
+    const diskFull = diskFullRef(err.message);
+    if (diskFull) return t(diskFull.ref, diskFull.params);
     if (isGaiaUnreachable(err)) return t('chatError.gaiaStopped');
     if (isStreamInterrupted(err)) return t('chatError.liveViewLost', { n: MAX_STREAM_RECONNECTS + 1 });
     if (err instanceof StreamTimeoutError) {
