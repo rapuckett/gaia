@@ -8744,7 +8744,7 @@ const untranslated = (page: Page, within = '.settings-scroll', userText = 'bdi')
             const text = n.textContent?.trim() ?? '';
             const el = n.parentElement as Element;
             if (!/[A-Za-z]{3}/.test(text) || /[\u0600-\u06ff]/.test(text) || !el.checkVisibility()) continue;
-            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
+            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .skill-row-desc, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
             left.add(text.slice(0, 60));
         }
         return [...left];
