@@ -7212,7 +7212,12 @@ for (const locale of ['ar', 'en']) {
     test(`Local only blocks cloud model picker (${locale})`, async ({ page }) => {
         await openModelPage(page, locale, { localOnly: true });
         const cloud = page.getByRole('radio', { name: /Fireworks AI/ });
-        await expect(cloud).toBeDisabled();
+        // The tab stays a focusable button, greyed; a tap opens its page, which says why and offers no key form.
+        await expect(cloud).toBeEnabled();
+        await expect(cloud).toHaveClass(/is-disabled/);
+        await cloud.click();
+        await expect(page.locator('.settings-error[role="alert"]')).toHaveText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
         await shot(page, `model-${locale}-local-only-blocked`);
         expect(await audit(page)).toEqual([]);
     });
@@ -19972,7 +19977,7 @@ async function placeholderSideProblems(page: Page): Promise<string[]> {
             const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
             set.call(el, text);
             el.dispatchEvent(new Event('input', { bubbles: true }));
-        }, /[\u0600-\u06ff]/.test(info.hint.replace(/[\u2066-\u2069][^\u2066-\u2069]*[\u2066-\u2069]/g, '')) ? '\u0645\u0645' : 'MM');
+        }, /[\u0600-\u06ff]/.test(info.hint.replace(/\u2066[^\u2069]*\u2069/g, '')) ? '\u0645\u0645' : 'MM');
         const after = await inkSide(page, await field.screenshot());
         await field.evaluate((el: HTMLInputElement) => {
             const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
@@ -20061,7 +20066,7 @@ for (const locale of ['en', 'de', 'ar']) {
             await settingsButton(page).click();
             await openSection(page.getByRole('dialog'), 'connectors');
             await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
-            await page.locator('.connector-tile-header', { hasText: 'Slack' }).click();
+            await page.locator('.connector-tile-header', { hasText: 'Slack' }).evaluate((el) => (el as HTMLElement).click());
             await expect(page.locator('.mcp-key-input')).toBeVisible();
             expect(await placeholderProblems(page)).toEqual([]);
         });
