@@ -9,7 +9,7 @@ import { CloudConsentHost } from '@/features/cloud-consent';
 import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
-import { SheetScope, WindowPane } from '@/ui';
+import { SheetScope, useTheme, WindowPane } from '@/ui';
 
 import { phoneSpeech, useSpeech } from './speech';
 import { VoiceMode } from './VoiceMode';
@@ -25,6 +25,7 @@ export interface VoiceModalProps {
 /** Voice mode as a full-screen modal over its chat; nothing while this build has no phone speech. */
 export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps) {
     const { speech } = useSpeech();
+    const { colors } = useTheme();
     const backStepRef = useRef<(() => boolean) | null>(null);
     const closing = useRef(false);
     const showing = open && !!speech;
@@ -51,6 +52,8 @@ export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps)
             visible={open}
             animationType="slide"
             presentationStyle="fullScreen"
+            // What shows while it slides away, its content already gone; React Native's own is white.
+            backdropColor={colors.bgPrimary}
             statusBarTranslucent
             // Android back: an open sheet first, then voice mode. The modal takes back before any sheet hears it.
             onRequestClose={() => {

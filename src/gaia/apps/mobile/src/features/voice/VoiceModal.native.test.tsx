@@ -5,25 +5,26 @@ import { act, render } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { cancelConsentAsks, askConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
-import { ThemeProvider } from '@/ui';
+import { MicModal } from '@/features/composer/MicModal';
+import { ThemeProvider, useTheme } from '@/ui';
 
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride } from './speech';
 import { VoiceModal } from './VoiceModal';
 
 const mockScreen = { sheetOpen: false, onClose: null as (() => void) | null };
-const mockModal: { props: { onRequestClose(): void; onDismiss?(): void } | null } = { props: null };
+const mockModal: { props: { onRequestClose(): void; onDismiss?(): void; backdropColor?: string } | null } = { props: null };
 
 jest.mock('react-native/Libraries/Modal/Modal', () => ({
     __esModule: true,
-    default: (props: { onRequestClose(): void; onDismiss?(): void; children?: React.ReactNode }) => {
+    default: (props: { onRequestClose(): void; onDismiss?(): void; backdropColor?: string; children?: React.ReactNode }) => {
         mockModal.props = props;
         return props.children ?? null;
     },
 }));
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }), SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('./VoiceMode', () => ({
     VoiceMode: (props: { backStepRef: { current: (() => boolean) | null }; onClose: () => void }) => {
         mockScreen.onClose = props.onClose;
@@ -60,10 +61,24 @@ describeNative('voice mode as a modal', () => {
         mockModal.props = null;
         await render(
             <SpeechOverride.Provider value={{ speech: null, os: 'ios' }}>
-                <VoiceModal chatId="c1" open onClose={jest.fn()} />
+                <ThemeProvider>
+                    <VoiceModal chatId="c1" open onClose={jest.fn()} />
+                </ThemeProvider>
             </SpeechOverride.Provider>,
         );
         expect(mockModal.props).toBeNull();
+    });
+
+    it.each(['voice mode', 'the microphone card'])('%s slides away over the theme, not React Native\'s white', async (which) => {
+        let background = '';
+        function Background() {
+            background = useTheme().colors.bgPrimary;
+            return null;
+        }
+        if (which === 'voice mode') await mount();
+        await render(<ThemeProvider><Background />{which === 'voice mode' ? null : <MicModal onClose={jest.fn()}>{null}</MicModal>}</ThemeProvider>);
+        expect(background).not.toBe('');
+        expect(mockModal.props?.backdropColor).toBe(background);
     });
 
     it('Android back closes an open sheet first, then voice mode', async () => {

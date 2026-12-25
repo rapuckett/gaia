@@ -73,11 +73,12 @@ export interface DocumentViewProps {
 /** A document GAIA wrote, on its own full screen over the chat: its text as it is on the PC, or as GAIA writes it, and an editor that saves to the PC as its pane does. */
 export function DocumentView(props: DocumentViewProps) {
     const t = useT();
+    const { colors } = useTheme();
     // The screen decides what Back means: leave Edit first, and never drop unsaved text.
     const back = useRef<() => void>(props.onClose);
     const leave = useRef<() => void>(props.onClose);
     return (
-        <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => back.current()} supportedOrientations={['portrait', 'landscape']}>
+        <Modal visible animationType="slide" presentationStyle="fullScreen" backdropColor={colors.bgPrimary} onRequestClose={() => back.current()} supportedOrientations={['portrait', 'landscape']}>
             <SafeAreaProvider>
                 <SheetScope>
                     <View
