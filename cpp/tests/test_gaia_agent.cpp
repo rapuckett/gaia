@@ -1331,6 +1331,49 @@ TEST(GaiaAgentImageConsent, AModelNobodyCanPlaceIsAskedAboutWithoutAName) {
     EXPECT_EQ(t.imagesSent(), 0);
 }
 
+// The mock listens on 127.0.0.1, as LiteLLM or any other proxy on this computer does.
+TEST(GaiaAgentImageConsent, AServerOnThisComputerProvesNothingWithoutAnEntrySayingWhereTheModelRuns) {
+    for (const char* list : {R"({"data":[{"id":"Gemma-4-E4B-it-GGUF","object":"model","owned_by":"openai"}]})",
+                             R"({"data":[]})", "not json",
+                             R"({"data":[{"id":"Gemma-4-E4B-it-GGUF","recipe":"collection.router"}]})",
+                             R"({"data":[{"id":"Gemma-4-E4B-it-GGUF","recipe":"cloud","cloud_provider":"venice"}]})"}) {
+        ImageTurn t;
+        t.mock.setModelsList(list);
+        t.turn("Gemma-4-E4B-it-GGUF");  // an id GAIA declares
+        EXPECT_EQ(t.look().value("status", ""), "error") << list;
+        EXPECT_EQ(t.asked.size(), 1u) << list;
+        EXPECT_EQ(t.imagesSent(), 0) << list;
+        // Without the rule it is read as before.
+        t.agent->setImageConsent({});
+        EXPECT_EQ(t.look().value("status", ""), "success") << list;
+    }
+}
+
+TEST(GaiaAgentImageConsent, ALocalModelListedWithOrWithoutItsUserPrefixIsNotAskedAbout) {
+    ImageTurn t;
+    t.mock.setModelsList(R"({"data":[{"id":"user.my-own-vlm","recipe":"llamacpp","labels":["vision"]}]})");
+    t.turn("my-own-vlm");
+    EXPECT_EQ(t.look().value("status", ""), "success");
+    EXPECT_TRUE(t.asked.empty());
+}
+
+TEST(GaiaAgentImageConsent, StopJustAfterAYesSendsNothing) {
+    ImageTurn t;
+    int asked = 0;
+    t.agent->setImagePrompt([&](const std::string&, const std::string&, const std::string&) {
+        ++asked;
+        t.agent->requestCancel();
+        return ToolConfirmResult::ALLOW_ONCE;
+    });
+    t.turn("venice.reader", "", "Venice AI");
+    t.mock.pushResponse(toolCallResponse(
+        "analyze_image", {{"path", (t.w.path / "dot.png").string()}, {"question", "What is this?"}}));
+    t.mock.pushResponse(answer("A pixel."));
+    (void)t.agent->processQuery("What is in dot.png?");  // a Stop counts only inside a turn
+    EXPECT_EQ(asked, 1);
+    EXPECT_EQ(t.imagesSent(), 0);
+}
+
 TEST(GaiaAgentImageConsent, WithNoWayToAskNothingIsSentAndWithoutTheRuleNothingIsAsked) {
     ImageTurn t;
     t.agent->setImagePrompt(nullptr);

@@ -195,7 +195,7 @@ public:
         std::string providerName;  // who runs the turn's reader, as the user knows it; "" = not known
     };
     /// Set before every turn, which also forgets the last turn's answer. While required, analyze_image
-    /// sends an image to a model not proven to run here (provenLocal) only after a yes.
+    /// sends an image to a model not proven to run here (listedLocal) only after a yes.
     void setImageConsent(ImageConsent consent) {
         imageConsent_ = std::move(consent);
         imagesAllowedFor_.clear();

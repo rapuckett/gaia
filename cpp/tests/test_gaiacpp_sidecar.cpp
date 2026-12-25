@@ -5038,7 +5038,9 @@ TEST_F(GaiacppSidecar, MalformedBodiesAndUnknownRoutesGet4xxAndTheServerKeepsSer
         {R"({"query":"hi","run_id":"r1","context":[],"vision_model":7})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"vision_unavailable":""})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"vision_model":"m","vision_unavailable":"none"})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":null})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"image_consent":true})", 422},
+        {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":null}})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{}})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":"yes"}})", 422},
         {R"({"query":"hi","run_id":"r1","context":[],"image_consent":{"required":true,"allowed_model":7}})", 422},
@@ -5584,6 +5586,18 @@ TEST_F(ImageConsentTurn, ALocalReaderOrAnEarlierYesShowsNoCard) {
         EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
         EXPECT_EQ(imagesSent(), run) << t.describe();
     }
+}
+
+TEST_F(ImageConsentTurn, StopWhileTheCardIsUpSendsNothing) {
+    mock().pushResponse(look());
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-stop", "What does the picture say?", turnBody()));
+    ASSERT_TRUE(t.waitType("needs_confirmation")) << t.describe();
+    const auto cancel = send("POST", "/v1/gaia/query/run-stop/cancel", bearer());
+    ASSERT_TRUE(cancel && cancel->status == 200);
+    ASSERT_TRUE(t.waitDone(seconds(30))) << t.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(t.events(), "final")) << t.describe();
+    EXPECT_EQ(imagesSent(), 0) << t.describe();
 }
 
 TEST_F(ImageConsentTurn, FullAccessDoesNotAnswerIt) {

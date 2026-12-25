@@ -3044,8 +3044,7 @@ std::string GaiaAgent::imageConsentRefusal(const AgentConfig& cfg, const std::st
     if (!cfg.modelId.empty() && (cfg.modelId == imageConsent_.allowedModel || cfg.modelId == imagesAllowedFor_)) {
         return "";
     }
-    settleModelPlace(cfg);
-    if (provenLocal(cfg)) return "";
+    if (listedLocal(cfg)) return "";
     if (!imagesRefused_.empty()) return imagesRefused_;
     std::string provider = cfg.modelId == turnVisionModel_ ? imageConsent_.providerName : "";
     if (provider.empty() && cloudProvider != "cloud") provider = cloudProvider;
@@ -3266,7 +3265,7 @@ void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
         };
         json out;
         for (int attempt = 0; attempt < 2; ++attempt) {
-            if (attempt > 0 && isCancelled()) {
+            if (isCancelled()) {
                 out = {{"status", "error"}, {"error", "Cancelled"}};
                 break;
             }

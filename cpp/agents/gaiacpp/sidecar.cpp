@@ -1872,10 +1872,10 @@ private:
         return body[key].get<bool>();
     }
 
-    // image_consent: absent or null asks about nothing. A malformed one is refused, never read as "don't ask".
+    // image_consent: absent asks about nothing. A null or malformed one is refused, never read as "don't ask".
     static GaiaAgent::ImageConsent imageConsentField(const json& body) {
         GaiaAgent::ImageConsent consent;
-        if (!body.contains("image_consent") || body["image_consent"].is_null()) return consent;
+        if (!body.contains("image_consent")) return consent;
         const json& sent = body["image_consent"];
         if (!sent.is_object() || !sent.contains("required") || !sent["required"].is_boolean()) {
             throw BadRequest(422, "image_consent must be an object whose required is true or false");
