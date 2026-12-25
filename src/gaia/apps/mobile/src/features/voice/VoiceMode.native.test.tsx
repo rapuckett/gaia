@@ -8,7 +8,7 @@ import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'reac
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import type { GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/client.types';
+import type { ActiveModel, GaiaClient, Session, StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
@@ -742,17 +742,17 @@ describeNative('the push-to-talk button', () => {
 });
 
 describeNative('voice mode on a cloud model not allowed yet', () => {
-    const open = async () => {
+    const open = async (session?: Partial<Session>, active?: Partial<ActiveModel>) => {
         await AsyncStorage.clear();
         resetCloudConsentForTest();
         useComposerQueueStore.setState({ byChat: {}, drafts: {}, notSent: [] });
         useUndecidedStore.setState({ byChat: {}, gone: [] });
         useVoiceStore.setState({ ...VOICE_START });
         useConnectionStore.setState({ connection: PAIRED });
-        const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt' } as Session;
+        const cloud = { id: 'c1', inference_remote: true, inference_provider: 'openai', inference_provider_name: 'OpenAI', effective_model: 'gpt', ...session } as Session;
         const { fetch, calls } = createRecordingFetch(() => streamResponse(['data: {"type":"done","message_id":9,"content":"Yes."}\n\n']));
         const { sendMessage } = createHttpClient({ baseUrl: PAIRED.baseUrl, fetch });
-        const m = { ...(await mount(undefined, undefined, (client) => withCloudConsent({ ...client, sendMessage, getSession: async () => cloud }, 'pc-1'))), net: calls };
+        const m = { ...(await mount(undefined, undefined, (client) => withCloudConsent({ ...client, sendMessage, getSession: async () => cloud, ...(active && { getActiveModel: async () => active as ActiveModel }) }, 'pc-1'))), net: calls };
         await granted(m);
         await say(m.speech, 'Read my notes');
         expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
@@ -764,6 +764,15 @@ describeNative('voice mode on a cloud model not allowed yet', () => {
         await say(m.speech, 'yes');
         expect(m.net).toEqual([]);
         expect(useCloudConsentPrompt.getState().asks).toHaveLength(1);
+        await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, true));
+        await flush();
+        expect(m.net.map((c) => JSON.parse(c.body as string).message)).toEqual(['Read my notes']);
+    });
+
+    it('asks about the provider that reads images when the chat itself runs on the PC', async () => {
+        const m = await open({ inference_remote: false }, { inference_remote: false, images_remote: true, images_provider: 'openai', images_provider_name: 'OpenAI' });
+        expect(useCloudConsentPrompt.getState().asks[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'openai' } });
+        expect(m.net).toEqual([]);
         await act(async () => answerConsent(useCloudConsentPrompt.getState().asks[0]!.key, true));
         await flush();
         expect(m.net.map((c) => JSON.parse(c.body as string).message)).toEqual(['Read my notes']);

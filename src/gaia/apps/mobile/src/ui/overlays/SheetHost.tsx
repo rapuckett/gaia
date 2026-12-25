@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -11,6 +11,7 @@ import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
 import { X } from '../icons';
 import { Row } from '../layout/layout';
+import { EasedFade } from '../layout/VScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
@@ -96,6 +97,20 @@ export function backFromSheet(entry: Pick<SheetEntry, 'open' | 'dismissible' | '
     return true;
 }
 
+/** Whether a sheet's body has more above and below what it shows. */
+function useBodyEdges() {
+    const at = useRef({ view: 0, content: 0, offset: 0 });
+    const [more, setMore] = useState({ above: false, below: false });
+    const measure = (now: Partial<typeof at.current>) => {
+        const { view, content, offset } = Object.assign(at.current, now);
+        const overflowing = view > 0 && content > view + 1;
+        const above = overflowing && offset > 1;
+        const below = overflowing && offset < content - view - 1;
+        setMore((was) => (was.above === above && was.below === below ? was : { above, below }));
+    };
+    return { more, measure, scrolled: (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y }) };
+}
+
 /** `covered`: another sheet is drawn over this one. `shaded`: that sheet is open, so its scrim darkens the screen and this one's steps back. */
 function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: boolean; shaded: boolean }) {
     const t = useT();
@@ -103,6 +118,8 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const { more, measure, scrolled } = useBodyEdges();
+    const surface = colors.bgPrimary;
     const keyboardHeight = useKeyboardState((k) => (k.isVisible ? k.height : 0));
     // The keyboard pads the panel upward; cap it so its header stays below the status bar and the body scrolls.
     const maxHeight = Math.min(height * 0.9, height - keyboardHeight - insets.top - space.sm);
@@ -270,7 +287,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                 <Animated.View
                     style={[
                         {
-                            backgroundColor: colors.bgPrimary,
+                            backgroundColor: surface,
                             maxHeight,
                             width: '100%',
                             maxWidth: sheetMaxWidth,
@@ -284,20 +301,31 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     ]}
                 >
                     {wide ? header : <GestureDetector gesture={pan}>{header}</GestureDetector>}
-                    <ScrollView
-                        ref={scrollRef}
-                        testID={entry.scrollTestID}
-                        onContentSizeChange={() => {
-                            if (entry.scrollToEnd) scrollRef.current?.scrollToEnd({ animated: true });
-                        }}
-                        keyboardShouldPersistTaps="handled"
-                        style={{ flexGrow: 0 }}
-                        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
-                    >
-                        <View ref={content} collapsable={false} onLayout={entry.title ? undefined : onPlaced}>
-                            {entry.children}
-                        </View>
-                    </ScrollView>
+                    <View style={{ flexShrink: 1 }}>
+                        <ScrollView
+                            ref={scrollRef}
+                            testID={entry.scrollTestID ?? 'sheet-scroll'}
+                            // Every frame, and again where a drag or fling ends: Android can drop the last scroll event.
+                            scrollEventThrottle={16}
+                            onScroll={scrolled}
+                            onScrollEndDrag={scrolled}
+                            onMomentumScrollEnd={scrolled}
+                            onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
+                            onContentSizeChange={(_w, content) => {
+                                measure({ content });
+                                if (entry.scrollToEnd) scrollRef.current?.scrollToEnd({ animated: true });
+                            }}
+                            keyboardShouldPersistTaps="handled"
+                            style={{ flexGrow: 0, flexShrink: 1 }}
+                            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
+                        >
+                            <View ref={content} collapsable={false} onLayout={entry.title ? undefined : onPlaced}>
+                                {entry.children}
+                            </View>
+                        </ScrollView>
+                        <EasedFade show={more.above} side="top" color={surface} testID="sheet-fade-start" />
+                        <EasedFade show={more.below} side="bottom" color={surface} testID="sheet-fade" />
+                    </View>
                     {entry.footer ? (
                         <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
                             {entry.footer}

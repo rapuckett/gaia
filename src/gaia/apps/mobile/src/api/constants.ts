@@ -598,6 +598,10 @@ export const TOOL_CONFIRM_TIMEOUT_MS = 10 * 60_000;
 export const QUEUED_IDLE_MS = 10 * 60_000;
 /** The backend may hold a send for 60 s while another chat has the model, then answers 429. */
 export const SEND_HEADER_TIMEOUT_MS = 90_000;
+/** How long a message waits to learn which model reads images; the chat's own model is read beside it. */
+export const IMAGE_READER_TIMEOUT_MS = 5_000;
+/** The same, once that read already ran out of time for this message. */
+export const IMAGE_READER_RETRY_MS = 1_000;
 /** The chat-list event stream sends a keepalive every 30 s. */
 /** How long a disconnect waits for the PC to report whether the provider confirmed the revoke. */
 export const CONNECTOR_REVOKE_OUTCOME_MS = 3_000;
