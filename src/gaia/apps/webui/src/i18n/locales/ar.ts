@@ -7809,6 +7809,7 @@ const messages: Messages = {
     'mobileApp.connectors.keyStore.unread': "لا يستطيع GAIA قراءة تسجيل الدخول المحفوظ لـ {name} بعد. افتح قفل مخزن المفاتيح في الكمبيوتر، ثم اضغط «حاول مرة أخرى» أعلى هذه الشاشة.",
     'mobileApp.mem.noteNeeded': "اكتب الملاحظة أولًا.",
     'mobileApp.mem.aboutNeeded': "اكتب ما يجب أن يتذكره GAIA.",
+    'mobileApp.schedules.whenPlaceholder': 'مثال: \u2066daily at 9pm\u2069',
     'mobileApp.schedules.needTime': "أضف وقتًا.",
     'mobileApp.schedules.needName': "أضف اسمًا.",
     'mobileApp.schedules.needPrompt': "أضف ما يجب أن يفعله GAIA.",

@@ -7815,6 +7815,7 @@ export const enMessages = {
     'mobileApp.connectors.keyStore.unread': "GAIA can't read the saved sign-in for {name} yet. Unlock your PC's key store, then tap Try again at the top of this screen.",
     'mobileApp.mem.noteNeeded': "Write the note first.",
     'mobileApp.mem.aboutNeeded': "Write what GAIA should remember.",
+    'mobileApp.schedules.whenPlaceholder': 'e.g. daily at 9pm',
     'mobileApp.schedules.needTime': "Add a time.",
     'mobileApp.schedules.needName': "Add a name.",
     'mobileApp.schedules.needPrompt': "Add what GAIA should do.",

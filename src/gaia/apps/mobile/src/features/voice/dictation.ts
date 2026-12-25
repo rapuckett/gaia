@@ -242,11 +242,20 @@ export class Dictation {
         this.deps.onAutoSend?.(text);
     }
 
-    /** The box went away: ends the run without putting anything anywhere. */
+    /** The box went out of view: the microphone stops at once, and the words heard so far go in the box, unsent. */
+    end(): void {
+        if (!this.run) return;
+        const text = this.heard(true);
+        this.teardown(this.run, !this.ended);
+        this.set({ ...DICTATION_IDLE });
+        if (text) this.deps.onText(text);
+    }
+
+    /** The box went away; its text may be kept for when it is back. */
     dispose(): void {
-        if (this.run) this.teardown(this.run, !this.ended);
         this.listeners.clear();
         this.levelListeners.clear();
+        this.end();
     }
 
     /** iOS ends a recognition on its own after a pause; Android after silence. Either way the run is over. */

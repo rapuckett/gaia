@@ -10,6 +10,8 @@ export interface DictationControl {
     /** Listens in `tag`; resolves once listening, or once a refusal is reported. */
     start(tag: string): Promise<void>;
     stop(): void;
+    /** Stops at once, with the words heard so far put in the box. */
+    end(): void;
     /** Send now, during the pause countdown. */
     sendNow(): void;
     dismissNotice(): void;
@@ -26,6 +28,7 @@ export function useDictation(deps: DictationDeps): DictationControl {
         state,
         start: (tag) => d.start(tag),
         stop: () => d.stop(),
+        end: () => d.end(),
         sendNow: () => d.sendNow(),
         dismissNotice: () => d.dismissNotice(),
         level: { get: d.getLevel, subscribe: d.subscribeLevel },
