@@ -74,6 +74,18 @@
     text-align: start;
 }
 
+/* A one-line value follows the card's start edge and reads left to right inside its own isolate. */
+.perm-card-detail > code.perm-card-command,
+.perm-card-facts dd > code[dir="ltr"] {
+    display: inline;
+    unicode-bidi: isolate;
+}
+
+.perm-card-detail,
+.perm-card-facts dd {
+    text-align: start;
+}
+
 /* Paths and commands keep their spaces exactly: "Team Docs  -  AMD" is not "Team Docs - AMD". */
 .perm-card code,
 .perm-card bdi[dir="ltr"] {

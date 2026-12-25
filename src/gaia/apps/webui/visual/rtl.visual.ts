@@ -10363,6 +10363,22 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             if (name === 'connector') {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
+                // Tool, From and the argument line all sit on the card's start edge, each reading left to right inside.
+                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-detail code').evaluateAll((els) => els.map((el) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    const text = range.getBoundingClientRect();
+                    const host = el.closest('dd, p')!;
+                    const hostBox = host.getBoundingClientRect();
+                    const style = getComputedStyle(host);
+                    return {
+                        id: el.getAttribute('data-testid') ?? 'args',
+                        left: text.left - (hostBox.left + parseFloat(style.paddingLeft)),
+                        right: (hostBox.right - parseFloat(style.paddingRight)) - text.right,
+                    };
+                }));
+                expect(edges).toHaveLength(3);
+                for (const edge of edges) expect(locale === 'ar' ? edge.right : edge.left, JSON.stringify(edges)).toBeLessThanOrEqual(2);
                 // The body fits: nothing of it scrolls under the fade, and no caption asks to scroll.
                 expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
                 await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
