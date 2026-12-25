@@ -21936,16 +21936,16 @@ for (const locale of ['en', 'de', 'ar']) {
             const notice = page.locator('.app-notice.is-warning');
             await expect(notice).toBeVisible();
             await shot(page, `m19-lost-${reason}-${locale}-notice`);
-            expect(await audit(page), 'notice, composer chip and footer').toEqual([]);
+            expect.soft(await audit(page), 'notice, composer chip and footer').toEqual([]);
             await modeChip(page).click();
             await expect(page.getByRole('dialog')).toBeVisible();
             await shot(page, `m19-lost-${reason}-${locale}-picker`);
-            expect(await audit(page), 'the model picker').toEqual([]);
+            expect.soft(await audit(page), 'the model picker').toEqual([]);
             await page.keyboard.press('Escape');
             await page.locator('.sb-location').click();
             await expect(page.locator('.sb-location-wrap').getByRole('dialog')).toBeVisible();
             await shot(page, `m19-lost-${reason}-${locale}-footer-status`);
-            expect(await audit(page), 'the footer status popover').toEqual([]);
+            expect.soft(await audit(page), 'the footer status popover').toEqual([]);
         });
     }
 
