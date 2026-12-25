@@ -155,6 +155,13 @@ private:
     /// Whether the user said no to `path`, or to a place it is in, in this turn.
     bool declinedThisTurn(const std::string& path) const;
     json statusEvent();
+    /// Where cfg's model runs, from what is known now: "local" only when Agent::provenLocal
+    /// holds, "cloud" with the provider (empty when only the id says hosted), else "unknown".
+    struct ModelPlace {
+        std::string kind;
+        std::string provider;
+    };
+    ModelPlace modelPlace(const AgentConfig& cfg, const std::string& knownProvider) const;
     std::ostream& log();
 
     GaiaAgent& agent_;

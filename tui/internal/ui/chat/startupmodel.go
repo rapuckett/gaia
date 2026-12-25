@@ -86,6 +86,7 @@ func (m ChatModel) WithRelayedModel(kind StartupModelKind, provider, model strin
 	// The model id too, as a relayed switch sets it: /cost prices by it.
 	m.modelID = model
 	m.modelDisplay = model
+	m.modelPlace = ""
 	m.modelBackend = provider
 	m.modelRemote = true
 	if kind == StartupPicked {
@@ -117,6 +118,7 @@ func (m ChatModel) WithExpectedModel(id string) ChatModel {
 		// for an unrequested revert. This also overrides a name seeded from
 		// the launch argv (applyLaunchClaude).
 		m.modelDisplay = m.startup.model
+		m.modelPlace = ""
 		m.modelBackend = "lemonade"
 		m.modelRemote = false
 		if m.startup.provider != "" && m.startup.provider != "local" {
@@ -133,6 +135,7 @@ func (m ChatModel) WithExpectedModel(id string) ChatModel {
 		return m
 	}
 	m.modelDisplay = gate
+	m.modelPlace = ""
 	m.modelBackend = "lemonade"
 	return m
 }
@@ -196,6 +199,7 @@ func (m ChatModel) startupRefused() (ChatModel, tea.Cmd) {
 	// before any ping arrives (applyLaunchClaude).
 	if !m.startup.pinged && m.startup.gateModel != "" && m.modelDisplay == m.startup.model {
 		m.modelDisplay = m.startup.gateModel
+		m.modelPlace = ""
 		m.modelBackend = "lemonade"
 		m.modelRemote = false
 	}
