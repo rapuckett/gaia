@@ -892,7 +892,7 @@ describe('SetupScreen: the rail', () => {
         expect(railStep('Download')).toHaveClass('is-active');
         // The choices that would start a run wait for this one.
         expect(screen.getByRole('status')).toHaveTextContent('Setup is running');
-        expect(screen.getByRole('button', { name: /Download and start/ })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /Download and start/ })).toHaveAttribute('aria-disabled', 'true');
 
         fireEvent.click(screen.getByRole('button', { name: 'Back to Download' }));
         expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();
@@ -2175,7 +2175,10 @@ describe('SetupScreen: cloud', () => {
         await toKey();
         fireEvent.click(screen.getByRole('radio', { name: 'Another OpenAI-compatible API' }));
         const connect = screen.getByRole('button', { name: /Test and connect/ });
-        expect(connect).toBeDisabled();
+        expect(connect).toBeEnabled();
+        fireEvent.click(connect);
+        expect(screen.getByLabelText('Name')).toHaveFocus();
+        expect(addProvider).not.toHaveBeenCalled();
         fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'OpenRouter' } });
         fireEvent.change(screen.getByLabelText('API address'), { target: { value: 'https://openrouter.ai/api/v1' } });
         fireEvent.change(screen.getByLabelText('OpenRouter API key'), { target: { value: 'or-key' } });
