@@ -240,13 +240,13 @@
 }
 
 /* A long name loses its middle, not its extension. */
-.doc-name-split { display: flex; }
+.doc-name-split { display: flex; --cut-head: none; }
 /* As for a whole name (index.css): a name in the other script still sits on the UI's own edge. */
 :root:not([dir="rtl"]) .doc-name-split.is-rtl-text,
 :root[dir="rtl"] .doc-name-split:not(.is-rtl-text) { justify-content: flex-end; }
 .doc-name-head {
     min-width: 0;
-    max-inline-size: var(--cut-head, none);
+    max-inline-size: var(--cut-head);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
