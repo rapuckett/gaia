@@ -421,7 +421,7 @@ describeNative('Allow waits until every line is drawn', () => {
     it('keeps room for the tallest of its captions from the start, whichever shows', async () => {
         await mount(shell('ls'), { maxHeight: 560 });
         const room = screen.getByTestId('perm-arming-spacer', { includeHiddenElements: true });
-        for (const line of ['Read it first.', 'Scroll to see what this does.', 'Loading the full command\u2026']) {
+        for (const line of ['Read it first.', 'Scroll inside the gray box.', 'Loading the full command\u2026']) {
             expect(queriesWithin(room).getByText(line, { includeHiddenElements: true })).toBeTruthy();
             expect(screen.queryByText(line)).toBeNull();
         }
@@ -548,11 +548,12 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         await mount(p, { maxHeight: 560, allowableRef });
         await at('perm-lead-part', 90 - row, 200);
         if (row) await at('perm-lead-row', row, 100);
+        if (screen.queryByTestId('perm-lead-text')) await at('perm-lead-text', 10, 80);
         await at('perm-preview-scroll', 0, 80);
         await previewHolds(400);
         expect(await allow()).toBe(false);
         expect(allowableRef.current?.()).toBeNull();
-        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll to see what this does.');
+        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll inside the gray box.');
         // In the box, but still under its faded edge.
         await scrollTo(60);
         expect(await allow()).toBe(false);
@@ -572,7 +573,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
     const people = { notify_attendees: ['ana@example.com', 'ben@example.com'] };
     const mail = (header: string) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `${header}\nSubject: Hi\n\nHello` } });
     it.each([
-        ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com'],
+        ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com', 2],
         ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com', 2],
         ['what changes in an event nobody is told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', notify_attendees: [] }), 'Late lunch'],
         ['what changes in an event people are told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'Late lunch', 2],
@@ -590,7 +591,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         it.each<[string, GaiaNotification, [number, number][]]>([
             ['a cleared field of an automation', prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h', quiet: '' } }), [[40, 40], [200, 40]]],
             ['a second change to an event', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', new_location: 'Room 2', notify_attendees: [] }), [[40, 40], [200, 40]]],
-            ['the third guest of an event', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ana@example.com', 'ben@example.com', 'cy@example.com'] }), [[40, 200]]],
+            ['the third guest of an event', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ana@example.com', 'ben@example.com', 'cy@example.com'] }), [[0, 40], [40, 200]]],
             ['the Bcc of an email', mail('From: me@example.com\nTo: ana@example.com\nBcc: cy@example.com'), [[40, 40], [200, 40]]],
             ['every address of a long To', mail(`From: me@example.com\nTo: ${Array.from({ length: 12 }, (_, i) => `person${i}@example.com`).join(', ')}`), [[40, 200]]],
             ['the last of several paths', prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: ['/Users/Shared/a', '/Users/Shared/b', '/Users/Shared/c'] } }), [[40, 200]]],
@@ -898,19 +899,44 @@ describeNative('a request whose content changes', () => {
         expect(noAnswer.mock.calls).toEqual([['once']]);
     });
 
-    it('is drawn from its first line again in the open details sheet', async () => {
+    describe('in the open details sheet', () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
         const lines = (n: number) => Array.from({ length: n }, (_, i) => `echo ${i + 1}`).join('\n');
-        await mount(shell(lines(300)), { maxHeight: 420 });
-        await layout('perm-head', 24);
-        await layout('perm-answers', 230);
-        await previewHolds(600);
-        await fireEvent.press(screen.getByTestId('perm-show-details'));
         const chunks = () => queriesWithin(screen.getByTestId('perm-details-sheet')).getAllByTestId('perm-code-chunk');
-        for (let i = 0; i < 3; i++) await fireEvent(chunks().at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
-        expect(queriesWithin(screen.getByTestId('perm-details-sheet')).getByText('echo 300')).toBeTruthy();
-        await screen.rerender(<Card p={shell(lines(500))} maxHeight={420} />);
-        // A part kept from before is laid out already, so nothing would ask for the one after it.
-        expect(chunks()).toHaveLength(1);
+        const last = () => queriesWithin(screen.getByTestId('perm-details-sheet')).queryByText('echo 300');
+        const openDetails = async () => {
+            await mount(shell(lines(300)), { maxHeight: 420 });
+            await layout('perm-head', 24);
+            await layout('perm-answers', 230);
+            await previewHolds(600);
+            await fireEvent.press(screen.getByTestId('perm-show-details'));
+            for (let i = 0; i < 3; i++) await fireEvent(chunks().at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+            expect(last()).toBeTruthy();
+        };
+        // Then the page's own sheet, which comes up in its turn.
+        const pass = async () => {
+            for (let i = 0; i < 5; i++) await act(async () => { jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS + 50); });
+        };
+        // Also behind the sheet.
+        const page = () => screen.queryByTestId('perm-modal', { includeHiddenElements: true });
+
+        it('is drawn from its first line again', async () => {
+            await openDetails();
+            await screen.rerender(<Card p={shell(lines(500))} maxHeight={420} />);
+            // A part kept from before is laid out already, so nothing would ask for the one after it.
+            expect(chunks()).toHaveLength(1);
+        });
+
+        it('stays as it is for as long as it is open, and the full-screen page opens after it', async () => {
+            await openDetails();
+            await pass();
+            expect(last()).toBeTruthy();
+            expect(page()).toBeNull();
+            await fireEvent.press(screen.getByTestId('perm-details-sheet-close'));
+            await pass();
+            expect(page()).toBeTruthy();
+        });
     });
 
     it('but not when only its text is drawn again', async () => {
@@ -1011,8 +1037,7 @@ describeNative('what the full-screen page has shown', () => {
     it('is what scrolled by of a box taller than the page, and Allow can be reached', async () => {
         await openPage();
         await lay({ head: 40, region: 150, pinned: 220 }, { view: 180, content: 600, command: 100 });
-        expect(await tapped()).toBe(false);
-        // Pinned, it would cover the answers and never show its own end.
+        // Pinned, it would cover the answers and never show its own end. Let go, it is drawn, and laid out, afresh.
         expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toBeUndefined();
         await lay({ head: 40, region: 150, pinned: 220 }, { view: 180, content: 600, command: 100 });
         expect(await tapped()).toBe(false);
@@ -1028,7 +1053,9 @@ describeNative('what the full-screen page has shown', () => {
         const ALLOW = 48;
         const ALWAYS = 112;
         const END = 16;
-        const limit = PINNED + ALWAYS + END;
+        // Both at once, with the 8 points above each.
+        const ANSWERS = 8 + ALLOW + 8 + ALWAYS;
+        const limit = PINNED + ANSWERS + END;
 
         it.each([limit - 60, limit - 2, limit, limit + 2, limit + 200])('on a page %i points tall', async (region) => {
             await mount(prompt({ tool: 'run_shell_command', toolArgs: { command: COMMAND }, alwaysScope: 'run_shell_command:echo' }), { maxHeight: 300 });
@@ -1048,7 +1075,9 @@ describeNative('what the full-screen page has shown', () => {
             }
             expect(switches.size).toBeLessThanOrEqual(2);
             // At the end of the page, with the last answer resting on its bottom padding.
-            for (const height of Object.values(answers)) expect(region - pinned() - END).toBeGreaterThanOrEqual(height);
+            if (pinned()) expect(region - PINNED - END).toBeGreaterThanOrEqual(ANSWERS);
+            // Nothing sticks over an answer: they scroll as one block.
+            for (const id of ['perm-allow', 'perm-always']) expect(within(screen.getByTestId(id), 'perm-page-answers')).toBe(true);
             expect(pinned() > 0).toBe(region >= limit - 1);
             // Whichever way it settles, the preview can be read and Allow turns on.
             await lay({ head: 24, region, pinned: PINNED }, { view: 86, content: 600, command: 0 });
@@ -1078,7 +1107,10 @@ describeNative('what the full-screen page has shown', () => {
             await at('perm-page-heading', 24);
             await at('perm-modal-pinned', 400);
             await at('perm-lead-part', 300);
-            await at('perm-lead-row', height);
+            // The title over them, and the guests.
+            const [title, guests] = screen.getAllByTestId('perm-lead-row');
+            await fireEvent(title, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 0 } } });
+            await fireEvent(guests, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
             await at('perm-preview-scroll', 374);
             await previewHolds(374);
         };

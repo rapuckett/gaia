@@ -16,6 +16,8 @@ export interface Measurable {
 export interface ApprovalArm {
     /** True once the answer buttons have sat still for APPROVAL_ARM_MS: what any allow waits for. */
     armed(): boolean;
+    /** Counts the waits begun, from 1: the same number twice means nothing started the wait over in between. */
+    turn(): number;
     /** The same for Deny, but never later than APPROVAL_ARM_CAP_MS after its wait began, and from then on live until the card settles: one that keeps moving can always be denied. */
     denyArmed(): boolean;
     /** The buttons just moved: start the wait again. */
@@ -55,7 +57,9 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     // When that wait is over, by the clock: a busy app runs its timers late, and a tap made meanwhile still counts.
     const denyDue = useRef(Infinity);
     const denyOn = useCallback(() => denyReady.current || Date.now() >= denyDue.current, []);
+    const turns = useRef(0);
     const start = useCallback(() => {
+        turns.current += 1;
         // Live while Allow still waits means the cap let Deny through a card that keeps moving: it then stays live until the card settles.
         const denyWasOn = denyOn();
         const denyKept = denyWasOn && !ready.current;
@@ -128,5 +132,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, denyArmed: denyOn, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
 }

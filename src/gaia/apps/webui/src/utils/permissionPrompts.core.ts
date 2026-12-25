@@ -706,7 +706,7 @@ const NAME_LIKE_ARG = new RegExp(
 );
 
 /** Whether a key, snake_case or camelCase (`baseURI`, `HTTPUrl`, `path2`), names a thing rather than holding prose. */
-function nameLikeArg(key: string): boolean {
+export function nameLikeArg(key: string): boolean {
   const snake = key
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')

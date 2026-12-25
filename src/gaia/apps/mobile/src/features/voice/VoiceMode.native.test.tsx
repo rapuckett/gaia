@@ -285,6 +285,27 @@ describeNative('voice mode on the phone', () => {
         await flush();
     });
 
+    it.each([
+        ['cut', { text: 'print(1)', hidden_lines: 9 }, 'mobileApp.voice.tooLong' as const],
+        ['unreadable', { unreadable: 'missing' }, 'prompt.scriptCantRead' as const],
+    ])('a yes to a script the PC could not send whole says why it counts for nothing: %s', async (name, script, line) => {
+        const id = `c-script ${name}`;
+        const reply = scriptedReplies([event({ type: 'permission_request', tool: 'execute_python_file', args: { file_path: '/Users/Shared/a.py', _script: script }, confirm_id: id, timeout_seconds: 600 })], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'Run it');
+        await still();
+        await say(speech, 'yes');
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line)));
+        expect(m.client.confirmations).toEqual([]);
+        await say(speech, 'no');
+        await flush();
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
     it('a yes whose reply was lost, then a no the PC refuses, is not said to be denied', async () => {
         const reply = scriptedReplies([request('c-lost', 'ls')], [event({ type: 'done' })]);
         const speech = new FakeSpeech();

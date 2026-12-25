@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -28,12 +28,17 @@ import {
     callCode,
     callCommand,
     COMMAND_SUMMARY_TOOLS,
+    cutNoteKey,
+    cutShort,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
     formatCountdown,
     imageNoteText,
     imageReader,
     mcpAlwaysLabel,
+    mcpSummaryArgs,
+    nameLikeArg,
+    recipientArgs,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
     mailBccOnly,
@@ -81,6 +86,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
+import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
@@ -90,9 +96,11 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
+import { markJoiners } from './joiners';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
-import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
+import { BoxPartContext, boxPartStore, Lead, LeadText, PreviewBox, usePreviewSizes, type LeadView, type Toward } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
+import { useCovered } from './useCovered';
 import { useCountdown } from './useCountdown';
 
 export type PermissionChoice = 'once' | 'always' | 'always_changes' | 'deny';
@@ -174,8 +182,12 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
+/** Characters a button's line holds on a small phone at the card's largest text. */
+const LONG_NAME = 18;
 /** A capped name as one run that won't wrap at a hyphen or space. */
 const unbroken = (text: string): string => text.replace(/-/g, '\u2011').replace(/ /g, '\u00A0');
+/** Lets a tool's long name wrap after its slashes and underscores, on a button too narrow for it. */
+const breakName = (name: string): string => (name.length > LONG_NAME ? name.replace(/([/_.])(?=[^/_.\s])/g, '$1\u200B') : name);
 const mark = (text: string): string => isolate(heldWords(text), 'ltr');
 /** The PC's own words in a sentence, kept in the order they are written. */
 const asWritten = (text: string): string => (heldWords(text) === text ? text : mark(text));
@@ -193,10 +205,12 @@ const shownNote = (note: string): string => countBlanks(noteLines(note).map(visi
 const shownProse = (text: string, multiline = true): string => countBlanks(visibleText(text, multiline));
 /** What text that isn't prose keeps as written: a direction mark in it would draw what follows out of order. */
 const EXACT_KEPT: ReadonlySet<string> = new Set(['\t', '\n', '\u200C', '\u200D']);
-const shownExact = (text: string, multiline = true): string => countBlanks(visibleWith(EXACT_KEPT, text, multiline));
+const markExact = (text: string, multiline = true): string => visibleWith(EXACT_KEPT, markJoiners(text), multiline);
+const shownExact = (text: string, multiline = true): string => countBlanks(markExact(text, multiline));
 /** Whether any text in `value`, its keys too, has a character `shownExact` shows as a code. */
 function unseenExact(value: unknown): boolean {
-    if (typeof value !== 'object' || value === null) return unseenWith(EXACT_KEPT, value);
+    if (typeof value === 'string') return unseenWith(EXACT_KEPT, markJoiners(value)) || markJoiners(value) !== value;
+    if (typeof value !== 'object' || value === null) return false;
     return Object.entries(value).some(([key, item]) => unseenExact(key) || unseenExact(item));
 }
 
@@ -336,6 +350,51 @@ function Exact({ text, boxed, code, prose, testID }: { text: string; boxed?: boo
     return boxed ? <CodeBox lines={lines} wrap gutter={code} testID={testID} /> : <WrappedCode lines={lines} gutter={code} testID={testID} />;
 }
 
+/** Listed arguments, each waited for on its own. As many as one part of a text holds are drawn in one go. */
+function SeenRows({ rows }: { rows: ListedRow[] }) {
+    const texts = useMemo(() => rows.map((row) => argLines([row])), [rows]);
+    const { ends, lines } = useMemo(() => {
+        const at: number[] = [];
+        let all = 0;
+        let part = 0;
+        texts.forEach((text, i) => {
+            const count = text.split('\n').length;
+            if (part && part + count > PART_LINES) {
+                at.push(i);
+                part = 0;
+            }
+            part += count;
+            all += count;
+        });
+        return { ends: [...at, texts.length], lines: all };
+    }, [texts]);
+    const [laidOut, setLaidOut] = useState(0);
+    const { undrawn, report: reportRow } = useDrawing();
+    const pending = undrawn.pending || (ends.length > 1 && laidOut < ends.length);
+    const report = useContext(DrawingContext);
+    const id = useId();
+    useLayoutEffect(() => report?.(id, { lines, pending }), [report, id, lines, pending]);
+    useLayoutEffect(() => () => report?.(id, null), [report, id]);
+    return (
+        <DrawingContext.Provider value={reportRow}>
+            <View testID="perm-other-args">
+                {rows.slice(0, ends[Math.min(laidOut, ends.length - 1)]).map((row, i) => (
+                    <SeenRow key={row.key} text={texts[i]} whole={row.whole} />
+                ))}
+                {ends.length > 1 && laidOut < ends.length ? <View key={laidOut} onLayout={() => setLaidOut(laidOut + 1)} testID="perm-args-end" /> : null}
+            </View>
+        </DrawingContext.Provider>
+    );
+}
+
+const SeenRow = memo(function SeenRow({ text, whole }: { text: string; whole: boolean }) {
+    return (
+        <Lead row whole={whole}>
+            <Exact text={text} code />
+        </Lead>
+    );
+});
+
 /** The raw arguments, collapsed past the web's line count. */
 function Collapsible({ text }: { text: string }) {
     const t = useT();
@@ -401,22 +460,24 @@ function ChangePreview({ tool, args, whole }: { tool: string; args: Record<strin
             <Text role="label" weight="medium" maxScale={NOTE_MAX_SCALE}>
                 {t(change.kind === 'edit' ? 'prompt.willChange' : change.kind === 'append' ? 'prompt.willAppend' : 'prompt.willWrite')}
             </Text>
-            {change.kind === 'edit' ? (
-                <Written
-                    testID="perm-change-scroll"
-                    whole={whole}
-                    lines={change.lines.map((line) => ({
-                        text: countBlanks(fileText(line, true), true),
-                        tone: line.startsWith('+') ? 'success' : line.startsWith('-') ? 'danger' : 'secondary',
-                    }))}
-                />
-            ) : change.text ? (
-                <Written lines={writtenLines(change.text)} whole={whole} />
-            ) : (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.emptyFile')}
-                </Text>
-            )}
+            <LeadText code>
+                {change.kind === 'edit' ? (
+                    <Written
+                        testID="perm-change-scroll"
+                        whole={whole}
+                        lines={change.lines.map((line) => ({
+                            text: countBlanks(fileText(line, true), true),
+                            tone: line.startsWith('+') ? 'success' : line.startsWith('-') ? 'danger' : 'secondary',
+                        }))}
+                    />
+                ) : change.text ? (
+                    <Written lines={writtenLines(change.text)} whole={whole} />
+                ) : (
+                    <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+                        {t('prompt.emptyFile')}
+                    </Text>
+                )}
+            </LeadText>
         </Stack>
     );
 }
@@ -432,17 +493,19 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     // Whoever is told about it, being emailed, and everything that changes, under the event it is about.
     const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
     const changed = tool === 'calendar/update_calendar_event' ? rows.filter((r) => news.has(r.label)) : [];
-    const leadRows = changed.length || people.length ? changed : rows.slice(0, 1);
+    const leadRows = changed.length ? changed : rows.slice(0, 1);
     const row = ({ label, value }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {label}
             </Text>
-            {value.kind === 'text' && value.dir === 'ltr' ? (
-                <LtrText text={shownPath(value.text)} role="label" maxScale={NOTE_MAX_SCALE} />
-            ) : (
-                <ProseText text={when(value)} role="label" maxScale={NOTE_MAX_SCALE} />
-            )}
+            <LeadText>
+                {value.kind === 'text' && value.dir === 'ltr' ? (
+                    <LtrText text={shownPath(value.text)} role="label" maxScale={NOTE_MAX_SCALE} />
+                ) : (
+                    <ProseText text={when(value)} role="label" maxScale={NOTE_MAX_SCALE} />
+                )}
+            </LeadText>
         </Stack>
     );
     const told = (
@@ -511,22 +574,24 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     for (const key of clearedFields(tool, args)) rows.push({ label: t(CLEARABLE[key]), text: t('mobileApp.approval.cleared'), dir: 'auto' });
     if (!rows.length) return null;
     // What it will do each time, under its name and schedule.
-    const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
+    const runs: readonly (MessageKey | undefined)[] = ['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'];
     // An edit leads with everything it changes, under the automation's name.
-    const changed = tool === 'edit_automation' ? rows.filter((r) => r.key !== 'permission.automation.target') : rows.filter((r) => runs && r.key === runs);
+    const changed = tool === 'edit_automation' ? rows.filter((r) => r.key !== 'permission.automation.target') : rows.filter((r) => runs.includes(r.key));
     const leadRows = changed.length ? changed : rows.slice(0, 1);
     const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {label}
             </Text>
-            {command ? (
-                <Exact text={text} code />
-            ) : dir === 'ltr' ? (
-                <LtrText text={text} role="label" align="ltr" maxScale={NOTE_MAX_SCALE} />
-            ) : (
-                <ProseText text={text} role="label" maxScale={NOTE_MAX_SCALE} />
-            )}
+            <LeadText code={command}>
+                {command ? (
+                    <Exact text={text} code />
+                ) : dir === 'ltr' ? (
+                    <LtrText text={text} role="label" align="ltr" maxScale={NOTE_MAX_SCALE} />
+                ) : (
+                    <ProseText text={text} role="label" maxScale={NOTE_MAX_SCALE} />
+                )}
+            </LeadText>
         </Stack>
     );
     return (
@@ -536,7 +601,8 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
 }
 
-const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc']);
+/** Everyone an email goes to and every file that goes with it: each is read to its end. */
+const SENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc', 'Attachments']);
 
 /** A label and its value, read out as one. */
 function LabelledRow({ spoken, testID, children }: { spoken: string; testID?: string; children: ReactNode }) {
@@ -619,7 +685,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                     </LabelledRow>
                 );
                 // Everyone it goes to, whatever comes before; the PC writes an empty To when there is only a Cc or Bcc.
-                return RECIPIENT_FIELDS.has(label) && !none && value !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
+                return SENT_FIELDS.has(label) && !none && value !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
             })}
         </Stack>
     );
@@ -676,14 +742,27 @@ function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
 }
 
 /** Where the files go and what they hold. */
-function FilesDetails({ tool, asked, args, whole }: { tool: string; asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
+function FilesDetails({ asked, whole }: { asked: AskedFiles; whole?: boolean }) {
     const t = useT();
     const many = asked.files.length > 1;
+    const [only] = asked.files;
+    // The card's heading names one file, but at large text may cut its end off.
+    const headingCuts = useWindowDimensions().fontScale > CARD_MAX_SCALE;
+    const name = many || !headingCuts || whole ? '' : shownPath(asked.files[0].path).replace(/^.*[\\/](?=.)/s, '');
     return (
         <Stack gap="sm" testID="perm-files">
-            <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} path>
-                {t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markName(asked.folder) })}
-            </Text>
+            {name ? (
+                <Lead row whole name="file-name">
+                    <LeftToRight>
+                        <LtrText text={name} role="caption" mono unjoined align="ltr" maxScale={NOTE_MAX_SCALE} testID="perm-file-name" />
+                    </LeftToRight>
+                </Lead>
+            ) : null}
+            <Lead row whole name="folder">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} path>
+                    {t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markName(asked.folder) })}
+                </Text>
+            </Lead>
             {asked.exists ? (
                 <Text role="caption" tone="warning" testID="perm-files-exists" maxScale={NOTE_MAX_SCALE}>
                     {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
@@ -694,7 +773,7 @@ function FilesDetails({ tool, asked, args, whole }: { tool: string; asked: Asked
                 asked.files.map((file, i) => <FileRow key={i} file={file} whole={whole} />)
             ) : (
                 <Lead row>
-                    <ChangePreview tool={tool} args={args} whole={whole} />
+                    <ChangePreview tool="write_file" args={{ file_path: only.path, content: only.content, append: only.append }} whole={whole} />
                 </Lead>
             )}
         </Stack>
@@ -729,10 +808,50 @@ const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | un
 const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
 const runOrder = (key: string): number => (RUN_ARGS.includes(key) ? RUN_ARGS.indexOf(key) : RUN_ARGS.length);
 
+/** Text to run or save is waited for by its first lines, wherever it points. */
+const TEXT_ARGS = [...RUN_ARGS, 'content', 'old_content', 'new_content'];
+/** A web address, a path, an email address with or without a name, a phone number, or a host. */
+const PLACE = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:|www\.|~?[\\/]|\.{1,2}[\\/]|[a-z]:[\\/])\S|^(?:[^\n]*<)?[^\s@<>]+@[^\s@<>]+>?$|^\+?[\d\s().-]{7,}$|^(?:(?:[^\s./:?#@]+\.)+[^\s\d./:?#@][^\s./:?#@]*\.?|(?:\d+\.){3}\d+|\[[\da-f:.]+\]|localhost)(?:[:/?#]\S*)?$/i;
+const isPlace = (text: string): boolean => PLACE.test(text.trim()) || (/[\n,;]/.test(text) && text.split(/[\n,;]/).filter((it) => it.trim()).every((it) => PLACE.test(it.trim())));
+
+/** Whether an argument says who or where the call reaches, by its name or its value at any depth, so it is read to its end. */
+function saysWhere(name: string, given: unknown): boolean {
+    if (TEXT_ARGS.includes(name)) return false;
+    const left: [string, unknown][] = [[name, given]];
+    while (left.length) {
+        const [key, value] = left.pop()!;
+        if (value === null || value === undefined || value === '') continue;
+        if (nameLikeArg(key) || recipientArgs({ [key]: value }).length) return true;
+        if (typeof value === 'string' && isPlace(value)) return true;
+        if (Array.isArray(value)) for (const item of value) left.push([key, item]);
+        else if (typeof value === 'object') for (const entry of Object.entries(value)) left.push(entry);
+    }
+    return false;
+}
+
+/** A name that may take the room of its value's first lines. */
+const LONG_ARG_NAME = 24;
+
+/** A listed argument. `whole`: read to its end, not only its first lines. */
+interface ListedRow extends ArgRow {
+    whole: boolean;
+}
+
+/** One line of a list that runs, without the list's own indent and comma; those of a list inside it stay. */
+const listItem = (line: string): string => (/^ {2}(?! )/.test(line) ? line.slice(2).replace(/,$/, '') : line.slice(2));
+
 /** The listed arguments, what runs first. A list that runs shows an item to a line, without its brackets. */
-function listedRows(others: Record<string, unknown>): ArgRow[] {
+function listedRows(others: Record<string, unknown>, unknownTool: boolean): ListedRow[] {
+    const given = Object.entries(others);
     return argRows(others)
-        .map((row) => (RUN_ARGS.includes(row.key) && Array.isArray(others[row.key]) ? { ...row, text: row.text.split('\n').slice(1, -1).map((line) => line.replace(/^ {2}|,$/g, '')).join('\n') || row.text } : row))
+        .map((row, i) => {
+            const [key, value] = given[i];
+            const text = RUN_ARGS.includes(key) && Array.isArray(value) ? row.text.split('\n').slice(1, -1).map(listItem).join('\n') || row.text : row.text;
+            const where = saysWhere(key, value);
+            // Where something goes follows the rule for names, line by line.
+            const shown = where ? text.split('\n').map(visibleStrict).join('\n') : markJoiners(text);
+            return { ...row, text: countBlanks(shown), coded: row.coded || shown !== text, whole: where || (unknownTool && row.key.length > LONG_ARG_NAME) };
+        })
         .sort((a, b) => runOrder(a.key) - runOrder(b.key));
 }
 
@@ -785,16 +904,20 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const calendar = CALENDAR_WRITE_TOOLS.has(tool);
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(tool) ? splitCommandSummary(prompt.summary ?? '') : null;
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
-    const { shown, coded: detailCoded } = field.key === 'query' ? { shown: visibleWith(EXACT_KEPT, detail, true), coded: unseenExact(detail) } : shownField(field.key, detail);
+    const { shown, coded: detailCoded } = field.key === 'query' ? { shown: markExact(detail), coded: unseenExact(detail) } : shownField(field.key, detail);
     const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
+    const detailWhole = detailIsPath || saysWhere(field.key, detail);
     const command = callCommand(prompt) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
-    const decoded = command ? decodedPowerShell(command) : '';
-    const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
+    const runs = command || (automationFacts ? argText(args, 'check') : '');
+    const decoded = runs ? decodedPowerShell(runs) : '';
+    const cmdRuns = windowsPc && runs.includes('^') ? cmdReading(runs) : '';
+    const reading = cmdRuns === runs ? '' : cmdRuns;
     const change = fileChange(tool, args);
     // A request that isn't all here can only be denied.
-    const cut = !!prompt.argsTruncated;
+    const cut = cutShort(prompt);
+    const cutNote = cutNoteKey(prompt);
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
     const added = addedByGaia(prompt);
@@ -813,14 +936,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
     const others = asked || exactText || calendar ? null : unshownArgs(prompt, known);
-    const otherRows = others ? listedRows(others).map((row) => ({ ...row, text: countBlanks(row.text) })) : [];
+    const otherRows = others ? listedRows(others, takesAnyArgs(prompt)) : [];
     // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments. With anything beside it, all of it is listed.
     const imageQuestion = imageReader(prompt) && otherRows.length === 1 && typeof others?.question === 'string' && others.question.trim() ? others.question : '';
     // Blanks were counted before the lines are barred: a bar would hide a blank line from the count.
     const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows);
     const mail = exactText ? splitMailHeader(exactText) : null;
     // The summary, when it is all there is to show.
-    const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
+    const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? mcpSummaryArgs(prompt) : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseenExact) ||
@@ -847,7 +970,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         : false;
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
-    if (cut) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t('prompt.cutShort') });
+    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
     if (riskNote) {
         warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
@@ -871,7 +994,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
     return {
         tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
-        shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
+        shownDetail, detailIsPath, detailWhole, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
@@ -902,7 +1025,7 @@ function drawnWhole(facts: CallFacts): string[] {
         relayed ? shownCommand(relayed.command) : '',
         shownExact(relayed?.extras ?? ''),
         shownCommand(decoded),
-        reading && reading !== command ? shownCommand(reading) : '',
+        shownCommand(reading),
         ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
         exactText || relayed ? '' : shownExact(summary ?? ''),
         paths.join('\n'),
@@ -1009,7 +1132,7 @@ function leadPart(facts: CallFacts): LeadPart {
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText, otherRows } = facts;
+    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, detailWhole, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText, otherRows } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
@@ -1046,22 +1169,26 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             node
         );
     const detailText = !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />;
+    const detailPart =
+        detailText && lead !== 'detail' && (command || detailWhole || lead === 'others') ? (
+            <Lead own whole={detailWhole} name="detail">
+                {detailText}
+            </Lead>
+        ) : (
+            part('detail', detailText && detailWhole ? <Lead row whole name="detail">{detailText}</Lead> : detailText)
+        );
     const codeText = !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />;
     const listed = (rows: ArgRow[], testID?: string) => <Exact text={argLines(rows)} boxed={sheet} code testID={testID} />;
-    // Beside what the tool is known to do, only what may act is waited for; with nothing known, the first lines of every argument.
+    // Beside what the tool is known to do, only what may act or says where it goes is waited for; with nothing known, the first lines of every argument.
     const eachSeen = lead === 'others' && !facts.imageQuestion && !sheet;
-    const acting = lead === 'others' || sheet ? [] : otherRows.filter(({ key }) => mayAct(key, args));
-    const rest = otherRows.filter((row) => !acting.includes(row));
+    const beside = lead === 'others' || sheet ? [] : otherRows.filter(({ key, whole }) => whole || mayAct(key, args));
+    const rest = otherRows.filter((row) => !beside.includes(row));
     const othersNode = !othersText ? null : facts.imageQuestion ? (
-        <Exact text={othersText} boxed={sheet} prose testID="perm-other-args" />
+        <Lead row whole>
+            <Exact text={othersText} boxed={sheet} prose testID="perm-other-args" />
+        </Lead>
     ) : eachSeen ? (
-        <View testID="perm-other-args">
-            {rest.map((row) => (
-                <Lead key={row.key} row>
-                    {listed([row])}
-                </Lead>
-            ))}
-        </View>
+        <SeenRows rows={rest} />
     ) : rest.length ? (
         listed(rest, 'perm-other-args')
     ) : null;
@@ -1082,38 +1209,51 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     <ToolRows names={names} />
                 ),
             )}
-            {lead === 'others' && detailText ? <Lead own>{detailText}</Lead> : part('detail', detailText)}
+            {command ? null : detailPart}
             {realPath ? (
-                <Stack gap="xs">
-                    <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
-                        {t('mobileApp.approval.realPath')}
-                    </Text>
-                    {pathLine(realPath, 'perm-real-path')}
-                </Stack>
+                <Lead own whole name="real-path">
+                    <Stack gap="xs">
+                        <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
+                            {t('mobileApp.approval.realPath')}
+                        </Text>
+                        {pathLine(realPath, 'perm-real-path')}
+                    </Stack>
+                </Lead>
             ) : null}
-            {site ? inFolder(site) : null}
-            {folder ? inFolder(folder) : null}
+            {site ? <Lead own whole name="site">{inFolder(site)}</Lead> : null}
+            {folder ? <Lead own whole name="folder">{inFolder(folder)}</Lead> : null}
+            {relayed?.folder ? <Lead own whole name="folder">{inFolder(relayed.folder)}</Lead> : null}
             {grants.map((place) => (
-                <Stack key={place} gap="xs">
-                    {caption(t('mobileApp.approval.grantFolder'))}
-                    {pathLine(place, 'perm-grant-folder')}
-                </Stack>
+                <Lead key={place} own whole name="grant">
+                    <Stack gap="xs">
+                        {caption(t('mobileApp.approval.grantFolder'))}
+                        {pathLine(place, 'perm-grant-folder')}
+                    </Stack>
+                </Lead>
             ))}
+            {/* Above the command, which may be long: the box holds everything that must be seen. */}
+            {decoded ? caption(t('prompt.decodedCommand')) : null}
+            {decoded ? <Lead own name="decoded"><Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /></Lead> : null}
+            {reading ? caption(t('prompt.cmdReading')) : null}
+            {reading ? <Lead own name="reading"><Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /></Lead> : null}
+            {beside.map((row) => <Lead key={row.key} own whole={row.whole} name="arg">{listed([row], 'perm-seen-arg')}</Lead>)}
+            {command ? detailPart : null}
             {lead !== 'code' && codeText ? <Lead own>{codeText}</Lead> : part('code', codeText)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
-            {part('exact', exactText ? <Exact prose={!!mail} text={mail ? shownProse(mail.body) : shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
+            {mail ? (
+                <Lead own name="body">
+                    <Exact prose text={shownProse(mail.body)} boxed={sheet} testID="perm-exact-text" />
+                </Lead>
+            ) : (
+                part('exact', exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)
+            )}
             {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
-            {decoded ? caption(t('prompt.decodedCommand')) : null}
-            {decoded ? <Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /> : null}
-            {reading && reading !== command ? caption(t('prompt.cmdReading')) : null}
-            {reading && reading !== command ? <Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /> : null}
-            {relayed?.folder ? inFolder(relayed.folder) : null}
             {relayed?.extras ? exactCaption(shownExact(relayed.extras, false)) : null}
             {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact prose text={shownProse(summary)} boxed={sheet} /> : null)}
             {part('automation', automationFacts ? <AutomationFacts tool={tool} args={args} /> : null)}
-            {part('summary', summaryAlone ? exactCaption(shownExact(summaryAlone)) : null)}
+            {part('summary', !summaryAlone ? null : names ? <Lead row whole>{exactCaption(shownExact(summaryAlone))}</Lead> : exactCaption(shownExact(summaryAlone)))}
             {part(
                 'paths',
                 paths.length ? (
@@ -1124,9 +1264,8 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     </Lead>
                 ) : null,
             )}
-            {part('change', asked ? <FilesDetails tool={tool} asked={asked} args={args} whole={sheet} /> : fileChange(tool, args) ? <Lead row><ChangePreview tool={tool} args={args} whole={sheet} /></Lead> : null)}
+            {part('change', asked ? <FilesDetails asked={asked} whole={sheet} /> : fileChange(tool, args) ? <Lead row><ChangePreview tool={tool} args={args} whole={sheet} /></Lead> : null)}
             {facts.imageQuestion ? caption(t('prompt.image.asks')) : null}
-            {acting.map((row) => <Lead key={row.key} own>{listed([row])}</Lead>)}
             {part('others', othersNode)}
         </Stack>
     );
@@ -1179,11 +1318,14 @@ function ApprovalPage({
     head,
     pinned,
     least,
-    tallestAnswer,
+    answersHeight,
     children,
+    answers,
     bar,
     onRelayout,
     onPreviewShows,
+    onShort,
+    onMore,
     onEscape,
 }: {
     head: ReactNode;
@@ -1191,28 +1333,39 @@ function ApprovalPage({
     pinned: ((room: number) => ReactNode) | null;
     /** The least height `pinned` takes when it has more to show. */
     least: number;
-    tallestAnswer: number;
+    /** What `answers` takes, all of it. */
+    answersHeight: number;
     children: ReactNode;
+    answers: ReactNode;
     bar: ReactNode;
     onRelayout(): void;
     /** Told whether the whole preview is in the part of the page that shows. */
     onPreviewShows(shows: boolean): void;
+    /** The answers don't fit the page's height together. */
+    onShort(): void;
+    /** Told whether anything on the page is out of view below. */
+    onMore(more: boolean): void;
     onEscape(): void;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
-    const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
-    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
+    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    // Under the pinned box each answer must be able to show whole, with the page's end below it.
-    const answerRoom = Math.max(DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE), tallestAnswer) + space.lg;
-    const room = region - answerRoom - 2 * space.md;
+    const short = answersHeight + space.lg > region;
+    useLayoutEffect(() => {
+        if (short) onShort();
+    }, [short, onShort]);
+    // All that is under the pinned box fits below it, so the box never covers a button.
+    const under = childrenHeight + answersHeight + space.lg;
+    const room = region - under - 2 * space.md;
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
-    const pins = room >= least || pinnedHeight + answerRoom <= region + 1;
+    const pins = room >= least || pinnedHeight + under <= region + 1;
     const place = useCallback(() => {
-        const { scrolled, region: shown, head: headHeight, pinned: tall } = at.current;
+        const { scrolled, region: shown, head: headHeight, pinned: tall, content } = at.current;
+        if (shown !== undefined && content !== undefined) onMore(content - space.lg > scrolled + shown + 1);
         if (shown === undefined || headHeight === undefined || tall === undefined) return;
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
@@ -1221,7 +1374,7 @@ function ApprovalPage({
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
         boxPart.set({ from: within(scrolled), to: within(scrolled + shown) });
-    }, [pins, space.lg, space.md, onPreviewShows, boxPart]);
+    }, [pins, space.lg, space.md, onPreviewShows, onMore, boxPart]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
@@ -1243,6 +1396,7 @@ function ApprovalPage({
             importantForAccessibility="yes"
             onAccessibilityEscape={onEscape}
             onLayout={onRelayout}
+            onTouchStart={appTouched}
             testID="perm-modal"
         >
             <ScrollView
@@ -1251,6 +1405,7 @@ function ApprovalPage({
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned && pins ? [1] : undefined}
+                onContentSizeChange={(_, height) => laidOut({ content: height })}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
                     laidOut({ region: e.nativeEvent.layout.height });
@@ -1283,7 +1438,17 @@ function ApprovalPage({
                 >
                     <BoxPartContext.Provider value={boxPart}>{pinned?.(room)}</BoxPartContext.Provider>
                 </View>
-                <View onLayout={onRelayout}>{children}</View>
+                <View
+                    onLayout={(e) => {
+                        setChildrenHeight(e.nativeEvent.layout.height);
+                        onRelayout();
+                    }}
+                    style={{ paddingBottom: space.xs }}
+                    testID="perm-page-notes"
+                >
+                    {children}
+                </View>
+                <View onLayout={onRelayout} testID="perm-page-answers">{answers}</View>
             </ScrollView>
             <View
                 onLayout={onRelayout}
@@ -1354,24 +1519,42 @@ export function PermissionPrompt({
     const headingRef = useRef<ComponentRef<typeof View>>(null);
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
+    const expired = left !== null && left <= 0;
     const { undrawn, report: reportDrawing } = useDrawing();
     const loading = undrawn.pending;
     const facts = useMemo(() => describeCall(prompt, t, windowsPc), [prompt, t, windowsPc]);
     const showMain = hasMain(facts);
     // Whether the first lines of what runs are in view; the preview says, and until it does they aren't.
     const [leadView, setLeadView] = useState<LeadView | null>(null);
+    const [toward, setToward] = useState<Toward | null>(null);
+    const onLeadView = useCallback((view: LeadView | null, to: Toward | null) => {
+        setLeadView(view);
+        setToward(to);
+    }, []);
     const lead = leadView ?? (showMain ? 'measuring' : 'seen');
     // A screen reader reads the box without scrolling it.
     const screenReader = useScreenReader(false);
     const mustScroll = lead === 'scroll' && !screenReader;
-    const arm = useApprovalArm({ keyboard: true, hold: loading || lead === 'measuring' || mustScroll });
+    // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
+    const cardId = useId();
+    const pageScope = useId();
+    const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll });
+    // One that came and went at once restarts the wait too.
+    const timesSeen = useRef(times);
+    useLayoutEffect(() => {
+        if (timesSeen.current === times) return;
+        timesSeen.current = times;
+        arm.rearm();
+    }, [times, arm]);
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
     // Early taps: the line under the answers says why until the card arms, and long enough to be read. The taps are never kept.
     const [early, setEarly] = useState<{ deny: boolean; taps: number } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
-    const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
+    const pageOnceRef = useRef<ComponentRef<typeof View>>(null);
+    const pageLastingRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
     const earlyOver = early !== null && (early.deny ? arm.denyReady : arm.ready);
     useEffect(() => {
@@ -1386,7 +1569,6 @@ export function PermissionPrompt({
             if (rearmRef.current === arm.rearm) rearmRef.current = null;
         };
     }, [rearmRef, arm.rearm]);
-    const expired = left !== null && left <= 0;
 
     // The PC may send new content under the same id: it is read, and waited for, from the start.
     const content = useMemo(() => JSON.stringify([prompt.tool, toolNames(prompt), prompt.toolArgs, prompt.summary, prompt.rerunQuestion, prompt.alwaysScope, prompt.changesScope, prompt.argsTruncated]), [prompt]);
@@ -1396,7 +1578,11 @@ export function PermissionPrompt({
         waitedFor.current = content;
         arm.rearm();
     }, [content, arm]);
-    const allowable = !prompt.argsTruncated && !expired && !busy;
+    // The height that holds everything Allow waits for; kept while the page draws its box anew.
+    const [needs, setNeeds] = useState({ content, height: 0 });
+    const onNeeds = useCallback((h: number) => setNeeds((was) => (was.content === content && was.height === h ? was : { content, height: h })), [content]);
+    const needed = needs.content === content ? needs.height : 0;
+    const allowable = !facts.cut && !expired && !busy;
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1449,10 +1635,12 @@ export function PermissionPrompt({
     // An activation is aimed by focus, so Deny takes one at once: VoiceOver (and Full Keyboard Access, which sighted people use)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action. Allow waits as for a tap.
     const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
+    const scrollHint = t(toward === 'up' ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
+    const pressBegan = useRef<Partial<Record<PermissionChoice, number>>>({});
     const guarded = (answer: () => void, choice?: PermissionChoice) => {
         const allows = !!choice && choice !== 'deny';
-        const press = () => {
-            if (allows ? arm.armed() : arm.denyArmed()) {
+        const press = (began?: number) => {
+            if (allows ? arm.armed() && (began === undefined || began === arm.turn()) : arm.denyArmed()) {
                 answer();
                 return;
             }
@@ -1462,15 +1650,29 @@ export function PermissionPrompt({
                 return;
             }
             if (allows && mustScroll) {
-                AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
+                AccessibilityInfo.announceForAccessibility(scrollHint);
                 return;
             }
             AccessibilityInfo.announceForAccessibility(t('prompt.armingWaitSpoken'));
         };
-        const act = allows ? press : answer;
+        const act = allows ? () => press() : answer;
         return {
-            onPress: press,
-            ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
+            // A finger already down while Allow waits must lift and press again.
+            ...(allows ? { onPressIn: () => { pressBegan.current[choice] = arm.armed() ? arm.turn() : 0; } } : {}),
+            onPress: () => {
+                const began = choice && pressBegan.current[choice];
+                if (choice) delete pressBegan.current[choice];
+                press(began);
+            },
+            ...(Platform.OS === 'ios'
+                ? {
+                      onAccessibilityTap: () => {
+                          // It comes with no touch, so it says itself that nothing left behind is over the card. Allow still waits.
+                          appTouched();
+                          act();
+                      },
+                  }
+                : {}),
             ...(Platform.OS === 'android'
                 ? {
                       accessibilityActions: TALKBACK_ACTIVATE,
@@ -1499,12 +1701,14 @@ export function PermissionPrompt({
             const folder = visibleStrict(chatOnly.folder);
             return t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: whole ? wholeName(folder) : shortName(folder) });
         }
-        const capped = whole ? null : mcpAlwaysLabel(prompt);
-        return t.compose(
-            (say) =>
+        return t.compose((say) => {
+            // Its "from" in the language of the half it goes into.
+            const connector = mcpAlwaysLabel(prompt, whole ? Infinity : undefined, { bare: say } as typeof t, (name) => mark(whole ? shownPath(name) : breakName(shownPath(name))));
+            return (
                 alwaysSentence(buttonScope, keeps, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
-                say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : capped ? mark(capped) : scopeIn(say, false, false, shortScope) }),
-        );
+                say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : connector ?? (whole ? scopeIn(say, false, true) : scopeIn(say, false, false, (text) => breakName(shortScope(text)))) })
+            );
+        });
     };
     const changesLabel = (whole: boolean): string =>
         changes
@@ -1548,7 +1752,7 @@ export function PermissionPrompt({
     const room = roomBeside(typing ? fixedH.compact : fixedH.answers);
     // With no details there is no row, nor the gap above it.
     const rowH = showDetailsBody ? fixedH.row || DETAILS_ROW_HEIGHT : -space.md;
-    const previewCap = Math.round(height * PREVIEW_HEIGHT_SHARE);
+    const previewCap = Math.max(Math.round(height * PREVIEW_HEIGHT_SHARE), needed);
     const previewWant = showMain ? Math.min(previewCap, previewH) : 0;
     // A few lines that still scroll are the least worth showing beside an answer.
     const previewMin = Math.min(previewWant, previewSizes.min);
@@ -1571,11 +1775,18 @@ export function PermissionPrompt({
     const measured = fixedH.head > 0 && fixedH.answers > 0;
     const overflows = measured && !typing && (fit === 'measured' ? inSheet && room - rowH < previewMin : fit === 'short' && inSheet);
     useEffect(() => {
-        if (!overflows) return undefined;
+        // iOS opens no window while a panel of its own is up. Under open details it would draw them anew, from their top.
+        if (!overflows || panel || sheetOpen) return undefined;
         const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
         return () => clearTimeout(timer);
-    }, [overflows]);
+    }, [overflows, panel, sheetOpen]);
     const page = fullScreen && !expired;
+    const [pageMore, setPageMore] = useState(false);
+    // Kept for this window: the room it frees would otherwise bring the note straight back.
+    const windowKey = `${width}x${height}@${fontScale}`;
+    const [shortFor, setShortFor] = useState<string | null>(null);
+    const onShort = useCallback(() => setShortFor(windowKey), [windowKey]);
+    const noteInPage = shortFor === windowKey;
     const detailsUp = sheetOpen && (page || inSheet);
     // Whether the page has shown the preview for as long as an answer waits.
     const previewShows = useRef(false);
@@ -1640,10 +1851,10 @@ export function PermissionPrompt({
     };
 
     // Above the keyboard the buttons share one row when their own widths fit the card, measured, never guessed from the labels.
-    const needed = choices.every((c) => natural[c] !== undefined)
+    const rowNeeds = choices.every((c) => natural[c] !== undefined)
         ? choices.reduce((sum, c) => sum + (natural[c] ?? 0), 0) + space.sm * (choices.length - 1)
         : null;
-    const oneRow = needed === null || answersWidth === 0 || needed <= answersWidth;
+    const oneRow = rowNeeds === null || answersWidth === 0 || rowNeeds <= answersWidth;
     const compactButtons = oneRow ? (
         <View style={{ flexDirection: 'row', gap: space.sm, overflow: 'hidden' }} testID="perm-answers-row">
             {choices.map((choice) => (
@@ -1668,7 +1879,7 @@ export function PermissionPrompt({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} cut={facts.cut} onContent={onContent} onLeadView={setLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} cut={facts.cut} paused={covered || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onLeadView={onLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>
@@ -1704,19 +1915,22 @@ export function PermissionPrompt({
         </View>
     );
     // One line at a time: a Deny tapped too soon only waits for the card, whatever Allow waits for.
-    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : null;
+    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore ? 'more' : null;
     const captions = [
         // Announced in full on the early tap, so the short line isn't read out as well.
-        { id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
-        { id: 'perm-loading', text: loadingText, show: waits === 'loading', silent: false },
-        { id: 'perm-scroll-first', text: t('mobileApp.approval.scrollFirst'), show: waits === 'scroll', silent: false },
+        { key: 'read', id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
+        { key: 'loading', id: 'perm-loading', text: loadingText, show: waits === 'loading', silent: false },
+        // One line for both, so it doesn't fade when only its reason changes.
+        { key: 'scroll', id: waits === 'more' ? 'perm-scroll-more' : 'perm-scroll-first', text: waits === 'more' ? t('mobileApp.approval.scrollDown') : scrollHint, show: waits === 'scroll' || waits === 'more', silent: false },
     ];
+    // Every way the hint can point, so its slot is as tall as the longest.
+    const slotTexts = [...captions.map(({ text }) => text), ...(page ? [t('mobileApp.approval.scrollBox'), t('mobileApp.approval.scrollUp'), t('mobileApp.approval.scrollDown')] : [])];
     // A slot as tall as the tallest of its lines, there from the start, so a line fades in and out without moving the buttons.
     const armingWait = (
         <View testID="perm-arming-slot">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0, flexDirection: 'row', overflow: 'hidden' }} testID="perm-arming-spacer">
                 {/* Side by side, each at the full width: the row is as tall as the one that wraps most. */}
-                {captions.map(({ text }) => (
+                {[...new Set(slotTexts)].map((text) => (
                     <View key={text} style={{ width: '100%', flexShrink: 0 }}>
                         <Text role="caption" maxScale={CARD_MAX_SCALE}>
                             {text}
@@ -1724,11 +1938,11 @@ export function PermissionPrompt({
                     </View>
                 ))}
             </View>
-            {captions.map(({ id, text, show, silent }) => (
-                <View key={id} pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+            {captions.map(({ key, id, text, show, silent }) => (
+                <View key={key} pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
                     <Presence show={show} kind="fade">
                         {/* Each early tap fades it in again, in the warning tone. */}
-                        <Swap keyed={early?.taps ?? 0}>
+                        <Swap keyed={`${early?.taps ?? 0} ${text}`}>
                             <View aria-hidden={silent} accessibilityElementsHidden={silent} importantForAccessibility={silent ? 'no-hide-descendants' : 'auto'}>
                                 <Text role="caption" tone={early ? 'warning' : 'secondary'} maxScale={CARD_MAX_SCALE} testID={id}>
                                     {text}
@@ -1740,12 +1954,16 @@ export function PermissionPrompt({
             ))}
         </View>
     );
-    const timer = (maxScale?: number) =>
-        left !== null ? (
+    const timer = (maxScale?: number, timeOnly?: boolean) =>
+        left === null ? null : timeOnly ? (
+            <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
+                {t('countdown.left', { time: mark(formatCountdown(left)) })}
+            </Text>
+        ) : (
             <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
                 {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
             </Text>
-        ) : null;
+        );
     // Where a lasting answer reaches, as the desktop's checkbox. An answer for this chat only has none; the one for changes to files, behind More choices, still does.
     const everywhereBox = (show: boolean) => (
         <Presence show={show && !!onEverywhere && !expired} kind="height">
@@ -1850,6 +2068,7 @@ export function PermissionPrompt({
         <Sheet
             open={sheetOpen}
             onClose={() => setSheetOpen(false)}
+            owner={cardId}
             title={heading}
             maxScale={CARD_MAX_SCALE}
             scrollTestID="perm-details-sheet-scroll"
@@ -1875,6 +2094,20 @@ export function PermissionPrompt({
         </Row>
     );
 
+    const pageAnswer = (choice: PermissionChoice, ref: Ref<ComponentRef<typeof View>>) => (
+        <View
+            ref={ref}
+            onLayout={(e) => {
+                const h = Math.ceil(e.nativeEvent.layout.height);
+                setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
+            }}
+            testID={`perm-page-answer-${choice}`}
+        >
+            {answerButton(choice, { full: true, wrap: true })}
+        </View>
+    );
+    // The page's box holds everything Allow waits for, so scrolling the page alone reaches it.
+    const least = Math.max(previewSizes.min, needed);
     if (page) {
         // Deny and the deadline stay fixed below the page; Allow comes only after the warnings, so it is never reached past them.
         return (
@@ -1882,6 +2115,8 @@ export function PermissionPrompt({
                 visible
                 animationType={reduced ? 'none' : 'fade'}
                 presentationStyle="fullScreen"
+                // What shows as it leaves, its content already gone; React Native's own is white.
+                backdropColor={colors.bgPrimary}
                 statusBarTranslucent
                 navigationBarTranslucent
                 supportedOrientations={['portrait', 'landscape']}
@@ -1892,9 +2127,12 @@ export function PermissionPrompt({
                 <GestureHandlerRootView style={{ flex: 1 }}>
                     <SafeAreaProvider>
                         {/* Its details sheet draws over the page, not behind the modal. */}
-                        <SheetScope>
+                        <SheetScope id={pageScope}>
                             <ApprovalPage
-                                onRelayout={() => arm.buttonsLaidOut('page', pageButtonsRef)}
+                                onRelayout={() => {
+                                    arm.buttonsLaidOut('page', pageOnceRef);
+                                    if (pageLastingRef.current) arm.buttonsLaidOut('lasting', pageLastingRef);
+                                }}
                                 onPreviewShows={onPreviewShows}
                                 onEscape={focusDeny}
                                 bar={
@@ -1905,12 +2143,24 @@ export function PermissionPrompt({
                                         <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
                                             {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
                                         </View>
-                                        {timer(NOTE_MAX_SCALE)}
+                                        {timer(NOTE_MAX_SCALE, noteInPage)}
                                     </Stack>
                                 }
-                                least={previewSizes.min}
-                                tallestAnswer={Math.max(0, ...choices.map((c) => (c === 'deny' ? 0 : (pageAnswers[c] ?? 0))))}
-                                pinned={showMain ? (room) => preview(Math.max(previewSizes.min, Math.min(previewCap, room))) : null}
+                                least={least}
+                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom)}
+                                onShort={onShort}
+                                onMore={setPageMore}
+                                answers={
+                                    <>
+                                        <View style={{ paddingTop: space.sm, gap: space.sm }}>
+                                            {choices.includes('once') ? pageAnswer('once', pageOnceRef) : null}
+                                            {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
+                                        </View>
+                                        {failureNode !== null ? <View style={{ height: space.md }} /> : null}
+                                        {failure(true)}
+                                    </>
+                                }
+                                pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
                                         {tag ? (
@@ -1936,23 +2186,11 @@ export function PermissionPrompt({
                                     <DetailsButton {...guarded(() => setSheetOpen(true))} />
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
-                                    <View ref={pageButtonsRef}>
-                                        <Stack gap="sm">
-                                            {choices.filter((c) => c !== 'deny').map((choice) => (
-                                                <View
-                                                    key={choice}
-                                                    onLayout={(e) => {
-                                                        const h = Math.ceil(e.nativeEvent.layout.height);
-                                                        setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
-                                                    }}
-                                                    testID={`perm-page-answer-${choice}`}
-                                                >
-                                                    {answerButton(choice, { full: true, wrap: true })}
-                                                </View>
-                                            ))}
-                                        </Stack>
-                                    </View>
-                                    {failure()}
+                                    {noteInPage && left !== null ? (
+                                        <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
+                                            {t('prompt.timer')}
+                                        </Text>
+                                    ) : null}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}
@@ -1970,54 +2208,56 @@ export function PermissionPrompt({
     const motionProps = ENTERING_ENABLED ? { entering: reduced ? undefined : FadeIn, exiting: FadeOut } : { kind: 'fade' as const };
     return (
         <Card {...motionProps}>
-            <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
-                <Stack gap="md">
-                    <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
-                        {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
-                    </View>
-                    <Swap keyed={answersHidden}>
-                        {answersHidden ? (
-                            <Button
-                                label={t('mobileApp.approval.hideKeyboard')}
-                                full
-                                wrap
-                                maxScale={CARD_MAX_SCALE}
-                                onPress={() => Keyboard.dismiss()}
-                                testID="perm-hide-keyboard"
-                            />
-                        ) : (
-                            <Stack gap="md">
-                                {expired && typing ? null : preview(previewMax, setPreviewH)}
-                                {!showDetailsBody || (expired && typing) ? null : maxHeight === undefined && !typing ? (
-                                    <ScrollBox maxHeight={looseBodyMax} hint testID="perm-details-scroll">
-                                        {details()}
-                                    </ScrollBox>
-                                ) : inSheet ? (
-                                    rowFits ? (
-                                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}><DetailsButton onPress={openDetails} /></View>
-                                    ) : null
-                                ) : (
-                                    <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
-                                        {details()}
-                                    </VScrollFade>
-                                )}
-                                <View
-                                    onLayout={(e) => {
-                                        const { width: w, height: h } = e.nativeEvent.layout;
-                                        const key = typing ? 'compact' : 'answers';
-                                        setFixedH((f) => (f[key] === Math.round(h) ? f : { ...f, [key]: Math.round(h) }));
-                                        setAnswersWidth(Math.floor(w));
-                                    }}
-                                    testID="perm-answers"
-                                >
-                                    {answers}
-                                </View>
-                            </Stack>
-                        )}
-                    </Swap>
-                    {failure(true)}
-                </Stack>
-            </Surface>
+            <View onTouchStart={appTouched} testID="perm-card-touch">
+                <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
+                    <Stack gap="md">
+                        <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
+                            {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
+                        </View>
+                        <Swap keyed={answersHidden}>
+                            {answersHidden ? (
+                                <Button
+                                    label={t('mobileApp.approval.hideKeyboard')}
+                                    full
+                                    wrap
+                                    maxScale={CARD_MAX_SCALE}
+                                    onPress={() => Keyboard.dismiss()}
+                                    testID="perm-hide-keyboard"
+                                />
+                            ) : (
+                                <Stack gap="md">
+                                    {expired && typing ? null : preview(previewMax, setPreviewH)}
+                                    {!showDetailsBody || (expired && typing) ? null : maxHeight === undefined && !typing ? (
+                                        <ScrollBox maxHeight={looseBodyMax} hint testID="perm-details-scroll">
+                                            {details()}
+                                        </ScrollBox>
+                                    ) : inSheet ? (
+                                        rowFits ? (
+                                            <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}><DetailsButton onPress={openDetails} /></View>
+                                        ) : null
+                                    ) : (
+                                        <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
+                                            {details()}
+                                        </VScrollFade>
+                                    )}
+                                    <View
+                                        onLayout={(e) => {
+                                            const { width: w, height: h } = e.nativeEvent.layout;
+                                            const key = typing ? 'compact' : 'answers';
+                                            setFixedH((f) => (f[key] === Math.round(h) ? f : { ...f, [key]: Math.round(h) }));
+                                            setAnswersWidth(Math.floor(w));
+                                        }}
+                                        testID="perm-answers"
+                                    >
+                                        {answers}
+                                    </View>
+                                </Stack>
+                            )}
+                        </Swap>
+                        {failure(true)}
+                    </Stack>
+                </Surface>
+            </View>
             {inSheet ? detailsSheet : null}
         </Card>
     );

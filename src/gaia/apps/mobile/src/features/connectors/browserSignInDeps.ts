@@ -4,6 +4,8 @@
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
+import { whileSystemPanel } from '@/platform/systemPanels';
+
 import { oauthLoopback } from '../../../modules/gaia-oauth-loopback';
 
 import type { BrowserSignInDeps } from './browserSignIn';
@@ -28,7 +30,7 @@ function appReturnUrl(): string | null {
 const PLATFORM: BrowserSignInDeps = {
     loopback: oauthLoopback(),
     returnUrl: appReturnUrl,
-    openAuthSession: (url, returnUrl) => WebBrowser.openAuthSessionAsync(url, returnUrl),
+    openAuthSession: (url, returnUrl) => whileSystemPanel(() => WebBrowser.openAuthSessionAsync(url, returnUrl)),
     // Android's Custom Tab can't be closed from the app; the answer page brings GAIA back instead.
     dismissAuthSession: () => {
         if (Platform.OS === 'ios') WebBrowser.dismissAuthSession();

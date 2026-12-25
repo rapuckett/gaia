@@ -19,6 +19,7 @@ let mockOnly = 'shell';
 
 jest.mock('expo-router', () => ({
     Redirect: () => null,
+    useIsFocused: () => true,
     useLocalSearchParams: () => ({ only: mockOnly }),
 }));
 jest.mock('react-native-reanimated', () => ({

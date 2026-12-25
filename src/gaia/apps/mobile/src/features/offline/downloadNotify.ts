@@ -6,6 +6,7 @@ import type { NotificationPermissionsStatus } from 'expo-notifications';
 import { isolate } from '@webui/i18n/registry';
 
 import type { Translate } from '@/i18n/useT';
+import { whileSystemQuestion } from '@/platform/systemPanels';
 
 import type { OfflineDownloadNotice } from '../../../optional-modules/gaia-offline-engine';
 import { OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
@@ -49,7 +50,7 @@ export const expoNotifier: OfflineNotifier = {
             const now = answerOf(await Notifications.getPermissionsAsync(), Notifications);
             if (now) return now;
             // The same options push asks for: iOS asks only once, so a narrower first ask would cost push its badge.
-            const answer = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } });
+            const answer = await whileSystemQuestion(() => Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } }));
             return answerOf(answer, Notifications) ?? { state: 'off' };
         } catch (error) {
             console.error('Could not ask to send a notification when the offline model download ends', error);

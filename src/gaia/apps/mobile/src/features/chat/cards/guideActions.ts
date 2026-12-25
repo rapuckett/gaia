@@ -4,13 +4,15 @@
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 
+import { whileSystemPanel } from '@/platform/systemPanels';
+
 export async function copyText(text: string): Promise<void> {
     if (!(await Clipboard.setStringAsync(text))) throw new Error('The clipboard refused the text');
 }
 
 /** Resolves false when the person dismissed the share sheet. */
 export async function shareText(title: string, text: string): Promise<boolean> {
-    const result = await Share.share({ title, message: text });
+    const result = await whileSystemPanel(() => Share.share({ title, message: text }));
     return result.action !== Share.dismissedAction;
 }
 

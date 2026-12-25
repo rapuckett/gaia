@@ -27,6 +27,8 @@ export interface PressState {
 export interface PressableProps {
     children?: ReactNode | ((state: PressState) => ReactNode);
     onPress?: () => void;
+    /** The finger came down, before `onPress`. */
+    onPressIn?: () => void;
     onLongPress?: () => void;
     disabled?: boolean;
     /** A setting holds it fixed: announced disabled and dimmed like `disabled`, but the tap still reaches `onPress` so the caller can say why. */
@@ -73,6 +75,7 @@ export interface PressableProps {
 export function Pressable({
     children,
     onPress,
+    onPressIn,
     onLongPress,
     disabled,
     locked,
@@ -115,6 +118,7 @@ export function Pressable({
         <RNPressable
             ref={ref}
             onPress={onPress}
+            onPressIn={onPressIn}
             onLongPress={onLongPress}
             disabled={disabled || undefined}
             accessibilityRole={accessibilityRole}

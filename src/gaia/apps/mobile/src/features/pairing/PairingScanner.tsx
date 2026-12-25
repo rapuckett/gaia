@@ -6,6 +6,7 @@ import { Linking } from 'react-native';
 import { useCallback, useRef } from 'react';
 
 import { useT } from '@/i18n/useT';
+import { whileSystemQuestion } from '@/platform/systemPanels';
 import { Button, Notice, Spinner, Stack, Text, useTheme } from '@/ui';
 
 export interface PairingScannerProps {
@@ -48,7 +49,7 @@ export function PairingScanner({ onCode, testID }: PairingScannerProps) {
         return (
             <Stack gap="md" testID={testID}>
                 <Text>{t('mobileApp.pairing.cameraAsk')}</Text>
-                <Button label={t('mobileApp.pairing.cameraAllow')} variant="primary" onPress={() => void requestPermission()} />
+                <Button label={t('mobileApp.pairing.cameraAllow')} variant="primary" onPress={() => void whileSystemQuestion(() => requestPermission())} />
             </Stack>
         );
     }
