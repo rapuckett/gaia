@@ -465,6 +465,21 @@ json ToolRegistry::executeTool(const std::string& name, const json& args) {
 
     const std::string& resolvedName = tool->name;
 
+    // Written by GAIA into the approval prompt, never taken from a call.
+    if (args.is_object()) {
+        std::string reserved;
+        for (const std::string& key : reservedArgs()) {
+            if (args.contains(key)) reserved += (reserved.empty() ? "" : ", ") + key;
+        }
+        if (!reserved.empty()) {
+            return json{{"status", "error"},
+                        {"error_type", "invalid_arguments"},
+                        {"error", "Unexpected argument(s) for " + resolvedName + ": " + reserved +
+                                      ". Call the tool again without them."},
+                        {"executed", false}};
+        }
+    }
+
     // 1. DENY check
     if (tool->policy == ToolPolicy::DENY) {
         return json{{"status", "error"}, {"error", "Tool '" + resolvedName + "' is denied by policy"}};
