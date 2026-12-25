@@ -11702,7 +11702,7 @@ for (const locale of ['ar', 'en'] as const) {
         await page.keyboard.press('Enter');
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
-        const always = card.locator('.perm-btn').nth(1);
+        const always = card.getByTestId('perm-always');
         if (locale === 'en') {
             await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
             await expect(always).toHaveText('Always allow changing files in uxa in this chat');
