@@ -14,8 +14,16 @@ describe('VoiceRefusalLine', () => {
     it('leads in, then reuses the voice screen reason', () => {
         render(<VoiceRefusalLine code="mic_denied" onAction={() => {}} />);
         const line = screen.getByRole('note');
-        expect(line).toHaveTextContent("Voice mode didn't start: Microphone access is off");
+        expect(line).toHaveTextContent("Voice mode didn't start: Microphone access is off.");
         expect(line).not.toHaveAttribute('role', 'alert');
+    });
+
+    it('ends the reason with one full stop, never two', () => {
+        const { rerender } = render(<VoiceRefusalLine code="mic_busy" />);
+        expect(screen.getByRole('note').textContent).toMatch(/app\.$/);
+        expect(screen.getByRole('note').textContent).not.toMatch(/\.\.$/);
+        rerender(<VoiceRefusalLine code="mic_missing" />);
+        expect(screen.getByRole('note').textContent).toMatch(/found\.$/);
     });
 
     it('carries the screen action, and only when the refusal has one', () => {

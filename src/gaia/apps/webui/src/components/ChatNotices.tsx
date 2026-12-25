@@ -16,13 +16,15 @@ export function EarlierKeptNotice() {
     return <div className="earlier-kept-notice" role="note">{t('msg.earlierKept')}</div>;
 }
 
+const withStop = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
 /** After leaving a refused voice mode: why it didn't start, with the screen's own action to try again. */
 export function VoiceRefusalLine({ code, onAction }: { code: VoiceErrorCode; onAction?: () => void }) {
     const t = useT();
     const { title, action } = VOICE_ERROR_TEXT[code];
     return (
         <div className="voice-refusal-note" role="note" dir="auto">
-            <span>{t.compose((say) => `${say('voice.refusal.leadIn')} ${say(title)}`)}</span>
+            <span>{t.compose((say) => `${say('voice.refusal.leadIn')} ${withStop(say(title))}`)}</span>
             {action !== 'none' && onAction && (
                 <button type="button" className="voice-refusal-action" onClick={onAction}>
                     {t(action === 'download' ? 'voice.download' : 'voice.retry')}
