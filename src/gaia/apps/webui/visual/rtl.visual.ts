@@ -10275,6 +10275,7 @@ for (const width of [1440, 390]) {
         await open(page, '', 'ar', (p) => withSetup(p, s.answers), 'dark');
         await s.reach(page);
         await expect(page.locator('.setup-error')).toContainText('تحقق من المفتاح');
+        await page.locator('.setup-error').scrollIntoViewIfNeeded();
         expect(await leftoverEnglish(page)).toEqual([]);
         await shot(page, `setup-dark-ar-key-failed-${width}`);
     });
