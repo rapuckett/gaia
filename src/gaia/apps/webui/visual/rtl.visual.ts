@@ -19894,6 +19894,28 @@ test.describe('phone width on a touch screen', () => {
             });
         }
     }
+
+    for (const locale of ['en', 'ar']) {
+        test(`390 px: the Documents library's icons, Browse, Add and checkbox take a whole 44 px tap (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            const docs = ['lease-2025.pdf', 'lease-2026.pdf', 'notes.txt'].map((filename, n) => ({
+                id: `t${n}`, filename, filepath: `/home/you/Documents/${filename}`, file_size: 200_000, chunk_count: 8, indexing_status: 'complete',
+                indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
+            }));
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route((url) => url.pathname === '/api/documents', (route) =>
+                    route.fulfill({ json: { documents: docs, total: docs.length, total_size_bytes: 600_000, total_chunks: 24 } }));
+            }, 'dark');
+            await page.locator('.sidebar-toggle').click();
+            await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+            const modal = page.locator('.doc-modal');
+            await expect(modal.locator('.doc-row')).toHaveCount(3);
+            await expect(modal.locator('.doc-row').first().locator('.doc-open-folder, .doc-attach, .doc-delete')).toHaveCount(3);
+            expect(await smallHitAreas(page, '.doc-modal .modal-body')).toEqual([]);
+            await modal.locator('.doc-row').first().scrollIntoViewIfNeeded();
+            await shot(page, `doc-icons-44/library-${locale}-390`);
+        });
+    }
 });
 
 test('1440 px: the switch, message action and composer chip keep their desktop boxes', async ({ page }) => {
