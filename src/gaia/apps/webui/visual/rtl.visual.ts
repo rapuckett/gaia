@@ -11536,7 +11536,7 @@ for (const withNote of [true, false]) {
     });
 }
 
-// Fast and light, a web read that hands another address to a site: the card says so, and names no folder.
+// An image GAIA opened: the PC words the card only in English.
 const IMAGE_CARDS = {
     named: {
         summary: 'Send this image to Fireworks AI?',
@@ -11571,6 +11571,7 @@ for (const locale of ['ar', 'en'] as const) {
     }
 }
 
+// Fast and light, a web read that hands another address to a site: the card says so, and names no folder.
 const FORWARD_URL = 'http://example.com/lookup?url=http://example.org/private-report';
 const FORWARD_NOTE = 'This sends http://example.org/private-report to example.com, another site.';
 
