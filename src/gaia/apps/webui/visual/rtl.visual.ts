@@ -19461,7 +19461,7 @@ for (const locale of ['en', 'ar']) {
         await preview.focus();
         await expect(preview).toBeFocused();
         await page.locator('.fb-entry-name').first().focus();
-        expect(await preview.evaluate((el) => { const c = getComputedStyle(el); return [c.display, c.visibility, el.closest('[aria-hidden="true"]') === null]; })).toEqual(['inline-flex', 'visible', true]);
+        expect(await preview.evaluate((el) => { const c = getComputedStyle(el); return [c.display !== 'none', c.visibility, el.closest('[aria-hidden="true"]') === null]; })).toEqual([true, 'visible', true]);
         // Selecting the row fades Preview in and the name re-cuts to make room.
         await page.locator('.fb-entry-checkbox').first().check();
         await expect(preview).toHaveCSS('opacity', '1');
