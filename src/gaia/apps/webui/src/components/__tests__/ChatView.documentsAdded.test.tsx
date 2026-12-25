@@ -5,7 +5,7 @@
 // the turn's `done` event carries it, and the document bar shows it at once.
 
 import { nameOf } from '../../test/names';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ChatView } from '../ChatView';
 import { useChatStore } from '../../stores/chatStore';
@@ -170,6 +170,7 @@ it('lists a composer attachment for the chat and removes it from there', async (
     });
 
     expect(mockedApi.detachDocument).toHaveBeenCalledWith(SESSION.id, 'doc-brief');
-    expect(useChatStore.getState().sessions[0].document_ids).toEqual([]);
-    expect(screen.queryByLabelText('1 document added to this chat')).not.toBeInTheDocument();
+    // The pill fades out first, then the chat lets go of the document.
+    await waitFor(() => expect(useChatStore.getState().sessions[0].document_ids).toEqual([]));
+    await waitFor(() => expect(screen.queryByLabelText('1 document added to this chat')).not.toBeInTheDocument());
 });

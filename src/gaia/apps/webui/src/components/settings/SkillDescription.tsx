@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
 
-/** A skill's description, cut at one line until the reader asks for the rest. */
+/** A skill's description, one line fading at its end until the reader asks for the rest. */
 export function SkillDescription({ text }: { text: string }) {
     const t = useT();
     const ref = useRef<HTMLSpanElement>(null);
@@ -14,7 +14,7 @@ export function SkillDescription({ text }: { text: string }) {
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el || open) return;
-        const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+        const measure = () => setCut(el.scrollWidth > el.clientWidth + 1);
         measure();
         if (typeof ResizeObserver === 'undefined') return;
         const ro = new ResizeObserver(measure);
@@ -30,7 +30,7 @@ export function SkillDescription({ text }: { text: string }) {
                 dir="auto"
                 onClick={cut || open ? (e) => { e.preventDefault(); setOpen(!open); } : undefined}
             >
-                <bdi>{text}</bdi>
+                {text}
             </span>
             {(cut || open) && (
                 <button type="button" className="skill-row-more" aria-expanded={open} onClick={() => setOpen(!open)}>

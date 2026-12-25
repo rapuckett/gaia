@@ -21,10 +21,10 @@ export function SetUpLocalButton({ className = 'btn-secondary' }: { className?: 
 }
 
 /** An error in plain words; a server failure keeps its raw text one click away. */
-export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorNotice({ message, onRetry, fixable = false }: { message: string; onRetry?: () => void; /** The person can fix it (a refused key): amber, not red. */ fixable?: boolean }) {
     const t = useT();
     const setupNeeded = useChatStore((s) => needsLocalSetup(s.systemStatus));
-    if (!isServerDown(message)) return <p className="settings-error" role="alert">{message}</p>;
+    if (!isServerDown(message)) return <p className={`settings-error${fixable ? ' is-fixable' : ''}`} role="alert">{message}</p>;
     return (
         <div className="settings-notice" role="alert">
             <strong>{t(setupNeeded ? 'settings.errors.notInstalledTitle' : 'settings.errors.serverDownTitle')}</strong>

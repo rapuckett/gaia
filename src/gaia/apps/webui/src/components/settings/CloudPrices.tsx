@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
-import { useT } from '../../i18n/useT';
+import { dateLocale, useT, type Translate } from '../../i18n/useT';
+import { keepTogether } from '../../i18n/registry';
 import { formatPrice } from './cloudPrice';
 import type { CloudPriceList } from '../../types';
 
@@ -19,6 +20,18 @@ interface Props {
     onDefault?: (model: string | null) => void;
     /** Show nothing rather than a failed load or an empty list. */
     quiet?: boolean;
+}
+
+/** The name a provider's price line carries; the backend's own line is English. */
+const PRICE_SOURCE_NAMES: Record<string, string> = { fireworks: 'Fireworks' };
+
+/** "{name} list price", with the date the backend's line says it was checked, written for the interface language. */
+function sourceLine(source: string, name: string, t: Translate): string {
+    const checked = /checked (\d{4}-\d{2}-\d{2})/.exec(source)?.[1];
+    const when = checked ? new Date(`${checked}T00:00:00Z`) : null;
+    if (!when || isNaN(when.getTime())) return t('settings.price.source', { name });
+    const date = new Intl.DateTimeFormat(dateLocale(t), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(when);
+    return t('settings.price.sourceChecked', { name, date: keepTogether(date) });
 }
 
 /** A provider's list prices, shown before it is connected or a model is picked. */
@@ -82,7 +95,7 @@ export function CloudPrices({ provider, limit, picked = null, onPick, pickDisabl
                 })}
             </ul>
             <span className="settings-hint">{t('settings.price.payProvider')}</span>
-            {list.source && <span className="settings-hint"><bdi dir="ltr">{list.source}</bdi></span>}
+            {list.source && <span className="settings-hint">{sourceLine(list.source, PRICE_SOURCE_NAMES[provider] ?? provider, t)}</span>}
         </div>
     );
 }

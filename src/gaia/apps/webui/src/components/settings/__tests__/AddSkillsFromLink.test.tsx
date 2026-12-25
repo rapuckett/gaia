@@ -239,12 +239,12 @@ describe('AddSkillsFromLink', () => {
             link: LINK, source: 'owner/library', pin: 'commit:abc', warning: 'w',
             skills: [found('meal-planner', { description: full })],
         });
-        const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(80);
-        const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(18);
+        const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(80);
+        const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(18);
         await readLink('meal-planner');
         const more = screen.getByRole('button', { name: 'Show more' });
         fireEvent.click(more);
-        expect(screen.getByText(full).parentElement).toHaveClass('is-open');
+        expect(screen.getByText(full)).toHaveClass('is-open');
         expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
         // Opening the text does not tick the skill's checkbox.
         expect(screen.getByLabelText('Add meal-planner')).toBeChecked();

@@ -44,7 +44,7 @@ describe('a name on an approval card shows every character that could pass it of
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-detail code')?.textContent).toBe(`/home/u/${shown}`);
-        expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
+        expect(screen.getByTestId('perm-change-unseen')).toBeInTheDocument();
     });
 
     it('in a program name, on the card and on its always button', () => {

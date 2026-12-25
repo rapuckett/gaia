@@ -80,7 +80,7 @@ export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => 
                     value={url}
                     readOnly={busy !== null}
                     onChange={(e) => { setUrl(e.target.value); setReport(null); setFile(''); asked.current = ''; }}
-                    placeholder="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF"
+                    placeholder="unsloth/Qwen3-GGUF"
                     {...needProps('custom-model-url', needs.line('custom-model-url', !url.trim()))}
                 />
                 <button type="submit" className="btn-secondary" disabled={busy !== null}>

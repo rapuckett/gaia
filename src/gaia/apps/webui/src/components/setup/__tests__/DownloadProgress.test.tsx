@@ -520,7 +520,12 @@ describe("a model the server refused to start with GAIA's key (#10220)", () => {
         />);
         expect(screen.getByText(/refused GAIA's key/)).toBeInTheDocument();
         const retry = screen.getByRole('button', { name: 'Retry' });
-        expect(retry).toBeDisabled();
+        expect(retry).not.toBeDisabled();
+        expect(retry).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(retry);
+        expect(onRetry).not.toHaveBeenCalled();
+        expect(screen.getByLabelText("The server's admin key")).toHaveFocus();
+        expect(screen.getByText("Paste your model server's admin key.")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("The server's admin key"), { target: { value: 'admin-123' } });
         fireEvent.click(retry);
         expect(onRetry).toHaveBeenCalledWith(QWEN.id, 'refused', 'admin-123');
