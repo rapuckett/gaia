@@ -21927,6 +21927,11 @@ async function withLostModel(page: Page, reason: 'provider_gone' | 'not_found'):
             : { reason_code: 'not_found', message: 'Not found.', name: LOST_LONG_NAME, provider_name: null },
         restore: { status: 'none', message: null },
     } }));
+    await page.route('**/api/run-modes', (route) => {
+        const view = runModes('cloud', id) as { active: string | null; modes: Array<{ active: boolean }> };
+        if (!known) { view.active = null; for (const mode of view.modes) mode.active = false; }
+        return route.fulfill({ json: view });
+    });
 }
 
 for (const locale of ['en', 'de', 'ar']) {
