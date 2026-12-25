@@ -1018,7 +1018,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
     const downHint = squeezed && !expired && (
         <p className={`perm-card-down${waitShown || downKey ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
-            {waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : ''}
+            {/* Sized by an unseen copy of the longer hint, so a change of words never moves Deny. */}
+            <span className="perm-card-down-size" aria-hidden="true">{t('mobileApp.approval.scrollDown')}</span>
+            <span>{waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : ''}</span>
         </p>
     );
     return (

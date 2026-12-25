@@ -11036,7 +11036,9 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 }
                 // A heading taller than three lines goes with the body instead of holding the top.
                 const title = await card.locator('.perm-card-title').evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight), position: getComputedStyle(el).position }));
-                if (title.height > title.line * 3 + 2) expect.soft(title.position, 'a tall heading is not pinned').not.toBe('sticky');
+                // A very short card pins even a tall one, so it is still in view beside an Allow at the body's end.
+                const short = await card.getAttribute('data-short') !== null;
+                if (!short && title.height > title.line * 3 + 2) expect.soft(title.position, 'a tall heading is not pinned').not.toBe('sticky');
                 // A name too long to sit beside its value stands above it.
                 if (name === 'connector-args') {
                     const long = card.getByTestId('perm-other-args').locator('dt').filter({ hasText: LONG_ARG });
@@ -19919,7 +19921,7 @@ const seenOf = (card: Locator) => card.evaluate((c) => {
         allow: whole(allow, allow?.closest('.perm-card-head') ? [c, body] : [c]),
         deny: whole(deny, [c]),
         scrolls: c.hasAttribute('data-scrolls'),
-        hint: hint && getComputedStyle(hint).visibility !== 'hidden' && getComputedStyle(hint).opacity !== '0' && whole(hint, [c]) ? hint.textContent!.replace(/[\u2066-\u2069]/g, '') : '',
+        hint: hint && getComputedStyle(hint).visibility !== 'hidden' && getComputedStyle(hint).opacity !== '0' && whole(hint, [c]) ? hint.lastElementChild!.textContent!.replace(/[\u2066-\u2069]/g, '') : '',
     };
 });
 
