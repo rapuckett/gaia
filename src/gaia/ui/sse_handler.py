@@ -914,6 +914,8 @@ class SSEOutputHandler(OutputHandler):
         # email-relay turn, in lockstep with active_relay_response.
         self.active_relay_proxy: Optional[Any] = None
         self.active_relay_run_id: Optional[str] = None
+        # Why the relayed run was stopped when an answer may not have reached it.
+        self.relay_answer_lost: Optional[str] = None
         # True only while an in-process agent is executing its query. A handler
         # is registered before it contacts the daemon, so counting every
         # handler would make the request that asks for a restart block itself.
@@ -2663,6 +2665,17 @@ class SSEOutputHandler(OutputHandler):
                 call_risk(tool_name, tool_args),
                 truncated=script_cut(tool_args),
             )
+            if verdict is not None and tool_cancelled():
+                logger.info("Not running '%s': its tool was given up on", tool_name)
+                return False
+            if verdict is not None and self.cancelled.is_set():
+                self._last_denial = Denial(
+                    tool_name,
+                    f"'{tool_name}' did not run: the turn was stopped while Auto "
+                    "was checking it.",
+                    unattended=True,
+                )
+                return False
             if verdict is not None and verdict.allow:
                 self.note_auto_ran(tool_name, tool_args)
                 return True
@@ -3627,9 +3640,37 @@ class SSEOutputHandler(OutputHandler):
             stopped = self.cancelled.is_set()
         if not confirm_id or proxy is None or run_id is None or stopped:
             return False
-        proxy.tool_decision(run_id, "allow", confirm_id)
+        self._send_relay_decision(proxy, run_id, "allow", confirm_id)
         logger.info("Relayed prompt %s allowed by a saved always-allow", confirm_id)
         return True
+
+    def _send_relay_decision(
+        self, proxy: Any, run_id: str, decision: str, confirm_id: str
+    ) -> None:
+        """POST *decision*; stop the run when the sidecar may not have taken it.
+
+        A 404 or 409 is the sidecar's own refusal. After any other failure the
+        call may be waiting or may have run, and a second answer could not tell
+        which, so the run ends and ``relay_answer_lost`` says why.
+        """
+        from gaia.daemon.sidecars.errors import SidecarError
+
+        try:
+            proxy.tool_decision(run_id, decision, confirm_id)
+        except SidecarError as exc:
+            if getattr(exc, "status_code", None) not in (404, 409):
+                self.relay_answer_lost = (
+                    "The answer may not have reached the agent, so this reply was "
+                    "stopped. "
+                    + (
+                        "The step it asked about was not approved. Send the "
+                        "message again."
+                        if decision in ("deny", "timeout")
+                        else "The step it asked about may or may not have run. "
+                        "Check before you ask again."
+                    )
+                )
+            raise
 
     def resolve_relay_confirmation(
         self,
@@ -3646,7 +3687,8 @@ class SSEOutputHandler(OutputHandler):
         on a stopped turn. *timed_out* says nobody answered in time. Claimed
         under the lock before the POST, so a double click cannot send two
         answers; a sidecar rejection closes the card and raises
-        ``SidecarError``.
+        ``SidecarError``. So does an answer lost on the way, which also stops
+        the run.
         """
         approving = (approved or always) and not timed_out
         with self._confirm_lock:
@@ -3688,18 +3730,21 @@ class SSEOutputHandler(OutputHandler):
             decision = "allow" if approved else "deny"
         delivered = False
         try:
-            proxy.tool_decision(run_id, decision, confirm_id)
+            self._send_relay_decision(proxy, run_id, decision, confirm_id)
             delivered = True
         finally:
             # Refused or not, nothing waits on this card any more.
             _push_resolved(confirm_id)
-            self._emit(
-                {
-                    "type": "permission_resolved",
-                    "confirm_id": confirm_id,
-                    "approved": bool(approving) and delivered,
-                }
-            )
+            resolved: Dict[str, Any] = {
+                "type": "permission_resolved",
+                "confirm_id": confirm_id,
+            }
+            # A yes lost on the way may still have run: claim neither answer.
+            if not (approving and self.relay_answer_lost):
+                resolved["approved"] = bool(approving) and delivered
+            self._emit(resolved)
+            if self.relay_answer_lost:
+                self.close_active_relay_response()
         return True
 
     def signal_done(self):

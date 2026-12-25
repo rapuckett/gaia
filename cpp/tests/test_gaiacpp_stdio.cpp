@@ -3083,6 +3083,43 @@ TEST_F(GaiacppStdio, ModelCommandSwitchesListsAndRefuses) {
     EXPECT_EQ(last[last.size() - 2]["model_remote"], true);
 }
 
+TEST_F(GaiacppStdio, ModelCommandKnowsAUserAddedModelByEitherName) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"user.Mock-Model","downloaded":true,"labels":["chat"]},
+        {"id":"Mine-GGUF","downloaded":true}]})");
+    start();
+    ASSERT_TRUE(waitFor("status").is_object());
+
+    ask("/model");
+    const json list = waitTerminal(1);
+    ASSERT_TRUE(list.is_object());
+    EXPECT_NE(list["answer"].get<std::string>().find("`user.Mock-Model` ← current"), std::string::npos) << list.dump();
+
+    ask("/model user.mine-gguf");
+    const json switched = waitTerminal(2);
+    ASSERT_TRUE(switched.is_object());
+    EXPECT_EQ(switched["type"], "final") << switched.dump();
+    const auto after = events();
+    EXPECT_EQ(after[after.size() - 2]["model_id"], "Mine-GGUF") << "the server's own spelling";
+}
+
+TEST_F(GaiacppStdio, ModelCommandRefusesANameTwoModelsShare) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"mock-model","downloaded":true,"labels":["chat"]},
+        {"id":"Mine-GGUF","downloaded":true},{"id":"user.Mine-GGUF","downloaded":true},
+        {"id":"Twice-GGUF","downloaded":true},{"id":"Twice-GGUF","downloaded":true}]})");
+    start();
+    ASSERT_TRUE(waitFor("status").is_object());
+    ask("/model mine-gguf");
+    const json tie = waitTerminal(1);
+    ASSERT_TRUE(tie.is_object());
+    EXPECT_EQ(tie["type"], "error") << tie.dump();
+    ask("/model user.Mine-GGUF");
+    EXPECT_EQ(waitTerminal(2).value("type", ""), "final") << "the exact name still works";
+    ask("/model user.Twice-GGUF");
+    EXPECT_EQ(waitTerminal(3).value("type", ""), "final") << "one id listed twice is one model";
+}
+
 TEST_F(GaiacppStdio, ModelCommandSwitchesToCustomCloudProvider) {
     mock_.setModelsList(R"({"data":[
         {"id":"mock-model","downloaded":true,"labels":["chat"]},

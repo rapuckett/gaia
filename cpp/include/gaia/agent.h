@@ -77,7 +77,7 @@ using ModelGate =
 
 /// What kind of failure a model call's exception is, as `gaiacpp -p` reports it in
 /// `error_kind`: "model_unreachable" (no answer from the server), "model_missing"
-/// (the server lists no such model), "auth" (HTTP 401 or 403), "refused" (Local only
+/// (the server lists no such model, or several by that name), "auth" (HTTP 401 or 403), "refused" (Local only
 /// blocked a cloud model), "limit" (the reply or time limit, or HTTP 429), or "" when
 /// it is none of those. Read from the exception's type and HTTP status, never its text.
 GAIA_API std::string errorKindOf(const std::exception& e);
@@ -216,7 +216,10 @@ public:
     void setUnattendedRemedy(std::string remedy) { tools_.setUnattendedRemedy(std::move(remedy)); }
 
     /// Set the confirmation callback for CONFIRM-policy tools.
-    /// Delegates to ToolRegistry::setConfirmCallback().
+    /// Delegates to ToolRegistry::setConfirmCallback(). When the turn ends (turnOver())
+    /// while the callback runs, its yes counts as UNATTENDED: nothing runs and no grant is
+    /// kept. A callback that asks a person returns UNATTENDED itself when turnOver() is
+    /// already true; one that approves without asking need not check.
     void setToolConfirmCallback(ToolConfirmCallback cb);
 
     /// Give up the NPU until this agent's next model call. A confirm callback calls it
@@ -407,6 +410,15 @@ public:
 
     /// Check whether a cancel has been requested, or the running turn's run budget is spent.
     bool isCancelled() const { return cancelRequested(); }
+
+    /// Whether the running turn takes no more approvals: isCancelled(), or its time limit
+    /// (AgentConfig::timeLimitSec) has passed. Time spent waiting for a person counts toward
+    /// both limits. For a prompt raised inside a turn.
+    bool turnOver() const {
+        if (isCancelled()) return true;
+        const auto left = turnTimeLeft();
+        return left && left->count() <= 0;
+    }
 
     /// Why isCancelled() is true: "cancelled" (requestCancel() or the cancel check),
     /// "token_limit_reached" or "time_limit_reached" (the run budget); "" while it is false.

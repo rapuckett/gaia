@@ -592,7 +592,9 @@ class TestDownloadFileToolScreensBeforeWriting:
 
         captured = {}
 
-        def fake_download(url, save_dir, filename=None, on_path_resolved=None):
+        def fake_download(
+            url, save_dir, filename=None, on_path_resolved=None, should_stop=None
+        ):
             captured["screen"] = on_path_resolved
             # WebClient calls the screen once it has resolved the name, before
             # it creates the file.
@@ -616,7 +618,9 @@ class TestDownloadFileToolScreensBeforeWriting:
         validator.is_write_blocked.return_value = (False, "")
         agent, tools = self._agent_with_tools(validator)
 
-        def fake_download(url, save_dir, filename=None, on_path_resolved=None):
+        def fake_download(
+            url, save_dir, filename=None, on_path_resolved=None, should_stop=None
+        ):
             on_path_resolved(Path(save_dir) / "report.pdf")
             return {
                 "path": str(Path(save_dir) / "report.pdf"),
@@ -643,7 +647,9 @@ class TestDownloadFileToolScreensBeforeWriting:
 
         captured = {}
 
-        def fake_download(url, save_dir, filename=None, on_path_resolved=None):
+        def fake_download(
+            url, save_dir, filename=None, on_path_resolved=None, should_stop=None
+        ):
             captured["screen"] = on_path_resolved
             # No validator -> the screen is a no-op, not an error.
             on_path_resolved(Path(save_dir) / "anything.bin")
