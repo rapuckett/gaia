@@ -165,7 +165,7 @@ describe("a paired PC's addresses", () => {
             { kind: 'home', origin: 'https://192.168.1.31:4243' },
             { kind: 'tailnet', origin: 'https://100.100.1.2:4243' },
             { kind: 'tailnet', origin: 'https://8.8.8.8:4243' },
-            { kind: 'relay', origin: 'https://abcdefghijklmnopqrst234567.relay.example.net' },
+            { kind: 'vpn', origin: 'https://100.100.1.3:4243' },
         ];
         mockRoutes = { status: 200, body: JSON.stringify({ origins }) };
         const kept = [origins[0], origins[1]];
@@ -289,5 +289,57 @@ describe('a second PC with the same name on the same host', () => {
         const relaunched = createPinnedPairingService();
         expect(await relaunched.restore()).toMatchObject({ pcId: PC_ID, baseUrl: FIRST_ORIGIN });
         expect((await relaunched.list()).map((pc) => pc.id)).toEqual([PC_ID, SECOND_ID]);
+    });
+});
+
+describe('forgetting a PC when the phone cannot save it', () => {
+    it('fails with the reason, keeps the PC, and succeeds when tried again', async () => {
+        const service = createPinnedPairingService();
+        await service.list();
+        jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+        await expect(service.forget(PC_ID)).rejects.toThrow('disk full');
+        expect((await service.list()).map((pc) => pc.id)).toEqual([PC_ID]);
+        expect(mockVault.get(PC_ID)).toBe('working secret');
+
+        await service.forget(PC_ID);
+        expect(await service.list()).toEqual([]);
+        expect(mockVault.has(PC_ID)).toBe(false);
+    });
+});
+
+describe('a change saved while a failing forget is writing', () => {
+    const OTHER_ID = 'b2'.repeat(16);
+    const listed = async (service: ReturnType<typeof createPinnedPairingService>) => (await service.list()).map((pc) => pc.id);
+
+    async function failingForget(meanwhile: (service: ReturnType<typeof createPinnedPairingService>) => Promise<void>) {
+        const service = createPinnedPairingService();
+        await service.list();
+        let fail: () => void = () => undefined;
+        jest.spyOn(AsyncStorage, 'setItem').mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = () => reject(new Error('disk full')))));
+        const forgetting = expect(service.forget(PC_ID)).rejects.toThrow('disk full');
+        await meanwhile(service);
+        fail();
+        await forgetting;
+        return service;
+    }
+
+    it('keeps a PC paired meanwhile, and leaves it in use', async () => {
+        const service = await failingForget(async (service) => {
+            mockHealth = 403;
+            await service.redeem({ ...invite, pc_id: OTHER_ID });
+            mockHealth = 200;
+            expect((await service.status()).state).toBe('paired');
+        });
+        expect(await listed(service)).toEqual([PC_ID, OTHER_ID]);
+        expect(await createPinnedPairingService().restore()).toMatchObject({ pcId: OTHER_ID });
+    });
+
+    it('does not bring back a PC forgotten meanwhile', async () => {
+        const raw = JSON.parse((await AsyncStorage.getItem('gaia:paired-pcs'))!);
+        raw.pcs.push({ ...raw.pcs[0], id: OTHER_ID, deviceId: 'dev-9' });
+        await AsyncStorage.setItem('gaia:paired-pcs', JSON.stringify(raw));
+        const service = await failingForget((service) => service.forget(OTHER_ID));
+        expect(await listed(service)).toEqual([PC_ID]);
+        expect(await listed(createPinnedPairingService())).toEqual([PC_ID]);
     });
 });
