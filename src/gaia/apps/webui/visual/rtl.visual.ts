@@ -20237,6 +20237,13 @@ for (const locale of ['en', 'ar']) {
             }
             await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
             expect(await placeholderSideProblems(page)).toEqual([]);
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) {
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-empty.png` });
+                const typed = form.locator('input[placeholder]');
+                for (let i = 0; i < await typed.count(); i++) await typed.nth(i).fill(['alpha', 'person:x', '2026-01-02'][i % 3]);
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-typed.png` });
+            }
             await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
         });
     });
