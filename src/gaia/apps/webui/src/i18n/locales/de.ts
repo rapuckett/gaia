@@ -6125,7 +6125,7 @@ const messages: Messages = {
     'mobileApp.pairing.welcome.title': 'GAIA auf dem Handy nutzen',
     'mobileApp.pairing.welcome.body': 'GAIA läuft auf deinem PC, und deine Chats bleiben dort. Koppel dieses Handy mit deinem PC, um GAIA hier zu nutzen.',
     'mobileApp.pairing.welcome.start': 'Mit deinem PC koppeln',
-    'mobileApp.demo.try': "Demo ausprobieren",
+    'mobileApp.demo.try': "Demo testen",
     'mobileApp.demo.tryHint': "Sieh dir mit Beispiel-Chats an, wie GAIA funktioniert. Nichts, was du in der Demo machst, verlässt dieses Handy.",
     'mobileApp.demo.notWhilePaired': "Die Demo ist für ein Handy ohne gekoppelten PC.",
     'mobileApp.demo.startFailed': "Die Demo konnte nicht starten. Versuch es noch einmal, oder schließ GAIA und öffne es neu.",
