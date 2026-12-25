@@ -2531,7 +2531,10 @@ class SSEOutputHandler(OutputHandler):
         if needs_person:
             tool_args = {k: v for k, v in tool_args.items() if k != NEEDS_PERSON_ARG}
             reader = str(tool_args.pop(IMAGE_READER_ARG, "") or "")
-            if not self.answers_confirmations:
+            answerable = self.answers_confirmations or (
+                tool_name == SEND_IMAGE_PROMPT_TOOL and self.asks_about_images
+            )
+            if not answerable:
                 return self.deny_tool_execution(
                     tool_name,
                     f"'{tool_name}' needs your approval and nobody can answer on "
