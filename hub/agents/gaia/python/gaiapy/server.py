@@ -65,7 +65,14 @@ from gaiapy.session_registry import (
     pop_skill_reload_warning,
 )
 from gaiapy.session_registry import registry as session_registry
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 from starlette.responses import StreamingResponse
 
 from gaia.agents.base import file_snapshots
@@ -80,6 +87,7 @@ from gaia.agents.tools.rag_tools import (
 )
 from gaia.daemon.broker_client import interactive_turn, queue_status_event
 from gaia.listener_guard import keep_listening_after_client_resets
+from gaia.llm.image_gate import ImageGate, image_gate
 from gaia.llm.surface_hints import surface_wording
 from gaia.logger import get_logger
 from gaia.print_mode import (
@@ -133,7 +141,9 @@ AGENT_ID = "gaia"
 #: 2.35 added ``/sessions/{id}/workspace`` and ``/query``'s
 #: ``workspace_folders``: a chat's folders without asking, shell commands in
 #: the OS sandbox.
-API_VERSION = "2.35"
+#: 2.36 added ``/query``'s ``image_consent``: a turn started away from the PC
+#: asks before an image goes to a model not proven to run on it.
+API_VERSION = "2.36"
 
 #: ``/query`` fields that apply to one run only, so a request with a
 #: ``session_id`` may not carry them: they must never outlive that run.
@@ -191,6 +201,25 @@ class QueryContextItem(_Strict):
         if v not in {"user", "assistant", "system", "tool"}:
             raise ValueError(f"unknown role {v!r}")
         return v
+
+
+class ImageConsent(_Strict):
+    """``/query``'s ``image_consent`` (contract >= 2.36)."""
+
+    required: StrictBool = Field(
+        description="Ask before an image goes to a model not proven to run on this PC."
+    )
+    allowed_model: Optional[str] = Field(
+        default=None,
+        description="The one model the user already agreed to; it is not asked about.",
+    )
+    provider_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Who runs the reader the caller expects. Accepted for gaiacpp's sake: "
+            "this agent picks its own reader and names that one."
+        ),
+    )
 
 
 class QueryRequest(_Strict):
@@ -382,6 +411,21 @@ class QueryRequest(_Strict):
             "with a <spoken>...</spoken> summary of at most 40 words, then the "
             "detail. The caller strips the tags. Send it every turn: a retained "
             "session keeps the last value. Omit it for 'text'."
+        ),
+    )
+
+    # Not Optional: a null is a 422, never read as "don't ask".
+    image_consent: ImageConsent = Field(
+        default=None,
+        description=(
+            "For a turn started away from the PC (contract >= 2.36). With "
+            "required true, an image tool asks (needs_confirmation, action "
+            "send_image_to_cloud) before it sends an image to a model not proven "
+            "to run on this PC. Allow covers that model for the rest of the turn; "
+            "a no holds for the turn. Only a person's answer counts. Images in "
+            "documents are left unread instead, and the result says so. Never "
+            "carried into the next turn; omit it to ask about nothing. Null or "
+            "malformed is a 422."
         ),
     )
 
@@ -1404,6 +1448,14 @@ def _index_attached_documents(
             },
         }
     )
+
+
+def _image_gate_for(request: "QueryRequest") -> Optional[ImageGate]:
+    """The gate this turn's images pass; None when the caller asks for none."""
+    consent = request.image_consent
+    if consent is None or not consent.required:
+        return None
+    return ImageGate(consent.allowed_model)
 
 
 def _declare_who_answers(handler: Any, session: Any, request: "QueryRequest") -> None:
@@ -2611,9 +2663,12 @@ async def query(request: QueryRequest):
     def _run_turn() -> None:
         # The user's turn: it leases ahead of background work, a wait for the
         # model reaches this stream, and /cancel ends that wait.
-        with interactive_turn(
-            on_wait_event=lambda event: handler._emit(queue_status_event(event)),
-            cancel=run.cancel_event,
+        with (
+            interactive_turn(
+                on_wait_event=lambda event: handler._emit(queue_status_event(event)),
+                cancel=run.cancel_event,
+            ),
+            image_gate(_image_gate_for(request)),
         ):
             _run_agent()
 

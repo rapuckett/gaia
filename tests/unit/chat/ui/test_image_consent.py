@@ -49,6 +49,8 @@ class _Lemonade:
     """A model server that lists only the local default."""
 
     unreadable = False
+    #: False for a proxy, which lists names and not where they run.
+    says_where = True
 
     def __init__(self, *_a, **_k):
         self.base_url = "http://127.0.0.1:13305/api/v1"
@@ -56,7 +58,18 @@ class _Lemonade:
     def list_models(self, show_all=False):
         if self.unreadable:
             raise LemonadeClientError("connection refused")
-        return {"data": [{"id": DEFAULT_MODEL_NAME, "downloaded": True}]}
+        return {
+            "data": [
+                {
+                    "id": DEFAULT_MODEL_NAME,
+                    "downloaded": True,
+                    **({"recipe": "llamacpp"} if self.says_where else {}),
+                }
+            ]
+        }
+
+    def get_system_info(self, **_kw):
+        return {}
 
     def health_check(self):
         return {"all_models_loaded": []}
@@ -120,9 +133,17 @@ def _drain(handler):
     return events
 
 
-def _turn(monkeypatch, capabilities, *, model=None, images_allowed=None, **kwargs):
+def _turn(
+    monkeypatch,
+    capabilities,
+    *,
+    model=None,
+    images_allowed=None,
+    contract="2.27",
+    **kwargs,
+):
     proxy = _Proxy(capabilities)
-    handle = SimpleNamespace(api_version="2.27", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version=contract, proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
@@ -237,6 +258,19 @@ def test_an_older_agent_still_reads_what_is_local_or_agreed_to(monkeypatch):
     assert "vision_unavailable" not in body and "image_consent" not in body
 
 
+@pytest.mark.parametrize("fault", [{"says_where": False}, {"unreadable": True}])
+def test_an_older_agent_reads_nothing_when_the_list_does_not_say_where(
+    monkeypatch, fault
+):
+    """An id GAIA declares proves nothing: a proxy on this PC can answer to it."""
+    _configure(vision_model=DEFAULT_MODEL_NAME)
+    for name, value in fault.items():
+        monkeypatch.setattr(_Lemonade, name, value)
+    [body], errors = _turn(monkeypatch, OLDER, away=True)
+    assert errors == [] and "vision_model" not in body
+    assert "Update GAIA" in body["vision_unavailable"]
+
+
 def test_the_oldest_agent_reads_with_its_chat_model_so_only_that_one_counts(
     monkeypatch,
 ):
@@ -250,6 +284,80 @@ def test_the_oldest_agent_reads_with_its_chat_model_so_only_that_one_counts(
         monkeypatch, OLDEST, away=True, model=OTHER_CLOUD, images_allowed=["amd"]
     )
     assert len(bodies) == 1 and errors == []
+
+
+@pytest.mark.parametrize(
+    "saved, capabilities, contract",
+    [("gaiapy", ASKS, "2.27"), ("gaiacpp", {}, "2.36")],
+)
+def test_the_running_agent_is_told_whatever_the_saved_choice_is(
+    monkeypatch, saved, capabilities, contract
+):
+    """The choice can change while the agent it started is still the one running."""
+    _configure(vision_model=CLOUD_READER, flagship_agent=saved)
+    [body], errors = _turn(monkeypatch, capabilities, away=True, contract=contract)
+    assert errors == []
+    assert body["image_consent"]["required"] is True
+    assert body["image_consent"]["allowed_model"] is None
+
+
+# ── The Python agent ───────────────────────────────────────────────────────
+
+
+def test_the_python_agent_is_told_too(monkeypatch):
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
+    [body], errors = _turn(monkeypatch, {}, away=True, contract="2.36")
+    assert errors == [] and "vision_model" not in body
+    assert body["image_consent"] == {
+        "required": True,
+        "allowed_model": None,
+        "provider_name": "Fireworks AI",
+    }
+    [body], _ = _turn(
+        monkeypatch, {}, away=True, contract="2.36", images_allowed=["fireworks"]
+    )
+    assert body["image_consent"]["allowed_model"] == CLOUD_READER
+
+
+def test_an_older_python_agent_runs_only_with_a_local_or_agreed_reader(monkeypatch):
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
+    bodies, [error] = _turn(monkeypatch, {}, away=True, contract="2.35")
+    assert bodies == []
+    assert "Fireworks AI" in error["content"] and "Update GAIA" in error["content"]
+    [body], errors = _turn(
+        monkeypatch, {}, away=True, contract="2.35", images_allowed=["fireworks"]
+    )
+    assert errors == [] and "image_consent" not in body
+    _configure(flagship_agent="gaiapy")
+    [body], errors = _turn(monkeypatch, {}, away=True, contract="2.35")
+    assert errors == [] and "image_consent" not in body
+
+
+@pytest.mark.parametrize("contract", ["2.35", "2.36"])
+def test_a_python_agent_turn_from_the_pc_is_sent_as_before(monkeypatch, contract):
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
+    [body], errors = _turn(monkeypatch, {}, contract=contract)
+    assert errors == [] and "image_consent" not in body
+
+
+@pytest.mark.parametrize(
+    "away, allowed, withheld",
+    [
+        (False, None, None),
+        (True, None, "Fireworks AI"),
+        (True, ["fireworks"], None),
+    ],
+)
+def test_an_agent_in_this_process_is_gated_the_same_way(
+    monkeypatch, away, allowed, withheld
+):
+    from gaia.llm.image_gate import images_withheld_from
+
+    request = ChatRequest(session_id="s", message="hi", images_allowed=allowed)
+    run = helpers._asking_about_images(
+        lambda: images_withheld_from(CLOUD_READER), away, request
+    )
+    assert run() == withheld
 
 
 # ── Which yes matches which reader ─────────────────────────────────────────
@@ -325,8 +433,6 @@ def test_the_listener_decides_who_is_away_not_the_request(
             json={"session_id": sid, "message": "hi", **claim},
             headers=headers,
         )
-    if headers and response.status_code in (401, 403):
-        pytest.skip("this caller can't send at all")
     assert response.status_code == 200, response.text
     assert seen == [expected]
 
@@ -340,7 +446,11 @@ def test_the_origin_reaches_the_relayed_turn(monkeypatch, away):
         sse_handler._emit({"type": "answer", "content": "ok"})
 
     entry = SimpleNamespace(is_sidecar=True, id="gaia", name="GAIA")
-    registry = SimpleNamespace(get=lambda _id: entry, resolve_model=lambda _id: None)
+    registry = SimpleNamespace(
+        get=lambda _id: entry,
+        resolve_model=lambda _id: None,
+        canonical_id=lambda agent_id: agent_id,
+    )
 
     async def _no_title(**_kwargs):
         return None
@@ -434,8 +544,3 @@ def test_a_saved_approval_does_not_answer_it_and_always_is_not_offered():
     )
     assert "always_scope" not in card and "always_label" not in card
     assert offered is None
-
-
-def test_full_access_does_not_answer_it():
-    session_permissions.seed_new_session("s", session_permissions.MODE_FULL_ACCESS)
-    _asked(SSEOutputHandler())

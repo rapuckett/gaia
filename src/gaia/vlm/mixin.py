@@ -25,11 +25,13 @@ Example:
             return "You analyze images. Use analyze_image or answer_question_about_image tools."
 """
 
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from gaia.agents.tools.connect_card import AGENT_UI, agent_surface
 from gaia.agents.tools.path_access import image_file_error, read_access_error
+from gaia.llm.image_gate import current_gate
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.llm.vlm_client import VisionModelMissingError
 from gaia.logger import get_logger
@@ -202,6 +204,84 @@ class VLMToolsMixin:
         )
         return VLMClient(vlm_model=resident, base_url=configured.base_url)
 
+    def _ask_to_send(
+        self, reader: Any, path: Path, question: str
+    ) -> Optional[Dict[str, Any]]:
+        """The tool's answer when the image may not go to *reader*; None when it may.
+
+        Asks only in a turn started on a phone, and only about a model not
+        proven to run on this PC.
+        """
+        gate = current_gate()
+        if gate is None:
+            return None
+        why = gate.ask(
+            reader.vlm_model,
+            lambda who: self._send_answer(who, path, question),
+            reader.base_url,
+        )
+        # Stop may land while the question is up, or just after a yes.
+        stop = getattr(self, "_cancel_event", None)
+        if stop is not None and stop.is_set():
+            why = "Stopped, so this image was not read."
+        if why is None:
+            return None
+        return {"status": "error", "error": why, "image_path": str(path)}
+
+    def _send_answer(
+        self, provider: Optional[str], path: Path, question: str
+    ) -> Optional[bool]:
+        """The user's answer to sending an image to *provider*; None when nobody gave one."""
+        from gaia.agents.base.agent import _TOOL_USER_WAIT
+        from gaia.agents.base.call_risk import (
+            IMAGE_READER_ARG,
+            NEEDS_PERSON_ARG,
+            RISK_NOTE_ARG,
+        )
+        from gaia.agents.base.person_approval import a_person_can_answer
+        from gaia.agents.base.tool_grants import SEND_IMAGE_PROMPT_TOOL
+
+        console = getattr(self, "console", None)
+        if not a_person_can_answer(console):
+            return None
+        if provider:
+            note = (
+                f"{provider[:1].upper()}{provider[1:]} gets this image and what "
+                "GAIA asks about it."
+            )
+        else:
+            note = (
+                "GAIA can't tell which company's model reads this image. That "
+                "model gets the image and what GAIA asks about it."
+            )
+        args = {
+            "path": str(path),
+            "question": question,
+            RISK_NOTE_ARG: f"{note} Your answer covers images for the rest of this reply.",
+            NEEDS_PERSON_ARG: True,
+        }
+        if provider:
+            args[IMAGE_READER_ARG] = provider
+        # The tool's time limit doesn't run while the user decides.
+        started = time.perf_counter()
+        clock = _TOOL_USER_WAIT.get()
+        if clock is not None:
+            clock.begin()
+        try:
+            if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
+                return True
+        finally:
+            if clock is not None:
+                clock.end()
+            self._confirmation_wait_s = (
+                getattr(self, "_confirmation_wait_s", 0.0) or 0.0
+            ) + (time.perf_counter() - started)
+        if console.confirmation_timed_out(
+            SEND_IMAGE_PROMPT_TOOL
+        ) or console.confirmation_unattended(SEND_IMAGE_PROMPT_TOOL):
+            return None
+        return False
+
     def _analyze_image(self, image_path: str, focus: str = "all") -> Dict[str, Any]:
         """
         Analyze an image with VLM and provide detailed description.
@@ -245,6 +325,9 @@ class VLMToolsMixin:
 
             # VLMClient.extract_from_image expects bytes and returns markdown string
             reader = self._image_reader()
+            refused = self._ask_to_send(reader, path, prompt)
+            if refused:
+                return refused
             description = reader.extract_from_image(image_bytes, prompt=prompt)
 
             return {
@@ -295,6 +378,9 @@ class VLMToolsMixin:
 
             prompt = f"Answer this question about the image: {question}"
             reader = self._image_reader()
+            refused = self._ask_to_send(reader, path, question)
+            if refused:
+                return refused
             answer = reader.extract_from_image(image_bytes, prompt=prompt)
 
             return {

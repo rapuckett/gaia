@@ -92,6 +92,46 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImageConsent": {
+        "additionalProperties": false,
+        "description": "``/query``'s ``image_consent`` (contract >= 2.36).",
+        "properties": {
+          "allowed_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one model the user already agreed to; it is not asked about.",
+            "title": "Allowed Model"
+          },
+          "provider_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who runs the reader the caller expects. Accepted for gaiacpp's sake: this agent picks its own reader and names that one.",
+            "title": "Provider Name"
+          },
+          "required": {
+            "description": "Ask before an image goes to a model not proven to run on this PC.",
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required"
+        ],
+        "title": "ImageConsent",
+        "type": "object"
+      },
       "InternetRequest": {
         "additionalProperties": false,
         "description": "Body of ``POST /v1/gaia/sessions/{session_id}/internet``.",
@@ -299,6 +339,10 @@
             "description": "Full access for this one-shot run (contract >= 2.32), as `gaia -p --full-access`: gated tools run without asking, the shell guardrails are off, and paths outside the run's scope are granted. Applies to this run only; needs a request with no session_id. A chat's full access is /sessions/{id}/bypass.",
             "title": "Full Access",
             "type": "boolean"
+          },
+          "image_consent": {
+            "$ref": "#/components/schemas/ImageConsent",
+            "description": "For a turn started away from the PC (contract >= 2.36). With required true, an image tool asks (needs_confirmation, action send_image_to_cloud) before it sends an image to a model not proven to run on this PC. Allow covers that model for the rest of the turn; a no holds for the turn. Only a person's answer counts. Images in documents are left unread instead, and the result says so. Never carried into the next turn; omit it to ask about nothing. Null or malformed is a 422."
           },
           "internet_off": {
             "anyOf": [
@@ -819,7 +863,7 @@
   "info": {
     "description": "REST surface for the GAIA flagship agent sidecar (/v1/gaia/*). Cross-implementation contract for embedders and typed clients.",
     "title": "GAIA Agent API",
-    "version": "2.35"
+    "version": "2.36"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -89,6 +89,7 @@ from gaia.ui.sidecar.profiles import (
     documents_supported,
     followups_supported,
     grants_supported,
+    image_consent_supported,
     internet_supported,
     memory_supported,
     profile_for,
@@ -3708,34 +3709,46 @@ def _relayed_image_consent(
     vision_model: str | None,
     vision_unavailable: str | None,
     images_allowed: list[str] | None,
+    *,
+    can_ask: bool = False,
 ) -> tuple[ImageConsent | None, str | None, str | None]:
-    """How gaiacpp treats images in a turn started away from the PC.
+    """How the agent treats images in a turn started away from the PC.
 
-    Returns ``(consent, vision_model, vision_unavailable)``. A gaiacpp that can't
-    ask is told no model reads images, unless the reader is proven to run on this
-    PC or the user already agreed to it.
+    Returns ``(consent, vision_model, vision_unavailable)``. *can_ask* says the
+    agent's contract takes the consent; gaiacpp lists it as a capability instead.
+    An agent that can ask is always told to, whichever program is the saved
+    choice: that may have changed since this one started. A gaiacpp that can't
+    is told no model reads images, unless the model list says the reader runs on
+    this PC or the user already agreed to it.
 
     Raises:
-        _CannotAskAboutImagesError: a gaiacpp that can't even be told that, whose
-            chat model reads the images somewhere the user didn't agree to.
+        _CannotAskAboutImagesError: an agent that can't ask and can't be told to
+            leave images alone, whose reader the user didn't agree to.
     """
     from gaia.daemon.sidecars import fetch
+    from gaia.llm.inference_location import listed_as_local
+    from gaia.llm.lemonade_client import LemonadeClient, vision_reader
 
-    if _turn_program(agent_type) != fetch.NATIVE_FLAGSHIP:
-        return None, vision_model, vision_unavailable
+    capabilities = {} if can_ask else proxy.capabilities()
+    can_ask = can_ask or capabilities.get("image_consent") is True
     if vision_unavailable:
-        return None, None, vision_unavailable
-    reader = vision_model or model_id
+        return ImageConsent() if can_ask else None, None, vision_unavailable
+    if _turn_program(agent_type) == fetch.NATIVE_FLAGSHIP:
+        reader = vision_model or model_id
+    else:
+        # The Python agent picks its own reader, by this same rule.
+        reader, off = vision_reader(model_id, LemonadeClient(verbose=False))
+        if off:
+            return ImageConsent() if can_ask else None, None, None
     place = model_place(reader)
     agreed = is_agreed(place, images_allowed)
     name = provider_name(place)
-    capabilities = proxy.capabilities()
-    if capabilities.get("image_consent") is True:
+    if can_ask:
         consent = ImageConsent(
             allowed_model=reader if agreed else None, provider_name=name
         )
         return consent, vision_model, None
-    if agreed or (place is not None and not place.remote):
+    if agreed or listed_as_local(reader):
         return None, vision_model, None
     why = (
         "This version of the GAIA agent can't ask before it sends an image to "
@@ -4199,9 +4212,10 @@ def _dispatch_sidecar_query(
                 vision_model,
                 vision_unavailable,
                 request.images_allowed,
+                can_ask=image_consent_supported(profile, handle.api_version),
             )
     except _CannotAskAboutImagesError as exc:
-        sse_handler._emit({"type": "agent_error", "content": str(exc)})
+        sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
         return
     except (SidecarError, requests.exceptions.RequestException) as exc:
         sse_handler._emit(
@@ -4556,6 +4570,25 @@ def _as_interactive_turn(run, cancel_event, sse_handler=None, on_wait_event=None
             on_wait_event=_listen if sse_handler is not None else on_wait_event,
             cancel=_Stopped(),
         ):
+            return run()
+
+    return _run
+
+
+def _asking_about_images(run, away: bool, request: ChatRequest):
+    """*run*, asking before an image leaves the PC when the turn started *away* from it.
+
+    For an agent in this process; a relayed one is told in its request.
+    """
+    if not away:
+        return run
+
+    def _run():
+        from gaia.llm.image_gate import ImageGate, image_gate
+
+        allowed = request.images_allowed
+        gate = ImageGate(agreed=lambda model: is_agreed(model_place(model), allowed))
+        with image_gate(gate):
             return run()
 
     return _run
@@ -5781,8 +5814,12 @@ async def _get_chat_response(
     *,
     model_messages: list | None = None,
     turn_box: dict | None = None,
+    away: bool = False,
 ) -> str:
     """Get a non-streaming chat response from the ChatAgent.
+
+    *away* says the turn was started away from the PC: no image then goes to a
+    model off it, since this path has no card to ask with.
 
     Uses the full ChatAgent (with tools) instead of plain AgentSDK
     so non-streaming mode also has agentic capabilities.
@@ -6101,7 +6138,11 @@ async def _get_chat_response(
 
         worker = asyncio.get_running_loop().run_in_executor(
             None,
-            _as_interactive_turn(_do_chat, cancel_event, on_wait_event=_queue_update),
+            _as_interactive_turn(
+                _asking_about_images(_do_chat, away, request),
+                cancel_event,
+                on_wait_event=_queue_update,
+            ),
         )
         idle_message = None
         try:
@@ -6770,7 +6811,11 @@ async def _stream_chat_impl(
         _idle = _TurnIdleClock(_turn_clock())
         idle_message = None
         producer = threading.Thread(
-            target=_as_interactive_turn(_run_agent, cancel_event, sse_handler),
+            target=_as_interactive_turn(
+                _asking_about_images(_run_agent, away, request),
+                cancel_event,
+                sse_handler,
+            ),
             daemon=True,
         )
         producer.start()

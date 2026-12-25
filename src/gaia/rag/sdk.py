@@ -39,6 +39,7 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
+from gaia.llm.image_gate import images_withheld_from
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -508,7 +509,12 @@ def _vision_record(extracted: Dict[str, Any]) -> Dict[str, Any]:
     """What the cache keeps about reading images, so a later load can redo them."""
     return {
         key: extracted[key]
-        for key in ("vlm_checked", "vlm_available", "unread_image_pages")
+        for key in (
+            "vlm_checked",
+            "vlm_available",
+            "unread_image_pages",
+            "images_withheld_from",
+        )
         if key in extracted
     }
 
@@ -1228,8 +1234,15 @@ class RAGSDK:
         """Why images aren't read while ``vlm_model`` is None."""
         return vision_off_reason(getattr(self.config, "base_url", None))
 
-    def _read_images_remedy(self, lead: str) -> str:
+    def _read_images_remedy(
+        self, lead: str, withheld_from: Optional[str] = None
+    ) -> str:
         """How to get images read: a download, or why it can't happen on the NPU."""
+        if withheld_from:
+            return (
+                f"{lead}index it from a chat on the PC: nobody allowed sending "
+                f"images to {withheld_from} in this reply"
+            )
         if self.config.vlm_model is None:
             return f"{lead}images aren't read here: {self._vision_off()}"
         return (
@@ -1245,8 +1258,16 @@ class RAGSDK:
             and self.config.vlm_model is not None
         )
 
-    def _unread_images_note(self, pages: int) -> str:
+    def _unread_images_note(self, metadata: Dict[str, Any]) -> str:
         """Tell the user which images went unread and how to get them read."""
+        pages = metadata["unread_image_pages"]
+        if metadata.get("images_withheld_from"):
+            return (
+                f"Text in images on {pages} page(s) was not read because nobody "
+                f"allowed sending images to {metadata['images_withheld_from']} in "
+                "a reply started from a phone. Index this file again from a chat "
+                "on the PC and those images are read."
+            )
         return (
             f"Text in images on {pages} page(s) was not read because the vision "
             f"model ({self.config.vlm_model}) was not available. Once it is, "
@@ -1274,7 +1295,10 @@ class RAGSDK:
                 ),
                 base_url=self.config.base_url,
             )
-            return vlm.check_availability()
+            return (
+                vlm.check_availability()
+                and images_withheld_from(vlm.vlm_model, vlm.base_url) is None
+            )
         except Exception as e:  # pylint: disable=broad-except
             # The same probe extraction makes; failing it means images still can't be read.
             self.log.warning(
@@ -2106,6 +2130,7 @@ class RAGSDK:
             # Initialize VLM client (auto-enabled if available)
             vlm = None
             vlm_available = False
+            withheld_from = None
             from gaia.rag.pdf_utils import (  # pylint: disable=import-outside-toplevel
                 PdfImageExtractionError,
                 PdfPageInspectionError,
@@ -2126,6 +2151,11 @@ class RAGSDK:
                         base_url=self.config.base_url,
                     )
                     vlm_available = self.config.use_vlm and vlm.check_availability()
+                    if vlm_available:
+                        withheld_from = images_withheld_from(
+                            vlm.vlm_model, vlm.base_url
+                        )
+                        vlm_available = withheld_from is None
 
                 if vlm_available and self.config.show_stats:
                     print("  🔍 VLM enabled: Will extract text from images")
@@ -2133,6 +2163,7 @@ class RAGSDK:
                     not vlm_available
                     and self.config.use_vlm
                     and self.config.vlm_model is not None
+                    and withheld_from is None
                     and self.config.show_stats
                 ):
                     print("  ⚠️  VLM not available - images will not be processed")
@@ -2329,7 +2360,7 @@ class RAGSDK:
                     "  2. All content is rendered as images or vector glyphs\n"
                     "Suggestions:\n"
                     "  1. Run OCR on the PDF (e.g. `ocrmypdf input.pdf output.pdf`)\n"
-                    + self._read_images_remedy("  2. Or ")
+                    + self._read_images_remedy("  2. Or ", withheld_from)
                 )
                 self.log.error(f"Empty PDF (no text): {pdf_path}")
                 raise EmptyPDFError(msg)
@@ -2343,6 +2374,7 @@ class RAGSDK:
                 "unread_image_pages": unread_image_pages,
                 "vlm_checked": True,  # Indicates this cache was created with VLM capability check
                 "vlm_available": vlm_available,  # Whether VLM was actually available
+                "images_withheld_from": withheld_from,
                 "pdf_status": "degraded" if degraded_pages else "readable",
             }
             if degraded_pages:
@@ -2507,6 +2539,9 @@ class RAGSDK:
                         "vlm_checked": pdf_metadata.get("vlm_checked", False),
                         "vlm_available": pdf_metadata.get("vlm_available", False),
                         "unread_image_pages": pdf_metadata.get("unread_image_pages", 0),
+                        "images_withheld_from": pdf_metadata.get(
+                            "images_withheld_from"
+                        ),
                         "pptx_status": "readable",
                         "conversion": "powerpoint_com",
                     }
@@ -2537,6 +2572,7 @@ class RAGSDK:
             # Initialize VLM client (auto-enabled if available)
             vlm = None
             vlm_available = False
+            withheld_from = None
             from gaia.rag.pptx_utils import (  # pylint: disable=import-outside-toplevel
                 count_images_in_slide,
                 extract_images_from_slide,
@@ -2557,6 +2593,11 @@ class RAGSDK:
                         base_url=self.config.base_url,
                     )
                     vlm_available = self.config.use_vlm and vlm.check_availability()
+                    if vlm_available:
+                        withheld_from = images_withheld_from(
+                            vlm.vlm_model, vlm.base_url
+                        )
+                        vlm_available = withheld_from is None
 
                 if vlm_available and self.config.show_stats:
                     print("  🔍 VLM enabled: Will extract text from slide images")
@@ -2564,6 +2605,7 @@ class RAGSDK:
                     not vlm_available
                     and self.config.use_vlm
                     and self.config.vlm_model is not None
+                    and withheld_from is None
                     and self.config.show_stats
                 ):
                     print("  ⚠️  VLM not available - images will not be processed")
@@ -2736,7 +2778,7 @@ class RAGSDK:
                     f"The file has {total_slides} slide(s) but none contained text.\n"
                     "Suggestions:\n"
                     "  1. Ensure the presentation has text content (not just images)\n"
-                    + self._read_images_remedy("  2. ")
+                    + self._read_images_remedy("  2. ", withheld_from)
                     + "\n  3. Save as PDF and index the PDF instead"
                 )
                 self.log.error(f"Empty PPTX (no text): {pptx_path}")
@@ -2749,6 +2791,7 @@ class RAGSDK:
                 "unread_image_pages": unread_image_pages,
                 "vlm_checked": True,
                 "vlm_available": vlm_available,
+                "images_withheld_from": withheld_from,
                 "pptx_status": "readable",
             }
 
@@ -3444,6 +3487,13 @@ These positions indicate where to split the text."""
                 "  2. Index the image again."
             )
         model = vlm.vlm_model
+        withheld_from = images_withheld_from(model, vlm.base_url)
+        if withheld_from:
+            raise ImageExtractionError(
+                f"Cannot index image {file_name}: nobody allowed sending images to "
+                f"{withheld_from} in this reply, which was started from a phone. "
+                "Index it from a chat on the PC."
+            )
 
         if self.config.show_stats:
             print(f"  🖼️  Reading image text with {model} ({len(pages)} page(s))...")
@@ -4947,7 +4997,7 @@ These positions indicate where to split the text."""
                 if cached_metadata.get("unread_image_pages"):
                     stats["unread_image_pages"] = cached_metadata["unread_image_pages"]
                     stats["unread_images_note"] = self._unread_images_note(
-                        cached_metadata["unread_image_pages"]
+                        cached_metadata
                     )
                 stats["total_indexed_files"] = len(self.indexed_files)
                 stats["total_chunks"] = len(self.chunks)
@@ -5017,9 +5067,7 @@ These positions indicate where to split the text."""
                 stats["total_images"] = file_metadata["total_images"]
             if file_metadata.get("unread_image_pages"):
                 stats["unread_image_pages"] = file_metadata["unread_image_pages"]
-                stats["unread_images_note"] = self._unread_images_note(
-                    file_metadata["unread_image_pages"]
-                )
+                stats["unread_images_note"] = self._unread_images_note(file_metadata)
 
             if not text.strip():
                 error_msg = (

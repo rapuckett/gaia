@@ -323,7 +323,7 @@ the header.
 | ------------------ | --------------------------------------- |
 | Default port       | `8141` (`DEFAULT_PORT` in `server.py`)  |
 | Reserved port      | `4001` — refused with a `RangeError`    |
-| Contract version   | `API_VERSION = "2.35"`                  |
+| Contract version   | `API_VERSION = "2.36"`                  |
 | Agent id / prefix  | `gaia` → `/v1/gaia/...`                 |
 
 ### 5.1 Endpoints
@@ -485,6 +485,21 @@ sentences, at most 40 words, with no markdown, paths, URLs or code. The caller
 strips the tags; a voice answer that arrives without them is a format slip to
 report, not an error. The value applies to that turn only: omitting it on a
 retained session's next turn means `"text"`. Pre-2.34 binaries `422` the field.
+
+`image_consent` (contract ≥ 2.36) is for a turn started away from this PC:
+`{ "required": true, "allowed_model": "<id>" }`. Before an image tool sends an
+image to a model not proven to run on this PC, the stream carries a
+`needs_confirmation` whose `action` is `send_image_to_cloud`, with
+`needs_person: true` and no `always_scope`. Only the server's model list proves
+that a model runs here; a loopback address or a known id doesn't, since a proxy
+can have both. A local model and `allowed_model` are read with no question. Allow covers the model it asked about for the rest of the
+turn; a no, or no answer, leaves every later image in the turn unread. Full
+access, pre-approval and session grants never answer it. Document pages held as
+images never ask: they stay unread, the index result says so, and indexing the
+file again in a turn without the field reads them. `provider_name` is accepted
+and unused, since the agent names the reader it picked. The field never carries
+into the next turn. A null or malformed one is a `422`. Pre-2.36 binaries `422`
+the field.
 
 `workspace_folders` (contract ≥ 2.35) is the chat's workspace: absolute folders
 turn workspace access on for them before the turn runs, so its first gated tool

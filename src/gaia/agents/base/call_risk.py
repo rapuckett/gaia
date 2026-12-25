@@ -41,6 +41,10 @@ RISK_NOTE_ARG = "_risk_note"
 #: pre-approves tools still asks about it, and never shows the marker itself.
 NEEDS_PERSON_ARG = "_needs_person"
 
+#: Prompt argument naming who would get an image; the console words the question
+#: with it and never shows it as an argument.
+IMAGE_READER_ARG = "_image_reader"
+
 #: Prompt argument carrying what a re-run card says (#9855): the call that was
 #: declined and the one now stopped. Display only. The console lifts it onto
 #: the permission request and never shows it as an argument of the call. Like a
@@ -456,6 +460,7 @@ __all__ = [
     "DESTRUCTIVE",
     "EXECUTE",
     "EXACT_TEXT_ARG",
+    "IMAGE_READER_ARG",
     "NEEDS_PERSON_ARG",
     "READ",
     "RERUN_QUESTION_ARG",

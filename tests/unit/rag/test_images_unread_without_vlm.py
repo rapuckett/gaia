@@ -219,3 +219,70 @@ def test_a_powerpoint_keeps_its_unread_count_in_the_cache_record(tmp_path):
 
     assert metadata["vlm_available"] is False
     assert metadata["unread_image_pages"] == 3
+
+
+# ── A turn started on a phone, with a cloud model reading images ───────────
+
+
+@pytest.fixture
+def off_the_pc(monkeypatch):
+    import gaia.llm.image_gate as gate_mod
+
+    monkeypatch.setattr(gate_mod, "_runs_here", lambda _m, _url: False)
+    monkeypatch.setattr(gate_mod, "_provider_of", lambda _m: "Fireworks AI")
+
+
+def _cloud_vlm() -> MagicMock:
+    vlm = _vlm(up=True)
+    vlm.vlm_model = "vision-model"
+    return vlm
+
+
+def test_without_a_yes_pages_stay_unread_and_a_later_pc_turn_reads_them(
+    tmp_path, off_the_pc
+):
+    from gaia.llm.image_gate import ImageGate, image_gate
+
+    pdf = _pdf(tmp_path / "q3.pdf", REPORT, "Figure 1")
+    for _ in range(2):  # the second turn uses the cache and still says so
+        vlm = _cloud_vlm()
+        with image_gate(ImageGate()):
+            result, _sdk_used = _index(tmp_path, pdf, vlm)
+        vlm.extract_from_page_images.assert_not_called()
+        assert result["unread_image_pages"] == 1
+        assert "Fireworks AI" in result["unread_images_note"]
+        assert "on the PC" in result["unread_images_note"]
+    assert result["from_cache"]
+
+    result, sdk = _index(tmp_path, pdf, _cloud_vlm())
+    assert "unread_image_pages" not in result
+    assert any("chart on page 2" in chunk for chunk in sdk.chunks)
+
+
+def test_with_a_yes_pages_are_read(tmp_path, off_the_pc):
+    from gaia.llm.image_gate import ImageGate, image_gate
+
+    pdf = _pdf(tmp_path / "q3.pdf", REPORT, "Figure 1")
+    with image_gate(ImageGate("vision-model")):
+        result, sdk = _index(tmp_path, pdf, _cloud_vlm())
+    assert "unread_image_pages" not in result
+    assert any("chart on page 2" in chunk for chunk in sdk.chunks)
+
+
+def test_an_image_file_is_not_indexed_without_a_yes(tmp_path, off_the_pc):
+    from gaia.llm.image_gate import ImageGate, image_gate
+
+    picture = tmp_path / "scan.png"
+    Image.new("RGB", (64, 64), "gray").save(picture)
+    vlm = _cloud_vlm()
+    sdk = _sdk(tmp_path)
+    with (
+        patch("gaia.llm.VLMClient", return_value=vlm),
+        patch("gaia.llm.vlm_client.VLMClient", return_value=vlm),
+        patch("gaia.rag.sdk.resident_vision_model", return_value="vision-model"),
+        image_gate(ImageGate()),
+    ):
+        result = sdk.index_document(str(picture))
+    assert not result["success"]
+    assert "Fireworks AI" in result["error"]
+    vlm.extract_from_page_images.assert_not_called()

@@ -35,8 +35,10 @@ class ImageConsent:
 def consent_key(place: Optional[InferenceLocation]) -> Optional[str]:
     """What the phone keeps a yes to *place* under; None when it can't keep one.
 
-    Mirrors ``rememberedAs`` in the phone app: a server the user added counts as
-    another place once its address moves.
+    Mirrors ``rememberedAs`` in the phone app. A server the user added counts as
+    another place once it moves between this PC, the local network and the
+    internet. One addressed by name can't be told apart, so moving it to another
+    address doesn't ask again.
     """
     from gaia.llm.cloud_providers import RESERVED_IDS
 

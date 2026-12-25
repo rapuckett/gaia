@@ -93,6 +93,7 @@ from gaia.agents.base.tool_grants import (
     PROJECT_TRUST_PROMPT_TOOL,
     RESOLVED_PATH_ARG,
     SCRATCH_ARG,
+    SEND_IMAGE_PROMPT_TOOL,
     SITE_ARG,
     is_mcp_tool_name,
 )
@@ -639,6 +640,8 @@ class CanonicalTranslator:
         if not isinstance(args, dict):
             args = {}
         summary = self._render_args_summary(tool, args)
+        if tool == SEND_IMAGE_PROMPT_TOOL and event.get("summary"):
+            summary = str(event["summary"])
         # The command, where it runs, then one plain line on what it can do.
         if tool in COMMAND_SUMMARY_TOOLS:
             note = str(args.get(RISK_NOTE_ARG) or "") or plain_risk_note(
