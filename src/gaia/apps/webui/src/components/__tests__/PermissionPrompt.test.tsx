@@ -476,10 +476,10 @@ describe('PermissionPrompt', () => {
                 notify_attendees: [], calendar_account: 'me@x.com', _risk_note: 'From GAIA.',
             });
             expect(facts).toBeTruthy();
-            expect(screen.queryByTestId('perm-calendar-unseen')).toBeNull();
+            expect(screen.getAllByRole('note').filter((n) => n.textContent!.includes("don't show"))).toHaveLength(1);
         });
 
-        it('a relayed card shows the note once, though its summary carries it too', () => {
+        it('a relayed card says it once, though its summary carries the note too', () => {
             const note = "This text holds characters that don't show. Those " +
                 'appear as [U+XXXX]; ideograph variant marks are kept as written. They are saved as written.';
             useNotificationStore.getState().addNotification(request({
@@ -491,7 +491,8 @@ describe('PermissionPrompt', () => {
                 summary: `Title: x\nNotifies: nobody\n${note}`,
             }));
             render(<PermissionPrompt sessionId="chat-1" />);
-            expect(document.body.textContent?.split(note).length).toBe(2);
+            expect(document.body.textContent).not.toContain(note);
+            expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
         });
 
         it('keeps a byte-order mark at either end visible', () => {
@@ -509,7 +510,7 @@ describe('PermissionPrompt', () => {
             });
             const title = [...facts.querySelectorAll('dt')].find((dt) => dt.textContent === 'Title');
             expect(title?.nextElementSibling?.textContent).toBe(shown);
-            expect(screen.queryByTestId('perm-calendar-unseen') !== null).toBe(unseen);
+            expect(screen.queryByTestId('perm-hidden-note') !== null).toBe(unseen);
         });
 
         it('an unreadable time still shows, as written', () => {

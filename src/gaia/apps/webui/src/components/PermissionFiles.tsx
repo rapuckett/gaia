@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { pluralKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
-import { askedFilesUnseen, type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
+import { type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
@@ -74,8 +74,19 @@ export function FilesCover({ asked, folder }: { asked: AskedFiles | null; folder
     );
 }
 
+/** A file that is already there. */
+export function FilesExists({ asked }: { asked: AskedFiles }) {
+    const t = useT();
+    if (!asked.exists) return null;
+    return (
+        <p className="perm-card-risk" role="note" data-testid="perm-files-exists">
+            {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
+        </p>
+    );
+}
+
 /** Where the files go and what they hold. */
-export function FilesApproval({ asked, children }: { asked: AskedFiles; children?: ReactNode }) {
+export function FilesApproval({ asked, children, warned = true }: { asked: AskedFiles; children?: ReactNode; warned?: boolean }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
@@ -83,13 +94,8 @@ export function FilesApproval({ asked, children }: { asked: AskedFiles; children
             <p className="perm-card-detail" data-testid="perm-files-folder">
                 <MarkedText text={t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markLtr(visibleStrict(asked.folder)) })} />
             </p>
-            {asked.exists && (
-                <p className="perm-card-risk" role="note" data-testid="perm-files-exists">
-                    {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
-                </p>
-            )}
+            {warned && <FilesExists asked={asked} />}
             {many ? <FullList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
-            {many && askedFilesUnseen(asked) && <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p>}
         </>
     );
 }
