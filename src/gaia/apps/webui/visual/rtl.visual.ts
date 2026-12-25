@@ -19413,3 +19413,81 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
     });
 }
+
+/** Line breaks that cut a word: the text before the break must end in a space, a hyphen, a soft hyphen or punctuation. */
+const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
+    page.locator(scope).evaluateAll((roots) => {
+        const okBefore = /[\s\-\u00AD\u2010\u2011\u2013\u2014.,;:!?()\[\]\/\u2026\u2022\u00B7|&+]/;
+        const cuts: string[] = [];
+        const seen = new Set<Node>();
+        for (const root of roots) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const el = node.parentElement;
+                if (!el || seen.has(node) || !el.checkVisibility()) continue;
+                if (el.closest('code, pre, kbd, samp, [data-cut="name"], [translate="no"], input, textarea, svg')) continue;
+                const text = node.textContent ?? '';
+                if (text.trim().length < 2) continue;
+                seen.add(node);
+                let prev: { ch: string; i: number; top: number; bottom: number } | undefined;
+                const range = document.createRange();
+                for (let i = 0; i < text.length; i++) {
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const rect = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+                    if (!rect) continue;
+                    if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text[i])) {
+                        cuts.push(`${text.slice(Math.max(0, prev.i - 12), prev.i + 1)}|${text.slice(i, i + 12)}`.replace(/\u00AD/g, '~'));
+                    }
+                    prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom };
+                }
+            }
+        }
+        return cuts;
+    });
+
+for (const width of [320, 390]) {
+    test(`no German label breaks a word without a hyphen: Settings (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, '', 'de', async (p) => { await withSettingsPanes(p); await withConnectors(p); }, 'dark');
+        await page.keyboard.press('Control+,');
+        const dialog = page.getByRole('dialog');
+        const nav = dialog.locator('.settings-nav');
+        await expect(nav).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+        await nextFrames(page);
+        const cuts: string[] = [];
+        cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')));
+        await shot(page, `de-hyphens-settings-nav-${width}`);
+        const sections = await nav.locator('[data-section]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section')!));
+        expect(sections.length).toBeGreaterThan(2);
+        for (const section of sections) {
+            const back = dialog.locator('.settings-back');
+            while (await back.isVisible()) await back.click();
+            await nav.locator(`[data-section="${section}"]`).click();
+            await nextFrames(page);
+            cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}: ${c}`));
+            if (section === 'general') await shot(page, `de-hyphens-settings-pane-${width}`);
+        }
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: setup (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openFailedSetup(page, 'de');
+        await nextFrames(page);
+        expect(await unhyphenatedBreaks(page, 'body'), 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: sidebar and composer (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, `#${ANSWER_SESSION}`, 'de', undefined, 'dark');
+        await expect(page.locator('main .composer-chip').first()).toBeVisible();
+        await nextFrames(page);
+        const cuts = [...(await unhyphenatedBreaks(page, 'main .composer-chip, main .composer-row'))];
+        await page.locator('.sidebar-toggle').first().click();
+        await nextFrames(page);
+        cuts.push(...(await unhyphenatedBreaks(page, '.sb')));
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+}
