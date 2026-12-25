@@ -22,6 +22,7 @@ import { approvalCardCovered } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
 import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
@@ -650,6 +651,29 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : null;
     // The padding under the buttons is as tall as the early-tap caption at this width, so the caption never leaves the card.
     // Its text is fixed, so only a width change can change that height; a tap only fades it in.
+    // The card may use only the room between the chat header and the composer's own rows: it publishes that as --perm-room.
+    useLayoutEffect(() => {
+        const card = cardRef.current;
+        const area = card?.closest<HTMLElement>('.input-area');
+        const header = document.querySelector<HTMLElement>('.task-header');
+        const slot = card?.closest<HTMLElement>('.perm-slot');
+        if (!card || !area || !header || !slot) return;
+        const place = () => {
+            const others = area.getBoundingClientRect().height - slot.getBoundingClientRect().height;
+            const view = header.parentElement ?? area;
+            const list = view.querySelector<HTMLElement>('.messages-scroll');
+            const listStyle = list ? getComputedStyle(list) : null;
+            const listMin = listStyle ? ['paddingTop', 'paddingBottom', 'marginBottom'].reduce((sum, k) => sum + parseFloat(listStyle[k as 'paddingTop']), 0) : 0;
+            const room = Math.min(view.clientHeight, window.innerHeight - view.offsetTop) - header.offsetHeight - others - listMin;
+            card.style.setProperty('--perm-room', `${Math.max(0, Math.floor(room))}px`);
+        };
+        place();
+        window.addEventListener('resize', place);
+        const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+        ro?.observe(area);
+        ro?.observe(header);
+        return () => { window.removeEventListener('resize', place); ro?.disconnect(); card.style.removeProperty('--perm-room'); };
+    }, []);
     const captionRef = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {
         const caption = captionRef.current;
@@ -662,6 +686,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ro.observe(caption);
         return () => { ro.disconnect(); card.style.removeProperty('--perm-caption-h'); };
     }, [lineTimer]);
+    // On a short screen the secondary button scrolls with the body, so the primary button and Deny stay in one pinned row.
+    const shortScreen = useMediaQuery('(max-height: 700px)');
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -673,6 +699,24 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             />
             <span>{t('prompt.everywhere')}</span>
         </label>
+    );
+    const lastingButton = scope && (
+        <button
+            type="button"
+            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
+            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
+            disabled={busy}
+            title={scopeText}
+            aria-label={alwaysAria}
+            data-testid="perm-always"
+        >
+            <span className="perm-btn-label"><MarkedText
+                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
+                text={chatOnly
+                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
+                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+            /></span>
+        </button>
     );
     return (
         <section
@@ -769,6 +813,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {headTimer ? countdown : null}
                 </Presence>
             </div>
+            <div className="perm-card-rest">
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
                 A deny-only card has nothing to scroll for, so it has no slot. */}
             {!cut && slot !== 'none' && (
@@ -828,6 +873,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             </Presence>
+                {shortScreen && !expired && lastingButton}
+            </div>
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
@@ -845,24 +892,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                         </button>
                     )}
-                    {scope && (
-                        <button
-                            type="button"
-                            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
-                            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
-                            disabled={busy}
-                            title={scopeText}
-                            aria-label={alwaysAria}
-                            data-testid="perm-always"
-                        >
-                            <span className="perm-btn-label"><MarkedText
-                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
-                                text={chatOnly
-                                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
-                            /></span>
-                        </button>
-                    )}
+                    {!shortScreen && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>
