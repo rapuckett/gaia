@@ -150,7 +150,7 @@ const PLAN_DONE = { ...PLAN, catalog: CATALOG.map((e) => (e.gaia_model && !e.sup
 const NO_GPU = { applies: false, show_in_setup: false, hidden_reason: 'This PC’s GPU has its own memory.', os: 'windows', method: 'unsupported', method_reason: '' };
 const GPU = {
     applies: true, show_in_setup: true, hidden_reason: null, os: 'windows', method: 'guided',
-    method_reason: 'On Windows this is set in AMD Software.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
+    method_reason: 'On Windows this is changed in AMD Software. GAIA shows you where.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
     setting: { name: 'Variable Graphics Memory', current_gb: 16, min_gb: 4, max_gb: 96 }, reserve_gb: 16,
     needs_admin: true, needs_restart: true,
     presets: [{ setting_gb: 32, gpu_gb: 32, unlocks: [QWEN_ID] }, { setting_gb: 48, gpu_gb: 48, unlocks: [QWEN_ID] }, { setting_gb: 96, gpu_gb: 96, unlocks: [QWEN_ID] }],
@@ -388,7 +388,7 @@ const CLOUD_MODELS = {
         { id: 'accounts/fireworks/models/deepseek-v4p1-flash', context_length: 131072, downloaded: true, labels: [], rank: 2, note: null, evidence: null },
     ],
 };
-const CONNECT_REFUSED = 'Fireworks AI did not accept this key (401 Unauthorized). Check the key and try again.';
+const CONNECT_REFUSED = 'Fireworks AI did not accept that key (no models were discovered). Check the key and try again.';
 
 const THEIRS_TARGET = {
     mode: 'gaia', saved_mode: null, source: 'default', base_url: null, saved_base_url: null, api_key_stored: false, offer: true,
@@ -463,7 +463,7 @@ async function toGpu(page: Page): Promise<void> {
 async function withConnect(page: Page, how: 'ok' | 'hang' | 'fail'): Promise<void> {
     await page.route('**/api/providers/*/connect', async (route) => {
         if (how === 'hang') return;
-        if (how === 'fail') await route.fulfill({ status: 400, json: { detail: CONNECT_REFUSED } });
+        if (how === 'fail') await route.fulfill({ status: 422, json: { detail: CONNECT_REFUSED } });
         else await route.fulfill({ json: { provider: 'fireworks', connected: true } });
     });
     await page.route('**/api/providers/fireworks/models', (route) => route.fulfill({ json: CLOUD_MODELS }));

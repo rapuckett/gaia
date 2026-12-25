@@ -6545,7 +6545,11 @@ const leftoverEnglish = (root: Page) =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            if (parent.closest('bdi, .i18n-gloss, pre, code, [dir="ltr"], .setup-result-error')) continue;
+            // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
+            const island = parent.closest('bdi, [dir="ltr"]');
+            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text);
+            if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
+            if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
         }
         return left;
@@ -7212,7 +7216,17 @@ for (const locale of ['ar', 'en']) {
     test(`Local only blocks cloud model picker (${locale})`, async ({ page }) => {
         await openModelPage(page, locale, { localOnly: true });
         const cloud = page.getByRole('radio', { name: /Fireworks AI/ });
-        await expect(cloud).toBeDisabled();
+        // The tab stays a focusable button, greyed; a tap opens its page, which says why and offers no key form.
+        await expect(cloud).toBeEnabled();
+        await expect(cloud).toHaveClass(/is-disabled/);
+        await expect(cloud).not.toHaveAttribute('aria-disabled', 'true');
+        // A screen reader hears why before the tap.
+        const reasonId = await cloud.getAttribute('aria-describedby');
+        expect(reasonId, 'the blocked tab points at its reason').toBeTruthy();
+        await expect(page.locator(`[id="${reasonId}"]`)).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await cloud.click();
+        await expect(page.locator('.settings-error[role="alert"]')).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
         await shot(page, `model-${locale}-local-only-blocked`);
         expect(await audit(page)).toEqual([]);
     });
@@ -8744,7 +8758,7 @@ const untranslated = (page: Page, within = '.settings-scroll', userText = 'bdi')
             const text = n.textContent?.trim() ?? '';
             const el = n.parentElement as Element;
             if (!/[A-Za-z]{3}/.test(text) || /[\u0600-\u06ff]/.test(text) || !el.checkVisibility()) continue;
-            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
+            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .skill-row-desc, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
             left.add(text.slice(0, 60));
         }
         return [...left];
@@ -9275,7 +9289,9 @@ test.describe('clamped English in Arabic ends with its own "…"', () => {
         await openSection(page.getByRole('dialog'), 'skills');
         await expect(page.locator('.skill-row-more')).toBeVisible();
         await shot(page, 'clamped-skill-ar');
-        expect(await clampedBlocks(page)).toContain('skill-row-desc ltr');
+        // One line that fades at its end: no line clamp, no "…".
+        const desc = page.locator('.skill-row-desc').first();
+        expect(await desc.evaluate((el) => `${getComputedStyle(el).direction} ${getComputedStyle(el).whiteSpace} ${getComputedStyle(el).textOverflow}`)).toBe('ltr nowrap clip');
         expect(await audit(page)).toEqual([]);
         // English in the Arabic UI fades at its own end, the right.
         expect(await page.locator('.skill-row-desc').first().evaluate((el) => getComputedStyle(el).maskImage)).toContain('to right');
@@ -10110,7 +10126,7 @@ const SETUP_PLAN = {
 };
 const SETUP_GPU = {
     applies: true, show_in_setup: true, hidden_reason: null, os: 'windows', method: 'guided',
-    method_reason: 'On Windows this is set in AMD Software.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
+    method_reason: 'On Windows this is changed in AMD Software. GAIA shows you where.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
     setting: { name: 'Variable Graphics Memory', current_gb: 16, min_gb: 4, max_gb: 96 }, reserve_gb: 16,
     needs_admin: true, needs_restart: true,
     presets: [{ setting_gb: 32, gpu_gb: 32, unlocks: ['Qwen3.6-35B-A3B-GGUF'] }, { setting_gb: 48, gpu_gb: 48, unlocks: ['Qwen3.6-35B-A3B-GGUF'] }],
@@ -10253,6 +10269,19 @@ test.describe('first-run setup leaves no English in Arabic', () => {
         });
     }
 });
+
+for (const width of [1440, 390]) {
+    test(`key-failed: the provider's refusal reads in Arabic (dark, ${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        const s = scene('key-failed');
+        await open(page, '', 'ar', (p) => withSetup(p, s.answers), 'dark');
+        await s.reach(page);
+        await expect(page.locator('.setup-error')).toContainText('تحقق من المفتاح');
+        await page.locator('.setup-error').scrollIntoViewIfNeeded();
+        expect(await leftoverEnglish(page)).toEqual([]);
+        await shot(page, `setup-dark-ar-key-failed-${width}`);
+    });
+}
 
 /** The desktop app's install bridge, stuck on one status. */
 async function withInstall(page: Page, status: object): Promise<void> {
@@ -19813,7 +19842,9 @@ for (const width of [1440, 390]) {
                 await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
                 await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
                 await expect(page.locator('.fb-entry-name').first()).toBeVisible();
-                await page.locator('.fb-entry').first().hover();
+                // On a phone the Preview button takes taps only once its row is selected; a person taps the row first.
+                if (width <= 480) await page.locator('.fb-entry').first().click();
+                else await page.locator('.fb-entry').first().hover();
                 await page.locator('.fb-entry-preview-btn').first().click();
                 const pane = page.locator('.fb-preview.is-failed');
                 const line = pane.locator('.fb-preview-failed p');
@@ -19901,6 +19932,197 @@ for (const locale of ['en', 'ar']) {
             const [label, field] = await Promise.all([row.locator('label').boundingBox(), row.locator('textarea').boundingBox()]);
             expect(Math.abs((label!.y + label!.height / 2) - (field!.y + field!.height / 2)), 'the label is level with its field').toBeLessThan(field!.height);
             expect(label!.y, 'the label is not above the field').toBeLessThan(field!.y + field!.height / 2);
+        });
+    });
+}
+
+/** Fields whose placeholder is cut off, or whose Latin run in Arabic text isn't isolated. */
+const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
+    const paint = document.createElement('canvas').getContext('2d')!;
+    const out: string[] = [];
+    for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')) {
+        const type = (field as HTMLInputElement).type;
+        if (['checkbox', 'radio', 'hidden', 'range', 'file'].includes(type) || field.value) continue;
+        const box = field.getBoundingClientRect();
+        if (!box.width || !box.height || getComputedStyle(field).visibility === 'hidden') continue;
+        const hint = field.placeholder;
+        const s = getComputedStyle(field);
+        const ph = getComputedStyle(field, '::placeholder');
+        paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
+        const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
+        const need = paint.measureText(hint.replace(/[\u2066-\u2069]/g, '')).width;
+        const id = `${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''}`;
+        if (need > room + 1 && !(field instanceof HTMLTextAreaElement && field.rows > 1)) out.push(`${id} cut off (${Math.round(need)}px in ${Math.round(room)}px): "${hint}"`);
+        const outside = hint.replace(/\u2066[^\u2069]*\u2069/g, '').replace(/GAIA/g, '');
+        if (/[\u0600-\u06ff]/.test(hint) && /[A-Za-z]{2,}/.test(outside) && field.dir !== 'ltr') out.push(`${id} has a Latin run not isolated: "${hint}"`);
+    }
+    return out;
+});
+
+/** Which side of its field a placeholder sits on, read off the painted pixels; null when it spans the field. */
+const inkSide = (page: Page, shot: Buffer): Promise<'left' | 'right' | null> => page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    // Stay inside the border and its rounded corners: scan the middle band, clear of the edges.
+    const inset = Math.min(24, Math.floor(c.width / 8));
+    const rows = [Math.floor(c.height * 0.3), Math.ceil(c.height * 0.7)];
+    const at = (x: number, y: number) => (y * c.width + x) * 4;
+    const bg = [px[at(inset, rows[0])], px[at(inset, rows[0]) + 1], px[at(inset, rows[0]) + 2]];
+    let left = -1;
+    let right = -1;
+    for (let x = inset; x < c.width - inset; x++) {
+        for (let y = rows[0]; y <= rows[1]; y++) {
+            const i = at(x, y);
+            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 40) { if (left < 0) left = x; right = x; break; }
+        }
+    }
+    if (left < 0) return null;
+    const gapLeft = left - inset;
+    const gapRight = c.width - inset - 1 - right;
+    return Math.abs(gapLeft - gapRight) < 12 ? null : gapLeft < gapRight ? 'left' : 'right';
+}, shot.toString('base64'));
+
+/** A placeholder and a value typed in the same script start on the same side of the field. */
+async function placeholderSideProblems(page: Page): Promise<string[]> {
+    await page.addStyleTag({ content: '* { caret-color: transparent !important; }' });
+    const out: string[] = [];
+    const fields = page.locator('input[placeholder]:visible, textarea[placeholder]:visible');
+    for (let i = 0; i < await fields.count(); i++) {
+        const field = fields.nth(i);
+        const info = await field.evaluate((el: HTMLInputElement) => ({
+            skip: !!el.value || el.readOnly || el.disabled || ['checkbox', 'radio', 'range', 'file', 'password'].includes(el.type),
+            hint: el.placeholder, id: `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`,
+        }));
+        if (info.skip) continue;
+        await field.scrollIntoViewIfNeeded();
+        const before = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement, text) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, text);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }, /[\u0600-\u06ff]/.test(info.hint.replace(/\u2066[^\u2069]*\u2069/g, '')) ? '\u0645\u0645' : 'MM');
+        const after = await inkSide(page, await field.screenshot());
+        await field.evaluate((el: HTMLInputElement) => {
+            const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+            set.call(el, '');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (before && after && before !== after) out.push(`${info.id}: the placeholder sits ${before} but typing starts ${after}: "${info.hint}"`);
+    }
+    return out;
+}
+
+const placeholderProblems = async (page: Page): Promise<string[]> => [...await placeholderFit(page), ...await placeholderSideProblems(page)];
+
+for (const locale of ['en', 'de', 'ar']) {
+    test.describe(`placeholders fit at 390 (${locale})`, () => {
+        test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 390, height: 844 }); });
+        const settingsButton = (page: Page) => page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first();
+        const toSidebar = async (page: Page) => { await page.locator('.sidebar-toggle').click(); };
+        const nav = (page: Page, key: 'sidebar.schedules' | 'sidebar.documents') =>
+            page.locator('.sb-nav-item').filter({ hasText: translateBare(locale, key) }).click();
+
+        test('new chat composer', async ({ page }) => {
+            await open(page, '', locale);
+            await expect(page.locator('.new-chat textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('chat composer', async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await expect(page.locator('main textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('documents', async ({ page }) => {
+            await open(page, '', locale);
+            await toSidebar(page);
+            await nav(page, 'sidebar.documents');
+            await expect(page.locator('.path-input').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('schedules', async ({ page }) => {
+            await open(page, '', locale, (p) => withSchedules(p));
+            await toSidebar(page);
+            await nav(page, 'sidebar.schedules');
+            await page.locator('.schedule-lead .btn-primary').click();
+            await expect(page.locator('.schedule-nl-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        const panes: SettingsSection[] = ['general', 'features', 'permissions', 'notifications', 'privacy', 'advanced', 'developer', 'model', 'messaging', 'connectors', 'skills'];
+        for (const section of panes) {
+            test(`settings ${section}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); });
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+                await page.locator('.settings-disclosure:not([open]) > summary, .settings-more:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page)).toEqual([]);
+            });
+        }
+
+        // Dark shots of the fields this rule fixed, for a person to read.
+        const fixed: Array<[SettingsSection, string, string]> = [
+            ['skills', 'skills-link', 'settings.skills.link.placeholder'],
+            ['messaging', 'bot-token', 'settings.messaging.tokenPlaceholder'],
+            ['model', 'custom-model', ''],
+            ['advanced', 'server-key', 'settings.server.keyOptional'],
+        ];
+        for (const [section, name, key] of fixed) {
+            test(`dark shot: ${name}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); await withModelPage(p, MODEL_LIST, SETUP_PLAN); }, 'dark');
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
+                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
+                const el = handle.asElement();
+                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                await el!.scrollIntoViewIfNeeded();
+                const dir = process.env.GAIA_VISUAL_SHOTS;
+                if (dir) await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+            });
+        }
+
+        test('settings model: every provider tab and the add form', async ({ page }) => {
+            await open(page, '', locale, (p) => withModelPage(p, MODEL_LIST, SETUP_PLAN));
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'model');
+            const tabs = page.locator('.provider-tab');
+            await expect(tabs.first()).toBeVisible();
+            for (let i = 0; i < await tabs.count(); i++) {
+                await tabs.nth(i).click();
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page), `provider tab ${i}`).toEqual([]);
+            }
+        });
+
+        test('settings connectors: a keyed server and an account form', async ({ page }) => {
+            const slack = {
+                id: 'mcp-slack', display_name: 'Slack', type: 'mcp_server', description: 'Read channels, threads, and DMs in your Slack workspace.',
+                configured: false, configurable: true, enabled: true, mcp_env_keys: ['SLACK_MCP_XOXB_TOKEN'], oauth_setup_fields: [],
+                config_fields: [{ key: 'SLACK_MCP_XOXB_TOKEN', label: 'Slack bot token', kind: 'secret', required: true, placeholder: 'xoxb-…' }],
+            };
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p, [...(CONNECTORS as Array<{ display_name?: string }>).filter((c) => c.display_name !== 'Slack'), slack]); });
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'connectors');
+            await expect(page.locator('.connector-tile').first()).toBeVisible();
+            await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+            await page.locator('.connector-tile-header', { hasText: 'Slack' }).click();
+            await expect(page.locator('.mcp-key-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
         });
     });
 }
@@ -20067,7 +20289,303 @@ for (const locale of ['en', 'ar']) {
                 expect(field!.text, `"${example}" fits in its field`).toBeLessThanOrEqual(field!.room + 1);
             }
             await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
+            expect(await placeholderSideProblems(page)).toEqual([]);
+            // Their examples start on the form's start edge, the same as the fields around them.
+            for (const example of examples) {
+                const side = await inkSide(page, await form.locator(`input[placeholder="${example}"]`).screenshot());
+                expect(side, `"${example}" starts on the ${locale === 'ar' ? 'right' : 'left'}`).toBe(locale === 'ar' ? 'right' : 'left');
+            }
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) {
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-empty.png` });
+                const typed = form.locator('input[placeholder]');
+                for (let i = 0; i < await typed.count(); i++) await typed.nth(i).fill(['alpha', 'person:x', '2026-01-02'][i % 3]);
+                await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-typed.png` });
+            }
             await shot(page, `silent-taps-b3/memory-placeholders-${locale}-390`);
         });
     });
+}
+
+// ── Phone width (390 px), dark: fixes from Design's picture pass ──
+
+/** Open Settings on a phone with Ctrl+, and go to *section*. */
+async function openPhoneSettings(page: Page, section: SettingsSection): Promise<void> {
+    await page.keyboard.press('Control+,');
+    await openSection(page.getByRole('dialog'), section);
+    await expect(page.locator(PAGE_TITLE)).toBeVisible();
+}
+
+test.describe('phone width fixes (390, dark)', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+    });
+
+    for (const locale of ['de', 'ar']) {
+        test(`the Personalize card stacks its words over its button (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withConnectors(p), 'dark');
+            await openPhoneSettings(page, 'connectors');
+            await page.locator('.connector-tile-header', { hasText: 'Google' }).first().click();
+            const card = page.locator('.connector-detail .connector-personalize');
+            await expect(card).toBeVisible();
+            await card.scrollIntoViewIfNeeded();
+            const geometry = () => card.evaluate((el) => {
+                const row = el.getBoundingClientRect();
+                const words = el.querySelector('p')!.getBoundingClientRect();
+                const button = el.querySelector('button')!.getBoundingClientRect();
+                const rtl = getComputedStyle(el).direction === 'rtl';
+                return { stacked: button.top >= words.bottom - 1, wordsShare: words.width / row.width, startGap: rtl ? row.right - button.right : button.left - row.left };
+            });
+            const phone = await geometry();
+            expect(phone.stacked, 'the button sits under the words').toBe(true);
+            expect(phone.wordsShare, 'the words take the card width').toBeGreaterThan(0.85);
+            expect(phone.startGap, 'the button sits on the start edge').toBeLessThanOrEqual(20);
+            await shot(page, `fixes-390/connector-detail-${locale}-390`);
+            // Above 480 px the card is unchanged: words and button on one line.
+            await page.setViewportSize({ width: 700, height: 844 });
+            await card.scrollIntoViewIfNeeded();
+            const wide = await geometry();
+            expect(wide.stacked, 'the button stays beside the words above 480 px').toBe(false);
+        });
+    }
+
+    test('connector chevrons line up whether or not a tile has its menu', async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, 'de', (p) => withConnectors(p), 'dark');
+        await openPhoneSettings(page, 'connectors');
+        await expect(page.locator('.connector-tile').first()).toBeVisible();
+        const edges = await page.locator('.connector-tile-chevron').evaluateAll((els) =>
+            els.filter((el) => el.checkVisibility()).map((el) => ({ right: Math.round(el.getBoundingClientRect().right), menu: !!el.closest('.connector-tile')?.querySelector('.connector-tile-menu') })));
+        expect(edges.length).toBeGreaterThan(2);
+        expect(edges.some((e) => !e.menu), 'one tile has no menu').toBe(true);
+        expect(edges.some((e) => e.menu), 'one tile has a menu').toBe(true);
+        expect(new Set(edges.map((e) => e.right)).size, `chevron right edges ${edges.map((e) => e.right)}`).toBe(1);
+        await shot(page, 'fixes-390/connectors-de-390');
+    });
+
+    for (const locale of ['ar', 'en']) {
+        test(`the library's chat choice shows the chat title cut at its end (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route('**/api/documents', (route) => route.fulfill({ json: { documents: [], total: 0, total_size_bytes: 0, total_chunks: 0 } }));
+            }, 'dark');
+            await page.locator('.sidebar-toggle').click();
+            await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+            const select = page.locator('.doc-target-choice select');
+            await expect(select).toBeVisible();
+            // The select is as wide as its longest option up to its row; a long title once filled the row and cut its own start.
+            const fit = await select.evaluate((el) => {
+                const sel = el as HTMLSelectElement;
+                return { text: sel.selectedOptions[0].text, width: sel.getBoundingClientRect().width, row: sel.parentElement!.getBoundingClientRect().width };
+            });
+            expect(fit.width, `"${fit.text}" fills the whole row, so its start is cut`).toBeLessThan(fit.row - 1);
+            expect(fit.text, 'the title ends in "…" where it is cut').toContain('…');
+            await shot(page, `fixes-390/documents-${locale}-390`);
+        });
+    }
+
+    test('a saved grant wraps after a folder, never at a hyphen', async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, 'de', (p) => withSettingsPanes(p), 'dark');
+        await openPhoneSettings(page, 'privacy');
+        const row = page.locator('.grant-row code', { hasText: 'write_file' });
+        await expect(row).toBeVisible();
+        await row.scrollIntoViewIfNeeded();
+        const hyphenBreaks = await row.evaluate((el) => {
+            const out: string[] = [];
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            let previous: { char: string; top: number } | null = null;
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                const text = n.textContent ?? '';
+                for (let i = 0; i < text.length; i += 1) {
+                    range.setStart(n, i);
+                    range.setEnd(n, i + 1);
+                    const rect = range.getBoundingClientRect();
+                    if (rect.width === 0) continue;
+                    if (previous && rect.top > previous.top + 2 && previous.char === '-') out.push(`${previous.char}|${text[i]}`);
+                    previous = { char: text[i], top: rect.top };
+                }
+            }
+            return out;
+        });
+        expect(hyphenBreaks, 'a line ends at a hyphen').toEqual([]);
+        expect(await row.evaluate((el) => (el.textContent ?? '').replace(/\u2060/g, '')), 'the label itself is unchanged').toBe('write_file: C:\\Users\\me\\Documents\\action-items.md');
+        await shot(page, 'fixes-390/settings-privacy-de-390');
+    });
+
+    for (const locale of ['de', 'ar']) {
+        test(`the default permission mode shows its choice selected (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withSettingsPanes(p), 'dark');
+            await openPhoneSettings(page, 'privacy');
+            const group = page.locator('.segmented[aria-labelledby="permission-default-label"]');
+            await expect(group.locator('[aria-checked="true"]')).toHaveCount(1);
+            await group.scrollIntoViewIfNeeded();
+            const look = await group.evaluate((el) => [...el.querySelectorAll('button')].map((b) => ({ on: b.getAttribute('aria-checked') === 'true', bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color })));
+            const active = look.find((l) => l.on)!;
+            for (const other of look.filter((l) => !l.on)) expect(active.bg, 'the chosen segment has its own fill').not.toBe(other.bg);
+            await shot(page, `fixes-390/settings-privacy-${locale}-mode-390`);
+        });
+    }
+
+    test('skill descriptions sit on the start edge, fade at their end and never end in "…" (ar)', async ({ page }) => {
+        await open(page, '', 'ar', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/skills', (route) => route.fulfill({
+                json: {
+                    skills: [
+                        { name: 'gh-cli', source: 'agent-bundled', description: 'Work with GitHub from the terminal: issues, pull requests and releases, with a long tail.', version: '1.0.0', always_on: true },
+                        { name: 'jira', source: 'agent-bundled', description: 'Use jira.', version: '1.0.0', always_on: false },
+                        { name: 'web-research', source: 'agent-bundled', description: 'Use web-research for a task when a request needs it, and report what happened.', version: '1.0.0', always_on: false },
+                        { name: 'arabic-helper', source: 'user', description: 'يساعدك هذا الإجراء على تلخيص الرسائل الطويلة وكتابة ردود مناسبة لكل رسالة وصلت اليوم.', version: '1.0.0', always_on: false },
+                    ],
+                    invalid: {},
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /المهارات/ }).click();
+        await expect(page.getByRole('dialog').locator('[data-pane="skills"] .skill-row')).toHaveCount(4);
+        await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+        await nextFrames(page);
+        const rows = await page.locator('.skill-row').evaluateAll((els) => els.map((row) => {
+            const name = row.querySelector('.skill-row-name')!.getBoundingClientRect();
+            const desc = row.querySelector('.skill-row-desc') as HTMLElement;
+            const box = desc.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(desc);
+            const text = range.getBoundingClientRect();
+            const style = getComputedStyle(desc);
+            const cut = desc.scrollWidth > desc.clientWidth + 1;
+            return {
+                name: row.querySelector('.skill-row-name')!.textContent!.trim().slice(0, 14), dir: style.direction, cut,
+                ellipsis: style.textOverflow === 'ellipsis' || style.getPropertyValue('-webkit-line-clamp') !== 'none',
+                mask: style.maskImage,
+                // A text that fits ends at the block's right edge; one that overflows starts at its own start.
+                nameRight: Math.round(name.right), blockRight: Math.round(box.right), textRight: Math.round(text.right), textLeft: Math.round(text.left), blockLeft: Math.round(box.left),
+            };
+        }));
+        for (const row of rows) {
+            expect(row.ellipsis, `${row.name} ends in "…"`).toBe(false);
+            expect(row.blockRight, `${row.name}: the description block ends where the name does`).toBe(row.nameRight);
+            if (row.cut) expect(row.mask, `${row.name} fades at its end`).toContain(row.dir === 'rtl' ? 'to left' : 'to right');
+            else expect(row.textRight, `${row.name}: the description sits on the start edge`).toBe(row.blockRight);
+        }
+        expect(rows.some((r) => r.dir === 'rtl'), 'an Arabic description is there').toBe(true);
+        expect(rows.some((r) => r.dir === 'ltr' && !r.cut), 'a short English description is there').toBe(true);
+        expect(rows.some((r) => r.cut), 'a cut description is there').toBe(true);
+        await shot(page, 'fixes-390/skills-ar-390');
+    });
+});
+
+// ── Silent taps, batch 4 ─────────────────────────────────────────────────────
+
+/** English sentences (four words or more, ending in a full stop) sitting in a <bdi> or left-to-right island inside `root`. */
+const englishSentences = (root: Locator): Promise<string[]> =>
+    root.evaluate((el) => {
+        const left: string[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const text = n.textContent?.trim() ?? '';
+            const parent = n.parentElement!;
+            if (/[\u0600-\u06ff]/.test(text) || !/^(?:\S+\s+){3,}\S+\.$/.test(text)) continue;
+            if (!parent.closest('.i18n-gloss') && parent.checkVisibility()) left.push(text);
+        }
+        return left;
+    });
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps b4 (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('a document pill dims while its detach runs', async ({ page }) => {
+                const docs = [
+                    { id: 'd3', filename: 'garden-notes.txt', filepath: 'C:/garden-notes.txt', file_size: 7270, chunk_count: 7, indexing_status: 'complete', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 1 },
+                    { id: 'd4', filename: 'plant-care.md', filepath: 'C:/plant-care.md', file_size: 3270, chunk_count: 4, indexing_status: 'complete', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 1 },
+                ];
+                let detaches = 0;
+                await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                    await p.route((url) => url.pathname === '/api/documents', (route) =>
+                        route.fulfill({ json: { documents: docs, total: docs.length, total_size_bytes: 9318, total_chunks: 7 } }));
+                    const sessions = SESSIONS.map((s) => (s.id === ANSWER_SESSION ? { ...s, document_ids: docs.map((d) => d.id) } : s));
+                    await p.route((url) => url.pathname === '/api/sessions', (route) => route.fulfill({ json: { sessions, total: sessions.length } }));
+                    await p.route((url) => /\/api\/sessions\/[^/]+\/documents\/d3$/.test(url.pathname), () => { detaches += 1; });
+                }, 'dark');
+                const pill = page.locator('.doc-pill', { hasText: 'garden-notes.txt' });
+                await expect(pill).toBeVisible();
+                await pill.hover();
+                const x = pill.locator('.doc-pill-remove');
+                await x.click();
+                await x.click({ force: true });
+                await expect(pill).toHaveClass(/doc-pill-detaching/);
+                await expect(x).toHaveAttribute('aria-busy', 'true');
+                await expect.poll(async () => Number(await pill.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.8);
+                expect(detaches, 'one detach however often it is clicked').toBe(1);
+                if (width > 600) expect(await audit(page)).toEqual([]);
+                await page.locator('.doc-context-bar').scrollIntoViewIfNeeded();
+                if (process.env.GAIA_VISUAL_SHOTS) await page.locator('.doc-context-bar').screenshot({ path: `${process.env.GAIA_VISUAL_SHOTS}/silent-taps-b4/pill-detaching-${locale}-${width}.png` });
+                await shot(page, `silent-taps-b4/pill-detaching-page-${locale}-${width}`);
+            });
+
+            test('Pause flips the pill and the button before the server answers', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withSchedules(p);
+                    await p.route((url) => /\/api\/schedules\/Morning(%20|\+| )brief$/.test(url.pathname), () => {});
+                }, 'dark');
+                if (width < 600) await page.getByRole('button', { name: locale === 'ar' ? /فتح الشريط الجانبي/ : 'Open sidebar' }).click();
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+                const card = page.locator('.schedule-card').first();
+                await card.getByRole('button', { name: locale === 'ar' ? /إيقاف مؤقت/ : /Pause/ }).click();
+                await expect(card.locator('.schedule-card-status')).toHaveClass(/paused/);
+                await expect(card.getByRole('button', { name: locale === 'ar' ? /استئناف/ : /Resume/ })).toBeVisible();
+                expect((await audit(page)).filter((p) => p.includes('schedule') || p.includes('scrolls sideways'))).toEqual([]);
+                await card.scrollIntoViewIfNeeded();
+                await shot(page, `silent-taps-b4/pause-flipped-${locale}-${width}`);
+            });
+
+            test('a second voice model download waits in line', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await p.route('**/api/voice/status**', (route) => route.fulfill({ json: statusFor(locale, { models: [
+                        { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: false, size_gb: 0.1 },
+                        { id: 'kokoro-v1', purpose: 'tts', downloaded: false, size_gb: 0.34 },
+                    ] }) }));
+                    await p.route('**/api/voice/models/download', () => {});
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'voice');
+                const rows = dialog.locator('.voice-settings-dl');
+                await rows.first().click();
+                await rows.nth(1).click();
+                await expect(rows.nth(1)).toContainText(translateBare(locale, 'voice.queued'));
+                await expect(rows.nth(1)).toBeDisabled();
+                await rows.nth(1).scrollIntoViewIfNeeded();
+                await insideScreen(rows.nth(1), width);
+                expect(await rows.nth(1).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the label is not cut off').toBe(true);
+                await shot(page, `silent-taps-b4/voice-queued-${locale}-${width}`);
+            });
+
+            test('Keep as it is on Windows words its reason in the interface language', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                    await p.route('**/api/gpu-memory', (route) => route.fulfill({ json: SETUP_GPU }));
+                    await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: { gpu_name: 'Radeon 8060S', npu_detected: true, ram_gb: 128 } }));
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.getByRole('button', { name: /Settings/ }).first().click();
+                const dialog = page.getByRole('dialog');
+                await openSection(dialog, 'setup');
+                await dialog.locator('.settings-setup-row').filter({ hasText: /GPU memory|ذاكرة GPU/ }).click();
+                const keep = dialog.locator('.gpu-presets [role="radio"]').first();
+                await keep.scrollIntoViewIfNeeded();
+                await keep.click();
+                const reason = dialog.locator('.gpu .setup-hint', { hasText: 'AMD Software' });
+                await expect(reason).toBeVisible();
+                expect(stripIsolates((await reason.textContent()) ?? '').startsWith(stripIsolates(translateBare(locale, 'gpu.reason.windows')))).toBe(true);
+                await reason.scrollIntoViewIfNeeded();
+                await insideScreen(reason, width);
+                if (locale === 'ar') expect(await englishSentences(dialog.locator('.gpu'))).toEqual([]);
+                await shot(page, `silent-taps-b4/gpu-windows-reason-${locale}-${width}`);
+            });
+        });
+    }
 }

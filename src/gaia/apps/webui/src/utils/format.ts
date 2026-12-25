@@ -13,6 +13,12 @@ export function middleTruncate(name: string, max = 32): string {
   return `${chars.slice(0, max - tail - 1).join('')}…${chars.slice(-tail).join('')}`;
 }
 
+/** A title cut at its end with "…" once it passes max characters (code points, so an emoji is never split). */
+export function cutAtEnd(text: string, max = 24): string {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+}
+
 /** Format bytes as human-readable size (e.g., "3.2 MB"). */
 export function formatSize(bytes: number): string {
   if (bytes <= 0) return '0 B';

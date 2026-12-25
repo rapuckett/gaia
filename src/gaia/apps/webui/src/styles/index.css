@@ -922,6 +922,11 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 /* ── Small shared pieces ────────────────────────────────────────── */
 .spin { animation: spin var(--duration-spin) var(--ease-linear) infinite; }
 
+/* A busy button keeps its label and its size: the spinner sits over a dimmed label. */
+.btn-busy { position: relative; }
+.btn-busy > .btn-busy-label { opacity: 0.35; transition: opacity var(--duration-fast) var(--ease); }
+.btn-busy > .btn-busy-spinner { position: absolute; inset: 0; margin: auto; pointer-events: none; }
+
 .link-btn {
     color: var(--accent);
     text-decoration: underline;
@@ -1123,6 +1128,13 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 /* A clamped block aligned to its end pushes its "…" past the edge, so these keep their own start. */
 .schedule-card-prompt, .skill-row-desc, .automation-detail, .notification-message {
     text-align: start;
+}
+/* A skill's description sits on the page's start edge, like its name, whichever language it is in. */
+:root[dir="rtl"] .skill-row-desc:dir(ltr) {
+    text-align: right;
+}
+:root:not([dir="rtl"]) .skill-row-desc:dir(rtl) {
+    text-align: left;
 }
 /* Windows: minimize, maximize and close sit at the top right. */
 :root[data-titlebar="overlay"] {

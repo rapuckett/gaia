@@ -243,6 +243,11 @@
     position: relative;
     transition: border-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
+.doc-pill-detaching {
+    opacity: 0.5;
+    transition: opacity var(--duration-fast) var(--ease);
+}
+.doc-pill-detaching .doc-pill-remove { opacity: 1; }
 .doc-pill:hover {
     border-color: var(--accent);
     color: var(--text-primary);
