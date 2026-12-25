@@ -146,6 +146,31 @@ class TestRelayMapsAnswerableConfirmation:
         )
         assert not handler.relay_confirmation_pending()
 
+    def test_a_prompt_the_sidecar_gave_up_on_closes_its_card(self):
+        handler = _relaying_handler(_RecordingProxy())
+        relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        moved_on = {"type": "status", "message": "no longer needs your answer"}
+        relay._dispatch_one(handler, moved_on, GAIA_PROFILE, True)
+
+        _card, closed, said = _drain(handler)
+        assert closed == {
+            "type": "permission_resolved",
+            "confirm_id": "c-1",
+            "approved": False,
+        }
+        assert said["type"] == "status"
+
+    def test_an_answered_prompt_is_not_closed_again(self):
+        handler = _relaying_handler(_RecordingProxy())
+        relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        assert handler.resolve_relay_confirmation(True, "c-1") is True
+        relay._dispatch_one(
+            handler, {"type": "status", "message": "on it"}, GAIA_PROFILE, True
+        )
+        _card, answered, said = _drain(handler)
+        assert (answered["type"], answered["approved"]) == ("permission_resolved", True)
+        assert said["type"] == "status"
+
     def test_a_newer_prompt_closes_the_older_card_first(self):
         proxy = _RecordingProxy()
         handler = _relaying_handler(proxy)

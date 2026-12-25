@@ -2214,7 +2214,8 @@ _QUERY_SSE_RESPONSES = {
         "description": (
             "Server-Sent Events stream (text/event-stream). Each `data:` line is "
             "one canonical event discriminated on `type`: status {message, "
-            "level?, phase?, queue?, retracts_answer?, key?, params?} | token {delta} | "
+            "level?, phase?, queue?, retracts_answer?, "
+            "closes_request?, key?, params?} | token {delta} | "
             "reasoning {delta, retracts_answer?} | "
             "tool_call {tool, args} | tool_result {tool, data, render?} | "
             "context_usage {window, used, ...} | speed {tokens, ms} | "

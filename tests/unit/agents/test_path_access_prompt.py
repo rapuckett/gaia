@@ -16,6 +16,7 @@ from gaia.agents.base.tool_grants import PATH_ACCESS_PROMPT_TOOL, grant_scope
 from gaia.agents.tools.file_io_tools import FileIOToolsMixin
 from gaia.agents.tools.filesystem_tools import FileSystemToolsMixin
 from gaia.security import PathValidator
+from gaia.tool_cancellation import set_tool_cancel_event
 from gaia.ui.sse_handler import SSEOutputHandler
 
 
@@ -681,3 +682,61 @@ def test_every_named_folder_is_granted_when_approved(layout, home):
     assert len(named) == 4
     for folder in named:
         assert "Access denied" not in _browse(agent, folder)
+
+
+@pytest.mark.parametrize("full_access", [False, True])
+def test_a_read_the_agent_gave_up_on_opens_nothing_and_asks_nothing(
+    layout, full_access
+):
+    handler = SSEOutputHandler()
+    handler.auto_approve_gated_tools = handler.full_access = full_access
+    agent = _ReadAgent(layout["scope"], handler)
+    gave_up = threading.Event()
+    gave_up.set()
+    result = []
+
+    def late():
+        set_tool_cancel_event(gave_up)
+        result.append(agent._confirm_path_access(layout["file"]))
+
+    worker = threading.Thread(target=late, daemon=True)
+    worker.start()
+    worker.join(timeout=5)
+
+    assert result == [False]
+    assert handler.event_queue.empty()
+    # Nobody declined it, so the turn may still ask about the same file.
+    assert agent._refused_paths == []
+
+
+def test_a_folder_card_whose_read_is_given_up_on_grants_nothing(layout):
+    handler = SSEOutputHandler()
+    agent = _ReadAgent(layout["scope"], handler)
+    gave_up = threading.Event()
+    allowed = []
+
+    def late():
+        set_tool_cancel_event(gave_up)
+        allowed.append(
+            agent.path_validator.is_path_allowed(str(layout["file"]), prompt_user=True)
+        )
+
+    worker = threading.Thread(target=late, daemon=True)
+    worker.start()
+    deadline = time.monotonic() + 5
+    while handler.waiting_prompt() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    prompt = handler.waiting_prompt()
+    gave_up.set()
+    late_yes = handler.resolve_tool_confirmation(
+        True, always=True, confirm_id=prompt.confirm_id
+    )
+    worker.join(timeout=5)
+
+    assert late_yes is False
+    assert allowed == [False]
+    assert not agent.path_validator.is_path_allowed(
+        str(layout["file"]), prompt_user=False
+    )
+    assert handler.session_grants() == set()
+    assert agent._refused_paths == []

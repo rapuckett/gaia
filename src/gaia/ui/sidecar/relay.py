@@ -450,8 +450,9 @@ def _dispatch_one(
     etype = event.get("type")
     if answers_confirmations:
         older = getattr(handler, "_relay_confirm_id", None)
-        if older and etype == "needs_confirmation":
-            # A newer card takes its place, so the apps close it first.
+        if older:
+            # Any event after a prompt means the sidecar has stopped waiting on
+            # it, so the apps close its card.
             handler._emit(
                 {
                     "type": "permission_resolved",
@@ -459,7 +460,6 @@ def _dispatch_one(
                     "approved": False,
                 }
             )
-        # Any event after a prompt means the sidecar has stopped waiting on it.
         handler.set_relay_confirmation(None)
     # Likewise for a question: the run is parked until it is answered.
     handler.set_relay_question(None)

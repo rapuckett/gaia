@@ -248,7 +248,7 @@ the wire; a receiver applies the §7 unknown-type rule to anything else.
 
 | `type` | Payload | UI effect |
 |---|---|---|
-| `status` | `{message, level?, phase?, words?, chars?, queue?, lines?, retracts_answer?, key?, params?}` (§4.4; the stdio transport adds model fields, §10.3) | progress line / spinner label. `level: "warning"` means the agent is warning the user (for example, configured MCP servers were dropped): show it as a warning, not only as the live line. With `level: "warning"` the event may also carry `key` (a locale message key) and `params` (its string-valued interpolations) so a client renders the warning in its own language, falling back to `message` for a key it does not know. `retracts_answer: true` (phase `answer_restart`) means the reply was cut off and the step starts over: drop the `token` text since the last `tool_call` and show `message` in its place. With phase `answer_check` it means the end-of-turn check is rewriting the answer: drop that text the same way, so the turn shows one answer |
+| `status` | `{message, level?, phase?, words?, chars?, queue?, lines?, retracts_answer?, closes_request?, key?, params?}` (§4.4; the stdio transport adds model fields, §10.3) | progress line / spinner label. `level: "warning"` means the agent is warning the user (for example, configured MCP servers were dropped): show it as a warning, not only as the live line. With `level: "warning"` the event may also carry `key` (a locale message key) and `params` (its string-valued interpolations) so a client renders the warning in its own language, falling back to `message` for a key it does not know. `closes_request` is the `confirm_id` or `request_id` of a card the agent stopped waiting on: take that card down, since an answer no longer reaches anything. `retracts_answer: true` (phase `answer_restart`) means the reply was cut off and the step starts over: drop the `token` text since the last `tool_call` and show `message` in its place. With phase `answer_check` it means the end-of-turn check is rewriting the answer: drop that text the same way, so the turn shows one answer |
 | `token` | `{delta}` | stream assistant text |
 | `reasoning` | `{delta, retracts_answer?}` | stream the model's reasoning, apart from the answer. Sent only when the request asked for it (`reasoning: true`, contract ≥ 2.22); pieces keep their own spacing, so a client joins them as they come. `retracts_answer: true` means the `token` text since the last `tool_call` was this reasoning (a model whose template opened the block sends only `</think>`): drop it from the answer shown so far |
 | `tool_call` | `{tool, args}` | "using tool" card |
@@ -282,6 +282,7 @@ indistinguishable from a dead one.
     "queue":   { "type": "object" },   // with phase "model_queue", §4.4
     "lines":   { "type": "array", "items": { "type": "string" } },  // with phase "command_output", §4.4
     "retracts_answer": { "type": "boolean" },  // with phase "answer_restart" or "answer_check", §4.4
+    "closes_request":  { "type": "string" },   // the confirm_id or request_id whose card closes unanswered
     "key":     { "type": "string" },   // optional, with level "warning": locale key for `message`
     "params":  { "type": "object", "additionalProperties": { "type": "string" } }  // optional, with `key`
   } }

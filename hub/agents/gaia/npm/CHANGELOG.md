@@ -75,6 +75,12 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
 
 ### Fixed
 
+- **An approval that comes too late does nothing.** Once the agent has given up
+  on a tool, the tool no longer asks, its card closes as a no, and a yes or an
+  "Always allow" for it runs and grants nothing. A `status` with the new
+  `closes_request` names the card to take down.
+- **Time spent on an approval or a question no longer counts toward a tool's
+  time limit**, for every tool that asks.
 - **`npx @amd-gaia/gaia` installs the agent GAIA starts.** It downloaded only the
   150 MB Python agent, while GAIA starts `gaiacpp` on Windows x64, Linux x64 and
   Apple-silicon macOS, so setup stopped at "gaiacpp, which is not installed on this

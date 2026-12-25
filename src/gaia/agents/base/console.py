@@ -30,6 +30,7 @@ from gaia.agents.base.write_safety import (
 )
 from gaia.env import child_env
 from gaia.llm.surface_hints import surface_wording
+from gaia.tool_cancellation import tool_cancelled, waiting_for_user
 from gaia.utils.sizes import format_size
 from gaia.utils.terminal_text import sanitize_terminal_text
 
@@ -1157,7 +1158,13 @@ class TerminalConfirmationMixin:
         defaults to **no**. With no interactive terminal (piped stdin, redirected
         stdout, CI, a subprocess host) there is nobody to ask, so the call is
         denied with an actionable message instead of silently approved (#2210).
+
+        A tool the agent has given up on is not asked about, and an answer that
+        comes after that allows nothing.
         """
+        if tool_cancelled():
+            logger.info("Not asking about '%s': its tool was given up on", tool_name)
+            return False
         self._answered_prompt = None
         if self.auto_approve_confirmations_enabled():
             self.log_auto_approval(tool_name)
@@ -1197,12 +1204,20 @@ class TerminalConfirmationMixin:
                 return self.deny_tool_execution(
                     tool_name, unaskable_denial_message(tool_name), unattended=True
                 )
-            answer = self._read_confirmation_answer(
-                scope is not None, scope.label if scope else ""
-            )
+            with waiting_for_user():
+                answer = self._read_confirmation_answer(
+                    scope is not None, scope.label if scope else ""
+                )
         finally:
             self._display("progress resume", self.resume_progress)
 
+        if tool_cancelled():
+            self._display(
+                "late answer notice",
+                print,
+                f"GAIA had stopped waiting for '{tool_name}', so it did not run.",
+            )
+            return False
         if answer is None:
             return self.deny_tool_execution(
                 tool_name, unaskable_denial_message(tool_name), unattended=True

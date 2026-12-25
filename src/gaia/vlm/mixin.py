@@ -247,7 +247,6 @@ class VLMToolsMixin:
         self, provider: Optional[str], path: Path, question: str
     ) -> Optional[bool]:
         """The user's answer to sending an image to *provider*; None when nobody gave one."""
-        from gaia.agents.base.agent import _TOOL_USER_WAIT
         from gaia.agents.base.call_risk import (
             IMAGE_READER_ARG,
             NEEDS_PERSON_ARG,
@@ -277,17 +276,11 @@ class VLMToolsMixin:
         }
         if provider:
             args[IMAGE_READER_ARG] = provider
-        # The tool's time limit doesn't run while the user decides.
         started = time.perf_counter()
-        clock = _TOOL_USER_WAIT.get()
-        if clock is not None:
-            clock.begin()
         try:
             if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
                 return True
         finally:
-            if clock is not None:
-                clock.end()
             self._confirmation_wait_s = (
                 getattr(self, "_confirmation_wait_s", 0.0) or 0.0
             ) + (time.perf_counter() - started)
