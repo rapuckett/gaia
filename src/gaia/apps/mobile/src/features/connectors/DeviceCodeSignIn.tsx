@@ -11,6 +11,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
 import { Button, Ltr, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Check, Copy, ExternalLink } from '@/ui/icons';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const HTTPS = /^https:\/\//i;
 
@@ -23,6 +24,7 @@ export function DeviceCodeSignIn({
     /** Shown before the start button until a code arrives, as the desktop's Connect beside "Sign in with a code". */
     leading?: ReactNode;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { signIn, start, cancel } = useDeviceSignIn(connector);
 
@@ -36,7 +38,7 @@ export function DeviceCodeSignIn({
                 <Stack gap="sm">
                     <Row gap="sm" wrap>
                         {leading}
-                        <ChipButton
+                        <ChipButton locked={pc}
                             label={t.bare('settings.connectors.code')}
                             accessibilityLabel={t('settings.connectors.code')}
                             disabled={signIn.state === 'starting'}

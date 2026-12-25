@@ -7,6 +7,7 @@ import { ScrollView, View } from 'react-native';
 import { MAX_SESSION_TITLE_CHARS } from '@webui/utils/constants';
 
 import { describeErrorWith, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import {
     ActionSheet,
     Button,
@@ -30,7 +31,7 @@ import {
     type ChatHue,
     type ChatIconName,
     type SheetAction,
-    type SheetCloseReason,
+    type SheetCloseReason, LockGroup
 } from '@/ui';
 import { Check, Copy, Hash, Pencil, Pin, PinOff, Trash2 } from '@/ui/icons';
 
@@ -53,6 +54,7 @@ const ICONS = { rename: Pencil, pin: Pin, unpin: PinOff, copyId: Hash, copyTitle
 /** The "⋯" menu and the two steps it opens: the rename field and the delete confirm. */
 export function ChatRowSheets({ target, onTarget, onRename, onChangeIcon, onSetPinned, onDelete, onCopy }: ChatRowSheetsProps) {
     const t = useT();
+    const pc = useNeedsPc();
     const close = () => onTarget(null);
     const row = target?.row;
     if (!row) return null;
@@ -95,6 +97,7 @@ export function ChatRowSheets({ target, onTarget, onRename, onChangeIcon, onSetP
                         icon: Trash2,
                         destructive: true,
                         testID: 'row-delete-confirm',
+                        locked: pc,
                         onPress: () => onDelete(row.id),
                     },
                 ]}
@@ -110,6 +113,7 @@ export function ChatRowSheets({ target, onTarget, onRename, onChangeIcon, onSetP
 function RenameSheet({ row, onClose, onSave }: { row: ChatRow; onClose: () => void; onSave: (title: string) => void }) {
     const t = useT();
     const [draft, setDraft, clearDraft] = useSheetDraft(`chat-rename:${row.id}`, row.title);
+    const pc = useNeedsPc();
     const finish = (reason?: SheetCloseReason) => {
         if (reason !== 'blur') clearDraft();
         onClose();
@@ -122,18 +126,22 @@ function RenameSheet({ row, onClose, onSave }: { row: ChatRow; onClose: () => vo
     return (
         <Sheet open onClose={finish} title={t('row.rename')}>
             <Stack gap="md">
-                <TextField
-                    value={draft}
-                    onChangeText={(text) => setDraft(text.slice(0, MAX_SESSION_TITLE_CHARS))}
-                    accessibilityLabel={t('row.renameAria', { title: row.title })}
-                    returnKeyType="done"
-                    onSubmitEditing={save}
-                    autoFocus
-                />
-                <Row gap="sm" stack>
-                    <Button label={t('row.cancelRename')} variant="secondary" onPress={() => finish()} />
-                    <Button label={t('row.saveName')} onPress={save} />
-                </Row>
+                <LockGroup locked={pc}>
+                    <Stack gap="md">
+                        <TextField locked={pc}
+                            value={draft}
+                            onChangeText={(text) => setDraft(text.slice(0, MAX_SESSION_TITLE_CHARS))}
+                            accessibilityLabel={t('row.renameAria', { title: row.title })}
+                            returnKeyType="done"
+                            onSubmitEditing={save}
+                            autoFocus
+                        />
+                        <Row gap="sm" stack>
+                            <Button label={t('row.cancelRename')} variant="secondary" onPress={() => finish()} />
+                            <Button locked={pc} label={t('row.saveName')} onPress={save} />
+                        </Row>
+                    </Stack>
+                </LockGroup>
             </Stack>
         </Sheet>
     );

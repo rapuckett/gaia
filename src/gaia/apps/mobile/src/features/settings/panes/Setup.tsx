@@ -11,15 +11,18 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { useActiveModel, useGpuMemory, useLocalModels, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
-import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence } from '@/ui';
+import { useWaitsForPc } from '@/state/pcReach';
+import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence, Swap } from '@/ui';
 import { ChevronRight } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
 import type { SectionId } from '../sections';
 import { SettingsAnchor } from '../targets';
 import { chatModelName, detectedLine } from './setup/summary';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface Line {
     label: string;
@@ -31,6 +34,7 @@ interface Line {
 
 /** Everything setup chose, each row jumping to the setting that owns it, and setup again. */
 export default function Setup() {
+    const pc = useNeedsPc();
     const t = useT();
     const router = useRouter();
     const plan = useSetupPlan();
@@ -59,7 +63,10 @@ export default function Setup() {
     // Everything else setup downloaded (search, speech and image models), named so the disk use adds up.
     const others = onThisPc ? (catalog ?? []).filter((e) => e.downloaded && !onThisPc.some((m) => sameModelId(m.id, e.id))) : [];
     const othersGb = others.reduce((sum, e) => sum + (e.full_size_gb ?? 0), 0);
-    const error = plan.error ?? hardware.error;
+    const planError = useReadError(plan.error);
+    const hardwareError = useReadError(hardware.error);
+    const error = planError ?? hardwareError;
+    const away = useWaitsForPc();
     const local = !!active.data?.model && !active.data.remote && active.data.downloaded !== false;
 
     // As on the web: where the split can change, or where reading it failed for a reason Model explains.
@@ -120,51 +127,64 @@ export default function Setup() {
         reopenSetup();
     };
 
+    // Nothing was read, so nothing may be claimed as set up.
+    if (away && !plan.data) {
+        return (
+            <SettingsAnchor name="pane">
+                <Swap keyed="away">
+                    <WaitsForPc />
+                </Swap>
+            </SettingsAnchor>
+        );
+    }
+
     return (
         <SettingsAnchor name="pane">
-            <Stack gap="lg" paddingX="lg" paddingY="md">
-                <Text role="body" tone="secondary">{t('settings.setup.lede')}</Text>
-                <Surface radius="lg" border padding="md">
-                    <Stack gap="sm">
-                        <Stack gap="xs">
-                            <Text role="ui" weight="semibold" accessibilityRole="header">{t(serverDown ? 'settings.setup.serverDown' : chatUnusable ? 'settings.setup.chatUnusable' : 'settings.setup.ready')}</Text>
-                            {chatFailure ? <Text role="label" tone="muted">{chatFailure}</Text> : null}
-                            {chatName && !serverDown && !chatUnusable ? <Text role="label" tone="muted">{t('settings.setup.running', { name: isolate(chatName, 'ltr') })}</Text> : null}
+            <Swap keyed="plan">
+                <Stack gap="lg" paddingX="lg" paddingY="md">
+                    <Text role="body" tone="secondary">{t('settings.setup.lede')}</Text>
+                    <Surface radius="lg" border padding="md">
+                        <Stack gap="sm">
+                            <Stack gap="xs">
+                                <Text role="ui" weight="semibold" accessibilityRole="header">{t(serverDown ? 'settings.setup.serverDown' : chatUnusable ? 'settings.setup.chatUnusable' : 'settings.setup.ready')}</Text>
+                                {chatFailure ? <Text role="label" tone="muted">{chatFailure}</Text> : null}
+                                {chatName && !serverDown && !chatUnusable ? <Text role="label" tone="muted">{t('settings.setup.running', { name: isolate(chatName, 'ltr') })}</Text> : null}
+                            </Stack>
+                            {chatFailure ? (
+                                <Button variant="ghost" size="sm" label={t('model.restore.pick')} onPress={() => openSettings('model', undefined, 'setup', router)} testID="setup-pick-model" />
+                            ) : null}
+                            <Button locked={pc} variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
                         </Stack>
-                        {chatFailure ? (
-                            <Button variant="ghost" size="sm" label={t('model.restore.pick')} onPress={() => openSettings('model', undefined, 'setup', router)} testID="setup-pick-model" />
-                        ) : null}
-                        <Button variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
-                    </Stack>
-                </Surface>
-                {error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /></Presence> : null}
-                {groups.map((g) => (
-                    <Stack key={g.title} gap="xs">
-                        <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{g.title}</Text>
-                        {g.lines.map((l) => {
-                            const to = l.to;
-                            return (
-                                <ListRow
-                                    key={l.label}
-                                    title={l.label}
-                                    subtitle={l.value ?? undefined}
-                                    subtitleLines={3}
-                                    trailing={to ? <Icon icon={ChevronRight} size="sm" tone="muted" /> : undefined}
-                                    onPress={to ? () => openSettings(to.section, to.target, 'setup', router, to.provider) : undefined}
-                                    testID={l.testID}
-                                />
-                            );
-                        })}
-                    </Stack>
-                ))}
-            </Stack>
+                    </Surface>
+                    {error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /></Presence> : null}
+                    {groups.map((g) => (
+                        <Stack key={g.title} gap="xs">
+                            <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{g.title}</Text>
+                            {g.lines.map((l) => {
+                                const to = l.to;
+                                return (
+                                    <ListRow
+                                        key={l.label}
+                                        title={l.label}
+                                        subtitle={l.value ?? undefined}
+                                        subtitleLines={3}
+                                        trailing={to ? <Icon icon={ChevronRight} size="sm" tone="muted" /> : undefined}
+                                        onPress={to ? () => openSettings(to.section, to.target, 'setup', router, to.provider) : undefined}
+                                        testID={l.testID}
+                                    />
+                                );
+                            })}
+                        </Stack>
+                    ))}
+                </Stack>
+            </Swap>
             <Sheet
                 open={asking}
                 onClose={() => setAsking(false)}
                 title={t('settings.setup.confirmTitle')}
                 footer={
                     <Stack gap="sm">
-                        <Button label={t('settings.setup.confirmYes')} full onPress={runAgain} testID="setup-confirm-run" />
+                        <Button locked={pc} label={t('settings.setup.confirmYes')} full onPress={runAgain} testID="setup-confirm-run" />
                         <Button label={t('setup.again.notNow')} variant="secondary" full onPress={() => setAsking(false)} />
                     </Stack>
                 }

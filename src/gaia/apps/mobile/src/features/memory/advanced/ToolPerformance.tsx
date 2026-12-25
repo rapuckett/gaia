@@ -4,7 +4,7 @@
 import { isolate } from '@webui/i18n/registry';
 import { formatDuration, formatRelativeDate, successRateClass, type ToolStat } from '@webui/utils/memoryFormat.core';
 
-import { useT } from '@/i18n/useT';
+import { timeWords, translator, useT } from '@/i18n/useT';
 import { Divider, Row, Stack, Text, type Tone } from '@/ui';
 import { Wrench } from '@/ui/icons';
 
@@ -45,7 +45,7 @@ export function ToolPerformance({ tools }: { tools: ToolStat[] }) {
                                 </Text>
                             </Row>
                             <Text role="caption" tone="muted">
-                                {metric('mem.detail.lastUsed', formatRelativeDate(tool.last_used, t))}
+                                {t.compose((say, code) => say('mobileApp.mem.metric', { label: say('mem.detail.lastUsed'), value: formatRelativeDate(tool.last_used, timeWords(translator(code))) }))}
                             </Text>
                             {tool.last_error ? (
                                 <Text role="caption" tone="danger" dir="auto" numberOfLines={2}>

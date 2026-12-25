@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { useLogSources, type LogSource } from '@/data';
 import { formatSize } from '@webui/utils/format';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { serverText, useT } from '@/i18n/useT';
 import { Divider, Notice, Screen, Select, Stack } from '@/ui';
 import { Archive, FileText } from '@/ui/icons';
@@ -13,6 +14,7 @@ import { SettingsHeader } from '../settings/SettingsHeader';
 import { LogTabs } from './LogTabs';
 import { LogView } from './LogView';
 import { SaveReportAction } from './SaveReportAction';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The PC's logs on the phone: a tab per group, a file picker when a group has several, and the followed log under them. */
 export function LogsScreen({ onBack, active = true, initialSource, initialFollow, initialProblemsOnly }: {
@@ -23,6 +25,7 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
     initialFollow?: boolean;
     initialProblemsOnly?: boolean;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const [source, setSource] = useState<LogSource>(initialSource ?? 'model_server');
     const [seenInitial, setSeenInitial] = useState(initialSource);
@@ -32,17 +35,18 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
     }
     const [picked, setPicked] = useState<{ source: LogSource; file: string } | null>(null);
     const sources = useLogSources(active);
+    const sourcesError = useReadError(sources.error);
     const files = sources.data?.sources.find((s) => s.id === source)?.files ?? [];
     const file = picked?.source === source ? picked.file : (files[0]?.name ?? null);
     return (
         <Screen scroll header={<SettingsHeader title={t('logs.title')} backLabel={t('setup.back')} onBack={onBack} />}>
             <LogTabs value={source} onChange={setSource} />
             <Stack gap="lg" paddingX="lg" paddingY="md">
-                {sources.isError ? (
-                    <Notice tone="warning" message={t('mobileApp.logs.filesFailed')} detail={serverText(sources.error)} testID="log-files-failed" />
+                {sourcesError ? (
+                    <Notice tone="warning" message={t('mobileApp.logs.filesFailed')} detail={serverText(sourcesError)} testID="log-files-failed" />
                 ) : null}
                 {files.length > 1 ? (
-                    <Select
+                    <Select locked={pc}
                         label={t('logs.file')}
                         value={file ?? undefined}
                         onChange={(name) => setPicked({ source, file: name })}

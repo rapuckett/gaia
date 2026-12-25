@@ -18,6 +18,7 @@ import { RotateCcw } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { focusNode } from '../../../setup/setupScroll';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Apply or Done by hand with no size picked: the line above the list, and screen-reader focus on its first card; the first pick clears it. */
 export function useNeedPick() {
@@ -45,6 +46,7 @@ type Outcome = { kind: 'applied'; gb: number | null } | { kind: 'denied' } | { k
  * so the request stays open while someone answers there and `ApproveOnPcNotice` stands in for the button; the web UI's confirm comes first.
  */
 export function GpuChange({ status, target, onNeedPick }: { status: GpuMemoryStatus; target: number | null; onNeedPick?: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const change = useChangeGpuMemory();
@@ -102,7 +104,7 @@ export function GpuChange({ status, target, onNeedPick }: { status: GpuMemorySta
     return (
         <Stack gap="sm" testID="gpu-change">
             {canApply && !changing ? (
-                <Button
+                <Button locked={pc}
                     variant="primary"
                     full
                     label={t(retry ? 'gpu.tryAgain' : 'gpu.apply')}
@@ -113,7 +115,7 @@ export function GpuChange({ status, target, onNeedPick }: { status: GpuMemorySta
                 />
             ) : null}
             {canRevert && !changing ? (
-                <Button
+                <Button locked={pc}
                     variant="secondary"
                     full
                     icon={RotateCcw}

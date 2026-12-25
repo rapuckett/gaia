@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { formatRelativeDate, ROLE_KEYS } from '@webui/utils/memoryFormat.core';
 
 import { useConversationSearch, useMemoryConversation, useMemoryConversations, useSessions } from '@/data';
-import { useT } from '@/i18n/useT';
+import { useT, timeWords } from '@/i18n/useT';
 import { Badge, Card, Row, SearchField, Sheet, Spinner, Stack, Text } from '@/ui';
 import { MessageSquare } from '@/ui/icons';
 
@@ -15,6 +15,7 @@ import { SectionEmpty, SectionTitle } from '../SectionTitle';
 import { SectionFailed } from '../SectionFailed';
 import { ConversationTurns } from './ConversationTurns';
 import { ContentText } from '../../ContentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The web's counts: the sessions listed, and the turns a search returns. */
 const SESSION_LIMIT = 20;
@@ -23,6 +24,7 @@ export const CONVERSATION_SEARCH_DEBOUNCE_MS = 300;
 
 /** The Advanced tab's conversation history: recent sessions, or the turns a search matches; tapping one reads it in a sheet. */
 export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpenChat'>) {
+    const pc = useNeedsPc();
     const t = useT();
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
                                 {turn.content}
                             </ContentText>
                             <Text role="caption" tone="muted">
-                                {formatRelativeDate(turn.timestamp, t)}
+                                {formatRelativeDate(turn.timestamp, timeWords(t))}
                             </Text>
                         </Stack>
                     </Card>
@@ -96,7 +98,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
                                     {t.plural('mem.conv.turns', session.turn_count)}
                                 </Text>
                                 <Text role="caption" tone="muted">
-                                    {`· ${formatRelativeDate(session.last_activity, t)}`}
+                                    {`· ${formatRelativeDate(session.last_activity, timeWords(t))}`}
                                 </Text>
                             </Row>
                         </Stack>
@@ -109,7 +111,7 @@ export function ConversationBrowser({ onOpenChat }: Pick<MemoryPaneProps, 'onOpe
     return (
         <Stack gap="md" testID="memory-conversations">
             <SectionTitle icon={MessageSquare} title={t('mem.conv.title')} note={!searching && recent.data && recent.data.length > 0 ? String(recent.data.length) : undefined} />
-            <SearchField
+            <SearchField locked={pc}
                 value={query}
                 onChangeText={setQuery}
                 placeholder={t.bare('mem.conv.searchPlaceholder')}

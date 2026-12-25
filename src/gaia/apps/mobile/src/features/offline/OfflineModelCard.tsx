@@ -126,6 +126,7 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
 
     const confirmCancel = async () => {
         const ok = await ask({
+local: true,
             title: t('mobileApp.offline.download.cancelTitle'),
             body: [t('mobileApp.offline.download.cancelBody', { done: size(store().models[key].download?.receivedBytes ?? 0) })],
             confirmLabel: t('mobileApp.offline.download.delete'),
@@ -136,6 +137,7 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
     };
     const confirmDelete = async () => {
         const ok = await ask({
+local: true,
             title: t('mobileApp.offline.model.deleteTitle'),
             body: [t('mobileApp.offline.model.deleteBody', { size: size(store().models[key].download?.totalBytes || model.bytes) })],
             confirmLabel: t('mobileApp.offline.download.delete'),

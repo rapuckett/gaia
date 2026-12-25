@@ -14,6 +14,7 @@ import { TrendingUp } from '@/ui/icons';
 
 import { SectionFailed } from './SectionFailed';
 import { SectionEmpty, SectionTitle } from './SectionTitle';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const CHART_HEIGHT = 120;
 
@@ -33,6 +34,7 @@ export interface ActivityChartProps {
 
 /** The web's activity bars, drawn with Views. A tap picks a bar and shows its day below, where the web shows a hover tooltip. */
 export function ActivityChart({ days, onDaysChange, activity, failure }: ActivityChartProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const { colors, radius, space } = useTheme();
     const [pick, setPick] = useState<{ days: number; index: number } | null>(null);
@@ -70,7 +72,7 @@ export function ActivityChart({ days, onDaysChange, activity, failure }: Activit
     return (
         <Stack gap="md" testID="memory-activity">
             <SectionTitle icon={TrendingUp} title={t('mem.activity.title')} />
-            <SegmentedControl
+            <SegmentedControl locked={pc}
                 options={ACTIVITY_RANGES.map((d) => ({ value: String(d), label: t.bare(ACTIVITY_RANGE_LABELS[d]), accessibilityLabel: t(ACTIVITY_RANGE_LABELS[d]) }))}
                 value={String(days)}
                 onChange={(v) => onDaysChange(Number(v))}
