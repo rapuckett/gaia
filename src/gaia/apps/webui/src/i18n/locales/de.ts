@@ -6646,7 +6646,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.leadAdded': "{model} läuft auf {provider}, einem Server, den du hinzugefügt hast. Solange du es nutzt, bekommt {provider}:",
     'mobileApp.cloudConsent.gets.messages': "deine Nachrichten und GAIAs Antworten",
     'mobileApp.cloudConsent.gets.memories': "deine gespeicherten Erinnerungen",
-    'mobileApp.cloudConsent.gets.reads': "alles, was GAIA für dich liest, zum Beispiel Dateien, E-Mails und Webseiten",
+    'mobileApp.cloudConsent.gets.reads': "alles, was GAIA für dich liest, zum Beispiel Dateien, Bilder, E-Mails und Webseiten",
     'mobileApp.cloudConsent.remembered': "Wenn du fortfährst, fragt GAIA auf diesem PC nicht mehr nach {provider}. Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.",
     'mobileApp.cloudConsent.messageOnly': "GAIA fragt bei jeder Nachricht erneut.",
     'mobileApp.cloudConsent.jobOnly': "GAIA fragt jedes Mal erneut, wenn du einen Zeitplan oder ein Ziel startest oder änderst.",

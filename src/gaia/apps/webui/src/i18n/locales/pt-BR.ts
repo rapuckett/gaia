@@ -7209,7 +7209,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.leadAdded': "{model} funciona em {provider}, um servidor que você adicionou. Enquanto você usa esse modelo, {provider} recebe:",
     'mobileApp.cloudConsent.gets.messages': "suas mensagens e as respostas do GAIA",
     'mobileApp.cloudConsent.gets.memories': "suas memórias salvas",
-    'mobileApp.cloudConsent.gets.reads': "tudo o que o GAIA lê para você, como arquivos, e-mails e páginas da web",
+    'mobileApp.cloudConsent.gets.reads': "tudo o que o GAIA lê para você, como arquivos, imagens, e-mails e páginas da web",
     'mobileApp.cloudConsent.remembered': "Se você continuar, o GAIA não vai perguntar de novo sobre {provider} neste PC. Você pode mudar isso em Configurações › Segurança e privacidade.",
     'mobileApp.cloudConsent.messageOnly': "O GAIA pergunta de novo a cada mensagem.",
     'mobileApp.cloudConsent.jobOnly': "O GAIA pergunta de novo sempre que você inicia ou altera um agendamento ou uma meta.",

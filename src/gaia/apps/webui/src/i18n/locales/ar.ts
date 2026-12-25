@@ -7041,7 +7041,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.leadAdded': "يعمل {model} على {provider}، وهو خادم أضفته أنت. ما دمت تستخدمه، يحصل {provider} على:",
     'mobileApp.cloudConsent.gets.messages': "رسائلك وإجابات GAIA",
     'mobileApp.cloudConsent.gets.memories': "ذكرياتك المحفوظة",
-    'mobileApp.cloudConsent.gets.reads': "كل ما يقرؤه GAIA من أجلك، مثل الملفات والبريد الإلكتروني وصفحات الويب",
+    'mobileApp.cloudConsent.gets.reads': "كل ما يقرؤه GAIA من أجلك، مثل الملفات والصور والبريد الإلكتروني وصفحات الويب",
     'mobileApp.cloudConsent.remembered': "إذا تابعت، فلن يسألك GAIA مجددًا عن {provider} على هذا الكمبيوتر. يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.",
     'mobileApp.cloudConsent.messageOnly': "سيسأل GAIA مرة أخرى مع كل رسالة.",
     'mobileApp.cloudConsent.jobOnly': "سيسأل GAIA مرة أخرى في كل مرة تبدأ فيها جدولًا أو هدفًا أو تغيّره.",

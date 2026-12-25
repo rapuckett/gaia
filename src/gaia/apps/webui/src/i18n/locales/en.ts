@@ -7047,7 +7047,7 @@ export const enMessages = {
     'mobileApp.cloudConsent.leadAdded': "{model} runs on {provider}, a server you added. While you use it, {provider} gets:",
     'mobileApp.cloudConsent.gets.messages': "your messages and GAIA's answers",
     'mobileApp.cloudConsent.gets.memories': "your saved memories",
-    'mobileApp.cloudConsent.gets.reads': "anything GAIA reads for you, such as files, email and web pages",
+    'mobileApp.cloudConsent.gets.reads': "anything GAIA reads for you, such as files, images, email and web pages",
     'mobileApp.cloudConsent.remembered': "If you continue, GAIA won't ask again for {provider} on this PC. You can change that in Settings › Safety and privacy.",
     'mobileApp.cloudConsent.messageOnly': "GAIA asks again with each message.",
     'mobileApp.cloudConsent.jobOnly': "GAIA asks again each time you start or change a schedule or goal.",
