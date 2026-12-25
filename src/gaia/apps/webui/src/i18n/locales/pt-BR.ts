@@ -630,6 +630,7 @@ const messages: Messages = {
     'msg.cutOff.toolsRan': 'Antes de parar, ela tinha iniciado estas ferramentas: {tools}.',
     'msg.cutOff.ranCommands': 'O que os comandos dela iniciaram pode ainda estar em execução. Continuar retoma do que ela já fez, e Tentar novamente começa do zero.',
     'request.gaiaUnreachable': 'Não é possível acessar o GAIA agora.',
+    'request.keyRefused': '{name} não aceitou essa chave (nenhum modelo foi encontrado). Verifique a chave e tente novamente.',
     'turnChanges.loadError': 'Não foi possível verificar as alterações de arquivos desta etapa: {error}',
     'turnChanges.label': 'Alterações de arquivos desta etapa',
     'turnChanges.changed.one': '{n} arquivo alterado',

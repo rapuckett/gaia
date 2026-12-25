@@ -630,6 +630,7 @@ const messages: Messages = {
     'msg.cutOff.toolsRan': 'Antes de detenerse, había iniciado estas herramientas: {tools}.',
     'msg.cutOff.ranCommands': 'Lo que iniciaron sus comandos puede seguir en ejecución. Continuar retoma lo que ya hizo, e Intentar de nuevo empieza otra vez.',
     'request.gaiaUnreachable': 'No se puede contactar a GAIA en este momento.',
+    'request.keyRefused': '{name} no aceptó esa clave (no se encontró ningún modelo). Revisa la clave e inténtalo de nuevo.',
     'turnChanges.loadError': 'No se pudieron revisar los cambios de archivos de este turno: {error}',
     'turnChanges.label': 'Cambios de archivos de este turno',
     'turnChanges.changed.one': 'Se cambió {n} archivo',
