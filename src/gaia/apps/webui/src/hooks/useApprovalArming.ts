@@ -10,8 +10,8 @@ export const HELD_BACK_MS = 1500;
 export interface ApprovalArming<D> {
     /** True once the buttons have been still for APPROVAL_ARM_MS. */
     armed: boolean;
-    /** Starts the wait again, e.g. when something the observers can't see moved the buttons. */
-    rearm: () => void;
+    /** Starts the wait again, e.g. when something the observers can't see moved the buttons. `full`: never cut short. */
+    rearm: (full?: boolean) => void;
     /** The decision an early tap pressed, shown pressed until the buttons arm. */
     early: D | null;
     /** Whether the "read it first" caption shows. */
@@ -37,7 +37,7 @@ export function useApprovalArming<D>(
     const [heldBack, setHeldBack] = useState(false);
     const heldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => () => clearTimeout(heldTimer.current), []);
-    const rearmRef = useRef<() => void>(() => {});
+    const rearmRef = useRef<(full?: boolean) => void>(() => {});
     const measure = useRef(buttons);
     const observe = useRef(watched);
     useEffect(() => {
@@ -45,11 +45,14 @@ export function useApprovalArming<D>(
         let where: ButtonsBox | null = null;
         const firstPaint = Date.now();
         let armedOnce = false;
+        // Until then a full wait is owed, whatever restarts it meanwhile.
+        let fullUntil = 0;
         const place = (): ButtonsBox | null => {
             const box = measure.current()?.getBoundingClientRect();
             return box ? { top: box.top, left: box.left, width: box.width, height: box.height } : null;
         };
-        const rearm = () => {
+        const rearm = (full?: boolean) => {
+            if (full) fullUntil = Date.now() + APPROVAL_ARM_MS;
             ready.current = false;
             setArmed(false);
             clearTimeout(timer);
@@ -59,7 +62,7 @@ export function useApprovalArming<D>(
                 armedOnce = true;
                 setArmed(true);
                 setEarly(null);
-            }, armedOnce ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint));
+            }, Math.max(fullUntil - Date.now(), armedOnce ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint)));
         };
         rearmRef.current = rearm;
         // Only an actual move of the buttons restarts the wait.
@@ -75,7 +78,7 @@ export function useApprovalArming<D>(
             resized?.disconnect();
         };
     }, []);
-    const rearm = useCallback(() => rearmRef.current(), []);
+    const rearm = useCallback((full?: boolean) => rearmRef.current(full), []);
     const accepts = useCallback((e: { detail: number }, decision: D) => {
         if (e.detail === 0 || ready.current) return true;
         setEarly(decision);

@@ -178,18 +178,19 @@ type Part =
     | 'consentLine' | 'fileBlock' | 'argsAfter' | 'existsNote' | 'fromRow' | 'lastingPair';
 
 const FULL_ORDER: Part[] = [
-    'cutLine', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock', 'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'realLine',
-    'riskLine', 'codeBlock', 'codeRisk', 'bodyBlock', 'hiddenLine', 'relayedLines', 'relayedRisk', 'factBlock', 'consentLine', 'fileBlock',
+    'cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock',
+    'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock',
     'argsAfter',
 ];
 
-/** A small card: warnings, then who it sends to, then what is approved, then the rest. */
+/** A small card: GAIA's From row, warnings, then who it sends to, then what is approved, then the rest. */
 function smallOrder(listed: boolean): Part[] {
-    const warnings: Part[] = ['cutLine', 'rerunLine', 'autoLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote'];
+    // GAIA's own notes before the text a call or Auto supplies, which can be long.
+    const warnings: Part[] = ['cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine'];
     const approved: Part[] = ['imageBlock', 'commandBlock', 'runBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBlock', 'argsAfter'];
-    const rest: Part[] = ['fromRow', 'relayedLines', 'consentLine'];
+    const rest: Part[] = ['relayedLines', 'consentLine'];
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
-    return [...warnings, 'recipientList', 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
+    return ['fromRow', ...warnings, 'recipientList', 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
 }
 
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
@@ -437,12 +438,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
-    const { more, small, refit } = useCardFit(cardRef);
+    const { more, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
+    // Allow then scrolls with the body, and Deny keeps the row under it.
+    const squeezed = short || scrolls;
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
     const [crowded, setCrowded] = useState(false);
     const actionsRef = useRef<HTMLDivElement>(null);
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
-    const { armed, rearm, early, waitShown, accepts } = useApprovalArming<PermissionDecision>(
+    const { armed, rearm, early: earlyMoved, waitShown: waitMoved, accepts } = useApprovalArming<PermissionDecision>(
         () => actionsRef.current ?? cardRef.current,
         // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
         // queued message) changing size can move the buttons. A fade keeps the card's place; its wrapper is not the column.
@@ -453,6 +456,21 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return [card, above?.classList.contains('presence') ? above.parentElement : above, card?.querySelector('.perm-card-head'), card?.querySelector('.perm-card-actions')];
         },
     );
+    // An answer that scrolls with the card can slide under the pointer while the rows below stay still,
+    // so it waits on its own, from the last scroll or change of what it scrolls with.
+    const scrollWait = useApprovalArming<PermissionDecision>(() => cardRef.current?.querySelector('.perm-card-head'), () => []);
+    const rescrolled = scrollWait.rearm;
+    useEffect(() => {
+        const card = cardRef.current;
+        if (!card) return;
+        const again = () => rescrolled();
+        const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
+        for (const el of card.querySelectorAll('.perm-card-head, .perm-card-text')) sized?.observe(el);
+        card.addEventListener('scroll', again, { capture: true, passive: true });
+        return () => { sized?.disconnect(); card.removeEventListener('scroll', again, { capture: true }); };
+    }, [rescrolled]);
+    const early = earlyMoved ?? scrollWait.early;
+    const waitShown = waitMoved || scrollWait.waitShown;
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
     const cut = cutShort(notification);
     const cutNote = cutNoteKey(notification);
@@ -679,14 +697,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return;
         }
         setCovered(false);
+        const scrolling = decision !== 'deny' && !!e.currentTarget.closest('.perm-card-head, .perm-card[data-scrolls]');
+        if (scrolling && !scrollWait.accepts(e, decision)) return;
         if (!accepts(e, decision)) return;
         void answer(decision);
     };
 
     const expired = remaining !== null && remaining <= 0;
     // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
-    const lineTimer = !crowded && remaining !== null && !expired;
-    const headTimer = crowded && remaining !== null && !expired;
+    const lineTimer = !crowded && !squeezed && remaining !== null && !expired;
+    const headTimer = (crowded || squeezed) && remaining !== null && !expired;
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
         : null;
@@ -735,13 +755,21 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         setCrowded(true);
         rearm();
     }, [crowded, more, rearm]);
-    // The answers change place with the layout, so they wait again.
-    const wasSmall = useRef(small);
-    useEffect(() => {
-        if (wasSmall.current === small) return;
-        wasSmall.current = small;
-        rearm();
-    }, [small, rearm]);
+    // The answers change place with the layout, so they wait again, in full and before the next click.
+    const layout = `${small} ${short} ${scrolls}`;
+    const wasLayout = useRef(layout);
+    useLayoutEffect(() => {
+        if (wasLayout.current === layout) return;
+        wasLayout.current = layout;
+        rearm(true);
+        rescrolled(true);
+    }, [layout, rearm, rescrolled]);
+    // Moving Allow between the row and the body draws it anew, so it takes its focus along.
+    const allowRef = useRef<HTMLButtonElement>(null);
+    const allowFocused = useRef(false);
+    useLayoutEffect(() => {
+        if (allowFocused.current && document.activeElement === document.body) allowRef.current?.focus();
+    }, [squeezed]);
     // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
     useEffect(() => {
         if (!showMore) return;
@@ -978,15 +1006,39 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
         argsAfter, existsNote, fromRow, lastingPair: small && lastingPair,
     };
+    const allowButton = !cut && !expired && (
+        <button
+            ref={allowRef}
+            type="button"
+            className={`perm-btn is-primary${early === 'allow' ? ' is-pressed' : ''}`}
+            onClick={clicked('allow')}
+            onFocus={() => { allowFocused.current = true; }}
+            onBlur={(e) => { if (e.currentTarget.isConnected) allowFocused.current = false; }}
+            disabled={busy}
+            title={asked ? t('prompt.allowOnce') : undefined}
+        >
+            {/* Granting a path lasts for the chat, as the question says. */}
+            {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
+        </button>
+    );
+    // Beside the pinned Deny: how to get to an Allow that is out of view. An early tap's caption takes its place.
+    const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
+    const downHint = squeezed && !expired && (
+        <p className={`perm-card-down${waitShown || downKey ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
+            {waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : ''}
+        </p>
+    );
     return (
         <section
             ref={cardRef}
             tabIndex={-1}
-            className={`perm-card${lineTimer ? '' : ' has-caption-room'}`}
+            className={`perm-card${lineTimer || squeezed ? '' : ' has-caption-room'}`}
             role="alertdialog"
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
             data-compact={small || undefined}
+            data-short={short || undefined}
+            data-scrolls={scrolls || undefined}
             onFocus={showFocused}
         >
             {/* The body: all of it scrolls, above buttons that stay put. */}
@@ -1049,13 +1101,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </div>
                     </Presence>
                     </div>
+                    {squeezed && allowButton}
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
                 </Presence>
             </div>
             {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
-            <Presence show={more} kind="height" className="perm-card-slot">
+            <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
                 <p className="perm-card-scroll is-shown" data-testid="perm-more-below">{t('prompt.scrollFirst')}</p>
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
@@ -1065,18 +1118,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
                 <div className="perm-card-actions" ref={actionsRef}>
-                    {!cut && (
-                        <button
-                            type="button"
-                            className={`perm-btn is-primary${early === 'allow' ? ' is-pressed' : ''}`}
-                            onClick={clicked('allow')}
-                            disabled={busy}
-                            title={asked ? t('prompt.allowOnce') : undefined}
-                        >
-                            {/* Granting a path lasts for the chat, as the question says. */}
-                            {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
-                        </button>
-                    )}
+                    {short && downHint}
+                    {!squeezed && allowButton}
                     {!small && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
@@ -1084,6 +1127,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             )}
             </Swap>
+            {scrolls && downHint}
             {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
             {lineTimer ? (
                 // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
@@ -1101,7 +1145,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <Presence show={covered && !expired} kind="height">
                 <p className="perm-card-wait is-shown" role="status" data-testid="perm-covered">{t('prompt.coveredFirst')}</p>
             </Presence>
-            {!lineTimer && (
+            {!lineTimer && !squeezed && (
                 // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
                 <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
                     <span aria-hidden="true">{t('prompt.armingWait')}</span>

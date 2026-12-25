@@ -564,6 +564,76 @@
     padding-inline-start: 0;
 }
 
+/* GAIA's rows stay well apart from the names a caller chose. */
+.perm-card[data-compact] .perm-card-listed {
+    margin-top: 14px;
+}
+
+.perm-card[data-compact] .perm-card-listed + .perm-card-listed {
+    margin-top: 4px;
+}
+
+/* Too short to pin both answers: Deny keeps the row, beside the way down to Allow at the body's end. */
+.perm-card[data-short],
+.perm-card[data-scrolls] {
+    gap: 2px;
+    padding-block: 3px;
+}
+
+.perm-card[data-short] .perm-card-actions {
+    align-items: center;
+}
+
+.perm-card[data-short] .perm-card-actions .perm-btn {
+    flex: none;
+}
+
+.perm-card-down {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.2;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration) var(--ease), visibility var(--duration);
+}
+
+.perm-card-down.is-shown {
+    visibility: visible;
+    opacity: 1;
+}
+
+.perm-card-actions .perm-card-down {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.perm-card[data-short] [data-more-above] {
+    --fade-top: 6px;
+}
+
+.perm-card[data-short] [data-more-below] {
+    --fade-bottom: 6px;
+}
+
+/* Too short even for that: the card scrolls as one, its heading and the way down staying put. */
+.perm-card[data-scrolls] {
+    overflow-y: auto;
+}
+
+.perm-card[data-scrolls] > .perm-card-head {
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.perm-card[data-scrolls] > .perm-card-down {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg-card);
+    pointer-events: none;
+}
+
 /* The lasting choice and its reach, under what is approved, from the card's start edge. */
 .perm-card-pair {
     display: flex;
@@ -575,6 +645,11 @@
 
 .perm-card-pair .perm-btn {
     justify-content: center;
+}
+
+/* A long draft gives up height to the question: it keeps its text and scrolls in three lines. */
+.input-area:has(.perm-card) .composer-input {
+    max-height: calc(4.5em + 8px);
 }
 
 /* A short window has no height to spare for the transcript's padding while it asks. */
@@ -648,11 +723,6 @@
     inset-inline: 14px;
     visibility: hidden;
     pointer-events: none;
-}
-
-/* One caption at a time: a command's own count gives way to the card's. */
-.perm-card[data-page-hint] .perm-card-below {
-    visibility: hidden;
 }
 
 /* The PC's note of how much it cut: not part of the call, so no "›" and the muted tone. */
