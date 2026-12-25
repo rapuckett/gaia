@@ -2264,9 +2264,9 @@ async def query(request: QueryRequest):
         # Building the agent reads the chat's saved documents again.
         with image_gate(gate):
             return await _start_turn(request, gate)
-    except asyncio.CancelledError:
+    except BaseException:
         if gate is not None:
-            gate.end()  # the setup thread runs on
+            gate.end()  # the setup thread may run on
         raise
 
 
@@ -2715,7 +2715,11 @@ async def _start_turn(
             ),
             image_gate(gate),
         ):
-            _run_agent()
+            try:
+                _run_agent()
+            finally:
+                if gate is not None:
+                    gate.reply_over()
 
     thread = threading.Thread(target=_run_turn, daemon=True)
     try:
@@ -2897,9 +2901,10 @@ async def _start_turn(
                     )
                 )
         finally:
-            # Hanging up before the answer is a stop; after it, indexing may finish.
-            if gate is not None and not replied:
-                gate.end()
+            # Hanging up before the answer is a stop; after it, the document
+            # being indexed may finish.
+            if gate is not None:
+                gate.reply_over() if replied else gate.end()
             # A client that disconnected mid-run should not leave the loop running.
             handler.cancelled.set()
             run.cancel_event.set()

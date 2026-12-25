@@ -17,7 +17,7 @@ from gaiapy import caller_auth  # noqa: E402
 from gaiapy import server as server_mod  # noqa: E402
 from gaiapy import session_registry as sr  # noqa: E402
 
-from gaia.llm.image_gate import images_withheld_from  # noqa: E402
+from gaia.llm.image_gate import images_withheld_from, reading_document  # noqa: E402
 
 CLOUD = "fireworks.qwen3-vl"
 
@@ -29,6 +29,7 @@ class _Agent:
         self._cancel_event = None
         self._tools_registry = {}
         self.withheld: list = []
+        self.documents: list = []
         self.model_id = "chat-model"
         self.settings_changed = False
         self.withheld_when_built = images_withheld_from(CLOUD)
@@ -38,8 +39,13 @@ class _Agent:
 
     def process_query(self, query, max_steps=None):
         self.withheld.append(images_withheld_from(CLOUD))
-        # What indexing left in the background keeps.
+        # What indexing left in the background keeps: one document under way,
+        # and a folder's next file.
         self.background = contextvars.copy_context()
+        self.next_file = contextvars.copy_context()
+        document = reading_document()
+        self.background.run(document.__enter__)
+        self.documents.append((self.background, document))
         return {"answer": "ok"}
 
     def close(self):
@@ -67,6 +73,9 @@ def built(monkeypatch):
             server_mod.build_app(), base_url="http://127.0.0.1:8141"
         ), agents
     finally:
+        for agent in agents:
+            for context, document in agent.documents:
+                context.run(document.__exit__, None, None, None)
         sr.registry.clear()
         server_mod._registry = server_mod._RunRegistry()
         caller_auth.reset()
@@ -169,10 +178,11 @@ def test_a_real_agent_reads_its_saved_documents_under_the_gate(
                 ui_session_id="chat-1", allowed_paths=[str(tmp_path)], silent_mode=True
             )
         )
-        return _Agent()
+        agents.append(_Agent())
+        return agents[-1]
 
+    client, agents = built
     monkeypatch.setattr(sr, "build_session_agent", _build)
-    client, _ = built
     response = _query(client, session_id="chat-1", image_consent=consent)
     assert response.status_code == 200
     assert indexed == [(str(scan.resolve()), None if sent else "Fireworks AI")]
@@ -183,6 +193,20 @@ def test_a_real_agent_reads_its_saved_documents_under_the_gate(
 
 def _withheld_in_the_background(agent):
     return agent.background.run(images_withheld_from, CLOUD)
+
+
+def test_after_the_reply_a_yes_covers_only_the_document_under_way(built):
+    client, agents = built
+    _query(client, session_id="chat-1", image_consent=_asks(CLOUD))
+    assert agents[0].withheld == [None]
+    assert _withheld_in_the_background(agents[0]) is None
+    assert agents[0].next_file.run(images_withheld_from, CLOUD) == "Fireworks AI"
+    assert agents[0].next_file.run(_read_a_document) == "Fireworks AI"
+
+
+def _read_a_document():
+    with reading_document():
+        return images_withheld_from(CLOUD)
 
 
 def test_a_yes_lasts_past_the_reply_until_the_session_ends(built):

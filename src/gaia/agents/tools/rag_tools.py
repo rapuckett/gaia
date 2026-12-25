@@ -49,7 +49,7 @@ from gaia.rag.sdk import (
     text_scripts,
 )
 from gaia.rag.text_units import count_units, split_by_units
-from gaia.tool_cancellation import ToolCancelled, raise_if_cancelled
+from gaia.tool_cancellation import ToolCancelled, raise_if_cancelled, tool_cancelled
 from gaia.upload_names import display_file_name
 from gaia.utils.thread_switching import fast_thread_switching
 
@@ -3390,6 +3390,9 @@ references from the section summaries.
                     files_to_index = [f for f in dir_path.iterdir() if f.is_file()]
 
                 for file_path in files_to_index:
+                    if tool_cancelled() and indexed_files:
+                        self.rebuild_system_prompt()  # these files are indexed
+                    raise_if_cancelled()
                     rel_name = file_path.relative_to(dir_path).as_posix()
                     # A link out of the folder, or a secret in it, is not indexed.
                     if not readable_entry(self, file_path):

@@ -12,7 +12,7 @@ from __future__ import annotations
 import contextvars
 import threading
 from contextlib import contextmanager
-from typing import Callable, Dict, Hashable, Iterator, Optional, Set, Tuple
+from typing import Callable, Dict, Hashable, Iterator, List, Optional, Set, Tuple
 
 from gaia.logger import get_logger
 
@@ -58,7 +58,8 @@ class ImageGate:
 
     Work that outlives the turn, such as indexing a long document, keeps the
     gate and passes it before each image. So a yes stops counting once the
-    choice of reader changes, and nothing is allowed after :meth:`end`.
+    choice of reader changes, covers one document at most after
+    :meth:`reply_over`, and nothing after :meth:`end`.
     """
 
     def __init__(
@@ -78,6 +79,11 @@ class ImageGate:
         self._choice = choice
         self._ended = ended
         self._over = threading.Event()
+        #: The documents being indexed, in the order they started.
+        self._reading: List[object] = []
+        self._replied = False
+        #: The one document that may finish once the reply is over.
+        self._may_finish: Optional[object] = None
         #: Each model the user said yes to, and the choice in force then.
         self._allowed: Dict[str, Hashable] = {}
         #: Models whose yes ended with a changed choice: only a new answer counts.
@@ -103,8 +109,35 @@ class ImageGate:
         """No more images leave this PC, whatever was allowed."""
         self._over.set()
 
+    def reply_over(self) -> None:
+        """The turn's run ended: a yes now covers only the document that started
+        first of those being indexed, until it is done."""
+        with self._yes_lock:
+            if not self._replied:
+                self._replied = True
+                self._may_finish = self._reading[0] if self._reading else None
+
+    @contextmanager
+    def reading_document(self) -> Iterator[None]:
+        """Mark what this context sends as pages of one document."""
+        document = object()
+        with self._yes_lock:
+            self._reading.append(document)
+        token = _DOCUMENT.set(document)
+        try:
+            yield
+        finally:
+            _DOCUMENT.reset(token)
+            with self._yes_lock:
+                self._reading.remove(document)
+
     def _has_ended(self) -> bool:
-        return self._over.is_set() or self._ended()
+        if self._over.is_set() or self._ended():
+            return True
+        with self._yes_lock:
+            return self._replied and (
+                self._may_finish is None or _DOCUMENT.get() is not self._may_finish
+            )
 
     def _said_yes(self, model: str) -> bool:
         with self._yes_lock:
@@ -157,7 +190,7 @@ class ImageGate:
             if who is None:
                 return None
             if self._has_ended():
-                return "This reply was stopped, so this image was not read."
+                return "This reply is over or was stopped, so this image was not read."
             if self._refusal is None:
                 asked_under = self._choice()
                 answer = question(None if who == UNPLACED_READER else who)
@@ -177,6 +210,10 @@ class ImageGate:
             return self._refusal
 
 
+#: The document whose pages this context is reading, if any.
+_DOCUMENT: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar(
+    "gaia_image_gate_document", default=None
+)
 _GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
     "gaia_image_gate", default=None
 )
@@ -202,3 +239,14 @@ def images_withheld_from(
     """Who this turn may not send an image to through *model*, or None if it may."""
     gate = _GATE.get()
     return gate.withheld_from(model, base_url) if gate is not None else None
+
+
+@contextmanager
+def reading_document() -> Iterator[None]:
+    """Hold this over indexing one document, so its pages are told from another's."""
+    gate = _GATE.get()
+    if gate is None:
+        yield
+        return
+    with gate.reading_document():
+        yield

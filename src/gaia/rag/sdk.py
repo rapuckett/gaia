@@ -39,7 +39,7 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import images_withheld_from
+from gaia.llm.image_gate import images_withheld_from, reading_document
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -1240,8 +1240,8 @@ class RAGSDK:
         """How to get images read: a download, or why it can't happen on the NPU."""
         if withheld_from:
             return (
-                f"{lead}index it from a chat on the PC: nobody allowed sending "
-                f"images to {withheld_from} in this reply"
+                f"{lead}index it from a chat on the PC: a reply started from a "
+                f"phone had no permission to send its images to {withheld_from}"
             )
         if self.config.vlm_model is None:
             return f"{lead}images aren't read here: {self._vision_off()}"
@@ -3501,9 +3501,9 @@ These positions indicate where to split the text."""
         withheld_from = images_withheld_from(model, vlm.base_url)
         if withheld_from:
             raise ImageExtractionError(
-                f"Cannot index image {file_name}: nobody allowed sending images to "
-                f"{withheld_from} in this reply, which was started from a phone. "
-                "Index it from a chat on the PC."
+                f"Cannot index image {file_name}: a reply started from a phone had "
+                f"no permission to send it to {withheld_from}. Index it from a chat "
+                "on the PC, or once that is allowed in a new reply."
             )
 
         if self.config.show_stats:
@@ -4647,7 +4647,10 @@ These positions indicate where to split the text."""
         previous = getattr(_HEARTBEAT, "fn", None)
         _HEARTBEAT.fn = heartbeat
         try:
-            stats = self._index_document(file_path, progress_callback, wait_callback)
+            with reading_document():
+                stats = self._index_document(
+                    file_path, progress_callback, wait_callback
+                )
         finally:
             _HEARTBEAT.fn = previous
         if display_name:

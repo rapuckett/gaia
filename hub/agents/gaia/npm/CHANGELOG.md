@@ -20,9 +20,9 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   `/query` takes `image_consent`. With `required: true`, the agent asks before an
   image goes to a model not proven to run on this PC (`needs_confirmation`,
   `send_image_to_cloud`), and leaves images in documents unread without a yes,
-  also when it reads a chat's saved documents again. A yes ends with a cancel,
-  the session or a change of model, even for a document still being indexed.
-  Without the field nothing changes.
+  also when it reads a chat's saved documents again. After the reply,
+  a yes covers only the one document it was already reading, until a cancel, the
+  session's end or a change of model. Without the field nothing changes.
 - **The agent can change its own voice settings.** A new tool,
   `set_voice_setting`, changes the voice, speed, volume, captions, chime or wake
   word when the user asks ("use a different voice", "speak slower"). It
