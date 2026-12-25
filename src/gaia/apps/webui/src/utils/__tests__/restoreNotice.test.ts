@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { restoreFailedText, restoreReasonText } from '../restoreNotice';
+import { restoreFailedText } from '../restoreNotice';
 
 const ar = translator('ar');
 const en = translator('en');
@@ -61,18 +61,5 @@ describe('failed restore banner', () => {
     it('shows a line it has no parts for as sent, left to right', () => {
         const message = 'Your last model was not restored: config.json is not valid JSON. Pick a model.';
         expect(restoreFailedText(ar, { message })).toBe(`⁦${message}⁩`);
-    });
-});
-
-describe('the reason on its own', () => {
-    it('is worded in the chosen language', () => {
-        expect(restoreReasonText(en, noKey)).toBe(noKey.reason);
-        expect(stripIsolates(restoreReasonText(ar, noKey)!)).toContain('لا يوجد له مفتاح صالح');
-    });
-
-    it('is null for words that do not match the code, or with no code', () => {
-        expect(restoreReasonText(ar, { reason: 'something else', reasonCode: 'no_key' })).toBeNull();
-        expect(restoreReasonText(ar, { reason: noKey.reason, reasonCode: null })).toBeNull();
-        expect(restoreReasonText(ar, {})).toBeNull();
     });
 });

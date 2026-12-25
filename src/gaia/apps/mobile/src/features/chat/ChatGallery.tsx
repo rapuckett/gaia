@@ -10,6 +10,7 @@ import { GaiaApiError, GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/
 import { createFakeClient, harnessIn } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { FAILED_RESTORE } from '@/features/model/devScenes';
+import { LOST_ACTIVE } from '@/features/model/lostScene';
 import { jumpToMessage } from './messages/jumpToMessage';
 import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { failureOf, queueUnsent, useComposerQueueStore } from '@/features/composer/composerQueue';
@@ -44,10 +45,10 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
  * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
  * `long-chat`: many answered questions and no card, so the older ones fade out under the header (`#scroll=transcript:<px>`, `&fontScale=`).
- * `moved-model`: a failed restore and a model GAIA moved, so both notices stand above the message box.
+ * `moved-model`: a model GAIA moved. `restore-failed`: the same with a restore that failed, which shows alone. `lost-model`: the longest of them, a chosen cloud model that is gone.
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -296,7 +297,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown') writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
         writeTurn('dev', {
@@ -335,7 +336,7 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
         const base = createFakeClient({
             sessions: [state === 'empty-retired' ? { ...SESSION, agent_type: 'chat' } : state === 'long-title' ? { ...SESSION, title: 'Quarterly planning review notes' } : SESSION],
             ...(WAITING_IN[state] ? { status: STARTING } : {}),
-            activeModel: model === 'none' ? undefined : state === 'moved-model' ? { ...ACTIVE_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { ...FAILED_RESTORE, moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } : ACTIVE_MODEL,
+            activeModel: model === 'none' ? undefined : state === 'lost-model' ? { ...LOST_ACTIVE, restore: { status: 'none' as const, message: null } } : state === 'moved-model' || state === 'restore-failed' ? { ...ACTIVE_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { ...(state === 'restore-failed' ? FAILED_RESTORE : { status: 'none' as const, message: null }), moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } : ACTIVE_MODEL,
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
             messages: { dev: state.startsWith('permission-') || state === 'long-chat' ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state === 'failed-no-retry-unknown' ? [FIXTURES.short.messages[0]!, NO_RETRY_UNKNOWN_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
             ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),

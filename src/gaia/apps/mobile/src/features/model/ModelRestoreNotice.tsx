@@ -1,10 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-import { isolate, keepTogether } from '@webui/i18n/registry';
-import { restoreFailedText, restoreReasonText } from '@webui/utils/restoreNotice';
+import { isMessageKey, isolate, keepTogether } from '@webui/i18n/registry';
+import { restoreFailedText } from '@webui/utils/restoreNotice';
 
 import { useActiveModel } from '@/data';
 import { useRunModeSheet } from '@/features/composer/RunModeChip';
@@ -22,7 +22,16 @@ const RECHECKS = 24;
 const dismissedThisLaunch = new Set<string>();
 
 /** What the PC said (`holdOk` keeps the success notice up, for the dev gallery's scene). about putting the saved model back: news for a moment when it worked, a way to pick another when it did not. */
-export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdOk = false }: { onPick?: () => void; holdOk?: boolean }) {
+export function ModelRestoreNotice({
+    onPick = () => openSettings('model'),
+    holdOk = false,
+    then,
+}: {
+    onPick?: () => void;
+    holdOk?: boolean;
+    /** What follows, told whether this notice is up. */
+    then?: (shown: boolean) => ReactNode;
+}) {
     const t = useT();
     const active = useActiveModel();
     const restore = active.data?.restore;
@@ -38,7 +47,9 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
     const failed = restore?.status === 'failed';
     const sentence = failed ? t('mobileApp.model.restoreFailed') : ok && name ? t('mobileApp.model.restored', { name: keepTogether(name) }) : message;
     const why = failed && restore?.reason_code !== 'config_error' ? restore?.reason : undefined;
-    const worded = why ? restoreReasonText(t, { reason: why, reasonCode: restore?.reason_code }) : null;
+    // Our own sentence for a code we know; the desktop's reason words are written to sit inside a longer one.
+    const reasonKey = `mobileApp.model.restoreReason.${restore?.reason_code}`;
+    const worded = why && isMessageKey(reasonKey) ? t(reasonKey) : null;
     const detail = why
         ? worded ? undefined : isolate(why, 'ltr')
         : failed && message ? restoreFailedText(t, { message, reason: restore?.reason, reasonCode: restore?.reason_code }) : undefined;
@@ -89,6 +100,7 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
                 </Notice>
             ) : null}
         </Presence>
+        {then?.(show)}
         {menu.sheet}
         </>
     );

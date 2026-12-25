@@ -24,7 +24,7 @@ const MONO_ADVANCE = 0.62;
  * The PC moved the saved model off one its provider is retiring. Closing this is remembered
  * on this phone, per PC and move; the desktop keeps its own.
  */
-export function RetiredModelNotice() {
+export function RetiredModelNotice({ held = false }: { /** Another model notice is up: this one waits. */ held?: boolean }) {
     const t = useT();
     const active = useActiveModel().data;
     const restore = active?.restore;
@@ -55,7 +55,7 @@ export function RetiredModelNotice() {
             stale = true;
         };
     }, [key, move]);
-    const show = !!move && seen?.key === key && seen.move !== move;
+    const show = !held && !!move && seen?.key === key && seen.move !== move;
     const dismiss = () => {
         setSeen({ key, move });
         if (move) appStorage.setItem(key, move).catch((err: unknown) => console.warn('Could not remember that the retired model notice was closed', err));
