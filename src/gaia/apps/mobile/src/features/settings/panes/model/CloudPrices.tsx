@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { priceSourceLine } from '@webui/utils/priceSource.core';
+
 import { useCloudPrices } from '@/data';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
@@ -46,7 +48,7 @@ export function CloudPrices({ provider }: { provider: string }) {
                 </Stack>
             ))}
             <Text role="caption" tone="muted">{t('settings.price.payProvider')}</Text>
-            {list.source ? <Text role="caption" tone="muted" dir="ltr">{list.source}</Text> : null}
+            {list.source ? <Text role="caption" tone="muted">{priceSourceLine(list.source, provider, t)}</Text> : null}
         </Stack>
     );
 }
