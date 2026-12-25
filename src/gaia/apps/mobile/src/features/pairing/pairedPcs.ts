@@ -14,6 +14,7 @@ import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
 import { usePickLoadStore } from '@/state/pickLoad';
+import { useRouteNoticeStore } from '@/state/routeNotice';
 import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
@@ -54,6 +55,7 @@ export function useDropPcDataOnChange(): void {
                 useChatAlertBannerStore.getState().dismiss();
                 clearNotifications();
                 usePickLoadStore.getState().clear();
+                useRouteNoticeStore.getState().dismiss();
             }),
         [queryClient],
     );

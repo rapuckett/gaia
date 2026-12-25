@@ -121,6 +121,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/devices/devicePrompts.ts': ['tooSoonTimers', 'each only ends a "too soon" note'],
     'features/diagnostics/diagLog.ts': ['lines store loading saveTimer watchingAppState saveProblem', 'the log skips the demo'],
     'features/model/ModelRestoreNotice.tsx': ['dismissedThisLaunch', "a PC's own notices, closed; the demo has none"],
+    'features/nav/openedChat.ts': ['opened', 'the id of the open chat and whose it is, so the other side is never asked for it'],
     'features/nav/settingsReturn.tsx': ['outside within', 'forgetSettingsReturn, both ways'],
     'features/offline/eval/evalRunner.ts': ['session nextId', 'on-device chat is hidden in the demo'],
     'features/offline/modelFiles.ts': ['smallOffered', 'on-device chat is hidden in the demo'],
