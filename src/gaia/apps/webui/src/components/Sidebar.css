@@ -491,9 +491,7 @@
     font-weight: var(--fw-text);
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 /* dir="auto" gives each title and snippet its own text order, so the fade lands at the
  * end of its own text. The row, not the text, decides the side it sits on. */
@@ -524,8 +522,7 @@
 
 /* The title settles with its icon. */
 .sb-row.is-arriving .sb-row-title {
-    animation: fade-cut-inline both, sb-title-in var(--duration-slow) var(--ease-in-out);
-    animation-timeline: scroll(self inline), auto;
+    animation: sb-title-in var(--duration-slow) var(--ease-in-out);
 }
 
 @keyframes sb-title-in { from { opacity: 0.2; } to { opacity: 1; } }
@@ -982,9 +979,7 @@ html[dir='rtl'] .sb-row-menu-id {
 .sb-location-name {
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 
 .sb-location:hover {

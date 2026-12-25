@@ -3,6 +3,7 @@
 
 /** Environment (#5276): where the chat runs and what it may touch, each change sent to the backend. */
 
+import { nameOf } from '../../../test/names';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnvironmentSection } from '../EnvironmentSection';
@@ -187,7 +188,7 @@ describe('Can read and write', () => {
     it('shows a document the turn indexed once the reply ends, without a reload', async () => {
         const { rerender } = render(<EnvironmentSection sessionId={SID} busy={false} />);
         await screen.findByRole('list');
-        expect(screen.queryByText('outside.md')).toBeNull();
+        expect(screen.queryByText(nameOf('outside.md'))).toBeNull();
 
         mocked.getEnvironment.mockResolvedValue({
             ...ENV,
@@ -196,7 +197,7 @@ describe('Can read and write', () => {
         rerender(<EnvironmentSection sessionId={SID} busy />);
         rerender(<EnvironmentSection sessionId={SID} busy={false} />);
 
-        expect(await screen.findByText('outside.md')).toBeInTheDocument();
+        expect(await screen.findByText(nameOf('outside.md'))).toBeInTheDocument();
     });
 
     it('lists folders first, with where each came from', async () => {
@@ -224,7 +225,7 @@ describe('Can read and write', () => {
     it('leaves the chat\'s documents to their own section when asked to', async () => {
         render(<EnvironmentSection sessionId={SID} busy={false} hideDocuments />);
         await screen.findByText('project');
-        expect(screen.queryByText('report.pdf')).not.toBeInTheDocument();
+        expect(screen.queryByText(nameOf('report.pdf'))).not.toBeInTheDocument();
     });
 });
 
@@ -277,7 +278,7 @@ describe('rows that show only when they apply', () => {
         });
         render(<EnvironmentSection sessionId={SID} busy={false} />);
         const row = (await screen.findAllByRole('listitem'))[0];
-        expect(within(row).getByText('outside.md')).toHaveAttribute('title', copy);
+        expect(within(row).getByText(nameOf('outside.md'))).toHaveAttribute('title', copy);
         expect(within(row).queryByText('6bebd6da81b2_outside.md')).not.toBeInTheDocument();
     });
 
@@ -415,7 +416,7 @@ describe('rows that show only when they apply', () => {
 
     it('offers no Remove for an attached document; it leaves through the document bar', async () => {
         render(<EnvironmentSection sessionId={SID} busy={false} />);
-        await screen.findByText('report.pdf');
+        await screen.findByText(nameOf('report.pdf'));
         expect(screen.queryByRole('button', { name: /report\.pdf/ })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Remove C:\\Users\\me\\project from this chat' })).toBeInTheDocument();
     });

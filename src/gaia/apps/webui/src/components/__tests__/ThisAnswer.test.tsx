@@ -3,6 +3,7 @@
 
 /** "This answer" in the session panel: sources, files, and where the turn's data went (#5222). */
 
+import { nameOf } from '../../test/names';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FILES_SHOWN, FILE_RECHECK_MS, ThisAnswer, liveDataFailed } from '../SideRail';
@@ -160,7 +161,7 @@ describe('ThisAnswer', () => {
         render(<Host messages={turn(summary({
             documents: [{ name: 'kestrel-plan.pdf', path: 'C:/u/uploads/f27f.pdf', pages: [1, 2], passages: 3 }],
         }))} />);
-        expect(screen.getByText('kestrel-plan.pdf')).toBeInTheDocument();
+        expect(screen.getByText(nameOf('kestrel-plan.pdf'))).toBeInTheDocument();
         expect(screen.getByText('pp. 1, 2 · 3 passages')).toBeInTheDocument();
         expect(screen.queryByText(/f27f/)).not.toBeInTheDocument();
         expect(screen.getByText('Read on this PC and stayed here.')).toBeInTheDocument();
@@ -275,7 +276,7 @@ describe('an answer that made many files', () => {
     it('lists the first of them and the rest on request, so the panel and the answer agree', () => {
         const files = Array.from({ length: 45 }, (_, i) => ({ path: `/w/icon-${i}.svg`, name: `icon-${i}.svg`, openable: false, mtime: 1 }));
         render(<Host messages={turn(summary({ files }))} />);
-        const rows = () => within(rail()).getAllByText(/^icon-/).length;
+        const rows = () => rail().querySelectorAll('.side-rail-name').length;
         expect(rows()).toBe(FILES_SHOWN);
         fireEvent.click(within(rail()).getByRole('button', { name: `Show ${45 - FILES_SHOWN} more` }));
         expect(rows()).toBe(45);

@@ -4,6 +4,7 @@
 // Pins what the shell sends when a chat starts, when it shows first-run setup,
 // and which sidebar destination is open.
 
+import { nameOf } from '../test/names';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -764,10 +765,10 @@ describe('New chat right after sending a first message', () => {
         expect(input).not.toBeNull();
         const file = new File(['item,count\napples,3\n'], 'sample.csv', { type: 'text/csv' });
         await userEvent.upload(input, file);
-        expect(await screen.findByText('sample.csv')).toBeInTheDocument();
+        expect(await screen.findByText(nameOf('sample.csv'))).toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', { name: 'New chat' }));
-        await waitFor(() => expect(screen.queryByText('sample.csv')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByText(nameOf('sample.csv'))).not.toBeInTheDocument());
     });
 });
 

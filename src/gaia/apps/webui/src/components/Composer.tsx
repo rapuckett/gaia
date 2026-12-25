@@ -8,7 +8,7 @@ import { useDictation } from '../hooks/useDictation';
 import { ElementChips, useElementChipsBlock, useTooManyChips } from './browser-pane/ElementChip';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useT } from '../i18n/useT';
-import { middleTruncate } from '../utils/format';
+import { SplitName } from './SplitName';
 import { isVideoFile } from '../utils/mediaFiles';
 import { isEditLastKey } from '../utils/editLast';
 import { MAX_MESSAGE_CHARS } from '../utils/messageLimits';
@@ -362,7 +362,7 @@ export function Composer({
                             {a.isImage && a.url
                                 ? <img src={a.url} alt="" title={a.name} className="composer-attachment-thumb" />
                                 : <Icon size={14} aria-hidden="true" />}
-                            <span className="composer-attachment-name" title={a.name} dir="ltr">{middleTruncate(a.name)}</span>
+                            <SplitName className="composer-attachment-name" name={a.name} title={a.name} />
                             {a.uploading && (
                                 <span className="composer-attachment-state">
                                     {a.progress === undefined

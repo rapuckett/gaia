@@ -48,7 +48,7 @@ export function BrowserToolbar({ pane, api, onClosePane, addressRef, onOpenChrom
                             >
                                 {tab.loading && <span className="bp-tab-spinner" aria-hidden="true" />}
                                 {tab.control === 'private' && <Lock size={11} aria-label={t('browserPane.private')} />}
-                                <span>{tab.title || tab.url || t('browserPane.newTab')}</span>
+                                <span data-cut="name">{tab.title || tab.url || t('browserPane.newTab')}</span>
                             </button>
                             <button
                                 type="button"

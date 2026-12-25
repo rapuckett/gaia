@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { nameOf } from '../../test/names';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +43,7 @@ describe('Composer with an Arabic-named file', () => {
         render(<Harness />);
         fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], name, { type: 'text/plain' })] } });
 
-        expect(await screen.findByText(name)).toHaveAttribute('dir', 'ltr');
+        expect(await screen.findByText(nameOf(name))).toHaveAttribute('dir', 'ltr');
     });
 
     it('links the Arabic name to its encoded file', async () => {

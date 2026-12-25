@@ -135,7 +135,7 @@ function ToolList({ sessionId, busy }: AgentInfoSectionProps) {
                             <ul className="sp-list">
                                 {group.map((tool) => (
                                     <li key={tool.name} className="sp-tool">
-                                        <code className="sp-item-name" dir="ltr">{tool.name}</code>
+                                        <code className="sp-item-name" dir="ltr" data-cut="name">{tool.name}</code>
                                         {tool.description && (
                                             <span className="sp-meta" title={tool.description}>{firstLine(tool.description)}</span>
                                         )}

@@ -3,6 +3,7 @@
 
 /** A file GAIA couldn't read is not attached by a drop on the chat or by the file browser either (#7417). */
 
+import { nameOf } from '../../test/names';
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileBrowser } from '../FileBrowser';
@@ -61,7 +62,7 @@ describe('a dropped file GAIA could not read', () => {
 describe('a file the file browser adds that GAIA could not read', () => {
     async function addBroken() {
         render(<FileBrowser onStartChat={vi.fn()} />);
-        const row = (await screen.findByText('broken.pdf')).closest('.fb-entry') as HTMLElement;
+        const row = (await screen.findByText(nameOf('broken.pdf'))).closest('.fb-entry') as HTMLElement;
         fireEvent.click(within(row).getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: /Add to library/i }));
         await waitFor(() => expect(mockedApi.uploadDocumentByPath).toHaveBeenCalled());
