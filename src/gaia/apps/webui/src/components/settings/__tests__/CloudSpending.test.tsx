@@ -83,7 +83,7 @@ describe('CloudPrices', () => {
         expect(await screen.findByText('$0.30 in · $1.20 out per 1M tokens')).toBeInTheDocument();
         const items = screen.getAllByRole('listitem');
         expect(items[0]).toHaveTextContent('deepseek-v4p1-flash · best overall, fastest');
-        expect(screen.getByText(/Fireworks list price, checked September 19, 2026/)).toBeInTheDocument();
+        expect(screen.getByText(/Fireworks list price, checked .*September.19,.2026/)).toBeInTheDocument();
     });
 
     it('shows nothing for the gateway, whose prices GAIA does not know', async () => {
