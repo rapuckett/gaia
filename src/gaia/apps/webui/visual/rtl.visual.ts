@@ -19943,13 +19943,16 @@ const inkSide = (page: Page, shot: Buffer): Promise<'left' | 'right' | null> => 
     const g = c.getContext('2d')!;
     g.drawImage(img, 0, 0);
     const px = g.getImageData(0, 0, c.width, c.height).data;
-    const inset = 4;
-    const bg = [px[(inset * c.width + inset) * 4], px[(inset * c.width + inset) * 4 + 1], px[(inset * c.width + inset) * 4 + 2]];
+    // Stay inside the border and its rounded corners: scan the middle band, clear of the edges.
+    const inset = Math.min(24, Math.floor(c.width / 8));
+    const rows = [Math.floor(c.height * 0.3), Math.ceil(c.height * 0.7)];
+    const at = (x: number, y: number) => (y * c.width + x) * 4;
+    const bg = [px[at(inset, rows[0])], px[at(inset, rows[0]) + 1], px[at(inset, rows[0]) + 2]];
     let left = -1;
     let right = -1;
     for (let x = inset; x < c.width - inset; x++) {
-        for (let y = inset; y < c.height - inset; y++) {
-            const i = (y * c.width + x) * 4;
+        for (let y = rows[0]; y <= rows[1]; y++) {
+            const i = at(x, y);
             if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 40) { if (left < 0) left = x; right = x; break; }
         }
     }
