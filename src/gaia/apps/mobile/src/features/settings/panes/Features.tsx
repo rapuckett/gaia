@@ -9,13 +9,14 @@ import { overridesFor, partReasons } from '@webui/utils/harnessParts.core';
 import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
 import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const MODES: HarnessModeId[] = ['light', 'balanced', 'full'];
 
@@ -77,6 +78,7 @@ type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: bool
 
 /** Settings › Features: Automatic, Light, Balanced or Full, and each part on its own. */
 export default function Features() {
+    const pc = useNeedsPc();
     const t = useT();
     const harness = useHarness();
     const update = useUpdateHarness();
@@ -85,8 +87,9 @@ export default function Features() {
     const [customizeOpen, setCustomizeOpen] = useState<boolean | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const view = harness.data;
+    const loadError = useReadError(harness.error);
 
-    if (harness.error && !view) {
+    if (loadError && !view) {
         if (isPcRefusal(harness.error)) {
             return (
                 <Stack gap="lg" padding="lg">
@@ -168,7 +171,7 @@ export default function Features() {
             </Text>
             {view.busy ? <Presence show kind="height"><Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /></Presence> : null}
             <Card>
-                <ChoiceList
+                <ChoiceList locked={pc}
                     accessibilityLabel={t('features.modesLabel')}
                     value={pendingMode ?? (view.auto ? 'auto' : view.mode)}
                     options={[
@@ -189,14 +192,14 @@ export default function Features() {
                         {t('features.customizedFrom', { mode: modeName })}
                     </Text>
                     <Row>
-                        <SmallButton variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} }, { mode: target })} testID="features-reset" />
+                        <SmallButton locked={pc} variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} }, { mode: target })} testID="features-reset" />
                     </Row>
                 </Stack>
             ) : null}
             <Disclosure title={t('features.customize')} open={customizeOpen ?? customized} onToggle={() => setCustomizeOpen(!(customizeOpen ?? customized))} boxed testID="features-customize" headerTestID="features-customize-toggle">
                 <Stack gap="md">
                     {view.part_ids.map((part) => (
-                        <Switch
+                        <Switch locked={pc}
                             key={part}
                             label={t(`features.part.${part}.name`)}
                             description={partNote(part)}

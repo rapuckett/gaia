@@ -9,6 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { isolate } from '@webui/i18n/registry';
 import { translator } from '@webui/i18n/translator';
 
+import type { GaiaClient } from '@/api/client.types';
+import { GaiaConsentDeclinedError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
@@ -21,9 +23,9 @@ const t = translator('en');
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 
-function mount(onAsk: (prompt: string) => boolean, scene: 'folder' | 'askPartial' = 'folder') {
+function mount(onAsk: (prompt: string) => boolean, scene: 'folder' | 'askPartial' = 'folder', change: Partial<GaiaClient> = {}) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const client = fileBrowserScene(scene);
+    const client = { ...fileBrowserScene(scene), ...change };
     const wrap = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
@@ -59,6 +61,27 @@ describeNative('FileBrowserScreen selection bar', () => {
         await mount(onAsk, 'askPartial');
         expect(await screen.findByText(t.plural('fileBrowser.someFailed', 1))).toBeTruthy();
         expect(onAsk).toHaveBeenCalledWith(t('mobileApp.files.askOne', { name: 'q3-board.pdf' }));
+    });
+
+    it('says the files were not added after Cancel on the cloud question, and asks nothing', async () => {
+        const onAsk = jest.fn(() => true);
+        const attachDocument = jest.fn();
+        await mount(onAsk, 'askPartial', { uploadDocumentByPath: () => Promise.reject(new GaiaConsentDeclinedError('file')), attachDocument });
+        expect(await screen.findByText(t('mobileApp.cloudConsent.fileStopped'))).toBeTruthy();
+        expect(onAsk).not.toHaveBeenCalled();
+        expect(attachDocument).not.toHaveBeenCalled();
+    });
+
+    it('names what was added and what was not when Cancel came partway, and asks nothing', async () => {
+        const onAsk = jest.fn(() => true);
+        const uploadDocumentByPath = jest
+            .fn()
+            .mockResolvedValueOnce({ id: 'd1', filename: 'first.pdf', indexing_status: 'complete' })
+            .mockRejectedValue(new GaiaConsentDeclinedError('file'));
+        await mount(onAsk, 'askPartial', { uploadDocumentByPath, attachDocument: jest.fn(async () => undefined) as never });
+        expect(await screen.findByText(/^Added: .*first\.pdf.*\. Not added: .+\.$/)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.cloudConsent.fileStopped'))).toBeNull();
+        expect(onAsk).not.toHaveBeenCalled();
     });
 });
 

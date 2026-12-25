@@ -39,7 +39,8 @@ export interface AddPcFilesResult {
     added: DocumentResponse[];
     /** A file GAIA couldn't read has a library row with its reason; it isn't attached. */
     unreadable: DocumentResponse[];
-    failures: { path: string; error: Error }[];
+    /** `document` is set when the library has the file and only the chat refused it. */
+    failures: { path: string; error: Error; document?: DocumentResponse }[];
 }
 
 /** `mutate({ paths, chatId })` indexes PC files into the library and attaches them to the chat, as the web browser's Add to library does. */
@@ -50,9 +51,11 @@ export function useAddPcFiles() {
         mutationFn: async ({ paths, chatId }) => {
             const api = requireClient(client);
             const result: AddPcFilesResult = { added: [], unreadable: [], failures: [] };
+            const batch = { files: paths.length };
             for (const path of paths) {
+                let document: DocumentResponse | undefined;
                 try {
-                    const document = await api.uploadDocumentByPath(path, chatId);
+                    document = await api.uploadDocumentByPath(path, chatId, { batch });
                     if (document.indexing_status === 'failed') {
                         result.unreadable.push(document);
                         continue;
@@ -60,7 +63,7 @@ export function useAddPcFiles() {
                     await api.attachDocument(chatId, document.id);
                     result.added.push(document);
                 } catch (err) {
-                    result.failures.push({ path, error: err instanceof Error ? err : new Error(String(err)) });
+                    result.failures.push({ path, error: err instanceof Error ? err : new Error(String(err)), document });
                 }
             }
             return result;
@@ -112,13 +115,14 @@ export function useAddPcPath() {
         mutationFn: async ({ path: typed, readChatId, chatId, onFolder, recursive = false }) => {
             const api = requireClient(client);
             const path = cleanPastedPath(typed);
+            const batch = {};
             let document: DocumentResponse;
             try {
-                document = await api.uploadDocumentByPath(path, readChatId);
+                document = await api.uploadDocumentByPath(path, readChatId, { batch });
             } catch (err) {
                 if (!(err instanceof GaiaApiError && err.body?.status === 'is_folder')) throw err;
                 onFolder?.();
-                const result = await api.indexFolder(path, recursive, readChatId);
+                const result = await api.indexFolder(path, recursive, readChatId, { batch });
                 return { kind: 'folder', result, attachError: await attachEach(api, chatId, result.documents.map((d) => d.id)) };
             }
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.

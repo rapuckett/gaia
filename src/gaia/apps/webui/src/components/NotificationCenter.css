@@ -338,6 +338,17 @@
 .notification-action-allow:hover {
   background: var(--action-fill-hover);
 }
+/* An early click, held back until the row is still: pressed, as on the approval card. */
+.notification-action-allow.is-pressed {
+  background: var(--action-fill-hover);
+  transform: translateY(1px);
+}
+
+.notification-arming-wait p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 
 .notification-action-open,
 .notification-action-deny {
@@ -459,4 +470,20 @@
     border-radius: 0;
     border: none;
   }
+}
+
+/* A notification's actions and Dismiss are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .notification-action-btn {
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .notification-dismiss {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
 }

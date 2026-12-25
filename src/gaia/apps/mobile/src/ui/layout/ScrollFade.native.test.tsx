@@ -77,12 +77,12 @@ describeNative('ScrollFade', () => {
         }
     });
 
-    it('fades toward the right edge of a left-to-right row in a right-to-left UI', async () => {
+    it('keeps the ramp in a right-to-left UI, where the layout already mirrors the row', async () => {
         await setup(
             300,
             500,
             <DirectionOverride.Provider value="rtl">
-                <ScrollFade testID="row" dir="ltr"><Text>x</Text></ScrollFade>
+                <ScrollFade testID="row"><Text>x</Text></ScrollFade>
             </DirectionOverride.Provider>,
         );
         const slices = screen.getByTestId('row-fade').props.children as { props: { style: ViewStyle } }[];

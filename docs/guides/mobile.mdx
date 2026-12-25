@@ -62,6 +62,55 @@ the phone when you switch to another PC or forget that one.
   finishes the sign-in and keeps the account. GAIA on the phone keeps no Google token.
 - Use the same languages as the desktop app, including right-to-left layout.
 
+### When GAIA uses a cloud model
+
+If the model you use on your PC runs on a cloud provider, the phone asks before it sends that provider
+anything: **Send to …?** It names the model and the provider, and lists what the provider gets while you use it:
+your messages and GAIA's answers, your saved memories, and anything GAIA reads for you.
+
+- **Continue** sends the message. The phone remembers your answer for that provider on that PC.
+- **Cancel** sends nothing. Your message stays in its chat as **Not sent**, with **Send again**, and messages
+  waiting behind it wait too. In a new chat, a first message you just sent goes back in the message box. In voice
+  mode, your words go there too.
+- The question names the chat the message is from. If you cancel while another screen is open, a banner
+  names the chat whose message wasn't sent and opens it for you. Messages waiting in other chats don't ask
+  again until you open them, or your PC reconnects.
+- If your PC can't tell where the model runs, the phone says so and asks each time.
+  The **+** menu then names only the model, with no place.
+
+Files you add, and schedules and goals you start from the phone, ask the same way. A reply already running,
+and work started on the PC, don't ask.
+
+**Consolidate sessions** and **Reconcile memory** read your older chats, so the phone starts them only when the
+model runs on your PC. With a cloud model, or when your PC can't tell, the phone says so and sends nothing.
+
+Images and scanned pages can be read by another model than the one you chat with. If your PC can't tell whether
+it reads them itself, the phone asks each time you add files, once for all the files you add together. **Cancel**
+adds none of them. If the model changes while files are being added, the phone asks again; **Cancel** then stops
+the rest, and the phone lists what was added and what wasn't.
+
+A schedule or goal runs on the model your PC uses at that time, which may be a cloud model.
+
+To see or undo your answers, open **Settings › Safety and privacy** and find **Providers you allowed**. **Ask again**
+makes the phone ask before you send that provider anything more. Schedules you already made keep running.
+Forgetting a PC on the phone clears its answers too.
+
+### Report an answer
+
+Open the **⋯** menu under a reply and choose **Report this answer**. Your mail app opens a draft with that answer,
+the app's version and the model's name, and a line for what was wrong. Read it, change anything you like, and
+send it yourself. A very long answer is cut to fit, and the draft says so. If no email app is set up, you can
+copy the report instead.
+
+### About and support
+
+**Settings › General › About** shows the app's version, with **Copy version**, and links to the privacy policy (also at
+the end of **Settings › Safety and privacy**), the documentation and the license. **Contact support** opens a draft in your
+mail app; if no email app is set up, you can copy the address instead. To report a bad answer, use
+[Report this answer](#report-an-answer).
+
+### Limits
+
 Answers show formulas as their TeX source, and HTML as the text it was written as. Images and
 audio GAIA made show a note instead: open the chat in GAIA on your PC to see or play them.
 
@@ -71,16 +120,20 @@ with **Try again**. The chat catches up by itself once your PC answers again.
 A message you send while your PC can't be reached stays in the chat, with a note that GAIA can't
 tell yet whether your PC got it. When your PC is back, GAIA checks. If your PC has the message, the
 chat goes on as usual. If it doesn't, the message shows as **Not sent** with **Send again**: GAIA
-never sends it by itself. If the chat hadn't loaded on the phone and already has a message with the
-same text, GAIA asks you to check the chat first. Unsent messages stay on the phone if you close the app, until you send or
-remove them, delete the chat, or forget that PC.
+never sends it by itself. If the chat has a message with the same text that the phone hadn't seen
+yet, such as one you sent from your PC, GAIA may ask you to check the chat first. Unsent messages stay
+on the phone if you close the app, until you send or remove them, delete the chat, or forget that PC.
 
 You can also send while GAIA on your PC is still starting, in a new chat or an open one. Your
-messages wait above the box, marked **Sends when GAIA is ready.**, then go out by themselves, in
-order and once each. **Edit** takes one back into the box, and the X removes it. If GAIA can't start, they
+messages wait above the box, with **Sends when GAIA is ready.** under the last one, then go out by
+themselves, in order and once each. The pencil takes one back into the box, and the X removes it. If GAIA can't start, they
 show as **Not sent** with the reason. If you close the app while they wait, they come back as
 **Not sent** and go out only when you press **Send again**. Attaching files and voice mode
 turn on once GAIA is ready.
+
+While your PC can't be reached, the screens that change it keep what they last read and say as of
+when. Buttons, switches and fields that need your PC look dimmed, and tapping one says why. What
+works on the phone alone stays on, and the rest comes back by itself when your PC does.
 
 If you ask a question again and the new try fails, the earlier answer stays in the chat. If the
 question then shows as **Not sent**, **Send again** still replaces the earlier question and answer,

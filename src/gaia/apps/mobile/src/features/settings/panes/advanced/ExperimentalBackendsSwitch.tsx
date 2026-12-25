@@ -10,12 +10,14 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Notice, Sheet, Stack, Switch, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev scenes only: opens the switch with its confirm sheet up, or as the PC's refusal leaves it. */
 export const SeedExperimental = createContext<'confirm' | 'refused' | null>(null);
 
 /** Offers Lemonade backends GAIA hasn't tested. Turning it on asks first; turning it off doesn't, since a choice already made keeps working. */
 export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChanged }: { enabled: boolean; disabled?: boolean; onChanged?: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const save = useSetExperimentalBackends();
     const refused = useDeviceRefused('PUT', ENDPOINTS.modelServerExperimental);
@@ -38,7 +40,7 @@ export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChange
 
     return (
         <Stack gap="sm">
-            <Switch
+            <Switch locked={pc}
                 label={t('settings.server.experimental')}
                 description={t('settings.server.experimentalHint')}
                 descriptionBelow
@@ -54,7 +56,7 @@ export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChange
                 title={t('settings.server.experimentalConfirmTitle')}
                 footer={
                     <Stack gap="sm">
-                        <Button full label={t('settings.server.experimentalConfirm')} onPress={() => change(true)} testID="advanced-experimental-confirm" />
+                        <Button locked={pc} full label={t('settings.server.experimentalConfirm')} onPress={() => change(true)} testID="advanced-experimental-confirm" />
                         <Button variant="secondary" full label={t('modelMenu.cancel')} onPress={() => setAsking(false)} testID="advanced-experimental-cancel" />
                     </Stack>
                 }

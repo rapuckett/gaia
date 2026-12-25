@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
-import { openChat } from '@/features/nav/navigation';
+import { openChat, openNewChat } from '@/features/nav/navigation';
 import { useLookingAround } from '@/features/pairing/NeedsPc';
 import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
@@ -36,10 +36,11 @@ export function ChatAlertNotice({ alert }: { alert: ChatAlertBanner }) {
             message={alert.message}
             onDismiss={dismiss}
             action={{
-                label: t('mobileApp.banner.openChat'),
+                label: t(alert.sessionId === null ? 'sidebar.newChat' : 'mobileApp.banner.openChat'),
                 onPress: () => {
                         dismiss();
-                        openChat(router, alert.sessionId);
+                        if (alert.sessionId === null) openNewChat(router);
+                        else openChat(router, alert.sessionId);
                     },
                 }}
             testID="banner-chat-alert"

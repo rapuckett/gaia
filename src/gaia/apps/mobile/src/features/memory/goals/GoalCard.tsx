@@ -9,6 +9,7 @@ import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface
 import { ChevronDown, ChevronRight, ListChecks, Trash2 } from '@/ui/icons';
 
 import { PRIORITY_KEYS, PRIORITY_TONES, SOURCE_KEYS, STATUS_KEYS, statusTone } from './goalText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface GoalCardProps {
     goal: Goal;
@@ -20,6 +21,7 @@ interface GoalCardProps {
 
 /** One goal: status, priority, source and task count in the header; its notes, tasks, Cancel and Delete open under it. */
 export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [open, setOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -61,7 +63,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
             </Pressable>
             {goal.status === 'failed' ? (
                 <Stack paddingX="md" paddingY="sm" align="start">
-                    <Button
+                    <Button locked={pc}
                         label={t.bare('mem.goals.retry')}
                         accessibilityLabel={`${t('mem.goals.retry')}: ${goal.title}`}
                         variant="secondary"
@@ -115,7 +117,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                         ) : null}
                         <Row gap="sm" wrap stack>
                             {goal.status === 'queued' ? (
-                                <Button
+                                <Button locked={pc}
                                     label={t.bare('mem.cancel')}
                                     accessibilityLabel={`${t('mem.cancel')}: ${goal.title}`}
                                     variant="secondary"
@@ -125,7 +127,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 />
                             ) : null}
                             {confirmDelete ? (
-                                <Button
+                                <Button locked={pc}
                                     label={t.bare('mem.row.deleteConfirm')}
                                     accessibilityLabel={`${t('mem.row.deleteConfirm')} ${goal.title}`}
                                     icon={Trash2}
@@ -138,7 +140,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                     testID={`goal-delete-confirm-${goal.id}`}
                                 />
                             ) : (
-                                <Button
+                                <Button locked={pc}
                                     label={t.bare('mem.row.delete')}
                                     accessibilityLabel={t('mem.goals.deleteAria', { title: goal.title })}
                                     icon={Trash2}

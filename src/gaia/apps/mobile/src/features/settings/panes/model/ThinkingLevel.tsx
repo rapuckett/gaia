@@ -13,6 +13,7 @@ import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine, Prese
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { AUTOMATIC, errorText, isolate } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const LEVEL_LABEL: Record<string, MessageKey> = {
     low: 'settings.think.level.low',
@@ -23,6 +24,7 @@ const LEVEL_LABEL: Record<string, MessageKey> = {
 
 /** How hard one local model thinks before it answers. Renders nothing for a model with no levels. */
 export function ThinkingLevel({ model }: { model: string }) {
+    const pc = useNeedsPc();
     const t = useT();
     const choice = useThinkingChoice(model, true);
     const save = useSetThinkingChoice();
@@ -46,14 +48,14 @@ export function ThinkingLevel({ model }: { model: string }) {
                         <Notice
                             tone="danger"
                             message={t('settings.think.stale', { name: isolate(view.display_name), level: view.stale })}
-                            action={{ label: t.bare('settings.think.reset'), onPress: () => apply(AUTOMATIC) }}
+                            action={{ label: t.bare('settings.think.reset'), onPress: () => apply(AUTOMATIC), locked: pc }}
                             testID="thinking-stale"
                         />
                     </Presence>
                 ) : null}
                 {view.options.length > 0 ? (
                     <>
-                        <Select
+                        <Select locked={pc}
                             label={t('settings.think.label')}
                             value={view.chosen ?? AUTOMATIC}
                             options={[

@@ -13,13 +13,14 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useLemonadeTarget, useSetLemonadeTarget, useSwitchToYourServer } from '@/data';
 import { reopenSetup } from '@/features/setup/SetupGate';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Notice, Stack, Text, TextField } from '@/ui';
+import { Button, Notice, Stack, Text, TextField, LockGroup } from '@/ui';
 
 import { PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, RawDetails, SwitchError } from './errors';
 import { OwnServerConfirm } from './OwnServerConfirm';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev gallery only: the form opens with these typed, and the confirm sheet up when `confirming`. */
 export interface OwnServerSeed {
@@ -35,6 +36,7 @@ export const SeedOwnServer = createContext<OwnServerSeed | null>(null);
  * sends the switch. The key lives in this form until it is sent, and is cleared whether the switch worked or not.
  */
 function OwnServerForm({ target }: { target: Target }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedOwnServer);
     const sendSwitch = useSwitchToYourServer();
@@ -57,47 +59,51 @@ function OwnServerForm({ target }: { target: Target }) {
 
     return (
         <Stack gap="sm">
-            <TextField
-                value={url}
-                onChangeText={(v) => {
-                    setUrl(v);
-                    setError(null);
-                }}
-                label={t('settings.server.address')}
-                literal
-                url
-                disabled={busy}
-                inputRef={urlField}
-                error={typeFirst.error}
-                errorTone={typeFirst.tone}
-                testID="own-server-url"
-            />
-            <TextField
-                value={key}
-                onChangeText={setKey}
-                label={t('settings.server.key')}
-                placeholder={t.bare(keyPlaceholder)}
-                accessibilityHint={t(keyPlaceholder)}
-                secret
-                disabled={busy}
-                testID="own-server-key"
-            />
-            <Button
-                label={busy ? t('settings.server.checking') : t('settings.server.use')}
-                variant="primary"
-                full
-                busy={busy}
-                disabled={busy}
-                onPress={() => {
-                    if (!url.trim()) {
-                        typeFirst.flag();
-                        urlField.current?.focus();
-                        return;
-                    }
-                    setConfirming(true);
-                }}
-                testID="own-server-use"
-            />
+            <LockGroup locked={pc}>
+                <Stack gap="sm">
+                    <TextField locked={pc}
+                        value={url}
+                        onChangeText={(v) => {
+                            setUrl(v);
+                            setError(null);
+                        }}
+                        label={t('settings.server.address')}
+                        literal
+                        url
+                        disabled={busy}
+                        inputRef={urlField}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
+                        testID="own-server-url"
+                    />
+                    <TextField locked={pc}
+                        value={key}
+                        onChangeText={setKey}
+                        label={t('settings.server.key')}
+                        placeholder={t.bare(keyPlaceholder)}
+                        accessibilityHint={t(keyPlaceholder)}
+                        secret
+                        disabled={busy}
+                        testID="own-server-key"
+                    />
+                    <Button locked={pc}
+                        label={busy ? t('settings.server.checking') : t('settings.server.use')}
+                        variant="primary"
+                        full
+                        busy={busy}
+                        disabled={busy}
+                        onPress={() => {
+                            if (!url.trim()) {
+                                typeFirst.flag();
+                                urlField.current?.focus();
+                                return;
+                            }
+                            setConfirming(true);
+                        }}
+                        testID="own-server-use"
+                    />
+                </Stack>
+            </LockGroup>
             {error ? <SwitchError error={error} /> : null}
             <OwnServerConfirm url={url} open={confirming} onClose={() => setConfirming(false)} onConfirm={confirm} />
         </Stack>
@@ -106,13 +112,15 @@ function OwnServerForm({ target }: { target: Target }) {
 
 /** Which model server GAIA uses: switch to your own (confirmed on a sheet), or back to GAIA's own. */
 export function LemonadeTarget() {
+    const pc = useNeedsPc();
     const t = useT();
     const query = useLemonadeTarget();
     const save = useSetLemonadeTarget();
     const saveRefused = useDeviceRefused('POST', ENDPOINTS.lemonadeTarget);
     const target = query.data;
+    const readError = useReadError(query.error);
 
-    if (query.isPending) return <PcLoading quiet label={t('settings.loading')} />;
+    if (query.isPending || (!target && !readError)) return <PcLoading quiet label={t('settings.loading')} />;
     if (!target && query.error instanceof GaiaApiError && query.error.status === 403) {
         return <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="advanced-lemonade-pc-only" />;
     }
@@ -151,7 +159,7 @@ export function LemonadeTarget() {
                 </>
             )}
             {external && !saveRefused ? (
-                <Button
+                <Button locked={pc}
                     label={t('settings.server.useOwn')}
                     variant="secondary"
                     full

@@ -6,12 +6,13 @@ import { useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
 import type { DocumentListResponse, DocumentResponse, IndexFolderResponse } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
 import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
+import { partlyAdded } from '@/features/cloud-consent/partlyAdded';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -25,6 +26,7 @@ import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fil
 import { useTypeFirst } from '../states/useTypeFirst';
 import { useNextChatDocs } from './nextChatDocs';
 import { phonePathExample } from './phonePathExample';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 // One line at a time: the indexing status, the result of the last add, or why it failed.
 export type AddLine =
@@ -35,6 +37,7 @@ export type AddLine =
     | { kind: 'failed'; error: UploadErrorView; detail?: string }
     | { kind: 'refused'; message: string; title?: string; detail?: string }
     | { kind: 'picker'; message: string }
+    | { kind: 'canceled'; message: string; detail?: string }
     | { kind: 'unsupported'; message: string };
 
 /** A catalog message the screen translates itself. */
@@ -49,6 +52,7 @@ export type AddStart =
     | { kind: 'done' | 'unreadable'; message: StartMessage }
     | { kind: 'folder'; name: string; result: IndexFolderResponse }
     | { kind: 'failed'; upload: Omit<UploadErrorInput, 'error'> & { error: string | StartMessage } }
+    | { kind: 'canceled'; added: string[]; left: string[] }
     | { kind: 'refused' | 'picker' | 'unsupported'; cause: unknown };
 
 function resolveStart(t: Translate, start: AddStart): AddLine {
@@ -64,6 +68,8 @@ function resolveStart(t: Translate, start: AddStart): AddLine {
             const { error, ...rest } = start.upload;
             return failedAdd(t, { ...rest, error: typeof error === 'string' ? error : t(error.key, error.params) }, typeof error === 'string');
         }
+        case 'canceled':
+            return { kind: 'canceled', message: start.added.length > 0 ? partlyAdded(t, start.added, start.left) : t('mobileApp.cloudConsent.fileStopped') };
         case 'refused':
             return isFileRefusal(start.cause) ? refusedLine(t, start.cause) : { kind: 'refused', ...refusalFailure(t, start.cause) };
         default:
@@ -127,6 +133,7 @@ interface AddDocumentsProps {
 }
 
 export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, initialLine, initialPath, menuOpen, onMenuOpenChange, showButton = true }: AddDocumentsProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const add = useAddDocument();
     const addPath = useAddPcPath();
@@ -162,6 +169,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
     // The PC's answer as it sent it, through the same formatting as a picked file's.
     function failedLine(err: unknown, filename: string): AddLine {
+        if (err instanceof GaiaConsentDeclinedError) return { kind: 'canceled', message: describeError(err, t) };
         // An app build without uploads can't send a file to a paired PC; the request wraps its error, so look at the cause too.
         const refusal = [err, err instanceof Error ? err.cause : null].find((e) => (e as { code?: string } | null)?.code === 'unsupported_body');
         if (refusal) return { kind: 'unsupported', message: describeError(refusal, t) };
@@ -173,15 +181,15 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         return failedAdd(t, { filename, error, status: api?.status, kind }, kind !== 'too_large' && !!failure.detail);
     }
 
-    async function addOne(file: PickedFile): Promise<AddLine> {
+    async function addOne(file: PickedFile, batch: { files: number }): Promise<{ line: AddLine; added: boolean }> {
         const unsupported = unsupportedTypeMessage(file.name);
-        if (unsupported) return { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) };
+        if (unsupported) return { line: { kind: 'failed', error: describeUploadError(t, { filename: file.name, error: unsupported }) }, added: false };
         setLine({ kind: 'busy', name: file.name });
         try {
-            const { document, attachError } = await add.mutateAsync({ file, chatId });
-            return indexedLine(document, file.name, attachError);
+            const { document, attachError } = await add.mutateAsync({ file, chatId, batch });
+            return { line: indexedLine(document, file.name, attachError), added: document.indexing_status !== 'failed' };
         } catch (err) {
-            return failedLine(err, file.name);
+            return { line: failedLine(err, file.name), added: false };
         }
     }
 
@@ -237,19 +245,30 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         if (files.length === 0) return;
         onStart?.();
         let result: AddLine | null = null;
+        const batch = { files: files.length };
+        const names = { added: [] as string[], left: [] as string[] };
+        const lines: AddLine[] = [];
         for (const file of files) {
-            const next = await addOne(file);
+            const { line: next, added } = await addOne(file, batch);
+            names[added ? 'added' : 'left'].push(file.name);
+            lines.push(next);
             // The first failure stays on screen; later successes don't hide it.
             if (!result || result.kind === 'done') result = next;
+        }
+        // The model can change partway: a Cancel then stops only the files that hadn't gone yet.
+        if (lines.some((l) => l.kind === 'canceled') && !lines.every((l) => l.kind === 'canceled')) {
+            const problem = lines.find((l) => l.kind !== 'canceled' && l.kind !== 'done');
+            const detail = problem?.kind === 'failed' ? problem.error.detail : problem && 'message' in problem ? problem.message : undefined;
+            result = { kind: 'canceled', message: partlyAdded(t, names.added, names.left), detail };
         }
         setLine(result);
     }
 
     const sheetActions = [
-        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
-        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
-        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
-        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
+        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, locked: pc, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
+        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, locked: pc, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
+        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, locked: pc, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
+        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, locked: pc, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
     ];
 
     return (
@@ -269,25 +288,27 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 title={t('mobileApp.docs.add.path')}
             >
                 <Stack gap="sm">
-                    <Row gap="sm" align="center">
-                        <Stack flex={1}>
-                            <TextField
-                                value={path}
-                                onChangeText={setPath}
-                                placeholder={pathExample}
-                                accessibilityLabel={t('docs.pathLabel')}
-                                literal
-                                url
-                                returnKeyType="go"
-                                onSubmitEditing={() => void submitPath()}
-                                inputRef={pathField}
-                                error={typeFirst.error}
-                                errorTone={typeFirst.tone}
-                                testID="docs-path"
-                            />
-                        </Stack>
-                        <Button label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
-                    </Row>
+                    <LockGroup locked={pc}>
+                        <Row gap="sm" align="center">
+                            <Stack flex={1}>
+                                <TextField locked={pc}
+                                    value={path}
+                                    onChangeText={setPath}
+                                    placeholder={pathExample}
+                                    accessibilityLabel={t('docs.pathLabel')}
+                                    literal
+                                    url
+                                    returnKeyType="go"
+                                    onSubmitEditing={() => void submitPath()}
+                                    inputRef={pathField}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
+                                    testID="docs-path"
+                                />
+                            </Stack>
+                            <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
+                        </Row>
+                    </LockGroup>
                     <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
             </Sheet>
@@ -303,6 +324,9 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
             {line?.kind === 'folder' ? (
                 <Notice tone={line.added ? 'success' : 'info'} role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} dismissLabel={t('docs.dismissFolder')} />
             ) : null}
+            <Presence show={line?.kind === 'canceled'}>
+                {line?.kind === 'canceled' ? <Notice tone="info" role="status" message={line.message} detail={line.detail} onDismiss={() => setLine(null)} /> : null}
+            </Presence>
             {line?.kind === 'unsupported' ? <Notice tone="warning" message={line.message} onDismiss={() => setLine(null)} /> : null}
             {line?.kind === 'unreadable' || line?.kind === 'picker' ? (
                 <Notice tone="danger" message={line.message} onDismiss={() => setLine(null)} />
@@ -323,6 +347,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
 /** The one Add button; the empty state shows the same one under its message. */
 export function AddButton({ onPress, full }: { onPress: () => void; full?: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
-    return <Button label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
+    return <Button locked={pc} label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
 }

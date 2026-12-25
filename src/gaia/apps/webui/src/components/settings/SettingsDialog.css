@@ -1639,3 +1639,63 @@
     transform: scaleX(-1);
 }
 
+
+/* A settings page's buttons and disclosure toggles are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .settings-pane :is(.btn-primary, .btn-secondary, .btn-danger) {
+        height: auto;
+        min-height: 44px;
+    }
+    .settings-more > summary,
+    .settings-disclosure > summary {
+        min-height: 44px;
+    }
+    .settings-pane .segmented button,
+    .settings-pane .link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+    }
+}
+
+/* The skills page's search, link field and "Clear search" are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .settings-pane input.settings-input {
+        min-height: 44px;
+    }
+    .settings-pane .settings-hint .link-btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    /* The link field takes the row, so its placeholder isn't cut beside the button. */
+    .skill-link-form {
+        flex-wrap: wrap;
+    }
+    .skill-link-form > .settings-input {
+        flex: 1 1 100%;
+    }
+    /* The footer stacks: the code checkbox has its own row, then the buttons. */
+    .skill-link-actions {
+        flex-wrap: wrap;
+    }
+    .skill-link-actions > .skill-link-code {
+        flex: 1 1 100%;
+    }
+    /* The count takes its row; "None" or "All" gets the next one. */
+    .skill-link-head {
+        flex-wrap: wrap;
+    }
+    .skill-link-head > .skill-link-found {
+        flex: 1 1 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .skill-link-warning summary,
+    .skill-link-findings summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}

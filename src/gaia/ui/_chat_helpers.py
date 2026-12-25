@@ -1929,17 +1929,40 @@ def _image_place(chat_model: Optional[str]) -> InferenceLocation | None:
     return model_place(reader)
 
 
-def image_reading_location(model_id: Optional[str]) -> InferenceLocation | None:
-    """Where images and scanned pages are read when a document is indexed.
+def _pinned_reader_is_local() -> bool:
+    """True when no ``vision_model`` is chosen, or the chosen one is known to run here."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+
+    try:
+        pinned = GaiaConfig.load().vision_model
+    except GaiaConfigError as exc:
+        logger.warning("Can't tell where images are read: %s", exc)
+        return False
+    if not pinned:
+        return True
+    place = model_place(pinned)
+    return place is not None and not place.remote
+
+
+def image_reading_location(
+    model_id: Optional[str], *, runs_every_chat: bool = True
+) -> InferenceLocation | None:
+    """Where images and scanned pages are read, in chats and when indexing.
 
     Indexing outside a chat follows the model chat reopens on, and indexing in
     a chat follows *model_id*, so the answer covers both. None when unknown.
+    With *runs_every_chat* False some chats may run on another model, so "on
+    this PC" is only said when a chosen ``vision_model`` is known to be here too.
 
     Raises:
         HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
     """
     chats = dict.fromkeys((None, model_id, *candidate_models(model_id)))
-    return _any_place([_image_place(m) for m in chats], "")
+    place = _any_place([_image_place(m) for m in chats], "")
+    if place is None or place.remote or runs_every_chat:
+        return place
+    # An NPU chat model never uses the chosen vision model; a chat on another model does.
+    return place if _pinned_reader_is_local() else None
 
 
 def _runs_on_this_pc(model_id: Optional[str]) -> bool:
@@ -6162,7 +6185,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         _active_sse_handlers[session_id] = sse_handler
 
         # ── Immediate browser feedback ────────────────────────────────────
-        # Yield "Connecting to LLM..." directly (not via the queue) so the
+        # Yield the "Connecting to the model" status directly (not via the queue) so the
         # browser sees it *before* the producer thread starts — giving instant
         # visual feedback even if agent construction or LemonadeManager take
         # several seconds on first turn.
@@ -6173,7 +6196,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         # the stream closes.  Without this, the browser sees nothing for the
         # entire duration and then gets a batch-dump of all events at the end.
         yield (
-            'data: {"type":"status","status":"info","message":"Connecting to LLM..."}\n\n'
+            'data: {"type":"status","status":"info","message":"Connecting to the model\u2026"}\n\n'
             ": " + "x" * 512 + "\n\n"
         )
 
@@ -6372,7 +6395,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                         {
                             "type": "status",
                             "status": "info",
-                            "message": "Sending to model...",
+                            "message": "Sending to the model\u2026",
                         }
                     )
 
@@ -6525,7 +6548,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                         {
                             "type": "status",
                             "status": "info",
-                            "message": "Sending to model...",
+                            "message": "Sending to the model\u2026",
                         }
                     )
 

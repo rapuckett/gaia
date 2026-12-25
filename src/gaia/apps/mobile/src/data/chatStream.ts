@@ -14,6 +14,7 @@ import {
     asGaiaError,
     GaiaApiError,
     GaiaConfigError,
+    GaiaConsentDeclinedError,
     GaiaNetworkError,
     GaiaStreamDroppedError,
     GaiaStreamError,
@@ -38,6 +39,7 @@ import {
     useChatStreamStore,
 } from '@/state/chatStreams';
 import { useChatTurn } from '@/state/chatStreamSelectors';
+import { isHeldForConsent } from '@/state/cloudConsentPrompt';
 import { noteUndecided, settleUndecided, undecidedOf } from '@/state/undecidedSends';
 
 import { useGaiaClient } from './GaiaClientProvider';
@@ -78,6 +80,12 @@ interface Run {
     queued?: QueuedSend;
     /** A sent message no event has acknowledged; the transcript decides if the run ends first. */
     unsure?: UnsureSend;
+    /** A send still being put on screen: its request hasn't started. */
+    preparing?: boolean;
+    /** Its screen closed while the message was still on this phone; the turn is let go of once GAIA has it. */
+    left?: boolean;
+    /** A send that wants to hear that the person declined its cloud provider. */
+    declined?: { readonly before: ChatTurn; shownId?: number; tell(): void };
     /** What asking again took off this phone's transcript; gone once GAIA answers, or a read after the turn shows what it kept. */
     aside?: Aside;
 }
@@ -97,6 +105,10 @@ interface UnsureSend {
     readonly before: ChatTurn;
     /** The saved messages from before this send; null when none had been read. */
     readonly known: Set<number> | null;
+    /** `known` was read just before this send. */
+    readonly fresh?: boolean;
+    /** When it was sent; the same as its record's. */
+    readonly at: string;
     shownId?: number;
     /** The question it asks again; see `SendTurnOptions`. */
     readonly replaceFrom?: number;
@@ -141,8 +153,8 @@ function clearUnsure(sessionId: string, run: Run): void {
     run.unsure = undefined;
 }
 
-/** GAIA answered that it won't take the message, so no transcript is needed to know. */
-const isRefusal = (error: unknown) => error instanceof GaiaApiError && error.status < 500;
+/** GAIA answered that it won't take the message, or it never left the phone, so no transcript is needed to know. */
+const isRefusal = (error: unknown) => (error instanceof GaiaApiError && error.status < 500) || error instanceof GaiaConsentDeclinedError;
 
 const runs = new Map<string, Run>();
 const subscribers = new Map<string, number>();
@@ -151,6 +163,13 @@ const foregroundListeners = new Map<string, { remove(): void }>();
 const awaitingReply = new Map<string, () => void>();
 /** Sends whose run ended unacknowledged, waiting for a transcript read. */
 const watches = new Map<string, Set<Watch>>();
+
+/** Past this age the last read may miss a message sent from the PC since. */
+const FRESH_READ_MS = 5_000;
+/** The PC's clock may run behind the phone's, so its copy can seem older than the send. */
+const SAVED_BEFORE_SEND_MS = 60_000;
+/** A slow line, or a PC clock that runs ahead, makes its copy seem this much newer. */
+const SAVED_AFTER_SEND_MS = 120_000;
 
 /** Re-reads for a saved reply missing from the transcript, after each of these waits. */
 const REPLY_REREAD_DELAYS_MS = [250, 500, 1000, 2000];
@@ -176,10 +195,22 @@ function finishRun(sessionId: string): void {
     if (run.unsure) watchUnsure(sessionId, run.unsure);
 }
 
-/** GAIA's copy of the message. `certain` is false when the chat had never been read, so the same text may be an older message. */
-export function findSaved({ known, text }: { known: ReadonlySet<number> | null; text: string }, messages: readonly Message[]): { id: number; certain: boolean } | null {
+/** Whether the PC saved the message around the time this phone sent it. A time that can't be read says no. */
+function savedAroundSend(savedAt: string, sentAt: string): boolean {
+    const after = Date.parse(savedAt) - Date.parse(sentAt);
+    return after >= -SAVED_BEFORE_SEND_MS && after <= SAVED_AFTER_SEND_MS;
+}
+
+/** GAIA's copy of the message. `certain` is false when neither a fresh read nor its saved time tells it from the same text sent from the PC. */
+export function findSaved({ known, fresh = false, at, text }: { known: ReadonlySet<number> | null; fresh?: boolean; at: string; text: string }, messages: readonly Message[]): { id: number; certain: boolean } | null {
     const copy = messages.find((m) => m.id > 0 && !m.automation && m.role === 'user' && m.content.trim() === text && !known?.has(m.id));
-    return copy ? { id: copy.id, certain: known !== null } : null;
+    return copy ? { id: copy.id, certain: known !== null && (fresh || savedAroundSend(copy.created_at, at)) } : null;
+}
+
+/** Changes this phone's copy of the chat. It is no read of it, so the time of the last one stays. */
+function editShown(queryClient: QueryClient, sessionId: string, change: (list: MessageList) => MessageList): void {
+    const key = queryKeys.messages(sessionId);
+    queryClient.setQueryData<MessageList>(key, (list) => list && change(list), { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt });
 }
 
 /** GAIA doesn't have the message, or can't be shown to: its on-screen copy gives way to the kept one, with `reason` when given. */
@@ -187,9 +218,7 @@ function giveBack(sessionId: string, sent: UnsureSend, reason?: GaiaError): void
     const { deps, error, shownId } = sent;
     const key = queryKeys.messages(sessionId);
     if (deps.queryClient.getQueryData<MessageList>(key)?.messages.some((m) => m.id === shownId)) {
-        deps.queryClient.setQueryData<MessageList>(key, (list) =>
-            list && { messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 },
-        );
+        editShown(deps.queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 }));
     }
     const turn = readTurn(sessionId);
     // The kept row says why, so the chat drops this send's own error.
@@ -200,6 +229,12 @@ function giveBack(sessionId: string, sent: UnsureSend, reason?: GaiaError): void
 
 /** Keeps the message unless the next successful transcript read holds it. */
 function watchUnsure(sessionId: string, sent: UnsureSend): void {
+    // It never left the phone, so no transcript has to say so.
+    if (sent.error instanceof GaiaConsentDeclinedError) {
+        settleUndecided(sessionId, sent.recordId);
+        giveBack(sessionId, sent);
+        return;
+    }
     const { queryClient } = sent.deps;
     const set = watches.get(sessionId) ?? new Set<Watch>();
     watches.set(sessionId, set);
@@ -246,6 +281,7 @@ function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Ru
         tapSkip: tapFrom?.tapSeen ?? 0,
         unsure: tapFrom?.unsure,
         aside: tapFrom?.aside,
+        left: tapFrom?.left,
     };
 }
 
@@ -361,22 +397,20 @@ async function showSentMessage(queryClient: QueryClient, sessionId: string, cont
     if (!queryClient.getQueryData<MessageList>(key)) return undefined;
     // A read already in flight would land on top of it.
     await queryClient.cancelQueries({ queryKey: key });
-    queryClient.setQueryData<MessageList>(key, (list) =>
-        list && {
-            messages: [
-                ...list.messages,
-                {
-                    id,
-                    session_id: sessionId,
-                    role: 'user',
-                    content,
-                    created_at: new Date().toISOString(),
-                    rag_sources: null,
-                },
-            ],
-            total: list.total + 1,
-        },
-    );
+    editShown(queryClient, sessionId, (list) => ({
+        messages: [
+            ...list.messages,
+            {
+                id,
+                session_id: sessionId,
+                role: 'user',
+                content,
+                created_at: new Date().toISOString(),
+                rag_sources: null,
+            },
+        ],
+        total: list.total + 1,
+    }));
     return id;
 }
 
@@ -389,9 +423,7 @@ async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId
     if (!queryClient.getQueryData<MessageList>(key)) return [];
     await queryClient.cancelQueries({ queryKey: key });
     const aside = (queryClient.getQueryData<MessageList>(key)?.messages ?? []).filter((m) => m.id >= fromId);
-    queryClient.setQueryData<MessageList>(key, (list) =>
-        list && { messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length },
-    );
+    editShown(queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length }));
     return aside;
 }
 
@@ -432,12 +464,10 @@ function putBackUnlessRead(sessionId: string, { queryClient, rows, text }: Aside
 }
 
 /** GAIA never took a queued message: it leaves the transcript and the chat shows its last turn again. */
-function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: QueuedSend): void {
+function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: Pick<QueuedSend, 'before' | 'shownId'>): void {
     const { shownId } = queued;
     if (shownId !== undefined) {
-        deps.queryClient.setQueryData<MessageList>(queryKeys.messages(sessionId), (list) =>
-            list && { messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 },
-        );
+        editShown(deps.queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 }));
     }
     writeTurn(sessionId, queued.before);
 }
@@ -478,6 +508,10 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
+                if (run.left && !subscribers.has(sessionId)) {
+                    detachTurn(sessionId);
+                    return;
+                }
             }
             if (event.type === 'done' || event.type === 'error') expirePendingPrompts(sessionId);
             if (event.type === 'done' && typeof event.message_id === 'number') {
@@ -520,6 +554,15 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             }
             unsendQueued(deps, sessionId, run.queued);
             settleQueued(sessionId, run, { taken: false, error });
+            finishRun(sessionId);
+            return;
+        }
+        if (run.declined && error instanceof GaiaConsentDeclinedError) {
+            // Told first: the turn going idle is what its sender ends on.
+            run.declined.tell();
+            // Its sender has the text now, so `keep` must not get it too.
+            clearUnsure(sessionId, run);
+            unsendQueued(deps, sessionId, run.declined);
             finishRun(sessionId);
             return;
         }
@@ -600,6 +643,8 @@ export interface SendTurnOptions {
     waitWhenUndecided?: boolean;
     /** Gets the text back if the turn fails and the transcript doesn't hold it. */
     keep?: KeepUnsent;
+    /** Gets the text back when the person declined the cloud provider it would have gone to, in place of `keep`. */
+    onDeclined?: (text: string) => void;
     /** The saved question this one asks again: it and what follows give way only to an answered turn. */
     replaceFrom?: number;
     /** The chat was just made, so nothing is saved in it and any copy of the message is this send's. */
@@ -614,19 +659,25 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     // A reattach that hasn't found a running turn gives way to a new one; a resumed turn is running until the PC says it ended.
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
+    const { onDeclined } = options;
     const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
     const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : options.newChat ? [] : null;
-    const recordId = options.keep && noteUndecided(sessionId, message, known, options.replaceFrom);
+    const readAt = deps.queryClient.getQueryState(queryKeys.messages(sessionId))?.dataUpdatedAt ?? 0;
+    const fresh = list ? Date.now() - readAt <= FRESH_READ_MS : !!options.newChat;
+    const at = new Date().toISOString();
+    const recordId = options.keep && noteUndecided(sessionId, { text: message, known, fresh, at, ...(options.replaceFrom !== undefined && { replaceFrom: options.replaceFrom }) });
     const run: Run = {
         ...newRun('send'),
+        preparing: true,
+        declined: onDeclined ? { before: readTurn(sessionId), tell: () => onDeclined(message) } : undefined,
         tap: options.tap,
         queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
-        unsure: options.keep && recordId ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: known && new Set(known), recordId, replaceFrom: options.replaceFrom } : undefined,
+        unsure: options.keep && recordId ? { deps, text: message, keep: options.keep, before: readTurn(sessionId), known: known && new Set(known), fresh, at, recordId, replaceFrom: options.replaceFrom } : undefined,
     };
     const { unsure } = run;
     runs.set(sessionId, run);
     stopAwaitingReply(sessionId);
-    writeTurn(sessionId, beginTurn());
+    writeTurn(sessionId, beginTurn(known ? { text: message, after: Math.max(0, ...known) } : undefined));
     void (async () => {
         const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
         if (aside.length) {
@@ -636,12 +687,14 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
         }
         const shownId = await showSentMessage(deps.queryClient, sessionId, message, recordId);
         if (run.queued) run.queued.shownId = shownId;
+        if (run.declined) run.declined.shownId = shownId;
         if (unsure) {
             unsure.shownId = shownId;
             // The question asked again comes back if this send fails; it is not this send's copy.
             for (const { id } of aside) unsure.known?.add(id);
         }
         if (!isCurrent(sessionId, run)) return;
+        run.preparing = false;
         await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, {
             signal: run.view.signal,
             replyStyle: options.replyStyle,
@@ -795,8 +848,8 @@ export function resumeUndecided(deps: ChatStreamDeps, sessionId: string, keep: K
     const followed = new Set([runs.get(sessionId)?.unsure, ...[...(watches.get(sessionId) ?? [])].map((w) => w.sent)].map((s) => s?.recordId));
     const left = undecidedOf(sessionId).filter((s) => !followed.has(s.id));
     if (!left.length) return;
-    for (const { id, text, known, replaceFrom } of left) {
-        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), shownId: id, recordId: id, replaceFrom });
+    for (const { id, text, known, fresh, at, replaceFrom } of left) {
+        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), fresh, at, shownId: id, recordId: id, replaceFrom });
     }
     void deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false });
 }
@@ -823,11 +876,19 @@ export async function refreshAfterReconnect(deps: ChatStreamDeps, sessionId: str
     });
 }
 
+/** The run's message is still on this phone, being checked or waiting on the cloud question: the PC has no turn for it. */
+const isStillHere = (sessionId: string, run: Run) => run.kind === 'send' && (!!run.preparing || isHeldForConsent(sessionId));
+
 /** Stops following the chat's turn on this phone; the turn goes on on the PC. */
 export function detachTurn(sessionId: string): void {
     const run = runs.get(sessionId);
     // Its stream already closed; the turn ends on its own once the transcript is read.
     if (run?.ending) return;
+    // Only this phone has the message: letting go now would drop it.
+    if (run && isStillHere(sessionId, run)) {
+        run.left = true;
+        return;
+    }
     run?.view.abort();
     finishRun(sessionId);
     // An ended turn keeps its answer until the transcript holds the saved copy.
@@ -845,6 +906,7 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     const old = runs.get(sessionId);
     // Its stream already closed; the turn ends on its own once the transcript is read.
     if (old?.ending) return;
+    if (old && isStillHere(sessionId, old)) return;
     if (!old || readTurn(sessionId).status === 'idle') {
         detachTurn(sessionId);
         attachTurn(deps, sessionId);

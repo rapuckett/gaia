@@ -19,6 +19,7 @@ import { noFitRequest } from '../../../setup/sheets/setupConfirm';
 import { AddCustomModel, SeedCheckPending, SeedCustomReport } from './AddCustomModel';
 import { ModelRow } from './ModelRow';
 import { errorText, isolate, modelLabel, refusedOnPhone, sameModelId } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const SEARCHABLE_FROM = 6;
 
@@ -68,6 +69,7 @@ function Group({ id, title, count, defaultOpen, force, children }: {
 
 /** Settings > Model's list: what is on the PC, what can be downloaded, and what can't run here. */
 export function ModelList({ provider, remote, providerLabel, models, activeModel, switching, onUse, onRefresh }: ModelListProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const seeded = useContext(SeedAddedModel);
     const download = useStartModelDownload();
@@ -244,7 +246,7 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
                     {confirmRemove?.downloaded ? (
                         <Text role="body">{t('mobileApp.settings.model.removeDownloadBody')}</Text>
                     ) : null}
-                    <Button
+                    <Button locked={pc}
                         variant="danger"
                         full
                         wrap

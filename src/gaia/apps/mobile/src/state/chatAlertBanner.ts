@@ -8,11 +8,13 @@ import type { ChatAlertEvent } from '@webui/utils/alertSettings.core';
 import type { NoticeTone } from '@/ui';
 
 export interface ChatAlertBanner {
-    sessionId: string;
-    event: ChatAlertEvent;
+    /** Null for a message whose chat doesn't exist yet: it waits on the start page. */
+    sessionId: string | null;
+    /** `notSent`: a message from this phone stayed here, because its cloud provider was declined. */
+    event: ChatAlertEvent | 'notSent';
     tone: NoticeTone;
     title: string;
-    message: string;
+    message?: string;
 }
 
 interface ChatAlertBannerState {

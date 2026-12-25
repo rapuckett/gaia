@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { usePcReachStore } from '@/state/pcReach';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -35,6 +36,28 @@ describeNative('PermissionChip', () => {
     it('is found by the desktop\'s accessible name', async () => {
         await chipOf({ mode: 'ask' });
         expect(screen.getByRole('button', { name: /^Permission mode: .+/ })).toBeTruthy();
+    });
+
+    it('claims no mode and never stays "Checking…" while the PC is away, and says why on tap', async () => {
+        usePcReachStore.setState({ reach: 'unreachable' });
+        try {
+            await render(
+                <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <PermissionChip mode={null} onChange={() => undefined} />
+                        </SheetHost>
+                    </ThemeProvider>
+                </SafeAreaProvider>,
+            );
+            expect(screen.queryByText('Checking…')).toBeNull();
+            expect(screen.queryByText('Ask')).toBeNull();
+            await fireEvent.press(screen.getByTestId('permission-chip'));
+            expect(await screen.findByText('You can change this when your PC is back.')).toBeTruthy();
+            expect(screen.queryByTestId('permission-ask')).toBeNull();
+        } finally {
+            usePcReachStore.setState({ reach: 'answered' });
+        }
     });
 
     it('says it is checking while the saved mode is unread, not Ask', async () => {

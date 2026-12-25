@@ -14,6 +14,7 @@ import { canRegenerate } from '@webui/utils/turnEnding.core';
 
 import { hasUnseenAfter, queryKeys, useGaiaClient } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { ActionSheet, Button, Notice, Sheet, Stack, Text, type SheetAction } from '@/ui';
 import { Copy, Pencil, RefreshCw, Shuffle, Trash2 } from '@/ui/icons';
 
@@ -73,6 +74,7 @@ export function useMessageActions(
     afterCopy: SheetAction[] = NO_ACTIONS,
 ): MessageActions {
     const t = useT();
+    const pc = useNeedsPc();
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     const { send, retry, busy, readOnly, loading } = useMessageActionsContext();
@@ -195,7 +197,7 @@ export function useMessageActions(
         <Sheet open onClose={onClose} title={heading}>
             <Stack gap="md">
                 {detail ? <Text role="body">{detail}</Text> : null}
-                <Button label={go} variant={destructive ? 'danger' : 'primary'} full onPress={() => { onClose(); onGo(); }} />
+                <Button locked={pc} label={go} variant={destructive ? 'danger' : 'primary'} full onPress={() => { onClose(); onGo(); }} />
                 <Button label={t('msg.editCancel')} variant="secondary" full onPress={onClose} />
             </Stack>
         </Sheet>

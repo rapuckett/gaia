@@ -16,6 +16,7 @@ import { Button, Chip, Notice, Row, Sheet, Stack, Text, TextField, useSheetDraft
 
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatNextRun } from '@webui/utils/scheduleText.core';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const PARSE_DEBOUNCE_MS = 400;
 
@@ -57,6 +58,7 @@ export interface NewScheduleSheetProps {
 }
 
 export function NewScheduleSheet({ open, onClose, initial, editing }: NewScheduleSheetProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const createMutation = useCreateSchedule();
     const editMutation = useEditSchedule();
@@ -116,7 +118,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
             footer={
                 <Row gap="sm" justify="end" stack>
                     <Button label={t('schedules.cancel')} variant="ghost" onPress={() => close()} />
-                    <Button
+                    <Button locked={pc}
                         label={t(editing ? (create.isPending ? 'schedules.saving' : 'schedules.save') : create.isPending ? 'schedules.creating' : 'schedules.create')}
                         variant="primary"
                         busy={create.isPending}
@@ -198,6 +200,9 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     error={tried && !prompt.trim() ? t('formNeed.schedulePrompt') : undefined}
                     testID="schedule-form-prompt"
                 />
+                <Text role="caption" tone="muted">
+                    {t('mobileApp.cloudConsent.runsLater')}
+                </Text>
                 {formError ? <Notice tone="danger" message={editing ? t('schedules.editFailed') : formError.text} detail={editing ? (formError.detail ?? formError.text) : formError.detail} /> : null}
             </Stack>
         </Sheet>

@@ -10,6 +10,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useClearAllMemory, useReinitializeMemory, useUpdateMemorySettings } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { plainFailureText, useT } from '@/i18n/useT';
 import { Badge, Button, Card, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Shield } from '@/ui/icons';
@@ -17,6 +18,7 @@ import { Shield } from '@/ui/icons';
 import { DISCOVERY_CONFIRM } from '../discoveryConfirm';
 import type { MemoryNotice } from '../useMemoryNotice';
 import { SectionTitle } from './SectionTitle';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type Beta = 'memory' | 'mcp' | 'discovery';
 type Danger = 'reinit' | 'delete';
@@ -50,6 +52,7 @@ const DANGER: Record<Danger, { title: MessageKey; description: MessageKey; butto
 
 /** The Advanced tab's Settings: the three switches (each ON asks first), then the two wipes, each behind a confirm sheet. */
 export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; notify: (notice: MemoryNotice) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const update = useUpdateMemorySettings();
     const clear = useClearAllMemory();
@@ -104,6 +107,8 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
         }
     };
 
+    // Only builds with the on-phone engine (TestFlight) call memory a beta; the store build never does.
+    const showBeta = offlineEngineAvailable();
     const toggle = (kind: Beta, on: boolean) => (on ? turnOff(kind) : setBeta(kind));
     const betaConfig = beta ? BETA[beta] : null;
     const dangerConfig = danger ? DANGER[danger] : null;
@@ -112,11 +117,11 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
         <Stack gap="md" testID="memory-admin">
             <Row gap="sm" wrap>
                 <SectionTitle icon={Shield} title={t('mem.settings.title')} />
-                <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
+                {showBeta ? <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /> : null}
             </Row>
             <Card>
                 <Stack gap="md">
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.memory')}
                         description={t('mem.settings.memoryDesc')}
                         value={settings.memory_enabled}
@@ -124,7 +129,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         disabled={busy}
                         testID="memory-switch-memory"
                     />
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.mcp')}
                         description={t('mem.settings.mcpDesc')}
                         value={settings.mcp_memory_enabled}
@@ -132,7 +137,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         disabled={busy}
                         testID="memory-switch-mcp"
                     />
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.discovery')}
                         description={t('mem.settings.discoveryDesc')}
                         value={settings.system_discovery_consent}
@@ -153,7 +158,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         {kind === 'reinit' && reinitRefused ? (
                             <Text role="caption" tone="muted" testID="memory-reinit-pc-only">{t('mobileApp.mem.admin.pcOnly')}</Text>
                         ) : null}
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             label={t(DANGER[kind].button)}
@@ -171,7 +176,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 title={t(betaConfig?.title ?? 'mem.beta.memory.title')}
                 footer={
                     <Stack gap="sm">
-                        <Button
+                        <Button locked={pc}
                             variant="primary"
                             full
                             label={t(betaConfig?.confirm ?? 'mem.beta.memory.confirm')}
@@ -184,7 +189,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 }
             >
                 <Stack gap="sm">
-                    <Row><Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /></Row>
+                    {showBeta ? <Row><Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" /></Row> : null}
                     <Text role="body">{t(betaConfig?.description ?? 'mem.beta.memory.desc')}</Text>
                     {betaConfig?.bullets.map((key) => (
                         <Text key={key} role="body" tone="secondary">{`• ${t(key)}`}</Text>
@@ -198,7 +203,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 title={t(dangerConfig?.title ?? 'mem.settings.deleteAll')}
                 footer={
                     <Stack gap="sm">
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             label={t(dangerConfig?.confirm ?? 'mem.settings.deleteConfirm')}

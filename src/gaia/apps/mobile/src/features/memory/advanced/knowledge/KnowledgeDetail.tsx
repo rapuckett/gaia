@@ -15,6 +15,7 @@ import { Copy, Pencil, Shield, ShieldOff, Trash2 } from '@/ui/icons';
 
 import { CATEGORY_TONE, categoryLabel, failureFeedback, type KnowledgeFeedback } from './knowledgeUi';
 import { ContentText } from '../../ContentText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The browser owns the mutations: a sheet draws outside the screen's providers in the dev gallery, so its content can't reach the client itself. */
 interface KnowledgeDetailProps {
@@ -44,6 +45,7 @@ function Field({ label, children }: { label: string; children: string }) {
 
 /** A memory in full, with Edit, the sensitive flag, Copy ID and Delete; delete asks once more, as the web does. */
 export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilterEntity, onClose }: KnowledgeDetailProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const code = useLocaleCode();
     const [confirming, setConfirming] = useState(false);
@@ -109,7 +111,7 @@ export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilte
                         {t('mem.row.confirmDeleteAria')}
                     </Text>
                     <Row gap="sm" wrap stack>
-                        <Button
+                        <Button locked={pc}
                             label={t.bare('mem.row.delete')}
                             accessibilityLabel={t('mem.row.deleteAria')}
                             icon={Trash2}
@@ -124,7 +126,7 @@ export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilte
             ) : (
                 <Row gap="sm" wrap stack>
                     <Button label={t.bare('mem.row.edit')} accessibilityLabel={t('mem.row.edit')} icon={Pencil} variant="secondary" onPress={() => onEdit(item)} testID="memory-knowledge-edit" />
-                    <Button
+                    <Button locked={pc}
                         label={t.bare(item.sensitive ? 'mem.row.unmarkSensitive' : 'mem.row.markSensitive')}
                         accessibilityLabel={t(item.sensitive ? 'mem.row.unmarkSensitive' : 'mem.row.markSensitive')}
                         icon={item.sensitive ? ShieldOff : Shield}
@@ -134,7 +136,7 @@ export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilte
                         testID="memory-knowledge-sensitive"
                     />
                     <Button label={t.bare('mem.row.copyId')} accessibilityLabel={t('mem.row.copyId')} icon={Copy} variant="secondary" onPress={copyId} />
-                    <Button
+                    <Button locked={pc}
                         label={t.bare('mem.row.delete')}
                         accessibilityLabel={t('mem.row.deleteAria')}
                         icon={Trash2}

@@ -6,19 +6,22 @@ import { embedderChoices, embedderDeviceKey, embedderHints, embedderRequestDevic
 import { GaiaApiError } from '@/api/errors';
 import type { EmbedderView } from '@/api/client.types';
 import { useMemoryEmbedder, useSetMemoryEmbedder } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Notice, Row, Select, Spinner, Stack, Text, Presence } from '@/ui';
 
 import { isolate } from './model/modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Where documents and memory are embedded, and the choice to move it. */
 export default function MemoryEmbedder() {
+    const pc = useNeedsPc();
     const t = useT();
     const query = useMemoryEmbedder();
     const set = useSetMemoryEmbedder();
     const view: EmbedderView | undefined = query.data;
-    const error = set.error ?? query.error;
+    const readError = useReadError(query.error);
+    const error = set.error ?? readError;
 
     const failure = error ? describeHttpFailure(error, t) : null;
     const errorNotice = error ? (
@@ -47,7 +50,7 @@ export default function MemoryEmbedder() {
 
     return (
         <Stack gap="md">
-            <Select
+            <Select locked={pc}
                 label={t('settings.memory.embedder.label')}
                 value={embedderSelected(view)}
                 options={choices.map((c) => ({

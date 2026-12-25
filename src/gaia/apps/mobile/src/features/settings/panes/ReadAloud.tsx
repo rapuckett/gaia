@@ -10,20 +10,23 @@ import { useSpeechSettings, useUpdateSpeechSettings } from '@/data';
 import { ENDPOINTS } from '@/api/constants';
 import { isRouteMissingError } from '@/api/routeAccess';
 import type { SpeechSettingsUpdate } from '@/api/client.types';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Select, Stack, Switch, Text } from '@/ui';
+import { Card, Notice, Select, Stack, Switch } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings › Read aloud: the speed replies are read at, and whether every reply is read; the voice is the phone's own (PhoneVoices), so the PC's voice check doesn't apply. */
 export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
+    const pc = useNeedsPc();
     const padding = embedded ? undefined : 'lg';
     const t = useT();
     const settings = useSpeechSettings();
     const update = useUpdateSpeechSettings();
     const saving = update.isPending;
     const data = settings.data;
+    const readError = useReadError(settings.error);
 
     const speeds = useMemo(
         () =>
@@ -38,10 +41,10 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
 
     const save = (change: SpeechSettingsUpdate) => update.mutate(change);
 
-    if (settings.error) {
+    if (readError) {
         // The PC's GAIA predates the speech routes.
-        const unsupported = isRouteMissingError(settings.error, 'GET', ENDPOINTS.speechSettings);
-        const failure = unsupported ? null : plainFailure(t, 'readAloud.settings.loadFailed', {}, settings.error, 'reason');
+        const unsupported = isRouteMissingError(readError, 'GET', ENDPOINTS.speechSettings);
+        const failure = unsupported ? null : plainFailure(t, 'readAloud.settings.loadFailed', {}, readError, 'reason');
         return (
             <Stack gap="lg" padding={padding}>
                 <Notice tone="danger" message={failure ? failure.text : t('mobileApp.readAloud.unsupported')} detail={failure?.detail} testID="read-aloud-load-error" />
@@ -51,7 +54,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
     if (!data) {
         return (
             <Stack padding={padding}>
-                <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
+                <PcLoading role="body" tone="secondary" quiet={embedded} label={t('settings.loading')} />
             </Stack>
         );
     }
@@ -60,7 +63,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
         <Stack gap="lg" padding={padding}>
             <SettingsAnchor name="speed">
                 <Card>
-                    <Select
+                    <Select locked={pc}
                         label={t('readAloud.settings.speed')}
                         value={String(data.speed)}
                         options={speeds}
@@ -72,7 +75,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
             </SettingsAnchor>
             <SettingsAnchor name="auto">
                 <Card>
-                    <Switch
+                    <Switch locked={pc}
                         label={t('readAloud.settings.auto')}
                         value={data.auto}
                         disabled={saving}

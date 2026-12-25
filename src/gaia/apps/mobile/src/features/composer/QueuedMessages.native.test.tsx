@@ -7,10 +7,12 @@ import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { GaiaConsentDeclinedError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
+import { useLocaleStore } from '@/state/locale';
 import { ThemeProvider } from '@/ui';
 
-import type { HeldMessage } from './composerQueue';
+import { failureOf, type HeldMessage } from './composerQueue';
 import { QueuedMessages } from './QueuedMessages';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -40,11 +42,48 @@ describeNative('queued message cards', () => {
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
     });
 
-    it('says a waiting message goes out when GAIA is ready, with Edit and Remove', async () => {
-        await render(<QueuedMessages items={items.slice(0, 1)} replying={false} starting onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
-        expect(screen.getByTestId('queued-status-1')).toHaveTextContent(t('queue.starting'));
-        expect(screen.getByTestId('queued-edit-1')).toBeTruthy();
-        expect(screen.getByTestId('queued-remove-1')).toBeTruthy();
+    it('a message whose cloud provider was declined is a neutral card with one line, and a failed one stays red', async () => {
+        const declined: HeldMessage = { id: 3, text: 'Summarize the notes', state: 'failed', ...failureOf(new GaiaConsentDeclinedError('chat')) };
+        await render(<QueuedMessages items={[declined, items[0]!, items[1]!]} replying={false} onRemove={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        const border = (id: number) => StyleSheet.flatten(screen.getByTestId(`queued-${id}`).props.style).borderColor;
+        expect(border(3)).toBe(border(1));
+        expect(border(2)).not.toBe(border(1));
+        expect(screen.getByTestId('queued-status-3')).toHaveTextContent(t('mobileApp.cloudConsent.jobStopped'));
+        expect(screen.queryByTestId('queued-reason-3')).toBeNull();
+        expect(within(screen.getByTestId('queued-3')).queryByText(t('queue.notSentBare'))).toBeNull();
+        expect(screen.getByText('Summarize the notes').props.numberOfLines).toBe(2);
+        expect(screen.getByTestId('queued-retry-3')).toBeTruthy();
+    });
+
+    it('says once, under the last card, that waiting messages go out when GAIA is ready', async () => {
+        const waiting: HeldMessage[] = [items[0]!, { id: 3, text: 'And the calendar', state: 'queued' }];
+        const list = (starting: boolean) => <QueuedMessages items={waiting} replying={false} starting={starting} onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />;
+        await render(list(true), { wrapper: wrap });
+        expect(screen.getAllByText(t('queue.starting'))).toHaveLength(1);
+        for (const id of [1, 3]) expect(within(screen.getByTestId(`queued-${id}`)).queryByText(t('queue.starting'))).toBeNull();
+        await screen.rerender(list(false));
+        expect(screen.queryByTestId('queued-waiting')).toBeNull();
+        expect(screen.getByTestId('queued-status-3')).toHaveTextContent(t('queue.next'));
+    });
+
+    it('has Edit and Remove on the row of the text, each a full target', async () => {
+        await render(<QueuedMessages items={items} replying={false} starting onRemove={jest.fn()} onEdit={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        const row = within(screen.getByTestId('queued-title-1'));
+        expect(row.getByText('Also check the budget sheet')).toBeTruthy();
+        for (const id of ['queued-edit-1', 'queued-remove-1']) {
+            const { minWidth, minHeight } = StyleSheet.flatten(row.getByTestId(id).parent!.props.style);
+            expect(Math.min(minWidth, minHeight)).toBeGreaterThanOrEqual(44);
+        }
+        expect(screen.queryByTestId('queued-actions-1')).toBeNull();
+    });
+
+    it.each([['en', 'Compare the budgets', 'ltr'], ['ar', 'Compare the budgets', 'ltr'], ['ar', '\u0642\u0627\u0631\u0646', 'rtl']])('in %s "%s" keeps its own direction, so its end is what is cut', async (locale, text, dir) => {
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale });
+        await render(<QueuedMessages items={[{ id: 1, text, state: 'failed' }]} replying={false} onRemove={jest.fn()} onRetry={jest.fn()} />, { wrapper: wrap });
+        expect(StyleSheet.flatten(screen.getByText(text).props.style)).toMatchObject({ writingDirection: dir });
+        await screen.unmount();
+        useLocaleStore.setState({ locale: before });
     });
 
     it('a removed card leaves the list at once, so it exits through its animated row, and Undo brings it back', async () => {

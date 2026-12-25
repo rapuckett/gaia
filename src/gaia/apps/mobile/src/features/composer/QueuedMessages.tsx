@@ -14,9 +14,9 @@ import { AnimatedRow, AnimatedRows, Button, Icon, IconButton, Presence, Row, Sta
 import { VScrollFade } from '@/ui/layout/VScrollFade';
 import { Image as ImageIcon, Pencil, RotateCcw, X } from '@/ui/icons';
 
-import type { HeldMessage } from './composerQueue';
+import { wasDeclined, type HeldMessage } from './composerQueue';
 
-/** What the list keeps while the message box grows: a card's text, its Remove and its Edit. */
+/** What the list keeps while the message box grows: a card's text with its Edit and Remove, and its buttons. */
 export const QUEUE_ROOM = 112;
 /** The most of the window the list takes; past it, it scrolls inside itself. */
 const QUEUE_MAX_FRACTION = 0.4;
@@ -50,14 +50,16 @@ export interface QueuedMessagesProps {
     seedRemove?: number;
 }
 
-function stateLine(item: HeldMessage, { replying, starting, busyRetry }: Pick<QueuedMessagesProps, 'replying' | 'starting' | 'busyRetry'>, t: Translate): string {
+/** The message only waits for GAIA to be ready; the caption under the cards says so once for all of them. */
+const waitsForReady = (item: HeldMessage, { replying, starting }: Pick<QueuedMessagesProps, 'replying' | 'starting'>) => item.state === 'queued' && !item.note && !replying && !!starting;
+
+function stateLine(item: HeldMessage, { replying, busyRetry }: Pick<QueuedMessagesProps, 'replying' | 'busyRetry'>, t: Translate): string {
     switch (item.state) {
         case 'failed':
-            return t('queue.notSentBare');
+            return t(wasDeclined(item) ? 'mobileApp.cloudConsent.jobStopped' : 'queue.notSentBare');
         case 'queued':
             if (item.note) return t('queue.steerRefused');
             if (replying) return t('queue.queued');
-            if (starting) return t('queue.starting');
             return t(busyRetry ? 'queue.busy' : 'queue.next');
         case 'sending':
             return t('queue.sending');
@@ -136,11 +138,13 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
     const { colors, radius, space } = useTheme();
     const { height: windowHeight } = useWindowDimensions();
     const [lastHeight, setLastHeight] = useState(0);
+    const [captionHeight, setCaptionHeight] = useState(0);
     // A message going out right now already shows in the chat.
     const shown = items.filter((m) => m.state !== 'starting');
+    const captioned = shown.some((m) => waitsForReady(m, { replying, starting }));
     return (
         // The cards give way to the message box, never the other way round; the newest stays in view.
-        <VScrollFade maxHeight={maxHeight ?? Math.round(windowHeight * QUEUE_MAX_FRACTION)} style={{ flexShrink: 1, minHeight: 0 }} pinLast={lastHeight} keyboardShouldPersistTaps="handled" testID="queued-list">
+        <VScrollFade maxHeight={maxHeight ?? Math.round(windowHeight * QUEUE_MAX_FRACTION)} style={{ flexShrink: 1, minHeight: 0 }} pinLast={lastHeight + (captioned ? captionHeight : 0)} keyboardShouldPersistTaps="handled" testID="queued-list">
         <Presence show={shown.length > 0} kind="height">
         <Stack paddingX="lg" testID="queued-messages" accessibilityRole="list">
             <AnimatedRows style={{ gap: space.sm, paddingTop: spaceAbove }}>
@@ -148,6 +152,11 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                 // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
                 const { text, images } = splitUploadedImages(item.text);
                 const label = text || images.map((img) => img.name).join(', ');
+                // Declining is the person's choice, so nothing here looks like a failure.
+                const declined = wasDeclined(item);
+                const failed = item.state === 'failed' && !declined;
+                const mine = item.state === 'queued' || item.state === 'failed';
+                const canSteer = item.state === 'queued' && !!onSteer;
                 return (
                 <AnimatedRow key={item.id} kind="slideUp">
                 <View
@@ -157,17 +166,17 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                         backgroundColor: colors.bgSecondary,
                         borderRadius: radius.md,
                         borderWidth: 1,
-                        borderColor: item.state === 'failed' ? colors.danger : colors.border,
+                        borderColor: failed ? colors.danger : colors.border,
                         borderStyle: item.state === 'queued' ? 'dashed' : 'solid',
                         paddingHorizontal: space.sm,
                         paddingVertical: space.sm,
                     }}
                 >
                     <Stack gap="xs">
-                        <Row gap="sm" align="center">
+                        <Row align="center" testID={`queued-title-${item.id}`}>
                             <Stack flex={1}>
                                 {text ? (
-                                    <Text role="ui" numberOfLines={1} largeLines={2}>
+                                    <Text role="ui" numberOfLines={declined ? 2 : 1} largeLines={2} dir="auto">
                                         {text}
                                     </Text>
                                 ) : null}
@@ -188,7 +197,16 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                                     </Row>
                                 ) : null}
                             </Stack>
-                            {item.state === 'queued' || item.state === 'failed' ? (
+                            {onEdit && mine ? (
+                                <IconButton
+                                    icon={Pencil}
+                                    size="sm"
+                                    label={t('queue.editAria', { text: label })}
+                                    onPress={() => onEdit(item.id)}
+                                    testID={`queued-edit-${item.id}`}
+                                />
+                            ) : null}
+                            {mine ? (
                                 <IconButton
                                     icon={X}
                                     size="sm"
@@ -198,6 +216,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                                 />
                             ) : null}
                         </Row>
+                        <Presence show={item.state === 'failed' || canSteer} kind="height">
                         <Row gap="sm" align="center" wrap testID={`queued-actions-${item.id}`}>
                             {item.state === 'failed' ? (
                                 <Button
@@ -210,7 +229,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                                     testID={`queued-retry-${item.id}`}
                                 />
                             ) : null}
-                            {item.state === 'queued' && onSteer ? (
+                            {canSteer ? (
                                 <Button
                                     label={t('queue.steer')}
                                     variant="ghost"
@@ -219,28 +238,27 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
                                     testID={`queued-steer-${item.id}`}
                                 />
                             ) : null}
-                            {onEdit && (item.state === 'queued' || item.state === 'failed') ? (
-                                <Button
-                                    label={t('queue.edit')}
-                                    accessibilityLabel={t('queue.editAria', { text: label })}
-                                    icon={Pencil}
-                                    variant="ghost"
-                                    size="sm"
-                                    onPress={() => onEdit(item.id)}
-                                    testID={`queued-edit-${item.id}`}
-                                />
-                            ) : null}
                         </Row>
-                        <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
-                            {stateLine(item, { replying, starting, busyRetry }, t)}
+                        </Presence>
+                        <Presence show={!waitsForReady(item, { replying, starting })} kind="height">
+                        <Text role="caption" tone={failed ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
+                            {stateLine(item, { replying, busyRetry }, t)}
                         </Text>
-                        {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
+                        </Presence>
+                        {failed ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>
                 </View>
                 </AnimatedRow>
                 );
             })}
             </AnimatedRows>
+            <Presence show={captioned} kind="height">
+                <View onLayout={(e) => setCaptionHeight(e.nativeEvent.layout.height)} style={{ paddingTop: space.xs, paddingHorizontal: space.sm }}>
+                    <Text role="caption" tone="secondary" testID="queued-waiting">
+                        {t('queue.starting')}
+                    </Text>
+                </View>
+            </Presence>
         </Stack>
         </Presence>
         </VScrollFade>

@@ -13705,7 +13705,7 @@ for (const locale of ['ar', 'en']) {
 }
 
 
-const SKILL_LINK = 'https://github.com/michael-denyer/pstack-claude';
+const SKILL_LINK = 'https://github.com/example-org/garden-skills';
 const SKILL_LINK_PIN = `commit:${'4f2a9c1e'.repeat(5)}`;
 const linkSkill = (name: string, description: string, over: Record<string, unknown> = {}) => ({
     name, description, path: `skills/${name}`, has_code: false, permissions: [], permissions_unreadable: false, verdict: 'ALLOW',
@@ -13713,7 +13713,7 @@ const linkSkill = (name: string, description: string, over: Record<string, unkno
 });
 const SKILL_LINK_PREVIEW = {
     link: SKILL_LINK,
-    source: 'michael-denyer/pstack-claude',
+    source: 'example-org/garden-skills',
     pin: SKILL_LINK_PIN,
     warning: 'Skills from a link are written by someone else. A skill\'s instructions steer what GAIA does with your files, shell, and accounts, and a skill that ships code (tools.py or scripts/) runs that code on this PC. GAIA audits each skill and refuses anything the audit blocks, but an audit is not a guarantee. Only add skills from people you trust, and read what they do first.',
     skills: [
@@ -18156,3 +18156,582 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+// ── Phone width (390 px), dark, batch 2: Settings pages, agent, skills, undo, damaged and merge 14 states ──
+
+/** Open Settings at 390 px as a person does: the drawer, then the Settings row, then the page. */
+async function c390Settings(page: Page, locale: string, section: SettingsSection, setup: (p: Page) => Promise<void> = withSettingsPanes): Promise<Locator> {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '', locale, setup, 'dark');
+    const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+    if (await sidebar.isVisible()) await sidebar.click();
+    await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await openSection(dialog, section);
+    return dialog;
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: Local only with the user's own server down keeps its notice and Details whole (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy', (p) => withSettingsPanes(p, {
+            networkPolicy: 'cloud_allowed',
+            policyNotices: [
+                { code: 'users_server_keeps_keys', severity: 'info', url: 'http://127.0.0.1:59999' },
+                {
+                    code: 'saved_models_not_checked', severity: 'warning', cause: 'model_server_down',
+                    reason: "the local model could not be picked: The local model server is not reachable at http://127.0.0.1:59999/api/v1. GAIA doesn't run this model server, so it can't start it. Start it the way you usually do, then try again.",
+                },
+            ],
+        }));
+        expect(await c390Small(page, '.settings-back, .settings-close, .settings-more > summary')).toEqual([]);
+        await page.locator('.toggle-switch .toggle-track').first().click();
+        const notice = page.locator('.settings-error[role="alert"]');
+        await expect(notice).toBeVisible();
+        const more = page.locator('[data-settings-target="local-only"]').locator('xpath=ancestor::section').locator('details.settings-more');
+        await more.locator('summary').click();
+        await expect(more.locator('.settings-notice-raw')).toBeVisible();
+        await more.locator('.settings-notice-raw').scrollIntoViewIfNeeded();
+        await shot(page, `cover390/privacy-local-only-${locale}`);
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Delete old chats and Delete all chats keep their controls reachable (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('7');
+        await section.locator('.btn-primary').click();
+        const ask = page.getByRole('alertdialog');
+        await expect(ask).toBeVisible();
+        await expect(ask.locator('.btn-danger')).toBeVisible();
+        await settled(ask);
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-retention-confirm-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await ask.locator('.btn-secondary').click();
+        await section.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-disclosure > summary, .settings-pane .btn-primary, .settings-pane .btn-danger')).toEqual([]);
+        await scrollPane(page, 'bottom');
+        await page.locator('.settings-pane .btn-danger').click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await settled(page.getByRole('alertdialog'));
+        expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
+        await shot(page, `cover390/privacy-delete-all-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', lemonade_error: null, model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        });
+        await expect(page.getByRole('dialog')).toContainText('systemctl --user start lemond');
+        await page.locator('.settings-more > summary').first().click();
+        const gpus = page.locator('.status-row').filter({ hasText: /^GPU/ });
+        await expect(gpus).toHaveCount(2);
+        await gpus.nth(1).scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.settings-more > summary, .settings-pane :is(.btn-primary, .btn-secondary, .btn-danger)')).toEqual([]);
+        await shot(page, `cover390/advanced-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a skills search that matches nothing and the add-from-link preview fit the screen (${locale}, dark)`, async ({ page }) => {
+        const dialog = await c390Settings(page, locale, 'skills', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/skills/link/*', (route) => route.fulfill({ json: route.request().url().endsWith('/preview') ? SKILL_LINK_PREVIEW : SKILL_LINK_RESULT }));
+        });
+        const search = page.locator('.settings-pane input[type="search"]');
+        await search.fill('zzzz');
+        await expect(page.locator('[data-pane="skills"] .settings-pane [role="status"]')).toBeVisible();
+        await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
+        expect(await c390Small(page, '.settings-pane input.settings-input, .settings-pane .link-btn, .skill-list :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        await shot(page, `cover390/skills-search-none-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await search.fill('');
+        const field = page.locator('.skill-link-form input');
+        await field.fill(SKILL_LINK);
+        await field.press('Enter');
+        const preview = page.locator('.skill-link-preview');
+        await expect(preview).toBeVisible();
+        await preview.locator('details:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+        await preview.scrollIntoViewIfNeeded();
+        expect(await c390Small(page, '.skill-link-form input, .skill-link-form :is(.btn-primary, .btn-secondary), .skill-link-preview summary, .skill-link-actions :is(.btn-primary, .btn-secondary)')).toEqual([]);
+        // The footer stacks: the checkbox has its own row above the buttons, and its label is at most two lines.
+        const footer = await page.locator('.skill-link-actions').evaluate((el) => {
+            const code = el.querySelector('.skill-link-code span')!;
+            const label = el.querySelector('.skill-link-code')!.getBoundingClientRect();
+            const buttons = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().top);
+            const line = parseFloat(getComputedStyle(code).lineHeight) || parseFloat(getComputedStyle(code).fontSize) * 1.4;
+            return { lines: Math.round(code.getBoundingClientRect().height / line), above: label.bottom <= Math.min(...buttons) + 1 };
+        });
+        expect(footer, 'the code checkbox is squeezed beside the buttons').toEqual({ lines: expect.any(Number), above: true });
+        expect(footer.lines).toBeLessThanOrEqual(2);
+        // The repo name is one left-to-right isolate that may wrap at its slash, and "None" has its own line.
+        const head = await page.locator('.skill-link-head').evaluate((el) => {
+            const found = el.querySelector(':scope > span')!.getBoundingClientRect();
+            const none = el.querySelector(':scope > button')!.getBoundingClientRect();
+            const source = el.querySelector(':scope > span bdi[dir="ltr"]');
+            return { source: source?.textContent, breaks: source?.querySelectorAll('wbr').length, ownLine: none.top >= found.bottom - 1 };
+        });
+        expect(head, 'the repo name is not isolated left to right, or None shares the count line').toEqual({ source: 'example-org/garden-skills', breaks: 1, ownLine: true });
+        await shot(page, `cover390/skills-link-preview-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+        await expect(dialog).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the undo footer chip, its sentence and a conflict's Details fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+        const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+        await expect(chip).toBeVisible();
+        expect(await c390Small(page, '.turn-changes-warning .quiet-note-chip')).toEqual([]);
+        await chip.click();
+        await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
+        await page.locator('.turn-changes').scrollIntoViewIfNeeded();
+        // "Commands ×2" is a heading line, not a list item with a bullet.
+        const bullets = await page.locator('.turn-changes-warning li:has(> details)').evaluateAll((els) => els.map((el) => getComputedStyle(el).listStyleType));
+        expect(bullets, 'the repeated-command line keeps its bullet').toEqual(['none']);
+        await shot(page, `cover390/undo-footer-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an undo conflict keeps its buttons whole and its raw text inside the panel (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withFullAccessWrite(p);
+            await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
+                route.fulfill({ status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL } } }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant');
+        expect(await c390Small(page, '.turn-changes-btn')).toEqual([]);
+        await answer.locator('.turn-changes-btn').nth(1).click();
+        await answer.locator('.turn-changes-btn.is-primary').click();
+        const message = answer.locator('.turn-changes-message');
+        await expect(message.locator('.turn-changes-confirm')).toBeVisible();
+        const details = message.locator('details.turn-changes-details');
+        await details.locator('summary').click();
+        await expect(details.locator('.turn-changes-detail')).toBeVisible();
+        expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
+        expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
+        // A refusal to overwrite is a warning (amber, like the footer note), and its paths break at their separators.
+        const tone = await message.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { color: getComputedStyle(el).color, amber: probe('--accent-yellow'), red: probe('--danger') };
+        });
+        expect(tone.color, 'the conflict refusal is not amber').toBe(tone.amber);
+        expect(tone.color).not.toBe(tone.red);
+        const paths = await details.locator('.turn-changes-detail').evaluate((el) => ({ breaks: el.querySelectorAll('wbr').length, wrap: getComputedStyle(el).overflowWrap, word: getComputedStyle(el).wordBreak }));
+        expect(paths, 'the raw paths break anywhere, not at their separators').toEqual({ breaks: 12, wrap: 'anywhere', word: 'normal' });
+        await details.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/undo-conflict-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: deleting a chat from the drawer leaves an Undo bar with a 44 px button (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, undefined, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        expect(await c390Small(page, '.undo-bar-action, .sb-row-menu-delete')).toEqual([]);
+        await shot(page, `cover390/undo-bar-${locale}`);
+        expect((await audit(page)).filter((p) => /undo|toast/.test(p))).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: the agent choice and a chosen gaiacpp that is missing keep their buttons whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        const agent = page.locator('.agent-choice');
+        await agent.scrollIntoViewIfNeeded();
+        for (const more of await agent.locator('.agent-choice-more').all()) await more.click();
+        expect(await c390Small(page, '.agent-choice [role="radio"], .agent-choice button, .agent-choice summary')).toEqual([]);
+        await shot(page, `cover390/agent-choice-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: an open chat whose gaiacpp went missing offers both fixes under the turn (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/onboarding/start', (route) => route.fulfill({ json: GAIACPP_MISSING_START }));
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: { messages: GAIACPP_MISSING_TURN, total: GAIACPP_MISSING_TURN.length },
+            }));
+            await withAgentPrograms(p, { gaiacpp: 'downloadable' });
+        }, 'dark');
+        const panel = page.locator('[data-message-id="2"] .agent-recovery');
+        await expect(panel).toBeVisible();
+        await expect(panel.locator('.agent-recovery-actions button')).toHaveCount(2);
+        expect(await c390Small(page, '.agent-recovery-actions button, .agent-recovery .new-chat-details')).toEqual([]);
+        await panel.locator('.new-chat-details').click();
+        await panel.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/agent-recovery-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a gaiacpp turn that wrote a file shows no undo area (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, withNativeWrite, 'dark');
+        await expect(page.locator('.msg-assistant')).toBeVisible();
+        await nextFrames(page);
+        await expect(page.locator('.msg-assistant .turn-changes')).toHaveCount(0);
+        await shot(page, `cover390/native-no-undo-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const kind of ['chats', 'settings'] as const) {
+        test(`390 px: a damaged ${kind} file keeps its repair button, error and kept path whole (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, '', locale, async (p) => {
+                await withCrashedBackend(p, 'stopped', NOW.getTime());
+                await p.addInitScript((which) => {
+                    const bridge = (window as unknown as { gaiaAPI: { backend: Record<string, () => Promise<Record<string, unknown>>> } }).gaiaAPI.backend;
+                    const read = bridge.getState;
+                    const file = which === 'chats' ? 'chat\\gaia_chat' : 'config';
+                    const ext = which === 'chats' ? 'db' : 'json';
+                    const home = 'C:\\Users\\you\\.gaia\\';
+                    const damagedFile = { kind: which, path: `${home}${file}.${ext}`, reason: 'database disk image is malformed' };
+                    bridge.getState = async () => ({ ...(await read()), lastExit: null, damagedFile });
+                    let tries = 0;
+                    bridge.repairDamaged = async () => {
+                        tries += 1;
+                        if (tries === 1) throw new Error(`Could not set ${damagedFile.path} aside: another program may have it open.`);
+                        return { kind: which, keptAt: `${home}${file}.damaged-20261221-131500.${ext}`, chats: 12, messages: 340 };
+                    };
+                }, kind);
+                await p.route('**/api/**', (route) => route.abort('connectionrefused'));
+            }, 'dark');
+            const screen = page.locator('.startup--failed');
+            const button = screen.locator('.btn-primary');
+            await expect(button).toBeVisible();
+            await screen.locator('summary').click();
+            expect(await c390Small(page, '.startup--failed button, .startup--failed summary')).toEqual([]);
+            expect(await c390Audit(page)).toEqual([]);
+            await button.click();
+            await expect(screen.locator('.startup-failed-error')).toBeVisible();
+            expect(await c390Audit(page)).toEqual([]);
+            await button.click();
+            await expect(screen.locator('pre')).toContainText('.damaged-20261221-131500.');
+            await shot(page, `cover390/damaged-${kind}-${locale}`);
+            expect(await c390Small(page, '.startup--failed button, .startup--failed summary')).toEqual([]);
+            expect(await c390Audit(page)).toEqual([]);
+        });
+    }
+
+    test(`390 px: a turn that failed on damaged memory keeps Open Memory whole (${locale}, dark)`, async ({ page }) => {
+        const said = "GAIA's memory file is damaged: C:\\Users\\you\\.gaia\\memory.db. Nothing was changed. "
+            + 'Open Memory and press Repair memory to set it aside and keep the memories that can still be read.';
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withMemory(p);
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: {
+                messages: [
+                    { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Say hello.', created_at: NOW.toISOString(), rag_sources: null },
+                    {
+                        id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: said, created_at: NOW.toISOString(), rag_sources: null,
+                        agent_steps: [{ id: 1, type: 'error', label: 'Error', detail: said, active: false, success: false }],
+                    },
+                ],
+                total: 2,
+            } }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply.locator('.msg-failed-lead')).toBeVisible();
+        expect(await c390Small(page, '.msg-error .msg-try-again')).toEqual([]);
+        await shot(page, `cover390/damaged-memory-turn-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a damaged document row keeps its advice inside the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, async (p) => {
+            await p.route('**/api/documents', (route) => route.fulfill({ json: {
+                documents: [
+                    { id: 'd1', filename: 'a-very-long-quarterly-board-report-final-reviewed-v7-broken.pdf', filepath: 'C:/broken.pdf', file_size: 1024, chunk_count: 0, indexing_status: 'failed', error_kind: 'corrupted', last_error: 'Could not read PDF: broken.pdf', indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0 },
+                ],
+                total: 1, total_size_bytes: 1024, total_chunks: 0,
+            } }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        await page.locator('.sb').getByRole('button', { name: /Documents/ }).click();
+        const row = page.locator('.doc-failure');
+        await expect(row).toBeVisible();
+        expect(await c390Small(page, '.doc-failure button, .doc-failure a')).toEqual([]);
+        await shot(page, `cover390/damaged-document-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: m14 agent switch refused, retryable failed turn and unpair failure fit the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
+        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
+            ? route.fulfill({ status: 409, json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } } })
+            : route.fallback()));
+        const agent = page.locator('.agent-choice');
+        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
+        const alert = agent.locator('.agent-choice-error[role="alert"]');
+        await expect(alert).toBeVisible();
+        await alert.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/m14-agent-switch-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 a failed turn after the server stopped answering keeps Try again whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the minutes', created_at: NOW.toISOString(), rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, failed: true, retryable: true,
+                            content: "The model server isn't answering, so GAIA couldn't reply. Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.",
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply).toBeVisible();
+        expect(await c390Small(page, '.msg-error .msg-try-again')).toEqual([]);
+        await shot(page, `cover390/m14-failed-turn-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the start hint in the banner fits the screen (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        }, 'dark');
+        await expect(page.locator('.connection-banner')).toContainText('systemctl --user start lemond');
+        expect(await c390Small(page, '.connection-banner button')).toEqual([]);
+        await shot(page, `cover390/m14-start-hint-banner-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: m14 the notification center when unpairing failed keeps Deny and the error whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDevices(p, DEVICE_STATES.waiting);
+            const event = { type: 'device_paired', device: { id: 'dev-new', name: 'iPad Pro', platform: 'ipados' }, actions: ['review', 'deny'] };
+            await p.route('**/api/sessions/events', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` }));
+            await p.route('**/api/devices/dev-new', (route) => (route.request().method() === 'DELETE'
+                ? route.fulfill({ status: 500, json: { detail: 'The device store is locked.' } })
+                : route.fallback()));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').first().click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        const item = panel.locator('.notification-item', { has: page.locator('.notification-action-deny') });
+        await expect(item).toHaveCount(1);
+        expect(await c390Small(page, '.notification-item button')).toEqual([]);
+        await item.locator('.notification-action-deny').click();
+        await expect(item.locator('.notification-action-error')).toBeVisible();
+        await settled(panel);
+        await shot(page, `cover390/m14-notification-deny-failed-${locale}`);
+        expect((await audit(page)).filter((p) => /notification|scrolls sideways/.test(p))).toEqual([]);
+    });
+}
+
+// ── Phone width (390 and 320 px), dark, batch 3: 44 px hit areas for toggles, message actions and composer chips ──
+
+const C390_CONTROLS = 'button, [role="button"], [role="switch"], input[type="checkbox"], a';
+/** Controls exempt from the 44 px rule, by role only: none. A chip, an action or a switch is always a target. */
+const C390_HIT_ALLOWLIST: string[] = [];
+
+/** Visible controls inside *scope* whose 44 px hit area is not whole: the four points 21 px from the center, one per side, must land on the control (or its row's label). */
+async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
+    return page.locator(scope).first().evaluate((root, [controls, allow]) => {
+        const out: string[] = [];
+        for (const el of root.querySelectorAll<HTMLElement>(controls as string)) {
+            const role = el.getAttribute('role') ?? el.tagName.toLowerCase();
+            if ((allow as string[]).includes(role)) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none' || el.closest('[inert], [hidden], .sb')) continue;
+            // A footer that fades in on hover is not on screen until then.
+            let faded = false;
+            for (let up: HTMLElement | null = el; up; up = up.parentElement) if (getComputedStyle(up).opacity === '0') faded = true;
+            if (faded) continue;
+            // A switch's input is a 0x0 box; its look is the track, and its row's label carries the tap.
+            const label = el.closest('label');
+            const box = el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect();
+            if (box.width === 0 || box.height === 0) continue;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const at = (el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect());
+            const cx = at.left + at.width / 2;
+            const cy = at.top + at.height / 2;
+            const stolen: string[] = [];
+            const missed = ([[-21, 0], [21, 0], [0, -21], [0, 21]] as const).filter(([dx, dy]) => {
+                const hit = document.elementFromPoint(cx + dx, cy + dy);
+                const ok = hit && (hit === el || el.contains(hit) || (label !== null && label.contains(hit)));
+                if (!ok) stolen.push(hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing');
+                return !ok;
+            }).length;
+            if (missed) {
+                const name = el.getAttribute('aria-label') ?? el.textContent ?? el.className;
+                out.push(`${name.trim().slice(0, 40)} <${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}> ${Math.round(box.width)}x${Math.round(box.height)} misses ${missed}/4 to ${[...new Set(stolen)].join(', ')}`);
+            }
+        }
+        return out;
+    }, [C390_CONTROLS, C390_HIT_ALLOWLIST] as const);
+}
+
+const DESKTOP_CHIP_WIDTH = 58;
+const ANSWER_GAP = 56;
+
+const C390_THREAD = {
+    messages: [
+        { ...MESSAGES.messages[0], id: 1 },
+        { ...MESSAGES.messages[1], id: 2, agent_steps: [], library_notices: [] },
+        { ...MESSAGES.messages[0], id: 3, content: 'And the trail conditions?' },
+        { ...MESSAGES.messages[1], id: 4, agent_steps: [], library_notices: [], content: 'The upper trails are snowed in until late June.' },
+        { ...MESSAGES.messages[1], id: 5, agent_steps: [], library_notices: [], content: 'Lower trails are open and dry.' },
+    ],
+    total: 5,
+};
+
+const withThread = (p: Page) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: C390_THREAD }));
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 320]) {
+        test(`${width} px: Settings toggles take a 44 px tap on Safety and privacy and Agent & model (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const dialog = await c390Settings(page, locale, 'privacy');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) {
+                const row = page.locator('[role="dialog"] label.setting-row').filter({ has: page.locator('[data-settings-target="local-only"]') });
+                await row.scrollIntoViewIfNeeded();
+                const box = (await row.boundingBox())!;
+                expect(box.height, 'the switch row is under 44 px').toBeGreaterThanOrEqual(43.5);
+                if (locale === 'en') {
+                    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+                    await page.mouse.down();
+                    await expect.poll(() => row.evaluate((el) => el.matches(':active') && getComputedStyle(el).backgroundColor), { message: 'the pressed row shows no background' }).not.toMatch(/^(false|rgba\(0, 0, 0, 0\)|transparent)$/);
+                    await shot(page, 'cover390c/settings-privacy-en-390-pressed');
+                    await page.mouse.move(0, 0);
+                    await page.mouse.up();
+                }
+                await shot(page, `cover390c/settings-privacy-${locale}-390`);
+            }
+            await page.getByRole('dialog').locator('.settings-back').click();
+            await openSection(dialog, 'agent');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) await shot(page, `cover390c/settings-agent-${locale}-390`);
+        });
+
+        test(`${width} px: a chat's message actions and the composer's chips take a 44 px tap (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+            await expect(page.locator('.msg-assistant')).toHaveCount(3);
+            // With a mouse the message actions keep their desktop size; the touch test below checks them.
+            expect(await smallHitAreas(page, '.composer-stack')).toEqual([]);
+            await shot(page, `cover390c/composer-chips-${locale}-${width}`);
+        });
+    }
+}
+
+test.describe('phone width on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    for (const locale of ['en', 'ar']) {
+        for (const width of [390, 320]) {
+            test(`${width} px: every answer keeps its actions in view, and none covers the next message (${locale}, dark)`, async ({ page }) => {
+                await page.setViewportSize({ width, height: 844 });
+                await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+                expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+                await expect(page.locator('.msg-assistant')).toHaveCount(3);
+                const shown = await page.locator('.msg-actions').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+                expect(shown).toEqual(shown.map(() => '1'));
+                expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
+                const rows = await page.locator('.messages-column > [data-message-id]').evaluateAll((els) => els.map((el) => {
+                    const actions = el.querySelector('.msg-actions')!.getBoundingClientRect();
+                    const wraps = [...el.querySelectorAll('.msg-actions > *')].map((b) => b.getBoundingClientRect().top);
+                    return { bottom: actions.bottom, own: el.getBoundingClientRect().bottom, oneRow: new Set(wraps.map(Math.round)).size === 1 };
+                }));
+                for (const row of rows) {
+                    expect(row.oneRow, 'the actions wrapped onto a second row').toBe(true);
+                    expect(row.bottom, 'the actions hang over the next message').toBeLessThanOrEqual(row.own + 1);
+                }
+                await shot(page, `cover390c/chat-actions-${locale}-${width}`);
+            });
+        }
+    }
+});
+
+test('1440 px: the switch, message action and composer chip keep their desktop boxes', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withSettingsPanes(p); await withThread(p); }, 'dark');
+    const size = (selector: string) => page.locator(selector).first().evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10];
+    });
+    await expect(page.locator('.msg-action-btn').first()).toBeAttached();
+    // Measured on integration before this change.
+    expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
+    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    await shot(page, 'cover390c/desktop-1440-en-chat');
+    await page.getByRole('button', { name: /Settings/ }).first().click();
+    await openSection(page.getByRole('dialog'), 'privacy');
+    expect(await size('.toggle-switch')).toEqual([30, 17]);
+    await shot(page, 'cover390c/desktop-1440-en-settings');
+});
+
+test('390 px: the composer chips at 150% zoom really grow (en, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', withThread, 'dark');
+    const chip = page.locator('.composer-status .composer-chip').first();
+    await expect(chip).toBeVisible();
+    const before = (await chip.boundingBox())!.height;
+    await page.addStyleTag({ content: 'html { zoom: 1.5; }' });
+    await expect.poll(async () => (await chip.boundingBox())!.height).toBeGreaterThan(before * 1.3);
+    await shot(page, 'cover390c/composer-chips-en-390-large-text');
+});
+
+test('390 px without touch: a message row is as tall as on integration, the actions reserve no space (en, ar)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const locale of ['en', 'ar']) {
+        await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+        expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
+        await expect(page.locator('.msg-user')).toHaveCount(2);
+        // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
+        const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
+        expect(extra).toEqual([24, 24]);
+        // Measured on integration (d3f3489165): the gap from one answer's text to the next answer's text.
+        const gap = await page.locator('.msg-assistant .msg-body').evaluateAll((els) => {
+            const [a, b] = els.slice(-2).map((el) => el.getBoundingClientRect());
+            return Math.round(b.top - a.bottom);
+        });
+        expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
+    }
+});

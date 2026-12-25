@@ -82,6 +82,22 @@ export class GaiaTransportMissingError extends GaiaError {
     }
 }
 
+const DECLINED = { chat: 'mobileApp.cloudConsent.jobStopped', job: 'mobileApp.cloudConsent.jobStopped', file: 'mobileApp.cloudConsent.fileStopped' } as const;
+
+/** The person said no to the model's provider, so the call never went out. */
+export class GaiaConsentDeclinedError extends GaiaError {
+    constructor(about: keyof typeof DECLINED) {
+        super(DECLINED[about]);
+    }
+}
+
+/** Memory cleanup reads older chats, which never go to a provider: the model isn't known to run on the PC, so the call never went out. */
+export class GaiaMemoryLocalOnlyError extends GaiaError {
+    constructor() {
+        super('mobileApp.cloudConsent.memoryLocalOnly');
+    }
+}
+
 export class GaiaStreamError extends GaiaError {}
 
 export type StreamEndpoint = 'send' | 'attach';
@@ -180,4 +196,9 @@ export function parseErrorBody(errorText: string): Record<string, unknown> | nul
     } catch {
         return null;
     }
+}
+
+/** No answer from the PC: nothing came back, or a relay in front of it says so. Anything else is the PC's own word. */
+export function isPcAwayError(error: unknown): boolean {
+    return error instanceof GaiaNetworkError || (error instanceof GaiaApiError && (error.status === 502 || error.status === 504));
 }

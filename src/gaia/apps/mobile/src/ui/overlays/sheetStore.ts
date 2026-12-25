@@ -21,6 +21,8 @@ export interface SheetEntry {
     scope?: string;
     /** The sheet whose content opened it; such a sheet shows over that one instead of waiting. */
     parent?: string;
+    /** Shows over the sheet already open in its scope instead of waiting; it outlives that sheet. */
+    over?: boolean;
 }
 
 export interface SheetState {
@@ -78,7 +80,8 @@ export const sheetStore = {
         const entries = { ...state.entries, [entry.id]: entry };
         if (known) return set({ ...state, entries });
         const { parent } = entry;
-        if (parent && (parent === state.active || state.stacked.includes(parent))) {
+        const over = entry.over && !!state.active && state.entries[state.active]?.scope === entry.scope;
+        if (over || (parent && (parent === state.active || state.stacked.includes(parent)))) {
             return set({ ...state, entries, stacked: [...state.stacked, entry.id] });
         }
         set(promote({ ...state, entries, queue: [...state.queue, entry.id] }));
@@ -104,7 +107,11 @@ export const sheetStore = {
         }
         if (state.active !== id) return;
         const gone = withChildren(state, id);
-        set(promote({ ...state, entries: without(state.entries, gone), active: undefined, stacked: [] }));
+        // One shown over it that it didn't open stays, as the sheet on screen now.
+        const left = state.stacked.filter((s) => !gone.has(s));
+        for (const s of left) if (!state.entries[s]?.open) gone.add(s);
+        const kept = left.filter((s) => !gone.has(s));
+        set(promote({ ...state, entries: without(state.entries, gone), active: undefined, stacked: [], queue: [...kept, ...state.queue] }));
     },
 
     reset() {
