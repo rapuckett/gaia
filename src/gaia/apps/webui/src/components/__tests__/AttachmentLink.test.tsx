@@ -1,35 +1,31 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** A sent message shows an attachment by the shortened name its composer chip used, title carrying the whole name (#7713). */
+/** A sent message shows an attachment cut in the middle with "…", its extension in view and the whole name in the title (#7713). */
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AttachmentLink } from '../AttachmentLink';
 import attachmentCss from '../AttachmentLink.css?raw';
-import { middleTruncate } from '../../utils/format';
 
 const LONG = 'a-very-long-meeting-recording-from-the-planning-session-with-dana-and-the-whole-team.wav';
 
 describe('AttachmentLink', () => {
-    it('shows a long file name shortened as the composer chip shortens it, with the whole name in the title', () => {
+    it('splits a long file name so its extension stays whole, with the whole name in the title', () => {
         render(<AttachmentLink href="/api/files/uploads/recording.wav">{LONG}</AttachmentLink>);
 
-        const button = screen.getByRole('button');
-        expect(button).toHaveTextContent(middleTruncate(LONG));
-        expect(button.textContent).not.toBe(LONG);
+        const button = screen.getByRole('button', { name: LONG });
         expect(button).toHaveAttribute('title', LONG);
-        // The shortened text is not the whole name, so the full name is the accessible name.
-        expect(button).toHaveAttribute('aria-label', LONG);
-        expect(screen.getByRole('button', { name: LONG })).toBe(button);
+        expect(button.querySelector('.split-name-head')).toHaveAttribute('data-cut', 'name');
+        expect(button.querySelector('.split-name-tail')?.textContent?.endsWith('.wav')).toBe(true);
     });
 
-    it('shows a short file name whole, with no aria-label to override it', () => {
+    it('shows a short file name whole', () => {
         render(<AttachmentLink href="/api/files/uploads/notes.txt">notes.txt</AttachmentLink>);
 
         const button = screen.getByRole('button', { name: 'notes.txt' });
         expect(button).toHaveTextContent('notes.txt');
-        expect(button).not.toHaveAttribute('aria-label');
+        expect(button.querySelector('.split-name')).toBeNull();
     });
 
     it('does not wrap the name mid-word', () => {

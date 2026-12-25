@@ -53,7 +53,7 @@ export function VoiceErrorCard() {
                         <li key={m.id}>
                             <span className="vs-error-model">
                                 <span>{t(m.purpose === 'tts' ? 'voice.model.tts' : 'voice.model.transcription')}</span>
-                                <bdi dir="ltr" className="vs-error-model-id">{m.id}</bdi>
+                                <bdi dir="ltr" className="vs-error-model-id" data-cut="name">{m.id}</bdi>
                             </span>
                             <button
                                 type="button"

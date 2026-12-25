@@ -47,7 +47,7 @@ export function InternetChip({ disabled }: { disabled?: boolean }) {
             title={t('env.blocked')}
         >
             <WifiOff size={13} aria-hidden="true" />
-            <span className="composer-chip-label" dir="auto">{t.compose((say) => `${say('env.internet')}: ${say('env.off')}`)}</span>
+            <span className="composer-chip-label" dir="auto" data-cut="name">{t.compose((say) => `${say('env.internet')}: ${say('env.off')}`)}</span>
             <X size={12} aria-hidden="true" />
         </button>
     );

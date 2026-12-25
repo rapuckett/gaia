@@ -37,7 +37,7 @@ function ElementChip({ chip }: { chip: ElementChipState }) {
                 ? <img className="element-chip-thumb" src={`data:image/png;base64,${el.crop}`} alt="" />
                 : <MousePointerClick size={14} aria-hidden="true" />}
             <span className="element-chip-text" title={`${el.ref}: ${el.selector}\n${el.url}`}>
-                <span className="element-chip-label">{label}</span>
+                <span className="element-chip-label" data-cut="name">{label}</span>
                 {el.component && <span className="element-chip-component">{'<'}{el.component.name}{'>'}</span>}
             </span>
             <span className="element-chip-parts" role="group" aria-label={t('browserPane.chip.whatToSend', { label })}>
@@ -118,7 +118,7 @@ export function SentElementChips({ elements }: { elements: PageElementWire[] }) 
                 <li key={el.ref} className="element-chip" data-ref={el.ref} title={`${el.ref}: ${el.selector}\n${el.url}`}>
                     <MousePointerClick size={14} aria-hidden="true" />
                     <span className="element-chip-text">
-                        <span className="element-chip-label">{chipLabel(el)}</span>
+                        <span className="element-chip-label" data-cut="name">{chipLabel(el)}</span>
                         {el.component && <span className="element-chip-component">{'<'}{el.component.name}{'>'}</span>}
                     </span>
                 </li>

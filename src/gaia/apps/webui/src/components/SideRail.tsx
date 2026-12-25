@@ -9,6 +9,7 @@
  * local one says so.
  */
 
+import { SplitName } from './SplitName';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
     AlertTriangle, Building2, Cloud, ExternalLink, FileText, FolderOpen,
@@ -160,7 +161,7 @@ function SourcesSection({ summary }: { summary: TurnSummary }) {
                         <li key={d.path} className="side-rail-item">
                             <FileText size={13} className="side-rail-item-icon" aria-hidden="true" />
                             <div className="side-rail-item-text">
-                                <span className="side-rail-name" title={visibleName(d.name)} dir="ltr">{visibleName(d.name)}</span>
+                                <SplitName className="side-rail-name" name={visibleName(d.name)} title={visibleName(d.name)} />
                                 <span className="side-rail-meta">
                                     {t.compose((say) => documentMeta(say, d.pages, count))}
                                 </span>
@@ -247,7 +248,7 @@ function FilesSection({ summary, sessionId }: { summary: TurnSummary; sessionId?
                             <li key={f.path} className="side-rail-item side-rail-item-gone">
                                 <FileText size={13} className="side-rail-item-icon" aria-hidden="true" />
                                 <div className="side-rail-item-text">
-                                    <span className="side-rail-name" title={visibleName(f.path)}>{visibleName(f.name)}</span>
+                                    <SplitName className="side-rail-name" name={visibleName(f.name)} title={visibleName(f.path)} />
                                     <span className="side-rail-meta">{t('sp.gone')}</span>
                                 </div>
                             </li>
@@ -259,7 +260,7 @@ function FilesSection({ summary, sessionId }: { summary: TurnSummary; sessionId?
                         <li key={f.path} className="side-rail-item">
                             <FileText size={13} className="side-rail-item-icon" aria-hidden="true" />
                             <div className="side-rail-item-text">
-                                <span className="side-rail-name" title={visibleName(f.path)}>{visibleName(f.name)}</span>
+                                <SplitName className="side-rail-name" name={visibleName(f.name)} title={visibleName(f.path)} />
                                 {changed && <span className="side-rail-meta">{t('rail.changedSince')}</span>}
                                 <span className="side-rail-actions">
                                     {f.openable && (

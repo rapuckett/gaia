@@ -8,12 +8,16 @@
     font: inherit;
     text-align: start;
     cursor: pointer;
+    display: inline-flex;
     max-inline-size: 100%;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
+}
+.attachment-link-name {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .attachment-preview {

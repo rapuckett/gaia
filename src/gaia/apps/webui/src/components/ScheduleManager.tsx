@@ -142,7 +142,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
         >
             <div className="schedule-card-header">
                 {schedule.running && <StatusEyes act="tool" />}
-                <span className="schedule-card-name" dir="auto" title={schedule.name}>{schedule.name}</span>
+                <span className="schedule-card-name" dir="auto" data-cut="name" title={schedule.name}>{schedule.name}</span>
                 <span className={`schedule-card-status ${schedule.status}`}>{t(STATUS_LABEL[schedule.status])}</span>
             </div>
             <div className="schedule-card-prompt" dir="auto" title={schedule.prompt}>{schedule.prompt}</div>
@@ -229,7 +229,7 @@ function AutomationCard({ item, onDelete }: { item: Automation; onDelete: (item:
     return (
         <div className="schedule-card automation" data-automation={item.id}>
             <div className="schedule-card-header">
-                <span className="schedule-card-name" dir="auto" title={item.name}>{item.name}</span>
+                <span className="schedule-card-name" dir="auto" data-cut="name" title={item.name}>{item.name}</span>
                 <span className="schedule-card-origin" title={t.bare('schedules.fromChat')}>
                     <Bot size={11} aria-hidden="true" /> {kindLabel(item, t)}
                 </span>

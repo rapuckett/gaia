@@ -206,9 +206,7 @@
 .msg-edit-attachment svg { flex-shrink: 0; }
 .msg-edit-attachment-name {
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 .msg-drop-confirm {

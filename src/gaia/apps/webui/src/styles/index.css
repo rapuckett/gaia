@@ -1272,3 +1272,15 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         min-height: 44px;
     }
 }
+
+/* A name cut in its middle (SplitName): the head ends in "…" and the tail stays whole. */
+.split-name { display: flex; min-inline-size: 0; --cut-head: none; }
+.split-name-head {
+    min-inline-size: 0;
+    max-inline-size: var(--cut-head);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.split-name-tail { flex-shrink: 0; white-space: pre; }
+:root[dir="rtl"] .split-name { justify-content: flex-end; }

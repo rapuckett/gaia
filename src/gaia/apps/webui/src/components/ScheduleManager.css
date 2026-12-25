@@ -234,9 +234,7 @@
     font-weight: var(--fw-text);
     flex: 1;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 

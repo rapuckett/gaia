@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { SplitName } from './SplitName';
 import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useEffect, useMemo } from 'react';
 import type { Components, Options as MarkdownOptions } from 'react-markdown';
 import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, Loader2, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
@@ -308,7 +309,7 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
                     {links.map((l, i) => (
                         <li key={i} className="msg-edit-attachment">
                             <FileText size={14} aria-hidden="true" />
-                            <span className="msg-edit-attachment-name" title={l.name} dir="auto">{l.name}</span>
+                            <SplitName className="msg-edit-attachment-name" name={l.name} title={l.name} />
                         </li>
                     ))}
                 </ul>

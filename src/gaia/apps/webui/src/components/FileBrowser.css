@@ -329,9 +329,7 @@
 .fb-entry-name {
     flex: 1;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-primary);
 }
@@ -427,9 +425,7 @@
     font-weight: var(--fw-text);
     color: var(--text-primary);
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 

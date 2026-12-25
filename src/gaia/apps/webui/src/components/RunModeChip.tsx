@@ -700,8 +700,8 @@ export function RunModeChip() {
                     <span className="composer-chip-next">
                         <ArrowRight size={11} className="composer-chip-next-arrow" aria-hidden="true" />
                         {queuedCrossesMode
-                            ? <bdi className="composer-chip-next-model">{t.bare(`runMode.${queuedMode}`)}</bdi>
-                            : <bdi dir="ltr" className="composer-chip-next-model">{displayModelName(queued)}</bdi>}
+                            ? <bdi className="composer-chip-next-model" data-cut="name">{t.bare(`runMode.${queuedMode}`)}</bdi>
+                            : <bdi dir="ltr" className="composer-chip-next-model" data-cut="name">{displayModelName(queued)}</bdi>}
                         <span className="composer-chip-next-tag">{t.bare('modelChip.next')}</span>
                     </span>
                 )}

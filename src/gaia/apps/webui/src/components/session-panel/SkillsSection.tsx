@@ -90,7 +90,7 @@ export function SkillsSection({ sessionId, busy }: SkillsSectionProps) {
                                 title={t(ORIGIN_LABEL[skill.how] ?? 'skills.how.always')}
                             >
                                 <span className="sp-row-icon sp-skill-icon" aria-hidden="true"><Sparkles size={14} /></span>
-                                <code className="sp-item-name" dir="ltr">{skill.name}</code>
+                                <code className="sp-item-name" dir="ltr" data-cut="name">{skill.name}</code>
                             </li>
                         ))}
                     </ul>
