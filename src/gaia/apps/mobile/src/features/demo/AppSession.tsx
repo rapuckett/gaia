@@ -3,12 +3,13 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import type { GaiaClient } from '@/api/client.types';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { useConnectionStore } from '@/state/connection';
 import { useDemoStore } from '@/state/demo';
-import { Screen, UIProvider } from '@/ui';
+import { ThemeProvider, useTheme } from '@/ui';
 
 import { enterDemoState, leaveDemoState } from './appState';
 import { createDemoClient } from './demoClient';
@@ -50,6 +51,12 @@ function useDemoTransitions(pcQueries: QueryClient): void {
     }, [phase, connected, leave]);
 }
 
+/** The app's background, for the moment nothing of either side is on screen. */
+function Blank() {
+    const { colors } = useTheme();
+    return <View style={{ flex: 1, backgroundColor: colors.bgPrimary }} />;
+}
+
 function DemoData({ children }: { children: ReactNode }) {
     const [client] = useState(() => createDemoClient());
     const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
@@ -68,9 +75,10 @@ export function AppSession({ client, queries, children }: { client: GaiaClient |
     if (phase === 'on') return <DemoData>{children}</DemoData>;
     if (phase !== 'off') {
         return (
-            <UIProvider>
-                <Screen banner={null}>{null}</Screen>
-            </UIProvider>
+            // Not UIProvider: its sheet host would draw a sheet the demo left open, without the data around it.
+            <ThemeProvider>
+                <Blank />
+            </ThemeProvider>
         );
     }
     return (
