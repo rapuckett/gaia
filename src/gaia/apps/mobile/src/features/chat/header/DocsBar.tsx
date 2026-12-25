@@ -87,6 +87,8 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
     };
 
     return (
+        // Removing the last document takes the whole bar, so it fades too.
+        <Presence show>
         <Stack paddingX="lg" paddingY="xs" gap="xs" testID="docs-bar">
             <Row align="start" gap="xs">
                 <FirstLine role="label">
@@ -147,5 +149,6 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                 />
             ) : null}
         </Stack>
+        </Presence>
     );
 }

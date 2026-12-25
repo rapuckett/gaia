@@ -88,6 +88,13 @@ describeNative('removing a document from the chat', () => {
         expect(screen.getByTestId('doc-pill-b')).toBeTruthy();
     });
 
+    it('fades the whole bar out with the last document', async () => {
+        await mount();
+        let node: Node | null = (screen.getByTestId('docs-bar') as unknown as Node).parent;
+        while (node && !node.props.exiting) node = node.parent;
+        expect(!!node?.props.exiting).toBe(true);
+    });
+
     it('comes back and says why when the PC refuses, for each of two removals', async () => {
         const { asked, onFailed } = await mount();
         await fireEvent.press(remove('a.pdf'));
