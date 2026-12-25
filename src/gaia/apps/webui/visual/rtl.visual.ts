@@ -11537,6 +11537,40 @@ for (const withNote of [true, false]) {
 }
 
 // Fast and light, a web read that hands another address to a site: the card says so, and names no folder.
+const IMAGE_CARDS = {
+    named: {
+        summary: 'Send this image to Fireworks AI?',
+        note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+        ar: 'هذه الصورة وما يسأله',
+        en: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+    },
+    unknown: {
+        summary: 'Send this image to a model outside GAIA?',
+        note: "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it. Your answer covers images for the rest of this reply.",
+        ar: 'لا يستطيع',
+        en: "GAIA can't tell whether your PC reads this image itself or sends it to a cloud model.",
+    },
+} as const;
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const [reader, card] of Object.entries(IMAGE_CARDS)) {
+        test(`the card for an image GAIA opened reads in the UI's language, ${reader} (${locale})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c-image', summary: card.summary,
+                args: { path: '/Users/you/shots/checkout-error.png', question: 'What does the error message say?', _risk_note: card.note },
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await page.locator('textarea').first().fill('what went wrong at checkout');
+            await page.keyboard.press('Enter');
+            const risk = page.locator('.perm-card-risk');
+            await expect(risk).toContainText(card[locale]);
+            if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
+            expect(await audit(page)).toEqual([]);
+            await shot(page, `permission-image-${reader}-${locale}`);
+        });
+    }
+}
+
 const FORWARD_URL = 'http://example.com/lookup?url=http://example.org/private-report';
 const FORWARD_NOTE = 'This sends http://example.org/private-report to example.com, another site.';
 

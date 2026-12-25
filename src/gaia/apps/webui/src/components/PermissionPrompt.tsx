@@ -24,7 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
+import { alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
@@ -526,6 +526,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
+    const imageNote = riskNote ? imageNoteText(imageReader(notification), t, (s) => markLtr(visibleStrict(s))) : null;
     // A web read runs in no folder, so its card names none.
     const folder = riskNote && notification.tool !== 'fetch_page' && typeof args.working_directory === 'string'
         ? args.working_directory : '';
@@ -777,7 +778,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
-                            <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>
+                            {imageNote
+                                ? <MarkedText text={imageNote} />
+                                : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
                         </p>
                     )}
                     {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}

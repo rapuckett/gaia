@@ -220,8 +220,10 @@ export function imageReader(n: Pick<GaiaNotification, 'tool' | 'toolArgs' | 'sum
 /** What the reader gets and how long the answer lasts; null when only the PC's own note says it. */
 export function imageNoteText(reader: ImageReader | null, t: Translate, mark: (text: string) => string): string | null {
   if (!reader || reader === 'unnamed') return null;
-  const gets = reader === 'unknown' ? t('prompt.image.unknown') : t('prompt.image.gets', { provider: mark(reader.provider) });
-  return `${gets} ${t('prompt.image.covers')}`;
+  return t.compose((say) => {
+    const gets = reader === 'unknown' ? say('prompt.image.unknown') : say('prompt.image.gets', { provider: mark(reader.provider) });
+    return `${gets} ${say('prompt.image.covers')}`;
+  });
 }
 
 export function permissionPromptText(
