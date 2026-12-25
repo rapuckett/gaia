@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import * as providersApi from '../../services/providersApi';
 import { ApiError } from '../../services/apiErrors';
+import { isKeyRefusal, requestErrorText } from '../../utils/requestErrors';
 import { useT } from '../../i18n/useT';
 import { isolate } from '../../i18n/registry';
 import { ErrorNotice } from './ErrorNotice';
@@ -36,6 +37,7 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
     const [key, setKey] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [fixable, setFixable] = useState(false);
     // The question before GAIA adds the provider to the user's own Lemonade Server.
     const [serverAsk, setServerAsk] = useState<string | null>(null);
 
@@ -49,11 +51,11 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
             onAdded(r.id, r.name);
         } catch (err) {
             if (err instanceof ApiError && err.reason === 'users_server_ask' && !allowServerChange) setServerAsk(err.detail);
-            else setError(err instanceof Error ? err.message : String(err));
+            else { setError(err instanceof ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err)); setFixable(isKeyRefusal(err)); }
         } finally {
             setBusy(false);
         }
-    }, [fields, key, onAdded, preset]);
+    }, [fields, key, onAdded, preset, t]);
 
     const name = preset ? preset.name : fields.name.trim();
     const needs = useFormNeeds();
@@ -116,7 +118,7 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
                     {busy ? <Loader2 size={13} className="spin" /> : null} {t('settings.providers.connect')}
                 </button>
             </div>
-            <Presence show={!!error} kind="height">{error ? <ErrorNotice message={error} /> : null}</Presence>
+            <Presence show={!!error} kind="height">{error ? <ErrorNotice message={error} fixable={fixable} /> : null}</Presence>
             {serverAsk && (
                 <ConfirmSheet
                     title={t('settings.key.serverAskTitle', { name })}

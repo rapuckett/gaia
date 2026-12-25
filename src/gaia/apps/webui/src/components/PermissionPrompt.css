@@ -17,6 +17,8 @@
 
 .perm-card {
     --perm-caption-h: calc(13px * 1.4);
+    /* A pinned heading's height, set by useCardFit: the body's top fade starts below it. */
+    --perm-pinned: 0px;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -32,14 +34,20 @@
     overflow: hidden;
 }
 
-.perm-card-head {
+/* The body scrolls inside the card; the rows under it keep their height, so the buttons are always in view. */
+.perm-card > * {
+    flex-shrink: 0;
+}
+
+.perm-card > .perm-card-head {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     min-height: 0;
-    /* The body gives up its height before the rows under it, so "Scroll to see what this does." is never cut. */
-    flex-shrink: 1000;
+    flex-shrink: 1;
     overflow-y: auto;
+    /* Clear of the fades where the body has room; a short one needs every line for what Tab lands on. */
+    scroll-padding-bottom: 12px;
 }
 
 .perm-card-icon {
@@ -71,6 +79,10 @@
 /* Only the words are marked: the path reads like the one it corrects. */
 .perm-card-real {
     color: var(--accent-yellow);
+}
+
+.perm-card .perm-card-real .i18n-gloss.i18n-gloss {
+    color: var(--text-secondary);
 }
 
 .perm-card code {
@@ -179,6 +191,10 @@
 
 .perm-card-facts dt {
     color: var(--text-secondary);
+}
+
+.perm-card-listed > .is-long {
+    grid-column: 1 / -1;
 }
 
 .perm-card-facts dd {
@@ -405,10 +421,6 @@
     unicode-bidi: isolate;
 }
 
-.perm-card-run.has-more {
-    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
-}
-
 /* A "›" opens each real line, so a wrapped line can't pass for a new one. */
 .perm-run-line {
     display: block;
@@ -429,61 +441,264 @@
     font-size: 12px;
 }
 
-/* A long card keeps room for the location line and the first rows (9rem, less on a short screen). Past that the body and the button row scroll inside their own boxes, so nothing shows below the buttons. */
-.perm-card-head.has-more {
-    min-height: clamp(6rem, calc(var(--perm-room) - 14rem), 9rem);
-}
-
 .perm-card-rest {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-height: 0;
+    margin-block-start: 10px;
+    /* Back under the icon, at the card's start edge. */
+    margin-inline-start: -26px;
+}
+
+/* A small window pins only Allow and Deny, in one row, with everything tighter. */
+.perm-card[data-compact] {
+    gap: 4px;
+    padding: 6px 10px;
+}
+
+.perm-card[data-compact].has-caption-room {
+    padding-block-end: calc(var(--perm-caption-h) + 6px);
+}
+
+.perm-card[data-compact] .perm-card-wait.is-floating {
+    bottom: 2px;
+}
+
+.perm-card[data-compact] .perm-card-rest {
+    gap: 6px;
+    margin-block-start: 6px;
+}
+
+.perm-card[data-compact] .perm-card-change {
+    margin-top: 2px;
+}
+
+.perm-card[data-compact] .perm-card-text .perm-card-pre {
+    margin-top: 2px;
+    padding-block: 3px;
+}
+
+.perm-card[data-compact] .perm-card-actions {
+    gap: 4px;
+}
+
+/* They share the row, their words wrapping inside; only a card narrower than both stacks them. */
+.perm-card[data-compact] .perm-card-actions .perm-btn {
+    flex: 1 1 8rem;
+    justify-content: center;
+    text-align: center;
+}
+
+/* A label that would take three lines gets the card's whole width instead, Allow on top. */
+.perm-card[data-compact] .perm-card-actions[data-stack] {
+    flex-direction: column;
+}
+
+.perm-card[data-compact] .perm-card-actions[data-stack] .perm-btn {
+    flex: none;
+}
+
+.perm-card[data-compact] .perm-btn {
+    min-height: 26px;
+    padding: 2px 8px;
+    line-height: 1.3;
+}
+
+/* A finger needs a 44px target. */
+@media (hover: none) {
+    .perm-card[data-compact] .perm-btn {
+        min-height: 44px;
+    }
+}
+
+.perm-card[data-compact] .perm-card-everywhere,
+.perm-card[data-compact] .perm-card-scroll {
+    font-size: 12px;
+}
+
+/* There the heading has the card's width. */
+.perm-card[data-compact] .perm-card-icon {
+    display: none;
+}
+
+.perm-card[data-compact] .perm-card-title {
+    font-size: 13px;
+    line-height: 1.25;
+}
+
+.perm-card[data-compact] .perm-card-text {
+    display: flex;
+    flex-direction: column;
+}
+
+/* A tool's exact name takes one row where it fits. */
+.perm-card[data-compact] .perm-card-tool {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+}
+
+.perm-card[data-compact] .perm-card-tool dd {
+    margin-block-end: 0;
+}
+
+.perm-card[data-compact] .perm-card-facts {
+    gap: 0 12px;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.perm-card[data-compact] .perm-card-text {
+    display: flex;
+    flex-direction: column;
+}
+
+.perm-card[data-compact] .perm-card-rest,
+.perm-card[data-compact] .perm-card-pair {
+    margin-inline-start: 0;
+}
+
+.perm-card[data-compact] .perm-files-covers {
+    padding-inline-start: 0;
+}
+
+/* GAIA's rows stay well apart from the names a caller chose. */
+.perm-card[data-compact] .perm-card-listed {
+    margin-top: 14px;
+}
+
+.perm-card[data-compact] .perm-card-listed + .perm-card-listed {
+    margin-top: 4px;
+}
+
+/* Too short to pin both answers: Deny keeps the row, beside the way down to Allow at the body's end. */
+.perm-card[data-short],
+.perm-card[data-scrolls] {
+    gap: 2px;
+    padding-block: 3px;
+}
+
+.perm-card[data-short] .perm-card-actions {
+    align-items: center;
+}
+
+.perm-card[data-short] .perm-card-actions .perm-btn {
+    flex: none;
+}
+
+.perm-card-down {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.2;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration) var(--ease), visibility var(--duration);
+    display: grid;
+}
+
+.perm-card-down > span {
+    grid-area: 1 / 1;
+}
+
+.perm-card-down-size {
+    visibility: hidden;
+}
+
+.perm-card-down.is-shown {
+    visibility: visible;
+    opacity: 1;
+}
+
+.perm-card-actions .perm-card-down {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.perm-card[data-short] [data-more-above] {
+    --fade-top: 6px;
+}
+
+.perm-card[data-short] [data-more-below] {
+    --fade-bottom: 6px;
+}
+
+/* Too short even for that: the card scrolls as one, its heading and the way down staying put. */
+.perm-card[data-scrolls] {
     overflow-y: auto;
 }
 
-.perm-card > .swap:has(.perm-card-actions) {
-    flex-shrink: 0.01;
-    min-height: 0;
+.perm-card[data-scrolls] > .perm-card-head {
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.perm-card[data-scrolls] > .perm-card-down {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg-card);
+    pointer-events: none;
+}
+
+/* The lasting choice and its reach, under what is approved, from the card's start edge. */
+.perm-card-pair {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-block-start: 10px;
+    margin-inline-start: -26px;
+}
+
+.perm-card-pair .perm-btn {
+    justify-content: center;
+}
+
+/* A long draft gives up height to the question: it keeps its text and scrolls in three lines. */
+.input-area:has(.perm-card) .composer-input {
+    max-height: calc(4.5em + 8px);
+}
+
+/* A short window has no height to spare for the transcript's padding while it asks. */
+@media (max-height: 600px) {
+    .task-view:has(.perm-card) .messages-scroll {
+        padding-block: 0;
+        margin-bottom: 0;
+    }
+}
+
+/* A scrolling box fades at each edge with more past it, so no line is sliced; a caption says there is more. */
+.perm-card [data-more-above],
+.perm-card [data-more-below] {
+    --fade-from: 0px;
+    --fade-top: 0px;
+    --fade-bottom: 0px;
+    mask-image: linear-gradient(to bottom, black var(--fade-from), transparent var(--fade-from), black calc(var(--fade-from) + var(--fade-top)), black calc(100% - var(--fade-bottom)), transparent);
+}
+
+.perm-card [data-more-above] {
+    --fade-top: 24px;
+}
+
+.perm-card [data-more-below] {
+    --fade-bottom: 24px;
+}
+
+/* A long file list scrolls in its own box, over what an answer covers. */
+.perm-card .perm-files {
     overflow-y: auto;
-}
-
-/* On a short screen the primary button and Deny share one pinned row; the secondary button scrolls with the body. */
-@media (max-height: 700px) {
-    .perm-card > .swap:has(.perm-card-actions) {
-        flex-shrink: 0;
-        overflow: visible;
-    }
-
-    .perm-card-actions {
-        flex-wrap: nowrap;
-    }
-
-    .perm-card-actions .perm-btn {
-        flex: 1 1 0;
-        min-width: 0;
-        justify-content: center;
-    }
-
-    .perm-card-rest > .perm-btn.is-lasting {
-        align-self: stretch;
-    }
-}
-
-/* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
-.perm-card-head.has-more {
-    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
 }
 
 /* A fade over a whole row, so the last visible file name fades out instead of being cut through. */
-.perm-card-head.has-more:has(.perm-files) {
-    mask-image: linear-gradient(to bottom, black calc(100% - 44px), transparent);
+.perm-card .perm-card-head[data-more-below]:has(.perm-files) {
+    --fade-bottom: 44px;
 }
 
-/* A connector's rows stay whole: its bilingual lines would otherwise scroll the From row under the fade. */
-.perm-card:has([data-testid="perm-tool-rows"]) {
-    --perm-room: 75vh;
-    max-height: min(75vh, var(--perm-room));
+/* Under a pinned heading the fade starts below it, not over it. */
+.perm-card .perm-card-head[data-more-above]:not([data-loose]) {
+    --fade-from: var(--perm-pinned);
 }
 
 /* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
@@ -500,16 +715,23 @@
     top: 0;
 }
 
+/* A tall heading, or a card scrolling as one block, pins nothing. */
+.perm-card-head[data-loose] :is(.perm-card-title, .perm-card-icon, .perm-card-timer) {
+    position: static;
+}
+
 .perm-card-scroll {
     margin: 0;
     color: var(--text-secondary);
     font-size: 13px;
-    opacity: 0;
-    transition: opacity var(--duration) var(--ease);
 }
 
-.perm-card-scroll.is-shown {
-    opacity: 1;
+/* Measured for the layout, never drawn. */
+.perm-card-scroll-size {
+    position: absolute;
+    inset-inline: 14px;
+    visibility: hidden;
+    pointer-events: none;
 }
 
 /* The PC's note of how much it cut: not part of the call, so no "›" and the muted tone. */

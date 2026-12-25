@@ -122,7 +122,7 @@ describe('what GAIA adds to a call for its own card', () => {
         show('write_file', { ...CALL, _resolved_file_path: '/srv/no\u202Etes.txt' }, { addedArgs: ['_resolved_file_path'] });
         expect(listed()).toBeNull();
         expect(screen.getByTestId('perm-real-path')).toHaveTextContent('This path really leads to: /srv/no[U+202E]tes.txt');
-        expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
+        expect(screen.getByTestId('perm-change-unseen')).toBeInTheDocument();
     });
 
     it('names the site beside the address', () => {

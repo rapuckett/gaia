@@ -476,3 +476,35 @@
         min-height: 44px;
     }
 }
+
+/* On a phone every library control gets a 44 px hit area around its look, and the row icons keep 8 px apart so no two overlap. */
+@media (max-width: 480px) and (hover: none) {
+    .doc-row-actions { gap: 8px; }
+    .doc-row-actions .btn-icon-sm,
+    .drop-zone-browse,
+    .path-input-row > .btn-secondary { position: relative; }
+    .doc-row-actions .btn-icon-sm::after {
+        content: '';
+        position: absolute;
+        inset: -4px;
+    }
+    .drop-zone-target { position: relative; }
+    .drop-zone-target::after {
+        content: '';
+        position: absolute;
+        inset: -11px 0;
+    }
+    .drop-zone-compact { row-gap: 18px; }
+    .drop-zone-browse::after,
+    .path-input-row > .btn-secondary::after {
+        content: '';
+        position: absolute;
+        inset: -6px 0;
+    }
+    /* The checkbox is 13 px: its label carries the tap. */
+    .path-subfolders {
+        min-height: 44px;
+        padding-inline-start: 15px;
+        margin-inline-start: -8px;
+    }
+}

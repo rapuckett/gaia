@@ -30,7 +30,7 @@ function Name({ value }: { value: string }) {
 /** The title, time, account and people a calendar approval turns on, with no click needed. */
 export function CalendarApproval({ tool, args }: { tool: string; args: Record<string, unknown> }) {
     const t = useT();
-    const { rows, peopleLabel, people, unseenNote } = calendarFacts(tool, args, t);
+    const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     return (
         <>
         <dl className="perm-card-facts" data-testid="perm-calendar">
@@ -51,7 +51,6 @@ export function CalendarApproval({ tool, args }: { tool: string; args: Record<st
                 )}
             </dd>
         </dl>
-        {unseenNote && <p className="perm-card-risk" role="note" data-testid="perm-calendar-unseen">{unseenNote}</p>}
         </>
     );
 }
