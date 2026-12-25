@@ -73,7 +73,7 @@ export function PrivateChip({ on, onOff, disabled }: { on: boolean; onOff: () =>
             title={t('chat.privateOffTitle')}
         >
             <EyeOff size={13} aria-hidden="true" />
-            <span className="composer-chip-label" dir="auto">{t('composer.private')}</span>
+            <span className="composer-chip-label" dir="auto" data-cut="name">{t('composer.private')}</span>
             <X size={12} aria-hidden="true" />
         </button>
     );
@@ -111,7 +111,7 @@ export function DraftMemoryChip({ memory, disabled }: { memory: MemoryState; dis
                 title={why}
             >
                 <Icon size={13} aria-hidden="true" />
-                <span className="composer-chip-label" dir="auto">{state}</span>
+                <span className="composer-chip-label" dir="auto" data-cut="name">{state}</span>
                 {!off && <ChevronDown size={12} aria-hidden="true" />}
             </button>
             <Popover open={open} onClose={close} anchor={anchor} label={t('composer.memoryMenu')}>

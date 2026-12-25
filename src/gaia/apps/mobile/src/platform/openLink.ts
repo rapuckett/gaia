@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import { deviceLocaleCode, translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
 
 import { checkLink } from './linkPolicy';
+import { systemAlert, whileSystemPanel } from './systemPanels';
 
 export interface OpenLinkOptions {
     /** Opens a web link in the in-app browser instead of the phone's own. */
@@ -24,10 +25,10 @@ export async function openLink(raw: string, options: OpenLinkOptions = {}): Prom
         const message = t('mobileApp.link.blocked', { url: raw.slice(0, 300), scheme: verdict.scheme ?? t('mobileApp.link.noScheme') });
         // react-native-web's Alert shows nothing.
         if (Platform.OS === 'web') globalThis.alert(`${title}\n\n${message}`);
-        else Alert.alert(title, message);
+        else systemAlert(title, message, [{ text: t.bare('gpu.ok') }]);
         return false;
     }
-    if (options.inApp && !/^mailto:/i.test(verdict.url)) await WebBrowser.openBrowserAsync(verdict.url);
+    if (options.inApp && !/^mailto:/i.test(verdict.url)) await whileSystemPanel(() => WebBrowser.openBrowserAsync(verdict.url));
     else await Linking.openURL(verdict.url);
     return true;
 }

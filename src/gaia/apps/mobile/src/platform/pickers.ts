@@ -6,6 +6,8 @@ import * as ImagePicker from 'expo-image-picker';
 
 import type { PickedFile } from '@/api/client.types';
 
+import { whileSystemPanel } from './systemPanels';
+
 export type { PickedFile };
 
 // The picker names camera-roll items by path; a missing name still needs a real extension for GAIA's type check.
@@ -17,7 +19,7 @@ function photoName(asset: ImagePicker.ImagePickerAsset): string {
 
 /** Photos the person chose from the library; `[]` when they cancel. The system picker needs no photo permission. */
 export async function pickPhotos(): Promise<PickedFile[]> {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true });
+    const result = await whileSystemPanel(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true }));
     if (result.canceled) return [];
     return result.assets.map((asset) => ({
         uri: asset.uri,
@@ -29,7 +31,7 @@ export async function pickPhotos(): Promise<PickedFile[]> {
 
 /** Files the person chose from Files, iCloud or Drive; `[]` when they cancel. */
 export async function pickDocuments(): Promise<PickedFile[]> {
-    const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    const result = await whileSystemPanel(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }));
     if (result.canceled) return [];
     return result.assets.map((asset) => ({
         uri: asset.uri,

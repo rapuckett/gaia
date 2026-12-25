@@ -534,16 +534,14 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
             ),
         )
     always = request.always and request.approved
-    with handler._confirm_lock:
-        live_id = handler._confirm_id
-        pending_tool = handler._confirm_tool if always else None
-        pending_args = (handler._confirm_args or {}) if always else {}
-        once_only = handler._confirm_once_only
+    prompt = handler.waiting_prompt(request.confirm_id)
+    if prompt is None:
+        # Never answer or grant whatever prompt replaced the one tapped.
+        raise stale
+    pending_tool = prompt.tool if always else None
+    pending_args = prompt.args if always else {}
     if always:
-        # A late click must not grant whatever prompt replaced the one it answered.
-        if request.confirm_id is not None and request.confirm_id != live_id:
-            raise stale
-        if once_only:
+        if prompt.once_only:
             raise HTTPException(
                 status_code=409,
                 detail=(
@@ -584,30 +582,41 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
             scope.keys,
         )
     delivered = handler.resolve_tool_confirmation(
-        request.approved, always=always, confirm_id=request.confirm_id
+        request.approved, always=always, confirm_id=prompt.confirm_id
     )
     if not delivered:
         if undo_id is not None:
             # A prompt that expired meanwhile must not leave a grant behind.
             await asyncio.to_thread(_forget_saved, undo_id)
         raise stale
+    granted = None
     if everywhere:
+        granted = scope.label
         # Other chats get it only once this answer is in.
         session_permissions.saved_grants_changed(added=set(scope.keys))
+        # Stop can still win over this answer, and then the call never runs.
+        if undo_id is not None and not handler.keep_grant(
+            prompt, lambda: _forget_saved(undo_id)
+        ):
+            await asyncio.to_thread(_forget_saved, undo_id)
+            raise stale
+    elif always:
+        # Only now: a prompt that expired meanwhile must not leave a grant behind.
+        perms = session_permissions.for_session(request.session_id)
+        had_it = perms.holds(call_scope.key)
+        granted = perms.grant(pending_tool, pending_args)
+        if not had_it and not handler.keep_grant(
+            prompt, lambda: perms.revoke(call_scope.key)
+        ):
+            perms.revoke(call_scope.key)
+            raise stale
+    if everywhere:
         record_device_change(
             http_request, "savedGrantAdded", action=name_label(scope.label)
         )
     run = run_manager.get(request.session_id)
     if run is not None:
-        run.resolve_permission(request.confirm_id or live_id, approved=request.approved)
-    granted = None
-    if everywhere:
-        granted = scope.label
-    elif always:
-        # Only now: a prompt that expired meanwhile must not leave a grant behind.
-        granted = session_permissions.for_session(request.session_id).grant(
-            pending_tool, pending_args
-        )
+        run.resolve_permission(prompt.confirm_id, approved=request.approved)
     result = {"status": "ok", "approved": request.approved, "granted": granted}
     if everywhere:
         result["everywhere"] = True
@@ -726,7 +735,8 @@ async def _confirm_relayed_tool(
         raise HTTPException(
             status_code=409, detail=f"Could not deliver the decision: {exc}"
         ) from exc
-    if not delivered:
+    # Stopped meanwhile: the agent drops the answer, so the rule goes too.
+    if not delivered or (everywhere and handler.cancelled.is_set()):
         if undo_id is not None:
             await run_in_threadpool(_forget_saved, undo_id)
         raise stale

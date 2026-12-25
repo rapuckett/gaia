@@ -176,7 +176,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     const waiting = failed > 0 ? t.plural('row.notSent', failed) : unsent > 0 ? t.plural('row.toSend', unsent) : null;
     const snippetText = snippet ? `${snippet.before}${snippet.match}${snippet.after}` : null;
     const shownTitle = shownChatTitle(t, session);
-    const title = <span className="sb-row-title" dir="auto">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
+    const title = <span className="sb-row-title" dir="auto" data-cut="name">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
 
     return (
         <div

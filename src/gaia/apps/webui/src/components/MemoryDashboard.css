@@ -1702,7 +1702,7 @@ textarea.mem-input { resize: vertical; }
 
 .mem-goal-title {
     font-size: 13px; font-weight: var(--fw-text);
-    white-space: nowrap; overflow: hidden; text-overflow: clip; animation: fade-cut-inline both; animation-timeline: scroll(self inline);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mem-goal-priority {
     font-size: 11px; padding: 1px 6px; border-radius: 10px; font-weight: var(--fw-text); flex-shrink: 0;

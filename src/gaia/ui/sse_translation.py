@@ -409,6 +409,16 @@ class CanonicalTranslator:
             # Never deduplicated: each one takes back the text since the last.
             self._last_status = message
             out = [{"type": "status", "message": message, "retracts_answer": True}]
+        elif isinstance(event.get("closes_request"), str):
+            # Never deduplicated: each one closes its own card.
+            self._last_status = message
+            out = [
+                {
+                    "type": "status",
+                    "message": message,
+                    "closes_request": event["closes_request"],
+                }
+            ]
         elif event.get("phase") == COMMAND_OUTPUT_PHASE:
             # Never deduplicated: the same last line can sit under new ones.
             lines = event.get("lines")

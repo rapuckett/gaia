@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Platform, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
@@ -17,7 +17,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
-import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme } from '@/ui';
+import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme, VScrollFade } from '@/ui';
 import { Fade } from '@/ui/layout/VScrollFade';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
@@ -102,6 +102,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const { colors } = useTheme();
+    const { height: windowHeight } = useWindowDimensions();
     const { olderAbove, measure } = useOlderAbove();
     const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y });
     const [areaHeight, setAreaHeight] = useState(0);
@@ -198,8 +199,11 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     if (idle && shown.length === 0) {
         return (
             <View style={{ flex: 1, minHeight: 0, justifyContent: 'center' }}>
-                <EmptyChat readOnly={readOnly} />
-                {live}
+                {/* Large text can be taller than the room, and would spill over the title and the message box. */}
+                <VScrollFade maxHeight={windowHeight} style={{ flexShrink: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled" testID="chat-empty-room">
+                    <EmptyChat readOnly={readOnly} />
+                    {live}
+                </VScrollFade>
             </View>
         );
     }

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { dropAllTurns, resetBackendHealth } from '@/data';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { dropAllAttached } from '@/state/attachments';
 import { resetChatRuns } from '@/state/chatRuns';
 import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { cancelConsentAsks } from '@/state/cloudConsentPrompt';
@@ -14,6 +15,7 @@ import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
 import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
 import { usePickLoadStore } from '@/state/pickLoad';
+import { useRouteNoticeStore } from '@/state/routeNotice';
 import { clearUnsent } from '@/state/unsentMessages';
 
 import { DeadlineError, withDeadline } from './deadline';
@@ -51,9 +53,11 @@ export function useDropPcDataOnChange(): void {
                 cancelConsentAsks();
                 dropAllTurns();
                 resetChatRuns();
+                dropAllAttached();
                 useChatAlertBannerStore.getState().dismiss();
                 clearNotifications();
                 usePickLoadStore.getState().clear();
+                useRouteNoticeStore.getState().dismiss();
             }),
         [queryClient],
     );

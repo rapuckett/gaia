@@ -18,6 +18,7 @@ jest.mock('react-native-reanimated', () => {
         default: { View, createAnimatedComponent: (component) => component },
         FadeIn: fade,
         FadeOut: fade,
+        LayoutAnimationConfig: ({ children }) => children,
         ReduceMotion: { Never: 'never', System: 'system' },
         Easing: { bezier: () => undefined, inOut: () => undefined, ease: undefined },
         cancelAnimation: () => undefined,
@@ -53,15 +54,16 @@ if (Platform.OS !== 'web') {
 // that sends its own layout events overrides this; `globalThis.holdPreviewLayout = true` leaves the preview unmeasured.
 jest.mock('./src/features/chat/permission/Measured', () => {
     const { createElement, useLayoutEffect } = require('react');
-    const { Measured } = jest.requireActual('./src/features/chat/permission/Measured');
+    const actual = jest.requireActual('./src/features/chat/permission/Measured');
     return {
+        ...actual,
         Measured: (props) => {
             const { onMeasured } = props;
             useLayoutEffect(() => {
                 if (!globalThis.holdPreviewLayout) onMeasured({ y: 0, height: 0 });
                 // eslint-disable-next-line react-hooks/exhaustive-deps
             }, []);
-            return createElement(Measured, props);
+            return createElement(actual.Measured, props);
         },
     };
 });

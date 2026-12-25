@@ -725,8 +725,8 @@ class ToolDecisionRequest(_Strict):
         default=None,
         description=(
             "The 'confirm_id' from the needs_confirmation event being answered. "
-            "Without it a late answer resolves whichever confirmation replaced "
-            "the one it was typed against."
+            "Without it, an approval is refused once an earlier prompt of the "
+            "run ended unanswered, because it may be meant for that one."
         ),
     )
 
@@ -2214,7 +2214,8 @@ _QUERY_SSE_RESPONSES = {
         "description": (
             "Server-Sent Events stream (text/event-stream). Each `data:` line is "
             "one canonical event discriminated on `type`: status {message, "
-            "level?, phase?, queue?, retracts_answer?, key?, params?} | token {delta} | "
+            "level?, phase?, queue?, retracts_answer?, "
+            "closes_request?, key?, params?} | token {delta} | "
             "reasoning {delta, retracts_answer?} | "
             "tool_call {tool, args} | tool_result {tool, data, render?} | "
             "context_usage {window, used, ...} | speed {tokens, ms} | "
@@ -3048,7 +3049,8 @@ async def tool_decision(run_id: str, body: ToolDecisionRequest):
             detail=(
                 f"No tool confirmation is pending on run {run_id!r}"
                 + (f" for confirm_id {body.confirm_id!r}" if body.confirm_id else "")
-                + " — it was already answered, timed out, or never asked."
+                + " — it was already answered, timed out, or never asked, or it "
+                "can only be allowed once."
             ),
         )
     return ToolDecisionResponse(run_id=run_id, decision=body.decision, delivered=True)

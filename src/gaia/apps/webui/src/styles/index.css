@@ -225,6 +225,8 @@
     --read-strong: 600;
     --read-leading: 1.65;
     --read-measure: calc(var(--fs-prose) * 34.5);   /* about 74 characters of Inter */
+    --read-measure-rtl: calc(var(--fs-prose) * 29);   /* about 75 characters of Arabic, which sets narrower */
+    --table-measure: var(--read-measure);   /* a table starts as wide as the prose beside it */
     --read-code: max(12px, 0.86em);   /* a code word inside a sentence */
     --read-code-block: 13.5px;
 
@@ -1272,3 +1274,15 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         min-height: 44px;
     }
 }
+
+/* A name cut in its middle (SplitName): the head ends in "…" and the tail stays whole. */
+.split-name { display: flex; min-inline-size: calc(var(--tail-ch, 0) * 1ch + 1em); --cut-head: none; }
+.split-name-head {
+    min-inline-size: 1em;
+    max-inline-size: var(--cut-head);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.split-name-tail { flex-shrink: 0; white-space: pre; }
+:root[dir="rtl"] .split-name { justify-content: flex-end; }

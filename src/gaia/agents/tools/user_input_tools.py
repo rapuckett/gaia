@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from gaia.agents.base.call_risk import NEEDS_PERSON_ARG, READ, call_risk
+from gaia.tool_cancellation import tool_cancelled, waiting_for_user
 from gaia.utils.terminal import stdin_is_interactive
 
 #: Longest request_user_input waits for an answer, in seconds.
@@ -93,6 +94,8 @@ class UserInputToolsMixin:
                 reply that you are waiting on them or what you assumed.
             """
             timeout_seconds = min(int(timeout_seconds), USER_INPUT_MAX_WAIT_S)
+            if tool_cancelled():
+                return _no_answer_result(timeout_seconds, None)
             console = _agent.console
             if not getattr(console, "answers_questions", True):
                 # The default would read as the user's choice ("cancel").
@@ -119,7 +122,8 @@ class UserInputToolsMixin:
                 else:
                     # Non-SSE consoles (interactive sessions)
                     try:
-                        reply = input(f"\n[Agent asking]: {message}\n> ").strip()
+                        with waiting_for_user():
+                            reply = input(f"\n[Agent asking]: {message}\n> ").strip()
                     except (EOFError, OSError):
                         reply = ""
             finally:
@@ -127,6 +131,9 @@ class UserInputToolsMixin:
                     _agent._confirmation_wait_s = (
                         getattr(_agent, "_confirmation_wait_s", 0.0) or 0.0
                     ) + (time.perf_counter() - waited_from)
+            if tool_cancelled():
+                # The turn went on without this tool: leave its questions alone.
+                return _no_answer_result(timeout_seconds, None)
             if reply and reply != "__NO_RESPONSE__":
                 _agent._unanswered_question = None
                 return reply

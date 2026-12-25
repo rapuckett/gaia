@@ -44,7 +44,7 @@ describe('Markdown', () => {
         const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         jest.spyOn(console, 'error').mockImplementation(() => undefined);
         screen.getAllByText(/bad/).forEach((el) => el.props.onPress?.());
-        expect(alert).toHaveBeenCalledWith(t('mobileApp.link.blockedTitle'), expect.stringContaining('javascript'));
+        expect(alert).toHaveBeenCalledWith(t('mobileApp.link.blockedTitle'), expect.stringContaining('javascript'), [expect.objectContaining({ text: 'OK' })]);
         expect(open).not.toHaveBeenCalled();
         screen.getByText('good').props.onPress();
         expect(open).toHaveBeenCalledWith('https://example.com');

@@ -90,6 +90,9 @@ type CanonicalStatusEvent struct {
 	// RetractsAnswer takes back the answer text streamed since the last tool
 	// call: it was cut off ("answer_restart") or a check replaces it ("answer_check").
 	RetractsAnswer bool `json:"retracts_answer,omitempty"`
+	// ClosesRequest is the id of an approval (confirm_id) or question
+	// (request_id) the agent stopped waiting on; its card closes unanswered.
+	ClosesRequest string `json:"closes_request,omitempty"`
 	// HistoryCut is set when older turns just left the model's view; Message
 	// then carries the line to keep in the transcript.
 	HistoryCut *HistoryCut `json:"history_cut,omitempty"`

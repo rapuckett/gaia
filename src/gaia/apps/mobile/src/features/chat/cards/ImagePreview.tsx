@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SHARE_IMAGE_PREFIX } from '@/features/files/shareTemp';
 import { useT } from '@/i18n/useT';
-import { ClearOfControls, IconButton, Notice, Row, useTheme, WindowPane } from '@/ui';
+import { whileSystemPanel } from '@/platform/systemPanels';
+import { ClearOfControls, IconButton, Notice, Row, SheetScope, useTheme, WindowPane } from '@/ui';
 import { Share2, X } from '@/ui/icons';
 
 import type { LoadedImage } from './generatedImage';
@@ -22,7 +23,7 @@ async function shareImage(image: LoadedImage): Promise<void> {
     file.create();
     try {
         file.write(Uint8Array.from(atob(image.base64), (c) => c.charCodeAt(0)));
-        await Sharing.shareAsync(file.uri, { mimeType: image.mime });
+        await whileSystemPanel(() => Sharing.shareAsync(file.uri, { mimeType: image.mime }));
     } finally {
         if (file.exists) file.delete();
     }
@@ -50,36 +51,38 @@ export function ImagePreview({ image, alt, onClose }: ImagePreviewProps) {
     };
     return (
         <Modal visible transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
-            <View
-                style={{ flex: 1, backgroundColor: colors.bgCode }}
-                accessibilityViewIsModal
-                aria-modal
-                accessibilityLabel={t('imageViewer.dialog')}
-                onAccessibilityEscape={onClose}
-                testID="image-preview"
-            >
-                <ScrollView
-                    maximumZoomScale={5}
-                    minimumZoomScale={1}
-                    centerContent
-                    showsHorizontalScrollIndicator={false}
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+            <SheetScope>
+                <View
+                    style={{ flex: 1, backgroundColor: colors.bgCode }}
+                    accessibilityViewIsModal
+                    aria-modal
+                    accessibilityLabel={t('imageViewer.dialog')}
+                    onAccessibilityEscape={onClose}
+                    testID="image-preview"
                 >
-                    <Image source={{ uri: image.uri }} accessibilityLabel={alt || undefined} resizeMode="contain" style={{ width, height: height * 0.8 }} />
-                </ScrollView>
-                <View style={{ position: 'absolute', top: 0, start: 0, end: 0, padding: 12, paddingTop: 48 }}>
-                    <WindowPane>
-                        <ClearOfControls below={48 - insets.top} margin={12}>
-                            <Row justify="between" align="center">
-                                <IconButton icon={X} label={t('fileBrowser.closePreview')} variant="filled" onPress={onClose} testID="image-preview-close" />
-                                <IconButton icon={Share2} label={t('cards.share')} variant="filled" onPress={share} testID="image-preview-share" />
-                            </Row>
-                        </ClearOfControls>
-                    </WindowPane>
-                    {error ? <Notice tone="danger" title={t('cards.shareFailed', { error })} /> : null}
+                    <ScrollView
+                        maximumZoomScale={5}
+                        minimumZoomScale={1}
+                        centerContent
+                        showsHorizontalScrollIndicator={false}
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+                    >
+                        <Image source={{ uri: image.uri }} accessibilityLabel={alt || undefined} resizeMode="contain" style={{ width, height: height * 0.8 }} />
+                    </ScrollView>
+                    <View style={{ position: 'absolute', top: 0, start: 0, end: 0, padding: 12, paddingTop: 48 }}>
+                        <WindowPane>
+                            <ClearOfControls below={48 - insets.top} margin={12}>
+                                <Row justify="between" align="center">
+                                    <IconButton icon={X} label={t('fileBrowser.closePreview')} variant="filled" onPress={onClose} testID="image-preview-close" />
+                                    <IconButton icon={Share2} label={t('cards.share')} variant="filled" onPress={share} testID="image-preview-share" />
+                                </Row>
+                            </ClearOfControls>
+                        </WindowPane>
+                        {error ? <Notice tone="danger" title={t('cards.shareFailed', { error })} /> : null}
+                    </View>
                 </View>
-            </View>
+            </SheetScope>
         </Modal>
     );
 }

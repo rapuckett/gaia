@@ -97,6 +97,21 @@ const turn: Turn = {
         expect(screen.queryByText(/No description/)).toBeNull();
     });
 
+    it('puts the English after the whole Arabic chip, not inside it', async () => {
+        useLocaleStore.getState().setLocale('ar');
+        const untracked = [{ kind: 'shell', detail: 'ls', paths: [] }, { kind: 'shell', detail: 'pwd', paths: [] }];
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({ turnChanges: { s1: [{ ...turn, incomplete: true, untracked }] } })}>
+                    <ThemeProvider>
+                        <TurnChanges sessionId="s1" messageId={7} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByTestId('turn-changes-untracked-chip')).toHaveTextContent(/^[^(]*\(2 commands outside Undo\)[^(]*$/);
+    });
+
     it('folds the warning into one chip that opens to the sentence and the grouped list', async () => {
         const incomplete: Turn = {
             ...turn,

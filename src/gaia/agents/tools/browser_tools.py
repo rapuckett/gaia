@@ -1149,6 +1149,8 @@ class BrowserToolsMixin:
                 )
             except _DownloadRefused as e:
                 return _download_refusal(str(e))
+            except ToolCancelled:
+                return f"Stopped, so {url} was not saved."
             except BlockedHostError as e:
                 _refuse_host_this_turn(mixin, "download_file", {"url": url}, e)
                 return f"Error: {e}"

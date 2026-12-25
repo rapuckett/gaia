@@ -637,6 +637,7 @@ func (m ConfirmationModel) WithTitleColour(c lipgloss.TerminalColor) Confirmatio
 func (m ConfirmationModel) Summary() string { return m.summary }
 
 func (m ConfirmationModel) RunID() string       { return m.runID }
+func (m ConfirmationModel) ConfirmID() string   { return m.confirmID }
 func (m ConfirmationModel) Seq() uint64         { return m.seq }
 func (m ConfirmationModel) Action() string      { return m.action }
 func (m ConfirmationModel) State() ConfirmState { return m.state }

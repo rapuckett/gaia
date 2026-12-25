@@ -46,7 +46,7 @@ afterEach(() => {
             </QueryClientProvider>,
         );
 
-        await fireEvent.changeText(await screen.findByPlaceholderText(t.bare('schedules.whenPlaceholder')), 'every day at 9am');
+        await fireEvent.changeText(await screen.findByPlaceholderText(t.bare('mobileApp.schedules.whenPlaceholder')), 'every day at 9am');
         await waitFor(() => expect(parse).toHaveBeenCalled());
         expect(parse.mock.calls[0]![0]).toBe('every day at 9am');
         expect(parse.mock.calls[0]![1]).toBe('Asia/Tokyo');

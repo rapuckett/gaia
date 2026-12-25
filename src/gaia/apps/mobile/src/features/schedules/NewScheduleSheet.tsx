@@ -142,7 +142,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                         accessibilityLabel={t('schedules.when')}
                         value={when}
                         onChangeText={setWhen}
-                        placeholder={t.bare('schedules.whenPlaceholder')}
+                        placeholder={t.bare('mobileApp.schedules.whenPlaceholder')}
                         hint={t('schedules.whenHint')}
                         multiline
                         maxLines={3}

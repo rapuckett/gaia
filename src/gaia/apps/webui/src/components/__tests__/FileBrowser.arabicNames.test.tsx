@@ -40,16 +40,17 @@ beforeEach(() => {
 
 afterEach(resetUiLocale);
 
-it('keeps a file size left to right and lets a long English name pick its own direction in Arabic', async () => {
+it('keeps a file size and a long English name left to right in Arabic', async () => {
     render(<FileBrowser onStartChat={vi.fn()} />);
-    const row = (await screen.findByText(LONG)).closest('.fb-entry') as HTMLElement;
+    const row = (await waitFor(() => { const el = document.querySelector('.fb-entry'); expect(el).not.toBeNull(); return el; })) as HTMLElement;
 
     const size = row.querySelector('.fb-entry-size bdi');
     expect(size).toHaveTextContent('2.8 MB');
     expect(size).toHaveAttribute('dir', 'ltr');
-    expect(row.querySelector('.fb-entry-name')).toHaveAttribute('dir', 'auto');
+    expect(row.querySelector('.fb-entry-name')).toHaveAttribute('dir', 'ltr');
+    expect(row.querySelector('.fb-entry-name .split-name-tail')?.textContent?.endsWith('.md')).toBe(true);
 
     fireEvent.click(row.querySelector('.fb-entry-preview-btn')!);
     await waitFor(() => expect(document.querySelector('.fb-preview-name')).not.toBeNull());
-    expect(document.querySelector('.fb-preview-name')).toHaveAttribute('dir', 'auto');
+    expect(document.querySelector('.fb-preview-name')).toHaveAttribute('dir', 'ltr');
 });

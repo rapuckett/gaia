@@ -4,10 +4,11 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import { openMailDraft } from '@/features/about/mailDraft';
 import { useT } from '@/i18n/useT';
+import { systemAlert } from '@/platform/systemPanels';
 import { useInDemo } from '@/state/demo';
 
 import { answerReport } from './reportAnswer';
@@ -38,7 +39,7 @@ export function useReportAnswer(answer: string, model: string | null | undefined
                 },
                 (err: unknown) => {
                     console.error('Copying an answer report failed', err);
-                    Alert.alert(t('mobileApp.answerReport.copyFailed'));
+                    systemAlert(t('mobileApp.answerReport.copyFailed'), undefined, [{ text: t.bare('gpu.ok') }]);
                 },
             );
         };

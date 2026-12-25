@@ -7,6 +7,7 @@ import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, TextInput, useWindowDimensions, View } from 'react-native';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -20,7 +21,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { takeCursor } from '@/features/composer/keepKeyboard';
+import { cursorComesTo, takeCursor } from '@/features/composer/keepKeyboard';
 import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { DemoChips } from '@/features/demo/DemoChips';
 import { DemoIntro } from '@/features/demo/DemoIntro';
@@ -59,14 +60,31 @@ export const APPROVAL_MAX_FRACTION = 0.4;
 /** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
 const WAITING_ROW_HEIGHT = 56;
 
-export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string; onManageDocuments?: () => void }) {
+interface ChatScreenProps {
+    sessionId: string;
+    onManageDocuments?: () => void;
+}
+
+/** One chat. Another chat gets a page of its own, as on the desktop, and the old one goes at once: rows fading out would show its text over the new chat. */
+export function ChatScreen(props: ChatScreenProps) {
+    return (
+        <LayoutAnimationConfig key={props.sessionId} skipExiting>
+            {/* Not collapsable: the skipped exits hang on this view. */}
+            <View collapsable={false} style={{ flex: 1 }}>
+                <Chat {...props} />
+            </View>
+        </LayoutAnimationConfig>
+    );
+}
+
+function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const t = useT();
     const { height: windowHeight } = useWindowDimensions();
     const session = useSession(sessionId);
     const messages = useMessages(sessionId);
     const stream = useChatStream(sessionId);
     const queue = useComposerQueue(sessionId);
-    const attachments = useAttachments();
+    const attachments = useAttachments(sessionId);
     const research = useResearch(sessionId);
     const permissionMode = usePermissionMode(sessionId);
     const queryClient = useQueryClient();
@@ -75,7 +93,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -86,14 +104,17 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
     const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
-    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below - space.undo - queueRoom) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    // What the footer leaves with no card in it: the demo's note, the transcript and a card share it.
+    const free = space.room > 0 ? space.room - space.above - space.below - space.undo - queueRoom : undefined;
+    const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
     const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
-    // Before the page it came from is taken down, so the keyboard never has a reason to close.
+    // The box appears with the cursor in it, so the keyboard never has a reason to close; asking for it later can be too late.
+    const [startFocused] = useState(() => cursorComesTo(sessionId));
     useLayoutEffect(() => {
         if (takeCursor(sessionId)) composerInput.current?.focus();
     }, [sessionId]);
@@ -284,12 +305,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             keyboard="avoid"
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
-            header={
-                <>
-                    <ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />
-                    <DemoIntro />
-                </>
-            }
+            header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View
@@ -401,6 +417,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             placeholder={placeholder}
                             disabledReason={disabledReason}
                             inputRef={composerInput}
+                            startFocused={startFocused}
                             onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
                             rightControls={
                                 <>
@@ -415,6 +432,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 </View>
             }
         >
+            {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
+            <DemoIntro room={free} onHeight={(height) => spaceIs('intro', height)} />
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {

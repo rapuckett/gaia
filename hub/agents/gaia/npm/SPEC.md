@@ -653,6 +653,11 @@ before the new text or the check's next `tool_call`, and the client drops the
 `token` text since the last `tool_call`, so a turn shows one answer. A check
 that keeps the answer sends no retraction.
 
+A `status` with `"closes_request"` names the `confirm_id` or `request_id` of a
+card the agent stopped waiting on, because its time ran out or the agent gave up
+on the tool that asked. The client takes that card down; an answer to it gets a
+`409`, and nothing it asked about runs.
+
 While a shell command runs, a `status` with `"phase": "command_output"`
 carries `lines`: the command's last 5 lines that hold something, stdout and
 stderr as they arrived, escape sequences dropped, each cut to 200 characters,

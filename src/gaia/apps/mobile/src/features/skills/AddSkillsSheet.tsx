@@ -14,6 +14,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
+import { whileSystemPanel } from '@/platform/systemPanels';
 import { Badge, Button, Disclosure, Divider, Ltr, Notice, Presence, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 
 import { useTypeFirst } from '../states/useTypeFirst';
@@ -223,7 +224,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                     <Button
                         label={t('mobileApp.skills.shareLink')}
                         full
-                        onPress={() => void Share.share({ message: preview.link })}
+                        onPress={() => void whileSystemPanel(() => Share.share({ message: preview.link }))}
                     />
                 ) : (
                     <Button label={t('settings.skills.link.cancel')} variant="secondary" full onPress={() => close()} />

@@ -113,15 +113,12 @@
     font-weight: var(--fw-title);
 }
 
-/* A long title fades out at its end like the drawer rows, only when it is cut; the fade follows the title's own
- * direction, so it lands where the text runs out. */
+/* A long title ends in "…" like the drawer rows, in the title's own direction. */
 .task-title span {
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: clip;
+    text-overflow: ellipsis;
     unicode-bidi: plaintext;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
 }
 .task-title span:dir(rtl) {
     text-align: right;
@@ -252,9 +249,7 @@
 }
 .doc-pill-name {
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 .doc-pill-icon {
     flex-shrink: 0;

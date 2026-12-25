@@ -4,6 +4,7 @@
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
+import { useCutNamePull } from '../hooks/useCutNamePull';
 import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -49,6 +50,8 @@ export const NAME_TAIL_CHARS = 14;
 
 /** A file name that, when it doesn't fit, is cut in the middle rather than at the end. */
 function DocName({ name }: { name: string }) {
+    const root = useRef<HTMLSpanElement>(null);
+    useCutNamePull(root, '.doc-name-head', name);
     // Code points, so an emoji at the cut isn't split into two broken halves.
     const chars = Array.from(name);
     if (chars.length <= NAME_TAIL_CHARS * 2) {
@@ -62,15 +65,15 @@ function DocName({ name }: { name: string }) {
         const ext = name.match(/\.[^.\s]{1,10}$/)?.[0] ?? '';
         // Splitting inside right-to-left words puts "docx." at the front; cut only the base name instead.
         return (
-            <span className="doc-name doc-name-split is-rtl-text" dir="auto" title={name}>
-                <span className="doc-name-head">{name.slice(0, name.length - ext.length)}</span>
+            <span ref={root} className="doc-name doc-name-split is-rtl-text" dir="auto" title={name}>
+                <span className="doc-name-head" data-cut="name">{name.slice(0, name.length - ext.length)}</span>
                 {ext && <span className="doc-name-tail" dir="ltr">{ext}</span>}
             </span>
         );
     }
     return (
-        <span className="doc-name doc-name-split" dir="auto" title={name}>
-            <span className="doc-name-head">{chars.slice(0, -NAME_TAIL_CHARS).join('')}</span>
+        <span ref={root} className="doc-name doc-name-split" dir="auto" title={name}>
+            <span className="doc-name-head" data-cut="name">{chars.slice(0, -NAME_TAIL_CHARS).join('')}</span>
             <span className="doc-name-tail">{chars.slice(-NAME_TAIL_CHARS).join('')}</span>
         </span>
     );
