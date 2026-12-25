@@ -86,4 +86,10 @@ describe('LibraryNotices', () => {
         const text = statusText({ type: 'status', status: 'warning', ...NOT_ADDED } as never, translator('en'));
         expect(stripIsolates(text)).toContain("GAIA can't index .exe files.");
     });
+
+    it('says the agent-indexed copy notice in Arabic from its key, led by the Arabic sentence', () => {
+        const text = stripIsolates(statusText({ type: 'status', status: 'warning', ...COPIED } as never, translator('ar')));
+        expect(text).toContain('يقع notes.md خارج المجلدات');
+        expect(text.startsWith('يقع notes.md')).toBe(true);
+    });
 });

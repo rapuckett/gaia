@@ -198,6 +198,32 @@ const audit = async (page: Page): Promise<string[]> => {
         };
         const latin = /[A-Za-z]/;
         const arabic = /[\u0600-\u06ff]/;
+        // A wrapped block's longest line stops short of the edge by up to the first word that moved down.
+        const wrapRoom = (root: Element) => {
+            let top: number | null = null;
+            let left = Infinity;
+            let right = -Infinity;
+            const chars = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = chars.nextNode(); node; node = chars.nextNode()) {
+                const own = node.textContent ?? '';
+                for (let i = 0; i < own.length; i++) {
+                    const range = document.createRange();
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const r = range.getBoundingClientRect();
+                    if (!r.width) continue;
+                    if (top === null) top = r.top;
+                    if (r.top < top + 4) continue;
+                    if (/\s/.test(own[i])) {
+                        if (right > left) return right - left;
+                        continue;
+                    }
+                    left = Math.min(left, r.left);
+                    right = Math.max(right, r.right);
+                }
+            }
+            return right > left ? right - left : 0;
+        };
 
         if (document.documentElement.scrollWidth > innerWidth) problems.push('the page scrolls sideways');
 
@@ -271,7 +297,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = box.right - range.getBoundingClientRect().right;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Latin text sits ${Math.round(gap)}px off the right edge: ${label(el)}`);
                 }
             }
@@ -283,7 +309,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = range.getBoundingClientRect().left - box.left;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Arabic text sits ${Math.round(gap)}px off the left edge: ${label(el)}`);
                 }
             }
@@ -2946,6 +2972,40 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
             expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         });
     }
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`an answer written in Arabic keeps one reading measure for text and table (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => R.withAnswer(p, R.ARABIC_LONG, 'قارن عروض مضخات التدفئة'), 'dark');
+        const content = page.locator('.msg-assistant .md-content');
+        await expect(content.locator('.md-table-wrap')).toBeVisible();
+        const m = await content.evaluate((el) => {
+            const p = el.querySelector<HTMLElement>('.md-p')!;
+            const lines = new Map<number, number>();
+            const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                const text = n as Text;
+                for (let i = 0; i < text.length; i++) {
+                    const r = document.createRange();
+                    r.setStart(text, i);
+                    r.setEnd(text, i + 1);
+                    const box = r.getClientRects()[0];
+                    if (box) lines.set(Math.round(box.top), (lines.get(Math.round(box.top)) ?? 0) + 1);
+                }
+            }
+            return {
+                paragraph: p.getBoundingClientRect().width,
+                table: el.querySelector('.md-table-wrap')!.getBoundingClientRect().width,
+                lines: [...lines.values()],
+            };
+        });
+        expect(m.lines.length, 'the paragraph should wrap over several lines').toBeGreaterThanOrEqual(3);
+        // Slack of 5: the Mac's Arabic face sets a few more characters per line than nzxt's.
+        expect(Math.max(...m.lines), `a line runs past about 80 characters: ${m.lines}`).toBeLessThanOrEqual(85);
+        expect(Math.abs(m.table - m.paragraph), 'the table does not start as wide as the paragraph').toBeLessThanOrEqual(1);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `arabic-answer-${locale}`);
+    });
 }
 
 /** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
@@ -13806,8 +13866,8 @@ const INDEXED_MANUAL = {
     indexing_status: 'complete',
 };
 
-const COPY_NOTICE = 'plant_manual.md is outside the folders your documents are read from, so your documents hold a copy '
-    + 'of it. Changes to D:\\gtest\\plant_manual.md won\'t reach the copy.';
+// The backend sends the notice as a key and params (agent_documents.py); the app words it in the chosen language.
+const COPY_NOTICE_PARAMS = { name: 'plant_manual.md', path: 'D:\\gtest\\plant_manual.md' };
 const INDEX_REQUEST = 'Add D:\\gtest\\plant_manual.md to my documents';
 const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 
@@ -13815,7 +13875,7 @@ const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 const INDEXED_OUTSIDE = [
     { type: 'tool_start', tool: 'index_document', detail: '', narration: '' },
     { type: 'tool_result', summary: 'Indexed plant_manual.md (3 chunks)', success: true },
-    { type: 'status', status: 'warning', message: COPY_NOTICE },
+    { type: 'status', status: 'warning', key: 'library.copied', params: COPY_NOTICE_PARAMS },
     { type: 'chunk', content: INDEX_ANSWER },
     { type: 'done', message_id: 4, content: INDEX_ANSWER, documents_added: [INDEXED_MANUAL] },
 ];
@@ -13829,6 +13889,7 @@ const SAVED_AFTER_INDEXING = {
             id: 4, session_id: ANSWER_SESSION, role: 'assistant', content: INDEX_ANSWER, created_at: NOW.toISOString(), rag_sources: null,
             agent_steps: [
                 { id: 1, type: 'tool', label: 'Using tool', tool: 'index_document', result: 'Indexed plant_manual.md (3 chunks)', active: false, success: true, latencyMs: 900 },
+                { id: 2, type: 'status', label: 'copied', key: 'library.copied', params: COPY_NOTICE_PARAMS, active: false, success: false },
             ],
         },
     ],
@@ -13844,6 +13905,21 @@ for (const locale of ['ar', 'en']) {
         await page.keyboard.press('Enter');
         await expect(page.locator('.doc-pill-name')).toHaveText('plant_manual.md');
         await expect(page.getByText(INDEX_ANSWER)).toBeVisible();
+        const notice = page.locator('.flow-warning', { hasText: 'plant_manual.md' });
+        await expect(notice).toBeVisible();
+        if (locale === 'en') await expect(notice).toContainText('is outside the folders your documents are read from');
+        else await expect(notice, 'the notice is not led by the Arabic sentence').toContainText('خارج المجلدات التي تُقرأ منها مستنداتك');
+        // The icon sits at the start of the first line, not alone above the text.
+        const place = await notice.evaluate((el) => {
+            const icon = el.querySelector('svg')!.getBoundingClientRect();
+            const text = el.querySelector(':scope > span')!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const first = range.getClientRects()[0];
+            return { iconTop: icon.top, iconBottom: icon.bottom, lineTop: first.top, lineBottom: first.bottom, rows: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size };
+        });
+        expect(place.iconTop, 'the icon starts above the first line').toBeGreaterThanOrEqual(place.lineTop - 3);
+        expect(place.iconBottom, 'the icon sits below the first line').toBeLessThanOrEqual(place.lineBottom + 3);
         expect(await audit(page)).toEqual([]);
         await shot(page, `agent-indexed-document-${locale}`);
     });
@@ -19180,7 +19256,10 @@ test('1440 px: the switch, message action and composer chip keep their desktop b
     await expect(page.locator('.msg-action-btn').first()).toBeAttached();
     // Measured on integration before this change.
     expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
-    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    // Subpixel text layout: the chip is 57.8 px wide on macOS fonts.
+    const [chipWidth, chipHeight] = await size('.composer-chip');
+    expect(Math.abs(chipWidth - DESKTOP_CHIP_WIDTH)).toBeLessThanOrEqual(0.5);
+    expect(chipHeight).toBe(28);
     await shot(page, 'cover390c/desktop-1440-en-chat');
     await page.getByRole('button', { name: /Settings/ }).first().click();
     await openSection(page.getByRole('dialog'), 'privacy');
