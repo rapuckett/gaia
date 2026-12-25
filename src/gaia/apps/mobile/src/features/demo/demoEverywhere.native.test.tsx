@@ -8,8 +8,10 @@ import { Linking, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@webui/i18n/translator';
+import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
+import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
 import { AttachButton } from '@/features/composer/AttachButton';
 import { LIBRARY_ROUTE, PAIRING_ROUTES, ROUTES } from '@/features/nav/routes';
 import { SECTION_ORDER } from '@/features/settings/sections';
@@ -51,6 +53,8 @@ jest.mock('expo-router', () => {
 jest.mock('@/features/voice/pairRoute', () => ({ openPairing: async () => jest.requireMock('expo-router').router.push('/pair') }));
 const mockShared = jest.fn(async () => undefined);
 jest.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsync: mockShared }));
+const mockBrowser = jest.fn(async (_url: string) => ({ type: 'opened' }));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: (url: string) => mockBrowser(url) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: async () => true, getStringAsync: async () => '', hasStringAsync: async () => false }));
 const mockRefused: string[] = [];
 jest.mock('./refusal', () => {
@@ -145,7 +149,7 @@ const plain = (key: string, value: unknown) => {
     if (kind ? kind !== Symbol.for('react.test.json') : value.constructor !== Object) return undefined;
     return key.startsWith('_') ? undefined : value;
 };
-const seen = () => JSON.stringify([screen.toJSON(), Object.values(router).map((f) => f.mock?.calls.length), openDrawer.mock.calls.length, openURL.mock.calls.length, mockShared.mock.calls.length], plain);
+const seen = () => JSON.stringify([screen.toJSON(), Object.values(router).map((f) => f.mock?.calls.length), openDrawer.mock.calls.length, openURL.mock.calls.length, mockShared.mock.calls.length, mockBrowser.mock.calls.length], plain);
 
 const REFUSALS = (['needs.pair', 'needs.keys', 'needs.models', 'needs.attach'] as const).map((k) => t(`mobileApp.demo.${k}`)).concat(t('mobileApp.noPc.needs'));
 
@@ -352,6 +356,20 @@ describe('the PC in the demo', () => {
         await settle();
         expect(screen.getByText('["answered",false,"answered"]')).toBeTruthy();
         expect(usePcReachStore.getState()).toEqual({ reach: 'answered', catchingUp: false });
+    });
+});
+
+describe('About in the demo', () => {
+    it('opens its links in the browser and a draft to support in the mail app', async () => {
+        mockParams = { section: 'about' };
+        const Page = PAGES.settings![1 + SECTION_ORDER.indexOf('about')]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        for (const key of ['mobileApp.about.privacy', 'settings.about.docs', 'settings.about.license'] as const) await fireEvent.press(screen.getByText(t(key)));
+        await fireEvent.press(screen.getByTestId('about-support'));
+        await settle();
+        expect(mockBrowser.mock.calls.map(([url]) => url)).toEqual([PRIVACY_POLICY_URL, ABOUT_DOCS_URL, expect.stringMatching(/LICENSE/)]);
+        expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^mailto:/));
     });
 });
 

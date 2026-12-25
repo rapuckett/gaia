@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { GaiaPinMismatchError } from '@/api/errors';
@@ -93,6 +93,8 @@ jest.mock('expo-router', () => {
 const PC = { baseUrl: 'https://192.168.1.20:4243', pcId: 'a1'.repeat(16), pinned: true as const };
 const t = translator('en');
 const INVITE = JSON.stringify({ v: 1, name: 'Studio PC', pc_id: PC.pcId, origins: [PC.baseUrl], pin: 'ab'.repeat(32), invite: 'abc123_-xyz', exp: Math.floor(Date.now() / 1000) + 600 });
+/** "Starting GAIA…" covers the app for a moment here too, with a pill of its own. */
+const uncovered = () => waitFor(() => expect(screen.queryByTestId('startup-cover')).toBeNull(), { timeout: 4000 });
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
 
 beforeEach(async () => {
@@ -113,6 +115,7 @@ it('runs the whole app in the demo on the sample client, with the pill and no pu
     mockReached.length = 0;
     await act(async () => useDemoStore.setState({ phase: 'entering' }));
     await settle();
+    await uncovered();
     await settle();
 
     expect(useDemoStore.getState().phase).toBe('on');
@@ -137,6 +140,7 @@ it('shows a real pairing failure in red once the person left the demo to pair', 
     await settle();
     await act(async () => useDemoStore.setState({ phase: 'entering' }));
     await settle();
+    await uncovered();
     expect(screen.getByText(/calm true/)).toBeTruthy();
     const real = getPairingService();
     setPairingService({

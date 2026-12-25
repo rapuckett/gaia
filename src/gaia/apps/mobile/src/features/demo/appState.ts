@@ -36,7 +36,7 @@ import { useAlertSettings } from '@/state/alertSettings';
 import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { useComparisonStore } from '@/state/answerComparison';
 import { useAppActivity } from '@/state/appActivity';
-import { holdAppStorage, releaseAppStorage } from '@/state/appStorage';
+import { holdAppStorage, leaveSide, releaseAppStorage } from '@/state/appStorage';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { useChatRunsStore } from '@/state/chatRuns';
@@ -212,6 +212,7 @@ export function enterDemoState(): void {
 
 /** Always ends with the person's choices back and storage released; that comes last, so putting a choice back is never taken for a new one to save. */
 export function leaveDemoState(): void {
+    leaveSide();
     runAll(CLEARING);
     sweepFiles();
     runAll(putBack);

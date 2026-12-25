@@ -26,14 +26,16 @@ function memory(): AppStorage {
 
 let current = device;
 let waiting: (() => void)[] = [];
+/** A new one each time the demo begins or ends. */
+let visit = {};
 
 /** The storage in use now. Work that awaits anything before it writes takes this when it starts, and writes there. */
 export const storageSide = (): AppStorage => current;
 
 /** Taken when work begins; false once the demo has begun or ended since, so what came of it belongs to the other side. */
 export function sameSide(): () => boolean {
-    const side = current;
-    return () => side === current;
+    const mine = visit;
+    return () => mine === visit;
 }
 
 /** `run`, made silent once the demo has begun or ended since. */
@@ -60,7 +62,13 @@ export function settleOn(side: AppStorage, apply: () => void): void {
     else if (side === device) waiting.push(apply);
 }
 
+/** The demo is ending: what clearing it sets off already belongs to neither side. */
+export function leaveSide(): void {
+    visit = {};
+}
+
 export function holdAppStorage(): void {
+    visit = {};
     current = memory();
 }
 

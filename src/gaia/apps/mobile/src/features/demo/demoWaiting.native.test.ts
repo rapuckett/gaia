@@ -51,6 +51,7 @@ beforeEach(async () => {
     await AsyncStorage.clear();
     resetCloudConsentForTest();
     resetLastReachedThrottle();
+    useNewChatRoomStore.setState({ room: null });
     useConnectionStore.setState({ connection: null });
 });
 afterEach(() => {
@@ -276,7 +277,7 @@ describe('a message on its way to the PC when the demo starts', () => {
         later.clear();
     });
 
-    it('is kept once, as Not sent, when its new chat was still being made, and makes no second chat by itself', async () => {
+    it.each(['during', 'after'])('is kept once, as Not sent, when its new chat was made %s the demo, and makes no second chat by itself', async (when) => {
         useConnectionStore.setState({ connection: PC });
         const stop = keepUnsent();
         await settle();
@@ -288,7 +289,8 @@ describe('a message on its way to the PC when the demo starts', () => {
         useComposerQueueStore.setState({ byChat: { [NEW_CHAT]: [queued(1, TEXT)] } });
         const first = takeFirst()!;
         const making = createNewChat(client, create, () => DEFAULT_SWITCHES);
-        const stopAgain = await throughTheDemo(stop, () => made());
+        const stopAgain = await throughTheDemo(stop, () => when === 'during' && made());
+        if (when === 'after') made();
 
         expect(first.text).toBe(TEXT);
         expect(await making).toBeNull();
