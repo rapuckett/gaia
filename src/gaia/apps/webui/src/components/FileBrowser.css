@@ -641,3 +641,8 @@
         flex: 1 1 100%;
     }
 }
+
+/* A phone row gives the name the room the columns only reserve. */
+@media (max-width: 480px) {
+    .fb-entry-size, .fb-entry-date { min-width: 0; }
+}
