@@ -14460,6 +14460,8 @@ for (const locale of ['en', 'ar', 'de']) {
             await openFailedSetup(page, locale);
             const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
             await expect(label).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.lang), 'html lang follows the UI language').toBe(locale);
+            expect(await label.evaluate((el) => getComputedStyle(el).hyphens), 'rail labels hyphenate').toBe('auto');
             for (const key of ['setup.check.title', 'setup.plan.step', 'setup.download.step', 'setup.test.step', 'setup.ready.step'] as const) {
                 const text = translateBare(locale, key);
                 const cut = await label.evaluate((el, name) => {
