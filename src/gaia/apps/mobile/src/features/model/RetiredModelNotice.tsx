@@ -64,7 +64,8 @@ export function RetiredModelNotice() {
     const displayName = (id: string) =>
         (active?.model && sameModelId(active.model, id) ? active.display_name : null) ?? listed?.find((m) => sameModelId(m.id, id))?.display_name ?? null;
     // A name never splits over two lines: it has no break points, and is cut in the middle when one line can't hold it.
-    const fits = Math.max(9, Math.floor((width - NOTICE_CHROME) / (type.label * fontScale * MONO_ADVANCE)));
+    // One character is left for the comma or period after it.
+    const fits = Math.max(9, Math.floor((width - NOTICE_CHROME) / (type.label * fontScale * MONO_ADVANCE)) - 1);
     const full = (id: string) => displayName(id) ?? shortModelName(id);
     const plain = (id: string) => {
         const name = full(id);
