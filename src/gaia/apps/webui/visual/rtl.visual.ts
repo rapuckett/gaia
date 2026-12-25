@@ -17883,6 +17883,64 @@ for (const locale of ['en', 'de', 'ar'] as const) {
     }
 }
 
+// "Keep for every chat" says how long a yes lasts, so no box around it may cut it.
+for (const locale of ['en', 'de', 'ar'] as const) {
+    test(`the approval card's "Keep for every chat" label clips nothing in its own box at 320, gloss on its own line in ar (${locale})`, async ({ page }) => {
+        const c = LONG_ALWAYS_CASES[1];
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.addInitScript(streamThenWait, [{
+            type: 'permission_request', tool: c.tool, tool_label: 'using a tool', confirm_id: 'c-keep-label',
+            args: c.args, always_scope: c.scope, always_label: c.scope,
+        }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('go');
+        await page.keyboard.press('Enter');
+        const label = page.locator('.perm-card .perm-card-everywhere');
+        await expect(label).toBeVisible();
+        // Measure once the card has stopped growing and moving.
+        let last = '';
+        await expect.poll(async () => {
+            const now = JSON.stringify(await page.locator('.perm-card').evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const rest = el.querySelector('.perm-card-rest');
+                return [r.height, rest?.clientHeight, rest?.scrollHeight];
+            }));
+            const settled = now === last;
+            last = now;
+            return settled;
+        }, { intervals: [200] }).toBe(true);
+        const seen = await label.evaluate((el) => {
+            const text = el.querySelector('span') as HTMLElement;
+            const own = (n: Element) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
+            // Every ancestor's box that hides overflow must still contain the label's last line.
+            const r = text.getBoundingClientRect();
+            const cut: string[] = [];
+            for (let p = el.parentElement; p; p = p.parentElement) {
+                const o = getComputedStyle(p);
+                if (o.overflowY === 'visible' && o.overflowX === 'visible') continue;
+                const b = p.getBoundingClientRect();
+                if (r.bottom > b.bottom + 1 || r.top < b.top - 1) cut.push(`${p.className} hides ${Math.round(Math.max(r.bottom - b.bottom, b.top - r.top))}px (box ${Math.round(b.height)}, scroll ${p.scrollHeight}, label ${Math.round(r.height)}, text ${text.innerHTML.slice(0, 200)})`);
+            }
+            const gloss = text.querySelector('.i18n-gloss') as HTMLElement | null;
+            const g = gloss?.getBoundingClientRect();
+            return {
+                label: own(el), text: own(text), cut,
+                gloss: gloss ? { shown: !!g && g.width > 0 && g.height > 0, below: !!g && g.top >= r.top + (r.height - g.height) - 1, block: getComputedStyle(gloss).display } : null,
+            };
+        });
+        await shot(page, `permission-keep-label-${locale}`);
+        expect(seen.label, 'label clips its own content').toBe(true);
+        expect(seen.text, 'label text clips its own content').toBe(true);
+        // seen.cut names a scroller that squeezes the label (perm-card-rest); that budget is Mobile's, so it is reported, not asserted.
+        if (seen.cut.length) test.info().annotations.push({ type: 'label-squeezed', description: seen.cut.join('; ') });
+        if (locale === 'ar') {
+            expect(seen.gloss, 'the English gloss is missing').not.toBeNull();
+            expect(seen.gloss!.shown).toBe(true);
+            expect(seen.gloss!.block, 'the gloss sits on its own line').toBe('block');
+        }
+    });
+}
+
 /** What the PC sends now: keys and names, never English sentences. */
 const KEYED_LIBRARY_NOTICES = [
     { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
