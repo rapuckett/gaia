@@ -13880,6 +13880,7 @@ const SAVED_AFTER_INDEXING = {
             id: 4, session_id: ANSWER_SESSION, role: 'assistant', content: INDEX_ANSWER, created_at: NOW.toISOString(), rag_sources: null,
             agent_steps: [
                 { id: 1, type: 'tool', label: 'Using tool', tool: 'index_document', result: 'Indexed plant_manual.md (3 chunks)', active: false, success: true, latencyMs: 900 },
+                { id: 2, type: 'status', label: 'copied', key: 'library.copied', params: COPY_NOTICE_PARAMS, active: false, success: false },
             ],
         },
     ],
