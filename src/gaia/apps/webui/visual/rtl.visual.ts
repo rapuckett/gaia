@@ -10419,8 +10419,8 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
 for (const [locale, scope, expected] of [
     ['en', 'tide_height', /Always allow tide_height in this chat/],
     ['ar', 'tide_height', /tide_height/],
-    ['en', 'tide_height from tide', /tide_height from tide/],
-    ['ar', 'tide_height from tide', /tide_height.*من.*tide/],
+    ['en', 'tide_height from tide', /tide_height from Harbour/],
+    ['ar', 'tide_height from tide', /tide_height.*من.*Harbour/],
 ] as const) {
     test(`a connector tool's Always label has no server suffix unless two servers share the name (${locale}, ${scope.includes(' from ') ? 'shared' : 'unique'}, dark)`, async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
