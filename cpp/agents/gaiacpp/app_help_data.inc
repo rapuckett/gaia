@@ -3011,7 +3011,7 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "Banners only appear for a chat you aren't looking at, so use **Send a test banner** to see that they work. If nothing appears, allow GAIA in your system's notification settings; on a Mac, that's **System Settings \342\200\272 Notifications \342\200\272 GAIA**. In a browser, the button shows once you've allowed banners for the site.\n"
          "\n"
-         "A request for approval in the **Notifications** panel offers **Allow** only when the row shows all of what it allows: a single file or folder, named in full. Anything else, such as a command, code, an email, a calendar invitation or a file GAIA wants to write, shows **Open chat** and **Deny**; **Open chat** takes you to the chat with its question in view, where you can read all of it before you answer.",
+         "A request for approval in the **Notifications** panel offers **Allow** only when the row shows all of what it allows: a single file or folder, named in full. Anything else, such as a command, code, an email, a calendar invitation or a file GAIA wants to write, shows **Open chat** and **Deny**; **Open chat** takes you to the chat with its question in view, where you can read all of it before you answer. Like the question in the chat, a row's **Allow** ignores a click for a moment after the row appears or moves, for example when a new request pushes it down, and says \"Read it first.\" **Deny** and keyboard answers work at once.",
      "",
      "settings.notifications"},
     {"agent_ui",

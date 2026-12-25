@@ -3,8 +3,8 @@
 
 import { motion } from '../tokens/generated';
 
-/** How a thing arrives or leaves: faded, slid by a few points while fading, or its height grown or collapsed while fading. */
-export type PresenceKind = 'fade' | 'slideUp' | 'slideDown' | 'height';
+/** How a thing arrives or leaves: faded (`quickFade` arrives as fast as it leaves), slid by a few points while fading, or its height grown or collapsed while fading. */
+export type PresenceKind = 'fade' | 'quickFade' | 'slideUp' | 'slideDown' | 'height';
 
 export type Bezier = readonly [number, number, number, number];
 
@@ -36,10 +36,10 @@ function shape(kind: PresenceKind): { offset: number; height: boolean } {
     }
 }
 
-/** The enter animation: the standard duration, and under Reduce Motion a short cross-fade with no movement. */
+/** The enter animation: the standard duration (the fast one for `quickFade`), and under Reduce Motion a short cross-fade with no movement. */
 export function enterFor(kind: PresenceKind, reduced: boolean): MotionSpec {
     if (reduced) return { offset: 0, height: false, duration: motion.duration.Fast, easing: EASING };
-    return { ...shape(kind), duration: motion.duration.standard, easing: EASING };
+    return { ...shape(kind), duration: kind === 'quickFade' ? motion.duration.Fast : motion.duration.standard, easing: EASING };
 }
 
 /** The exit animation: always the fast duration, since leaving should be quicker than arriving. */

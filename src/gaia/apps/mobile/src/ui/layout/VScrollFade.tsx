@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
+import { Presence } from '../motion/Presence';
+import { a11yVisibility } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { SCROLL_FADE_WIDTH } from './ScrollFade';
 
@@ -43,17 +45,32 @@ export interface VScrollFadeProps {
     style?: ViewStyle;
 }
 
-/** The fade alone, over an edge of the box it is in: for a list that scrolls itself. */
-export function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; testID?: string }) {
+/** The fade alone, over an edge of the box it is in: for a list that scrolls itself. `height`, when given, takes at most a quarter of that box. */
+export function Fade({ side, color, height, testID }: { side: 'top' | 'bottom'; color: string; height?: number; testID?: string }) {
     const slices = side === 'bottom' ? RAMP : [...RAMP].reverse();
     return (
-        <View pointerEvents="none" testID={testID} style={{ position: 'absolute', start: 0, end: 0, height: SCROLL_FADE_WIDTH, [side]: 0 }}>
+        <View pointerEvents="none" testID={testID} style={{ position: 'absolute', start: 0, end: 0, height: height ?? SCROLL_FADE_WIDTH, maxHeight: height === undefined ? undefined : '25%', [side]: 0 }}>
             {slices.map((o, i) => (
-                <View key={i} style={{ height: SLICE_HEIGHT, backgroundColor: color, opacity: o }} />
+                <View key={i} style={{ ...(height === undefined ? { height: SLICE_HEIGHT } : { flex: 1 }), backgroundColor: color, opacity: o }} />
             ))}
         </View>
     );
 }
+
+/** `Fade` that eases in and out as `show` changes, instead of popping. It takes no taps and screen readers skip it. */
+export function EasedFade({ show, ...fade }: { show: boolean } & Omit<Parameters<typeof Fade>[0], 'height'>) {
+    // Grows with the text: at the largest sizes 24 pt fits in the gap between two lines and shows nothing.
+    const height = SCROLL_FADE_WIDTH * Math.max(1, useWindowDimensions().fontScale);
+    return (
+        <Presence show={show} kind="quickFade" style={OVER}>
+            <View style={StyleSheet.absoluteFill} {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}>
+                <Fade {...fade} height={height} />
+            </View>
+        </Presence>
+    );
+}
+
+const OVER = [StyleSheet.absoluteFill, { pointerEvents: 'none' as const }];
 
 const PIN_GAP = 16;
 

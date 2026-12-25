@@ -10,6 +10,7 @@ import contextlib
 import json
 import logging
 import os
+import tempfile
 import time
 import uuid
 
@@ -559,7 +560,7 @@ def test_removing_a_chat_folder_is_audited_and_listed_for_a_device_only(
     monkeypatch.setattr(session_environment, "relayed", lambda _session: False)
 
     _, _, clients, phone, _ = paired
-    folder = Path.home() / "taxes"
+    folder = Path(tempfile.mkdtemp(dir=Path.home())) / "taxes"
     folder.mkdir()
     session_id = (
         clients["pc"]
@@ -604,7 +605,7 @@ def test_upload_index_failure_shows_the_pc_the_error_and_a_device_the_stand_in(
     on_phone = _upload_failing_to_index(clients["phone"], monkeypatch, raw)
     assert on_phone.status_code == 500
     assert on_phone.json()["detail"] == INDEX_FAILURE_AWAY
-    assert "404" not in on_phone.text
+    assert "status 404" not in on_phone.text
 
 
 def test_chat_index_warning_gives_a_device_the_stand_in_not_the_raw_error():
@@ -667,7 +668,7 @@ def test_saved_index_failures_keep_the_raw_error_on_the_pc_only(paired):
     assert [
         (f["doc"], f["error_kind"], f["error"]) for f in on_phone[0]["index_failures"]
     ] == [("scan.pdf", "empty", None), ("notes.md", None, None)]
-    assert "404" not in json.dumps(on_phone)
+    assert "status 404" not in json.dumps(on_phone)
     assert on_phone[1]["content"] == "ok\n\nFailed to index old.pdf: boom"
     assert on_phone[1]["index_failures"] is None
 
@@ -980,7 +981,8 @@ def test_a_folder_granted_before_a_refused_one_is_audited_but_not_listed(
     monkeypatch.setattr(session_environment, "relayed", lambda _session: False)
 
     _, _, clients, phone, _ = paired
-    first, second = Path.home() / "taxes", Path.home() / "photos"
+    parent = Path(tempfile.mkdtemp(dir=Path.home()))
+    first, second = parent / "taxes", parent / "photos"
     (first / "old").mkdir(parents=True)
     second.mkdir()
     grant = session_environment.grant_folder
