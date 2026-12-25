@@ -2399,6 +2399,31 @@ TEST_F(GaiacppSidecar, CancelWhileWaitingForApprovalEndsTheTurnAndTheChatGoesOn)
     EXPECT_EQ(next.events().back()["answer"], "Back again.");
 }
 
+TEST_F(GaiacppSidecar, AYesToAStoppedRunIsRefusedAs409Or404) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    for (const char* yes : {"allow", "always", "always_changes"}) {
+        SCOPED_TRACE(yes);
+        const std::string run = std::string("run-stopped-") + yes, chat = std::string("chat-stopped-") + yes;
+        const fs::path target = work_ / (std::string(yes) + ".txt");
+        mock().pushResponse(toolReply("file_write", writeArgs(target, "x")));
+        Turn t(port_, queryBody(run, "write it",
+                                {{"session_id", chat}, {"allowed_paths", json::array({work_.string()})}}));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+        const auto cancel = send("POST", "/v1/gaia/query/" + run + "/cancel", bearer());
+        ASSERT_TRUE(cancel && cancel->status == 200);
+        const auto late = decide(run, yes, card->value("confirm_id", ""));
+        ASSERT_TRUE(late);
+        // 404 once the run has ended and been let go.
+        EXPECT_TRUE(late->status == 409 || late->status == 404) << late->status << " " << late->body;
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        EXPECT_FALSE(fs::exists(target)) << t.describe();
+        const auto grants = send("GET", "/v1/gaia/sessions/" + chat + "/grants", bearer());
+        ASSERT_TRUE(grants && grants->status == 200);
+        EXPECT_TRUE(json::parse(grants->body)["grants"].empty()) << grants->body;
+    }
+}
+
 TEST_F(GaiacppSidecar, CancelDuringTheModelCallEndsTheTurnEmpty) {
     Hold& held = hold();  // the model is "thinking" until released
     mock().pushResponse(answerReply("Second turn answered."));
@@ -5687,8 +5712,8 @@ TEST_F(ImageConsentTurn, StopWhileTheCardIsUpSendsNothing) {
 }
 
 #ifndef _WIN32
-// An answered card waits for the working folder while another chat's command holds it. Stop lands
-// there as the folder comes free, for each answer and each kind of card.
+// An answered card waits for the working folder while another chat's command holds it, and Stop
+// lands just before the folder comes free: for each answer and each kind of card.
 TEST_F(ImageConsentTurn, AYesThatCrossesAStopRunsNothingAndKeepsNoGrant) {
     ASSERT_NO_FATAL_FAILURE(startSidecar());
     const fs::path outside = fs::canonical(root_ / "outside");

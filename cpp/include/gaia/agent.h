@@ -216,8 +216,10 @@ public:
     void setUnattendedRemedy(std::string remedy) { tools_.setUnattendedRemedy(std::move(remedy)); }
 
     /// Set the confirmation callback for CONFIRM-policy tools.
-    /// Delegates to ToolRegistry::setConfirmCallback(). A yes that comes back after the
-    /// turn ended (turnOver()) counts as UNATTENDED: nothing runs and no grant is kept.
+    /// Delegates to ToolRegistry::setConfirmCallback(). When the turn ends (turnOver())
+    /// while the callback runs, its yes counts as UNATTENDED: nothing runs and no grant is
+    /// kept. A callback that asks a person returns UNATTENDED itself when turnOver() is
+    /// already true; one that approves without asking need not check.
     void setToolConfirmCallback(ToolConfirmCallback cb);
 
     /// Give up the NPU until this agent's next model call. A confirm callback calls it

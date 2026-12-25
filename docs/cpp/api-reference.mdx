@@ -53,7 +53,7 @@ A trip ends the turn like a cancel, with no closing call: `status` is `incomplet
 
 While a turn is being stopped, `isCancelled()` is true whichever it was, and `stopReason()` names it: `cancelled`, `token_limit_reached` or `time_limit_reached`. A tool the limit ended is told the same: an MCP call or shell command stopped by the budget carries `"stop_reason"` and `"stopped_by": "The turn reached its time limit; the user did not stop it."` in its result, and a gaiacpp helper's `reason` is the limit, not `cancelled`.
 
-`turnOver()` is `isCancelled()`, or `timeLimitSec` has passed: from then on the turn takes no approval. A confirm callback set with `setToolConfirmCallback` that answers yes after the turn ended while it waited counts as `UNATTENDED`, so the tool doesn't run and an "always" isn't kept.
+`turnOver()` is `isCancelled()`, or `timeLimitSec` has passed: from then on the turn takes no approval from a person. When the turn ends while a confirm callback set with `setToolConfirmCallback` is running, its yes counts as `UNATTENDED`, so the tool doesn't run and an "always" isn't kept. When the turn was over before the callback was called, its answer stands, so a callback that approves without asking keeps working; one that asks a person should return `UNATTENDED` when `turnOver()` is true, as the built-in terminal prompts do.
 
 ## Tool Calling Protocols
 

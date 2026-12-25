@@ -79,10 +79,9 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   on a tool, the tool no longer asks, its card closes as a no, and a yes or an
   "Always allow" for it runs and grants nothing. A `status` with the new
   `closes_request` names the card to take down.
-- **In `gaiacpp`, a yes that comes after a stop or the time limit does nothing.**
-  A yes that crossed a cancel still ran the tool and kept an "Always allow", as did
-  one given after `--time-limit` had passed. Neither happens now, for every prompt,
-  folder and image prompts included. A yes to a run already stopped gets a `409`.
+- **In `gaiacpp`, a yes given after a stop or the time limit no longer counts.** The
+  step doesn't run and "Always allow" isn't kept, for every prompt, folder and image
+  prompts included. A yes to a run already stopped gets a `409`.
 - **A stopped reply never keeps the file it was downloading.** A download that
   finished within half a second of the stop was still saved.
 - **`gaiacpp` finds a model you added by its saved name.** Lemonade lists `user.X`

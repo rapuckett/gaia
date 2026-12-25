@@ -1399,10 +1399,11 @@ private:
             }
             d = run->decisions[confirmId];
             run->decisions.erase(confirmId);
+            answered = answered || !d.empty();  // it came while the lock was free, as the wait ran out
         }
         if (turnEnded && !run->cancelled && s.agent->stopReason() != "cancelled") {
             run->push({{"type", "status"},
-                       {"message", "The turn reached its limit before an answer came, so " +
+                       {"message", "The turn reached its limit, so " +
                                        (pathAccess                  ? std::string("nothing was opened.")
                                         : tool == kSendImagePrompt ? std::string("the image wasn't sent.")
                                                                    : shownTool + " was not run.")}});

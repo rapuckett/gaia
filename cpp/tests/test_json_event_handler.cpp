@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <random>
 #include <set>
@@ -1763,6 +1764,90 @@ TEST(LateApproval, AYesTypedAfterTheTurnEndedRunsNothingAndKeepsNoGrant) {
         EXPECT_EQ(agent.ran, 0) << r.dump();
         EXPECT_FALSE(grants->isAlwaysAllowed("write"));
     }
+}
+
+namespace {
+// Typed answers that arrive once the 2 s limit has passed, in place of std::cin.
+class SlowAnswers : public std::streambuf {
+public:
+    explicit SlowAnswers(std::string typed) : typed_(std::move(typed)), was_(std::cin.rdbuf(this)) {}
+    ~SlowAnswers() override {
+        std::cin.rdbuf(was_);
+        std::cin.clear();
+    }
+    size_t linesRead() const { return static_cast<size_t>(std::count(typed_.begin(), typed_.begin() + at_, '\n')); }
+
+protected:
+    int_type underflow() override {
+        if (at_ == 0) std::this_thread::sleep_for(std::chrono::milliseconds(2200));
+        if (at_ >= typed_.size()) return traits_type::eof();
+        c_ = typed_[at_++];
+        setg(&c_, &c_, &c_ + 1);
+        return traits_type::to_int_type(c_);
+    }
+
+private:
+    std::string typed_;
+    size_t at_ = 0;
+    char c_ = 0;
+    std::streambuf* was_;
+};
+}  // namespace
+
+// The second call of one reply comes up after the limit: nobody is asked about it.
+TEST(LateApproval, TheTerminalPromptAsksNothingOnceTheTurnIsOver) {
+    for (const std::string typed : {"1\n1\n", "2\n2\n"}) {
+        SCOPED_TRACE(typed);
+        bench::MockLlmServer mock;
+        AgentConfig cfg = mockConfig(mock);
+        cfg.silentMode = false;
+        cfg.timeLimitSec = 2;
+        GatedAgent agent(cfg);
+        agent.initForTest();
+        auto grants = std::make_shared<AllowedToolsStore>("");
+        agent.setAllowedToolsStore(grants);
+        json calls = json::array();
+        for (const char* path : {"a.txt", "b.txt"}) {
+            calls.push_back({{"id", path},
+                             {"type", "function"},
+                             {"function", {{"name", "write"}, {"arguments", json{{"path", path}}.dump()}}}});
+        }
+        mock.pushResponse(reply({{"role", "assistant"}, {"content", nullptr}, {"tool_calls", calls}}));
+        mock.pushResponse(answerReply("Not saved."));
+        SlowAnswers answers(typed);
+        const json r = agent.processQuery("save both");
+        EXPECT_EQ(agent.ran, 0) << r.dump();
+        EXPECT_FALSE(grants->isAlwaysAllowed("write"));
+        EXPECT_EQ(answers.linesRead(), 1u) << "the second call was not asked about";
+    }
+}
+
+// A callback that approves without asking goes on past the soft limit, as a headless run does.
+TEST(LateApproval, ACallbackThatAsksNobodyStillApprovesPastTheLimit) {
+    bench::MockLlmServer mock;
+    AgentConfig cfg = mockConfig(mock);
+    cfg.timeLimitSec = 2;
+    GatedAgent agent(cfg);
+    agent.initForTest();
+    int asked = 0;
+    agent.setToolConfirmCallback([&](const std::string&, const json&) {
+        if (++asked == 1) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2200));
+            return ToolConfirmResult::UNATTENDED;
+        }
+        return ToolConfirmResult::ALLOW_ONCE;
+    });
+    json calls = json::array();
+    for (const char* path : {"a.txt", "b.txt"}) {
+        calls.push_back({{"id", path},
+                         {"type", "function"},
+                         {"function", {{"name", "write"}, {"arguments", json{{"path", path}}.dump()}}}});
+    }
+    mock.pushResponse(reply({{"role", "assistant"}, {"content", nullptr}, {"tool_calls", calls}}));
+    mock.pushResponse(answerReply("Saved one."));
+    agent.processQuery("save both");
+    EXPECT_EQ(asked, 2);
+    EXPECT_EQ(agent.ran, 1);
 }
 
 TEST(LateApproval, AYesInsideTheLimitsStillRunsAndIsKept) {

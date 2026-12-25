@@ -378,6 +378,7 @@ Agent::Agent(const AgentConfig& config)
     // Auto-install terminal confirm callback for interactive agents
     if (!config_.silentMode) {
         setToolConfirmCallback([this](const std::string& tool, const json& args) {
+            if (turnOver()) return ToolConfirmResult::UNATTENDED;
             releaseNpu();
             const ToolInfo* info = tools_.findTool(tool);
             return promptStdinConfirm(tool, info && offersAlways(*info, args));
@@ -464,7 +465,7 @@ void Agent::setToolConfirmCallback(ToolConfirmCallback cb) {
         const ToolConfirmResult decision = cb(tool, args);
         addApprovalWait(std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count());
         const bool yes = decision == ToolConfirmResult::ALLOW_ONCE || decision == ToolConfirmResult::ALWAYS_ALLOW;
-        // The turn ended while the person was deciding.
+        // The turn ended while the person was deciding. One already over still takes a callback that asks nobody.
         if (yes && !wasOver && turnOver()) return ToolConfirmResult::UNATTENDED;
         return decision;
     });
