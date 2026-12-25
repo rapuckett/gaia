@@ -320,7 +320,8 @@ describeNative('the cloud question for messages the phone sends', () => {
             expect(asks()).toEqual([]);
             expect(screen.queryByTestId('cloud-consent-continue', HIDDEN)).toBeNull();
             expect(states('a')).toEqual(['A1:failed']);
-            expect(screen.getByText(t('queue.notSentBare'), HIDDEN)).toBeTruthy();
+            // The unsent row's own words for a message held back by Cancel, the button's and the drag's alike.
+            expect(screen.getByText(t('mobileApp.cloudConsent.jobStopped'), HIDDEN)).toBeTruthy();
             await advance(POLLED_MS);
             expect(asks()).toEqual([]);
             expect(undecided()).toEqual([]);
