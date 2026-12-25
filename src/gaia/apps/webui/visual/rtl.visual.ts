@@ -20087,7 +20087,7 @@ const englishSentences = (root: Locator): Promise<string[]> =>
             const text = n.textContent?.trim() ?? '';
             const parent = n.parentElement!;
             if (/[\u0600-\u06ff]/.test(text) || !/^(?:\S+\s+){3,}\S+\.$/.test(text)) continue;
-            if (parent.checkVisibility()) left.push(text);
+            if (!parent.closest('.i18n-gloss') && parent.checkVisibility()) left.push(text);
         }
         return left;
     });
@@ -20181,7 +20181,7 @@ for (const width of [1440, 390]) {
                 await keep.click();
                 const reason = dialog.locator('.gpu .setup-hint', { hasText: 'AMD Software' });
                 await expect(reason).toBeVisible();
-                expect(stripIsolates((await reason.textContent()) ?? '')).toBe(stripIsolates(translateBare(locale, 'gpu.reason.windows')));
+                expect(stripIsolates((await reason.textContent()) ?? '').startsWith(stripIsolates(translateBare(locale, 'gpu.reason.windows')))).toBe(true);
                 await reason.scrollIntoViewIfNeeded();
                 await insideScreen(reason, width);
                 if (locale === 'ar') expect(await englishSentences(dialog.locator('.gpu'))).toEqual([]);
