@@ -17,6 +17,8 @@ import {
     alwaysScopeWith,
     APPROVAL_ARM_MS,
     alwaysSentence,
+    argLines,
+    argRows,
     argsText,
     chatOnlyScope,
     isChatOnlyGrant,
@@ -51,6 +53,7 @@ import {
     summarizeField,
     takesAnyArgs,
     unlistedToolName,
+    unshownArgs,
 } from '@webui/utils/permissionPrompts.core';
 import {
     calendarFacts,
@@ -66,7 +69,7 @@ import {
     visibleText,
     visibleWith,
 } from '@webui/utils/calendarApproval.core';
-import { fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
+import { changeArgs, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, type AskedFile, type AskedFiles } from '@webui/utils/permissionFiles.core';
@@ -187,7 +190,6 @@ const shownProse = (text: string, multiline = true): string => countBlanks(visib
 /** What text that isn't prose keeps as written: a direction mark in it would draw what follows out of order. */
 const EXACT_KEPT: ReadonlySet<string> = new Set(['\t', '\n', '\u200C', '\u200D']);
 const shownExact = (text: string, multiline = true): string => countBlanks(visibleWith(EXACT_KEPT, text, multiline));
-const HAS_CODE = /\[U\+[0-9A-F]{4,6}\]/;
 /** Whether any text in `value`, its keys too, has a character `shownExact` shows as a code. */
 function unseenExact(value: unknown): boolean {
     if (typeof value !== 'object' || value === null) return unseenWith(EXACT_KEPT, value);
@@ -713,12 +715,6 @@ function grantFolder(prompt: GaiaNotification, scope: string | undefined): strin
     return typeof folder === 'string' && folder ? folder : null;
 }
 
-/** The arguments the card shows nowhere else, so an unknown tool's are never left behind Show details. */
-function unshownArgs(args: Record<string, unknown>, shown: ReadonlySet<string>): Record<string, unknown> | null {
-    const left = Object.entries(args).filter(([key, value]) => !shown.has(key) && value !== undefined && value !== null);
-    return left.length ? Object.fromEntries(left) : null;
-}
-
 type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
 
 /** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
@@ -767,8 +763,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(tool) ? splitCommandSummary(prompt.summary ?? '') : null;
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { shown, coded: detailCoded } = field.key === 'query' ? { shown: visibleWith(EXACT_KEPT, detail, true), coded: unseenExact(detail) } : shownField(field.key, detail);
-    // Every argument of an unknown tool is listed below, one to a line.
-    const shownDetail = names?.from === undefined && names && !field.key ? '' : countBlanks(shown);
+    const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
     const command = callCommand(prompt) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
@@ -786,15 +781,17 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         ...(script ? ['_script'] : []),
         ...(callCode(prompt) ? ['code'] : []),
         ...(folder || tool === 'fetch_page' ? ['working_directory'] : []),
-        ...(change ? (change.kind === 'edit' ? ['old_content', 'new_content'] : ['content', 'append']) : []),
+        ...(change ? changeArgs(change, args) : []),
         ...(automationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
-    const others = asked || exactText || calendar ? null : unshownArgs(args, known);
-    const othersText = others ? shownExact(argsText(others)) : '';
+    const others = asked || exactText || calendar ? null : unshownArgs(prompt, known);
+    const otherRows = others ? argRows(others) : [];
+    // Blanks are counted before the lines are barred: a bar would hide a blank line from the count.
+    const othersText = argLines(otherRows.map(({ key, text }) => ({ key, text: countBlanks(text) })));
     const mail = exactText ? splitMailHeader(exactText) : null;
     // The summary, when it is all there is to show.
-    const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
+    const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseenExact) ||
@@ -808,9 +805,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         automationHidden ||
         calendarHidden ||
         [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
-        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, others].some(unseenExact) ||
-        // A name among them shows codes for more than the rest does.
-        HAS_CODE.test(othersText) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone].some(unseenExact) ||
+        otherRows.some(({ coded }) => coded) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||

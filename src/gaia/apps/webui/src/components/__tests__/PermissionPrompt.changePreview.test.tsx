@@ -71,7 +71,8 @@ describe('write and edit prompts', () => {
 
         expect(screen.queryByTestId('perm-edit-diff')).toBeNull();
         expect(screen.queryByTestId('perm-write-preview')).toBeNull();
-        expect(screen.getByRole('alertdialog')).toHaveTextContent('path: a.sh · old_content: before · new_content: after · content: saved text');
+        expect([...screen.getByTestId('perm-other-args').children].map((el) => el.textContent))
+            .toEqual(['path', 'a.sh', 'old_content', 'before', 'new_content', 'after', 'content', 'saved text']);
     });
 
     it('keeps the raw arguments behind a secondary toggle', () => {

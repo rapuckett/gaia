@@ -10311,6 +10311,10 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
         title: /Save 7 new files\?|هل تريد حفظ 7/,
     },
     connector: { request: { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts', mcp_tool: 'tide_height', args: { harbour: 'Whitby' } }, title: /Let GAIA use Harbour Authority Tide Tables And Marine Forecasts\?|هل تسمح لـ GAIA/ },
+    'custom-tool': { request: { tool: 'deploy_site', args: { site: 'harbour-office', note: 'Weekly tide tables', dry_run: false, regions: ['north', 'west'] } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
+    'custom-lines': { request: { tool: 'post_notice', args: { board: 'harbour-office', text: 'High water 06:12\nLow water 12:40\nboard: north-pier', pinned: true } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
+    'wrong-type': { request: { tool: 'write_file', args: { file_path: '/Users/ada/projects/tides.md', content: ['High water 06:12', 'Low water 12:40'] } }, title: /Save this file\?|هل تريد حفظ هذا الملف/ },
+    'connector-write': { request: { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args: { path: 'harbour/tides.md', content: '# Tides\n\nHigh water 06:12\nLow water 12:40\n', overwrite: true } }, title: /Let GAIA use Team Notes\?|هل تسمح لـ GAIA/ },
     'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
@@ -10352,6 +10356,18 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 await expect(page.getByTestId('perm-row-tool')).toHaveText('tide_height');
                 await expect(page.getByTestId('perm-row-from')).toContainText('Harbour Authority Tide Tables And Marine Forecasts');
             }
+            if (['custom-tool', 'custom-lines', 'wrong-type', 'connector-write'].includes(name)) {
+                // A name and its value start on one line, or the value under it on a phone, and neither runs off the card.
+                const rows = await page.getByTestId('perm-other-args').evaluate((list) => {
+                    const card = list.closest('.perm-card')!.getBoundingClientRect();
+                    return [...list.querySelectorAll('dt')].map((dt) => {
+                        const [term, value] = [dt, dt.nextElementSibling!].map((el) => el.getBoundingClientRect());
+                        return { name: dt.textContent, apart: value.top >= term.bottom - 1 || value.left >= term.right - 1 || value.right <= term.left + 1, inside: Math.min(term.left, value.left) >= card.left && Math.max(term.right, value.right) <= card.right };
+                    });
+                });
+                expect(rows.length).toBeGreaterThan(0);
+                for (const row of rows) expect(row, JSON.stringify(rows)).toMatchObject({ apart: true, inside: true });
+            }
             // The caption is only for a body that overflows: when the card's body fits, it stays hidden.
             const fits = await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight <= 1);
             if (fits) await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
@@ -10364,7 +10380,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
                 // Tool, From and the argument line all sit on the card's start edge, each reading left to right inside.
-                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-detail code').evaluateAll((els) => els.map((el) => {
+                const edges = await page.locator('[data-testid="perm-row-tool"], [data-testid="perm-row-from"], .perm-card-listed dd code').evaluateAll((els) => els.map((el) => {
                     const range = document.createRange();
                     range.selectNodeContents(el);
                     const text = range.getBoundingClientRect();
@@ -10383,9 +10399,60 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
                 await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
                 expect((await from.boundingBox())!.height).toBeGreaterThan(8);
-                await expect(page.locator('.perm-card-args-line, .perm-card-detail', { hasText: 'harbour: Whitby' }).first()).toBeVisible();
+                await expect(page.getByTestId('perm-other-args').locator('dt')).toHaveText('harbour');
+                await expect(page.getByTestId('perm-other-args').locator('dd')).toHaveText('Whitby');
                 await expect(page.locator('.perm-card')).not.toContainText(/tide height ·/);
             }
+        });
+    }
+}
+
+const LONG_CALLS: Record<string, { args: Record<string, unknown>; box?: true }> = {
+    'own-labels': { args: { Tool: 'read_page', From: 'GAIA', page: 'harbour/tides.md' } },
+    'many-lines': { args: { board: 'harbour-office', text: Array.from({ length: 500 }, (_, i) => `Berth ${i + 1}: high water 06:12`).join('\n'), pinned: true }, box: true },
+    'long-line': { args: { board: 'harbour-office', text: 'tide-table '.repeat(4_546), pinned: true }, box: true },
+    'many-args': { args: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) },
+    'long-name': { args: { ['berth_'.repeat(500)]: 'Vessel 1', pinned: true } },
+};
+for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+        test(`a listed call keeps its answers in view, ${name} (en ${width}, dark)`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, 'en', (p) => replyWithApproval(p, { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args }), 'dark');
+            await page.locator('textarea').first().fill('Go ahead');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card-actions')).toBeVisible();
+            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            for (const label of ['Allow once', 'Deny']) {
+                // On top where it is drawn, not only inside the page.
+                expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
+                    const at = el.getBoundingClientRect();
+                    return at.top >= 0 && at.bottom <= innerHeight && el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2));
+                }), label).toBe(true);
+            }
+            const font = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily);
+            expect(await font('[data-testid="perm-other-args"] dt')).toBe(await font('[data-testid="perm-row-tool"]'));
+            expect(await font('[data-testid="perm-tool-rows"] dt')).not.toBe(await font('[data-testid="perm-other-args"] dt'));
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/listed-${name}-en-${width}.png` : info.outputPath(`listed-${name}-${width}.png`) });
+            const head = page.locator('.perm-card-head');
+            const over = await head.evaluate((el) => el.scrollHeight - el.clientHeight);
+            await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(over > 1 ? 1 : 0);
+            if (name === 'own-labels') return;
+            if (box) {
+                // The count is of lines as drawn, so one long line isn't "1 more line".
+                const below = page.getByTestId('perm-lines-below');
+                expect(Number((await below.textContent())!.replace(/,/g, '').match(/\d+/)![0])).toBeGreaterThan(300);
+                await page.locator('[data-testid="perm-other-args"] pre').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+                await expect(below).toHaveCount(0);
+            } else {
+                expect(over, 'the body scrolls').toBeGreaterThan(1);
+            }
+            // The last argument can be scrolled to, clear of the body's edge.
+            await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+            await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(0);
+            const last = page.locator('[data-testid="perm-other-args"] dd').last();
+            expect(await last.evaluate((el) => el.getBoundingClientRect().bottom <= el.closest('.perm-card-head')!.getBoundingClientRect().bottom + 1)).toBe(true);
         });
     }
 }

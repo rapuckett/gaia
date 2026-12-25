@@ -1,0 +1,151 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+/** Every argument a card shows nowhere else is listed on it, one to a row. */
+
+import { readFileSync } from 'node:fs';
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useNotificationStore } from '../../stores/notificationStore';
+import type { GaiaNotification } from '../../types/agent';
+import { PermissionPrompt } from '../PermissionPrompt';
+
+const originalRespond = useNotificationStore.getState().respondToPermission;
+beforeEach(() => {
+    useNotificationStore.setState({ notifications: [], respondToPermission: vi.fn().mockResolvedValue(undefined) });
+});
+afterEach(() => {
+    useNotificationStore.setState({ notifications: [], respondToPermission: originalRespond });
+});
+
+const show = (tool: string, toolArgs: Record<string, unknown>, more: Partial<GaiaNotification> = {}) => {
+    useNotificationStore.getState().addNotification({
+        id: 'perm-1', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
+        agentName: 'GAIA', title: '', message: '', timestamp: 1,
+        read: false, dismissed: false, priority: 'high', tool, toolArgs, ...more,
+    });
+    return render(<PermissionPrompt sessionId="chat-1" />);
+};
+
+/** The listed rows, each value's lines told apart. */
+const listed = () => {
+    const list = screen.queryByTestId('perm-other-args');
+    if (!list) return null;
+    const names = [...list.querySelectorAll('dt')].map((dt) => dt.textContent);
+    const values = [...list.querySelectorAll('dd')].map((dd) => {
+        const lines = dd.querySelectorAll('.perm-run-line');
+        return lines.length ? [...lines].map((line) => (line.textContent ?? '').replace(/\n$/, '')) : dd.textContent;
+    });
+    return names.map((name, i) => [name, values[i]]);
+};
+const HIDDEN = /characters that don.t show/i;
+
+describe('a tool GAIA has no entry for', () => {
+    it('lists every argument, whatever they are called', () => {
+        show('db_delete', { table: 'users', where: '1=1', all_rows: true });
+        expect(listed()).toEqual([['table', 'users'], ['where', '1=1'], ['all_rows', 'true']]);
+    });
+
+    it('lists a blank argument, and one given as null', () => {
+        show('deploy', { command: ' ', payload: 'all', target: null });
+        expect(listed()).toEqual([['command', '" "'], ['payload', 'all'], ['target', 'null']]);
+    });
+
+    it('keeps the line breaks of a text, with no note about characters that do not show', () => {
+        show('save_note', { path: 'a.txt', content: 'one\ntwo' });
+        expect(listed()).toEqual([['path', 'a.txt'], ['content', ['one', 'two']]]);
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent('U+000A');
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent(HIDDEN);
+    });
+
+    it("keeps one argument's text in its own row", () => {
+        show('deploy', { note: 'ok\ntarget: staging', target: 'prod' });
+        expect(listed()).toEqual([['note', ['ok', 'target: staging']], ['target', 'prod']]);
+    });
+
+    it('quotes a name that is not a plain word', () => {
+        show('deploy', { 'a\nb': 'x', target: 'prod' });
+        expect(listed()).toEqual([['"a\\nb"', 'x'], ['target', 'prod']]);
+    });
+
+    it('shows a character that does not show as a code, and says so', () => {
+        show('deploy', { note: 'a\u200Bb', target: 'prod' });
+        expect(listed()).toEqual([['note', 'a[U+200B]b'], ['target', 'prod']]);
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('[U+200B]');
+    });
+
+    it('is told by its own name, not one every object has', () => {
+        show('constructor', { table: 'users' });
+        expect(listed()).toEqual([['table', 'users']]);
+    });
+});
+
+it("lists a connector's arguments", () => {
+    show('mcp_files_save', { path: 'a.sh', content: 'one\ntwo' }, { mcpServer: 'files', mcpTool: 'save' });
+    expect(listed()).toEqual([['path', 'a.sh'], ['content', ['one', 'two']]]);
+});
+
+describe("one of GAIA's own tools", () => {
+    it('lists a main argument of the wrong type', () => {
+        show('write_file', { file_path: 'a.sh', content: ['x'] });
+        expect(listed()).toEqual([['content', ['[', '  "x"', ']']]]);
+    });
+
+    it('lists a command that is a list', () => {
+        show('run_shell_command', { command: ['make', 'clean'] });
+        expect(listed()).toEqual([['command', ['[', '  "make",', '  "clean"', ']']]]);
+    });
+
+    it('lists what the card shows nowhere else, and nothing it does', () => {
+        show('write_file', { file_path: 'a.sh', content: 'x', append: true, old_content: 'before', new_line: null });
+        expect(listed()).toEqual([['old_content', 'before']]);
+    });
+
+    it('says which folder a command runs in, with or without a note', () => {
+        show('run_shell_command', { command: 'make', working_directory: '/srv/app' });
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('/srv/app');
+        expect(listed()).toBeNull();
+    });
+});
+
+describe("an argument called like one of the card's own labels", () => {
+    it('is listed apart from them', () => {
+        show('mcp_notes_save', { Tool: 'read_page', From: 'GAIA' }, { mcpServer: 'notes', mcpTool: 'save' });
+        const own = screen.getByTestId('perm-tool-rows');
+        expect(within(own).getByTestId('perm-row-tool')).toHaveTextContent('save');
+        expect(own).not.toHaveTextContent('read_page');
+        expect(listed()).toEqual([['Tool', 'read_page'], ['From', 'GAIA']]);
+        expect(own).not.toHaveClass('perm-card-listed');
+        expect(screen.getByTestId('perm-other-args')).toHaveClass('perm-card-listed');
+    });
+
+    it('is in the code font, which no label of the card is', () => {
+        const css = readFileSync('src/components/PermissionPrompt.css', 'utf8');
+        expect(css).toMatch(/\.perm-card-listed dt,\s*\.perm-card-argname \{\s*font-family: var\(--font-mono\)/);
+        expect(css).not.toMatch(/\.perm-card-facts dt \{[^}]*font-family/);
+    });
+});
+
+describe('a long call', () => {
+    it('draws every line of a long text', () => {
+        show('post_notice', { text: Array.from({ length: 500 }, (_, i) => `row ${i + 1}`).join('\n'), pinned: true });
+        const rows = listed()!;
+        expect(rows[0][1]).toHaveLength(500);
+        expect(rows[1]).toEqual(['pinned', 'true']);
+    });
+
+    it('draws a very long line whole, in a box of its own', () => {
+        const text = 'x'.repeat(50_000);
+        show('post_notice', { text, pinned: true });
+        expect(listed()).toEqual([['text', [text]], ['pinned', 'true']]);
+    });
+
+    it('lists every argument, and a long name whole', () => {
+        const name = 'n'.repeat(3_000);
+        show('post_notice', { ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`arg_${i}`, i])), [name]: 'x' });
+        expect(listed()).toHaveLength(61);
+        expect(listed()![60]).toEqual([name, 'x']);
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+});

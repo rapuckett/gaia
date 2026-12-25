@@ -40,6 +40,12 @@ export function fileChange(tool: string | undefined, args: Record<string, unknow
     return null;
 }
 
+/** The arguments the preview of `change` shows; an `append` that isn't a yes or no is left to be listed. */
+export function changeArgs(change: FileChange, args: Record<string, unknown>): string[] {
+    if (change.kind === 'edit') return ['old_content', 'new_content'];
+    return typeof args.append === 'boolean' ? ['content', 'append'] : ['content'];
+}
+
 /** The edit as diff lines: `-` removed, `+` added, ` ` unchanged context. */
 export function editLines(before: string, after: string): string[] {
     const split = (s: string) => s.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');

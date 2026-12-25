@@ -149,6 +149,27 @@
     font-size: 13px;
 }
 
+/* Names the caller chose: in the code font and set apart, so one called "From" isn't read as the card's own label.
+   A long one wraps, and never takes the values' room. */
+.perm-card-listed {
+    margin-top: 14px;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+}
+
+.perm-card-listed dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.perm-card-listed dt,
+.perm-card-argname {
+    font-family: var(--font-mono);
+}
+
+.perm-card-listed + .perm-card-listed {
+    margin-top: 4px;
+}
+
 .perm-card-facts dt {
     color: var(--text-secondary);
 }
@@ -161,7 +182,8 @@
 }
 
 @media (max-width: 600px) {
-    .perm-card-facts {
+    .perm-card-facts,
+    .perm-card-listed {
         grid-template-columns: minmax(0, 1fr);
     }
 
