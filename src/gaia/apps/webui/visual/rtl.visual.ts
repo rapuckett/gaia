@@ -17888,6 +17888,18 @@ for (const locale of ['en', 'de', 'ar'] as const) {
         await page.keyboard.press('Enter');
         const label = page.locator('.perm-card .perm-card-everywhere');
         await expect(label).toBeVisible();
+        // Measure once the card has stopped growing and moving.
+        let last = '';
+        await expect.poll(async () => {
+            const now = JSON.stringify(await page.locator('.perm-card').evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const rest = el.querySelector('.perm-card-rest');
+                return [r.height, rest?.clientHeight, rest?.scrollHeight];
+            }));
+            const settled = now === last;
+            last = now;
+            return settled;
+        }, { intervals: [200] }).toBe(true);
         const seen = await label.evaluate((el) => {
             const text = el.querySelector('span') as HTMLElement;
             const own = (n: HTMLElement) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
