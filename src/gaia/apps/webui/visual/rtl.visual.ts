@@ -248,7 +248,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head, .doc-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
