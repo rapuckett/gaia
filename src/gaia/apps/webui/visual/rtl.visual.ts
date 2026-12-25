@@ -19998,7 +19998,7 @@ for (const locale of ['en', 'de', 'ar']) {
                 configured: false, configurable: true, enabled: true, mcp_env_keys: ['SLACK_MCP_XOXB_TOKEN'], oauth_setup_fields: [],
                 config_fields: [{ key: 'SLACK_MCP_XOXB_TOKEN', label: 'Slack bot token', kind: 'secret', required: true, placeholder: 'xoxb-…' }],
             };
-            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p, [...(CONNECTORS as unknown[]), slack]); });
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p, [...(CONNECTORS as Array<{ display_name?: string }>).filter((c) => c.display_name !== 'Slack'), slack]); });
             await toSidebar(page);
             await settingsButton(page).click();
             await openSection(page.getByRole('dialog'), 'connectors');
