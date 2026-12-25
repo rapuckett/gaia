@@ -2916,7 +2916,8 @@ const overlappingHitAreas = (page: Page): Promise<string[]> => page.evaluate(() 
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) continue;
         const own = getComputedStyle(el);
-        if (own.position === 'static') continue;
+        // A control fading out takes no taps.
+        if (own.position === 'static' || el.closest('.is-exiting') || own.pointerEvents === 'none') continue;
         const left = r.left + parseFloat(own.borderLeftWidth) + parseFloat(hit.left);
         const top = r.top + parseFloat(own.borderTopWidth) + parseFloat(hit.top);
         const name = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
@@ -2967,6 +2968,7 @@ for (const width of [390, 320]) {
         test(`hit areas in the settings switches never overlap (${width} px, ${locale})`, async ({ page }) => {
             await page.setViewportSize({ width, height: 844 });
             await open(page, '', locale, withSettingsPanes, 'dark');
+            await page.locator('.sidebar-toggle').first().click();
             await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
             for (const section of ['permissions', 'memory', 'general'] as const) {
                 await openSection(page.getByRole('dialog'), section);
