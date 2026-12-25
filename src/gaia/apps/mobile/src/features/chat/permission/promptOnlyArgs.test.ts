@@ -9,8 +9,8 @@ import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
 const GAIA = resolve(__dirname, '../../../../../..');
 const source = (file: string) => readFileSync(join(GAIA, file), 'utf-8');
 
-it('names exactly the keys sse_translation.py calls PROMPT_ONLY_ARGS', () => {
-    const list = /^PROMPT_ONLY_ARGS = frozenset\(\s*\{([^}]*)\}/m.exec(source('ui/sse_translation.py'));
+it('names exactly the keys tool_grants.py calls PROMPT_ONLY_ARGS', () => {
+    const list = /^PROMPT_ONLY_ARGS = frozenset\(\s*\{([^}]*)\}/m.exec(source('agents/base/tool_grants.py'));
     const constants = source('agents/base/call_risk.py') + source('agents/base/tool_grants.py');
     const keys = list![1]!
         .split(',')

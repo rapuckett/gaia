@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -108,6 +108,31 @@ describeNative('sheet screen-reader focus', () => {
             fireEvent(laidOut(title), 'layout', layout);
         });
         expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the title its focus again when it moves into the scroller', async () => {
+        // A phone's width: the wide layout's title never moves.
+        const window = Dimensions.get('window');
+        await act(async () => Dimensions.set({ window: { ...window, width: 390, height: 800 }, screen: Dimensions.get('screen') }));
+        await render(
+            <Sheet open title="Pick a model" onClose={() => undefined} footer={<RNText>buttons</RNText>}>
+                <RNText>body</RNText>
+            </Sheet>,
+            { wrapper: wrap },
+        );
+        await act(async () => {
+            fireEvent(laidOut(screen.getByRole('header', { name: 'Pick a model' })), 'layout', layout);
+        });
+        await endAnimations();
+        expect(focus).toHaveBeenCalledTimes(1);
+        const tall = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } });
+        await act(async () => {
+            tall('sheet-title-box', 600);
+            tall('sheet-footer', 600);
+            tall('sheet-content', 900);
+        });
+        expect(focus).toHaveBeenCalledTimes(2);
+        await act(async () => Dimensions.set({ window, screen: Dimensions.get('screen') }));
     });
 
     it('focuses the body of an untitled sheet when it is laid out after the animation ends', async () => {
