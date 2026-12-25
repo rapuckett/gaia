@@ -279,7 +279,7 @@ export const MessageList = memo(function MessageList({
     const messages = useMemo(() => {
         const shown = status === 'idle' ? (saved ?? []) : withoutLiveReply(saved ?? [], asked, replyId);
         const missing = undecided.filter((s) => {
-            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known), fresh: s.fresh }, shown);
+            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known), fresh: s.fresh, at: s.at }, shown);
             // While it is still being sent, a copy that may be its own isn't shown twice.
             return !shown.some((m) => m.id === s.id) && !(copy && (copy.certain || status !== 'idle'));
         });

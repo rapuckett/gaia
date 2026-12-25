@@ -7,8 +7,9 @@ import type { Message, MessageList, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError, GaiaStreamDroppedError, type GaiaError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { readTurn } from '@/state/chatStreams';
+import { noteUndecided, undecidedOf } from '@/state/undecidedSends';
 
-import { dropAllTurns, findSaved, retryLastTurn, sendTurn } from './chatStream';
+import { dropAllTurns, findSaved, resumeUndecided, retryLastTurn, sendTurn } from './chatStream';
 import { queryKeys } from './queries';
 
 const TEXT = 'And the second file?';
@@ -16,6 +17,10 @@ const TEXT = 'And the second file?';
 function message(id: number, role: Message['role'], content: string): Message {
     return { id, session_id: 'c', role, content, created_at: '2026-12-23T00:00:00Z', rag_sources: null };
 }
+
+const MINUTE = 60_000;
+/** As the PC writes it: UTC with its offset. */
+const minutesAgo = (n: number) => new Date(Date.now() - n * MINUTE).toISOString().replace('Z', '000+00:00');
 
 async function settle(): Promise<void> {
     for (let i = 0; i < 20; i++) await jest.advanceTimersByTimeAsync(1);
@@ -55,7 +60,7 @@ async function chat(failure: GaiaError, { saves = false, exchange = [message(1, 
         deps,
         kept,
         why,
-        saveOnPc: () => void saved.push(message(3, 'user', TEXT), message(4, 'assistant', 'Two.')),
+        saveOnPc: (at: string) => void saved.push({ ...message(3, 'user', TEXT), created_at: at }, message(4, 'assistant', 'Two.')),
         sent,
         deleted,
         unmount,
@@ -151,16 +156,48 @@ describe('the same text sent from the PC after this phone last read the chat', (
         jest.useRealTimers();
     });
 
-    it('does not pass for the message the phone could not send', async () => {
+    it.each([
+        ['ten minutes earlier', () => minutesAgo(10)],
+        ['just outside the time a send takes', () => minutesAgo(1.1)],
+        ['at a time that cannot be read', () => 'yesterday'],
+        ['at no time', () => undefined as unknown as string],
+    ])('does not pass for the message the phone could not send when it was saved %s', async (_when, at) => {
         const c = await chat(lost);
-        await jest.advanceTimersByTimeAsync(60_000);
-        c.saveOnPc();
+        await jest.advanceTimersByTimeAsync(20 * MINUTE);
+        c.saveOnPc(at());
         c.send();
         await settle();
         expect(c.kept).toEqual([TEXT]);
         expect(c.why).toEqual(['queue.errorSameText']);
-        await jest.advanceTimersByTimeAsync(60_000);
+        await jest.advanceTimersByTimeAsync(MINUTE);
         expect(c.sent).toEqual([TEXT]);
+        c.unmount();
+    });
+
+    it('is this phone\'s own when the PC saved it as it was sent, however old the last read', async () => {
+        const c = await chat(lost);
+        await jest.advanceTimersByTimeAsync(20 * MINUTE);
+        c.saveOnPc(minutesAgo(0));
+        c.send();
+        await settle();
+        expect(c.kept).toEqual([]);
+        expect(c.shown()).toBe(1);
+        c.unmount();
+    });
+
+    it.each([
+        [30, []],
+        [0, ['queue.errorSameText']],
+    ])('after a restart a send from 30 minutes ago is matched by its own time (saved %s minutes ago)', async (savedAgo, why) => {
+        const c = await chat(lost);
+        noteUndecided('c', { text: TEXT, known: [1, 2], fresh: false, at: minutesAgo(30) });
+        c.saveOnPc(minutesAgo(savedAgo));
+        const reasons: (string | undefined)[] = [];
+        resumeUndecided(c.deps, 'c', (_text, error) => reasons.push(error?.messageKey));
+        await settle();
+        expect(reasons).toEqual(why);
+        expect(undecidedOf('c')).toEqual([]);
+        expect(c.sent).toEqual([]);
         c.unmount();
     });
 
@@ -170,7 +207,7 @@ describe('the same text sent from the PC after this phone last read the chat', (
         c.setReachable(false);
         c.send();
         await settle();
-        c.saveOnPc();
+        c.saveOnPc(minutesAgo(10));
         c.send();
         c.setReachable(true);
         await settle();
@@ -181,7 +218,7 @@ describe('the same text sent from the PC after this phone last read the chat', (
 
 describe('a message sent before this phone had read the chat', () => {
     const before = [message(1, 'user', 'First?'), message(2, 'assistant', 'One.')];
-    const sent = { known: null, text: TEXT };
+    const sent = { known: null, at: before[0]!.created_at, text: TEXT };
 
     it('is never certain from equal text alone, wherever it stands in the chat', () => {
         const same = message(3, 'user', TEXT);

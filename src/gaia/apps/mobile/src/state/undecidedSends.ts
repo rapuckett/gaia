@@ -12,6 +12,7 @@ export interface UndecidedSend {
     readonly known: readonly number[] | null;
     /** `known` was read just before this send, so a saved copy not in it is this one. */
     readonly fresh?: boolean;
+    /** When it was sent, by this phone's clock. */
     readonly at: string;
     /** The saved question it asks again. */
     readonly replaceFrom?: number;
@@ -33,10 +34,10 @@ export const useUndecidedSends = (chat: string) => useUndecidedStore((s) => s.by
 
 let lastId = 0;
 
-export function noteUndecided(chat: string, text: string, known: readonly number[] | null, replaceFrom?: number, fresh = false): number {
+export function noteUndecided(chat: string, sent: Omit<UndecidedSend, 'id'>): number {
     // Two sends in one millisecond still get their own ids.
     lastId = Math.min(lastId - 1, -Date.now());
-    const send: UndecidedSend = { id: lastId, text, known, fresh, at: new Date().toISOString(), ...(replaceFrom !== undefined && { replaceFrom }) };
+    const send: UndecidedSend = { id: lastId, ...sent };
     useUndecidedStore.setState(({ byChat }) => ({ byChat: { ...byChat, [chat]: [...(byChat[chat] ?? NONE), send] } }));
     return send.id;
 }
