@@ -61,6 +61,13 @@ describe('the note on the card for an image GAIA opened', () => {
         expect(note.querySelector('bdi[dir="ltr"]')).toHaveTextContent('Fireworks AI');
     });
 
+    it('shows what GAIA asks about the image without opening Details', () => {
+        show(cards[0], 'de');
+        const asks = plain(screen.getByTestId('perm-image-question').textContent);
+        expect(asks).toContain(translateBare('de', 'prompt.image.asks'));
+        expect(asks).toContain('What is it?');
+    });
+
     it("keeps the PC's own sentence when its wording is new to this app", () => {
         expect(own(show({ summary: 'Send it?', note: 'A model elsewhere gets it.' }, 'ar'))).toBe('A model elsewhere gets it.');
     });

@@ -11564,6 +11564,7 @@ for (const locale of ['ar', 'en'] as const) {
             await page.keyboard.press('Enter');
             const risk = page.locator('.perm-card-risk');
             await expect(risk).toContainText(card[locale]);
+            await expect(page.getByTestId('perm-image-question')).toContainText('What does the error message say?');
             if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
             expect(await audit(page)).toEqual([]);
             await shot(page, `permission-image-${reader}-${locale}`);

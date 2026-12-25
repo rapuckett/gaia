@@ -32,11 +32,12 @@ const [NAMED, ARTICLED, CANT_TELL] = [cases.cards[0]!, cases.cards[1]!, cases.ca
 interface Asked {
     summary: string;
     note: string;
+    question?: string;
 }
-const card = ({ summary, note }: Asked, more: object = {}) =>
+const card = ({ summary, note, question = QUESTION }: Asked, more: object = {}) =>
     ({
         type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c1', timeout_seconds: 600, needs_person: true,
-        summary, args: { path: PATH, question: QUESTION, _risk_note: note }, ...more,
+        summary, args: { path: PATH, question, _risk_note: note }, ...more,
     }) as unknown as StreamEvent;
 
 function Card() {
@@ -104,6 +105,18 @@ describeNative('the card for an image GAIA opened', () => {
         await mount(card({ summary: 'Send it?', note: 'A model elsewhere gets it.' }));
         expect(words()).toContain('Send this image to a cloud provider?');
         expect(words()).toContain('A model elsewhere gets it.');
+    });
+
+    it.each([['left-to-right', '\u200e', '[U+200E]'], ['right-to-left', '\u200f', '[U+200F]']])('shows a %s mark in the question as a code, and says so', async (_name, mark, code) => {
+        await mount(card({ ...NAMED, question: `Read ${mark}this` }));
+        expect(words()).toContain(code);
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it.each(['ماذا تقول رسالة الخطأ؟', 'מה כתוב בהודעת השגיאה?', 'این پیام چه می\u200cگوید؟'])('flags nothing in %s', async (question) => {
+        await mount(card({ ...NAMED, question }));
+        expect(words()).not.toContain('[U+');
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
     });
 
     it('is in the language of the app', async () => {

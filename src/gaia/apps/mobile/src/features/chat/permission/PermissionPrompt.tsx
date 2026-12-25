@@ -792,7 +792,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const others = asked || exactText || calendar ? null : unshownArgs(args, known);
     // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments.
     const imageQuestion = imageReader(prompt) && others && Object.keys(others).length === 1 && typeof others.question === 'string' ? others.question : '';
-    const othersText = imageQuestion ? shownProse(imageQuestion) : others ? shownExact(argsText(others)) : '';
+    const othersText = imageQuestion ? shownExact(imageQuestion) : others ? shownExact(argsText(others)) : '';
     const mail = exactText ? splitMailHeader(exactText) : null;
     const names = toolNames(prompt);
     // The summary, when it is all there is to show.
@@ -809,8 +809,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         detailCoded ||
         automationHidden ||
         calendarHidden ||
-        [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : '', imageQuestion].some(unseen) ||
-        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, imageQuestion ? null : others].some(unseenExact) ||
+        [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, others].some(unseenExact) ||
         // A name among them shows codes for more than the rest does.
         HAS_CODE.test(othersText) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||

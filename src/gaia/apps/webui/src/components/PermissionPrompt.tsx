@@ -526,7 +526,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
-    const imageNote = riskNote ? imageNoteText(imageReader(notification), t, (s) => markLtr(visibleStrict(s))) : null;
+    const reader = imageReader(notification);
+    const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
+    const imageQuestion = reader && typeof args.question === 'string' ? args.question.trim() : '';
     // A web read runs in no folder, so its card names none.
     const folder = riskNote && notification.tool !== 'fetch_page' && typeof args.working_directory === 'string'
         ? args.working_directory : '';
@@ -759,6 +761,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
                     {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
                     {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
+                    {imageQuestion && (
+                        <div data-testid="perm-image-question">
+                            <p className="perm-card-detail"><MarkedText text={t('prompt.image.asks')} /></p>
+                            <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(imageQuestion, true)} /></bdi></p>
+                        </div>
+                    )}
                     {runOnly.map(([key, value]) => (
                         <Fragment key={key}>
                             <p className="perm-card-detail"><LtrValue text={key} /></p>
