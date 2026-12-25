@@ -402,6 +402,13 @@ json ToolRegistry::buildOpenAiToolSchemas() const {
     return schemas;
 }
 
+const std::vector<std::string>& ToolRegistry::reservedArgs() {
+    static const std::vector<std::string> names = {
+#include "reserved_args.inc"
+    };
+    return names;
+}
+
 json ToolRegistry::executeTool(const std::string& name, const json& args) {
     // Before anything copies, prints or compares them: each recurses once per level.
     if (!jsonDepthWithin(args)) {

@@ -52,7 +52,16 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from gaia.agents.base.call_risk import DESTRUCTIVE, RISK_NOTE_ARG, shell_command_risk
+from gaia.agents.base.call_risk import (
+    DESTRUCTIVE,
+    EXACT_TEXT_ARG,
+    IMAGE_READER_ARG,
+    NEEDS_PERSON_ARG,
+    RERUN_QUESTION_ARG,
+    RISK_NOTE_ARG,
+    SCRIPT_ARG,
+    shell_command_risk,
+)
 from gaia.agents.base.command_facts import (
     PYTHON_BINARIES,
     binary_name,
@@ -298,6 +307,22 @@ RESOLVED_PATH_ARG = "_resolved_file_path"
 #: browser-pane call would read. Present only when that site is what the
 #: prompt asks about.
 SITE_ARG = "_site"
+
+#: Keys GAIA writes into a prompt's arguments; the agent refuses them from a model.
+#: gaiacpp compiles in the same names from ``cpp/src/reserved_args.inc``.
+PROMPT_ONLY_ARGS = frozenset(
+    {
+        RISK_NOTE_ARG,
+        SCRATCH_ARG,
+        EXACT_TEXT_ARG,
+        IMAGE_READER_ARG,
+        RESOLVED_PATH_ARG,
+        NEEDS_PERSON_ARG,
+        RERUN_QUESTION_ARG,
+        SCRIPT_ARG,
+        SITE_ARG,
+    }
+)
 
 #: Arguments that name one file, folder, address or id: on an approval card,
 #: every character that doesn't show or joins letters reads as its code.
@@ -1059,6 +1084,7 @@ __all__ = [
     "PATH_ACCESS_PROMPT_TOOL",
     "PATH_TOOLS",
     "PROJECT_TRUST_PROMPT_TOOL",
+    "PROMPT_ONLY_ARGS",
     "RISK_NOTE_ARG",
     "SCRATCH_ARG",
     "SEND_IMAGE_PROMPT_TOOL",

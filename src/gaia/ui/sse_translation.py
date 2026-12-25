@@ -91,7 +91,7 @@ from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PATH_TOOLS,
     PROJECT_TRUST_PROMPT_TOOL,
-    RESOLVED_PATH_ARG,
+    PROMPT_ONLY_ARGS,
     SCRATCH_ARG,
     SEND_IMAGE_PROMPT_TOOL,
     SITE_ARG,
@@ -977,21 +977,6 @@ _UNCUT: contextvars.ContextVar[bool] = contextvars.ContextVar(
 #: Longest one argument value a ``needs_confirmation`` carries in ``args``.
 #: Generous on purpose: this is what the user reads before approving code.
 PROMPT_ARG_VALUE_CHARS = 64_000
-
-
-#: Keys GAIA writes into a prompt's arguments; the agent refuses them from a model.
-PROMPT_ONLY_ARGS = frozenset(
-    {
-        RISK_NOTE_ARG,
-        SCRATCH_ARG,
-        EXACT_TEXT_ARG,
-        RESOLVED_PATH_ARG,
-        NEEDS_PERSON_ARG,
-        RERUN_QUESTION_ARG,
-        SCRIPT_ARG,
-        SITE_ARG,
-    }
-)
 
 
 def _model_call_args(event: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
