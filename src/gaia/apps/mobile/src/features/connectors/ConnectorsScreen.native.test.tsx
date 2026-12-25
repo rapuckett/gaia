@@ -423,3 +423,15 @@ describeNative('ConnectorsScreen setup from the phone', () => {
         queryClient.clear();
     });
 });
+
+describeNative('a connector action on its way', () => {
+    it('shows Disconnect and the menu busy until the PC answers', async () => {
+        const { client, wrap } = setup([slack]);
+        jest.spyOn(client, 'disableConnector').mockReturnValue(new Promise(() => undefined));
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
+        fireEvent.press(await screen.findByTestId('connector-actions-slack'));
+        fireEvent.press(await screen.findByText('Disable'));
+        await waitFor(() => expect(screen.getByTestId('connector-actions-slack').props.accessibilityState.busy).toBe(true));
+    });
+});

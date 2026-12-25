@@ -104,6 +104,7 @@ const DISK_WRITE = /\.(write|create|copy|move)\(|downloadFileAsync|launch(ImageL
 const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'data/chatStream.ts': ['runs subscribers foregroundListeners awaitingReply watches retrying', 'dropAllTurns ends every turn both ways; the rest ends with its screen or its call'],
     'data/queries.ts': ['statusHealthByClient', 'by query cache, and the demo has its own'],
+    'data/schedules.ts': ['statusChanges', 'by query cache, and the demo has its own'],
     'features/audio/appSound.ts': ['playing lastEnded', 'only when a sound last played'],
     'features/audio/playPcAudio.ts': ['current calls audioModeSet', 'stopPcAudio, both ways'],
     'features/audio/readAloudStore.ts': ['run', 'stopped both ways'],

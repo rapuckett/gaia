@@ -104,31 +104,34 @@ export function Screen({
     );
 
     const body = scroll ? (
-        avoid ? (
-            <KeyboardAwareScrollView
-                ref={scrollRef as never}
-                testID={scrollTestID}
-                style={{ flex: 1 }}
-                contentContainerStyle={{ flexGrow: 1 }}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                bottomOffset={keyboardOffset}
-                refreshControl={refreshControl}
-            >
-                {column(children)}
-            </KeyboardAwareScrollView>
-        ) : (
-            <ScrollView
-                ref={scrollRef}
-                testID={scrollTestID}
-                style={{ flex: 1 }}
-                contentContainerStyle={{ flexGrow: 1 }}
-                keyboardShouldPersistTaps="handled"
-                refreshControl={refreshControl}
-            >
-                {column(children)}
-            </ScrollView>
-        )
+        // On web a scroll view's own flex: 1 sizes to its content and squeezes the footer.
+        <View style={{ flex: 1, minHeight: 0 }}>
+            {avoid ? (
+                <KeyboardAwareScrollView
+                    ref={scrollRef as never}
+                    testID={scrollTestID}
+                    style={{ flex: 1 }}
+                    contentContainerStyle={{ flexGrow: 1 }}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    bottomOffset={keyboardOffset}
+                    refreshControl={refreshControl}
+                >
+                    {column(children)}
+                </KeyboardAwareScrollView>
+            ) : (
+                <ScrollView
+                    ref={scrollRef}
+                    testID={scrollTestID}
+                    style={{ flex: 1 }}
+                    contentContainerStyle={{ flexGrow: 1 }}
+                    keyboardShouldPersistTaps="handled"
+                    refreshControl={refreshControl}
+                >
+                    {column(children)}
+                </ScrollView>
+            )}
+        </View>
     ) : (
         <View style={{ flex: 1 }}>{column(children)}</View>
     );

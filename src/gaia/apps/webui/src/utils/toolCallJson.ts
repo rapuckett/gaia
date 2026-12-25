@@ -11,7 +11,10 @@
  */
 export const TOOL_CALL_JSON_SUB_RE = /\s*\{\s*"?tool"?\s*:\s*"[^"]+"\s*,\s*"?tool_args"?\s*:\s*\{[^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*\}\s*\}/g;
 
+// A match starts where its blank space does; trying again from inside a long run costs its length squared.
+const FROM_RUN_START_RE = new RegExp(`(?<!\\s)${TOOL_CALL_JSON_SUB_RE.source}`, 'g');
+
 /** `text` without the tool-call JSON in it. */
 export function stripToolCallJson(text: string): string {
-    return text.replace(TOOL_CALL_JSON_SUB_RE, '');
+    return text.replace(FROM_RUN_START_RE, '');
 }

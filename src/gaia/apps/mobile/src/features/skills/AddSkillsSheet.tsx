@@ -214,6 +214,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                     <Button locked={pc}
                         label={t('settings.skills.link.add', { n: picked.size })}
                         full
+                        busy={adding}
                         disabled={adding}
                         onPress={() => addPicked(preview)}
                         testID="skills-link-add"

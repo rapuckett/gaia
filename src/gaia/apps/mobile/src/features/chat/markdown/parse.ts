@@ -10,6 +10,7 @@ import { unified } from 'unified';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { normalizeMathDelimiters } from '@webui/utils/mathDelimiters';
 import remarkDunderNames from '@webui/utils/remarkDunderNames';
+import { remarkShowHidden, untangle } from '@webui/utils/tangledMarkdown';
 import remarkWindowsPaths from '@webui/utils/remarkWindowsPaths';
 import { remarkDocumentBreaks, remarkSoftBreaks } from '@webui/utils/remarkSoftBreaks';
 
@@ -23,8 +24,12 @@ const formattingProcessor = unified().use(remarkParse).use(remarkGfm).use(remark
 export function parseAnswer(text: string, streaming: boolean, math = true, file = false): Root {
     const cleaned = cleanToolCallContent(text, streaming);
     const processor = file && math ? fileProcessor : math ? answerProcessor : formattingProcessor;
-    const source = math ? normalizeMathDelimiters(cleaned) : cleaned;
-    return processor.runSync(processor.parse(source), { value: source }) as Root;
+    const written = math ? normalizeMathDelimiters(cleaned) : cleaned;
+    // Text the parser would take seconds on, or overflow on, has its marks hidden while it is parsed.
+    const source = untangle(written);
+    const tree = processor.runSync(processor.parse(source), { value: source }) as Root;
+    if (source !== written) remarkShowHidden()(tree);
+    return tree;
 }
 
 function formattingInline(nodes: PhrasingContent[]): PhrasingContent[] {
