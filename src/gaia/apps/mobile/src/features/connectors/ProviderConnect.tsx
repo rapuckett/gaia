@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react';
 
 import type { ConnectorRow, ConnectorSignInTarget } from '@/api/client.types';
 import { useDeviceSignIn } from '@/data';
+import { DemoConnect } from '@/features/demo/DemoConnect';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
+import { useInDemo } from '@/state/demo';
 import { Button, Notice, Stack } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
 
@@ -45,6 +47,8 @@ export interface ProviderConnectProps {
 /** One provider's Connect button: a sign-in with a code where the PC offers one, Google's in this phone's browser, else the PC-only note. */
 export function ProviderConnect(props: ProviderConnectProps) {
     const browserAvailable = useBrowserSignInAvailable();
+    const demo = useInDemo();
+    if (demo) return <DemoConnect name={props.row?.display_name ?? props.connectorId} label={props.label} accessibilityLabel={props.accessibilityLabel} testID={props.testID ?? `connect-${props.connectorId}`} />;
     if (props.row?.supports_device_code) return <CodeConnect {...props} row={props.row} />;
     if (props.row && props.connectorId === GOOGLE_CONNECTOR_ID && browserAvailable) return <BrowserConnect {...props} row={props.row} />;
     return <PcOnlyConnect {...props} />;

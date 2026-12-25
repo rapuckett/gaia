@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { AGENT_PICK_KEY, type AgentPick } from '@webui/components/setup/agentPrograms';
 
 import { useConnectionStore } from '@/state/connection';
+import { inDemo } from '@/state/demo';
 
 // webui's key for the pick, one per paired PC so a pick made for one never applies to another.
 const keyFor = (pcId: string) => `${AGENT_PICK_KEY}:${pcId}`;
@@ -46,7 +47,7 @@ export const useAgentPickStore = create<AgentPickState>((set, get) => ({
     remember(pick) {
         set({ pick });
         const pcId = get().pcId ?? useConnectionStore.getState().connection?.pcId;
-        if (!pcId) return;
+        if (!pcId || inDemo()) return;
         const saving = pick ? AsyncStorage.setItem(keyFor(pcId), JSON.stringify(pick)) : AsyncStorage.removeItem(keyFor(pcId));
         saving.catch((err: unknown) => console.warn('Could not keep the agent picked in setup for the next launch', err));
     },

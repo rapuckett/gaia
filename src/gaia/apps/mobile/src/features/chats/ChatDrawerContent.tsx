@@ -20,7 +20,6 @@ import { UnreachableDrawerLine } from '@/features/unreachable/UnreachableSign';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
 import { NotificationsEntry } from '@/features/notifications';
-import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
 import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
 import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
@@ -34,6 +33,7 @@ import {
     IconButton,
     ListRow,
     FirstLine,
+    HeaderTag,
     ListSkeleton,
     Notice,
     Presence,
@@ -269,13 +269,12 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     useMarkReadWhenSeen(activeId, sessions.data?.sessions.find((s) => s.id === activeId)?.unread, markSeen);
     const alert = failure ?? error;
     const largeText = useLargeText();
-    const pcMissing = useLookingAround();
     const reach = usePcReach();
     const pcAway = useWaitsForPc();
     const pc = useNeedsPc();
     // No chats on the phone and no answer from the PC: loading until that is known, then one calm line.
     const unread = state === 'loading' || state === 'error';
-    const waitsForPc = unread && !pcMissing && pcAway;
+    const waitsForPc = unread && pcAway;
     const loading = unread && (reach === 'unknown' || (state === 'loading' && !timedOut)) && !waitsForPc;
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.
@@ -302,7 +301,6 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const settingsEntry = entries.find((e) => e.footer);
     const footerRows = (
         <View style={{ flexShrink: 0 }}>
-            {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             <DownloadChipRow onPress={() => { close(); openSettings('model'); }} />
             <Stack paddingX="lg" paddingY="sm" testID="drawer-footer">
                 <Row gap="sm">
@@ -316,11 +314,9 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                         />
                     ) : null}
                     <NotificationsEntry compact active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
-                    {pcMissing ? <Spacer /> : (
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                            <ModelStatusPill compact />
-                        </View>
-                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <ModelStatusPill compact />
+                    </View>
                 </Row>
             </Stack>
         </View>
@@ -337,7 +333,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {loading && !pcMissing ? <ListSkeleton rows={8} /> : null}
+            {loading ? <ListSkeleton rows={8} /> : null}
             {waitsForPc ? <Presence show><WaitsForPc message="mobileApp.chats.listUnavailable" /></Presence> : null}
             {(state === 'error' || timedOut) && !loading && !waitsForPc ? <ListError error={sessions.error ?? gate.error} onRetry={gate.retry} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
@@ -405,11 +401,9 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             }
             footer={largeText ? undefined : footerRows}
         >
-            {pcMissing ? null : (
-                <Stack paddingX="lg" paddingY="sm">
-                    <SearchField locked={pc} value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
-                </Stack>
-            )}
+            <Stack paddingX="lg" paddingY="sm">
+                <SearchField locked={pc} value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
+            </Stack>
             {list ?? (
                 <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
                     {navRows}
@@ -522,6 +516,7 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
                 <Row gap="sm">
+                    <HeaderTag />
                     <Spacer />
                     {buttons}
                 </Row>
@@ -532,6 +527,7 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
     return (
         <Stack paddingX="lg" paddingY="sm">
             <Row gap="sm" accessibilityRole="header">
+                <HeaderTag />
                 {brand}
                 {buttons}
             </Row>

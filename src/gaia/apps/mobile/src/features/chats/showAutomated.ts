@@ -1,8 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
+
+import { appStorage } from '@/state/appStorage';
 
 // The web UI's key, so the choice means the same on both.
 export const SHOW_AUTOMATED_KEY = 'gaia-show-automated-runs';
@@ -12,7 +13,7 @@ export function useShowAutomated(): [boolean, () => void] {
     const [on, setOn] = useState(false);
     useEffect(() => {
         let live = true;
-        AsyncStorage.getItem(SHOW_AUTOMATED_KEY).then(
+        appStorage.getItem(SHOW_AUTOMATED_KEY).then(
             (v) => live && setOn(v === '1'),
             (err) => console.warn('Chat-list filter unreadable; hiding eval and scheduled runs.', err),
         );
@@ -22,7 +23,7 @@ export function useShowAutomated(): [boolean, () => void] {
     }, []);
     const toggle = useCallback(() => {
         setOn((was) => {
-            AsyncStorage.setItem(SHOW_AUTOMATED_KEY, was ? '0' : '1').catch((err) =>
+            appStorage.setItem(SHOW_AUTOMATED_KEY, was ? '0' : '1').catch((err) =>
                 console.warn('Chat-list filter not saved; it will reset on restart.', err),
             );
             return !was;

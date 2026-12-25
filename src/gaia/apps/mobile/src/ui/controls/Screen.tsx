@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDirection } from '@/i18n/useT';
 import { useTheme } from '../theme/ThemeProvider';
 import { contentWidth, space } from '../tokens/space';
+import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { ScreenBannerSlot, useScreenBanner } from './ScreenBanner';
 
 export type ScreenWidth = 'reading' | 'flow' | 'full';
@@ -28,6 +29,7 @@ export interface ScreenProps {
     /** With `scroll`: pulling the body down calls it; `refreshing` shows the spinner. */
     onRefresh?: () => void;
     refreshing?: boolean;
+    /** Unset, the app's header tag still shows at the top, when there is one. */
     header?: ReactNode;
     /** Shown above `header`. Unset uses the app's banner (`ScreenBannerProvider`); `null` shows none. */
     banner?: ReactNode | null;
@@ -74,6 +76,7 @@ export function Screen({
     const rtl = useDirection() === 'rtl';
     const keyboardUp = useKeyboardState((s) => s.isVisible);
     const ambientBanner = useScreenBanner();
+    const tag = useHeaderTag();
     const shownBanner = banner === undefined ? ambientBanner : banner;
     const avoid = keyboard === 'avoid';
     const refreshControl = onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined;
@@ -146,7 +149,7 @@ export function Screen({
     const content = (
         <>
             {shownBanner ? <ScreenBannerSlot banner={shownBanner} cap={cap} /> : null}
-            {header}
+            {header ?? (tag ? <View style={{ alignItems: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm }}><HeaderTag /></View> : null)}
             {onRoom ? (
                 <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => onRoom(e.nativeEvent.layout.height)} testID="screen-room">
                     {main}

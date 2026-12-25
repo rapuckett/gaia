@@ -3,7 +3,7 @@
 
 // First, so every size read sees the web gallery's ?fontScale= (dev builds on web only).
 import '@/features/dev/webFontScale';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -11,12 +11,13 @@ import { AppState, Platform } from 'react-native';
 import { createHttpClient } from '@/api/http';
 import { queryKeys } from '@/data/queries';
 import { retryUntilPcAnswers, shouldRetryQuery } from '@/data/queryRetry';
-import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
 import { CloudConsentHost, installCloudConsent, withCloudConsent } from '@/features/cloud-consent';
 import { useKeepUnsent } from '@/features/composer/keepUnsent';
+import { AppSession } from '@/features/demo/AppSession';
+import { DemoPill } from '@/features/demo/DemoPill';
 import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
@@ -43,8 +44,10 @@ import { platformFetch } from '@/platform/fetch';
 import { holdSplash, useSplashHandOver } from '@/platform/splash';
 import { preloadFonts } from '@/platform/preloadFonts';
 import { pcOf, useConnectionStore } from '@/state/connection';
+import { useInDemo } from '@/state/demo';
 import { useLocaleStore } from '@/state/locale';
-import { ScreenBannerProvider, UIProvider } from '@/ui';
+import { removeRetiredKeys } from '@/state/retiredKeys';
+import { CalmFailures, HeaderTagProvider, ScreenBannerProvider, UIProvider } from '@/ui';
 
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
@@ -52,6 +55,7 @@ installPush();
 installCloudConsent();
 holdSplash();
 preloadFonts();
+void removeRetiredKeys();
 void loadNewChatRoom();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
@@ -78,6 +82,7 @@ function RootSetupGate({ children }: { children: ReactNode }) {
     return <SetupGate route={usePathname()}>{children}</SetupGate>;
 }
 
+const DEMO_TAG = <DemoPill />;
 /** Off in the gallery, whose scenes bring their own: two would each put up a sheet, and this one knows nothing of a scene's PC. */
 function RootUnreachableHost() {
     return usePathname().startsWith('/dev/') ? null : <UnreachableHost />;
@@ -88,6 +93,7 @@ export default function RootLayout() {
     const dir = useDirection();
     const lang = useLocaleCode();
     const connection = useConnectionStore((s) => s.connection);
+    const demo = useInDemo();
     const client = useMemo(
         // The one place the app's client is made, so nothing reaches a model without passing the cloud question.
         () => (connection ? withCloudConsent(createHttpClient({ ...connection, fetch: platformFetch }), pcOf(connection)!) : null),
@@ -135,34 +141,36 @@ export default function RootLayout() {
     if (!localeLoaded) return null;
 
     return (
-        <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>
-                <PcDataReset />
-                <UIProvider>
-                    <AppErrorBoundary variant="window">
-                    <ScreenBannerProvider banner={<AppBanner />}>
-                        <PairingGate>
-                        <RootSetupGate>
-                            <PcReachHost />
-                            <WaitingMessagesHost />
-                            <RootUnreachableHost />
-                            <RoutingEffects />
-                            <NotificationFeed />
-                            <AppPolls />
-                            <ChatAlertFeed />
-                            <PushHost />
-                            <AppNavigator />
-                            <ModelNeededHost />
-                            <CloudConsentHost />
-                            <WhatsNewHost />
-                        </RootSetupGate>
-                        </PairingGate>
-                        <LanguageSwitchHost />
-                    </ScreenBannerProvider>
-                    </AppErrorBoundary>
-                </UIProvider>
-            </GaiaClientProvider>
-        </QueryClientProvider>
+        <AppSession client={client} queries={queryClient}>
+            <PcDataReset />
+            <HeaderTagProvider tag={demo ? DEMO_TAG : null}>
+            <CalmFailures on={demo}>
+            <UIProvider>
+                <AppErrorBoundary variant="window">
+                <ScreenBannerProvider banner={<AppBanner />}>
+                    <PairingGate>
+                    <RootSetupGate>
+                        <PcReachHost />
+                        <WaitingMessagesHost />
+                        <RootUnreachableHost />
+                        <RoutingEffects />
+                        <NotificationFeed />
+                        <AppPolls />
+                        <ChatAlertFeed />
+                        {demo ? null : <PushHost />}
+                        <AppNavigator />
+                        <ModelNeededHost />
+                        <CloudConsentHost />
+                        <WhatsNewHost />
+                    </RootSetupGate>
+                    </PairingGate>
+                    <LanguageSwitchHost />
+                </ScreenBannerProvider>
+                </AppErrorBoundary>
+            </UIProvider>
+            </CalmFailures>
+            </HeaderTagProvider>
+        </AppSession>
     );
 }
 

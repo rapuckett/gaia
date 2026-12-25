@@ -6,6 +6,7 @@ import { Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useConnectionStore } from '@/state/connection';
+import { useDemoStore } from '@/state/demo';
 import { ThemeProvider } from '@/ui';
 
 import { AppNavigator } from './AppNavigator';
@@ -57,6 +58,7 @@ describeNative('AppNavigator', () => {
         mockPath = '/';
         mockGallery = false;
         useConnectionStore.setState({ connection: null });
+        useDemoStore.setState({ phase: 'off' });
     });
 
     it.each([390, 1024])('draws no drawer and no menu button at %i wide while no PC is paired', async (width) => {
@@ -68,6 +70,12 @@ describeNative('AppNavigator', () => {
 
     it('draws the drawer once a PC is paired', async () => {
         useConnectionStore.setState({ connection: PC });
+        await mount();
+        expect(screen.getByText('drawer')).toBeTruthy();
+    });
+
+    it('draws the drawer in the demo, which has no PC', async () => {
+        useDemoStore.setState({ phase: 'on' });
         await mount();
         expect(screen.getByText('drawer')).toBeTruthy();
     });

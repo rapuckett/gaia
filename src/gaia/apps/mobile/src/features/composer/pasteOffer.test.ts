@@ -7,10 +7,17 @@ import { detectLargePaste, pastedTextFile, withoutPaste } from './pasteOffer';
 
 jest.mock('expo-file-system', () => ({
     Paths: { cache: 'file:///cache' },
-    File: class {
+    Directory: class {
         uri: string;
         constructor(dir: string, name: string) {
             this.uri = `${dir}/${name}`;
+        }
+        create() {}
+    },
+    File: class {
+        uri: string;
+        constructor(dir: { uri: string }, name: string) {
+            this.uri = `${dir.uri}/${name}`;
         }
         create() {}
         async write() {}

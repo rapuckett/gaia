@@ -14,6 +14,7 @@ import { useActiveModel, useGpuMemory, useLocalModels, useSetupPlan, useSetupPre
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
+import { useInDemo } from '@/state/demo';
 import { useWaitsForPc } from '@/state/pcReach';
 import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence, Swap } from '@/ui';
 import { ChevronRight } from '@/ui/icons';
@@ -121,6 +122,8 @@ export default function Setup() {
         },
     ];
 
+    const demo = useInDemo();
+    const [needsPc, setNeedsPc] = useState(false);
     const runAgain = () => {
         setAsking(false);
         router.replace('/');
@@ -153,7 +156,10 @@ export default function Setup() {
                             {chatFailure ? (
                                 <Button variant="ghost" size="sm" label={t('model.restore.pick')} onPress={() => openSettings('model', undefined, 'setup', router)} testID="setup-pick-model" />
                             ) : null}
-                            <Button locked={pc} variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
+                            <Button locked={pc} variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => (demo ? setNeedsPc(true) : setAsking(true))} testID="setup-run-again" />
+                            <Presence show={needsPc} kind="height">
+                                <Notice tone="info" role="status" message={t('mobileApp.noPc.needs')} testID="setup-needs-pc" />
+                            </Presence>
                         </Stack>
                     </Surface>
                     {error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /></Presence> : null}

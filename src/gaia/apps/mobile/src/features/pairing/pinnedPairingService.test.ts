@@ -4,11 +4,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
+import { startDemo } from '@/features/demo/TryDemo';
 import { platformFetch } from '@/platform/fetch';
 import { useConnectionStore } from '@/state/connection';
+import { useDemoStore } from '@/state/demo';
 
 import type { PairingInvite } from './invite';
 import { createPinnedPairingService } from './pinnedPairingService';
+import { setPairingService } from './registry';
 
 const mockVault = new Map<string, string>();
 const mockNativeOrigins = new Map<string, string>();
@@ -18,6 +21,8 @@ let mockPcName = 'Office PC';
 const mockSent: { vaultId: string; url: string }[] = [];
 // While set, health checks wait for it, as a slow network makes them.
 let mockHold: Promise<void> | null = null;
+/** While set, moving a key to its place in the vault waits for it. */
+let mockMoving: Promise<void> | null = null;
 /** Holds or fails the next requests to the PC. */
 let mockNetwork: (() => Promise<void>) | null = null;
 
@@ -36,6 +41,7 @@ jest.mock('../../../modules/gaia-transport', () => ({
             if (!mockVault.has(from)) throw Object.assign(new Error('not paired'), { code: 'not_paired' });
             mockVault.set(to, mockVault.get(from)!);
             mockVault.delete(from);
+            await mockMoving;
         },
         isPaired: (vaultId: string) => mockVault.has(vaultId),
         setOrigins: async (vaultId: string, json: string) => void mockNativeOrigins.set(vaultId, json),
@@ -72,6 +78,7 @@ const invite: PairingInvite = {
 
 beforeEach(async () => {
     mockNetwork = null;
+    mockMoving = null;
     await AsyncStorage.removeItem('gaia:install-marker');
     mockVault.clear();
     mockNativeOrigins.clear();
@@ -207,6 +214,56 @@ describe('waiting for Allow', () => {
         mockNetwork = null;
         expect((await service.status()).state).toBe('pending');
         warn.mockRestore();
+    });
+});
+
+describe('a pairing given up while the key the PC just allowed is being saved', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+    const NEW_KEY = 'secret from https://192.168.1.99:4243';
+
+    async function giveUp(how: (service: ReturnType<typeof createPinnedPairingService>) => Promise<unknown>) {
+        const allowed = jest.fn();
+        const service = createPinnedPairingService(allowed);
+        setPairingService(service);
+        mockHealth = 403;
+        await service.redeem(invite);
+        mockHealth = 200;
+        let moved!: () => void;
+        mockMoving = new Promise((resolve) => (moved = resolve));
+        const check = service.status();
+        await settle();
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        await how(service);
+        await settle();
+        mockSent.length = 0;
+        mockMoving = null;
+        moved();
+        expect(await check).toEqual({ state: 'none' });
+        await settle();
+        warn.mockRestore();
+        return { service, allowed };
+    }
+
+    it.each([
+        ['Cancel', (service: ReturnType<typeof createPinnedPairingService>) => service.cancel()],
+        ['Try a demo', () => startDemo()],
+    ])('leaves no PC, no key and nothing to finish after %s, and tells the PC', async (_name, how) => {
+        mockVault.clear();
+        await AsyncStorage.removeItem('gaia:paired-pcs');
+        const { service, allowed } = await giveUp(how);
+        useDemoStore.setState(useDemoStore.getInitialState());
+        expect(await service.list()).toEqual([]);
+        expect([...mockVault.keys()]).toEqual([]);
+        expect(JSON.parse((await AsyncStorage.getItem('gaia:paired-pcs'))!)).toEqual({ pcs: [], currentId: null, pending: null, leaving: [] });
+        expect(mockSent.filter((s) => s.url.endsWith('/api/devices/me'))).toHaveLength(1);
+        expect(allowed).not.toHaveBeenCalled();
+    });
+
+    it('keeps a PC that was already paired, with the key that took the place of its old one', async () => {
+        const { service } = await giveUp((s) => s.cancel());
+        expect((await service.list()).map((pc) => [pc.id, pc.deviceId])).toEqual([[PC_ID, 'dev-2']]);
+        expect([...mockVault.entries()]).toEqual([[PC_ID, NEW_KEY]]);
+        expect((await service.status()).state).toBe('none');
     });
 });
 

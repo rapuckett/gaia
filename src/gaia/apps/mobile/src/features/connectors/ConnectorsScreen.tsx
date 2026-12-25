@@ -34,8 +34,10 @@ import { ChipButton } from '@/features/schedules/ChipButton';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
+import { DemoConnect } from '@/features/demo/DemoConnect';
 import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
 import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
@@ -519,6 +521,7 @@ function ConnectorTile({
     const configure = useConfigureConnector();
     const google = connector.id === GOOGLE_CONNECTOR_ID;
     const browserSignIn = useBrowserSignInAvailable();
+    const demo = useInDemo();
     const server = connector.type === 'mcp_server';
     const custom = connector.custom === true;
     const paused = connector.enabled === false;
@@ -668,7 +671,9 @@ function ConnectorTile({
                 {unread ? (
                     <Notice tone="warning" role="note" message={t('mobileApp.connectors.keyStore.unread', { name: isolate(connector.display_name, 'ltr') })} testID={`connector-unread-${connector.id}`} />
                 ) : !connector.configured && !hasAccounts ? (
-                    form === 'oauthSetup' ? (
+                    demo ? (
+                        <DemoConnect name={connector.display_name} label={t('settings.key.connect')} testID={`connector-connect-${connector.id}`} />
+                    ) : form === 'oauthSetup' ? (
                         setupButton
                     ) : google ? (
                         <>

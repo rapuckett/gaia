@@ -29,7 +29,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 const row = (state: PushRowState, refusal: string | null = null) =>
-    render(<PushSettingsRowView state={state} refusal={refusal} onTurnOn={jest.fn()} onOpenSettings={jest.fn()} />, { wrapper });
+    render(<PushSettingsRowView state={state} refusal={refusal} onTurnOn={jest.fn()} onOpenSettings={jest.fn()} onPair={jest.fn()} />, { wrapper });
 
 describeNative('the push settings row accessibility', () => {
     it.each<[PushRowState, string | null]>([
