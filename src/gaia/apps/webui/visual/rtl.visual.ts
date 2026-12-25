@@ -19476,7 +19476,7 @@ for (const width of [320, 390]) {
             await nav.locator(`[data-section="${section}"]`).click();
             await nextFrames(page);
             cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}: ${c}`));
-            if (section === 'general') await shot(page, `de-hyphens-settings-pane-${width}`);
+            if (['general', 'notifications', 'permissions', 'memory'].includes(section)) await shot(page, `de-hyphens-settings-${section}-${width}`);
             const rows = await dialog.locator('[data-link]').evaluateAll((els) => els.map((el) => el.getAttribute('data-link')!));
             for (const row of rows) {
                 await dialog.locator(`[data-link="${row}"]`).first().click();
@@ -19517,7 +19517,7 @@ test('the German hyphen rule flags a word cut without a hyphen and accepts a sof
         document.querySelector('#hyphen-probe')?.remove();
         const el = document.createElement('p');
         el.id = 'hyphen-probe';
-        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:150px;overflow-wrap:anywhere;font-size:16px';
+        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:100px;overflow-wrap:anywhere;font-size:16px';
         el.textContent = t;
         document.body.append(el);
     }, text);
