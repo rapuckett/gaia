@@ -7,19 +7,25 @@ import { ABOUT_GROUPS, ABOUT_PAGE_SIZE, oneLineQuote, type AboutYouItem } from '
 
 import { useAddMemory, useForgetMemory, useLoadGate, useMemoryKnowledge } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { plainFailure, plainFailureText, useT } from '@/i18n/useT';
-import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text } from '@/ui';
+import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text, Swap } from '@/ui';
 
 import { AddMemory } from '../about/AddMemory';
 import { MemoryRow } from '../about/MemoryRow';
 import type { MemoryPaneProps } from '../tabs';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced }: MemoryPaneProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [want, setWant] = useState(ABOUT_PAGE_SIZE);
     const [forgetting, setForgetting] = useState<string | null>(null);
     const list = useMemoryKnowledge(want);
     const gate = useLoadGate([list]);
+    const gateError = useReadError(gate.phase === 'failed' ? gate.error : null);
+    const away = useWaitsForPc();
     const forget = useForgetMemory();
     const restore = useAddMemory();
 
@@ -29,7 +35,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
         </Text>
     );
 
-    if (memoryEnabled === undefined) return <LoadingState />;
+    if (memoryEnabled === undefined) return <Swap keyed={away}>{away ? <WaitsForPc /> : <LoadingState />}</Swap>;
     if (!memoryEnabled) {
         return (
             <Stack gap="md" paddingX="lg" paddingY="md" align="start" testID="memory-pane-about">
@@ -77,7 +83,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
     const groups = ABOUT_GROUPS.map((group) => ({ ...group, rows: (items ?? []).filter((item) => group.categories.includes(item.category)) })).filter(
         (group) => group.rows.length > 0,
     );
-    const loadFailure = gate.phase === 'failed' ? plainFailure(t, 'mem.about.loadFailed', {}, gate.error) : null;
+    const loadFailure = gateError ? plainFailure(t, 'mem.about.loadFailed', {}, gateError) : null;
 
     return (
         <Stack gap="lg" paddingY="md" testID="memory-pane-about">
@@ -100,6 +106,8 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                     ) : null}
                     <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={gate.retry} />
                 </Stack>
+            ) : !items && away ? (
+                <WaitsForPc />
             ) : !items ? (
                 <LoadingState />
             ) : groups.length === 0 ? (
@@ -131,7 +139,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                     <Text role="caption" tone="muted">
                         {t('mem.about.showing', { shown: items.length, total })}
                     </Text>
-                    <Button
+                    <Button locked={pc}
                         label={t.bare('mem.about.showMore')}
                         accessibilityLabel={t('mem.about.showMore')}
                         variant="secondary"

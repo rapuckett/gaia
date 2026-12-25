@@ -25,6 +25,7 @@ import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
 import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import {
     Button,
     Chip,
@@ -271,6 +272,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const pcMissing = useLookingAround();
     const reach = usePcReach();
     const pcAway = useWaitsForPc();
+    const pc = useNeedsPc();
     // No chats on the phone and no answer from the PC: loading until that is known, then one calm line.
     const unread = state === 'loading' || state === 'error';
     const waitsForPc = unread && !pcMissing && pcAway;
@@ -405,7 +407,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         >
             {pcMissing ? null : (
                 <Stack paddingX="lg" paddingY="sm">
-                    <SearchField value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
+                    <SearchField locked={pc} value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
                 </Stack>
             )}
             {list ?? (

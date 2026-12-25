@@ -8,9 +8,8 @@ import { speechMessage } from '@/features/voice/speechMessage';
 import type { GaiaSpeech, SpeechLanguage } from '@/features/voice/speechTypes';
 import { usePhoneLanguages, useRecognitionLanguage } from '@/features/voice/usePhoneSpeech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
-import { PcLoading } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, ChoiceList, Notice, Stack, Switch, Text, type ChoiceOption } from '@/ui';
+import { Card, ChoiceList, FirstLine, Notice, Row, Spinner, Stack, Switch, Text, type ChoiceOption } from '@/ui';
 
 /** Settings › Voice › Speech recognition: the languages this phone recognizes on its own, and which one to use. Nothing here reaches the PC. */
 export function SpeechRecognition() {
@@ -77,7 +76,12 @@ function Languages({ speech }: { speech: GaiaSpeech }) {
     }
     if (!languages.data) {
         return (
-            <PcLoading role="body" tone="secondary" label={t('settings.loading')} />
+            <Row align="start" gap="sm">
+                <FirstLine role="body">
+                    <Spinner size="sm" />
+                </FirstLine>
+                <Text role="body" tone="secondary">{t('settings.loading')}</Text>
+            </Row>
         );
     }
     if (languages.data.length === 0) {

@@ -10,15 +10,17 @@ import { readLimitDraft } from '@webui/utils/spendingLimit.core';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useAllowSpendingMonth, useSetSpendingLimit, useSpending } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Button, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { errorText, isolate } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** This month's cloud spending at list price, with the monthly limit; shown for cloud providers. */
 export function CloudSpending() {
+    const pc = useNeedsPc();
     const t = useT();
     const spending = useSpending();
     const setLimit = useSetSpendingLimit();
@@ -28,14 +30,15 @@ export function CloudSpending() {
     const [needed, setNeeded] = useState(false);
     const amountField = useRef<ComponentRef<typeof TextInput>>(null);
     const report = spending.data;
+    const readError = useReadError(spending.error);
 
     if (!report) {
-        return isPcRefusal(spending.error) ? (
+        return isPcRefusal(readError) ? (
             <PcOnlyNotice testID="spending-pc-only" />
-        ) : spending.error ? (
+        ) : readError ? (
             <Notice
                 tone="danger"
-                message={errorText(spending.error, t)}
+                message={errorText(readError, t)}
                 action={{ label: t('settings.key.checkAgain'), onPress: () => void spending.refetch() }}
             />
         ) : (
@@ -80,13 +83,13 @@ export function CloudSpending() {
                     <Notice
                         tone="danger"
                         message={t('mobileApp.settings.spend.reached')}
-                        action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
+                        action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); }, locked: pc } : undefined}
                     />
                 </Presence>
             ) : null}
             {report.state === 'allowed_over' ? <Text role="caption" tone="muted">{t('settings.spend.allowed')}</Text> : null}
 
-            <TextField
+            <TextField locked={pc}
                 label={t('settings.spend.limit')}
                 value={text}
                 onChangeText={(v) => {
@@ -101,7 +104,7 @@ export function CloudSpending() {
                 inputRef={amountField}
                 testID="spend-limit-input"
             />
-            <Button
+            <Button locked={pc}
                 variant="secondary"
                 full
                 label={t('settings.advanced.save')}
@@ -118,7 +121,7 @@ export function CloudSpending() {
                 testID="spend-limit-save"
             />
             {mayRaise && limit != null ? (
-                <Button
+                <Button locked={pc}
                     variant="secondary"
                     full
                     label={t('settings.spend.removeLimit')}

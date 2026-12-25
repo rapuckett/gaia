@@ -10,11 +10,13 @@ import { Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { errorText, isolate } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const NO_CAP = 'none';
 
 /** The largest window GAIA gives any model, local or cloud. No cap by default. */
 export function ContextCap({ model }: { model: string | null }) {
+    const pc = useNeedsPc();
     const t = useT();
     const query = useContextCap(model);
     const save = useSetContextCap();
@@ -39,7 +41,7 @@ export function ContextCap({ model }: { model: string | null }) {
     return (
         <SettingsAnchor name="ctx-cap">
             <Stack gap="sm">
-                <Select
+                <Select locked={pc}
                     label={t('settings.cap.label')}
                     value={cap != null ? String(cap) : NO_CAP}
                     options={options}

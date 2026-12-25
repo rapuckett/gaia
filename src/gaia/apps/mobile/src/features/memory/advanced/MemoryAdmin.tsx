@@ -18,6 +18,7 @@ import { Shield } from '@/ui/icons';
 import { DISCOVERY_CONFIRM } from '../discoveryConfirm';
 import type { MemoryNotice } from '../useMemoryNotice';
 import { SectionTitle } from './SectionTitle';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type Beta = 'memory' | 'mcp' | 'discovery';
 type Danger = 'reinit' | 'delete';
@@ -51,6 +52,7 @@ const DANGER: Record<Danger, { title: MessageKey; description: MessageKey; butto
 
 /** The Advanced tab's Settings: the three switches (each ON asks first), then the two wipes, each behind a confirm sheet. */
 export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; notify: (notice: MemoryNotice) => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const update = useUpdateMemorySettings();
     const clear = useClearAllMemory();
@@ -119,7 +121,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
             </Row>
             <Card>
                 <Stack gap="md">
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.memory')}
                         description={t('mem.settings.memoryDesc')}
                         value={settings.memory_enabled}
@@ -127,7 +129,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         disabled={busy}
                         testID="memory-switch-memory"
                     />
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.mcp')}
                         description={t('mem.settings.mcpDesc')}
                         value={settings.mcp_memory_enabled}
@@ -135,7 +137,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         disabled={busy}
                         testID="memory-switch-mcp"
                     />
-                    <Switch
+                    <Switch locked={pc}
                         label={t('mem.settings.discovery')}
                         description={t('mem.settings.discoveryDesc')}
                         value={settings.system_discovery_consent}
@@ -156,7 +158,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         {kind === 'reinit' && reinitRefused ? (
                             <Text role="caption" tone="muted" testID="memory-reinit-pc-only">{t('mobileApp.mem.admin.pcOnly')}</Text>
                         ) : null}
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             label={t(DANGER[kind].button)}
@@ -174,7 +176,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 title={t(betaConfig?.title ?? 'mem.beta.memory.title')}
                 footer={
                     <Stack gap="sm">
-                        <Button
+                        <Button locked={pc}
                             variant="primary"
                             full
                             label={t(betaConfig?.confirm ?? 'mem.beta.memory.confirm')}
@@ -201,7 +203,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 title={t(dangerConfig?.title ?? 'mem.settings.deleteAll')}
                 footer={
                     <Stack gap="sm">
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             label={t(dangerConfig?.confirm ?? 'mem.settings.deleteConfirm')}

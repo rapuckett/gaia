@@ -151,7 +151,7 @@ describeNative('Messaging pane', () => {
         queryClient.clear();
     });
 
-    it('a PC error that echoes the token shows it masked on the detail line, and the field clears', async () => {
+    it('a PC error that echoes the token shows it masked on the detail line, and the token stays only in its field', async () => {
         const { client, queryClient, wrap } = setup({ discordStatus: NO_BOT });
         jest.spyOn(client, 'connectDiscord').mockRejectedValue(new GaiaApiError(400, `Discord did not accept the token ${TOKEN}: 401 Unauthorized.`));
         const r = await render(<Messaging />, { wrapper: wrap });
@@ -160,7 +160,9 @@ describeNative('Messaging pane', () => {
         await fireEvent.press(screen.getByTestId('messaging-connect'));
 
         expect(await screen.findByText(/did not accept the token ••••: 401 Unauthorized/)).toBeTruthy();
-        expect(screen.getByTestId('messaging-token').props.value).toBe('');
+        // Kept to try again; nothing else on screen or in the cache holds it.
+        expect(screen.getByTestId('messaging-token').props.value).toBe(TOKEN);
+        await fireEvent.changeText(screen.getByTestId('messaging-token'), '');
         expect(heldAnywhere(r.container, queryClient)).not.toContain(TOKEN);
         queryClient.clear();
     });

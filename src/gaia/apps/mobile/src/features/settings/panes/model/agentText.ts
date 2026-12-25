@@ -86,7 +86,12 @@ export function reasonFreeWith(err: unknown, say: Say): string {
 
 /** `key`'s sentence with our words for the failure in `{error}`, and the PC's text, if any, as the detail. */
 export function failureLine(key: MessageKey, err: unknown, t: Translate, params: Params = {}): AgentLine {
-    return { text: t.compose((say) => say(key, { ...params, error: reasonFreeWith(err, say) })), detail: serverText(err) };
+    // The catalogs name the slot `{error}` in some messages and `{reason}` in others.
+    const text = t.compose((say) => {
+        const reason = reasonFreeWith(err, say);
+        return say(key, { ...params, error: reason, reason });
+    });
+    return { text, detail: serverText(err) };
 }
 
 /** The name of an agent program inside a sentence, kept whole in Arabic. */

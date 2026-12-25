@@ -1650,6 +1650,13 @@
     .settings-disclosure > summary {
         min-height: 44px;
     }
+    .settings-pane .segmented button,
+    .settings-pane .link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+    }
 }
 
 /* The skills page's search, link field and "Clear search" are real touch targets on a phone-width window. */
