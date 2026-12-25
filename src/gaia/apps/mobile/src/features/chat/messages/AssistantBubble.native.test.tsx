@@ -34,7 +34,7 @@ const reply = (content: string): Message => ({
     rag_sources: null,
 });
 
-const show = (content: string, available?: boolean, documents: DocumentResponse[] = [], speech: FakeSpeech | null = null) =>
+const show = (content: string, available?: boolean, documents: DocumentResponse[] = [], speech: FakeSpeech | null = null, extra: Partial<Message> = {}) =>
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <GaiaClientProvider client={createFakeClient(available === undefined ? { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 } } : { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 }, speechSettings: { voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200, voices: [], available } }) as never}>
@@ -42,7 +42,7 @@ const show = (content: string, available?: boolean, documents: DocumentResponse[
                     <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
                         <SheetHost>
                             <FileScopeContext.Provider value="s">
-                                <AssistantBubble message={reply(content)} />
+                                <AssistantBubble message={{ ...reply(content), ...extra }} />
                             </FileScopeContext.Provider>
                         </SheetHost>
                     </SpeechOverride.Provider>
@@ -279,5 +279,20 @@ describeIos('AssistantBubble wide blocks', () => {
     it('holds no long-press for a cancelled answer', async () => {
         const view = await show(SERVER_CANCELLED_TEXT);
         expect(view.queryByTestId('scroll-long-press')).toBeNull();
+    });
+});
+
+jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Light: 'light' } }));
+
+describeNative('a reply the PC could not save', () => {
+    const NOTE = "The disk is full (C:), so GAIA couldn't save this answer; copy it if you need it, then free some space and you can carry on.";
+
+    it('says your PC\u2019s disk is full under the whole answer, and Copy copies it and says so', async () => {
+        const view = await show('The whole answer.', undefined, [], null, { id: -5, notSaved: NOTE });
+        expect(await view.findByText(/Your PC's disk is full \(.*C:.*\), so GAIA couldn't save this answer/)).toBeTruthy();
+        expect(view.getByText(/The whole answer\./)).toBeTruthy();
+        fireEvent.press(view.getByTestId('not-saved-copy'));
+        expect(Clipboard.setStringAsync).toHaveBeenCalledWith('The whole answer.');
+        expect(await view.findByText(translator('en')('msg.copiedAria'))).toBeTruthy();
     });
 });

@@ -29,6 +29,7 @@ import { MessageActionsContext } from './MessageActionsContext';
 import { ScheduleRunDivider } from './ScheduleRunDivider';
 import { UserBubble } from './UserBubble';
 import { useFollowScroll } from './useFollowScroll';
+import { useTranscript } from './useTranscript';
 import type { MessageContext } from './useMessageActions';
 
 export interface MessageListViewProps {
@@ -280,7 +281,7 @@ export const MessageList = memo(function MessageList({
     const saved = query.data?.messages;
     const asked = useChatStreamStore((s) => s.turns[sessionId]?.asked);
     const replyId = useChatStreamStore((s) => s.turns[sessionId]?.replyId);
-    const messages = useMemo(() => {
+    const read = useMemo(() => {
         const shown = status === 'idle' ? (saved ?? []) : withoutLiveReply(saved ?? [], asked, replyId);
         const missing = undecided.filter((s) => {
             const copy = findSaved({ text: s.text, known: s.known && new Set(s.known), fresh: s.fresh, at: s.at }, shown);
@@ -290,6 +291,7 @@ export const MessageList = memo(function MessageList({
         if (!missing.length) return shown;
         return [...shown, ...missing.map((s): Message => ({ id: s.id, session_id: sessionId, role: 'user', content: s.text, created_at: s.at, rag_sources: null }))];
     }, [saved, undecided, sessionId, status, asked, replyId]);
+    const messages = useTranscript(sessionId, read);
     // A chat that never loaded still shows what was sent to it, also while it is read again.
     const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {

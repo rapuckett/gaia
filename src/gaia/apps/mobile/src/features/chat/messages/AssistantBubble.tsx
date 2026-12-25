@@ -14,7 +14,7 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
+import { Button, IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
 import { Check, Copy, Ellipsis, Flag, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -46,6 +46,14 @@ import { serverMessageText } from '@webui/utils/failedTurn';
 import { localizeReplyCut, splitReplyCut } from '@webui/utils/replyCut.core';
 import { buildCitationIndex, findCitations } from '@webui/utils/citations';
 import { dominantDirection } from '@webui/i18n/textDirection.core';
+
+function tapped(): void {
+    // Loaded on use: the web build of expo-haptics reads window.matchMedia as it loads.
+    import('expo-haptics')
+        .then((Haptics) => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
+        // tap-feedback: the button already says "Copied"
+        .catch((err: unknown) => console.warn('[chat] could not play the haptic', err));
+}
 
 export interface AssistantBubbleProps {
     message: Message;
@@ -180,6 +188,22 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
+            <Presence show={!!message.notSaved && !activity.isError}>
+                {message.notSaved && !activity.isError ? (
+                    <Notice tone="danger" message={serverMessageText(t, message.notSaved)} testID="not-saved">
+                        <Button
+                            variant="secondary"
+                            icon={actions.copied ? Check : Copy}
+                            label={actions.copied ? t('msg.copiedAria') : t('msg.copy')}
+                            onPress={() => {
+                                actions.copy();
+                                tapped();
+                            }}
+                            testID="not-saved-copy"
+                        />
+                    </Notice>
+                ) : null}
+            </Presence>
             {!streaming && earlierKept ? (
                 <Text role="caption" tone="secondary" testID="earlier-kept">
                     {t('msg.earlierKept')}
