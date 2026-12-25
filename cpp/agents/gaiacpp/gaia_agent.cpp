@@ -3038,6 +3038,33 @@ void GaiaAgent::registerCodeTools(std::shared_ptr<const Workspace> ws) {
     toolRegistry().registerTool(std::move(clear));
 }
 
+std::string GaiaAgent::imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
+                                           const std::string& path, const std::string& question) {
+    if (!imageConsent_.required) return "";
+    if (!cfg.modelId.empty() && (cfg.modelId == imageConsent_.allowedModel || cfg.modelId == imagesAllowedFor_)) {
+        return "";
+    }
+    settleModelPlace(cfg);
+    if (provenLocal(cfg)) return "";
+    if (!imagesRefused_.empty()) return imagesRefused_;
+    std::string provider = cfg.modelId == turnVisionModel_ ? imageConsent_.providerName : "";
+    if (provider.empty() && cloudProvider != "cloud") provider = cloudProvider;
+    const ToolConfirmResult said =
+        askToSendImage_ ? askToSendImage_(path, question, provider) : ToolConfirmResult::UNATTENDED;
+    if (said == ToolConfirmResult::ALLOW_ONCE) {
+        imagesAllowedFor_ = cfg.modelId;
+        return "";
+    }
+    const std::string where = provider.empty() ? "a model GAIA can't place" : provider;
+    imagesRefused_ = (said == ToolConfirmResult::DENY
+                          ? "The user said no to sending images to " + where + ", so this image was not read."
+                          : "Nobody allowed sending images to " + where + ", so this image was not read.") +
+                     " That holds for every image in this reply: don't call analyze_image again. Tell the user "
+                     "what you could not see. Don't try to read the image another way: no shell commands, OCR "
+                     "tools or guesses.";
+    return imagesRefused_;
+}
+
 void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
     visionClient_ = std::make_unique<LemonadeClient>();
     ToolInfo info;
@@ -3105,6 +3132,10 @@ void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
         AgentConfig readerCfg = c;
         readerCfg.modelId = model;
         const std::string readerCloud = resolveCloudProvider(readerCfg);
+        if (const std::string why = imageConsentRefusal(readerCfg, readerCloud, path, args.value("question", ""));
+            !why.empty()) {
+            return {{"status", "error"}, {"error", why}};
+        }
         const std::optional<bool> thinking = knownThinking(model);
         // Same per-model choice as the main request and Python's vision path, unless an earlier
         // reasoning cut-off on this local model already switched thinking off.

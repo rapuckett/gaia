@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include <gaia/approval_text.h>
 #include <gaia/process.h>
 #include <gaia/types.h>
 
@@ -77,7 +78,8 @@ inline bool changesLearnedSkills(const std::string& tool) {
 
 /// Tools a person must approve even where approvals are otherwise answered by a switch.
 inline bool needsPersonToApprove(const std::string& tool) {
-    return tool == "install_cli" || tool == "browser_upload" || changesLearnedSkills(tool);
+    return tool == "install_cli" || tool == "browser_upload" || tool == kSendImagePrompt ||
+           changesLearnedSkills(tool);
 }
 
 }  // namespace gaia

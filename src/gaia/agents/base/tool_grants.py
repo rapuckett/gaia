@@ -273,8 +273,18 @@ PATH_ACCESS_PROMPT_TOOL = "allow_path_access"
 #: answer is kept per folder in the trust store, never as an "always" grant.
 PROJECT_TRUST_PROMPT_TOOL = "trust_project_folder"
 
+#: The prompt asking whether a cloud model may get an image the agent opened, in a
+#: turn started away from the PC. Not a registered tool, and ungrantable: a yes
+#: covers one model for the rest of one reply.
+SEND_IMAGE_PROMPT_TOOL = "send_image_to_cloud"
+
 _UNGRANTABLE_TOOLS = frozenset(
-    {"capture_skill", PATH_ACCESS_PROMPT_TOOL, PROJECT_TRUST_PROMPT_TOOL}
+    {
+        "capture_skill",
+        PATH_ACCESS_PROMPT_TOOL,
+        PROJECT_TRUST_PROMPT_TOOL,
+        SEND_IMAGE_PROMPT_TOOL,
+    }
 )
 
 #: Prompt argument set by the agent (never the model) when a script it runs sits
@@ -1051,6 +1061,7 @@ __all__ = [
     "PROJECT_TRUST_PROMPT_TOOL",
     "RISK_NOTE_ARG",
     "SCRATCH_ARG",
+    "SEND_IMAGE_PROMPT_TOOL",
     "SITE_ARG",
     "command_reaches_folder",
     "grant_scope",

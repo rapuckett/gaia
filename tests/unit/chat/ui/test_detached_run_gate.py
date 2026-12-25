@@ -78,7 +78,7 @@ async def test_second_chat_waits_in_line_and_runs_after_the_first(runtime, outco
     finish = {a: asyncio.Event(), b: asyncio.Event()}
     started = []
 
-    async def impl(run, _db, _session, request):
+    async def impl(run, _db, _session, request, _away):
         started.append(request.session_id)
         yield 'data: {"type":"status","content":"started"}\n\n'
         await finish[request.session_id].wait()
@@ -211,7 +211,7 @@ async def test_a_waiting_turn_keeps_announcing_its_place(runtime):
     await queue.acquire("another-chat")
     impl_started = asyncio.Event()
 
-    async def impl(run, _db, _session, _request):
+    async def impl(run, _db, _session, _request, _away):
         impl_started.set()
         yield 'data: {"type":"done","message_id":1,"content":"ok"}\n\n'
 

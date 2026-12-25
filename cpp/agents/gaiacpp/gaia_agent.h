@@ -140,8 +140,8 @@ public:
     static std::string refusedPathKey(const std::string& path);
 
     /// GAIA_AUTO_APPROVE_TOOLS: while `active` returns true, a
-    /// gated call runs without the confirm callback, except installs and learned-skill changes
-    /// (needsPersonToApprove) and folder requests, which go to the host as before. A shell
+    /// gated call runs without the confirm callback, except installs, learned-skill changes and
+    /// images for a cloud model (needsPersonToApprove) and folder requests, which go to the host as before. A shell
     /// command runs too, read-only or not, once it passes the checks no approval lifts (the
     /// Python agent runs only its read-only list).
     /// `active` returns false while something wider answers this agent's approvals (full
@@ -187,6 +187,25 @@ public:
         turnVisionModel_ = std::move(model);
         turnVisionUnavailable_ = std::move(unavailable);
     }
+
+    /// The user's say over images for a turn started away from this computer.
+    struct ImageConsent {
+        bool required = false;     // false: images are read as launched, with no question
+        std::string allowedModel;  // the one model the user already said yes to; "" = none
+        std::string providerName;  // who runs the turn's reader, as the user knows it; "" = not known
+    };
+    /// Set before every turn, which also forgets the last turn's answer. While required, analyze_image
+    /// sends an image to a model not proven to run here (provenLocal) only after a yes.
+    void setImageConsent(ImageConsent consent) {
+        imageConsent_ = std::move(consent);
+        imagesAllowedFor_.clear();
+        imagesRefused_.clear();
+    }
+    /// How a host asks: `provider` is "" when GAIA can't tell whose model it is. Unset, or any answer
+    /// but ALLOW_ONCE, means no.
+    using ImagePrompt = std::function<ToolConfirmResult(const std::string& path, const std::string& question,
+                                                        const std::string& provider)>;
+    void setImagePrompt(ImagePrompt ask) { askToSendImage_ = std::move(ask); }
 
     /// Whether the next turn is spoken (voice mode): its turn context then asks for a <spoken> lead
     /// and a status line before each tool call, and its model calls run with thinking off. Set before
@@ -736,6 +755,13 @@ private:
     std::string appSurface_;             // see setAppSurface
     std::string turnVisionModel_;        // see setVisionReader
     std::string turnVisionUnavailable_;
+    ImageConsent imageConsent_;          // see setImageConsent
+    ImagePrompt askToSendImage_;
+    std::string imagesAllowedFor_;       // the model a yes this turn covers
+    std::string imagesRefused_;          // why no image goes out for the rest of this turn
+    /// Why the image at `path` may not go to cfg's model, or "" when it may; may ask the user.
+    std::string imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
+                                    const std::string& path, const std::string& question);
     std::atomic<bool> voiceTurn_{false};  // see setVoiceTurn
     // Why MCP servers the user set up have no tools, and the copy the user was last shown.
     std::string mcpNotice_;

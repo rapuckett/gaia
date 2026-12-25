@@ -46,6 +46,7 @@ from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PROJECT_TRUST_PROMPT_TOOL,
+    SEND_IMAGE_PROMPT_TOOL,
     SITE_ARG,
     is_mcp_tool_name,
 )
@@ -323,6 +324,7 @@ _FRESH_CONSENT_TOOLS = frozenset(
         "capture_skill",
         PATH_ACCESS_PROMPT_TOOL,
         PROJECT_TRUST_PROMPT_TOOL,
+        SEND_IMAGE_PROMPT_TOOL,
     }
 )
 
@@ -543,7 +545,11 @@ def _dispatch_one(
                 request["risk"] = str(event["risk"])
             if rerun_question is not None:
                 request["rerun_question"] = rerun_question
-            if event.get("needs_person") is True or rerun_question is not None:
+            if (
+                event.get("needs_person") is True
+                or rerun_question is not None
+                or tool == SEND_IMAGE_PROMPT_TOOL
+            ):
                 request["needs_person"] = True
             if event.get("tool_label"):
                 sent = str(event["tool_label"])
@@ -1120,6 +1126,7 @@ def relay_query(
     reasoning: bool = False,
     vision_model: Optional[str] = None,
     vision_unavailable: Optional[str] = None,
+    image_consent: Optional[Dict[str, Any]] = None,
     reasoning_effort: Optional[str] = None,
     ctx_size: Optional[int] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
@@ -1165,6 +1172,9 @@ def relay_query(
     *vision_model* — the model that reads pictures this turn, and
     *vision_unavailable* — why none can, for a sidecar that lists
     ``capabilities.vision_model`` (gaiacpp). At most one is set.
+    *image_consent* — set for a turn started away from the PC: the agent asks
+    before an image goes to a model not proven to run here. For a sidecar that
+    lists ``capabilities.image_consent`` (gaiacpp).
     *reasoning_effort* — how hard the model thinks this turn, for a sidecar
     that lists ``capabilities.reasoning_effort`` (gaiacpp).
 
@@ -1287,6 +1297,8 @@ def relay_query(
         body["vision_model"] = vision_model
     if vision_unavailable is not None:
         body["vision_unavailable"] = vision_unavailable
+    if image_consent is not None:
+        body["image_consent"] = image_consent
     if reasoning_effort is not None:
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:

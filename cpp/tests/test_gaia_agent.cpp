@@ -1220,6 +1220,129 @@ TEST(GaiaAgentTest, AnalyzeImageTurnsThinkingOffOnAVeniceModel) {
     EXPECT_FALSE(body.contains("chat_template_kwargs"));
 }
 
+// ---- setImageConsent: a turn started away from this computer asks before an image leaves it ----
+
+namespace {
+struct ImageTurn {
+    Workdir w;
+    bench::MockLlmServer mock;
+    std::unique_ptr<GaiaAgent> agent;
+    std::vector<std::string> asked;  // the provider each question named
+    ToolConfirmResult says = ToolConfirmResult::DENY;
+
+    ImageTurn() {
+        fs::copy_file(fs::path(GAIA_TEST_FIXTURES_DIR) / "tiny.png", w.path / "dot.png");
+        mock.setModelsList(R"({"data":[
+            {"id":"Gemma-4-E4B-it-GGUF","recipe":"llamacpp","labels":["vision"]},
+            {"id":"my-own-vlm","recipe":"llamacpp","labels":["vision"]},
+            {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
+            {"id":"venice.other","recipe":"cloud","cloud_provider":"venice","labels":["vision"]}]})");
+        AgentConfig cfg = cfgFor(mock);
+        cfg.modelId = "Gemma-4-E4B-it-GGUF";
+        agent = std::make_unique<GaiaAgent>(cfg, optionsFor(w));
+        agent->setImagePrompt([this](const std::string& path, const std::string& question, const std::string& provider) {
+            EXPECT_EQ(path, (w.path / "dot.png").string());
+            EXPECT_EQ(question, "What is this?");
+            asked.push_back(provider);
+            return says;
+        });
+    }
+    void turn(const std::string& reader, const std::string& allowed = "", const std::string& provider = "") {
+        agent->setVisionReader(reader, "");
+        agent->setImageConsent({true, allowed, provider});
+    }
+    json look() {
+        mock.pushResponse(answer("A pixel."));
+        return agent->toolRegistry().executeTool(
+            "analyze_image", json{{"path", (w.path / "dot.png").string()}, {"question", "What is this?"}});
+    }
+    int imagesSent() const {
+        int n = 0;
+        for (const auto& body : mock.receivedBodies()) n += body.find("data:image/") != std::string::npos ? 1 : 0;
+        return n;
+    }
+};
+}  // namespace
+
+TEST(GaiaAgentImageConsent, AModelOnThisComputerIsNeverAskedAbout) {
+    for (const char* reader : {"", "Gemma-4-E4B-it-GGUF", "my-own-vlm"}) {
+        ImageTurn t;
+        t.turn(reader);
+        EXPECT_EQ(t.look().value("status", ""), "success") << reader;
+        EXPECT_TRUE(t.asked.empty()) << reader;
+        EXPECT_EQ(t.imagesSent(), 1) << reader;
+    }
+}
+
+TEST(GaiaAgentImageConsent, ACloudModelGetsTheImageOnlyAfterAYesWhichCoversTheRestOfTheReply) {
+    ImageTurn t;
+    t.says = ToolConfirmResult::ALLOW_ONCE;
+    t.turn("venice.reader", "", "Venice AI");
+    EXPECT_EQ(t.look().value("status", ""), "success");
+    EXPECT_EQ(t.look().value("status", ""), "success");
+    EXPECT_EQ(t.asked, std::vector<std::string>{"Venice AI"});
+    EXPECT_EQ(t.imagesSent(), 2);
+    // The next turn starts over.
+    t.says = ToolConfirmResult::DENY;
+    t.turn("venice.reader", "", "Venice AI");
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    EXPECT_EQ(t.asked.size(), 2u);
+    EXPECT_EQ(t.imagesSent(), 2);
+}
+
+TEST(GaiaAgentImageConsent, ANoSendsNothingAndIsNotAskedAgainInThatReply) {
+    for (const auto answered : {ToolConfirmResult::DENY, ToolConfirmResult::UNATTENDED, ToolConfirmResult::ALWAYS_ALLOW}) {
+        ImageTurn t;
+        t.says = answered;
+        t.turn("venice.reader", "", "Venice AI");
+        const json first = t.look();
+        const json second = t.look();
+        EXPECT_EQ(first.value("status", ""), "error") << first.dump();
+        EXPECT_EQ(second.value("status", ""), "error") << second.dump();
+        EXPECT_NE(first.value("error", "").find("Venice AI"), std::string::npos) << first.dump();
+        EXPECT_NE(first.value("error", "").find("no shell commands"), std::string::npos) << first.dump();
+        EXPECT_EQ(first.value("error", "").find("The user said no") == 0, answered == ToolConfirmResult::DENY)
+            << first.dump();
+        EXPECT_EQ(t.asked.size(), 1u);
+        EXPECT_EQ(t.imagesSent(), 0);
+        // Another reader in the same reply gets nothing either.
+        t.agent->setVisionReader("venice.other", "");
+        EXPECT_EQ(t.look().value("status", ""), "error");
+        EXPECT_EQ(t.imagesSent(), 0);
+    }
+}
+
+TEST(GaiaAgentImageConsent, AnEarlierYesCoversThatOneModelAndNoOther) {
+    ImageTurn t;
+    t.turn("venice.reader", "venice.reader", "Venice AI");
+    EXPECT_EQ(t.look().value("status", ""), "success");
+    EXPECT_TRUE(t.asked.empty());
+    t.turn("venice.other", "venice.reader", "Venice AI");
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    EXPECT_EQ(t.asked.size(), 1u);
+    EXPECT_EQ(t.imagesSent(), 1);
+}
+
+TEST(GaiaAgentImageConsent, AModelNobodyCanPlaceIsAskedAboutWithoutAName) {
+    ImageTurn t;
+    t.turn("not-listed-vlm");
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    EXPECT_EQ(t.asked, std::vector<std::string>{""});
+    EXPECT_EQ(t.imagesSent(), 0);
+}
+
+TEST(GaiaAgentImageConsent, WithNoWayToAskNothingIsSentAndWithoutTheRuleNothingIsAsked) {
+    ImageTurn t;
+    t.agent->setImagePrompt(nullptr);
+    t.turn("venice.reader", "", "Venice AI");
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    EXPECT_EQ(t.imagesSent(), 0);
+    // A turn from this computer: read as before, after a turn that had to ask.
+    t.agent->setImageConsent({});
+    EXPECT_EQ(t.look().value("status", ""), "success");
+    EXPECT_EQ(t.imagesSent(), 1);
+}
+
 TEST(GaiaAgentTest, ClaimingTestsRanWithoutRunningThemIsSentBack) {
     Workdir w;
     bench::MockLlmServer mock;
@@ -8549,6 +8672,7 @@ TEST(GaiaAgentPreApproval, InstallingACommandLineToolStillAsksAPerson) {
     for (const char* learned : {"review_skill_suggestion", "dismiss_skill_suggestion", "undo_skill_changes"}) {
         EXPECT_TRUE(needsPersonToApprove(learned)) << learned;
     }
+    EXPECT_TRUE(needsPersonToApprove(kSendImagePrompt));
 }
 
 TEST(GaiaAgentPreApproval, AFolderOutsideIsStillAskedForAndNeverGranted) {
