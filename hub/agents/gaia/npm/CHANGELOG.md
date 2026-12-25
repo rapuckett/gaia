@@ -79,6 +79,8 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   on a tool, the tool no longer asks, its card closes as a no, and a yes or an
   "Always allow" for it runs and grants nothing. A `status` with the new
   `closes_request` names the card to take down.
+- **A stopped reply never keeps the file it was downloading.** A download that
+  finished within half a second of the stop was still saved.
 - **`always` is refused on a card that can only be allowed once.** A prompt with
   a `rerun_question` answers it with a `409` and keeps waiting.
 - **A download stopped partway after its approval leaves no partial file.**

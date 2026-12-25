@@ -1413,6 +1413,7 @@ def relay_query(
 
     # So a later POST /api/chat/user-input can find where to deliver the
     # answer (#2595) — mirrors active_relay_response's lifetime exactly.
+    handler.relay_answer_lost = None
     handler.active_relay_proxy = proxy
     handler.active_relay_run_id = rid
     # Lets a mid-run switch of the chat's mode reach this sidecar session too.
@@ -1596,7 +1597,7 @@ def relay_query(
         handler._emit(
             {
                 "type": "agent_error",
-                "content": crash_message,
+                "content": handler.relay_answer_lost or crash_message,
                 "fatal": True,
                 "failure": AGENT_FAILED,
             }
