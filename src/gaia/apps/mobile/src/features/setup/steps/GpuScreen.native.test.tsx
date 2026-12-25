@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -30,7 +31,7 @@ async function show(status: GpuMemoryStatus) {
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
                 <GaiaClientProvider client={createFakeClient({ gpuMemory: status })}>
                     <ThemeProvider>
-                        <GpuScreen ctx={{} as Parameters<typeof GpuScreen>[0]['ctx']} close={() => {}} />
+                        <GpuScreen ctx={{} as ComponentProps<typeof GpuScreen>['ctx']} close={() => {}} />
                     </ThemeProvider>
                 </GaiaClientProvider>
             </QueryClientProvider>
