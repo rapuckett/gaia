@@ -6,6 +6,7 @@ import { Platform, TextInput } from 'react-native';
 
 import { fakeHardwareKeyboard } from '@/test-support/fakeHardwareKeyboard';
 import { ThemeProvider } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { SECTION_ORDER, type SectionId } from './sections';
 import { SettingsListScreen } from './SettingsListScreen';
@@ -46,6 +47,15 @@ async function show(initialSection: SectionId = first) {
         </ThemeProvider>,
     );
 }
+
+(Platform.OS === 'web' ? describe.skip : describe)('the section list at the largest text', () => {
+    it('stops its one-word names before they break inside the word', async () => {
+        await show();
+        expect(screen.getByText('Permissions').props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+        await fireEvent.changeText(screen.getByTestId('settings-search'), 'permissions');
+        expect(screen.getAllByText('Permissions')[0]!.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+    });
+});
 
 (Platform.OS === 'web' ? describe.skip : describe)('SET-NAV-06 the section list with a hardware keyboard', () => {
     let keyboard: ReturnType<typeof fakeHardwareKeyboard>;
