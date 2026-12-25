@@ -665,9 +665,8 @@ button.setup-rail-step:hover,
     }
 
     .setup-rail-step.is-shown > .setup-rail-label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
     }
 
     .setup-rail-help {
