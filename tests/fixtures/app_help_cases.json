@@ -854,9 +854,9 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › Reading a turn",
+            "title": "Terminal UI › The boot sequence › How full the context is",
             "where": [],
-            "text_bytes": 971
+            "text_bytes": 1985
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1138,7 +1138,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Reading a turn",
             "where": [],
-            "text_bytes": 1585
+            "text_bytes": 1586
           },
           {
             "app": "GAIA terminal app",

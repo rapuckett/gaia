@@ -5239,13 +5239,15 @@ constexpr SectionEntry kSections[] = {
          "- **A long turn** folds its middle once it has more than eight steps:\n"
          "  `\342\200\246 23 more actions \302\267 Ctrl+O to expand`.\n"
          "- **Where the turn ran** is the quiet line under the summary of any turn that\n"
-         "  used tools: `ran on this PC`, or the cloud provider's name when the model runs",
+         "  used tools: `ran on this PC` once the agent has proven the model runs there, or",
      "",
      ""},
     {"tui",
      "Terminal UI \342\200\272 The boot sequence \342\200\272 Reading a turn",
-     "  remotely, then what went online \342\200\224 `read 3 pages from nps.gov and 1 more site\n"
-         "  \302\267 1 document`. An answer that used no tools gets nothing added.\n"
+     "  the cloud provider's name when the model runs remotely, then what went online \342\200\224\n"
+         "  `read 3 pages from nps.gov and 1 more site \302\267 1 document`. When the agent can't\n"
+         "  tell where the model runs, the place is left out. An answer that used no tools\n"
+         "  gets nothing added.\n"
          "- **Sources** lists the web pages and documents an answer drew on, each a link\n"
          "  your terminal can open. If every web search and page fetch failed, a `[!]`\n"
          "  line says the answer could not get live data, so it is not mistaken for a\n"
