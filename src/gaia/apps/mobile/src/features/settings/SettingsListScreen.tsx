@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, View, type ScrollView } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
+import { stripSoftHyphens } from '@webui/utils/softHyphen';
 
 import { LeaveDemoRow } from '@/features/demo/LeaveDemoRow';
 import { leaveSettings } from '@/features/nav/settingsReturn';
@@ -18,7 +19,6 @@ import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { PHONE_SETTINGS_GROUPS } from './groups';
 import { lastSection, rememberSection } from './lastSection';
 import { openSettings } from './openSettings';
-import { drawnTitle } from './rowTitles';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { sectionPath } from './sectionPath';
 import { SettingsHeader } from './SettingsHeader';
@@ -152,8 +152,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                         <ListRow
                             key={`${hit.section}:${hit.label}`}
                             testID={`settings-hit-${hit.label}`}
-                            title={drawnTitle(t.locale, hit.label, t(hit.label, hit.params))}
-                            accessibilityLabel={hit.setting ? undefined : t(hit.label, hit.params)}
+                            title={t(hit.label, hit.params)}
+                            accessibilityLabel={hit.setting ? undefined : stripSoftHyphens(t(hit.label, hit.params))}
                             titleMaxScale={TITLE_MAX_FONT_SCALE}
                             subtitle={hit.setting ? hitPath(hit, t.bare) : undefined}
                             trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
@@ -180,8 +180,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                             >
                                 <ListRow
                                     testID={`settings-section-${id}`}
-                                    title={drawnTitle(t.locale, titleKey, t(titleKey))}
-                                    accessibilityLabel={t(titleKey)}
+                                    title={t(titleKey)}
+                                    accessibilityLabel={stripSoftHyphens(t(titleKey))}
                                     titleMaxScale={TITLE_MAX_FONT_SCALE}
                                     leading={<Icon icon={icon} tone="secondary" />}
                                     trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}

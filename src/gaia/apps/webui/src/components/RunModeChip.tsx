@@ -26,6 +26,7 @@ import { LOCAL_PROVIDER, providerName, providerNotice, runModeOfModelId, runMode
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { MarkedText, markLtr } from './MarkedText';
 import { log } from '../utils/logger';
+import { stripSoftHyphens } from '../utils/softHyphen';
 import type { ProviderInfo, ProviderModel, RunModeId, RunModesView } from '../types';
 
 interface ProviderModels {
@@ -535,7 +536,7 @@ export function RunModeChip() {
         ? orderedGroups
         : orderedGroups
             .map((g) => {
-                const pName = providerName(t, g.provider).toLowerCase();
+                const pName = stripSoftHyphens(providerName(t, g.provider)).toLowerCase();
                 const providerMatches = pName.includes(trimmedQuery) || g.provider.id.toLowerCase().includes(trimmedQuery);
                 const labelsForProvider = rowLabels[g.provider.id] ?? {};
                 const models = providerMatches

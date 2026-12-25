@@ -43,6 +43,7 @@ import { useAnnounce } from './LiveAnnouncer';
 import './ConnectorsSection.css';
 import { Presence } from './motion';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 export { connectScopes };
 
@@ -321,7 +322,7 @@ export function ConnectorsSection() {
         'error' in c
             ? [c.display_name]
             : [c.display_name, c.description, connectorDescriptionBare(t, c), ...(SEARCH_KEYWORDS[c.id] ?? [])];
-    const shown = connectors.filter((c) => !q || searchText(c).some((s) => s.toLowerCase().includes(q)));
+    const shown = connectors.filter((c) => !q || searchText(c).some((s) => stripSoftHyphens(s).toLowerCase().includes(q)));
     const unavailable = shown.filter((c): c is UnavailableConnectorRow => 'error' in c);
     const available = shown.filter((c): c is ConnectorRow => !('error' in c));
     const connected = available.filter((c) => connectedAtLoad.has(c.id));

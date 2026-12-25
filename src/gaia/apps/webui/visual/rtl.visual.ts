@@ -2541,7 +2541,7 @@ const PROVIDER_OFFLINE = 'Fireworks AI could not be reached, because this PC loo
 const PROVIDER_OFFLINE_IN: Record<string, RegExp> = { en: /this PC looks offline/, de: /offline zu sein scheint/, ar: /يبدو غير متصل/ };
 const PROVIDER_FAILED = "Fireworks AI's connection failed: Out of memory.";
 const PROVIDER_FAILED_IN: Record<string, RegExp> = {
-    en: /connection failed: Out of memory\./, de: /Verbindungsfehler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
+    en: /connection failed: Out of memory\./, de: /Ver\u00AD?bin\u00AD?dungs\u00AD?feh\u00AD?ler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
 };
 const DROPPED_ANSWER = 'Rivers shape the land they cross. They carve valleys and carry silt to the sea.';
 
@@ -19508,3 +19508,20 @@ for (const width of [320, 390]) {
         expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
     });
 }
+
+test('the German hyphen rule flags a word cut without a hyphen and accepts a soft hyphen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 600 });
+    await open(page, '', 'de', undefined, 'dark');
+    const probe = (text: string) => page.evaluate((t) => {
+        document.querySelector('#hyphen-probe')?.remove();
+        const el = document.createElement('p');
+        el.id = 'hyphen-probe';
+        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:60px;overflow-wrap:anywhere;font-size:16px';
+        el.textContent = t;
+        document.body.append(el);
+    }, text);
+    await probe('Benachrichtigungen');
+    expect((await unhyphenatedBreaks(page, '#hyphen-probe')).length, 'a cut word is reported').toBeGreaterThan(0);
+    await probe('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
+    expect(await unhyphenatedBreaks(page, '#hyphen-probe'), 'a soft hyphen is a valid break').toEqual([]);
+});
