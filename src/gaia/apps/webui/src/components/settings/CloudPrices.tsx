@@ -21,6 +21,9 @@ interface Props {
     quiet?: boolean;
 }
 
+/** The name a provider's price line carries; the backend's own line is English. */
+const PRICE_SOURCE_NAMES: Record<string, string> = { fireworks: 'Fireworks' };
+
 /** A provider's list prices, shown before it is connected or a model is picked. */
 export function CloudPrices({ provider, limit, picked = null, onPick, pickDisabled = false, onDefault, quiet = false }: Props) {
     const t = useT();
@@ -82,7 +85,7 @@ export function CloudPrices({ provider, limit, picked = null, onPick, pickDisabl
                 })}
             </ul>
             <span className="settings-hint">{t('settings.price.payProvider')}</span>
-            {list.source && <span className="settings-hint"><bdi dir="ltr">{list.source}</bdi></span>}
+            {list.source && <span className="settings-hint">{t('settings.price.source', { name: PRICE_SOURCE_NAMES[provider] ?? provider })}</span>}
         </div>
     );
 }

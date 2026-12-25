@@ -5031,6 +5031,7 @@ const messages: Messages = {
     'settings.price.loadFailed': 'Preise konnten nicht geladen werden: {reason}',
     'settings.price.loading': 'Preise werden geladen…',
     'settings.price.payProvider': 'Du zahlst den Anbieter für deine Nutzung.',
+    'settings.price.source': 'Listenpreis von {name}',
     'settings.price.pickLegend': 'Das Modell, das GAIA nutzt',
     'settings.price.default': 'Standard',
     'settings.spend.loading': 'Ausgaben dieses Monats werden geladen…',

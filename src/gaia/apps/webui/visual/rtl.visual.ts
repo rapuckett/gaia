@@ -6545,9 +6545,9 @@ const leftoverEnglish = (root: Page) =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
+            // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text);
+            const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text));
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
             if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);

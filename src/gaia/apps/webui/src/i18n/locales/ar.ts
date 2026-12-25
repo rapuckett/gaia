@@ -5400,6 +5400,7 @@ const messages: Messages = {
     'settings.price.loadFailed': 'تعذّر تحميل الأسعار: {reason}',
     'settings.price.loading': 'جارٍ تحميل الأسعار…',
     'settings.price.payProvider': 'تدفع للمزوّد مقابل ما تستخدمه.',
+    'settings.price.source': 'سعر القائمة لدى {name}',
     'settings.price.pickLegend': 'النموذج الذي يستخدمه GAIA',
     'settings.price.default': 'الافتراضي',
     'settings.spend.loading': 'جارٍ تحميل إنفاق هذا الشهر…',

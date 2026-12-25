@@ -4939,6 +4939,7 @@ const messages: Messages = {
     'settings.price.loadFailed': 'Não foi possível carregar os preços: {reason}',
     'settings.price.loading': 'Carregando preços…',
     'settings.price.payProvider': 'Você paga ao provedor pelo que usar.',
+    'settings.price.source': 'Preço de tabela da {name}',
     'settings.price.pickLegend': 'O modelo que o GAIA usa',
     'settings.price.default': 'Padrão',
     'settings.spend.loading': 'Carregando os gastos deste mês…',

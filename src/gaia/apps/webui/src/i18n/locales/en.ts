@@ -5405,6 +5405,7 @@ export const enMessages = {
     'settings.price.loadFailed': 'Prices could not be loaded: {reason}',
     'settings.price.loading': 'Loading prices…',
     'settings.price.payProvider': 'You pay the provider for what you use.',
+    'settings.price.source': '{name} list price',
     'settings.price.pickLegend': 'The model GAIA uses',
     'settings.price.default': 'Default',
     'settings.spend.loading': 'Loading this month’s spending…',
