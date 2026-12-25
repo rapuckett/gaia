@@ -2543,11 +2543,10 @@ class SSEOutputHandler(OutputHandler):
         # A re-run of a call the user declined (#9855). What the card says is
         # not an argument of the call, so it is lifted off ``args`` here and put
         # on the request, where the front-end shows it as the card's own text.
-        # ``args`` is the caller's own dict: the agent builds it fresh for this
-        # call, as every other caller does, so taking the key off it is safe.
         rerun_question: Optional[str] = None
         if isinstance(tool_args, dict) and RERUN_QUESTION_ARG in tool_args:
-            rerun_question = str(tool_args.pop(RERUN_QUESTION_ARG) or "") or None
+            rerun_question = str(tool_args[RERUN_QUESTION_ARG] or "") or None
+            tool_args = {k: v for k, v in tool_args.items() if k != RERUN_QUESTION_ARG}
 
         # Before auto-approve: the eval runs with it on, and this is its only no.
         if scripted_user.declines(tool_name, tool_args):

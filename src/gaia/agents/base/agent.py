@@ -188,11 +188,11 @@ from gaia.agents.base.text_task import (
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PATH_TOOLS,
-    PROMPT_ONLY_ARGS,
     RESOLVED_PATH_ARG,
     SCRATCH_ARG,
     command_reaches_folder,
     is_inside_folder,
+    reserved_args_refusal,
 )
 from gaia.agents.base.tool_markup import (
     MalformedToolMarkup,
@@ -10696,21 +10696,9 @@ Do NOT wrap conversational replies in JSON.
             }
 
         # Prompt-only fields are written by GAIA, never taken from the model.
-        reserved = sorted(
-            key
-            for key in (tool_args if isinstance(tool_args, dict) else {})
-            if key in PROMPT_ONLY_ARGS
-        )
+        reserved = reserved_args_refusal(tool_name, tool_args)
         if reserved:
-            return {
-                **NOT_EXECUTED,
-                "status": "error",
-                "error_type": "invalid_arguments",
-                "error": (
-                    f"Unexpected argument(s) for {tool_name}: {', '.join(reserved)}. "
-                    "Call the tool again without them."
-                ),
-            }
+            return reserved
 
         # The registry is process-wide; a skill another chat loaded is not this one's.
         owner = (self._tools_registry.get(tool_name) or {}).get("skill")

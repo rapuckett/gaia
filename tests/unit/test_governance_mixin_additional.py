@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from gaia.agents.base.agent import Agent
+from gaia.agents.base.tool_grants import PROMPT_ONLY_ARGS
 from gaia.governance.mixin import GovernedAgentMixin
 from gaia.governance.schemas import GovernanceDecision, TransitionOutcome
 
@@ -185,3 +186,31 @@ def test_governance_decision_matrix(
     else:
         assert isinstance(res, dict)
         assert res.get("status") == "denied"
+
+
+@pytest.mark.parametrize("name", sorted(PROMPT_ONLY_ARGS))
+def test_a_reserved_argument_name_is_refused_before_the_review(
+    monkeypatch, agent, name
+):
+    ran, reviewed = [], []
+    monkeypatch.setattr(Agent, "_execute_tool", lambda self, n, a: ran.append(n))
+    adapter = MagicMock()
+    adapter.govern_action.return_value = GovernanceDecision(
+        decision="REVIEW", reason="r", policy_version="v1", rule_ids=[]
+    )
+    adapter.handle_transition.return_value = TransitionOutcome(
+        status="CHECKPOINT_OPEN", reason="ok", checkpoint_id="chk", metadata={}
+    )
+    adapter.resolve_checkpoint.return_value = TransitionOutcome(
+        status="RESUMED", reason="ok", checkpoint_id="chk", metadata={}
+    )
+    agent.governance_adapter = adapter
+    agent._governance_reviewer = lambda n, a, d: reviewed.append(a) or True
+
+    result = agent._execute_tool("wipe_table", {"name": "users", name: "x"})
+
+    assert result["error_type"] == "invalid_arguments"
+    assert result["executed"] is False
+    assert name in result["error"]
+    assert not reviewed
+    assert not ran

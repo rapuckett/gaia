@@ -48,6 +48,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from gaia.agents.base.tool_grants import reserved_args_refusal
+
 from .action_mapper import map_gaia_tool_call_to_action_request
 from .adapter import GaiaGovernanceAdapter
 from .config import GovernanceCallback, GovernanceConfig, GovernanceReviewer
@@ -118,6 +120,11 @@ class GovernedAgentMixin:
         adapter = self.governance_adapter
         if adapter is None:
             return super()._execute_tool(tool_name, tool_args)  # type: ignore[misc]
+
+        # The review shows these arguments, so the reserved names are refused first.
+        reserved = reserved_args_refusal(tool_name, tool_args)
+        if reserved:
+            return reserved
 
         # HIGH-2 fix: resolve the canonical tool name BEFORE governance so
         # risk tags keyed to the canonical name (e.g. ``mcp_time_get_current_time``)
