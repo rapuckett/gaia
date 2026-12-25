@@ -222,8 +222,10 @@ def test_a_relayed_question_waits_on_the_user_until_the_run_moves_on():
     )
     assert h.waiting_on() == "question"
     assert h.awaiting_user_input()
-    # Any later event means the sidecar stopped waiting on it.
+    # A tool or a background job can report beside the wait.
     _dispatch_one(h, {"type": "status", "message": "Reading file"})
+    assert h.waiting_on() == "question"
+    _dispatch_one(h, {"type": "tool_result", "tool": "read_file", "data": {}})
     assert h.waiting_on() is None
 
 

@@ -209,11 +209,8 @@ class TestFullAccessMode:
         unattended opt-in and must not run commands off the read-only list."""
 
         class _Handler:
-            def session_grants(self):
-                return set()
-
-            def session_grant_scopes(self):
-                return {}
+            def settled_grants(self):
+                return set(), {}
 
         state = PermissionState(full_access=enabled)
         handler = _Handler()
@@ -509,11 +506,8 @@ class TestTheHandoffIsAtomic:
             self.cancelled = threading.Event()
             self.calls = []
 
-        def session_grants(self):
-            return set()
-
-        def session_grant_scopes(self):
-            return {}
+        def settled_grants(self):
+            return set(), {}
 
         def resolve_tool_confirmation(self, **kwargs):
             self.calls.append(kwargs)
