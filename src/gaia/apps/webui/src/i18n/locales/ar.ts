@@ -2795,6 +2795,7 @@ const messages: Messages = {
     'prompt.email.none': 'لا أحد',
     'prompt.mcp.title': 'هل تسمح لـ GAIA باستخدام {server}؟',
     'prompt.mcp.ask': 'يحتاج GAIA إلى موافقتك قبل أن يشغّل {server} الأداة {tool}.',
+    'prompt.mcp.alwaysFrom': '{tool} من {server}',
     'prompt.outsideFolders': '{path} خارج مجلدات هذه المحادثة. السماح بذلك يتيح لـ GAIA استخدام هذا الملف لبقية المحادثة.',
     'prompt.needsOk': 'يحتاج GAIA إلى موافقتك قبل {tool}.',
     'prompt.trust.title': 'هل تثق بتعليمات هذا المجلد ومهاراته؟',

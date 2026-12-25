@@ -2797,6 +2797,7 @@ export const enMessages = {
     'prompt.email.none': 'None',
     'prompt.mcp.title': 'Let GAIA use {server}?',
     'prompt.mcp.ask': 'GAIA needs your OK before {server} runs {tool}.',
+    'prompt.mcp.alwaysFrom': '{tool} from {server}',
     'prompt.outsideFolders': "{path} is outside this chat's folders. Allowing this also lets GAIA use that file for the rest of the chat.",
     'prompt.needsOk': 'GAIA needs your OK before {tool}.',
     'prompt.trust.title': "Trust this folder's instructions and skills?",

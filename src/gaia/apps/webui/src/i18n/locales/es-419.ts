@@ -2545,6 +2545,7 @@ const messages: Messages = {
     'prompt.email.none': 'Nadie',
     'prompt.mcp.title': '¿Dejar que GAIA use {server}?',
     'prompt.mcp.ask': 'GAIA necesita tu aprobación antes de que {server} ejecute {tool}.',
+    'prompt.mcp.alwaysFrom': '{tool} de {server}',
     'prompt.needsOk': 'GAIA necesita tu aprobación antes de {tool}.',
     'prompt.trust.title': '¿Confiar en las instrucciones y skills de esta carpeta?',
     'prompt.trust.ask': 'GAIA pondría el CLAUDE.md, el AGENTS.md y las skills de esta carpeta en el prompt del modelo, ahora y cada vez que trabajes en ella.',
