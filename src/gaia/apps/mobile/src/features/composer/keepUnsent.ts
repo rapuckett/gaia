@@ -35,7 +35,7 @@ const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';
 
 function isUndecided(v: unknown): v is UndecidedSend {
     const s = v as Partial<UndecidedSend> | null;
-    return !!s && typeof s.id === 'number' && typeof s.text === 'string' && typeof s.at === 'string' && (s.known === null || Array.isArray(s.known)) && isReplaceFrom(s.replaceFrom);
+    return !!s && typeof s.id === 'number' && typeof s.text === 'string' && typeof s.at === 'string' && (s.known === null || Array.isArray(s.known)) && (s.fresh === undefined || typeof s.fresh === 'boolean') && isReplaceFrom(s.replaceFrom);
 }
 
 function undecidedFrom(saved: Record<string, unknown>): ByChat<UndecidedSend> {

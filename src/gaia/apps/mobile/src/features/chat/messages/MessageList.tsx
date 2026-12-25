@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { Platform, View } from 'react-native';
+import { Platform, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
@@ -14,9 +14,11 @@ import { findSaved, useChatActions, useMessages } from '@/data';
 import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
-import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
+import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme } from '@/ui';
+import { Fade } from '@/ui/layout/VScrollFade';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -74,11 +76,34 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
     return { laterTurns: 0, latest: index === 0 };
 }
 
+/** The running turn's own reply, already saved: the turn still shows it, so the transcript leaves it out until the turn ends. */
+function withoutLiveReply(messages: Message[], asked: ChatTurn['asked'], replyId: number | undefined): Message[] {
+    const at = asked ? messages.findLastIndex((m) => m.role === 'user' && !m.automation && m.id > asked.after && m.content.trim() === asked.text) : -1;
+    const isLive = (m: Message, i: number) => m.role === 'assistant' && !m.automation && (m.id === replyId || (at >= 0 && i > at));
+    return messages.some(isLive) ? messages.filter((m, i) => !isLive(m, i)) : messages;
+}
+
+const TOP_EDGE = { position: 'absolute', top: 0, start: 0, end: 0, height: SCROLL_FADE_WIDTH, pointerEvents: 'none' } as const;
+
+/** Whether older messages are hidden above an inverted list's top edge. */
+function useOlderAbove() {
+    const box = useRef({ content: 0, view: 0, offset: 0 });
+    const [olderAbove, setOlderAbove] = useState(false);
+    const measure = useCallback((part: Partial<typeof box.current>) => {
+        const { content, view, offset } = Object.assign(box.current, part);
+        setOlderAbove(view > 0 && content - view - offset > 1);
+    }, []);
+    return { olderAbove, measure };
+}
+
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
     const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
+    const { colors } = useTheme();
+    const { olderAbove, measure } = useOlderAbove();
+    const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y });
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation || parseScheduleRunMarker(m.content)).reverse(), [messages]);
@@ -194,7 +219,14 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 keyExtractor={(m) => String(m.id)}
                 renderItem={renderItem}
                 ListHeaderComponent={header}
-                onScroll={onScroll}
+                onScroll={(e) => {
+                    scrolled(e);
+                    onScroll(e);
+                }}
+                // Android can drop the last scroll event, which would leave the fade over the first message.
+                onScrollEndDrag={scrolled}
+                onMomentumScrollEnd={scrolled}
+                onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
                 windowSize={WINDOW_SIZE}
@@ -202,8 +234,15 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 maxToRenderPerBatch={BATCH_ROWS}
                 removeClippedSubviews={Platform.OS === 'android'}
                 onScrollToIndexFailed={onScrollToIndexFailed}
-                onContentSizeChange={onContentSizeChange}
+                onContentSizeChange={(width, height) => {
+                    measure({ content: height });
+                    onContentSizeChange(width, height);
+                }}
+                testID="transcript"
             />
+            <Presence show={olderAbove} style={TOP_EDGE}>
+                <Fade side="top" color={colors.bgPrimary} testID="transcript-fade" />
+            </Presence>
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>
     );
@@ -235,16 +274,18 @@ export const MessageList = memo(function MessageList({
     const { comparing } = useAnswerComparison(sessionId);
     const undecided = useUndecidedSends(sessionId);
     const saved = query.data?.messages;
+    const asked = useChatStreamStore((s) => s.turns[sessionId]?.asked);
+    const replyId = useChatStreamStore((s) => s.turns[sessionId]?.replyId);
     const messages = useMemo(() => {
-        const shown = saved ?? [];
+        const shown = status === 'idle' ? (saved ?? []) : withoutLiveReply(saved ?? [], asked, replyId);
         const missing = undecided.filter((s) => {
-            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known) }, shown);
+            const copy = findSaved({ text: s.text, known: s.known && new Set(s.known), fresh: s.fresh, at: s.at }, shown);
             // While it is still being sent, a copy that may be its own isn't shown twice.
             return !shown.some((m) => m.id === s.id) && !(copy && (copy.certain || status !== 'idle'));
         });
         if (!missing.length) return shown;
         return [...shown, ...missing.map((s): Message => ({ id: s.id, session_id: sessionId, role: 'user', content: s.text, created_at: s.at, rag_sources: null }))];
-    }, [saved, undecided, sessionId, status]);
+    }, [saved, undecided, sessionId, status, asked, replyId]);
     // A chat that never loaded still shows what was sent to it, also while it is read again.
     const onlySent = !saved && messages.length > 0 && query.errorUpdateCount > 0;
     const actions = useMemo(() => {
