@@ -42,6 +42,8 @@ it('keeps the file extension visible on a long name in the chat documents bar', 
     const { container } = render(<SessionDocsBar sessionId="sess-1" onDetachFailed={() => {}} />);
 
     const name = container.querySelector('.doc-pill-name');
-    expect(name?.textContent).toMatch(/…/);
-    expect(name?.textContent?.endsWith('.txt')).toBe(true);
+    // Cut by width with "…", so the extension sits in a tail that is never cut.
+    expect(name?.querySelector('.split-name-head')).toHaveAttribute('data-cut', 'name');
+    expect(name?.querySelector('.split-name-tail')?.textContent?.endsWith('.txt')).toBe(true);
+    expect(name?.textContent).toBe(LONG);
 });

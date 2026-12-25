@@ -8,6 +8,7 @@
  * edited and nothing runs until the user confirms.
  */
 
+import { SplitName } from '../SplitName';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CornerDownRight, FileDiff as FileDiffIcon, GitBranch, GitCommit, GitPullRequest, Loader2, Undo2, X } from 'lucide-react';
 import * as api from '../../services/api';
@@ -24,6 +25,7 @@ import { undoneText } from '../../utils/undoneText';
 import { untrackedWarning } from '../../utils/untrackedWork';
 import { DiffCard } from '../render/DiffCard';
 import { PanelSection } from './PanelSection';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
 import { isCodeFile } from './sessionFocus';
 import type { ChatFileChange, GitRepo, SessionChanges, SessionGit } from '../../types/sessionPanel';
@@ -166,7 +168,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
                     return (
                         <li key={f.path} className="sp-change">
                             <div className="sp-item-text">
-                                <span className="sp-item-name" dir="ltr" title={visibleName(f.path)}>{visibleName(baseName(f.path))}</span>
+                                <SplitName className="sp-item-name" name={visibleName(baseName(f.path))} title={visibleName(f.path)} />
                                 <span className="sp-meta">
                                     {t(CHANGE_LABEL[f.change])}
                                     {f.additions != null && <> · <span className="sp-add">+{f.additions}</span> <span className="sp-del">−{f.deletions}</span></>}
@@ -370,7 +372,11 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
     useFocusTrap(dialogRef, true);
     useDialogFocus(dialogRef, true);
 
+    const needs = useFormNeeds();
+    const titleNeed = needs.line('git-title', !title.trim());
+
     const run = async () => {
+        if (!needs.check([{ id: 'git-title', missing: !title.trim(), message: t('formNeed.commitTitle') }])) return;
         setRunning(true);
         setError(null);
         try {
@@ -413,8 +419,9 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
                     </p>
                     <label className="sp-field">
                         <span>{t(kind === 'commit' ? 'mobileApp.changes.git.summary' : 'mobileApp.changes.git.prTitleField')}</span>
-                        <input value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} />
+                        <input id="git-title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} {...needProps('git-title', titleNeed)} />
                     </label>
+                    <NeedLine id="git-title" message={titleNeed} />
                     <label className="sp-field">
                         <span>{t(kind === 'commit' ? 'mobileApp.changes.git.details' : 'mobileApp.changes.git.prBodyField')}</span>
                         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={7} disabled={running} />
@@ -431,7 +438,7 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
                 </div>
                 <div className="sp-picker-actions">
                     <button type="button" className="btn-secondary" onClick={onClose} disabled={running}>{t('sp.cancel')}</button>
-                    <button type="button" className="btn-primary" onClick={() => void run()} disabled={running || !title.trim()}>
+                    <button type="button" className="btn-primary" onClick={() => void run()} disabled={running}>
                         {running && <Loader2 size={13} className="spin" aria-hidden="true" />}
                         {kind === 'commit' ? t.plural('mobileApp.changes.git.commitGo', files.length) : t('mobileApp.changes.git.prGo')}
                     </button>

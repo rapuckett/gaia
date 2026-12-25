@@ -3,7 +3,7 @@
 
 import { getLocales } from 'expo-localization';
 
-import { LOCALES, ref } from '@webui/i18n/registry';
+import { LOCALES, ref, translateDraw, type MessageKey } from '@webui/i18n/registry';
 
 import { GaiaApiError, GaiaAuthError, GaiaNetworkError, GaiaTurnError } from '@/api/errors';
 
@@ -180,5 +180,24 @@ describe('a key a locale has not translated', () => {
         } finally {
             messages['setup.back'] = saved;
         }
+    });
+});
+
+describe('German soft hyphens on the phone', () => {
+    const anything = new Proxy({}, { get: (_, name) => (name === 'n' ? 1 : 'x') }) as Record<string, string | number>;
+
+    it('never reach t() or t.bare() for any key', () => {
+        const de = LOCALES.find((l) => l.meta.code === 'de')!;
+        const t = translator('de');
+        const kept = Object.keys(de.messages).filter((key) => {
+            const k = key as MessageKey;
+            return t(k, anything).includes('\u00AD') || t.bare(k, anything).includes('\u00AD');
+        });
+        expect(kept).toEqual([]);
+    });
+
+    it('still reach translateDraw, for drawing only', () => {
+        expect(translateDraw('de', 'settings.section.notifications')).toBe('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
+        expect(translator('de')('settings.section.notifications')).toBe('Benachrichtigungen');
     });
 });

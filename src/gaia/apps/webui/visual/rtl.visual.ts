@@ -198,6 +198,32 @@ const audit = async (page: Page): Promise<string[]> => {
         };
         const latin = /[A-Za-z]/;
         const arabic = /[\u0600-\u06ff]/;
+        // A wrapped block's longest line stops short of the edge by up to the first word that moved down.
+        const wrapRoom = (root: Element) => {
+            let top: number | null = null;
+            let left = Infinity;
+            let right = -Infinity;
+            const chars = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = chars.nextNode(); node; node = chars.nextNode()) {
+                const own = node.textContent ?? '';
+                for (let i = 0; i < own.length; i++) {
+                    const range = document.createRange();
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const r = range.getBoundingClientRect();
+                    if (!r.width) continue;
+                    if (top === null) top = r.top;
+                    if (r.top < top + 4) continue;
+                    if (/\s/.test(own[i])) {
+                        if (right > left) return right - left;
+                        continue;
+                    }
+                    left = Math.min(left, r.left);
+                    right = Math.max(right, r.right);
+                }
+            }
+            return right > left ? right - left : 0;
+        };
 
         if (document.documentElement.scrollWidth > innerWidth) problems.push('the page scrolls sideways');
 
@@ -254,8 +280,9 @@ const audit = async (page: Page): Promise<string[]> => {
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
-            if (cut && box.width < 40) {
-                problems.push(`text squeezed to ${Math.round(box.width)}px: ${label(el)}`);
+            const seenWidth = el.classList.contains('split-name-head') ? el.parentElement!.getBoundingClientRect().width : box.width;
+            if (cut && seenWidth < 40) {
+                problems.push(`text squeezed to ${Math.round(seenWidth)}px: ${label(el)}`);
             }
 
             // An English name cut off in rtl keeps its end and loses its start.
@@ -270,7 +297,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = box.right - range.getBoundingClientRect().right;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Latin text sits ${Math.round(gap)}px off the right edge: ${label(el)}`);
                 }
             }
@@ -282,7 +309,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = range.getBoundingClientRect().left - box.left;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Arabic text sits ${Math.round(gap)}px off the left edge: ${label(el)}`);
                 }
             }
@@ -487,7 +514,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (node.parentElement?.closest('.md-p, .md-li') !== block || node.parentElement.closest('math')) continue;
-                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error');
+                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error, .attachment-link');
                 for (let i = 0; i < (node.textContent ?? '').length; i++) {
                     const range = document.createRange();
                     range.setStart(node, i);
@@ -1870,8 +1897,8 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withSentLongAttachment);
         const link = page.locator('.msg-user .attachment-link');
         await expect(link).toBeVisible();
-        // Shortened as the composer chip shortens it, never the whole name.
-        expect((await link.textContent())!.length).toBeLessThanOrEqual(33);
+        // Cut in the middle with "…" by width, so the extension is a part of its own that is never cut.
+        await expect(link.locator('.split-name-tail')).toHaveText(/\.\w+$/);
         await link.scrollIntoViewIfNeeded();
         const oneLine = async () => {
             const boxes = await page.evaluate(() => {
@@ -2136,7 +2163,7 @@ for (const locale of ['ar', 'en']) {
             // The closed sidebar drawer waits off screen at phone width; judge the menu.
             const menuProblems = (await audit(page)).filter((p) => !p.startsWith('popover opens scrolled') && (width > 500 || /popover|model|composer|scrolls sideways/.test(p)));
             expect(menuProblems).toEqual([]);
-            // A long Latin name keeps its first letter; the fade takes its right end, in either UI direction.
+            // A menu label wraps rather than being cut, and a long Latin name keeps its first letter in either UI direction.
             const name = menu.locator('.popover-item-title.is-model').filter({ hasText: 'Qwen3-4B-Instruct-2507' });
             const cut = await name.evaluate((el) => {
                 const box = el.getBoundingClientRect();
@@ -2145,11 +2172,12 @@ for (const locale of ['ar', 'en']) {
                 range.setEnd(el.firstChild as Node, 1);
                 const first = range.getBoundingClientRect();
                 const mask = getComputedStyle(el).maskImage;
-                return { overflows: el.scrollWidth > el.clientWidth, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
+                return { overflows: el.scrollWidth > el.clientWidth + 1, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
             });
             expect(cut.direction).toBe('ltr');
             expect(cut.firstLeft).toBeGreaterThanOrEqual(0);
-            expect(cut.mask).toContain('to right');
+            expect(cut.overflows, 'a menu label is cut instead of wrapping').toBe(false);
+            expect(cut.mask).toBe('none');
         });
     }
 }
@@ -2513,7 +2541,7 @@ const PROVIDER_OFFLINE = 'Fireworks AI could not be reached, because this PC loo
 const PROVIDER_OFFLINE_IN: Record<string, RegExp> = { en: /this PC looks offline/, de: /offline zu sein scheint/, ar: /يبدو غير متصل/ };
 const PROVIDER_FAILED = "Fireworks AI's connection failed: Out of memory.";
 const PROVIDER_FAILED_IN: Record<string, RegExp> = {
-    en: /connection failed: Out of memory\./, de: /Verbindungsfehler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
+    en: /connection failed: Out of memory\./, de: /Ver\u00AD?bin\u00AD?dungs\u00AD?feh\u00AD?ler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
 };
 const DROPPED_ANSWER = 'Rivers shape the land they cross. They carve valleys and carry silt to the sea.';
 
@@ -2944,6 +2972,40 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
             expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         });
     }
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`an answer written in Arabic keeps one reading measure for text and table (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => R.withAnswer(p, R.ARABIC_LONG, 'قارن عروض مضخات التدفئة'), 'dark');
+        const content = page.locator('.msg-assistant .md-content');
+        await expect(content.locator('.md-table-wrap')).toBeVisible();
+        const m = await content.evaluate((el) => {
+            const p = el.querySelector<HTMLElement>('.md-p')!;
+            const lines = new Map<number, number>();
+            const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                const text = n as Text;
+                for (let i = 0; i < text.length; i++) {
+                    const r = document.createRange();
+                    r.setStart(text, i);
+                    r.setEnd(text, i + 1);
+                    const box = r.getClientRects()[0];
+                    if (box) lines.set(Math.round(box.top), (lines.get(Math.round(box.top)) ?? 0) + 1);
+                }
+            }
+            return {
+                paragraph: p.getBoundingClientRect().width,
+                table: el.querySelector('.md-table-wrap')!.getBoundingClientRect().width,
+                lines: [...lines.values()],
+            };
+        });
+        expect(m.lines.length, 'the paragraph should wrap over several lines').toBeGreaterThanOrEqual(3);
+        // Slack of 5: the Mac's Arabic face sets a few more characters per line than nzxt's.
+        expect(Math.max(...m.lines), `a line runs past about 80 characters: ${m.lines}`).toBeLessThanOrEqual(85);
+        expect(Math.abs(m.table - m.paragraph), 'the table does not start as wide as the paragraph').toBeLessThanOrEqual(1);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `arabic-answer-${locale}`);
+    });
 }
 
 /** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
@@ -5558,17 +5620,23 @@ test('a long folder path stays on its row and gives way to the folder name', asy
     const el = page.locator('.sp-item-path', { hasText: 'h-r6' });
     await expect(el).toBeVisible();
     const layout = await el.evaluate((node) => {
-        const text = document.createRange();
-        text.selectNodeContents(node);
+        const rects: DOMRect[] = [];
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            rects.push(...range.getClientRects());
+        }
         const name = node.parentElement!.querySelector('.sp-item-name')!;
         return {
-            lines: new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size,
-            clipped: node.scrollWidth > node.clientWidth,
+            lines: new Set(rects.map((r) => Math.round(r.top))).size,
+            tops: rects.map((r) => [Math.round(r.top), Math.round(r.left), Math.round(r.width)].join(':')).join(' '),
+            clipped: (node.querySelector('.split-name-head') ?? node).scrollWidth > (node.querySelector('.split-name-head') ?? node).clientWidth,
             nameCut: name.scrollWidth > name.clientWidth + 1,
             sameRow: Math.abs(name.getBoundingClientRect().top - node.getBoundingClientRect().top) < 6,
         };
     });
-    expect(layout.lines, 'the path wraps onto a second line').toBe(1);
+    expect(layout.lines, `the path wraps onto a second line: ${layout.tops}`).toBe(1);
     expect(layout.clipped, 'the path should be long enough to be cut short').toBe(true);
     expect(layout.nameCut, 'the folder name is cut instead of the path').toBe(false);
     expect(layout.sameRow, 'the path dropped below its name').toBe(true);
@@ -13798,8 +13866,8 @@ const INDEXED_MANUAL = {
     indexing_status: 'complete',
 };
 
-const COPY_NOTICE = 'plant_manual.md is outside the folders your documents are read from, so your documents hold a copy '
-    + 'of it. Changes to D:\\gtest\\plant_manual.md won\'t reach the copy.';
+// The backend sends the notice as a key and params (agent_documents.py); the app words it in the chosen language.
+const COPY_NOTICE_PARAMS = { name: 'plant_manual.md', path: 'D:\\gtest\\plant_manual.md' };
 const INDEX_REQUEST = 'Add D:\\gtest\\plant_manual.md to my documents';
 const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 
@@ -13807,7 +13875,7 @@ const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 const INDEXED_OUTSIDE = [
     { type: 'tool_start', tool: 'index_document', detail: '', narration: '' },
     { type: 'tool_result', summary: 'Indexed plant_manual.md (3 chunks)', success: true },
-    { type: 'status', status: 'warning', message: COPY_NOTICE },
+    { type: 'status', status: 'warning', key: 'library.copied', params: COPY_NOTICE_PARAMS },
     { type: 'chunk', content: INDEX_ANSWER },
     { type: 'done', message_id: 4, content: INDEX_ANSWER, documents_added: [INDEXED_MANUAL] },
 ];
@@ -13821,6 +13889,7 @@ const SAVED_AFTER_INDEXING = {
             id: 4, session_id: ANSWER_SESSION, role: 'assistant', content: INDEX_ANSWER, created_at: NOW.toISOString(), rag_sources: null,
             agent_steps: [
                 { id: 1, type: 'tool', label: 'Using tool', tool: 'index_document', result: 'Indexed plant_manual.md (3 chunks)', active: false, success: true, latencyMs: 900 },
+                { id: 2, type: 'status', label: 'copied', key: 'library.copied', params: COPY_NOTICE_PARAMS, active: false, success: false },
             ],
         },
     ],
@@ -13836,6 +13905,21 @@ for (const locale of ['ar', 'en']) {
         await page.keyboard.press('Enter');
         await expect(page.locator('.doc-pill-name')).toHaveText('plant_manual.md');
         await expect(page.getByText(INDEX_ANSWER)).toBeVisible();
+        const notice = page.locator('.flow-warning', { hasText: 'plant_manual.md' });
+        await expect(notice).toBeVisible();
+        if (locale === 'en') await expect(notice).toContainText('is outside the folders your documents are read from');
+        else await expect(notice, 'the notice is not led by the Arabic sentence').toContainText('خارج المجلدات التي تُقرأ منها مستنداتك');
+        // The icon sits at the start of the first line, not alone above the text.
+        const place = await notice.evaluate((el) => {
+            const icon = el.querySelector('svg')!.getBoundingClientRect();
+            const text = el.querySelector(':scope > span')!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const first = range.getClientRects()[0];
+            return { iconTop: icon.top, iconBottom: icon.bottom, lineTop: first.top, lineBottom: first.bottom, rows: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size };
+        });
+        expect(place.iconTop, 'the icon starts above the first line').toBeGreaterThanOrEqual(place.lineTop - 3);
+        expect(place.iconBottom, 'the icon sits below the first line').toBeLessThanOrEqual(place.lineBottom + 3);
         expect(await audit(page)).toEqual([]);
         await shot(page, `agent-indexed-document-${locale}`);
     });
@@ -15276,7 +15360,7 @@ const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread rec
 
 for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
     for (const width of [320, 390]) {
-        test(`a long chat title fades out at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
+        test(`a long chat title ends in "…" at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
             await page.setViewportSize({ width, height: 700 });
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await p.route('**/api/sessions?*', async (route) => {
@@ -15294,17 +15378,14 @@ for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as 
                 return {
                     cut: el.scrollWidth > el.clientWidth + 1,
                     mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
-                    dir: style.direction,
+                    ellipsis: style.textOverflow,
                     insideHeader: box.left >= header.left - 1 && box.right <= header.right + 1,
                 };
             });
             expect(seen.cut, 'the fixture title must overflow').toBe(true);
             expect(seen.insideHeader, 'the title runs past the header').toBe(true);
-            expect(seen.mask, 'a cut title fades').not.toBe('none');
-            expect(seen.mask, 'the fade is at the end the text is cut').toMatch(seen.dir === 'rtl' ? /to left|270deg/ : /to right|90deg/);
-            // As long as the drawer rows' fade (2.5em), so the last visible letters are clearly dimmed.
-            const fade = Number(/calc\(100% - ([\d.]+)px\)/.exec(seen.mask)?.[1] ?? 0);
-            expect(fade, `the fade is ${fade}px, a hard-looking cut`).toBeGreaterThanOrEqual(32);
+            expect(seen.ellipsis, 'a cut title ends in "…"').toBe('ellipsis');
+            expect(seen.mask, 'a cut name has no fade').toBe('none');
             await shot(page, `chat-title-${locale}-${script}-${width}`);
         });
     }
@@ -18586,7 +18667,9 @@ for (const locale of ['en', 'ar'] as const) {
         const search = page.locator('.fb-search-btn');
         await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /اكتب شيئًا للبحث/ : 'Type something to search');
         await expect(search).toHaveAttribute('title', /.+/);
-        await expect(search).toBeDisabled();
+        // Empty, it still takes the tap (it focuses the box) but reads as unavailable.
+        expect(await search.evaluate((el) => (el as HTMLButtonElement).disabled), 'the button itself is not disabled').toBe(false);
+        await expect(search).toHaveAttribute('aria-disabled', 'true');
         const [btn, box, input] = await Promise.all([search.boundingBox(), page.locator('.fb-search-input-wrap').boundingBox(), page.locator('.fb-search-input').boundingBox()]);
         expect(btn!.width, 'the Search icon is not 44 px wide').toBeGreaterThanOrEqual(43.5);
         expect(btn!.height, 'the Search icon is not 44 px tall').toBeGreaterThanOrEqual(43.5);
@@ -19175,7 +19258,10 @@ test('1440 px: the switch, message action and composer chip keep their desktop b
     await expect(page.locator('.msg-action-btn').first()).toBeAttached();
     // Measured on integration before this change.
     expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
-    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    // Subpixel text layout: the chip is 57.8 px wide on macOS fonts.
+    const [chipWidth, chipHeight] = await size('.composer-chip');
+    expect(Math.abs(chipWidth - DESKTOP_CHIP_WIDTH)).toBeLessThanOrEqual(0.5);
+    expect(chipHeight).toBe(28);
     await shot(page, 'cover390c/desktop-1440-en-chat');
     await page.getByRole('button', { name: /Settings/ }).first().click();
     await openSection(page.getByRole('dialog'), 'privacy');
@@ -19211,3 +19297,491 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
     }
 });
+
+/** The cut names matching `selector`: whether the box is cut, what ends the cut, and whether a fade is left on it. */
+const cutNames = (page: Page, selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el);
+    return {
+        mark: el.getAttribute('data-cut'),
+        cut: el.scrollWidth > el.clientWidth + 1,
+        ellipsis: style.textOverflow,
+        fade: style.animationName,
+        tail: el.nextElementSibling?.classList.contains('split-name-tail') ? el.nextElementSibling.textContent : null,
+    };
+}));
+
+const LONG_NAME = 'quarterly-business-review-recording-with-the-whole-planning-team-and-all-guests';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: a long chat title ends in "…" in the drawer and the header, and an attachment keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const title = `${LONG_NAME} notes`;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withThread(p);
+            await p.route((url) => url.pathname === '/api/sessions', (route) => (route.request().method() === 'GET'
+                ? route.fulfill({ json: { sessions: SESSIONS.map((s) => (s.id === ANSWER_SESSION ? { ...s, title } : s)), total: SESSIONS.length } })
+                : route.fallback()));
+            await p.route((url) => url.pathname === '/api/files/upload-media', (route) => route.fulfill({
+                json: { filename: 'r.mp4', original_name: `${LONG_NAME}.mp4`, url: '/api/files/uploads/r.mp4', size: 5, content_type: 'video/mp4', is_image: false },
+            }));
+        }, 'dark');
+        const header = page.locator('.task-title span');
+        await expect(header).toBeVisible();
+        expect(await cutNames(page, '.task-title span')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await page.locator('input[type="file"]').first().setInputFiles({ name: `${LONG_NAME}.mp4`, mimeType: 'video/mp4', buffer: Buffer.from('media') });
+        await expect(page.locator('.composer-attachment-state:not([role="alert"])')).toBeVisible();
+        const [attachment] = await cutNames(page, '.composer-attachment-name .split-name-head');
+        expect([attachment.mark, attachment.cut, attachment.ellipsis, attachment.fade]).toEqual(['name', true, 'ellipsis', 'none']);
+        expect(attachment.tail).toMatch(/\.mp4$/);
+        await expect(page.locator('.composer-attachment-name .split-name-tail')).toBeInViewport({ ratio: 0.99 });
+        await shot(page, `names-ellipsis/chat-title-attachment-${locale}`);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect.poll(async () => (await page.locator('.sb-row-title').first().boundingBox())?.width ?? 0).toBeGreaterThan(100);
+        expect(await cutNames(page, '.sb-row-title')).toContainEqual({ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null });
+        await shot(page, `names-ellipsis/drawer-long-title-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a file browser entry keeps its extension and a long folder name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [
+                        { name: `${LONG_NAME}.pdf`, path: `C:\\Users\\me\\Documents\\${LONG_NAME}.pdf`, type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
+                        { name: LONG_NAME, path: `C:\\Users\\me\\Documents\\${LONG_NAME}`, type: 'folder', size: 0, extension: '', modified: OLD_FILE.at },
+                        { name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
+                    ],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        await expect(page.locator('.fb-entry-name').first()).toBeVisible();
+        const names = await cutNames(page, '.fb-entry-name .split-name-head');
+        expect(names.slice(0, 2).map((n) => [n.mark, n.cut, n.ellipsis, n.fade])).toEqual([['name', true, 'ellipsis', 'none'], ['name', true, 'ellipsis', 'none']]);
+        expect(names[0].tail).toMatch(/\.pdf$/);
+        // A short name is split too, so its extension stays.
+        expect(names[2].tail).toMatch(/\.pdf$/);
+        await expect(page.locator('.fb-entry-name .split-name-tail').first()).toBeInViewport({ ratio: 0.99 });
+        // The cut is the single "…" (text-overflow: ellipsis), never three dots typed into the name.
+        expect(await page.locator('.fb-entry-name').evaluateAll((els) => els.map((el) => el.textContent?.includes('...')))).not.toContain(true);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await shot(page, `names-ellipsis/file-browser-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a long schedule name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, name: `${LONG_NAME} morning brief` }]), 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        await expect(page.locator('.schedule-card-name').first()).toBeVisible();
+        expect(await cutNames(page, '.schedule-card-name')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await shot(page, `names-ellipsis/schedule-card-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`320 px: a short file name still keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        const tail = page.locator('.fb-entry-name .split-name-tail').first();
+        await expect(tail).toHaveText(/\.pdf$/);
+        await expect(tail).toBeInViewport({ ratio: 0.99 });
+        // The row's own box doesn't clip the tail, and the head keeps room for its "…".
+        expect(await page.locator('.fb-entry-name').first().evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const t = el.querySelector('.split-name-tail')!.getBoundingClientRect();
+            return { clipped: t.left < box.left - 1 || t.right > box.right + 1, head: el.querySelector('.split-name-head')!.getBoundingClientRect().width };
+        })).toMatchObject({ clipped: false });
+        expect((await page.locator('.fb-entry-name .split-name-head').first().boundingBox())!.width).toBeGreaterThanOrEqual(10);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await shot(page, `names-ellipsis/short-name-320-${locale}`);
+    });
+}
+
+/** Line breaks that cut a word: the text before the break must end in a space, a hyphen, a soft hyphen or punctuation. */
+const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
+    page.locator(scope).evaluateAll((roots) => {
+        const okBefore = /[\s\-\u00AD\u2010\u2011\u2013\u2014.,;:!?()\[\]\/\u2026\u2022\u00B7|&+\\]/;
+        const cuts: string[] = [];
+        const seen = new Set<Node>();
+        for (const root of roots) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const el = node.parentElement;
+                if (!el || seen.has(node) || !el.checkVisibility()) continue;
+                if (el.closest('code, pre, kbd, samp, [data-cut="name"], [translate="no"], input, textarea, svg')) continue;
+                const text = node.textContent ?? '';
+                if (text.trim().length < 2) continue;
+                seen.add(node);
+                let prev: { ch: string; i: number; top: number; bottom: number } | undefined;
+                const range = document.createRange();
+                for (let i = 0; i < text.length; i++) {
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    // A hyphenated break gives the next letter a second rect, the hyphen's, first: the last rect is the letter itself.
+                    const rect = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).pop();
+                    if (!rect) continue;
+                    const word = text.slice(text.lastIndexOf(' ', i) + 1).split(/\s/)[0];
+                    if (prev && (/^[a-z0-9]+([._-][a-z0-9]+)+$/.test(word) || /[\/\\]/.test(word))) { prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom }; continue; }
+                    if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text.slice(prev.i + 1, i + 1))) {
+                        cuts.push(`${text.slice(Math.max(0, prev.i - 12), prev.i + 1)}|${text.slice(i, i + 12)}`.replace(/\u00AD/g, '~'));
+                    }
+                    prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom };
+                }
+            }
+        }
+        return cuts;
+    });
+
+for (const width of [320, 390]) {
+    test(`no German label breaks a word without a hyphen: Settings (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, '', 'de', async (p) => {
+            await withSettingsPanes(p);
+            await withConnectors(p);
+            await withDiscord(p, DISCORD_STATES.connected);
+            await p.route((url) => url.pathname === '/api/spending', (route) => route.fulfill({ json: MONTH_SPENDING }));
+            await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
+        }, 'dark');
+        await page.keyboard.press('Control+,');
+        const dialog = page.getByRole('dialog');
+        const nav = dialog.locator('.settings-nav');
+        await expect(nav).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+        await nextFrames(page);
+        const cuts: string[] = [];
+        cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')));
+        await shot(page, `de-hyphens-settings-nav-${width}`);
+        const sections = await nav.locator('[data-section]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section')!));
+        expect(sections.length).toBeGreaterThan(2);
+        for (const section of sections) {
+            const back = dialog.locator('.settings-back');
+            while (await back.isVisible()) await back.click();
+            await nav.locator(`[data-section="${section}"]`).click();
+            await nextFrames(page);
+            cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}: ${c}`));
+            if (['general', 'notifications', 'permissions', 'memory'].includes(section)) await shot(page, `de-hyphens-settings-${section}-${width}`);
+            const rows = await dialog.locator('[data-link]').evaluateAll((els) => els.map((el) => el.getAttribute('data-link')!));
+            for (const row of rows) {
+                await dialog.locator(`[data-link="${row}"]`).first().click();
+                await nextFrames(page);
+                if (!(await back.isVisible())) continue;
+                cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}/${row}: ${c}`));
+                await back.click();
+                await nextFrames(page);
+            }
+        }
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: setup (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openFailedSetup(page, 'de');
+        await nextFrames(page);
+        expect(await unhyphenatedBreaks(page, 'body'), 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: sidebar and composer (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, `#${ANSWER_SESSION}`, 'de', undefined, 'dark');
+        await expect(page.locator('main .composer-chip').first()).toBeVisible();
+        await nextFrames(page);
+        const cuts = [...(await unhyphenatedBreaks(page, 'main .composer-chip, main .composer-row'))];
+        await page.locator('.sidebar-toggle').first().click();
+        await nextFrames(page);
+        cuts.push(...(await unhyphenatedBreaks(page, '.sb')));
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+}
+
+test('the German hyphen rule flags a word cut without a hyphen and accepts a soft hyphen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 600 });
+    await open(page, '', 'de', undefined, 'dark');
+    const probe = (text: string) => page.evaluate((t) => {
+        document.querySelector('#hyphen-probe')?.remove();
+        const el = document.createElement('p');
+        el.id = 'hyphen-probe';
+        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:100px;overflow-wrap:anywhere;font-size:16px';
+        el.textContent = t;
+        document.body.append(el);
+    }, text);
+    await probe('Benachrichtigungen Benachrichtigungen');
+    expect((await unhyphenatedBreaks(page, '#hyphen-probe')).length, 'a cut word is reported').toBeGreaterThan(0);
+    await probe('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
+    expect(await unhyphenatedBreaks(page, '#hyphen-probe'), 'a soft hyphen is a valid break').toEqual([]);
+});
+
+/** Holds the 4 s timer that clears a reason, so a slow runner can't lose the line mid-check; `fireTapReason` runs it. */
+async function holdTapReason(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const w = window as unknown as { __held: Array<() => void>; __fireTapReason: () => void };
+        const real = window.setTimeout.bind(window);
+        w.__held = [];
+        window.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+            if (ms === 4000 && typeof fn === 'function') { w.__held.push(fn); return 0; }
+            return real(fn, ms, ...rest);
+        }) as typeof window.setTimeout;
+        w.__fireTapReason = () => w.__held.splice(0).forEach((f) => f());
+    });
+}
+const fireTapReason = (page: Page) => page.evaluate(() => (window as unknown as { __fireTapReason: () => void }).__fireTapReason());
+
+/** A tap that can't act answers with a line that is whole on screen, clear of its neighbors, and gone after about 5 s. */
+async function expectReasonLine(line: Locator, within: Locator, width: number): Promise<void> {
+    await expect(line).toBeVisible();
+    await line.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+    await insideScreen(line, width);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the line is not cut off').toBe(true);
+    const box = (await line.boundingBox())!;
+    const clash = await within.evaluate((root, mine) => {
+        const overlaps = (a: DOMRect) => a.left < mine.x + mine.width && a.right > mine.x && a.top < mine.y + mine.height - 1 && a.bottom > mine.y + 1;
+        return [...root.querySelectorAll('button, input, textarea, select')]
+            .filter((el) => (el as HTMLElement).offsetParent !== null && overlaps(el.getBoundingClientRect()))
+            .map((el) => `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 30)}`);
+    }, box);
+    expect(clash, 'the line sits on no control').toEqual([]);
+}
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps 1225: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Send on an unchanged edit', async ({ page }) => {
+                await holdTapReason(page);
+                await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+                await expect(page.getByText('Action items from Aug 28')).toBeVisible();
+                await page.locator('textarea').first().focus();
+                await page.keyboard.press('ArrowUp');
+                const editor = page.locator('.msg-edit-input');
+                await expect(editor).toBeFocused();
+                const edit = page.locator('.msg-edit');
+                // Playwright treats aria-disabled as not enabled; a person can tap it, so force the click.
+                await settled(edit.locator('.msg-edit-actions .btn-primary'));
+                await edit.locator('.msg-edit-actions .btn-primary').click({ force: true });
+                const line = edit.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
+                await expectReasonLine(line, edit, width);
+                await shot(page, `silent-taps-1225/edit-unchanged-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('Commit with an empty title', async ({ page }) => {
+                await withPanelOpen(page);
+                await open(page, `#${ANSWER_SESSION}`, locale, withCodingPanel, 'dark');
+                if (await page.locator('.session-panel').count() === 0) await page.locator('.sp-toggle').first().click();
+                await page.locator('.session-panel [data-section="changes"] .sp-action', { hasText: /commit/i }).first().click();
+                const dialog = page.locator('.sp-git-dialog');
+                const title = dialog.locator('#git-title');
+                await title.fill('');
+                await dialog.locator('.sp-picker-actions .btn-primary').click();
+                await expect(title).toBeFocused();
+                await expect(title).toHaveAttribute('aria-invalid', 'true');
+                const line = dialog.locator('#git-title-need');
+                await expect(line).toContainText(locale === 'ar' ? 'أضف عنوانًا أولًا.' : 'Add a title first.');
+                await expectReasonLine(line, dialog, width);
+                await shot(page, `silent-taps-1225/commit-no-title-${locale}-${width}`);
+            });
+
+            test('Reset chat model when nothing is customized', async ({ page }) => {
+                await holdTapReason(page);
+                await openModelPage(page, locale, { theme: 'dark' });
+                const card = page.locator('.run-mode-card[data-run-mode="local"]');
+                await settled(card.locator('.run-mode-card-actions .btn-secondary').last());
+                await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
+                const line = card.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
+                await expectReasonLine(line, card, width);
+                await shot(page, `silent-taps-1225/reset-default-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('Edit on a hidden memory reveals it and opens the editor', async ({ page }) => {
+                await openMemory(page, locale, {}, 'dark');
+                await memoryTab(page, /Advanced|متقدم/);
+                const row = page.locator('.mem-knowledge-table tbody tr').filter({ has: page.locator('.mem-about-link') }).first();
+                await expect(row).toBeVisible();
+                await row.locator('.mem-row-action-btn').first().click();
+                const form = page.locator('.mem-inline-form');
+                await expect(form).toBeVisible();
+                await expect(form.locator('textarea')).toHaveValue('Bank PIN hint');
+                await expect(row.locator('.mem-about-link')).toHaveCount(0);
+                await form.scrollIntoViewIfNeeded();
+                await insideScreen(form, width);
+                await shot(page, `silent-taps-1225/edit-hidden-memory-${locale}-${width}`);
+            });
+        });
+    }
+}
+
+const openSidebarIfShut = async (page: Page) => {
+    const toggle = page.getByRole('button', { name: /Open sidebar/ });
+    if (await toggle.isVisible()) await toggle.click();
+};
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps b2: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Edit on a schedule that is running', async ({ page }) => {
+                await holdTapReason(page);
+                await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, running: true }]), 'dark');
+                await openSidebarIfShut(page);
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled/ }).click();
+                const card = page.locator('.schedule-card').first();
+                const edit = card.locator('.schedule-card-actions .btn-sm[aria-disabled="true"]');
+                await expect(edit).toHaveCount(1);
+                await settled(edit);
+                await edit.click({ force: true });
+                const line = card.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'يمكنك تعديل هذه المهمة المجدولة عند انتهاء هذا التشغيل.' : 'You can edit this schedule when this run ends.');
+                await expectReasonLine(line, card, width);
+                await shot(page, `silent-taps-b2/schedule-running-${locale}-${width}`);
+                if (locale === 'ar') {
+                    // Only the Arabic line is amber; its English gloss keeps the shared gray.
+                    const colors = await line.evaluate((el) => {
+                        const gloss = el.querySelector('.i18n-gloss');
+                        const probe = document.createElement('p');
+                        probe.style.color = 'var(--text-secondary)';
+                        probe.innerHTML = '<small class="i18n-gloss">gloss</small>';
+                        el.parentElement!.appendChild(probe);
+                        const shared = getComputedStyle(probe.firstElementChild!).color;
+                        probe.remove();
+                        return { line: getComputedStyle(el).color, gloss: gloss ? getComputedStyle(gloss).color : null, shared };
+                    });
+                    expect(colors.gloss, 'the reason has an English gloss').not.toBeNull();
+                    expect(colors.gloss, 'the gloss is not the amber of the line').not.toBe(colors.line);
+                    expect(colors.gloss, 'the gloss is the shared gloss gray').toBe(colors.shared);
+                    await shot(page, `silent-taps-b2/gloss-gray-under-amber-ar-${width}`);
+                }
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('A file preview that fails', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withOldFile(p);
+                    await p.route('**/api/files/browse**', (route) => route.fulfill({
+                        json: {
+                            current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                            entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                        },
+                    }));
+                    await p.route('**/api/files/preview**', (route) => route.fulfill({ status: 500, json: { detail: 'unreadable' } }));
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+                await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+                await expect(page.locator('.fb-entry-name').first()).toBeVisible();
+                await page.locator('.fb-entry').first().hover();
+                await page.locator('.fb-entry-preview-btn').first().click();
+                const pane = page.locator('.fb-preview.is-failed');
+                const line = pane.locator('.fb-preview-failed p');
+                await expect(line).toContainText(locale === 'ar' ? 'تعذّر على GAIA عرض هذا الملف.' : "GAIA couldn't show this file.");
+                await expectReasonLine(line, pane, width);
+                await expect(pane.getByRole('button', { name: /Retry|إعادة المحاولة/ })).toBeVisible();
+                await insideScreen(pane.getByRole('button', { name: /Retry|إعادة المحاولة/ }), width);
+                const red = await line.evaluate((el) => getComputedStyle(el).backgroundColor);
+                expect(red, 'a muted line, not a red banner').toBe('rgba(0, 0, 0, 0)');
+                await shot(page, `silent-taps-b2/preview-failed-${locale}-${width}`);
+            });
+
+            test('Connect to another server with no address', async ({ page }) => {
+                const s = scene('check-found');
+                await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+                await s.reach(page);
+                const other = page.locator('.setup-other-server').first();
+                await other.scrollIntoViewIfNeeded();
+                await other.locator('.setup-log-toggle').click();
+                const form = page.locator('#setup-other-server');
+                await form.locator('button[type="submit"]').click();
+                const address = form.locator('#setup-other-url');
+                await expect(address).toBeFocused();
+                await expect(address).toHaveAttribute('aria-invalid', 'true');
+                const line = form.locator('#setup-other-url-need');
+                await expect(line).toContainText(locale === 'ar' ? 'اكتب عنوان' : "Type the model server's address");
+                await expectReasonLine(line, form, width);
+                // Focusing the field must not push the page sideways: the field and its button stay in the screen.
+                await insideScreen(address, width);
+                await insideScreen(form.locator('button[type="submit"]'), width);
+                await shot(page, `silent-taps-b2/server-address-${locale}-${width}`);
+            });
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    test.describe(`silent taps b2: the memory editor (${locale})`, () => {
+        const LONG = locale === 'ar'
+            ? 'يفضّل المستخدم أن تبدأ كل إجابة بالأرقام أولًا ثم تأتي الشروح القصيرة بعدها، وأن تُكتب التواريخ بالتقويم الميلادي دائمًا، وألا تُرسل إليه أي رسالة قبل الثامنة صباحًا.'
+            : 'Prefers every answer to lead with the numbers, followed by a short explanation, with dates written day first, and no messages before eight in the morning on weekdays.';
+
+        test('at 390 each label sits above a full-width field', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await openMemory(page, locale, {}, 'dark');
+            await memoryTab(page, /Advanced|متقدم/);
+            await page.locator('.mem-knowledge-table tbody tr', { hasText: locale === 'ar' ? 'يفضّل' : 'Lives in Calgary' }).locator('.mem-row-action-btn').first().click();
+            const form = page.locator('.mem-inline-form');
+            await expect(form).toBeVisible();
+            await form.locator('textarea').fill(LONG);
+            await form.scrollIntoViewIfNeeded();
+            const card = (await form.boundingBox())!;
+            expect(card.x).toBeGreaterThanOrEqual(0);
+            expect(card.x + card.width).toBeLessThanOrEqual(390);
+            const rows = await form.locator('.mem-inline-form-row').evaluateAll((els) => els.map((row) => {
+                const label = row.querySelector(':scope > label')!.getBoundingClientRect();
+                const field = row.querySelector('input:not([type="checkbox"]), select, textarea')?.getBoundingClientRect() ?? null;
+                const hint = row.querySelector('.mem-inline-form-check');
+                return { label: label.toJSON(), field: field?.toJSON() ?? null, hint: hint ? { ...hint.getBoundingClientRect().toJSON(), lines: Math.round(hint.getBoundingClientRect().height / parseFloat(getComputedStyle(hint).lineHeight === 'normal' ? '16' : getComputedStyle(hint).lineHeight)) } : null };
+            }));
+            expect(rows.length).toBeGreaterThanOrEqual(7);
+            for (const row of rows) {
+                if (row.field) {
+                    expect(row.field.left, 'a field starts inside the card').toBeGreaterThanOrEqual(card.x);
+                    expect(row.field.right, 'a field ends inside the card').toBeLessThanOrEqual(card.x + card.width);
+                    expect(row.field.right, 'a field is inside the screen').toBeLessThanOrEqual(390);
+                    expect(row.field.left, 'a field is inside the screen').toBeGreaterThanOrEqual(0);
+                    expect(row.label.bottom, 'the label is above its field').toBeLessThanOrEqual(row.field.top + 1);
+                }
+            }
+            const widths = rows.filter((r) => r.field).map((r) => Math.round(r.field!.width));
+            expect(Math.max(...widths) - Math.min(...widths), 'Content, Category and the rest share one width').toBeLessThanOrEqual(1);
+            const sensitive = rows.at(-1)!;
+            expect(sensitive.hint!.lines, 'the Sensitive label does not wrap a word per line').toBeLessThanOrEqual(2);
+            expect(sensitive.hint!.width, 'the Sensitive label has room').toBeGreaterThan(150);
+            await shot(page, `silent-taps-b2/memory-editor-${locale}-390`);
+        });
+
+        test('at 1440 the label stays beside its field', async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openMemory(page, locale, {}, 'dark');
+            await memoryTab(page, /Advanced|متقدم/);
+            await page.locator('.mem-section-add-btn').click();
+            const row = page.locator('.mem-inline-form-row').first();
+            const [label, field] = await Promise.all([row.locator('label').boundingBox(), row.locator('textarea').boundingBox()]);
+            expect(Math.abs((label!.y + label!.height / 2) - (field!.y + field!.height / 2)), 'the label is level with its field').toBeLessThan(field!.height);
+            expect(label!.y, 'the label is not above the field').toBeLessThan(field!.y + field!.height / 2);
+        });
+    });
+}

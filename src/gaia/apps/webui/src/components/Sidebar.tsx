@@ -50,6 +50,7 @@ import { holdUndo } from '../stores/undoStore';
 import { prefetchOnPointer } from '../services/messagePrefetch';
 import './Sidebar.css';
 import { markStrayDirection } from './CalendarApproval';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 interface SidebarProps {
     onNewChat: () => void;
@@ -176,7 +177,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     const waiting = failed > 0 ? t.plural('row.notSent', failed) : unsent > 0 ? t.plural('row.toSend', unsent) : null;
     const snippetText = snippet ? `${snippet.before}${snippet.match}${snippet.after}` : null;
     const shownTitle = shownChatTitle(t, session);
-    const title = <span className="sb-row-title" dir="auto">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
+    const title = <span className="sb-row-title" dir="auto" data-cut="name">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
 
     return (
         <div
@@ -647,7 +648,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             if (!navigator.clipboard?.writeText) {
                 throw new Error('Clipboard is not available');
             }
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(stripSoftHyphens(text));
             setCopyNotice(t(noticeKey));
             if (copyNoticeTimer.current) clearTimeout(copyNoticeTimer.current);
             copyNoticeTimer.current = setTimeout(() => setCopyNotice(null), 2000);

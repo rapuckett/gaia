@@ -40,14 +40,14 @@ export function InternetChip({ disabled }: { disabled?: boolean }) {
         <button
             type="button"
             className="composer-chip composer-chip-internet is-on"
-            onClick={() => setOn(true)}
-            disabled={disabled}
+            onClick={() => { if (!disabled) setOn(true); }}
+            aria-disabled={disabled || undefined}
             aria-pressed={false}
             aria-label={t('env.internetFor')}
             title={t('env.blocked')}
         >
             <WifiOff size={13} aria-hidden="true" />
-            <span className="composer-chip-label" dir="auto">{t.compose((say) => `${say('env.internet')}: ${say('env.off')}`)}</span>
+            <span className="composer-chip-label" dir="auto" data-cut="name">{t.compose((say) => `${say('env.internet')}: ${say('env.off')}`)}</span>
             <X size={12} aria-hidden="true" />
         </button>
     );

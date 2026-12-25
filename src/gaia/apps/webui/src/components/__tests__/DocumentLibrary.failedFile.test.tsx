@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { nameOf } from '../../test/names';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
@@ -114,7 +115,7 @@ describe('the chat bar with a document that failed', () => {
         render(<SessionDocsBar sessionId="sess-1" onDetachFailed={() => {}} />);
 
         expect(screen.getByRole('button', { name: "1 document · 1 couldn't be read" })).toBeInTheDocument();
-        const failedPill = screen.getByText('broken.pdf').closest('.doc-pill')!;
+        const failedPill = screen.getByText(nameOf('broken.pdf')).closest('.doc-pill')!;
         expect(failedPill).toHaveClass('doc-pill-failed');
         expect(failedPill.getAttribute('title')).toMatch(/couldn't be read/);
     });

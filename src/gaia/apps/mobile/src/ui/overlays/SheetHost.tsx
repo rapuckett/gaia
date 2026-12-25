@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -18,6 +18,7 @@ import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
 import { sheetMaxWidth } from '../tokens/space';
 import { a11yVisibility } from '../theme/a11y';
+import { openWindow } from './covers';
 import { sheetStore, type SheetEntry } from './sheetStore';
 
 export const WIDE_BREAKPOINT = 600;
@@ -52,8 +53,10 @@ export function useSheetScope() {
 }
 
 /** Hosts the sheets of everything inside it, so they render under this subtree's providers (a developer-gallery scene whose client differs from the app's). */
-export function SheetScope({ children }: { children: ReactNode }) {
-    const scope = useId();
+export function SheetScope({ children, id }: { children: ReactNode; /** Its name, for whoever opened it; unset, one of its own. */ id?: string }) {
+    const own = useId();
+    const scope = id ?? own;
+    useLayoutEffect(() => openWindow(scope), [scope]);
     return (
         <SheetScopeContext.Provider value={scope}>
             <SheetHost scope={scope}>{children}</SheetHost>

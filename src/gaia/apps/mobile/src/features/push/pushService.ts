@@ -8,6 +8,7 @@ import { getPairingService } from '@/features/pairing/registry';
 import { onUnpair, onWipeAll } from '@/features/pairing/unpairListeners';
 import type { FetchLike } from '@/platform/fetch.types';
 import { pinnedFetch } from '@/platform/pinnedFetch';
+import { whileSystemQuestion } from '@/platform/systemPanels';
 
 import { gaiaPush } from '../../../modules/gaia-push';
 import { createPcPushClient } from './pcPushClient';
@@ -131,7 +132,7 @@ export function resetPush(): Promise<void> {
 
 /** The OS prompt, after the explainer's "Turn on"; registers right away when allowed. */
 export async function requestPushPermission(): Promise<PushPermission> {
-    const answer = permissionOf(await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } }));
+    const answer = permissionOf(await whileSystemQuestion(() => Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } })));
     usePushStore.getState().setPermission(answer);
     if (answer === 'granted') await syncPush();
     return answer;

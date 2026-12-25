@@ -792,7 +792,7 @@ export function MemoryDashboard() {
     }, [loadKnowledge, showToast, t, editingId, revealedIds]);
 
     const startEdit = useCallback((entry: KnowledgeEntry) => {
-        if (entry.sensitive && !revealedIds.has(entry.id)) return;
+        if (entry.sensitive && !revealedIds.has(entry.id)) setRevealedIds(prev => new Set(prev).add(entry.id));
         setEditingId(entry.id);
         setShowAddForm(false);
         setFormData({
@@ -1675,7 +1675,7 @@ export function MemoryDashboard() {
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-sensitive`}>{t('mem.form.sensitive')}</label>
-                                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
+                                            <label className="mem-inline-form-check" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
                                                 <input id={`${formUid}-sensitive`} type="checkbox" checked={formData.sensitive}
                                                     onChange={e => setFormData(prev => ({ ...prev, sensitive: e.target.checked }))} />
                                                 {t('mem.form.sensitiveHint')}
@@ -1839,9 +1839,8 @@ export function MemoryDashboard() {
                                                             <td className="mem-actions-cell">
                                                                 <div className="mem-row-actions" onClick={e => e.stopPropagation()}>
                                                                     <button className="mem-row-action-btn" onClick={() => startEdit(entry)}
-                                                                        disabled={hidden}
-                                                                        title={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}
-                                                                        aria-label={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}>
+                                                                        title={t('mem.row.edit')}
+                                                                        aria-label={t('mem.row.edit')}>
                                                                         <Pencil size={13} />
                                                                     </button>
                                                                     <button className="mem-row-action-btn" onClick={() => handleToggleSensitive(entry)}
@@ -2748,7 +2747,7 @@ export function MemoryDashboard() {
                                             >
                                                 <div className="mem-goal-header-left">
                                                     <span className={`mem-goal-status-dot status-${goal.status.replace('_','-')}`} />
-                                                    <bdi className="mem-goal-title">{goal.title}</bdi>
+                                                    <bdi className="mem-goal-title" data-cut="name">{goal.title}</bdi>
                                                     <span className={`mem-goal-priority mem-priority-${goal.priority}`}><Code value={goal.priority} keys={PRIORITY_KEYS} /></span>
                                                     {(goal.status === 'cancelled' || goal.status === 'failed') && (
                                                         <span className={`mem-goal-priority mem-goal-${goal.status}-label`}>{t(STATUS_KEYS[goal.status])}</span>

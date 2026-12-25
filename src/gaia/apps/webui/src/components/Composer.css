@@ -463,9 +463,7 @@
 
 .composer-attachment-name {
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-primary);
 }
@@ -541,7 +539,7 @@
     flex-shrink: 0;
 }
 
-.composer-chip:hover:not(:disabled) {
+.composer-chip:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
 }
@@ -550,9 +548,7 @@
     /* A crowded row cuts a label inside its chip instead of spilling it out. */
     min-width: 0;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 
 /* Compact controls omit the bracketed English gloss so RTL overflow never slices its opening words. */
@@ -587,6 +583,10 @@
 .composer-chip:disabled {
     opacity: 0.5;
     cursor: default;
+}
+
+.composer-chip[aria-disabled="true"] {
+    cursor: progress;
 }
 
 /* A message on its way from the box to its place in the chat (utils/sendFlight). */

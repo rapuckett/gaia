@@ -399,7 +399,6 @@ export function ModelSettings() {
                         aria-checked={!adding && chosen === p.id}
                         className={`provider-tab${!adding && chosen === p.id ? ' is-active' : ''}${offline(p) || blocked(p) ? ' is-disabled' : ''}`}
                         onClick={() => setChosen(p.id)}
-                        disabled={(offline(p) || blocked(p)) && chosen !== p.id}
                         title={blocked(p) ? t('settings.privacy.localOnlyBlocked') : offline(p) ? t('setup.key.gatewayOff') : undefined}
                     >
                         {p.remote ? <Cloud size={14} className="duo" data-hue={PLACE_HUES.cloud} aria-hidden="true" /> : <Cpu size={14} className="duo" data-hue={PLACE_HUES.local} aria-hidden="true" />}

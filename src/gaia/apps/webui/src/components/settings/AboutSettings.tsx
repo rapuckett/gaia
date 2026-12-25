@@ -7,6 +7,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/registry';
 import { ABOUT_DOCS_URL } from '../../utils/aboutLinks.core';
+import { stripSoftHyphens } from '../../utils/softHyphen';
 
 const LINKS: Array<{ label: MessageKey; href: string }> = [
     { label: 'settings.about.whatsNew', href: 'https://github.com/amd/gaia/releases' },
@@ -29,7 +30,7 @@ export function AboutSettings() {
     const copy = useCallback(async () => {
         setCopyError(null);
         try {
-            await navigator.clipboard.writeText(versionLabel);
+            await navigator.clipboard.writeText(stripSoftHyphens(versionLabel));
             setCopied(true);
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(() => setCopied(false), 2000);

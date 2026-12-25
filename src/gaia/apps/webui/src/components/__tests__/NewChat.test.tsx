@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { nameOf } from '../../test/names';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewChat, START_RETRY_MS, STARTERS_WAIT_MS, greeting, warmUpLine } from '../NewChat';
@@ -424,7 +425,7 @@ describe('NewChat empty state', () => {
 
     it('stays clean: no task cards, the tasks are starters in one row', async () => {
         const { container } = render(<NewChat onSend={vi.fn()} />);
-        await screen.findByText('my-project');
+        await screen.findByText(nameOf('my-project'));
         expect(screen.queryByRole('list', { name: 'Things to try' })).not.toBeInTheDocument();
         expect(container.querySelector('.start-card')).toBeNull();
         expect(await screen.findAllByRole('button', { name: /^Ask about your documents:/ })).toHaveLength(1);
@@ -458,7 +459,7 @@ describe('NewChat empty state', () => {
 
     it('shows the working folder in the message box, beside the plus that adds one', async () => {
         const { container } = render(<NewChat onSend={vi.fn()} />);
-        const chip = (await screen.findByText('my-project')).parentElement!;
+        const chip = (await screen.findByText(nameOf('my-project'))).parentElement!;
         expect(chip).toHaveAttribute('title', expect.stringContaining('/home/u/my-project'));
         expect(container.querySelector('.composer-row-left')).toContainElement(chip);
     });
@@ -492,7 +493,7 @@ describe('NewChat empty state', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         // Picking adds a folder as its own chip; the working folder stays beside it.
         expect(screen.getByText('site').parentElement).toHaveAttribute('title', 'This chat can read and write /home/u/site.');
-        expect(screen.getByText('my-project')).toBeInTheDocument();
+        expect(screen.getByText(nameOf('my-project'))).toBeInTheDocument();
         await openAddMenu();
         expect(screen.queryByRole('button', { name: 'Add a folder' })).not.toBeInTheDocument();
 
@@ -576,7 +577,7 @@ describe('NewChat empty state', () => {
         vi.mocked(api.getStartScreen).mockResolvedValue({ ...START, working_folder: { ...START.working_folder, choosable: false } });
         render(<NewChat onSend={vi.fn()} />);
 
-        expect(await screen.findByText('my-project')).toBeInTheDocument();
+        expect(await screen.findByText(nameOf('my-project'))).toBeInTheDocument();
         await openAddMenu();
         expect(screen.queryByRole('button', { name: 'Add a folder' })).not.toBeInTheDocument();
     });
@@ -601,7 +602,7 @@ describe('NewChat empty state', () => {
         expect(await screen.findByText(/assistant didn.t start yet/)).toBeInTheDocument();
         expect(screen.queryByText(detail)).not.toBeInTheDocument();
         // The folder still shows: it does not depend on the agent.
-        expect(screen.getByText('my-project')).toBeInTheDocument();
+        expect(screen.getByText(nameOf('my-project'))).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Details/ }));
         expect(screen.getByText(detail)).toBeInTheDocument();
@@ -613,7 +614,7 @@ describe('NewChat empty state', () => {
             .mockResolvedValue(START);
         render(<NewChat onSend={vi.fn()} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-        expect(await screen.findByText('my-project')).toBeInTheDocument();
+        expect(await screen.findByText(nameOf('my-project'))).toBeInTheDocument();
         expect(screen.queryByText(/didn.t start/)).not.toBeInTheDocument();
     });
 
@@ -643,7 +644,7 @@ describe('NewChat empty state', () => {
 
     it('makes no model call of its own', async () => {
         render(<NewChat onSend={vi.fn()} />);
-        await screen.findByText('my-project');
+        await screen.findByText(nameOf('my-project'));
         expect(api.sendMessageStream).not.toHaveBeenCalled();
         expect(api.loadModel).not.toHaveBeenCalled();
     });
@@ -999,7 +1000,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         vi.mocked(api.getStartScreen).mockResolvedValue(START);
         const onSend = vi.fn().mockRejectedValue(new Error("GAIA couldn't start its agent."));
         render(<NewChat onSend={onSend} />);
-        await screen.findByText('my-project');
+        await screen.findByText(nameOf('my-project'));
 
         const box = screen.getByLabelText('Message');
         fireEvent.change(box, { target: { value: 'summarize my notes' } });
@@ -1014,7 +1015,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         let fail!: () => void;
         const onSend = vi.fn(() => new Promise<void>((_, reject) => { fail = () => reject(new Error('the model server stopped')); }));
         const first = render(<NewChat onSend={onSend} />);
-        await screen.findByText('my-project');
+        await screen.findByText(nameOf('my-project'));
         const box = screen.getByLabelText('Message');
         fireEvent.change(box, { target: { value: 'summarize my notes' } });
         fireEvent.keyDown(box, { key: 'Enter' });

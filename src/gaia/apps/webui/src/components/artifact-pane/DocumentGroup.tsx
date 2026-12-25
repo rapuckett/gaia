@@ -273,10 +273,10 @@ export function DocumentGroup({ chat, cards, shown, message, latest }: DocumentG
                     <span className="doc-group-line">
                         {writing ? (
                             <>
-                                <span className="doc-group-names">{t('docGroup.writing', { name: writing.name })}</span>
+                                <span className="doc-group-names doc-group-text">{t('docGroup.writing', { name: writing.name })}</span>
                                 <span className="doc-group-more">{t.plural('docGroup.ready', count('ready'))}</span>
                             </>
-                        ) : open ? <span className="doc-group-names">{t('docGroup.pick')}</span> : (
+                        ) : open ? <span className="doc-group-names doc-group-text">{t('docGroup.pick')}</span> : (
                             <>
                                 <span className="doc-group-names" dir="ltr">{names.map((d) => <bdi key={d.path} dir="ltr">{d.name}</bdi>)}</span>
                                 {docs.length > STACKED && <bdi dir="ltr" className="doc-group-more is-wide">+{docs.length - STACKED}</bdi>}

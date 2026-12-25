@@ -69,20 +69,17 @@
     flex: 1;
 }
 
+/* A menu label wraps; it is never cut. */
 .popover-item-title {
-    overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
-    white-space: nowrap;
+    min-inline-size: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
 }
 
-/* Keep Latin model names readable in the RTL picker: the fade takes the end. */
+/* Keep Latin model names readable in the RTL picker. */
 html[dir='rtl'] .popover-item-title.is-model {
     direction: ltr;
-    text-align: left;
-    /* :dir() still reads the page's rtl here, so name the side the cut is on. */
-    --fade-to: right;
+    text-align: right;
 }
 
 .popover-item-note {

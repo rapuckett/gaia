@@ -94,6 +94,8 @@ const IGNORED = new Map([
     ['--read-strong', 'web answer type'],
     ['--read-leading', 'web answer type'],
     ['--read-measure', 'web answer type'],
+    ['--read-measure-rtl', 'web answer type'],
+    ['--table-measure', 'web answer type'],
     ['--read-code', 'web answer type'],
     ['--read-code-block', 'web answer type'],
 ]);

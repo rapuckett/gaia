@@ -1,6 +1,8 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { SplitName } from './SplitName';
+import { TapReason, useTapReason } from './TapReason';
 import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useEffect, useMemo } from 'react';
 import type { Components, Options as MarkdownOptions } from 'react-markdown';
 import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, Loader2, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
@@ -263,7 +265,14 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
     const [text, setText] = useState(() => (draft != null ? splitAttachmentLinks(draft).text : originalText));
     const ref = useRef<HTMLTextAreaElement>(null);
     const changed = text.trim() !== '' && text !== originalText;
-    const send = () => onSend(joinAttachmentLinks(text, links));
+    const unchanged = useTapReason();
+    const send = () => {
+        if (!changed) {
+            unchanged.show(t('tapReason.editUnchanged'));
+            return;
+        }
+        onSend(joinAttachmentLinks(text, links));
+    };
 
     useLayoutEffect(() => {
         const el = ref.current;
@@ -308,7 +317,7 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
                     {links.map((l, i) => (
                         <li key={i} className="msg-edit-attachment">
                             <FileText size={14} aria-hidden="true" />
-                            <span className="msg-edit-attachment-name" title={l.name} dir="auto">{l.name}</span>
+                            <SplitName className="msg-edit-attachment-name" dir="auto" name={l.name} title={l.name} />
                         </li>
                     ))}
                 </ul>
@@ -316,11 +325,12 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
             {!confirming && (
                 <div className="msg-edit-actions">
                     <button type="button" className="btn-secondary msg-edit-btn" onClick={onCancel}>{t('msg.editCancel')}</button>
-                    <button type="button" className="btn-primary msg-edit-btn" onClick={send} disabled={!changed}>
+                    <button type="button" className="btn-primary msg-edit-btn" onClick={send} aria-disabled={!changed || undefined}>
                         {t('msg.editSend')}
                     </button>
                 </div>
             )}
+            {!confirming && <TapReason message={unchanged.reason?.message ?? null} />}
         </div>
     );
 }

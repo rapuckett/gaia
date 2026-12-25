@@ -206,6 +206,29 @@ function useFixtures(now: number): Fixture[] {
                 },
             },
             {
+                id: 'automation-encoded',
+                label: 'Automation: an encoded check',
+                props: {
+                    prompt: prompt('auto-encoded', {
+                        tool: 'create_automation',
+                        toolLabel: 'creating an automation',
+                        // "Get-ChildItem" as UTF-16LE base64.
+                        toolArgs: { name: 'Folder watch', every: '1h', check: 'powershell -EncodedCommand RwBlAHQALQBDAGgAaQBsAGQASQB0AGUAbQA=' },
+                    }),
+                },
+            },
+            {
+                id: 'download',
+                label: 'A download with a long address and folder',
+                props: {
+                    prompt: prompt('download', {
+                        tool: 'download_file',
+                        toolLabel: 'downloading a file',
+                        toolArgs: { url: 'https://downloads.reports.example.com/2026/december/quarterly-review.pdf', save_to: '/Users/Shared/Documents/reports/2026/december/quarterly-review.pdf' },
+                    }),
+                },
+            },
+            {
                 id: 'calendar-create',
                 label: 'Calendar: create an event, two people notified',
                 props: {
@@ -293,6 +316,16 @@ function useFixtures(now: number): Fixture[] {
                     prompt: prompt('script', {
                         tool: 'execute_python_file',
                         toolArgs: { file_path: '/Users/Shared/Projects/report.py', _script: { unreadable: 'too_large' } },
+                    }),
+                },
+            },
+            {
+                id: 'script-cut',
+                label: 'Python file whose end was not sent',
+                props: {
+                    prompt: prompt('script-cut', {
+                        tool: 'execute_python_file',
+                        toolArgs: { file_path: '/Users/Shared/Projects/report.py', _script: { text: "print('Summing the first quarter')", hidden_lines: 212 } },
                     }),
                 },
             },

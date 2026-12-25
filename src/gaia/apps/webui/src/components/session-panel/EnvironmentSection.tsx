@@ -7,6 +7,7 @@
  * backend enforces it in the agent's path checks and tool policy.
  */
 
+import { SplitName } from '../SplitName';
 import { RadioGroup } from '../RadioGroup';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -387,10 +388,10 @@ function Folders({ sessionId, hideDocuments }: { sessionId: string; hideDocument
             <span className="sp-row-icon" aria-hidden="true">
                 {entry.kind === 'folder' ? <Folder size={ICON} /> : <File size={ICON} />}
             </span>
-            <span className="sp-item-name" dir="ltr" title={visibleName(entry.path)}>{visibleName(entry.name || baseName(entry.path))}</span>
+            <SplitName className="sp-item-name" name={visibleName(entry.name || baseName(entry.path))} title={visibleName(entry.path)} />
             {/* A folder's path says which one it is; a file's shows on hover. Where each came from is on hover too. */}
             {entry.kind === 'folder'
-                ? <span className="sp-item-path sp-quiet" dir="ltr" title={t(SOURCE_LABEL[entry.source])}>{visibleName(entry.path)}</span>
+                ? <SplitName className="sp-item-path sp-quiet" name={visibleName(entry.path)} title={t(SOURCE_LABEL[entry.source])} />
                 : <span className="sp-item-source sp-quiet" title={visibleName(entry.path)}>{t(SOURCE_LABEL[entry.source])}</span>}
             {entry.removable && !locked && (
                 <button

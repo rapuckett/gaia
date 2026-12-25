@@ -138,6 +138,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'platform/hardwareKeyboard.ts': ['source soft inUse softUp subscriptions keys watchers keyListeners', "the phone's keyboard"],
     'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
     'platform/windowControls.ts': ['frames subscription watchers', 'what the system draws over the window'],
+    'platform/systemPanels.ts': ['panels times away listeners watching', "what of the phone's own is over the app now, gone as each closes"],
     'state/appStorage.ts': ['current waiting visit', 'which side is in use'],
     'state/attachments.ts': ['uploads', 'dropAllAttached ends every upload, both ways'],
     'state/cloudConsent.ts': ['loading writes', 'answers under their PC, in order'],
@@ -154,6 +155,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'state/unsentMessages.ts': ['queue', 'saves by PC, in order'],
     'ui/controls/locked.tsx': ['tapped dismissers touch', 'the reasons on screen, gone with their controls'],
     'ui/controls/NumberPadDoneBar.tsx': ['focused listeners', 'the focused field'],
+    'ui/overlays/covers.ts': ['windows listeners', 'the native windows open now, gone as each closes'],
     'ui/overlays/sheetDrafts.ts': ['drafts', 'reset, both ways'],
     'ui/overlays/sheetStore.ts': ['state listeners', 'reset, both ways'],
 };

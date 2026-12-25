@@ -43,7 +43,7 @@
     cursor: pointer;
 }
 .resource-choice input { flex-shrink: 0; margin: 3px 0 0; accent-color: var(--accent-solid); }
-.resource-choice > span:first-of-type { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.resource-choice > span:first-of-type { flex: 1 1 0; min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
 /* Why a stat isn't showing, under its name so two columns still fit. */
 .resource-choice-note {
     flex-basis: 100%;

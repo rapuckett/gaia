@@ -26,6 +26,7 @@ import { LOCAL_PROVIDER, providerName, providerNotice, runModeOfModelId, runMode
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { MarkedText, markLtr } from './MarkedText';
 import { log } from '../utils/logger';
+import { stripSoftHyphens } from '../utils/softHyphen';
 import type { ProviderInfo, ProviderModel, RunModeId, RunModesView } from '../types';
 
 interface ProviderModels {
@@ -535,7 +536,7 @@ export function RunModeChip() {
         ? orderedGroups
         : orderedGroups
             .map((g) => {
-                const pName = providerName(t, g.provider).toLowerCase();
+                const pName = stripSoftHyphens(providerName(t, g.provider)).toLowerCase();
                 const providerMatches = pName.includes(trimmedQuery) || g.provider.id.toLowerCase().includes(trimmedQuery);
                 const labelsForProvider = rowLabels[g.provider.id] ?? {};
                 const models = providerMatches
@@ -693,15 +694,15 @@ export function RunModeChip() {
                 title={title}
             >
                 <Icon size={13} aria-hidden="true" />
-                <span className="composer-chip-label" dir="auto">{label}</span>
+                <span className="composer-chip-label" dir="auto" data-cut="name">{label}</span>
                 {/* The title names it for a screen reader. */}
                 {chipModel && !queued && <bdi dir="ltr" className="composer-chip-detail is-model" aria-hidden="true">{displayModelName(chipModel)}</bdi>}
                 {queued && (
                     <span className="composer-chip-next">
                         <ArrowRight size={11} className="composer-chip-next-arrow" aria-hidden="true" />
                         {queuedCrossesMode
-                            ? <bdi className="composer-chip-next-model">{t.bare(`runMode.${queuedMode}`)}</bdi>
-                            : <bdi dir="ltr" className="composer-chip-next-model">{displayModelName(queued)}</bdi>}
+                            ? <bdi className="composer-chip-next-model" data-cut="name">{t.bare(`runMode.${queuedMode}`)}</bdi>
+                            : <bdi dir="ltr" className="composer-chip-next-model" data-cut="name">{displayModelName(queued)}</bdi>}
                         <span className="composer-chip-next-tag">{t.bare('modelChip.next')}</span>
                     </span>
                 )}

@@ -6,6 +6,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 
 import { pastedFile } from '@/features/files/shareTemp';
+import { whileSystemPanel, whileSystemQuestion } from '@/platform/systemPanels';
 
 export interface PickedFile {
     uri: string;
@@ -45,7 +46,8 @@ export async function clipboardHasImage(): Promise<boolean> {
 
 /** The image on the clipboard, saved to a file; an empty list when it has none. */
 export async function pasteImage(): Promise<PickedFile[]> {
-    const image = await Clipboard.getImageAsync({ format: 'png' });
+    // iOS may ask whether GAIA may paste.
+    const image = await whileSystemPanel(() => Clipboard.getImageAsync({ format: 'png' }));
     if (!image) return [];
     const name = screenshotName();
     const file = pastedFile(name);
@@ -56,11 +58,11 @@ export async function pasteImage(): Promise<PickedFile[]> {
 /** Photos and videos from the library; an empty list when the person cancels. */
 export async function pickPhotos(): Promise<PickedFile[]> {
     // Compatible hands over a JPEG for an iPhone's HEIC photo, which the PC refuses.
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await whileSystemPanel(() => ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         allowsMultipleSelection: true,
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-    });
+    }));
     if (result.canceled) return [];
     return result.assets.map((a) => ({
         uri: a.uri,
@@ -75,9 +77,9 @@ export class CameraDeniedError extends Error {}
 
 /** A photo from the camera; an empty list when the person cancels. */
 export async function pickCamera(): Promise<PickedFile[]> {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    const permission = await whileSystemQuestion(() => ImagePicker.requestCameraPermissionsAsync());
     if (!permission.granted) throw new CameraDeniedError('camera permission denied');
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images', 'videos'] });
+    const result = await whileSystemPanel(() => ImagePicker.launchCameraAsync({ mediaTypes: ['images', 'videos'] }));
     if (result.canceled) return [];
     return result.assets.map((a) => ({
         uri: a.uri,
@@ -89,7 +91,7 @@ export async function pickCamera(): Promise<PickedFile[]> {
 
 /** Files from the device's file picker; an empty list when the person cancels. */
 export async function pickDocuments(): Promise<PickedFile[]> {
-    const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    const result = await whileSystemPanel(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }));
     if (result.canceled) return [];
     return result.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size, modified: a.lastModified }));
 }
