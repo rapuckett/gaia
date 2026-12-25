@@ -6867,6 +6867,7 @@ export const enMessages = {
     'mobileApp.skills.shareLink': 'Share the link',
     'mobileApp.skills.trustBody': "Skills from a link are written by someone else. A skill's instructions steer what GAIA does with your files, shell and accounts, and a skill that ships code runs it on your PC. GAIA audits each skill and refuses anything the audit blocks, but an audit is not a guarantee. Read what they do first.",
     'mobileApp.spend.limitInvalid': 'Enter an amount above zero, like 20.',
+    'mobileApp.banner.notSentIn': "A message in \u2068{chat}\u2069 wasn't sent.",
     'mobileApp.banner.openChat': 'Open chat',
     'mobileApp.settings.languageSwitch.androidBody': 'Tap Close, then open GAIA again. It starts in {language}.',
     'mobileApp.settings.languageSwitch.androidTitle': 'Close GAIA to finish switching to {language}',

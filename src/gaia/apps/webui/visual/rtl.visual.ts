@@ -13621,7 +13621,7 @@ for (const locale of ['ar', 'en']) {
 }
 
 
-const SKILL_LINK = 'https://github.com/michael-denyer/pstack-claude';
+const SKILL_LINK = 'https://github.com/example-org/garden-skills';
 const SKILL_LINK_PIN = `commit:${'4f2a9c1e'.repeat(5)}`;
 const linkSkill = (name: string, description: string, over: Record<string, unknown> = {}) => ({
     name, description, path: `skills/${name}`, has_code: false, permissions: [], permissions_unreadable: false, verdict: 'ALLOW',
@@ -13629,7 +13629,7 @@ const linkSkill = (name: string, description: string, over: Record<string, unkno
 });
 const SKILL_LINK_PREVIEW = {
     link: SKILL_LINK,
-    source: 'michael-denyer/pstack-claude',
+    source: 'example-org/garden-skills',
     pin: SKILL_LINK_PIN,
     warning: 'Skills from a link are written by someone else. A skill\'s instructions steer what GAIA does with your files, shell, and accounts, and a skill that ships code (tools.py or scripts/) runs that code on this PC. GAIA audits each skill and refuses anything the audit blocks, but an audit is not a guarantee. Only add skills from people you trust, and read what they do first.',
     skills: [
@@ -18193,6 +18193,14 @@ for (const locale of ['en', 'ar']) {
         });
         expect(footer, 'the code checkbox is squeezed beside the buttons').toEqual({ lines: expect.any(Number), above: true });
         expect(footer.lines).toBeLessThanOrEqual(2);
+        // The repo name is one left-to-right isolate that may wrap at its slash, and "None" has its own line.
+        const head = await page.locator('.skill-link-head').evaluate((el) => {
+            const found = el.querySelector(':scope > span')!.getBoundingClientRect();
+            const none = el.querySelector(':scope > button')!.getBoundingClientRect();
+            const source = el.querySelector(':scope > span bdi[dir="ltr"]');
+            return { source: source?.textContent, breaks: source?.querySelectorAll('wbr').length, ownLine: none.top >= found.bottom - 1 };
+        });
+        expect(head, 'the repo name is not isolated left to right, or None shares the count line').toEqual({ source: 'example-org/garden-skills', breaks: 1, ownLine: true });
         await shot(page, `cover390/skills-link-preview-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await expect(dialog).toBeVisible();
@@ -18209,6 +18217,9 @@ for (const locale of ['en', 'ar']) {
         await chip.click();
         await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
         await page.locator('.turn-changes').scrollIntoViewIfNeeded();
+        // "Commands ×2" is a heading line, not a list item with a bullet.
+        const bullets = await page.locator('.turn-changes-warning li:has(> details)').evaluateAll((els) => els.map((el) => getComputedStyle(el).listStyleType));
+        expect(bullets, 'the repeated-command line keeps its bullet').toEqual(['none']);
         await shot(page, `cover390/undo-footer-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
@@ -18231,6 +18242,15 @@ for (const locale of ['en', 'ar']) {
         await expect(details.locator('.turn-changes-detail')).toBeVisible();
         expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
         expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
+        // A refusal to overwrite is a warning (amber, like the footer note), and its paths break at their separators.
+        const tone = await message.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { color: getComputedStyle(el).color, amber: probe('--accent-yellow'), red: probe('--danger') };
+        });
+        expect(tone.color, 'the conflict refusal is not amber').toBe(tone.amber);
+        expect(tone.color).not.toBe(tone.red);
+        const paths = await details.locator('.turn-changes-detail').evaluate((el) => ({ breaks: el.querySelectorAll('wbr').length, wrap: getComputedStyle(el).overflowWrap, word: getComputedStyle(el).wordBreak }));
+        expect(paths, 'the raw paths break anywhere, not at their separators').toEqual({ breaks: 12, wrap: 'anywhere', word: 'normal' });
         await details.scrollIntoViewIfNeeded();
         await shot(page, `cover390/undo-conflict-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
@@ -18456,3 +18476,178 @@ for (const locale of ['en', 'ar']) {
         expect((await audit(page)).filter((p) => /notification|scrolls sideways/.test(p))).toEqual([]);
     });
 }
+
+// ── Phone width (390 and 320 px), dark, batch 3: 44 px hit areas for toggles, message actions and composer chips ──
+
+const C390_CONTROLS = 'button, [role="button"], [role="switch"], input[type="checkbox"], a';
+/** Controls exempt from the 44 px rule, by role only: none. A chip, an action or a switch is always a target. */
+const C390_HIT_ALLOWLIST: string[] = [];
+
+/** Visible controls inside *scope* whose 44 px hit area is not whole: the four points 21 px from the center, one per side, must land on the control (or its row's label). */
+async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
+    return page.locator(scope).first().evaluate((root, [controls, allow]) => {
+        const out: string[] = [];
+        for (const el of root.querySelectorAll<HTMLElement>(controls as string)) {
+            const role = el.getAttribute('role') ?? el.tagName.toLowerCase();
+            if ((allow as string[]).includes(role)) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none' || el.closest('[inert], [hidden], .sb')) continue;
+            // A footer that fades in on hover is not on screen until then.
+            let faded = false;
+            for (let up: HTMLElement | null = el; up; up = up.parentElement) if (getComputedStyle(up).opacity === '0') faded = true;
+            if (faded) continue;
+            // A switch's input is a 0x0 box; its look is the track, and its row's label carries the tap.
+            const label = el.closest('label');
+            const box = el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect();
+            if (box.width === 0 || box.height === 0) continue;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const at = (el instanceof HTMLInputElement && el.getBoundingClientRect().width === 0
+                ? (el.closest('.toggle-switch') ?? el).getBoundingClientRect()
+                : el.getBoundingClientRect());
+            const cx = at.left + at.width / 2;
+            const cy = at.top + at.height / 2;
+            const stolen: string[] = [];
+            const missed = ([[-21, 0], [21, 0], [0, -21], [0, 21]] as const).filter(([dx, dy]) => {
+                const hit = document.elementFromPoint(cx + dx, cy + dy);
+                const ok = hit && (hit === el || el.contains(hit) || (label !== null && label.contains(hit)));
+                if (!ok) stolen.push(hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing');
+                return !ok;
+            }).length;
+            if (missed) {
+                const name = el.getAttribute('aria-label') ?? el.textContent ?? el.className;
+                out.push(`${name.trim().slice(0, 40)} <${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}> ${Math.round(box.width)}x${Math.round(box.height)} misses ${missed}/4 to ${[...new Set(stolen)].join(', ')}`);
+            }
+        }
+        return out;
+    }, [C390_CONTROLS, C390_HIT_ALLOWLIST] as const);
+}
+
+const DESKTOP_CHIP_WIDTH = 58;
+const ANSWER_GAP = 56;
+
+const C390_THREAD = {
+    messages: [
+        { ...MESSAGES.messages[0], id: 1 },
+        { ...MESSAGES.messages[1], id: 2, agent_steps: [], library_notices: [] },
+        { ...MESSAGES.messages[0], id: 3, content: 'And the trail conditions?' },
+        { ...MESSAGES.messages[1], id: 4, agent_steps: [], library_notices: [], content: 'The upper trails are snowed in until late June.' },
+        { ...MESSAGES.messages[1], id: 5, agent_steps: [], library_notices: [], content: 'Lower trails are open and dry.' },
+    ],
+    total: 5,
+};
+
+const withThread = (p: Page) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: C390_THREAD }));
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 320]) {
+        test(`${width} px: Settings toggles take a 44 px tap on Safety and privacy and Agent & model (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const dialog = await c390Settings(page, locale, 'privacy');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) {
+                const row = page.locator('[role="dialog"] label.setting-row').filter({ has: page.locator('[data-settings-target="local-only"]') });
+                await row.scrollIntoViewIfNeeded();
+                const box = (await row.boundingBox())!;
+                expect(box.height, 'the switch row is under 44 px').toBeGreaterThanOrEqual(43.5);
+                if (locale === 'en') {
+                    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+                    await page.mouse.down();
+                    await expect.poll(() => row.evaluate((el) => el.matches(':active') && getComputedStyle(el).backgroundColor), { message: 'the pressed row shows no background' }).not.toMatch(/^(false|rgba\(0, 0, 0, 0\)|transparent)$/);
+                    await shot(page, 'cover390c/settings-privacy-en-390-pressed');
+                    await page.mouse.move(0, 0);
+                    await page.mouse.up();
+                }
+                await shot(page, `cover390c/settings-privacy-${locale}-390`);
+            }
+            await page.getByRole('dialog').locator('.settings-back').click();
+            await openSection(dialog, 'agent');
+            expect(await smallHitAreas(page, '[role="dialog"] .settings-pane')).toEqual([]);
+            if (width === 390) await shot(page, `cover390c/settings-agent-${locale}-390`);
+        });
+
+        test(`${width} px: a chat's message actions and the composer's chips take a 44 px tap (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+            await expect(page.locator('.msg-assistant')).toHaveCount(3);
+            // With a mouse the message actions keep their desktop size; the touch test below checks them.
+            expect(await smallHitAreas(page, '.composer-stack')).toEqual([]);
+            await shot(page, `cover390c/composer-chips-${locale}-${width}`);
+        });
+    }
+}
+
+test.describe('phone width on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    for (const locale of ['en', 'ar']) {
+        for (const width of [390, 320]) {
+            test(`${width} px: every answer keeps its actions in view, and none covers the next message (${locale}, dark)`, async ({ page }) => {
+                await page.setViewportSize({ width, height: 844 });
+                await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+                expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+                await expect(page.locator('.msg-assistant')).toHaveCount(3);
+                const shown = await page.locator('.msg-actions').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+                expect(shown).toEqual(shown.map(() => '1'));
+                expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
+                const rows = await page.locator('.messages-column > [data-message-id]').evaluateAll((els) => els.map((el) => {
+                    const actions = el.querySelector('.msg-actions')!.getBoundingClientRect();
+                    const wraps = [...el.querySelectorAll('.msg-actions > *')].map((b) => b.getBoundingClientRect().top);
+                    return { bottom: actions.bottom, own: el.getBoundingClientRect().bottom, oneRow: new Set(wraps.map(Math.round)).size === 1 };
+                }));
+                for (const row of rows) {
+                    expect(row.oneRow, 'the actions wrapped onto a second row').toBe(true);
+                    expect(row.bottom, 'the actions hang over the next message').toBeLessThanOrEqual(row.own + 1);
+                }
+                await shot(page, `cover390c/chat-actions-${locale}-${width}`);
+            });
+        }
+    }
+});
+
+test('1440 px: the switch, message action and composer chip keep their desktop boxes', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withSettingsPanes(p); await withThread(p); }, 'dark');
+    const size = (selector: string) => page.locator(selector).first().evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10];
+    });
+    await expect(page.locator('.msg-action-btn').first()).toBeAttached();
+    // Measured on integration before this change.
+    expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
+    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    await shot(page, 'cover390c/desktop-1440-en-chat');
+    await page.getByRole('button', { name: /Settings/ }).first().click();
+    await openSection(page.getByRole('dialog'), 'privacy');
+    expect(await size('.toggle-switch')).toEqual([30, 17]);
+    await shot(page, 'cover390c/desktop-1440-en-settings');
+});
+
+test('390 px: the composer chips at 150% zoom really grow (en, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', withThread, 'dark');
+    const chip = page.locator('.composer-status .composer-chip').first();
+    await expect(chip).toBeVisible();
+    const before = (await chip.boundingBox())!.height;
+    await page.addStyleTag({ content: 'html { zoom: 1.5; }' });
+    await expect.poll(async () => (await chip.boundingBox())!.height).toBeGreaterThan(before * 1.3);
+    await shot(page, 'cover390c/composer-chips-en-390-large-text');
+});
+
+test('390 px without touch: a message row is as tall as on integration, the actions reserve no space (en, ar)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const locale of ['en', 'ar']) {
+        await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
+        expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
+        await expect(page.locator('.msg-user')).toHaveCount(2);
+        // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
+        const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
+        expect(extra).toEqual([24, 24]);
+        // Measured on integration (d3f3489165): the gap from one answer's text to the next answer's text.
+        const gap = await page.locator('.msg-assistant .msg-body').evaluateAll((els) => {
+            const [a, b] = els.slice(-2).map((el) => el.getBoundingClientRect());
+            return Math.round(b.top - a.bottom);
+        });
+        expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
+    }
+});

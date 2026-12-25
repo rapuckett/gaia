@@ -44,7 +44,8 @@ async function mount(state: ChatGalleryState) {
 
     it('queue-starting: both messages wait for GAIA', async () => {
         await mount('queue-starting');
-        await waitFor(() => expect(screen.getAllByText(t('queue.starting'))).toHaveLength(2));
+        await waitFor(() => expect(screen.getAllByText(t('queue.starting'))).toHaveLength(1));
+        expect(screen.getAllByTestId(/^queued-remove-/)).toHaveLength(2);
         expect(screen.getByTestId('composer-input')).toBeTruthy();
     });
 
