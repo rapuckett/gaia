@@ -604,6 +604,11 @@
     flex: none;
 }
 
+.perm-card[data-short] .perm-card-head .perm-btn.is-primary {
+    justify-content: center;
+    text-align: center;
+}
+
 .perm-card-down {
     margin: 0;
     color: var(--text-secondary);
@@ -643,6 +648,8 @@
 
 /* Too short even for that: the card scrolls as one, its heading and the way down staying put. */
 .perm-card[data-scrolls] {
+    /* Its heading's line and the way down, where the composer leaves it no room. */
+    min-height: 48px;
     overflow-y: auto;
 }
 
@@ -653,7 +660,9 @@
 
 .perm-card[data-scrolls] > .perm-card-down {
     position: sticky;
-    bottom: 0;
+    /* Down over the card's padding, where text would show under it. */
+    bottom: -3px;
+    padding-block-end: 3px;
     z-index: 2;
     background: var(--bg-card);
     pointer-events: none;

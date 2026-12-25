@@ -10972,6 +10972,7 @@ function readCard(card: Element) {
     type Box = { left: number; top: number; right: number; bottom: number };
     const title = card.querySelector('.perm-card-title')!;
     const pinned = getComputedStyle(title).position === 'sticky';
+    const foot = card.querySelector(':scope > .perm-card-down.is-shown');
     const sliced: string[] = [];
     let below = false;
     let counted = false;
@@ -11018,6 +11019,8 @@ function readCard(card: Element) {
                 if (box.bottom > bar.bottom + 2 && !faded) sliced.push(`"${text.slice(0, 30)}" under the heading`);
                 seen.top = Math.max(seen.top, bar.bottom);
             }
+            // So is the hint at the foot of a card that scrolls as a whole.
+            if (foot && !foot.contains(owner)) seen.bottom = Math.min(seen.bottom, foot.getBoundingClientRect().top);
             // The pinned heading is opaque: what has scrolled under it isn't drawn over it.
             if (pinned && head && head.scrollTop > 1 && !title.contains(owner) && box.top < bar.bottom) seen.top = Math.max(seen.top, bar.bottom);
             if (seen.bottom - seen.top > 2) lines.push({ node, text: text.slice(0, 30), box: seen });
@@ -11090,8 +11093,10 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 const shots = process.env.GAIA_VISUAL_SHOTS;
                 await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}.png` : info.outputPath(`window-${name}-${locale}-${width}.png`) });
                 const hint = card.locator('.perm-card-scroll.is-shown, .perm-card-down.is-shown');
+                // Too short to pin an answer, the card scrolls as a whole with both at its end.
+                const whole = await card.getAttribute('data-scrolls') !== null;
                 const first = await card.evaluate(readCard);
-                expect.soft(first.sliced, 'lines sliced at first sight').toEqual([]);
+                if (!whole) expect.soft(first.sliced, 'lines sliced at first sight').toEqual([]);
                 expect.soft(first.overlaps, 'text over text').toEqual([]);
                 // The first line of what runs, and the second where the window has room, before anything is scrolled.
                 const unread = await card.locator(runs).first().evaluate((el, lines) => {
@@ -11127,11 +11132,15 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 if (await card.getAttribute('data-short') === null) expect.soft(unread, 'first lines of what runs, out of view at first sight').toEqual([]);
                 // The hint is there exactly when something under the heading is out of view.
                 await expect.soft(hint, `something is out of view: ${first.below}`).toHaveCount(first.below ? 1 : 0);
-                if (first.below) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
+                // The hint at the foot of a card that scrolls as a whole lets presses through, so it is never what a point hits.
+                if (first.below && whole) await expect.soft(hint, 'the hint itself is in view').toBeInViewport({ ratio: 0.99 });
+                else if (first.below) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
                 else if (first.counted) await expect.soft(card.getByTestId('perm-lines-below'), 'the command says how much more it has').toBeVisible();
                 await expect.soft(card.getByTestId('perm-everywhere')).toHaveCount(keep ? 1 : 0);
                 const answers = card.locator('.perm-card-actions button');
-                for (const one of await answers.all()) expect.soft(await one.evaluate(wholeInView), `answer in view at first sight: ${await one.innerText()}`).toBe(true);
+                if (whole) await scrollCard(page, 1);
+                for (const one of await answers.all()) expect.soft(await one.evaluate(wholeInView), `answer in view${whole ? ' at the end' : ' at first sight'}: ${await one.innerText()}`).toBe(true);
+                if (whole) await scrollCard(page, 0);
                 const places = () => answers.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
                 const atRest = await places();
                 const captions = () => card.evaluate((el) => {
@@ -11158,10 +11167,10 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 for (const to of [0.5, 1]) {
                     await scrollCard(page, to);
                     const now = await card.evaluate(readCard);
-                    expect.soft(now.sliced, `lines sliced at ${to}`).toEqual([]);
+                    if (!whole) expect.soft(now.sliced, `lines sliced at ${to}`).toEqual([]);
                     expect.soft(now.overlaps, `text over text at ${to}`).toEqual([]);
                     expect.soft(await captions(), `one caption at a time at ${to}`).toBeLessThanOrEqual(1);
-                    expect.soft(await places(), `the answers stay put at ${to}`).toEqual(atRest);
+                    if (!whole) expect.soft(await places(), `the answers stay put at ${to}`).toEqual(atRest);
                 }
                 await expect.soft(hint, 'the hint goes once scrolled to the end').toHaveCount(0);
                 await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}-end.png` : info.outputPath(`window-${name}-${locale}-${width}-end.png`) });
@@ -20369,6 +20378,16 @@ const seenOf = (card: Locator) => card.evaluate((c) => {
     };
 });
 
+/** How much of the command's first line is out of view, in pixels. */
+function commandCut(card: Element): number {
+    const command = card.querySelector('[data-testid="perm-command"]')!;
+    const range = document.createRange();
+    range.selectNodeContents(command);
+    const line = range.getClientRects()[0];
+    const boxes = [card, card.querySelector('.perm-card-head')!].map((el) => el.getBoundingClientRect());
+    return Math.max(0, Math.round(line.bottom - Math.min(innerHeight, ...boxes.map((b) => b.bottom))), Math.round(Math.max(0, ...boxes.map((b) => b.top)) - line.top));
+}
+
 async function shortCard(page: Page, locale: string, width: number, height: number, draft: string) {
     const answered: string[] = [];
     const card = await openSmallCard(page, SHORT_CARD, locale, 1000, 800);
@@ -20406,6 +20425,7 @@ for (const locale of ['en', 'ar']) {
             await page.screenshot({ path: shots ? `${shots}/short-${width}x${height}-${locale}.png` : info.outputPath('short.png') });
             const first = await seenOf(card);
             expect.soft(first.heading, 'the heading is in view').toBe(true);
+            if (!first.scrolls) expect.soft(await card.evaluate(commandCut), 'pixels of the first line of the command out of view').toBe(0);
             // A card that scrolls as a whole has no more room than it shows.
             if (!first.scrolls) expect.soft(first.bodySeen, 'the body holds the heading and two lines').toBeGreaterThanOrEqual(first.bodyNeeds - 1);
             if (!first.allow) {
@@ -20833,7 +20853,14 @@ for (const key of ['Enter', 'Space'] as const) {
         const answered: string[] = [];
         const card = await openSmallCard(page, SMALL_CARDS['connector-args'].request, 'ar', 320, 568);
         await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
-        await expect(card).toHaveAttribute('data-short', 'true');
+        await expect(card).toHaveAttribute('data-scrolls', /.*/);
+        await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
+    });
+    test(`${key} on an Allow above a pinned Deny only brings it back (320x400, en, dark)`, async ({ page }) => {
+        const answered: string[] = [];
+        const card = await openSmallCard(page, SHORT_CARD, 'en', 320, 400);
+        await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+        await expect(card).toHaveAttribute('data-short', /.*/);
         await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
     });
     test(`${key} on an Allow scrolled out of view only brings it back (533x270, en, dark)`, async ({ page }) => {
@@ -20874,6 +20901,73 @@ test('nothing covers Allow at the end of a card that scrolls as a whole (533x270
     });
     expect(clear).toEqual([true, true, true]);
 });
+
+for (const [width, locale] of [[533, 'en'], [320, 'en'], [900, 'ar']] as const) {
+    test(`a command's first line shows whole at every height, or the card scrolls as a whole (${width}, ${locale}, dark)`, async ({ page }) => {
+        const card = await openSmallCard(page, SHORT_CARD, locale, width, 640);
+        const drawn = new Set<string>();
+        for (let height = 640; height >= 260; height -= 20) {
+            await page.setViewportSize({ width, height });
+            await settled(card);
+            // The caption of the layout before gives its room back as it closes.
+            await expect(card.locator('.is-exiting')).toHaveCount(0);
+            const seen = await card.evaluate((c) => (c.hasAttribute('data-scrolls') ? 'scrolls' : c.hasAttribute('data-short') ? 'short' : 'pinned'));
+            drawn.add(seen);
+            if (seen !== 'scrolls') expect.soft(await card.evaluate(commandCut), `pixels out of view at ${height}, ${seen}`).toBe(0);
+        }
+        expect([...drawn]).toContain('pinned');
+        expect([...drawn].at(-1)).toBe('scrolls');
+    });
+}
+
+// The desktop app's smallest window, at 200% zoom.
+const LONG_COMMAND_CARD = { ...SHORT_CARD, args: { ...SHORT_CARD.args, command: Array.from({ length: 60 }, (_, i) => `echo berth ${i + 1}`).join('\n') } };
+for (const locale of ['en', 'de']) {
+    test(`a long command in the smallest window shows its first line whole, or the card scrolls as a whole (400x250, ${locale}, dark)`, async ({ page }, info) => {
+        const answered: string[] = [];
+        const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, 1000, 800);
+        await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+        await page.setViewportSize({ width: 400, height: 250 });
+        await page.waitForTimeout(900);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/smallest-400x250-${locale}.png` : info.outputPath('smallest.png') });
+        const first = await seenOf(card);
+        expect.soft(first.heading, 'the heading is in view').toBe(true);
+        if (!first.scrolls) expect.soft(await card.evaluate(commandCut), 'pixels of the first line of the command out of view').toBe(0);
+        if (!first.allow) expect.soft(first.hint, 'says to scroll while Allow is out of view').toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
+        await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), 'Enter');
+        await page.screenshot({ path: shots ? `${shots}/smallest-400x250-${locale}-end.png` : info.outputPath('smallest-end.png') });
+    });
+}
+
+for (const [width, height, locale] of [[533, 270, 'en'], [533, 270, 'ar'], [320, 370, 'ar']] as const) {
+    test(`Allow and Deny line up at the end of a card that scrolls as a whole (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+        const { card } = await shortCard(page, locale, width, height, '');
+        await expect(card).toHaveAttribute('data-scrolls', /.*/);
+        await card.evaluate((c) => { c.scrollTop = c.scrollHeight; });
+        await page.waitForTimeout(700);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/short-${width}x${height}-${locale}-aligned.png` : info.outputPath('aligned.png') });
+        const [allow, deny] = await card.evaluate((c) => {
+            const frame = c.getBoundingClientRect();
+            return ['.perm-btn.is-primary', '.perm-card-actions .perm-btn:last-child'].map((selector) => {
+                const button = c.querySelector(selector)!;
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const words = range.getBoundingClientRect();
+                const box = button.getBoundingClientRect();
+                return {
+                    off: Math.round((words.left + words.right) / 2 - (box.left + box.right) / 2), top: Math.round(box.top), width: Math.round(box.width),
+                    cut: Math.max(0, frame.top + c.clientTop - box.top, box.bottom - (frame.top + c.clientTop + c.clientHeight)),
+                };
+            });
+        });
+        expect.soft(Math.max(Math.abs(allow.off), Math.abs(deny.off)), 'their words are centered').toBeLessThanOrEqual(1);
+        expect.soft(allow.top, 'they share a row').toBe(deny.top);
+        expect.soft(Math.abs(allow.width - deny.width), 'they are as wide').toBeLessThanOrEqual(1);
+        expect.soft([allow.cut, deny.cut], 'pixels cut off').toEqual([0, 0]);
+    });
+}
 
 /** Line breaks that cut a word: the text before the break must end in a space, a hyphen, a soft hyphen or punctuation. */
 const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>

@@ -442,7 +442,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
     const { more, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
-    // Allow then scrolls with the body, and Deny keeps the row under it.
+    // Allow then scrolls: with the body, above the pinned Deny, or beside Deny with the whole card.
     const squeezed = short || scrolls;
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
     const [crowded, setCrowded] = useState(false);
@@ -790,7 +790,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         carrying.current = true;
         allowRef.current?.focus({ preventScroll: true });
         carrying.current = false;
-    }, [squeezed]);
+    }, [short]);
     // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
     useEffect(() => {
         if (!showMore) return;
@@ -1129,7 +1129,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </div>
                     </Presence>
                     </div>
-                    {squeezed && allowButton}
+                    {short && allowButton}
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
@@ -1141,13 +1141,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
             {!small && everywhereOption}
+            {/* Ahead of the answers, so once it is stuck at the foot they are still below it, never under it. */}
+            {scrolls && downHint}
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
                 <div className="perm-card-actions" ref={actionsRef}>
                     {short && downHint}
-                    {!squeezed && allowButton}
+                    {!short && allowButton}
                     {!small && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
@@ -1155,7 +1157,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             )}
             </Swap>
-            {scrolls && downHint}
             {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
             {lineTimer ? (
                 // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.

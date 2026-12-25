@@ -17,8 +17,10 @@ const SUBJECTS: Array<[string, string]> = [
     ['.perm-card-command', ':scope .perm-card-command'],
 ];
 
+/** What a small card warns of or quotes, above what is approved. */
+const NOTES = '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]';
 /** What leads a small card, above what it lists. */
-const LEADS = ['[data-testid="perm-row-tool"]', '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]', '[data-testid="perm-recipients"] dd', '.perm-card-place'];
+const LEADS = ['[data-testid="perm-row-tool"]', NOTES, '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
 /** A larger window than this keeps every answer pinned, whatever it holds. */
 const NARROW_OR_SHORT = '(max-width: 600px), (max-height: 700px)';
@@ -29,6 +31,10 @@ const FADE_PX = 24;
 /** The short card's padding above and below, and the gap between its rows. */
 const SHORT_PAD_PX = 3;
 const SHORT_GAP_PX = 2;
+/** The short card's fade at a scrolling edge. */
+const SHORT_FADE_PX = 6;
+/** The empty part of a drawn line, under its letters. */
+const LEADING_PX = 3;
 /** A file list keeps about two names however little room there is. */
 const FILES_FLOOR_PX = 96;
 /** A heading taller than this many lines scrolls with the body instead of holding its top. */
@@ -141,16 +147,17 @@ function fitAnswers(card: HTMLElement): void {
 
 /**
  * How a card too small to pin both answers is drawn: `short` pins only Deny, with Allow at the body's end;
- * `scrolls` pins nothing. Both answers stay pinned only where the body still holds its heading and two lines,
- * and where a connector's From row doesn't push what is approved out of view.
+ * `scrolls` pins nothing, with both answers at the card's end. Each layout is kept only where the body still
+ * holds its heading and two lines, and shows the first line of what is approved whole where the next one would.
  */
 function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { short: boolean; scrolls: boolean } {
     const none = { short: false, scrolls: false };
     const allow = card.querySelector<HTMLElement>('.perm-btn.is-primary');
     const deny = card.querySelector<HTMLElement>('.perm-card-actions .perm-btn:last-child');
-    // The room isn't measured yet where the card sits outside the composer. A card still growing in draws its
-    // buttons out of shape, so it is measured once that ends.
-    if (!allow || !deny || !card.style.getPropertyValue('--perm-room') || enteringAnimations(card).length) return none;
+    // The room isn't measured yet where the card sits outside the composer.
+    if (!allow || !deny || !card.style.getPropertyValue('--perm-room')) return none;
+    // A card that something moves draws its buttons out of shape: it keeps its layout, and is measured once that ends.
+    if (enteringAnimations(card).length) return { short: card.hasAttribute('data-short'), scrolls: card.hasAttribute('data-scrolls') };
     const style = getComputedStyle(card);
     const room = px(style.maxHeight);
     const line = px(getComputedStyle(title).lineHeight);
@@ -160,22 +167,27 @@ function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { sh
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
     const at = `${card.offsetWidth} ${caption}`;
     const squeezed = card.hasAttribute('data-short') || card.hasAttribute('data-scrolls');
+    const read = firstRead(body);
+    // The short card's own frame, as PermissionPrompt.css draws it.
+    const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
+    // A tighter layout is worth it for that line only where it shows it.
+    const readable = read - LEADING_PX <= room - (frame - SHORT_GAP_PX) - caption;
     if (card.hasAttribute('data-compact') && !squeezed) {
         // A body that fits whole needs no caption; a clipped one shows it under what must be read.
         const needs = (read: number) => chrome(card, body) + Math.min(body.scrollHeight, read + caption + px(style.rowGap));
-        card.dataset.both = String(needs(title.offsetHeight + 2 * line));
+        card.dataset.both = String(needs(Math.max(title.offsetHeight + 2 * line, readable && !body.querySelector(NOTES) ? read + LEADING_PX : 0)));
         // A connector's From row, above what is approved, can be what pushes it under the pinned answers.
         const from = body.querySelector<HTMLElement>('[data-testid="perm-from-rows"]');
-        const approved = from ? needs(firstRead(body)) : 0;
+        const approved = from ? needs(read) : 0;
         card.dataset.pushed = `${approved} ${approved - (from?.offsetHeight ?? 0)}`;
         card.dataset.bothAt = at;
     }
     const [approved, withoutFrom] = (card.dataset.pushed ?? '0 0').split(' ').map(Number);
     const pushedOut = room < approved && room >= withoutFrom;
     if (card.dataset.bothAt !== at || (room >= Number(card.dataset.both) && !pushedOut)) return none;
-    // The short card's own frame, as PermissionPrompt.css draws it.
-    const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
-    return room >= frame + deny.offsetHeight + least ? { short: true, scrolls: false } : { short: false, scrolls: true };
+    const left = room - frame - deny.offsetHeight;
+    const cutOff = readable && read + SHORT_FADE_PX > left;
+    return left >= least && !cutOff ? { short: true, scrolls: false } : { short: false, scrolls: true };
 }
 
 /** How the card is drawn: `small` pins only what answers it, `short` only Deny, `scrolls` nothing. */
@@ -221,7 +233,7 @@ function arrange(card: HTMLElement): Layout {
     // At a new width the full layout is drawn again, to be measured.
     if (small && card.dataset.needsAt !== String(card.offsetWidth)) return FULL;
     const room = parseFloat(getComputedStyle(card).maxHeight);
-    return !!window.matchMedia?.(NARROW_OR_SHORT)?.matches && room > 0 && room < Number(card.dataset.needs) ? compact : FULL;
+    return !!window.matchMedia?.(NARROW_OR_SHORT)?.matches && room < Number(card.dataset.needs) ? compact : FULL;
 }
 
 /** Whether an element shows whole between a box's top and `bottom`. */
@@ -262,7 +274,7 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
     more = unread || (more && !counted);
     card.toggleAttribute('data-page-hint', more);
-    const allow = card.querySelector('.perm-card-head .perm-btn.is-primary');
+    const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
     return { more, allowSeen: !allow || answerInView(card, allow) };
 }
 
