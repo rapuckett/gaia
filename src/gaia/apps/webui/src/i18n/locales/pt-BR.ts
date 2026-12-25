@@ -6829,7 +6829,7 @@ const messages: Messages = {
     'mobileApp.push.channel.needsYou': 'Precisa de você',
     'mobileApp.push.channel.chats': 'Conversas',
     'mobileApp.demo.try': "Experimentar uma demonstração",
-    'mobileApp.demo.tryHint': "Veja como o GAIA funciona com conversas de exemplo. Nada do que você faz na demonstração sai deste celular.",
+    'mobileApp.demo.tryHint': "Veja como o GAIA funciona com conversas de exemplo. O GAIA não envia nada do que você digita, diz ou adiciona na demonstração.",
     'mobileApp.demo.notWhilePaired': "A demonstração é para um celular sem PC pareado.",
     'mobileApp.demo.startFailed': "Não foi possível iniciar a demonstração. Tente de novo ou feche e abra o GAIA.",
     'mobileApp.demo.pair': "Parear seu PC",

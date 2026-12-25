@@ -6591,7 +6591,7 @@ const messages: Messages = {
     'mobileApp.pairing.welcome.body': 'يعمل GAIA على جهاز الكمبيوتر لديك وتبقى محادثاتك عليه. اقرن هذا الهاتف بالكمبيوتر لاستخدام GAIA هنا.',
     'mobileApp.pairing.welcome.start': 'اقرن مع الكمبيوتر لديك',
     'mobileApp.demo.try': "جرّب العرض التجريبي",
-    'mobileApp.demo.tryHint': "شاهد كيف يعمل GAIA بمحادثات نموذجية. لا يغادر هذا الهاتف أي شيء تفعله في العرض التجريبي.",
+    'mobileApp.demo.tryHint': "شاهد كيف يعمل GAIA بمحادثات نموذجية. لا يرسل GAIA أي شيء تكتبه أو تقوله أو تضيفه في العرض التجريبي.",
     'mobileApp.demo.notWhilePaired': "العرض التجريبي مخصص لهاتف غير مقترن بأي كمبيوتر.",
     'mobileApp.demo.startFailed': "تعذّر بدء العرض التجريبي. حاول مجددًا، أو أغلق GAIA وافتحه من جديد.",
     'mobileApp.demo.pair': "اقرن الكمبيوتر لديك",
