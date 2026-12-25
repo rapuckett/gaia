@@ -10268,6 +10268,18 @@ test.describe('first-run setup leaves no English in Arabic', () => {
     }
 });
 
+for (const width of [1440, 390]) {
+    test(`key-failed: the provider's refusal reads in Arabic (dark, ${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        const s = scene('key-failed');
+        await open(page, '', 'ar', (p) => withSetup(p, s.answers), 'dark');
+        await s.reach(page);
+        await expect(page.locator('.setup-error')).toContainText('تحقق من المفتاح');
+        expect(await leftoverEnglish(page)).toEqual([]);
+        await shot(page, `setup-dark-ar-key-failed-${width}`);
+    });
+}
+
 /** The desktop app's install bridge, stuck on one status. */
 async function withInstall(page: Page, status: object): Promise<void> {
     await page.addInitScript((initial) => {
