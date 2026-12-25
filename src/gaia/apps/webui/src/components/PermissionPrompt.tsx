@@ -22,6 +22,7 @@ import { approvalCardCovered } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
@@ -737,6 +738,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ro.observe(caption);
         return () => { ro.disconnect(); card.style.removeProperty('--perm-caption-h'); };
     }, [lineTimer]);
+    // On a short screen the secondary button scrolls with the body, so the primary button and Deny stay in one pinned row.
+    const shortScreen = useMediaQuery('(max-height: 700px)');
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -748,6 +751,24 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             />
             <span>{t('prompt.everywhere')}</span>
         </label>
+    );
+    const lastingButton = scope && (
+        <button
+            type="button"
+            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
+            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
+            disabled={busy}
+            title={scopeText}
+            aria-label={alwaysAria}
+            data-testid="perm-always"
+        >
+            <span className="perm-btn-label"><MarkedText
+                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
+                text={chatOnly
+                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
+                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+            /></span>
+        </button>
     );
     return (
         <section
@@ -904,6 +925,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             </Presence>
+                {shortScreen && !expired && lastingButton}
             </div>
             <Swap keyed={expired}>
             {expired ? (
@@ -922,24 +944,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                         </button>
                     )}
-                    {scope && (
-                        <button
-                            type="button"
-                            className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
-                            onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
-                            disabled={busy}
-                            title={scopeText}
-                            aria-label={alwaysAria}
-                            data-testid="perm-always"
-                        >
-                            <span className="perm-btn-label"><MarkedText
-                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
-                                text={chatOnly
-                                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
-                            /></span>
-                        </button>
-                    )}
+                    {!shortScreen && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>

@@ -412,6 +412,28 @@
     overflow-y: auto;
 }
 
+/* On a short screen the primary button and Deny share one pinned row; the secondary button scrolls with the body. */
+@media (max-height: 700px) {
+    .perm-card > .swap:has(.perm-card-actions) {
+        flex-shrink: 0;
+        overflow: visible;
+    }
+
+    .perm-card-actions {
+        flex-wrap: nowrap;
+    }
+
+    .perm-card-actions .perm-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+    }
+
+    .perm-card-rest > .perm-btn.is-lasting {
+        align-self: stretch;
+    }
+}
+
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
