@@ -198,6 +198,32 @@ const audit = async (page: Page): Promise<string[]> => {
         };
         const latin = /[A-Za-z]/;
         const arabic = /[\u0600-\u06ff]/;
+        // A wrapped block's longest line stops short of the edge by up to the first word that moved down.
+        const wrapRoom = (root: Element) => {
+            let top: number | null = null;
+            let left = Infinity;
+            let right = -Infinity;
+            const chars = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = chars.nextNode(); node; node = chars.nextNode()) {
+                const own = node.textContent ?? '';
+                for (let i = 0; i < own.length; i++) {
+                    const range = document.createRange();
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const r = range.getBoundingClientRect();
+                    if (!r.width) continue;
+                    if (top === null) top = r.top;
+                    if (r.top < top + 4) continue;
+                    if (/\s/.test(own[i])) {
+                        if (right > left) return right - left;
+                        continue;
+                    }
+                    left = Math.min(left, r.left);
+                    right = Math.max(right, r.right);
+                }
+            }
+            return right > left ? right - left : 0;
+        };
 
         if (document.documentElement.scrollWidth > innerWidth) problems.push('the page scrolls sideways');
 
@@ -270,7 +296,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = box.right - range.getBoundingClientRect().right;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Latin text sits ${Math.round(gap)}px off the right edge: ${label(el)}`);
                 }
             }
@@ -282,7 +308,7 @@ const audit = async (page: Page): Promise<string[]> => {
                 const range = document.createRange();
                 range.selectNodeContents(el);
                 const gap = range.getBoundingClientRect().left - box.left;
-                if (gap > 24 && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
+                if (gap > 24 && gap > wrapRoom(el) && !el.closest('pre, code, input, textarea, .md-content, .doc-page')) {
                     problems.push(`Arabic text sits ${Math.round(gap)}px off the left edge: ${label(el)}`);
                 }
             }
@@ -19175,7 +19201,10 @@ test('1440 px: the switch, message action and composer chip keep their desktop b
     await expect(page.locator('.msg-action-btn').first()).toBeAttached();
     // Measured on integration before this change.
     expect(await size('.msg-actions .msg-copy')).toEqual([28, 28]);
-    expect(await size('.composer-chip')).toEqual([DESKTOP_CHIP_WIDTH, 28]);
+    // Subpixel text layout: the chip is 57.8 px wide on macOS fonts.
+    const [chipWidth, chipHeight] = await size('.composer-chip');
+    expect(Math.abs(chipWidth - DESKTOP_CHIP_WIDTH)).toBeLessThanOrEqual(0.5);
+    expect(chipHeight).toBe(28);
     await shot(page, 'cover390c/desktop-1440-en-chat');
     await page.getByRole('button', { name: /Settings/ }).first().click();
     await openSection(page.getByRole('dialog'), 'privacy');
