@@ -998,7 +998,7 @@ describeNative('what the full-screen page has shown', () => {
             await still();
             await at('perm-modal-scroll', region);
             const answers = { 'perm-page-answer-once': ALLOW, 'perm-page-answer-always': ALWAYS };
-            const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices.includes(1) ? PINNED : 0);
+            const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices ? PINNED : 0);
             const switches = new Set<number>();
             for (let i = 0; i < 4; i++) {
                 await at('perm-modal-pinned', PINNED);
@@ -1009,10 +1009,8 @@ describeNative('what the full-screen page has shown', () => {
             expect(switches.size).toBeLessThanOrEqual(2);
             // At the end of the page, with the last answer resting on its bottom padding.
             if (pinned()) expect(region - PINNED - END).toBeGreaterThanOrEqual(ANSWERS);
-            // Where they can't all show, the answer for this time stops at the top of the page.
-            expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices.at(-1)).toBe(3);
-            expect(within(screen.getByTestId('perm-allow'), 'perm-page-once')).toBe(true);
-            expect(within(screen.getByTestId('perm-always'), 'perm-page-once')).toBe(false);
+            // Nothing sticks over an answer: they scroll as one block.
+            for (const id of ['perm-allow', 'perm-always']) expect(within(screen.getByTestId(id), 'perm-page-answers')).toBe(true);
             expect(pinned() > 0).toBe(region >= limit - 1);
             // Whichever way it settles, the preview can be read and Allow turns on.
             await lay({ head: 24, region, pinned: PINNED }, { view: 86, content: 600, command: 0 });

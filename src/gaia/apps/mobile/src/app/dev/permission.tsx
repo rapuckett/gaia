@@ -297,6 +297,16 @@ function useFixtures(now: number): Fixture[] {
                 },
             },
             {
+                id: 'script-cut',
+                label: 'Python file whose end was not sent',
+                props: {
+                    prompt: prompt('script-cut', {
+                        tool: 'execute_python_file',
+                        toolArgs: { file_path: '/Users/Shared/Projects/report.py', _script: { text: "print('Summing the first quarter')", hidden_lines: 212 } },
+                    }),
+                },
+            },
+            {
                 id: 'mail',
                 label: 'Email sent as written',
                 props: {

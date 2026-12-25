@@ -22,6 +22,8 @@ import {
     isChatOnlyGrant,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
+    cutNoteKey,
+    cutShort,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
     formatCountdown,
@@ -796,7 +798,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
     const change = fileChange(args);
     // A request that isn't all here can only be denied.
-    const cut = !!prompt.argsTruncated;
+    const cut = cutShort(prompt);
+    const cutNote = cutNoteKey(prompt);
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
     // Only what the PC says it added: the same key without its word may be the model's, so it shows raw.
@@ -852,7 +855,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         : false;
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
-    if (cut) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t('prompt.cutShort') });
+    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
     if (riskNote) {
         warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
@@ -1179,12 +1182,12 @@ function ApprovalPage({
     least,
     answersHeight,
     children,
-    once,
-    lasting,
-    foot,
+    answers,
     bar,
     onRelayout,
     onPreviewShows,
+    onShort,
+    onMore,
     onEscape,
 }: {
     head: ReactNode;
@@ -1192,33 +1195,39 @@ function ApprovalPage({
     pinned: ((room: number) => ReactNode) | null;
     /** The least height `pinned` takes when it has more to show. */
     least: number;
-    /** What `once` and all under it take. */
+    /** What `answers` takes, all of it. */
     answersHeight: number;
     children: ReactNode;
-    /** The answer for this time only: with `lasting` under it, it stops at the page's top instead of leaving. */
-    once: ReactNode;
-    lasting: ReactNode;
-    foot: ReactNode;
+    answers: ReactNode;
     bar: ReactNode;
     onRelayout(): void;
     /** Told whether the whole preview is in the part of the page that shows. */
     onPreviewShows(shows: boolean): void;
+    /** The answers don't fit the page's height together. */
+    onShort(): void;
+    /** Told whether anything on the page is out of view below. */
+    onMore(more: boolean): void;
     onEscape(): void;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
-    const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
-    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
+    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    // Under the pinned box every answer must be able to show at once, with the page's end below them.
-    const answerRoom = Math.max(DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE), answersHeight) + space.lg;
-    const room = region - answerRoom - 2 * space.md;
+    const short = answersHeight + space.lg > region;
+    useLayoutEffect(() => {
+        if (short) onShort();
+    }, [short, onShort]);
+    // All that is under the pinned box fits below it, so the box never covers a button.
+    const under = childrenHeight + answersHeight + space.lg;
+    const room = region - under - 2 * space.md;
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
-    const pins = room >= least || pinnedHeight + answerRoom <= region + 1;
+    const pins = room >= least || pinnedHeight + under <= region + 1;
     const place = useCallback(() => {
-        const { scrolled, region: shown, head: headHeight, pinned: tall } = at.current;
+        const { scrolled, region: shown, head: headHeight, pinned: tall, content } = at.current;
+        if (shown !== undefined && content !== undefined) onMore(content - space.lg > scrolled + shown + 1);
         if (shown === undefined || headHeight === undefined || tall === undefined) return;
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
@@ -1227,7 +1236,7 @@ function ApprovalPage({
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
         boxPart.set({ from: within(scrolled), to: within(scrolled + shown) });
-    }, [pins, space.lg, space.md, onPreviewShows, boxPart]);
+    }, [pins, space.lg, space.md, onPreviewShows, onMore, boxPart]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
@@ -1241,7 +1250,6 @@ function ApprovalPage({
         return () => clearTimeout(timer);
     }, []);
     const sides = space.gutter + Math.max(insets.left, insets.right);
-    const sticky = [...(pinned && pins ? [1] : []), ...(lasting ? [3] : [])];
     return (
         <View
             style={{ flex: 1, backgroundColor: colors.bgPrimary }}
@@ -1257,7 +1265,8 @@ function ApprovalPage({
                 style={{ flex: 1, marginTop: insets.top }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
-                stickyHeaderIndices={sticky.length ? sticky : undefined}
+                stickyHeaderIndices={pinned && pins ? [1] : undefined}
+                onContentSizeChange={(_, height) => laidOut({ content: height })}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
                     laidOut({ region: e.nativeEvent.layout.height });
@@ -1290,17 +1299,17 @@ function ApprovalPage({
                 >
                     <BoxPartContext.Provider value={boxPart}>{pinned?.(room)}</BoxPartContext.Provider>
                 </View>
-                <View onLayout={onRelayout} style={{ paddingBottom: space.xs }}>{children}</View>
-                {/* A lasting answer never shows without it. */}
-                <View onLayout={onRelayout} style={{ paddingTop: space.sm, backgroundColor: colors.bgPrimary }} testID="perm-page-once">
-                    {once}
+                <View
+                    onLayout={(e) => {
+                        setChildrenHeight(e.nativeEvent.layout.height);
+                        onRelayout();
+                    }}
+                    style={{ paddingBottom: space.xs }}
+                    testID="perm-page-notes"
+                >
+                    {children}
                 </View>
-                <View onLayout={onRelayout} style={{ paddingTop: space.sm }}>
-                    <Stack gap="md">
-                        {lasting}
-                        {foot}
-                    </Stack>
-                </View>
+                <View onLayout={onRelayout} testID="perm-page-answers">{answers}</View>
             </ScrollView>
             <View
                 onLayout={onRelayout}
@@ -1427,7 +1436,7 @@ export function PermissionPrompt({
     const [needs, setNeeds] = useState({ content, height: 0 });
     const onNeeds = useCallback((h: number) => setNeeds((was) => (was.content === content && was.height === h ? was : { content, height: h })), [content]);
     const needed = needs.content === content ? needs.height : 0;
-    const allowable = !prompt.argsTruncated && !expired && !busy;
+    const allowable = !facts.cut && !expired && !busy;
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1610,6 +1619,12 @@ export function PermissionPrompt({
         return () => clearTimeout(timer);
     }, [overflows]);
     const page = fullScreen && !expired;
+    const [pageMore, setPageMore] = useState(false);
+    // Kept for this window: the room it frees would otherwise bring the note straight back.
+    const windowKey = `${width}x${height}@${fontScale}`;
+    const [shortFor, setShortFor] = useState<string | null>(null);
+    const onShort = useCallback(() => setShortFor(windowKey), [windowKey]);
+    const noteInPage = shortFor === windowKey;
     const detailsUp = sheetOpen && (page || inSheet);
     // Whether the page has shown the preview for as long as an answer waits.
     const previewShows = useRef(false);
@@ -1738,12 +1753,13 @@ export function PermissionPrompt({
         </View>
     );
     // One line at a time: a Deny tapped too soon only waits for the card, whatever Allow waits for.
-    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : null;
+    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore ? 'more' : null;
     const captions = [
         // Announced in full on the early tap, so the short line isn't read out as well.
-        { id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
-        { id: 'perm-loading', text: loadingText, show: waits === 'loading', silent: false },
-        { id: 'perm-scroll-first', text: scrollHint, show: waits === 'scroll', silent: false },
+        { key: 'read', id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
+        { key: 'loading', id: 'perm-loading', text: loadingText, show: waits === 'loading', silent: false },
+        // One line for both, so it doesn't fade when only its reason changes.
+        { key: 'scroll', id: waits === 'more' ? 'perm-scroll-more' : 'perm-scroll-first', text: waits === 'more' ? t('mobileApp.approval.scrollDown') : scrollHint, show: waits === 'scroll' || waits === 'more', silent: false },
     ];
     // Every way the hint can point, so its slot is as tall as the longest.
     const slotTexts = [...captions.map(({ text }) => text), ...(page ? [t('mobileApp.approval.scrollBox'), t('mobileApp.approval.scrollUp'), t('mobileApp.approval.scrollDown')] : [])];
@@ -1760,8 +1776,8 @@ export function PermissionPrompt({
                     </View>
                 ))}
             </View>
-            {captions.map(({ id, text, show, silent }) => (
-                <View key={id} pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+            {captions.map(({ key, id, text, show, silent }) => (
+                <View key={key} pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
                     <Presence show={show} kind="fade">
                         {/* Each early tap fades it in again, in the warning tone. */}
                         <Swap keyed={`${early?.taps ?? 0} ${text}`}>
@@ -1776,12 +1792,16 @@ export function PermissionPrompt({
             ))}
         </View>
     );
-    const timer = (maxScale?: number) =>
-        left !== null ? (
+    const timer = (maxScale?: number, timeOnly?: boolean) =>
+        left === null ? null : timeOnly ? (
+            <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
+                {t('countdown.left', { time: mark(formatCountdown(left)) })}
+            </Text>
+        ) : (
             <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
                 {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
             </Text>
-        ) : null;
+        );
     // Where a lasting answer reaches, as the desktop's checkbox. An answer for this chat only has none; the one for changes to files, behind More choices, still does.
     const everywhereBox = (show: boolean) => (
         <Presence show={show && !!onEverywhere && !expired} kind="height">
@@ -1959,14 +1979,23 @@ export function PermissionPrompt({
                                         <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
                                             {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
                                         </View>
-                                        {timer(NOTE_MAX_SCALE)}
+                                        {timer(NOTE_MAX_SCALE, noteInPage)}
                                     </Stack>
                                 }
                                 least={least}
-                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + (pageAnswers[c] ?? 0)), 2 * space.sm + errorRoom)}
-                                once={choices.includes('once') ? pageAnswer('once', pageOnceRef) : null}
-                                lasting={choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
-                                foot={failure(true)}
+                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom)}
+                                onShort={onShort}
+                                onMore={setPageMore}
+                                answers={
+                                    <>
+                                        <View style={{ paddingTop: space.sm, gap: space.sm }}>
+                                            {choices.includes('once') ? pageAnswer('once', pageOnceRef) : null}
+                                            {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
+                                        </View>
+                                        {failureNode !== null ? <View style={{ height: space.md }} /> : null}
+                                        {failure(true)}
+                                    </>
+                                }
                                 pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
@@ -1993,6 +2022,11 @@ export function PermissionPrompt({
                                     <DetailsButton {...guarded(() => setSheetOpen(true))} />
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
+                                    {noteInPage && left !== null ? (
+                                        <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
+                                            {t('prompt.timer')}
+                                        </Text>
+                                    ) : null}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}

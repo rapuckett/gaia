@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AppState, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -313,11 +313,79 @@ describeNative('the box on the full-screen page', () => {
         expect(await tap()).toBe(true);
     });
 
+    it('covers no button with the pinned box', async () => {
+        await open(800);
+        const sticks = () => screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices;
+        expect(sticks()).toEqual([1]);
+        await at('perm-page-notes', 0, 700);
+        await at('perm-modal-pinned', 0, boxHeight() + 50);
+        expect(sticks()).toBeUndefined();
+    });
+
+    it('gives short pages the room of what the countdown says, and keeps the time with Deny', async () => {
+        await open(300);
+        const inBar = (id: string) => within(screen.getByTestId('perm-modal-bar')).queryByTestId(id);
+        expect(screen.queryByTestId('perm-timer-note')).toBeNull();
+        expect(inBar('perm-timer')).toHaveTextContent(/Denied automatically/);
+        await at('perm-page-answer-once', 0, 280);
+        expect(within(screen.getByTestId('perm-page-notes')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
+        expect(inBar('perm-timer')).toHaveTextContent(/left$/);
+        expect(inBar('perm-deny')).toBeTruthy();
+        // The room it frees doesn't bring it back.
+        await at('perm-modal-scroll', 0, 400);
+        expect(screen.getByTestId('perm-timer-note')).toBeTruthy();
+    });
+
+    it('says to scroll while anything is below, which holds nothing back', async () => {
+        await open(800);
+        await still();
+        await still();
+        const more = () => screen.queryByTestId('perm-scroll-more');
+        expect(more()).toBeNull();
+        await fireEvent(screen.getByTestId('perm-modal-scroll'), 'contentSizeChange', 342, 1200);
+        expect(more()).toHaveTextContent('Scroll down to see it all.');
+        expect(hint()).toBeNull();
+        expect(await tap()).toBe(true);
+        await scrollPage(400);
+        await wait(400);
+        expect(more()).toBeNull();
+    });
+
     it('stays pinned where all of that fits', async () => {
         await open(800);
         expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toEqual([1]);
         await still();
         await still();
+        expect(await tap()).toBe(true);
+    });
+});
+
+describeNative('a script the PC could not send whole', () => {
+    const run = (script: object) => prompt({ tool: 'execute_python_file', alwaysScope: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: script } });
+    it.each([
+        ['cut', { text: 'print(1)', hidden_lines: 12 }, "Part of this request is too long to show, so it can't be allowed."],
+        ['unreadable', { unreadable: 'not_text' }, "This script can't be read, so it can't be allowed."],
+    ])('can only be denied, and says why: %s', async (_, script, why) => {
+        const allowable: Allowable = { current: null };
+        await render(app(card(run(script), 560, allowable)));
+        await still();
+        await still();
+        for (const id of ['perm-allow', 'perm-always']) expect(screen.queryByTestId(id)).toBeNull();
+        expect(allowable.current?.() ?? null).toBeNull();
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(new RegExp(why));
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(answered.mock.calls).toEqual([['deny']]);
+    });
+
+    it('can be allowed when it is all there', async () => {
+        await render(app(card(run({ text: 'print(1)', hidden_lines: 0 }))));
+        await at('perm-lead-detail', 0, 20);
+        await at('perm-lead-part', 30, 20);
+        await at('perm-preview-scroll', 0, 100);
+        await holds(60);
+        await still();
+        await still();
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
         expect(await tap()).toBe(true);
     });
 });

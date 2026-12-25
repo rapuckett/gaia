@@ -6,6 +6,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 
+import { cutNoteKey } from '@webui/utils/permissionPrompts.core';
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
 import type { StreamEvent } from '@/api/client.types';
@@ -329,7 +330,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             allowable: () => (covers.current.sheet || covers.current.consent || covers.current.away ? null : (allowableRef.current?.() ?? null)),
-            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet'),
+            notAllowed: () => {
+                if (!permissionRef.current) return false;
+                const cut = cutNoteKey(permissionRef.current.prompt);
+                return cut === 'prompt.scriptCantRead' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
+            },
             screenReader: () => screenReader.current,
         };
         const onPc = target === 'pc' && client;
