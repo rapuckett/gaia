@@ -759,6 +759,7 @@ const messages: Messages = {
     'msg.cutOff.toolsRan': 'قبل أن تتوقف، كانت قد بدأت تشغيل هذه الأدوات: {tools}.',
     'msg.cutOff.ranCommands': 'ربما لا يزال ما بدأته أوامرها يعمل. «متابعة» تكمل مما أنجزته بالفعل، و«حاول مجددًا» تبدأ من جديد.',
     'request.gaiaUnreachable': 'تعذّر الوصول إلى GAIA حاليًا.',
+    'request.keyRefused': 'لم يقبل {name} هذا المفتاح (لم يُعثر على أي نماذج). تحقق من المفتاح وحاول مرة أخرى.',
     'turnChanges.loadError': 'تعذّر التحقق من تغييرات الملفات في هذا الدور: {error}',
     'turnChanges.loadErrorNoReason': 'تعذّر التحقق من تغييرات الملفات في هذا الدور.',
     'turnChanges.region': 'تغييرات الملفات في هذا الدور',

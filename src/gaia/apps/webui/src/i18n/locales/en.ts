@@ -760,6 +760,7 @@ export const enMessages = {
     'msg.cutOff.toolsRan': 'Before it stopped, it had started these tools: {tools}.',
     'msg.cutOff.ranCommands': 'What its commands started may still be running. Continue picks up from what it already did, and Try again starts over.',
     'request.gaiaUnreachable': 'GAIA can\'t be reached right now.',
+    'request.keyRefused': '{name} did not accept that key (no models were discovered). Check the key and try again.',
     'turnChanges.loadError': 'Could not check this turn\'s file changes: {error}',
     'turnChanges.loadErrorNoReason': 'Could not check this turn\'s file changes.',
     'turnChanges.region': 'File changes from this turn',

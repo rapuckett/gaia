@@ -6547,8 +6547,7 @@ const leftoverEnglish = (root: Page) =>
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
             // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            // Known gap: the provider's refusal line (key-failed) is still English in Arabic.
-            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text) && !/did not accept this key/.test(text);
+            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text);
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
             if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
@@ -7220,6 +7219,11 @@ for (const locale of ['ar', 'en']) {
         // The tab stays a focusable button, greyed; a tap opens its page, which says why and offers no key form.
         await expect(cloud).toBeEnabled();
         await expect(cloud).toHaveClass(/is-disabled/);
+        await expect(cloud).not.toHaveAttribute('aria-disabled', 'true');
+        // A screen reader hears why before the tap.
+        const reasonId = await cloud.getAttribute('aria-describedby');
+        expect(reasonId, 'the blocked tab points at its reason').toBeTruthy();
+        await expect(page.locator(`[id="${reasonId}"]`)).toHaveText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
         await cloud.click();
         await expect(page.locator('.settings-error[role="alert"]')).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
         await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
@@ -10120,7 +10124,7 @@ const SETUP_PLAN = {
 };
 const SETUP_GPU = {
     applies: true, show_in_setup: true, hidden_reason: null, os: 'windows', method: 'guided',
-    method_reason: 'On Windows this is set in AMD Software.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
+    method_reason: 'On Windows this is changed in AMD Software. GAIA shows you where.', total_gb: 128, gpu_gb: 16, cpu_gb: 112,
     setting: { name: 'Variable Graphics Memory', current_gb: 16, min_gb: 4, max_gb: 96 }, reserve_gb: 16,
     needs_admin: true, needs_restart: true,
     presets: [{ setting_gb: 32, gpu_gb: 32, unlocks: ['Qwen3.6-35B-A3B-GGUF'] }, { setting_gb: 48, gpu_gb: 48, unlocks: ['Qwen3.6-35B-A3B-GGUF'] }],

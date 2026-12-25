@@ -729,6 +729,7 @@ const messages: Messages = {
     'msg.cutOff.toolsRan': 'Bevor er gestoppt wurde, hatte er diese Tools gestartet: {tools}.',
     'msg.cutOff.ranCommands': 'Was seine Befehle gestartet haben, läuft vielleicht noch. Fortsetzen macht dort weiter, wo er war, und Erneut versuchen fängt von vorn an.',
     'request.gaiaUnreachable': 'GAIA ist gerade nicht erreichbar.',
+    'request.keyRefused': '{name} hat diesen Schlüssel nicht akzeptiert (es wurden keine Modelle gefunden). Prüfe den Schlüssel und versuche es erneut.',
     'turnChanges.loadError': 'Die Da\u00ADtei\u00ADän\u00ADde\u00ADrungen dieser Antwort konnten nicht geprüft werden: {error}',
     'turnChanges.loadErrorNoReason': 'Die Da\u00ADtei\u00ADän\u00ADde\u00ADrungen dieses Durchgangs konnten nicht geprüft werden.',
     'turnChanges.region': 'Da\u00ADtei\u00ADän\u00ADde\u00ADrungen aus diesem Durchgang',
