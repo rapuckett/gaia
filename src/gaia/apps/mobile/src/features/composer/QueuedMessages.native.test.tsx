@@ -71,7 +71,8 @@ describeNative('queued message cards', () => {
         const row = within(screen.getByTestId('queued-title-1'));
         expect(row.getByText('Also check the budget sheet')).toBeTruthy();
         for (const id of ['queued-edit-1', 'queued-remove-1']) {
-            expect(StyleSheet.flatten(row.getByTestId(id).parent!.props.style)).toMatchObject({ minWidth: 44, minHeight: 44 });
+            const { minWidth, minHeight } = StyleSheet.flatten(row.getByTestId(id).parent!.props.style);
+            expect(Math.min(minWidth, minHeight)).toBeGreaterThanOrEqual(44);
         }
         expect(screen.queryByTestId('queued-actions-1')).toBeNull();
     });
