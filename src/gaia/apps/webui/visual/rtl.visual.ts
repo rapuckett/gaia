@@ -20041,6 +20041,30 @@ for (const locale of ['en', 'de', 'ar']) {
             });
         }
 
+        // Dark shots of the fields this rule fixed, for a person to read.
+        const fixed: Array<[SettingsSection, string, string]> = [
+            ['skills', 'skills-link', 'settings.skills.link.placeholder'],
+            ['messaging', 'bot-token', 'settings.messaging.tokenPlaceholder'],
+            ['model', 'custom-model', ''],
+            ['advanced', 'server-key', 'settings.server.keyOptional'],
+        ];
+        for (const [section, name, key] of fixed) {
+            test(`dark shot: ${name}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); await withModelPage(p, MODEL_LIST, SETUP_PLAN); }, 'dark');
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
+                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
+                const el = handle.asElement();
+                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                await el!.scrollIntoViewIfNeeded();
+                const dir = process.env.GAIA_VISUAL_SHOTS;
+                if (dir) await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+            });
+        }
+
         test('settings model: every provider tab and the add form', async ({ page }) => {
             await open(page, '', locale, (p) => withModelPage(p, MODEL_LIST, SETUP_PLAN));
             await toSidebar(page);
@@ -20237,6 +20261,11 @@ for (const locale of ['en', 'ar']) {
             }
             await expect(form.locator('label', { hasText: /ISO 8601/ })).toHaveCount(1);
             expect(await placeholderSideProblems(page)).toEqual([]);
+            // Their examples start on the form's start edge, the same as the fields around them.
+            for (const example of examples) {
+                const side = await inkSide(page, await form.locator(`input[placeholder="${example}"]`).screenshot());
+                expect(side, `"${example}" starts on the ${locale === 'ar' ? 'right' : 'left'}`).toBe(locale === 'ar' ? 'right' : 'left');
+            }
             const dir = process.env.GAIA_VISUAL_SHOTS;
             if (dir) {
                 await form.screenshot({ path: `${dir}/placeholders/memory-form-${locale}-empty.png` });
