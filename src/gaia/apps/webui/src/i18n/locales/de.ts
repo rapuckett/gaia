@@ -2565,6 +2565,7 @@ const messages: Messages = {
     'prompt.email.none': 'Niemand',
     'prompt.mcp.title': 'GAIA darf {server} nutzen?',
     'prompt.mcp.ask': 'GAIA braucht deine Zustimmung, bevor {server} {tool} ausführt.',
+    'prompt.mcp.alwaysFrom': '{tool} von {server}',
     'prompt.outsideFolders': '{path} liegt außerhalb der Ordner dieses Chats. Wenn du das erlaubst, darf GAIA diese Datei für den Rest des Chats verwenden.',
     'prompt.needsOk': 'GAIA braucht deine Zustimmung für: {tool}.',
     'prompt.trust.title': 'Den Anweisungen und Skills dieses Ordners vertrauen?',

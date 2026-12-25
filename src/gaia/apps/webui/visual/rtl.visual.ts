@@ -10369,6 +10369,32 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await page.screenshot({ path: at('-page') });
             expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop), 'still at the top after the shots').toBeLessThanOrEqual(1);
             if (name === 'connector') {
+                // A long name wraps, or ends in one "…": never two, never a cut at the start.
+                const heading = (await page.locator('.perm-card-title').innerText()).replace(/\s+/g, ' ');
+                expect((heading.match(/…/g) ?? []).length, heading).toBeLessThanOrEqual(1);
+                expect(heading.replace(/[\u2066-\u2069\u200e\u200f]/g, '').trimStart().startsWith('…'), heading).toBe(false);
+                if (heading.includes('…')) expect(heading, 'the cut is at the end of the name').toMatch(/…[\u2066-\u2069\s]*[?؟]?$/);
+            }
+            if (name === 'file-changes' && locale === 'ar') {
+                // One whole Arabic paragraph, then one English gloss block on its own line.
+                const covers = page.getByTestId('perm-files-covers');
+                await covers.scrollIntoViewIfNeeded();
+                const shape = await covers.evaluate((el) => {
+                    const gloss = [...el.querySelectorAll('.i18n-gloss')];
+                    const last = gloss[0];
+                    const before = document.createRange();
+                    before.setStart(el, 0);
+                    before.setEndBefore(last);
+                    const lines = [...before.getClientRects()];
+                    const arabicBottom = Math.max(...lines.map((r) => r.bottom));
+                    const arabicText = before.toString().replace(/[\u2066-\u2069]/g, '');
+                    return { glosses: gloss.length, display: getComputedStyle(last).display, gap: last.getBoundingClientRect().top - arabicBottom, latinWords: (arabicText.replace(/GAIA|regional-breakdowns/g, '').match(/[A-Za-z]{2,}/g) ?? []) };
+                });
+                expect(shape, JSON.stringify(shape)).toMatchObject({ glosses: 1, display: 'block', latinWords: [] });
+                expect(shape.gap, JSON.stringify(shape)).toBeGreaterThanOrEqual(-1);
+                await page.evaluate(() => { document.querySelector('.perm-card-head')!.scrollTop = 0; });
+            }
+            if (name === 'connector') {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();
                 // Tool, From and the argument line all sit on the card's start edge, each reading left to right inside.
@@ -10396,6 +10422,26 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             }
         });
     }
+}
+
+for (const [locale, scope, expected] of [
+    ['en', 'tide_height', /Always allow tide_height in this chat/],
+    ['ar', 'tide_height', /tide_height/],
+    ['en', 'tide_height from tide', /tide_height from Harbour/],
+    ['ar', 'tide_height from tide', /tide_height.*من.*Harbour/],
+] as const) {
+    test(`a connector tool's Always label has no server suffix unless two servers share the name (${locale}, ${scope.includes(' from ') ? 'shared' : 'unique'}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { ...APPROVAL_TITLES.connector.request, always_scope: scope, confirm_id: 'c1' }), 'dark');
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+        const always = page.locator('.perm-btn.is-lasting').first();
+        await expect(always).toBeVisible();
+        const text = (await always.innerText()).replace(/[\u2066-\u2069]/g, '');
+        expect(text).toMatch(expected);
+        if (!scope.includes(' from ')) expect(text).not.toMatch(/\(tide\)|\(Harbour/);
+        else expect(text).not.toMatch(/\(tide\)/);
+    });
 }
 
 for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
