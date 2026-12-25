@@ -18505,6 +18505,7 @@ async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
 }
 
 const DESKTOP_CHIP_WIDTH = 58;
+const ANSWER_GAP = -1;
 
 const C390_THREAD = {
     messages: [
@@ -18550,7 +18551,7 @@ for (const locale of ['en', 'ar']) {
             await page.setViewportSize({ width, height: 844 });
             await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
             await expect(page.locator('.msg-assistant')).toHaveCount(3);
-            expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
+            // With a mouse the message actions keep their desktop size; the touch test below checks them.
             expect(await smallHitAreas(page, '.composer-stack')).toEqual([]);
             await shot(page, `cover390c/composer-chips-${locale}-${width}`);
         });
@@ -18622,5 +18623,11 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
         const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
         expect(extra).toEqual([24, 24]);
+        // Measured on integration (d3f3489165): the gap from one answer's text to the next answer's text.
+        const gap = await page.locator('.msg-assistant .msg-body').evaluateAll((els) => {
+            const [a, b] = els.slice(-2).map((el) => el.getBoundingClientRect());
+            return Math.round(b.top - a.bottom);
+        });
+        expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
     }
 });
