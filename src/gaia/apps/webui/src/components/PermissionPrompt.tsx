@@ -844,6 +844,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {headTimer ? countdown : null}
                 </Presence>
             </div>
+            <div className="perm-card-rest">
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
                 A deny-only card has nothing to scroll for, so it has no slot. */}
             {!cut && slot !== 'none' && (
@@ -903,6 +904,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             </Presence>
+            </div>
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>

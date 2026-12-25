@@ -27,7 +27,7 @@
     border-radius: var(--radius-lg);
     /* A long command scrolls inside the card, so its buttons and the composer stay on screen. */
     max-height: var(--perm-room, 50vh);
-    overflow-y: auto;
+    overflow: hidden;
 }
 
 .perm-card-head {
@@ -393,17 +393,23 @@
     font-size: 12px;
 }
 
-/* A long card squeezes its body to a sliver in a narrow window: it keeps room for the location line and the first rows. */
+/* A long card keeps room for the location line and the first rows (9rem, less on a short screen). Past that the body and the button row scroll inside their own boxes, so nothing shows below the buttons. */
 .perm-card-head.has-more {
-    min-height: 9rem;
+    min-height: clamp(6rem, calc(var(--perm-room, 100vh) - 14rem), 9rem);
 }
 
-/* On a short screen the card scrolls inside its room and the buttons stay in view. */
+.perm-card-rest {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .perm-card > .swap:has(.perm-card-actions) {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    background: var(--bg-card);
+    flex-shrink: 0.01;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
