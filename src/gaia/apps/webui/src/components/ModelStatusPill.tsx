@@ -137,7 +137,7 @@ export function ModelStatusPill() {
                 <Icon size={13} aria-hidden="true" />
                 <span className="sb-location-text">
                     {placeText && name && <span className={`sb-location-place${lost ? ' is-warning' : ''}`}>{placeText}</span>}
-                    <span className="sb-location-name" dir="auto" data-cut="name">{name ?? place?.label ?? t('modelStatus.fallbackName')}</span>
+                    <span className="sb-location-name" dir="auto" data-cut="name">{(name ?? place?.label ?? t('modelStatus.fallbackName')).replace(/-/g, '-\u2060')}</span>
                 </span>
                 {!place?.remote && !lost && (
                     <span className={`sb-location-dot is-${dot}`} aria-hidden="true" />

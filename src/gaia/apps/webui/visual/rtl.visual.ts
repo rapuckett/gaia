@@ -19700,7 +19700,7 @@ for (const locale of ['en', 'ar']) {
                 label: 'DeepSeek-V4.1-Flash · AMD LLM Gateway', remote: true, is_default: false, restore: { status: 'none', message: null },
             } })));
         const name = page.locator('.sb-location-name');
-        await expect(name).toHaveText('DeepSeek-V4.1-Flash');
+        await expect(name).toHaveText('DeepSeek-\u2060V4.1-Flash');
         const cut = await name.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
         expect(cut, 'the model name is cut off').toBe(false);
         await expect(page.locator('.sb-location')).toHaveAttribute('title', /amd\.DeepSeek-V4\.1-Flash/);
@@ -19722,9 +19722,13 @@ for (const locale of ['en', 'ar']) {
 }
 
 // The footer's model name wraps to 3 lines and ends in "…"; in Arabic its LTR text starts at the right (start) edge.
-const FOOTER_LONG_NAME = 'amd.DeepSeek-V4.1-Flash-Instruct-Preview-1214-Extended-Context-Reasoning-Long-Running-Gateway-Build-Candidate-7';
+const FOOTER_LONG_NAMES = {
+    dotted: 'amd.DeepSeek-V4.1-Flash-Instruct-Preview-1214-Extended-Context-Reasoning-Long-Running-Gateway-Build-Candidate-7',
+    hyphened: 'deepseek-v4-1-flash-instruct-preview-1214-extended-context-reasoning-long-running-gateway-build-candidate-7',
+};
+for (const [kind, FOOTER_LONG_NAME] of Object.entries(FOOTER_LONG_NAMES))
 for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const) {
-    test(`the sidebar footer clamps a very long model name at its end (${locale}, ${width}, dark)`, async ({ page }) => {
+    test(`the sidebar footer clamps a very long model name at its end (${kind}, ${locale}, ${width}, dark)`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) =>
             route.fulfill({ json: {
@@ -19734,7 +19738,7 @@ for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const
         const opener = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
         if (await opener.isVisible()) await opener.click();
         const name = page.locator('.sb-bottom .sb-location-name');
-        await expect(name).toHaveText(FOOTER_LONG_NAME);
+        await expect(name).toHaveText(FOOTER_LONG_NAME.replace(/-/g, '-\u2060'));
         await expect(name).toHaveAttribute('data-cut', 'name');
         const m = await name.evaluate((el) => {
             const s = getComputedStyle(el);
@@ -19742,17 +19746,32 @@ for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const
             range.selectNodeContents(el);
             const text = range.getBoundingClientRect();
             const box = el.getBoundingClientRect();
+            // Each visible line's text, read character by character.
+            const lines: string[] = [];
+            let top = -1;
+            const node = el.firstChild as Text;
+            for (let i = 0; i < node.length; i++) {
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const r = range.getClientRects()[0];
+                if (!r || r.width === 0) continue;
+                if (Math.abs(r.top - top) > 4) { lines.push(''); top = r.top; }
+                lines[lines.length - 1] += node.data[i];
+            }
+            range.selectNodeContents(el);
             return {
+                hyphenBreaks: lines.slice(0, -1).filter((l) => l.endsWith('-')),
                 clamp: s.getPropertyValue('-webkit-line-clamp'), dir: s.direction, cutOff: el.scrollHeight > el.clientHeight + 1,
                 startGap: document.documentElement.dir === 'rtl' ? box.right - text.right : text.left - box.left,
                 endGap: document.documentElement.dir === 'rtl' ? text.left - box.left : box.right - text.right,
             };
         });
+        expect(m.hyphenBreaks, 'a line ends at a hyphen the name did not need to break at').toEqual([]);
         expect(m.clamp).toBe('3');
         expect(m.cutOff, 'the name is long enough to be clamped').toBe(true);
         expect(m.dir, 'the Latin name reads left to right').toBe('ltr');
         expect(m.startGap, 'the name starts at the start edge of its box').toBeLessThanOrEqual(1);
-        await shot(page, `footer-clamp-${locale}-${width}`);
+        await shot(page, `footer-clamp-${kind}-${locale}-${width}`);
         expect(await audit(page)).toEqual([]);
     });
 }
