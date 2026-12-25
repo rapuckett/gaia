@@ -19977,5 +19977,35 @@ for (const locale of ['en', 'de', 'ar']) {
                 expect(await placeholderProblems(page)).toEqual([]);
             });
         }
+
+        test('settings model: every provider tab and the add form', async ({ page }) => {
+            await open(page, '', locale, (p) => withModelPage(p, MODEL_LIST, SETUP_PLAN));
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'model');
+            const tabs = page.locator('.provider-tab');
+            await expect(tabs.first()).toBeVisible();
+            for (let i = 0; i < await tabs.count(); i++) {
+                await tabs.nth(i).click();
+                await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page), `provider tab ${i}`).toEqual([]);
+            }
+        });
+
+        test('settings connectors: a keyed server and an account form', async ({ page }) => {
+            const slack = {
+                id: 'mcp-slack', display_name: 'Slack', type: 'mcp_server', description: 'Read channels, threads, and DMs in your Slack workspace.',
+                configured: false, configurable: true, enabled: true, mcp_env_keys: ['SLACK_MCP_XOXB_TOKEN'], oauth_setup_fields: [],
+                config_fields: [{ key: 'SLACK_MCP_XOXB_TOKEN', label: 'Slack bot token', kind: 'secret', required: true, placeholder: 'xoxb-…' }],
+            };
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p, [...(CONNECTORS as unknown[]), slack]); });
+            await toSidebar(page);
+            await settingsButton(page).click();
+            await openSection(page.getByRole('dialog'), 'connectors');
+            await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+            await page.locator('.connector-tile-header', { hasText: 'Slack' }).click();
+            await expect(page.locator('.mcp-key-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
     });
 }

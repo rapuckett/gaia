@@ -4455,7 +4455,7 @@ const messages: Messages = {
     'settings.skills.link.get': '{name} holen',
     'settings.skills.link.getAria': '{name} holen: {description}',
     'settings.skills.link.featured.pstack': 'Engineering-Workflows: Design, Review, CI-Korrekturen, TDD, PR-Hygiene (MIT)',
-    'settings.skills.link.placeholder': 'Einen GitHub-, skills.sh- oder .zip-Link einfügen',
+    'settings.skills.link.placeholder': 'GitHub-, skills.sh- oder .zip-Link',
     'settings.skills.link.hint': 'Ein GitHub-Repo oder -Ordner, owner/repo, eine skills.sh-Seite oder eine https-.zip. Eine Bibliothek fügt jeden enthaltenen Skill hinzu.',
     'settings.skills.link.aria': 'Link zu einem Skill oder einer Skill-Bibliothek',
     'settings.skills.link.read': 'Lesen',
