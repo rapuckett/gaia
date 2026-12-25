@@ -135,6 +135,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/voice/voiceSteps.ts': ['recent', 'step names and times for the log, never what was said'],
     'platform/hardwareKeyboard.ts': ['source soft inUse softUp subscriptions keys watchers keyListeners', "the phone's keyboard"],
     'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
+    'platform/windowControls.ts': ['frames subscription watchers', 'what the system draws over the window'],
     'state/appStorage.ts': ['current waiting visit', 'which side is in use'],
     'state/cloudConsent.ts': ['loading writes', 'answers under their PC, in order'],
     'state/cloudConsentPrompt.ts': ['waiting settling dropped sentByItself', 'cancelConsentAsks, both ways'],

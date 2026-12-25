@@ -9,7 +9,7 @@ import { CloudConsentHost } from '@/features/cloud-consent';
 import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
-import { SheetScope } from '@/ui';
+import { SheetScope, WindowPane } from '@/ui';
 
 import { phoneSpeech, useSpeech } from './speech';
 import { VoiceMode } from './VoiceMode';
@@ -65,26 +65,28 @@ export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps)
         >
             {/* Its sheets draw over voice mode, not behind the modal. */}
             <SheetScope>
-                {open ? (
-                    <VoiceMode
-                        chatId={chatId}
-                        onClose={close}
-                        onBackToChat={close}
-                        backStepRef={backStepRef}
-                        onPair={() => {
-                            onClose();
-                            router.push('/pair');
-                        }}
-                        onOpenOffline={() => {
-                            onClose();
-                            router.push('/offline');
-                        }}
-                        onVoiceSettings={() => {
-                            onClose();
-                            openSettings('voice');
-                        }}
-                    />
-                ) : null}
+                <WindowPane>
+                    {open ? (
+                        <VoiceMode
+                            chatId={chatId}
+                            onClose={close}
+                            onBackToChat={close}
+                            backStepRef={backStepRef}
+                            onPair={() => {
+                                onClose();
+                                router.push('/pair');
+                            }}
+                            onOpenOffline={() => {
+                                onClose();
+                                router.push('/offline');
+                            }}
+                            onVoiceSettings={() => {
+                                onClose();
+                                openSettings('voice');
+                            }}
+                        />
+                    ) : null}
+                </WindowPane>
                 <CloudConsentHost inVoice />
             </SheetScope>
         </Modal>

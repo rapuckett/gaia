@@ -24,6 +24,12 @@ export function toolArgsUpdates(event: StreamEvent): Partial<AgentStep> {
     };
 }
 
+/** The arguments on the prompt that aren't in the call the PC says the model sent. */
+function addedKeys({ args, call_args: sent }: StreamEvent): string[] | undefined {
+    if (!args || !sent || typeof sent !== 'object' || Array.isArray(sent)) return undefined;
+    return Object.keys(args).filter((key) => !(key in sent));
+}
+
 /** The notification for a `permission_request` that is not already known. */
 export function permissionRequestNotification(
     event: StreamEvent,
@@ -65,6 +71,7 @@ export function permissionRequestNotification(
         priority: 'high',
         tool: toolName,
         toolArgs: event.args as Record<string, unknown> | undefined,
+        addedArgs: addedKeys(event),
         confirmId: event.confirm_id,
         alwaysScope: typeof scope === 'string' ? scope : undefined,
         // Nor is the label for a scope that is not on offer.

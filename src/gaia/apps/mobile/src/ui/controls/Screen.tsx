@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ComponentRef, ReactNode, Ref } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDirection } from '@/i18n/useT';
 import { useTheme } from '../theme/ThemeProvider';
 import { contentWidth, space } from '../tokens/space';
+import { ClearOfControls, PushedDown } from '../layout/ClearOfControls';
 import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { ScreenBannerSlot, useScreenBanner } from './ScreenBanner';
 
@@ -77,6 +78,7 @@ export function Screen({
     const keyboardUp = useKeyboardState((s) => s.isVisible);
     const ambientBanner = useScreenBanner();
     const tag = useHeaderTag();
+    const [pushed, setPushed] = useState(0);
     const shownBanner = banner === undefined ? ambientBanner : banner;
     const avoid = keyboard === 'avoid';
     const refreshControl = onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined;
@@ -148,8 +150,17 @@ export function Screen({
     );
     const content = (
         <>
-            {shownBanner ? <ScreenBannerSlot banner={shownBanner} cap={cap} /> : null}
-            {header ?? (tag ? <View style={{ alignItems: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm }}><HeaderTag /></View> : null)}
+            {shownBanner ? <ScreenBannerSlot banner={shownBanner} cap={cap} onPush={setPushed} /> : null}
+            <PushedDown value={pushed}>
+                {header ??
+                    (tag ? (
+                        <View style={{ alignItems: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+                            <ClearOfControls below={space.sm} margin={space.lg}>
+                                <HeaderTag />
+                            </ClearOfControls>
+                        </View>
+                    ) : null)}
+            </PushedDown>
             {onRoom ? (
                 <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => onRoom(e.nativeEvent.layout.height)} testID="screen-room">
                     {main}
