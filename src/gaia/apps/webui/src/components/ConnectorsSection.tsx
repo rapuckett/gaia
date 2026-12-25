@@ -599,7 +599,9 @@ function ConnectorTile({
                     </span>
                 </button>
                 {/* An open card already shows these actions. */}
-                {!expanded && <ConnectorTileMenu connector={connector} onChanged={onChanged} />}
+                <span className="connector-tile-menu-slot">
+                    {!expanded && <ConnectorTileMenu connector={connector} onChanged={onChanged} />}
+                </span>
             </div>
 
             {expanded && (
