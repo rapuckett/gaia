@@ -1124,6 +1124,13 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 .schedule-card-prompt, .skill-row-desc, .automation-detail, .notification-message {
     text-align: start;
 }
+/* A skill's description sits on the page's start edge, like its name, whichever language it is in. */
+:root[dir="rtl"] .skill-row-desc:dir(ltr) {
+    text-align: right;
+}
+:root:not([dir="rtl"]) .skill-row-desc:dir(rtl) {
+    text-align: left;
+}
 /* Windows: minimize, maximize and close sit at the top right. */
 :root[data-titlebar="overlay"] {
     --titlebar-controls-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));

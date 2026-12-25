@@ -15,6 +15,7 @@ import { InToastDock } from '../ToastDock';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import { visibleStrict } from '../CalendarApproval';
 import type { MessageKey } from '../../i18n/registry';
+import { breakableAtFolders } from '../../utils/breakableAtFolders';
 
 /** The mode new chats start in, each with what it means for them. */
 /** The button that takes a chat back to Ask, named for the mode it leaves. */
@@ -23,6 +24,9 @@ const TURN_OFF: Partial<Record<PermissionMode, MessageKey>> = {
     workspace: 'settings.permissions.turnOffWorkspace',
     full_access: 'settings.permissions.turnOff',
 };
+
+/** A grant's label that wraps after a folder only: word joiners stop the line breaking at a hyphen inside a name. */
+const grantLabel = (label: string) => breakableAtFolders(label.replace(/-/g, '\u2060-\u2060'));
 
 const DEFAULT_MODES: Array<{ mode: DefaultPermissionMode; label: MessageKey; hint: MessageKey }> = [
     { mode: 'ask', label: 'env.ask', hint: 'settings.permissions.off' },
@@ -147,7 +151,7 @@ export function PermissionsSettings() {
                         <ul className="grant-list">
                             {saved.map((g) => (
                                 <li key={g.key} className="grant-row">
-                                    <code dir="ltr">{visibleStrict(g.label)}</code>
+                                    <code dir="ltr">{grantLabel(visibleStrict(g.label))}</code>
                                     <button
                                         type="button"
                                         className="link-btn"
@@ -196,7 +200,7 @@ export function PermissionsSettings() {
                             <ul className="grant-list">
                                 {r.grants.map((g) => (
                                     <li key={g.key} className="grant-row">
-                                        <code>{g.label}</code>
+                                        <code>{grantLabel(g.label)}</code>
                                         <button
                                             type="button"
                                             className="link-btn"

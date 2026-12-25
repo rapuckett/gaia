@@ -44,8 +44,10 @@
     display: flex;
     align-items: center;
 }
-.connector-tile-row .connector-tile-menu {
+.connector-tile-row .connector-tile-menu-slot {
     flex-shrink: 0;
+    /* The menu's width (14 px icon, 4 px padding each side), kept when it is hidden so chevrons line up. */
+    min-inline-size: 22px;
     margin-inline-end: 8px;
 }
 .connectors-section {
@@ -803,6 +805,18 @@ p.connector-check > svg { flex: none; margin-block-start: calc((1lh - 12px) / 2)
 /* Just connected: the same box, asking. */
 .connector-personalize--offer {
     border-color: var(--accent);
+}
+
+/* Beside its button the text is a few words wide; stack them, the button on the start edge. */
+@media (max-width: 480px) {
+    .connector-personalize {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .connector-personalize p {
+        flex: none;
+        align-self: stretch;
+    }
 }
 
 .connector-personalize-error {

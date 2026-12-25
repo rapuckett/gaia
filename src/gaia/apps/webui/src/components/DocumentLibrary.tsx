@@ -26,6 +26,7 @@ import type { Document, IndexFolderResponse, IndexJob } from '../types';
 import { useT } from '../i18n/useT';
 import { useAnnounce } from './LiveAnnouncer';
 import { shownTitle } from '../utils/sessionTitle';
+import { cutAtEnd } from '../utils/format';
 import { IndexingProgress } from './IndexingProgress';
 import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
@@ -134,6 +135,8 @@ export function DocumentLibrary() {
     const [target, setTarget] = useState<'chat' | 'next'>(currentSessionId ? 'chat' : 'next');
     const targetSessionId = target === 'chat' ? currentSessionId : null;
     const targetChatName = `“${shownTitle(t, currentSession) || t('docs.untitledChat')}”`;
+    // The option sits in a one-line select, which would cut a long title at its start.
+    const optionChatName = `“${cutAtEnd(shownTitle(t, currentSession) || t('docs.untitledChat'), 24)}”`;
     const [notice, setNotice] = useState('');
     useAnnounce(notice);
     const [filter, setFilter] = useState('');
@@ -959,7 +962,7 @@ export function DocumentLibrary() {
                                     value={target}
                                     onChange={(e) => { setTarget(e.target.value as 'chat' | 'next'); setNotice(''); }}
                                 >
-                                    <option value="chat">{t.bare('docs.thisChat', { chat: targetChatName })}</option>
+                                    <option value="chat">{t.bare('docs.thisChat', { chat: optionChatName })}</option>
                                     <option value="next">{t.bare('docs.nextChat')}</option>
                                 </select>
                             </label>
