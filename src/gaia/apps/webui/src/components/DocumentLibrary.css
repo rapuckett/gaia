@@ -488,16 +488,23 @@
         position: absolute;
         inset: -4px;
     }
+    .drop-zone-target { position: relative; }
+    .drop-zone-target::after {
+        content: '';
+        position: absolute;
+        inset: -11px 0;
+    }
+    .drop-zone-compact { row-gap: 18px; }
     .drop-zone-browse::after,
     .path-input-row > .btn-secondary::after {
         content: '';
         position: absolute;
         inset: -6px 0;
     }
-    /* The checkbox is 13 px: its label carries the tap, widened without moving it. */
+    /* The checkbox is 13 px: its label carries the tap. */
     .path-subfolders {
         min-height: 44px;
-        padding-inline-start: 16px;
-        margin-inline-start: -16px;
+        padding-inline-start: 15px;
+        margin-inline-start: -8px;
     }
 }
