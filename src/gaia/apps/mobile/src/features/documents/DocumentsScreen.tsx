@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
+import { notifyManager } from '@tanstack/react-query';
+
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 
@@ -148,25 +150,28 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
             setNote(t('docs.willAttach', { name: nameOf(id) }));
             return;
         }
-        if (attachingRef.current.has(id)) return;
-        attachingRef.current.add(id);
-        setAttaching((cur) => new Set(cur).add(id));
+        const key = attachKey(targetChat.id, id);
+        if (attachingRef.current.has(key)) return;
+        attachingRef.current.add(key);
+        setAttaching((cur) => new Set(cur).add(key));
+        const done = () => {
+            attachingRef.current.delete(key);
+            setAttaching((cur) => new Set([...cur].filter((x) => x !== key)));
+        };
         // `mutateAsync`: `mutate` callbacks run only for the last of several taps.
         attachDocument.mutateAsync({ sessionId: targetChat.id, docId: id }).then(
             () => {
-                attachingRef.current.delete(id);
+                // Queued behind the list's own update, so the button doesn't turn back before the row moves.
+                notifyManager.schedule(done);
                 setNote(t('docs.attached', { name: isolateUnit(nameOf(id)), chat: targetChat.name }));
             },
             (e: Error) => {
-                attachingRef.current.delete(id);
-                setAttaching((cur) => new Set([...cur].filter((x) => x !== id)));
+                done();
                 action.report(plainOr(t, 'docs.attachFailed', { name: nameOf(id), chat: targetChat.name }, e));
             },
         );
     };
     const attachedIds = targetChat ? targetChat.documentIds : nextIds;
-    // Busy until the chat's list has it, so the button never turns back before it goes.
-    if (attachedIds.some((id) => attaching.has(id))) setAttaching(new Set([...attaching].filter((id) => !attachedIds.includes(id))));
     const sections = documentGroups(shown, attachedIds, !!targetChat, t);
     const loadFailed = readError ? loadFailedText(t, readError) : null;
     const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
@@ -292,7 +297,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         inNextChat={nextIds.includes(item.id)}
                         hasChat={!!targetChat}
                         // Until the chat loads it can't say which documents it holds, so nothing is offered that could be a duplicate.
-                        attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach, busy: attaching.has(item.id) }}
+                        attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach, busy: !!targetChat && attaching.has(attachKey(targetChat.id, item.id)) }}
                         onPreview={chat && onPreview ? (docId, name) => onPreview(chat.id, docId, name) : undefined}
                         onCancel={onCancel}
                         onRetry={onRetry}
@@ -303,6 +308,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
         </Screen>
     );
 }
+
+const attachKey = (chatId: string, docId: string) => `${chatId}\n${docId}`;
 
 interface DocSection {
     key: string;
