@@ -19829,6 +19829,7 @@ for (const width of [1440, 390]) {
                     await p.route('**/api/gpu-memory', (route) => route.fulfill({ json: SETUP_GPU }));
                     await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: { gpu_name: 'Radeon 8060S', npu_detected: true, ram_gb: 128 } }));
                 }, 'dark');
+                await openSidebarIfShut(page);
                 await page.getByRole('button', { name: /Settings/ }).first().click();
                 const dialog = page.getByRole('dialog');
                 await openSection(dialog, 'setup');
@@ -19864,6 +19865,7 @@ for (const width of [1440, 390]) {
                     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: () => Promise.reject(new Error('denied')), addEventListener() {}, removeEventListener() {} } });
                 });
                 await open(page, '', locale, undefined, 'dark');
+                await openSidebarIfShut(page);
                 await page.getByRole('button', { name: /Settings/ }).first().click();
                 const dialog = page.getByRole('dialog');
                 await openSection(dialog, 'voice');
