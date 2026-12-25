@@ -19940,7 +19940,7 @@ async function pressAllow(page: Page, card: Locator, answered: string[], by: 'mo
     const allow = card.locator('.perm-btn.is-primary');
     await allow.evaluate((b) => b.scrollIntoView({ block: 'end' }));
     await page.waitForTimeout(900);
-    const { heading } = await seenOf(card);
+    const { heading, scrolls } = await seenOf(card);
     const box = (await allow.boundingBox())!;
     // The lower part: in a tiny card the heading stays over the top of what scrolls under it.
     const [x, y] = [box.x + box.width / 2, box.y + box.height - 8];
@@ -19948,7 +19948,8 @@ async function pressAllow(page: Page, card: Locator, answered: string[], by: 'mo
     else if (by === 'tap') await page.touchscreen.tap(x, y);
     else { await allow.focus(); await page.keyboard.press('Enter'); }
     await page.waitForTimeout(500);
-    expect(answered.length > 0 && !heading, 'Allow counted with its question out of view').toBe(false);
+    // A card scrolling as a whole takes its heading along.
+    expect(answered.length > 0 && !heading && !scrolls, 'Allow counted with its question out of view').toBe(false);
     expect(answered.length, 'Allow can be used').toBe(1);
 }
 
@@ -20235,3 +20236,65 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
     });
 }
+
+/** Focuses an answer, scrolls it away, presses a key twice: the first press brings it back, the second counts. */
+async function pressScrolledAway(page: Page, card: Locator, answered: string[], button: Locator, key: 'Enter' | 'Space') {
+    await button.focus();
+    await card.evaluate((c) => { c.scrollTop = 0; c.querySelector('.perm-card-head')!.scrollTop = 0; });
+    await page.waitForTimeout(900);
+    await expect(button, 'the answer starts out of view').not.toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press(key);
+    await page.waitForTimeout(400);
+    expect(answered.length, 'approved out of view').toBe(0);
+    await expect(button).toBeInViewport({ ratio: 0.9 });
+    await page.waitForTimeout(900);
+    await page.keyboard.press(key);
+    await expect.poll(() => answered.length).toBe(1);
+}
+
+for (const key of ['Enter', 'Space'] as const) {
+    test(`${key} on an Allow scrolled out of view only brings it back (320x568, ar, dark)`, async ({ page }) => {
+        const answered: string[] = [];
+        const card = await openSmallCard(page, SMALL_CARDS['connector-args'].request, 'ar', 320, 568);
+        await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+        await expect(card).toHaveAttribute('data-short', 'true');
+        await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
+    });
+    test(`${key} on an Allow scrolled out of view only brings it back (533x270, en, dark)`, async ({ page }) => {
+        const { card, answered } = await shortCard(page, 'en', 533, 270, '');
+        await expect(card).toHaveAttribute('data-scrolls', 'true');
+        await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
+    });
+}
+
+test('a lasting answer scrolled out of view only comes back at the first press (320x568, en, dark)', async ({ page }) => {
+    const answered: string[] = [];
+    const content = Array.from({ length: 12 }, (_, i) => `row ${i}`).join('\n');
+    const request = { tool: 'write_file', tool_label: 'writing file', always_scope: 'write_file on files in /tmp/a', args: { file_path: '/tmp/a/a.md', content } };
+    const card = await openSmallCard(page, request, 'en', 320, 568);
+    await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+    await pressScrolledAway(page, card, answered, card.getByTestId('perm-always'), 'Enter');
+});
+
+test('Allow keeps focus as the window shrinks, without scrolling the card away from its question (dark)', async ({ page }) => {
+    const card = await openSmallCard(page, SHORT_CARD, 'en', 1000, 800);
+    await card.locator('.perm-btn.is-primary').focus();
+    await page.setViewportSize({ width: 900, height: 300 });
+    await page.waitForTimeout(1200);
+    await expect(card.locator('.perm-btn.is-primary')).toBeFocused();
+    expect(await card.evaluate((c) => c.scrollTop + c.querySelector('.perm-card-head')!.scrollTop)).toBe(0);
+});
+
+test('nothing covers Allow at the end of a card that scrolls as a whole (533x270, dark)', async ({ page }, info) => {
+    const { card } = await shortCard(page, 'en', 533, 270, '');
+    await card.evaluate((c) => { c.scrollTop = c.scrollHeight; });
+    await page.waitForTimeout(700);
+    const shots = process.env.GAIA_VISUAL_SHOTS;
+    await page.screenshot({ path: shots ? `${shots}/short-533x270-en-end.png` : info.outputPath('short-end.png') });
+    const clear = await card.locator('.perm-btn.is-primary').evaluate((b) => {
+        const box = b.getBoundingClientRect();
+        // The card's own edge may take a pixel or two off the top: what follows Allow needs that room.
+        return [box.top + 4, box.top + box.height / 2, box.bottom - 2].map((y) => document.elementFromPoint(box.left + box.width / 2, y)?.closest('button') === b);
+    });
+    expect(clear).toEqual([true, true, true]);
+});

@@ -596,9 +596,6 @@
     visibility: hidden;
     opacity: 0;
     transition: opacity var(--duration) var(--ease), visibility var(--duration);
-}
-
-.perm-card-down {
     display: grid;
 }
 

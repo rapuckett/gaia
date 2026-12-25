@@ -18,7 +18,7 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { approvalCardCovered } from '../utils/approvalCover';
+import { answerInView, approvalCardCovered } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
@@ -690,6 +690,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return;
         }
         setCovered(false);
+        // An answer scrolled out of view is brought back first, and a later press counts.
+        if (decision !== 'deny' && cardRef.current && !answerInView(cardRef.current, e.currentTarget)) {
+            e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+            rescrolled();
+            return;
+        }
         const scrolling = decision !== 'deny' && !!e.currentTarget.closest('.perm-card-head, .perm-card[data-scrolls]');
         if (scrolling && !scrollWait.accepts(e, decision)) return;
         if (!accepts(e, decision)) return;
@@ -760,8 +766,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Moving Allow between the row and the body draws it anew, so it takes its focus along.
     const allowRef = useRef<HTMLButtonElement>(null);
     const allowFocused = useRef(false);
+    const carrying = useRef(false);
     useLayoutEffect(() => {
-        if (allowFocused.current && document.activeElement === document.body) allowRef.current?.focus();
+        if (!allowFocused.current || document.activeElement !== document.body) return;
+        // Focus is carried over without scrolling the card away from its question.
+        carrying.current = true;
+        allowRef.current?.focus({ preventScroll: true });
+        carrying.current = false;
     }, [squeezed]);
     // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
     useEffect(() => {
@@ -781,7 +792,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Tab can land on something partly out of view, which the browser leaves where it is.
     const showFocused = (e: ReactFocusEvent) => {
         const target = e.target as HTMLElement;
-        if (target !== cardRef.current && target.matches(':focus-visible')) target.scrollIntoView?.({ block: 'nearest' });
+        if (!carrying.current && target !== cardRef.current && target.matches(':focus-visible')) target.scrollIntoView?.({ block: 'nearest' });
     };
     const captionRef = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {

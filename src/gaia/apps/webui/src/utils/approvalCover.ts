@@ -57,6 +57,32 @@ function samplePoints(card: Element): Array<[number, number]> {
     return boxes.flatMap(boxPoints);
 }
 
+/** A scrolling edge's fade, which an answer taller than what shows of the card may lose to it. */
+const EDGE_FADE_PX = 24;
+
+/**
+ * Whether an answer that scrolls with its card shows enough to be pressed: whole, or as much of it as ever can.
+ * A pinned answer is always in view.
+ */
+export function answerInView(card: Element, button: Element): boolean {
+    const scrolls = card.hasAttribute('data-scrolls');
+    const view = scrolls ? card : button.closest('.perm-card-head');
+    if (!view) return true;
+    const box = view.getBoundingClientRect();
+    let { top, bottom } = box;
+    const title = view.querySelector('.perm-card-title');
+    if (!scrolls && title && !view.hasAttribute('data-loose')) top += title.getBoundingClientRect().height;
+    const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
+    // A card scrolling as a whole keeps its hint stuck over what is under it, until the end is reached.
+    const hint = scrolls && !atEnd ? card.querySelector('.perm-card-down') : null;
+    if (hint) bottom = Math.min(bottom, hint.getBoundingClientRect().top || bottom);
+    const own = button.getBoundingClientRect();
+    const shown = Math.min(own.bottom, bottom) - Math.max(own.top, top);
+    if (own.height > bottom - top) return bottom > top && shown >= bottom - top - EDGE_FADE_PX - 1;
+    // At the very end there is nowhere further to scroll, however little of the answer the card can show.
+    return (own.top >= top - 1 && own.bottom <= bottom + 1) || (scrolls && atEnd && shown > 0);
+}
+
 /** True when so little of the body shows that not even its heading and a line under it do. */
 function squeezed(card: Element): boolean {
     const body = card.querySelector('.perm-card-head');
@@ -64,7 +90,8 @@ function squeezed(card: Element): boolean {
     if (!body || !title) return false;
     const box = body.getBoundingClientRect();
     const own = card.getBoundingClientRect();
-    const shown = Math.min(box.bottom, own.bottom) - Math.max(box.top, own.top);
+    // A card scrolling as a whole takes its heading along, so what counts is the room the card itself has.
+    const shown = card.hasAttribute('data-scrolls') ? own.height : Math.min(box.bottom, own.bottom) - Math.max(box.top, own.top);
     const line = parseFloat(getComputedStyle(title).lineHeight) || 0;
     return shown + 1 < Math.min(title.getBoundingClientRect().height + line, body.scrollHeight);
 }
@@ -110,5 +137,5 @@ export function spokenAllowCounts(promptId: string): boolean {
     const card = uncoveredApprovalCard(promptId);
     if (!card?.hasAttribute('data-armed')) return false;
     const allow = card.querySelector<HTMLButtonElement>('.perm-btn.is-primary');
-    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true';
+    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && answerInView(card, allow);
 }

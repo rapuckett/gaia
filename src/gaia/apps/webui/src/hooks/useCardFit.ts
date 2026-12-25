@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { answerInView } from '../utils/approvalCover';
 
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
 const SUBJECTS: Array<[string, string]> = [
@@ -202,12 +203,18 @@ function arrange(card: HTMLElement): Layout {
     const { short, scrolls } = squeeze(card, body, title);
     // With Allow at the body's end, the heading stays put all the way down to it.
     const squeezedNow = card.hasAttribute('data-short') || card.hasAttribute('data-scrolls');
-    const loose = !squeezedNow && (small || (line > 0 && title.offsetHeight > line * PINNED_TITLE_LINES + 2));
+    // A card scrolling as a whole pins no heading: it would cover the Allow at the end.
+    const loose = card.hasAttribute('data-scrolls')
+        || (!squeezedNow && (small || (line > 0 && title.offsetHeight > line * PINNED_TITLE_LINES + 2)));
     body.toggleAttribute('data-loose', loose);
     // A pinned heading covers the body's top: the fade and a focused row start below it.
     body.style.setProperty('--perm-pinned', loose ? '0px' : `${title.offsetHeight}px`);
     body.style.scrollPaddingTop = loose ? '' : `${title.offsetHeight + (squeezedNow ? 0 : FADE_PX)}px`;
     fitFiles(body, small);
+    // Bringing an answer into view stops short of the hint stuck at the foot of a scrolling card.
+    const hint = card.hasAttribute('data-scrolls') ? card.querySelector<HTMLElement>('.perm-card-down') : null;
+    const foot = hint ? px(getComputedStyle(card).paddingBottom) + px(getComputedStyle(card).borderBottomWidth) : 0;
+    card.style.scrollPaddingBottom = hint ? `${hint.offsetHeight + foot}px` : '';
     if (short || scrolls) return { small: true, short, scrolls };
     const compact = { small: true, short: false, scrolls: false };
     if (window.matchMedia?.(SMALL_WINDOW)?.matches) return compact;
@@ -256,9 +263,7 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     more = unread || (more && !counted);
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector('.perm-card-head .perm-btn.is-primary');
-    // At the very end there is nowhere further to scroll, however little of Allow the card can show.
-    const ended = scrolls && view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
-    return { more, allowSeen: !allow || ended || shows(allow, box) };
+    return { more, allowSeen: !allow || answerInView(card, allow) };
 }
 
 /**
