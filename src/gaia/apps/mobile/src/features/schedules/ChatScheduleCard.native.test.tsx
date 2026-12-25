@@ -7,7 +7,9 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Automation } from '@/api/client.types';
+import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
+import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 
 import { ChatScheduleCard } from './ChatScheduleCard';
 
@@ -31,5 +33,14 @@ describeNative('a chat-made schedule, for a screen reader', () => {
     it('names a paused one on Resume', async () => {
         await render(<ChatScheduleCard item={{ ...item, paused: true }} now={new Date()} onTogglePaused={() => {}} onDelete={() => {}} />, { wrapper: wrap });
         expect(screen.getByRole('button', { name: 'Resume: water-reminder' })).toBeTruthy();
+    });
+});
+
+describeNative('a chat-made schedule with no next run', () => {
+    it('words no time of day for a daily repeat', async () => {
+        const unknown = { ...item, every_seconds: 86400, days: 'mon,tue,wed,thu,fri', next_at: 0 };
+        await render(<ChatScheduleCard item={unknown} now={new Date()} onTogglePaused={() => {}} onDelete={() => {}} />, { wrapper: wrap });
+        expect(screen.getByText(automationRepeatPhrase(unknown, translator('en'))!)).toBeTruthy();
+        expect(screen.queryByText(/\d:\d\d/)).toBeNull();
     });
 });

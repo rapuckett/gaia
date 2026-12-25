@@ -14,7 +14,9 @@ export function TurnTaking() {
     const t = useT();
     const settings = useVoiceSettings();
     const update = useUpdateVoiceSettings();
-    const value = settings.data?.turn_taking ?? 'hands_free';
+    const saved = settings.data?.turn_taking ?? 'hands_free';
+    // The choice moves at once; a refusal puts the saved one back.
+    const value = (update.isPending ? update.variables?.turn_taking : null) ?? saved;
     const failure = update.error && !isPcRefusal(update.error) ? plainFailure(t, 'voice.settings.saveFailed', {}, update.error, 'reason') : null;
     if (!settings.data) return null;
     return (
@@ -25,12 +27,12 @@ export function TurnTaking() {
             <SegmentedControl locked={pc}
                 accessibilityLabel={t('voice.settings.turnTaking')}
                 options={[
-                    { value: 'hands_free', label: t.bare('voice.settings.handsFree'), accessibilityLabel: t('voice.settings.handsFree') },
-                    { value: 'push_to_talk', label: t.bare('voice.settings.pushToTalk'), accessibilityLabel: t('voice.settings.pushToTalk') },
+                    { value: 'hands_free', label: t.bare('voice.settings.handsFree'), accessibilityLabel: t('voice.settings.handsFree'), disabled: update.isPending },
+                    { value: 'push_to_talk', label: t.bare('voice.settings.pushToTalk'), accessibilityLabel: t('voice.settings.pushToTalk'), disabled: update.isPending },
                 ]}
                 value={value}
                 onChange={(turn_taking) => {
-                    if (!update.isPending) update.mutate({ turn_taking: turn_taking as 'hands_free' | 'push_to_talk' });
+                    if (!update.isPending && turn_taking !== saved) update.mutate({ turn_taking: turn_taking as 'hands_free' | 'push_to_talk' });
                 }}
                 testID="voice-turn-taking"
             />

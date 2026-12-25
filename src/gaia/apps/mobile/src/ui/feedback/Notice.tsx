@@ -7,12 +7,13 @@ import { useT } from '@/i18n/useT';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { IconButton } from '../controls/IconButton';
+import { PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 import type { Locked } from '../controls/locked';
 import { Spinner } from '../controls/Spinner';
 import { Check, CircleAlert, Info, TriangleAlert, X } from '../icons';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { useLargeText } from '../theme/a11y';
+import { useAccessibilityText, useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import type { Tone } from '../theme/tone';
@@ -60,6 +61,8 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
     const shade = calm && tone === 'danger' ? 'info' : tone;
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
+    // The close button's column squeezes the words apart at these sizes, so it shares a row with the icon above them.
+    const closeAbove = useAccessibilityText() && !!onDismiss;
     const bar = { info: colors.accentSolid, warning: colors.accentYellow, danger: colors.danger, success: colors.accentGreen }[shade];
     const bg = { info: colors.accentDim2, warning: colors.accentYellowDim, danger: colors.dangerDim, success: colors.accentGreenDim }[shade];
     const card = variant === 'card';
@@ -71,6 +74,31 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
         accessibilityRole: role ? undefined : tone === 'danger' || tone === 'warning' ? ('alert' as const) : undefined,
         accessibilityLiveRegion: !role && (tone === 'danger' || tone === 'warning') ? ('assertive' as const) : ('polite' as const),
     };
+    const mark = busy ? <Spinner size="sm" tone={ICON_TONE[shade]} /> : <Icon icon={ICONS[tone]} size="md" tone={ICON_TONE[shade]} />;
+    const close = onDismiss ? <IconButton icon={X} size="sm" label={dismissLabel ?? t('banner.dismiss')} onPress={onDismiss} /> : null;
+    const words = (
+        <View style={{ flex: closeAbove ? undefined : 1, minWidth: 0, gap: space.xs }}>
+            <View {...(hasControls ? semantics : {})} style={{ gap: space.xs }}>
+                {title ? (
+                    <Text role="ui" weight="semibold" tone={card ? ICON_TONE[shade] : undefined}>
+                        {title}
+                    </Text>
+                ) : null}
+                {message ? (
+                    <Text role="label" tone="secondary">
+                        {message}
+                    </Text>
+                ) : null}
+                {detail ? (
+                    <Text role="caption" tone="muted" dir="ltr">
+                        {detail}
+                    </Text>
+                ) : null}
+            </View>
+            {children}
+            {action ? <Button variant="secondary" label={action.label} onPress={action.onPress} busy={action.busy} locked={action.locked} full={largeText} shrink={false} /> : null}
+        </View>
+    );
     return (
         <View
             testID={testID}
@@ -83,33 +111,20 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
                 ...(card ? { paddingHorizontal: 14, paddingVertical: space.md } : { padding: space.md }),
             }}
         >
-            <Row gap="md" align="start">
-                <FirstLine role={title ? 'ui' : 'label'}>
-                    {busy ? <Spinner size="sm" tone={ICON_TONE[shade]} /> : <Icon icon={ICONS[tone]} size="md" tone={ICON_TONE[shade]} />}
-                </FirstLine>
-                <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-                    <View {...(hasControls ? semantics : {})} style={{ gap: space.xs }}>
-                        {title ? (
-                            <Text role="ui" weight="semibold" tone={card ? ICON_TONE[shade] : undefined}>
-                                {title}
-                            </Text>
-                        ) : null}
-                        {message ? (
-                            <Text role="label" tone="secondary">
-                                {message}
-                            </Text>
-                        ) : null}
-                        {detail ? (
-                            <Text role="caption" tone="muted" dir="ltr">
-                                {detail}
-                            </Text>
-                        ) : null}
-                    </View>
-                    {children}
-                    {action ? <Button variant="secondary" label={action.label} onPress={action.onPress} busy={action.busy} locked={action.locked} full={largeText} shrink={false} /> : null}
+            {closeAbove ? (
+                <View style={{ gap: space.xs }}>
+                    <View style={{ minHeight: PRESSABLE_MIN_SIZE, alignItems: 'flex-start', justifyContent: 'center' }}>{mark}</View>
+                    {words}
+                    {/* After the words in the tree, so it is last in reading and Tab order. */}
+                    <View style={{ position: 'absolute', top: 0, end: 0 }}>{close}</View>
                 </View>
-                {onDismiss ? <IconButton icon={X} size="sm" label={dismissLabel ?? t('banner.dismiss')} onPress={onDismiss} /> : null}
-            </Row>
+            ) : (
+                <Row gap="md" align="start">
+                    <FirstLine role={title ? 'ui' : 'label'}>{mark}</FirstLine>
+                    {words}
+                    {close}
+                </Row>
+            )}
         </View>
     );
 }

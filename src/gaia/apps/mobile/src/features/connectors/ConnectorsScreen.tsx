@@ -614,6 +614,7 @@ function ConnectorTile({
                                     size="sm"
                                     label={t('settings.connectors.actions')}
                                     testID={`connector-actions-${connector.id}`}
+                                    busy={action.isPending}
                                     disabled={action.isPending}
                                     onPress={() => setMenuOpen(true)}
                                 />
@@ -747,6 +748,7 @@ function ConnectorTile({
                                         accessibilityLabel={t('settings.connectors.disconnect')}
                                         variant="danger"
                                         testID={`connector-disconnect-${connector.id}`}
+                                        busy={action.isPending}
                                         disabled={action.isPending}
                                         onPress={() => setConfirmOpen(true)}
                                     />

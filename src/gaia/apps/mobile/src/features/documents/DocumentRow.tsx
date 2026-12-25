@@ -39,7 +39,7 @@ interface DocumentRowProps {
     /** False when the library adds to the next new chat. */
     hasChat?: boolean;
     /** Set for a complete document not yet in the target: its chat's quoted title, null for the next chat. */
-    attach?: { chatName: string | null; onAttach: (docId: string) => void };
+    attach?: { chatName: string | null; onAttach: (docId: string) => void; busy?: boolean };
     /** Set when the document can be previewed or shared from the phone; the phone never opens anything on the PC. */
     onPreview?: (docId: string, name: string) => void;
     onCancel: (docId: string) => void;
@@ -110,6 +110,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                     size="sm"
                     testID="doc-attach"
                     label={attach.chatName === null ? t('docs.attachNextAria', { name: doc.filename }) : t('docs.attachAria', { name: doc.filename, chat: attach.chatName })}
+                    busy={attach.busy}
                     onPress={() => attach.onAttach(doc.id)}
                 />
             ) : null}
