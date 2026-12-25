@@ -10721,7 +10721,7 @@ const LONG_FOLDER = '/private/tmp/a-very-long-project-folder-name-2026';
 const LONG_ARG = 'maximum_number_of_tide_tables_to_return';
 const SMALL_CARDS: Record<string, { request: Record<string, unknown>; keep: boolean; runs: string }> = {
     'file-save': {
-        keep: true, runs: '.perm-card-change pre',
+        keep: true, runs: '.perm-card-text > .perm-card-detail',
         request: {
             tool: 'write_file', tool_label: 'writing file', always_scope: `write_file on files in ${LONG_FOLDER}`,
             args: { file_path: `${LONG_FOLDER}/a.md`, content: 'High water 06:12\nLow water 12:31\nHigh water 18:40\nLow water 00:55\n' },
@@ -10740,7 +10740,7 @@ const SMALL_CARDS: Record<string, { request: Record<string, unknown>; keep: bool
     },
     'image-question': { keep: false, runs: '[data-testid="perm-image-question"] p:last-child', request: LONG_IMAGE_CARD.request },
     'real-path': {
-        keep: true, runs: '.perm-card-change pre',
+        keep: true, runs: '.perm-card-text > .perm-card-detail',
         request: {
             tool: 'write_file', tool_label: 'writing file', always_scope: 'write_file on files in /Users/you/Documents',
             args: { file_path: '/Users/you/Documents/tide-notes.md', content: 'High water 06:12\nLow water 12:31\n', _resolved_file_path: '/Volumes/Harbour/shared/2026/tide-notes.md' },
@@ -12352,6 +12352,118 @@ for (const locale of ['en', 'ar']) {
         expect(seen.overlaps, 'text over text').toEqual([]);
     });
 }
+
+// Allow is never on screen without the question and the first line of what it allows.
+const ASKED_CARDS: Record<string, { request: Record<string, unknown>; subject: string }> = {
+    'file-save': { request: SMALL_CARDS['file-save'].request, subject: SMALL_CARDS['file-save'].runs },
+    'image-question': { request: SMALL_CARDS['image-question'].request, subject: SMALL_CARDS['image-question'].runs },
+    connector: { request: SMALL_CARDS['connector-args'].request, subject: SMALL_CARDS['connector-args'].runs },
+    command: { request: SMALL_CARDS['long-command'].request, subject: SMALL_CARDS['long-command'].runs },
+    'file-list': { request: { ...FILE_CARDS.read }, subject: '.perm-files li' },
+};
+
+/** What a card that shows Allow is missing from view, if anything. */
+function unasked(card: Element, subject: string): string[] {
+    const shown = (el: Element, box: DOMRect) => {
+        let [top, bottom] = [0, innerHeight];
+        for (let p: Element | null = el; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (s.display === 'contents' || (s.overflowX === 'visible' && s.overflowY === 'visible')) continue;
+            const b = p.getBoundingClientRect();
+            [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+        }
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return box.top >= top - 2 && box.bottom <= bottom + 2 && !!hit && el.contains(hit);
+    };
+    const allow = card.querySelector('.perm-card-actions .is-primary')!;
+    if (!shown(allow, allow.getBoundingClientRect())) return [];
+    const missing: string[] = [];
+    const title = card.querySelector('.perm-card-title')!;
+    if (!shown(title, title.getBoundingClientRect())) missing.push('the question');
+    const walker = document.createTreeWalker(card.querySelector(subject)!, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && !node.textContent!.trim()) node = walker.nextNode();
+    const range = document.createRange();
+    range.selectNodeContents(node!);
+    if (!shown(node!.parentElement!, range.getClientRects()[0])) missing.push('the first line of what it allows');
+    return missing;
+}
+
+for (const [name, { request, subject }] of Object.entries(ASKED_CARDS)) {
+    for (const locale of ['en', 'de', 'ar']) {
+        test(`an approval never shows Allow without its question, ${name} (${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, request, locale, 320, 568);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            const at = (to: string) => (shots ? `${shots}/asked-${name}-${locale}${to}.png` : info.outputPath(`asked-${name}-${locale}${to}.png`));
+            await page.screenshot({ path: at('-320') });
+            await scrollCard(page, 1);
+            await page.screenshot({ path: at('-320-end') });
+            await scrollCard(page, 0);
+            // Heights on both sides of where each card changes its layout.
+            for (const [width, height] of [[320, 568], [320, 600], [320, 601], [320, 660], [320, 740], [390, 600], [390, 680], [390, 760], [390, 844], [900, 620], [900, 760], [320, 568]]) {
+                await page.setViewportSize({ width, height });
+                await settled(card);
+                const where = `${width}x${height}`;
+                expect.soft(await card.evaluate(unasked, subject), `Allow in view without them at ${where}`).toEqual([]);
+                const seen = await card.evaluate((el) => {
+                    const pinned = [...el.querySelectorAll('.perm-card-actions button')].map((b) => Math.round(b.getBoundingClientRect().top));
+                    const always = el.querySelector('[data-testid="perm-always"]');
+                    const reach = el.querySelector('[data-testid="perm-everywhere"]');
+                    return { small: el.hasAttribute('data-compact'), pinned, apart: !!always && !!reach && !!always.closest('.perm-card-head') !== !!reach.closest('.perm-card-head') };
+                });
+                if (width === 320 && height <= 600) expect.soft(seen.small, `a small window at ${where}`).toBe(true);
+                if (seen.small) {
+                    expect.soft(seen.pinned.length, `only Allow and Deny are pinned at ${where}`).toBe(2);
+                    expect.soft(seen.pinned[1], `they share a row at ${where}`).toBe(seen.pinned[0]);
+                }
+                expect.soft(seen.apart, `the lasting choice and its reach stay together at ${where}`).toBe(false);
+            }
+        });
+    }
+}
+
+test('a card that changes its layout makes its answers wait again, and Tab follows what is seen (en, dark)', async ({ page }) => {
+    const card = await openSmallCard(page, SMALL_CARDS['file-save'].request, 'en', 1440, 900);
+    await expect(card).toHaveAttribute('data-armed', 'true');
+    await card.evaluate((el) => {
+        const seen: string[] = [];
+        (window as unknown as { armSeen: string[] }).armSeen = seen;
+        new MutationObserver(() => seen.push(`${el.hasAttribute('data-armed')}`)).observe(el, { attributeFilter: ['data-armed'] });
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(card).toHaveAttribute('data-compact', 'true');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { armSeen: string[] }).armSeen)).toEqual(['false', 'true']);
+    await card.focus();
+    const order: Array<{ what: string; row: number }> = [];
+    for (let i = 0; i < 8; i++) {
+        await page.keyboard.press('Tab');
+        const stop = await page.evaluate(() => {
+            const el = document.activeElement!;
+            const card = el.closest('.perm-card');
+            if (!card) return null;
+            const body = card.querySelector('.perm-card-head')!;
+            // Where it is read: its place in the body's content, and the answers under all of that.
+            const row = body.contains(el) ? el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop : body.scrollHeight + el.getBoundingClientRect().top - body.getBoundingClientRect().bottom;
+            return { what: el.getAttribute('data-testid') ?? el.textContent!.trim(), row: Math.round(row) };
+        });
+        if (!stop) break;
+        order.push(stop);
+    }
+    expect(order.map((o) => o.row)).toEqual([...order.map((o) => o.row)].sort((a, b) => a - b));
+    expect(order.map((o) => o.what).filter((w) => /perm-always|perm-everywhere|Allow once|Deny/.test(w))).toEqual(['perm-always', 'perm-everywhere', 'Allow once', 'Deny']);
+});
+
+test.describe('by touch', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    for (const locale of ['en', 'de', 'ar']) {
+        test(`a small card's buttons are a finger tall and still under their question (${locale}, dark)`, async ({ page }) => {
+            const card = await openSmallCard(page, SMALL_CARDS['file-save'].request, locale, 320, 568);
+            const heights = await card.locator('button.perm-btn').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().height)));
+            expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+            expect(await card.evaluate(unasked, SMALL_CARDS['file-save'].runs)).toEqual([]);
+        });
+    }
+});
 
 for (const theme of ['light', 'dark'] as const) {
     for (const [kind, event] of Object.entries(FILE_CARDS)) {

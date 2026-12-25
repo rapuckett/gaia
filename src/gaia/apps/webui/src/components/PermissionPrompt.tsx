@@ -410,7 +410,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
-    const { more, optionInBody, refit } = useCardFit(cardRef);
+    const { more, small, refit } = useCardFit(cardRef);
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
     const [crowded, setCrowded] = useState(false);
     const actionsRef = useRef<HTMLDivElement>(null);
@@ -702,6 +702,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         setCrowded(true);
         rearm();
     }, [crowded, more, rearm]);
+    // The answers change place with the layout, so they wait again.
+    const wasSmall = useRef(small);
+    useEffect(() => {
+        if (wasSmall.current === small) return;
+        wasSmall.current = small;
+        rearm();
+    }, [small, rearm]);
     // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
     useEffect(() => {
         if (!showMore) return;
@@ -778,6 +785,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             role="alertdialog"
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
+            data-compact={small || undefined}
             onFocus={showFocused}
         >
             {/* The body: all of it scrolls, above buttons that stay put. */}
@@ -878,6 +886,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </FilesApproval>
                     ) : <ChangePreview tool={notification.tool} args={args} />}
                     {!anyArgs && <ArgRows rows={otherRows} cut={cut} />}
+                    {/* A small window pins only Allow and Deny: the lasting choice and its reach scroll, as a pair. */}
+                    {small && scope && !expired && (
+                        <div className="perm-card-pair">
+                            {lastingButton}
+                            {everywhereOption}
+                        </div>
+                    )}
                     <div className="perm-card-rest">
                     {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
                     {hasArgs && !exactText && (
@@ -926,7 +941,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             </Presence>
                         </div>
                     </Presence>
-                        {optionInBody && everywhereOption}
                     </div>
                 </div>
                 <Presence show={headTimer} as="span">
@@ -938,7 +952,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <p className="perm-card-scroll is-shown" data-testid="perm-more-below">{t('prompt.scrollFirst')}</p>
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
-            {!optionInBody && everywhereOption}
+            {!small && everywhereOption}
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
@@ -956,7 +970,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                         </button>
                     )}
-                    {lastingButton}
+                    {!small && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>

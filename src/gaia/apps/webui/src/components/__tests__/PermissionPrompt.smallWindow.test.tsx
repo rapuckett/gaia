@@ -40,6 +40,24 @@ describe('PermissionPrompt in a small window', () => {
         expect(option.nextElementSibling?.querySelector('.perm-card-actions')).not.toBeNull();
     });
 
+    it('pins only Allow and Deny in a small window, with the lasting choice and its reach together in the body', () => {
+        const before = window.matchMedia;
+        window.matchMedia = ((query: string) => ({ matches: query.includes('max-height: 600px'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+        try {
+            raise();
+            const always = screen.getByTestId('perm-always');
+            const reach = screen.getByTestId('perm-everywhere');
+            const answers = part('.perm-card-actions').querySelectorAll('button');
+            expect([...answers].map((b) => b.textContent)).toEqual(['Allow once', 'Deny']);
+            expect(always.closest('.perm-card-head .perm-card-pair')).toContainElement(reach);
+            // Tab reaches them in the order they are read: the lasting pair, then the answers under the body.
+            expect(always.compareDocumentPosition(reach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(reach.compareDocumentPosition(answers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        } finally {
+            window.matchMedia = before;
+        }
+    });
+
     it.each([
         ['a command', {}],
         ['a files card', { tool: 'write_files', toolArgs: { folder: '/tmp/a', files: [{ path: '/tmp/a/1.md', content: 'x' }, { path: '/tmp/a/2.md', content: 'y' }] } }],
