@@ -10,7 +10,7 @@ import { keepTogether, type MessageKey } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoicePhase } from '@/state/voice';
-import { Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useTheme, VScrollFade } from '@/ui';
+import { HeaderTag, Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useHeaderTag, useTheme, VScrollFade } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
 import { languageName } from './speechMessage';
@@ -108,6 +108,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
+    const tag = useHeaderTag();
     const { height: windowHeight } = useWindowDimensions();
     const [bodyH, setBodyH] = useState(0);
     const [aboveH, setAboveH] = useState(Infinity);
@@ -177,12 +178,16 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     return (
         <View style={{ flex: 1, backgroundColor: colors.bgPrimary, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }} testID="voice-screen">
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
-                    <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')} solid />
-                    <Text role="ui" weight="medium">
-                        {t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')}
-                    </Text>
-                </View>
+                {tag ? (
+                    <HeaderTag />
+                ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
+                        <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')} solid />
+                        <Text role="ui" weight="medium">
+                            {t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')}
+                        </Text>
+                    </View>
+                )}
                 <Row align="center">
                     {!pushToTalk ? (
                         <IconButton icon={muted ? MicOff : Mic} label={t(muted ? 'voice.unmute' : 'voice.mute')} onPress={actions.toggleMute} disabled={failed} testID="voice-mute" />

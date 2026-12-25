@@ -10,6 +10,7 @@ import { useConnectionStore } from '@/state/connection';
 import { Button, Card, Icon, Notice, NumberMarker, Presence, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
 import { CircleAlert, Clock, Monitor, Smartphone, Wifi } from '@/ui/icons';
 
+import { TryDemo } from '../demo/TryDemo';
 import { FieldLine } from '../states/FieldLine';
 import { useOpenPhoneSettings } from '../states/useOpenPhoneSettings';
 import { parseInvite, type PairingInvite } from './invite';
@@ -44,6 +45,8 @@ function stillWaits(result: PairingStatus | RedeemResult): result is Extract<Pai
 
 export interface PairingFlowProps {
     initialStep?: PairingStep;
+    /** Opens on a later step than `initialStep`, which its back controls still lead to. */
+    openAt?: PairingStep;
     /** Dev scenes only (ignored in a release build): a pasted code, checked on first render for the error a refused one shows. */
     initialText?: string;
     /** Called once a PC has allowed this phone, after the connection is set. */
@@ -57,14 +60,13 @@ export interface PairingFlowProps {
 }
 
 /** First launch: welcome, how to pair, paste a link or code, wait for Allow, and the two ways it can fail. */
-export function PairingFlow({ initialStep = 'welcome', initialText: sceneText, onPaired, onScan, onExit, backActive = true }: PairingFlowProps) {
+export function PairingFlow({ initialStep = 'welcome', openAt, initialText: sceneText, onPaired, onScan, onExit, backActive = true }: PairingFlowProps) {
     const t = useT();
     const setConnection = useConnectionStore((s) => s.setConnection);
     const removedFrom = useConnectionStore((s) => s.removedFrom);
     const forgottenPc = useConnectionStore((s) => s.forgottenPc);
     const noPcInUse = useConnectionStore((s) => s.connection === null);
-    const browseWithoutPc = useConnectionStore((s) => s.browseWithoutPc);
-    const [view, setView] = useState<View>(forgottenPc ? 'how' : initialStep);
+    const [view, setView] = useState<View>(forgottenPc ? 'how' : (openAt ?? initialStep));
     const initialText = __DEV__ ? sceneText : undefined;
     const [text, setText] = useState(initialText ?? '');
     const [error, setError] = useState<{ text: string; detail?: string } | null>(() => {
@@ -391,8 +393,8 @@ export function PairingFlow({ initialStep = 'welcome', initialText: sceneText, o
             <Page icon={Smartphone} title={t('mobileApp.pairing.welcome.title')} body={t('mobileApp.pairing.welcome.body')}>
                 {removedFrom ? <Notice tone="warning" message={t('mobileApp.pairing.removed', { pc: removedFrom })} testID="pairing-removed" /> : null}
                 <Button variant="primary" label={t('mobileApp.pairing.welcome.start')} onPress={() => setView('how')} full testID="pairing-start" />
-                <Button variant="secondary" label={t('mobileApp.pairing.welcome.later')} onPress={browseWithoutPc} full testID="pairing-later" />
                 {noPcInUse ? <SavedPcs hide={forgottenPc?.id ?? null} /> : null}
+                <TryDemo />
             </Page>
         );
     }
@@ -443,6 +445,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText: sceneText, o
                 <Button variant={canScan ? 'secondary' : 'primary'} label={t('mobileApp.pairing.how.paste')} onPress={() => setView('manual')} full testID="pairing-paste" />
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
                 {noPcInUse ? <SavedPcs hide={forgottenPc?.id ?? null} /> : null}
+                <TryDemo />
             </Page>
         );
     }

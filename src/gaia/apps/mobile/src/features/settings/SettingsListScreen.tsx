@@ -7,6 +7,7 @@ import { BackHandler, View, type ScrollView } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 
+import { LeaveDemoRow } from '@/features/demo/LeaveDemoRow';
 import { leaveSettings } from '@/features/nav/settingsReturn';
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
@@ -14,19 +15,12 @@ import { Icon, IconButton, ListRow, Screen, SearchField, SectionHeader, Stack, T
 import { ChevronRight, X } from '@/ui/icons';
 
 import { PHONE_SETTINGS_GROUPS } from './groups';
+import { lastSection, rememberSection } from './lastSection';
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { sectionPath } from './sectionPath';
 import { SettingsHeader } from './SettingsHeader';
 import { searchPhoneSettings, type SettingsHit } from './settingsSearch';
-
-// The current section outlives the screen, so the list comes back on it as the PC's dialog does.
-let current: SectionId | null = null;
-
-/** Marks the section opened by a link, so the list is back on it when Back arrives. */
-export function rememberSection(id: SectionId) {
-    current = id;
-}
 
 /** Where a key moves the selection in the section list, as on the PC: Up and Down wrap, Home and End go to the ends. */
 export function moveInSections(at: number, key: Extract<HardwareKey, 'up' | 'down' | 'home' | 'end'>, count: number): number {
@@ -79,7 +73,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
         });
         return () => sub.remove();
     }, [focused, router]);
-    const [selected, setSelected] = useState<SectionId>(() => initialSection ?? current ?? SECTION_ORDER[0]);
+    const [selected, setSelected] = useState<SectionId>(() => initialSection ?? lastSection() ?? SECTION_ORDER[0]);
     const [outlined, setOutlined] = useState<SectionId | null>(null);
     const [query, setQuery] = useState(initialQuery);
     const searching = query.trim() !== '';
@@ -87,13 +81,13 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
     const scrollRef = useRef<Scroller>(null);
     const rows = useRef<Partial<Record<SectionId, RowView>>>({});
     const open = (id: SectionId) => {
-        current = id;
+        rememberSection(id);
         setSelected(id);
         openSettings(id);
     };
     const pick = (hit: SettingsHit) => {
         setQuery('');
-        current = hit.section;
+        rememberSection(hit.section);
         setSelected(hit.section);
         openSettings(hit.section, hit.target, undefined, undefined, hit.provider);
     };
@@ -164,6 +158,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                     ))
                 )
             ) : null}
+            {searching ? null : <LeaveDemoRow />}
             {searching ? null : PHONE_SETTINGS_GROUPS.map((group) => (
                 <View key={group.id}>
                     {/* A one-row group gets a gap, not a heading repeating its name. */}

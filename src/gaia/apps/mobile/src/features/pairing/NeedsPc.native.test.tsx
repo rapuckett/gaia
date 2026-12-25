@@ -5,22 +5,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { useDocuments, useSessions, useStartScreen, useSystemStatus } from '@/data/queries';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
-import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { Composer } from '@/features/composer/Composer';
 import { NewChatScreen } from '@/features/new-chat';
 import { translator } from '@/i18n/useT';
-import { readBrowsingWithoutPc, useConnectionStore } from '@/state/connection';
+import { useConnectionStore } from '@/state/connection';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 import { createFakePairingService } from './fakePairingService';
 import { NeedsPcRoute } from './NeedsPcRoute';
-import { PairingGate } from './PairingGate';
 import { setPairingService } from './registry';
 
 const mockPush = jest.fn();
@@ -43,65 +41,17 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </SafeAreaProvider>
 );
 
-const PC = { baseUrl: 'https://192.168.1.20:4243', pcId: 'a1'.repeat(16), pinned: true as const };
-
-async function renderGate() {
-    await render(
-        <PairingGate>
-            <Text>app</Text>
-        </PairingGate>,
-        { wrapper: wrap },
-    );
-}
-
-describeNative('looking around before pairing', () => {
+describeNative('screens with no PC', () => {
     beforeEach(async () => {
         mockPush.mockClear();
         await AsyncStorage.clear();
         setPairingService(createFakePairingService());
-        useConnectionStore.setState({ connection: null, restored: true, browsing: false, removedFrom: null, forgottenPc: null });
+        useConnectionStore.setState({ connection: null, restored: true, removedFrom: null, forgottenPc: null });
     });
 
     afterEach(() => {
         setPairingService(null);
-        useConnectionStore.setState({ connection: null, browsing: false });
-    });
-
-    it('lets the person into the app from the welcome, and remembers it for the next launch', async () => {
-        await renderGate();
-        expect(screen.queryByText('app')).toBeNull();
-        await fireEvent.press(await screen.findByTestId('pairing-later'));
-
-        expect(screen.getByText('app')).toBeTruthy();
-        await act(async () => undefined);
-        expect(await readBrowsingWithoutPc()).toBe(true);
-    });
-
-    it('opens the app at launch when the choice was saved, and the welcome when it was not', async () => {
-        useConnectionStore.setState({ restored: false });
-        await renderGate();
-        expect(screen.queryByText('app')).toBeNull();
-        await act(async () => useConnectionStore.getState().finishRestore(null, true));
-        expect(screen.getByText('app')).toBeTruthy();
-
-        await act(async () => useConnectionStore.setState({ restored: false, browsing: false }));
-        await act(async () => useConnectionStore.getState().finishRestore(null, false));
-        expect(screen.queryByText('app')).toBeNull();
-        expect(screen.getByTestId('pairing-later')).toBeTruthy();
-    });
-
-    it('ends once a PC is paired, so forgetting that PC later returns to the welcome', async () => {
-        await act(async () => useConnectionStore.getState().browseWithoutPc());
-        await act(async () => useConnectionStore.getState().setConnection(PC));
-        expect(useConnectionStore.getState().browsing).toBe(false);
-        await act(async () => undefined);
-        expect(await readBrowsingWithoutPc()).toBe(false);
-
-        await renderGate();
-        expect(screen.getByText('app')).toBeTruthy();
-        await act(async () => useConnectionStore.getState().clearConnection());
-        expect(screen.queryByText('app')).toBeNull();
-        expect(await screen.findByTestId('pairing-later')).toBeTruthy();
+        useConnectionStore.setState({ connection: null });
     });
 
     it('a screen whose content is on the PC shows the pair prompt instead, with no client to query', async () => {
@@ -183,8 +133,7 @@ describeNative('looking around before pairing', () => {
         queryClient.clear();
     });
 
-    it('shows no pair reminder on the start screen while looking around', async () => {
-        await act(async () => useConnectionStore.getState().browseWithoutPc());
+    it('shows no pair reminder on the start screen', async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await render(
             <QueryClientProvider client={queryClient}>
@@ -203,28 +152,7 @@ describeNative('looking around before pairing', () => {
         queryClient.clear();
     });
 
-    it("the drawer keeps a Pair with your PC button while looking around, and it opens pairing", async () => {
-        await act(async () => useConnectionStore.getState().browseWithoutPc());
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        await render(
-            <QueryClientProvider client={queryClient}>
-                <GaiaClientProvider client={null}>
-                    <ChatDrawerContent onSelect={() => undefined} onClose={() => undefined} onNewChat={() => undefined} routeNames={[]} />
-                </GaiaClientProvider>
-            </QueryClientProvider>,
-            { wrapper: wrap },
-        );
-        expect(screen.getByText(t('mobileApp.noPc.chats'))).toBeTruthy();
-        await fireEvent.press(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }));
-        await act(async () => undefined);
-        expect(mockPush).toHaveBeenCalledWith('/pair');
-        const style = StyleSheet.flatten(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }).props.style);
-        expect(style.minHeight).toBeGreaterThanOrEqual(44);
-        queryClient.clear();
-    });
-
     it('typing and sending on the start screen with no PC asks to pair, and leaves nothing pending', async () => {
-        await act(async () => useConnectionStore.getState().browseWithoutPc());
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await render(
             <QueryClientProvider client={queryClient}>

@@ -3,11 +3,13 @@
 
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Button, ChoiceList, PillTabs, Switch, ThemeProvider, useTheme } from '@/ui';
+import { Button, ChoiceList, LockGroup, Notice, PillTabs, Switch, TextField, ThemeProvider, useTheme } from '@/ui';
 
+import { motion } from '../tokens/generated';
 import { LOCK_REASON_MS } from './locked';
 
 // jest.setup.js draws every icon as nothing; here the lock is a host element, so its screen-reader props can be read.
@@ -30,6 +32,26 @@ const REASON = 'Controlled by GAIA_EXAMPLE.';
 const locked = { reason: REASON };
 
 const warningColor = async () => (await renderHook(() => useTheme(), { wrapper: wrap })).result.current.colors.accentYellow;
+
+type Fade = (values: object) => { animations: object };
+
+/** The view that fades a reason in and out. */
+function fadingView(text: string) {
+    let node: ReturnType<typeof screen.getByText> | null = screen.getByText(text);
+    while (node && !node.props.exiting) node = node.parent;
+    if (!node) throw new Error(`nothing fades "${text}"`);
+    return node as unknown as { props: { entering: Fade; exiting: Fade } };
+}
+
+/** The live regions a line sits in, itself included. */
+function liveAbove(line: ReturnType<typeof screen.getByText>): unknown[] {
+    const found: unknown[] = [];
+    for (let node: typeof line | null = line; node; node = node.parent) {
+        const { accessibilityLiveRegion, 'aria-live': live } = node.props;
+        for (const region of [accessibilityLiveRegion, live]) if (region && region !== 'none' && region !== 'off') found.push(region);
+    }
+    return found;
+}
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -129,6 +151,121 @@ describeNative('locked controls', () => {
         expect(screen.queryByText(REASON)).toBeNull();
         expect(screen.getByTestId(id)).toBe(control);
         expect(control).toBeEnabled();
+    });
+
+    // Android reads any change inside a live region itself, so a line within one would be heard twice.
+    it.each([
+        ...controls,
+        {
+            name: 'Notice',
+            id: 'button',
+            mount: (press: jest.Mock) => <Notice tone="warning" message="Something to do" action={{ label: 'Do it', onPress: press, locked }} />,
+        },
+        {
+            name: 'TextField',
+            id: 'ctl',
+            mount: (press: jest.Mock) => <TextField value="" onChangeText={press} accessibilityLabel="Name" locked={locked} error="Too short" testID="ctl" />,
+        },
+    ])(`$name: a tap's reason is heard once on ${Platform.OS}`, async ({ id, mount }) => {
+        const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        await render(mount(jest.fn()), { wrapper: wrap });
+        const control = id === 'button' ? screen.getByRole('button') : screen.getByTestId(id);
+        said.mockClear();
+        await fireEvent.press(control);
+        expect(said.mock.calls).toEqual([[REASON]]);
+        expect(liveAbove(screen.getByText(REASON))).toEqual([]);
+        said.mockRestore();
+    });
+
+    it('says each reason aloud, and only the control tapped last keeps its line', async () => {
+        const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        await render(
+            <>
+                <Button label="Save" onPress={jest.fn()} locked={locked} testID="one" />
+                <Button label="Run" onPress={jest.fn()} locked={{ reason: 'Another reason.' }} testID="two" />
+            </>,
+            { wrapper: wrap },
+        );
+        await fireEvent.press(screen.getByTestId('one'));
+        await fireEvent.press(screen.getByTestId('two'));
+        expect(said.mock.calls).toEqual([[REASON], ['Another reason.']]);
+        expect(screen.queryByText(REASON)).toBeNull();
+        expect(screen.getByText('Another reason.')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('two'));
+        expect(said).toHaveBeenCalledTimes(3);
+        expect(screen.getByText('Another reason.')).toBeTruthy();
+        said.mockRestore();
+    });
+
+    it('says nothing on mount or when drawn again, and says a reason still showing again on a second tap', async () => {
+        const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        const draw = (label: string) => <Switch value={false} onValueChange={jest.fn()} label={label} locked={{ ...locked, away: true }} testID="ctl" />;
+        const view = await render(draw('One'), { wrapper: wrap });
+        await view.rerender(draw('Two'));
+        expect(said).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('ctl'));
+        await view.rerender(draw('Three'));
+        expect(said).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(REASON)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('ctl'));
+        expect(said).toHaveBeenCalledTimes(2);
+        said.mockRestore();
+    });
+
+    const OTHER = 'Another reason.';
+    const two = [
+        {
+            name: 'two controls',
+            draw: () => (
+                <>
+                    <Button label="Save" onPress={jest.fn()} locked={locked} testID="one" />
+                    <Button label="Run" onPress={jest.fn()} locked={{ reason: OTHER }} testID="two" />
+                </>
+            ),
+        },
+        {
+            name: 'two controls sharing a line',
+            draw: () => (
+                <LockGroup locked={locked}>
+                    <Button label="Save" onPress={jest.fn()} locked={locked} testID="one" />
+                    <Button label="Run" onPress={jest.fn()} locked={{ reason: OTHER }} testID="two" />
+                </LockGroup>
+            ),
+        },
+    ];
+
+    it.each(two)('$name: the reason replaced leaves with the fast fade while the new one grows in at the standard duration', async ({ draw }) => {
+        // jest.setup.js turns Reduce Motion on for every test.
+        const reduced = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        const timing = jest.spyOn(Reanimated, 'withTiming');
+        await render(draw(), { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId('one'));
+        const before = fadingView(REASON);
+        await fireEvent.press(screen.getByTestId('two'));
+        expect(screen.queryByText(REASON)).toBeNull();
+        // A view of its own: the same one with new words would have swapped them at once.
+        expect(fadingView(OTHER)).not.toBe(before);
+        timing.mockClear();
+        expect(Object.keys(before.props.exiting({ currentHeight: 20 }).animations)).toEqual(['opacity', 'height']);
+        expect(timing.mock.calls.map(([to, config]) => [to, config?.duration])).toEqual([[0, motion.duration.Fast], [0, motion.duration.Fast]]);
+        if (Platform.OS === 'ios') {
+            timing.mockClear();
+            expect(Object.keys(fadingView(OTHER).props.entering({ targetHeight: 20 }).animations)).toEqual(['opacity', 'height']);
+            expect(timing.mock.calls.map(([to, config]) => [to, config?.duration])).toEqual([[1, motion.duration.standard], [20, motion.duration.standard]]);
+        }
+        timing.mockRestore();
+        reduced.mockRestore();
+    });
+
+    it('under Reduce Motion one reason cross-fades into the other, with no height change', async () => {
+        const reduced = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+        await render(two[1]!.draw(), { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId('one'));
+        const before = fadingView(REASON);
+        await fireEvent.press(screen.getByTestId('two'));
+        expect(Object.keys(before.props.exiting({ currentHeight: 20 }).animations)).toEqual(['opacity']);
+        if (Platform.OS === 'ios') expect(Object.keys(fadingView(OTHER).props.entering({ targetHeight: 20 }).animations)).toEqual(['opacity']);
+        reduced.mockRestore();
     });
 
     it('without a lock the control still changes, with no lock line', async () => {

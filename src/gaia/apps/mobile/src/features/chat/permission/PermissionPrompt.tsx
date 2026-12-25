@@ -72,7 +72,7 @@ import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
+import { Button, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { EnterView } from '@/ui/motion/EnterView';
@@ -1850,6 +1850,7 @@ export function PermissionPrompt({
                                 pinned={showMain ? (room) => preview(Math.max(previewSizes.min, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
+                                        <HeaderTag />
                                         <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
                                             {headingRow(undefined, true)}
                                         </View>

@@ -21,11 +21,12 @@ export interface AnswerReport {
     text: string;
 }
 
-/** The report about one answer: that answer, the app's version and the model, and nothing else. */
-export function answerReport(t: Translate, answer: string, model: string | null | undefined, version: string | undefined): AnswerReport {
+/** The report about one answer: that answer, the app's version and the model, that it came from the demo when it did, and nothing else. */
+export function answerReport(t: Translate, answer: string, model: string | null | undefined, version: string | undefined, demo = false): AnswerReport {
     const subject = visible(t.bare('mobileApp.answerReport.subject'));
     const head = visible(`${t.bare('mobileApp.answerReport.prompt')}\n\n\n${t.bare('mobileApp.answerReport.answer')}\n`);
     const about = [
+        demo ? t.bare('mobileApp.answerReport.demo') : null,
         version ? t.bare('mobileApp.answerReport.version', { version }) : null,
         model ? t.bare('mobileApp.answerReport.model', { model: shortModelName(model) }) : null,
     ].filter((line) => line !== null);

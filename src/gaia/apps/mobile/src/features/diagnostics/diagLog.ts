@@ -4,6 +4,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { AppState, Platform } from 'react-native';
 
+import { inDemo } from '@/state/demo';
+
 /** The kinds of line the ring keeps. Each line is `<kind> <epoch ms> <text>`. */
 export type DiagKind = 'GAIA_DRAWER_SCROLL' | 'GAIA_VOICE_STEP';
 
@@ -113,6 +115,8 @@ function scheduleSave(): void {
 
 /** Adds one line to the ring. `text` must hold only names, numbers and booleans: never a message, a title, a chat id or anything typed. */
 export function diagLine(kind: DiagKind, text: string): void {
+    // The demo saves nothing, this log included.
+    if (inDemo()) return;
     const line = `${kind} ${Date.now()} ${text}`;
     lines.push(line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line);
     trim();

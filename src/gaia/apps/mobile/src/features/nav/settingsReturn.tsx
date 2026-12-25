@@ -13,6 +13,11 @@ let within = false;
 /** Whether the screen showing now is part of Settings. */
 export const inSettings = () => within;
 
+export function forgetSettingsReturn(): void {
+    outside = null;
+    within = false;
+}
+
 /** Remembers the last screen outside Settings; render once under the navigator. */
 export function RouteMemory() {
     const pathname = usePathname();

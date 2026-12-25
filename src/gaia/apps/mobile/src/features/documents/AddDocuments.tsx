@@ -12,6 +12,7 @@ import { queryKeys } from '@/data/queries';
 import { partlyAdded } from '@/features/cloud-consent/partlyAdded';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
+import { inDemo } from '@/state/demo';
 import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
@@ -235,6 +236,11 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     }
 
     async function run(pick: () => Promise<PickedFile[]>) {
+        // Before the picker opens: it leaves a copy of what is picked in the app's cache.
+        if (inDemo()) {
+            setLine({ kind: 'picker', message: t('mobileApp.demo.needs.attach') });
+            return;
+        }
         let files: PickedFile[];
         try {
             files = await pick();
