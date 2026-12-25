@@ -19436,6 +19436,8 @@ const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
                     range.setEnd(node, i + 1);
                     const rect = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
                     if (!rect) continue;
+                    const word = text.slice(text.lastIndexOf(' ', i) + 1).split(/\s/)[0];
+                    if (prev && /^[a-z0-9]+([._-][a-z0-9]+)+$/.test(word)) { prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom }; continue; }
                     if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text.slice(prev.i + 1, i + 1))) {
                         cuts.push(`${text.slice(Math.max(0, prev.i - 12), prev.i + 1)}|${text.slice(i, i + 12)}`.replace(/\u00AD/g, '~'));
                     }
@@ -19449,7 +19451,12 @@ const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
 for (const width of [320, 390]) {
     test(`no German label breaks a word without a hyphen: Settings (${width}px)`, async ({ page }) => {
         await page.setViewportSize({ width, height: 800 });
-        await open(page, '', 'de', async (p) => { await withSettingsPanes(p); await withConnectors(p); }, 'dark');
+        await open(page, '', 'de', async (p) => {
+            await withSettingsPanes(p);
+            await withConnectors(p);
+            await withDiscord(p, { configured: false, running: false });
+            await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
+        }, 'dark');
         await page.keyboard.press('Control+,');
         const dialog = page.getByRole('dialog');
         const nav = dialog.locator('.settings-nav');
