@@ -2985,6 +2985,7 @@ const messages: Messages = {
     'voice.turnFailed': 'Esta vez não terminou. A conversa explica o motivo.',
     'voice.needsYou': 'Preciso da sua resposta à solicitação na tela.',
     'voice.stopped': 'Parei.',
+    'voice.lostSpeech': "Perdi a conexão enquanto você falava. Por favor, diga de novo.",
     'voice.quick.open': 'Configurações de voz',
     'voice.quick.volume': 'Volume',
     'voice.quick.speed': 'Velocidade',
