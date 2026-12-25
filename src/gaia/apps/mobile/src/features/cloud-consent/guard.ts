@@ -6,7 +6,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session } from '@/api/client.types';
 import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS, SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
-import { allowCloud, allowImagesInChat, isCloudAllowed, isImagesYesInChat, lastImageCloud, loadCloudConsent, noteImageCloud } from '@/state/cloudConsent';
+import { allowCloud, allowImagesInChat, imageYeses, isCloudAllowed, isImagesYesInChat, lastImageCloud, loadCloudConsent, noteImageCloud } from '@/state/cloudConsent';
 import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
@@ -247,17 +247,20 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         };
         return clear('chat', scope, read, options?.signal, undefined, undefined, () => ({ id: sessionId, title }));
     };
-    /** For anything that starts or continues a turn, in which GAIA can open images. */
-    const forTurn = (sessionId: string, text: string, options?: RequestOptions) => {
+    /** For anything that starts or continues a turn, in which GAIA can open images. Resolves to whether the PC takes `images_allowed`. */
+    const forTurn = async (sessionId: string, text: string, options?: RequestOptions): Promise<boolean> => {
         let limit = IMAGE_READER_TIMEOUT_MS;
-        return askForChat(sessionId, sessionId, async (chat, o) => {
+        let takesYeses = false;
+        await askForChat(sessionId, sessionId, async (chat, o) => {
             const [session, { active, late }] = await Promise.all([chat, activeWithin(limit, o)]);
             if (late) limit = IMAGE_READER_RETRY_MS;
+            takesYeses = active?.takes_images_allowed === true;
             const answered = placeOfChat(session);
             // An older "on the PC" proves nothing now; an older cloud is still the likely reader.
             const images = active ? placeOfTurnImages(active, answered, session.effective_model) : (lastImageCloud(pc) ?? { where: 'unknown' as const });
             return needsOf(answered, images, carriedBy(text));
         }, options);
+        return takesYeses;
     };
     /** A schedule or goal runs the same agent as a chat, so it can open images too. */
     const forJob = (options?: RequestOptions) =>
@@ -320,12 +323,13 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         getActiveModel: readActive,
         async *sendMessage(sessionId, message, options) {
             const release = holdForConsent(sessionId);
+            let takesYeses: boolean;
             try {
-                await forTurn(sessionId, message, options);
+                takesYeses = await forTurn(sessionId, message, options);
             } finally {
                 release();
             }
-            yield* client.sendMessage(sessionId, message, options);
+            yield* client.sendMessage(sessionId, message, { ...options, imagesAllowed: takesYeses ? imageYeses(pc, sessionId) : undefined });
         },
         async sendFollowUp(sessionId, text, options) {
             await forTurn(sessionId, text, options);
