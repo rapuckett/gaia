@@ -163,9 +163,9 @@ describe('Voice settings', () => {
     it('marks only the control being saved', async () => {
         vi.mocked(voiceApi.updateVoiceSettings).mockReturnValue(new Promise(() => {}));
         render(<VoiceSettings />);
-        const turns = await screen.findByLabelText(/Turn-taking|How turns work|turn/i);
+        const turns = await screen.findByLabelText('Turn-taking');
         fireEvent.change(turns, { target: { value: 'push_to_talk' } });
         await waitFor(() => expect(turns).toHaveAttribute('aria-busy', 'true'));
-        expect(screen.getByLabelText(/silence/i)).not.toHaveAttribute('aria-busy');
+        expect(screen.getByLabelText('Pause before GAIA answers')).not.toHaveAttribute('aria-busy');
     });
 });
