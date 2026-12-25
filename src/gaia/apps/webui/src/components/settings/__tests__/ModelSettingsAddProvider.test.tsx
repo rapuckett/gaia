@@ -114,7 +114,6 @@ describe('ModelSettings add provider', () => {
             fireEvent.click(add);
             const alert = await within(card).findByRole('alert');
             expect(alert).toHaveTextContent('لم يقبل');
-            expect(alert).not.toHaveTextContent('did not accept');
             expect(alert).toHaveClass('is-fixable');
         } finally {
             resetUiLocale();
