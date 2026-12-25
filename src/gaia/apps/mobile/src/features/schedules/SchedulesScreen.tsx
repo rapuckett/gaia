@@ -285,9 +285,10 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
                                 onTogglePaused={() => {
                                     const key = `chat:${row.item.id}`;
                                     setPending(key, row.item.paused ? 'active' : 'paused');
-                                    automationAction.mutate(
-                                        { ref: row.item.id, action: row.item.paused ? 'resume' : 'pause' },
-                                        { onSuccess: () => { settlePending(key); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
+                                    // `mutateAsync`: `mutate` callbacks run only for the last of several taps.
+                                    automationAction.mutateAsync({ ref: row.item.id, action: row.item.paused ? 'resume' : 'pause' }).then(
+                                        () => { settlePending(key); callbacks.onSuccess(); },
+                                        (error: Error) => { clearPending(key); callbacks.onError(error); },
                                     );
                                 }}
                                 onDelete={() => askDelete({ kind: 'chat', id: row.item.id, name: row.item.name })}
@@ -303,9 +304,9 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
                                 const key = `schedule:${row.schedule.name}`;
                                 const status = row.schedule.status === 'active' ? 'paused' : 'active';
                                 setPending(key, status);
-                                update.mutate(
-                                    { name: row.schedule.name, status },
-                                    { onSuccess: () => { settlePending(key); void query.refetch(); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
+                                update.mutateAsync({ name: row.schedule.name, status }).then(
+                                    () => { settlePending(key); void query.refetch(); callbacks.onSuccess(); },
+                                    (error: Error) => { clearPending(key); callbacks.onError(error); },
                                 );
                             }}
                             onDelete={() => askDelete({ kind: 'schedule', name: row.schedule.name })}

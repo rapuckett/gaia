@@ -184,6 +184,16 @@ describeNative('AddSkillsSheet', () => {
         expect(await screen.findByTestId('add-skills-scroll')).toBeTruthy();
     });
 
+    it('shows the Add button busy until the PC answers', async () => {
+        const client = createFakeClient({ linkPreview: () => ({ ...PREVIEW, skills: [{ ...(PREVIEW.skills[0] as object), has_code: false }] as unknown as LinkPreview['skills'] }) });
+        jest.spyOn(client, 'addSkillsFromLink').mockReturnValue(new Promise(() => undefined));
+        await render(<AddSkillsSheet open onClose={() => {}} />, { wrapper: wrapper(client) });
+        await readLink(PREVIEW.link);
+        await screen.findByText('docs-lookup');
+        fireEvent.press(await screen.findByText('Add 1'));
+        await waitFor(() => expect(screen.getByTestId('skills-link-add').props.accessibilityState.busy).toBe(true));
+    });
+
     it('turns to the PC when it refuses the add', async () => {
         const client = createFakeClient({
             linkPreview: () => ({ ...PREVIEW, skills: [{ ...(PREVIEW.skills[0] as object), has_code: false }] as unknown as LinkPreview['skills'] }),

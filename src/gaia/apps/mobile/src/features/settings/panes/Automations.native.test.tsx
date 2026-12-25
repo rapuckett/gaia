@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import type { Automation } from '@/api/client.types';
@@ -12,8 +12,10 @@ import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
+import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 
 import Automations from './Automations';
+import { everyPhrase } from './automationText';
 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
@@ -80,5 +82,34 @@ jest.setTimeout(30_000);
         expect(screen.getByText(t('mobileApp.settings.automations.emptyTitle'))).toBeTruthy();
         expect(screen.getByText(t('mobileApp.settings.automations.emptyHint'))).toBeTruthy();
         expect(screen.queryByText(t('settings.automations.empty'))).toBeNull();
+    });
+
+    const every = everyPhrase(86400, t, 'en')!;
+    const onWeekdays = automationRepeatPhrase({ every_seconds: 86400, days: 'mon,tue,wed,thu,fri', next_at: 0 }, t)!;
+    it.each<[string, Partial<Automation>, string[]]>([
+        ['repeating', {}, [every]],
+        ['repeating on some days', { days: 'mon,tue,wed,thu,fri' }, [onWeekdays]],
+        ['once', { every_seconds: 0 }, []],
+        ['paused', { paused: true }, [every]],
+    ])('words no time for an automation with no next run: %s', async (_name, over, parts) => {
+        const client = createFakeClient({ automations: { automations: [{ ...item('a1', 'Inbox digest'), next_at: 0, ...over }] } });
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <Automations />
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByTestId('automation-a1');
+        const row = screen.queryByTestId('automation-when-a1');
+        if (parts.length === 0) expect(row).toBeNull();
+        else expect(within(row!).getAllByText(/./).map((el) => el.props.children)).toEqual(parts);
+        for (const word of ['settings.automations.next', 'settings.automations.once'] as const) {
+            expect(screen.queryByText(new RegExp(`^${t(word)} `))).toBeNull();
+        }
     });
 });

@@ -8,6 +8,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { isUsersServerAsk, useAddProvider } from '@/data';
+import { keyRefusalText } from '@/features/chat/chatErrors';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence, LockGroup } from '@/ui';
 
@@ -32,7 +33,7 @@ const DEFAULT_PREFIX = 'Bearer ';
 /** Dev scenes: the form with this picked and typed (fixture text only), and Add and connect pressed on arrival when `submit`. */
 export const SeedAddProvider = createContext<{ choice?: string; name?: string; baseUrl?: string; typed?: string; submit?: boolean } | null>(null);
 
-type Failure = { text: string; detail?: string };
+type Failure = { text: string; detail?: string; fixable?: boolean };
 
 /**
  * webui's `AddCloudProvider`: pick a provider GAIA knows, or any other OpenAI-compatible API by name and address. The PC
@@ -90,6 +91,11 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
         if (isPcRefusal(err)) {
             setKey('');
             setRefusedNow(true);
+            return;
+        }
+        const refusal = keyRefusalText(err, t);
+        if (refusal) {
+            setFailure({ text: refusal, fixable: true });
             return;
         }
         if (err instanceof GaiaApiError && (err.status === 409 || err.status === 422)) {
@@ -256,7 +262,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                             />
                         </Stack>
                     </LockGroup>
-                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
+                    {failure ? <Presence show kind="height"><Notice tone={failure.fixable ? 'warning' : 'danger'} message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}
             {sheet}
