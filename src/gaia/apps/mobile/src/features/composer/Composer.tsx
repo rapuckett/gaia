@@ -75,6 +75,8 @@ export interface ComposerProps {
     seedRemoveAttachment?: string;
     /** Points the whole composer may take; its text scrolls sooner to stay within them. */
     room?: number;
+    /** The message box takes the cursor as it first appears. */
+    startFocused?: boolean;
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     /** Turns the typed text into the message to send (research mode's `/research` prefix); attachments' links are added after. */
@@ -142,6 +144,7 @@ export function Composer({
     seedRemoveAttachment,
     options,
     room,
+    startFocused = false,
     inputRef,
     wrap,
     prepare,
@@ -536,7 +539,7 @@ export function Composer({
                             inputRef={fieldRef}
                             onFocus={() => setAppActivity({ composerFocused: true })}
                             onBlur={() => setAppActivity({ composerFocused: false })}
-                            autoFocus={dictated}
+                            autoFocus={dictated || startFocused}
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
                         />

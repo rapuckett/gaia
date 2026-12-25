@@ -7,6 +7,7 @@ import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, TextInput, useWindowDimensions, View } from 'react-native';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -20,7 +21,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { takeCursor } from '@/features/composer/keepKeyboard';
+import { cursorComesTo, takeCursor } from '@/features/composer/keepKeyboard';
 import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
 import { DemoChips } from '@/features/demo/DemoChips';
 import { DemoIntro } from '@/features/demo/DemoIntro';
@@ -59,7 +60,24 @@ export const APPROVAL_MAX_FRACTION = 0.4;
 /** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
 const WAITING_ROW_HEIGHT = 56;
 
-export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string; onManageDocuments?: () => void }) {
+interface ChatScreenProps {
+    sessionId: string;
+    onManageDocuments?: () => void;
+}
+
+/** One chat. Another chat gets a page of its own, as on the desktop, and the old one goes at once: rows fading out would show its text over the new chat. */
+export function ChatScreen(props: ChatScreenProps) {
+    return (
+        <LayoutAnimationConfig key={props.sessionId} skipExiting>
+            {/* Not collapsable: the skipped exits hang on this view. */}
+            <View collapsable={false} style={{ flex: 1 }}>
+                <Chat {...props} />
+            </View>
+        </LayoutAnimationConfig>
+    );
+}
+
+function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const t = useT();
     const { height: windowHeight } = useWindowDimensions();
     const session = useSession(sessionId);
@@ -95,7 +113,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
     const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
-    // Before the page it came from is taken down, so the keyboard never has a reason to close.
+    // The box appears with the cursor in it, so the keyboard never has a reason to close; asking for it later can be too late.
+    const [startFocused] = useState(() => cursorComesTo(sessionId));
     useLayoutEffect(() => {
         if (takeCursor(sessionId)) composerInput.current?.focus();
     }, [sessionId]);
@@ -398,6 +417,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             placeholder={placeholder}
                             disabledReason={disabledReason}
                             inputRef={composerInput}
+                            startFocused={startFocused}
                             onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
                             rightControls={
                                 <>
