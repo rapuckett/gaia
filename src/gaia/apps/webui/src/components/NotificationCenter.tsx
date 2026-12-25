@@ -38,6 +38,7 @@ import { useDeviceStore } from '../stores/deviceStore';
 import { useChatStore } from '../stores/chatStore';
 import { log } from '../utils/logger';
 import { revealApprovalCard } from '../utils/approvalCover';
+import { useApprovalArming } from '../hooks/useApprovalArming';
 import './NotificationCenter.css';
 import { AnimatedRows, Presence } from './motion';
 import { noticeText, visibleStrict } from './CalendarApproval';
@@ -104,6 +105,49 @@ function formatNotifTime(timestamp: number, t: Translate): string {
 }
 
 // ── Component ────────────────────────────────────────────────────────────
+
+/**
+ * A row's Allow, under the approval card's rule: a mouse or touch click counts only once the row has been still
+ * for APPROVAL_ARM_MS, so a click as the row appears or as a new row pushes it down can't allow.
+ * A keyboard or screen reader click counts at once. Deny is never held back.
+ */
+function RowAllowActions({ label, busy, onAllow, children }: { label: string; busy: boolean; onAllow: () => void; children: React.ReactNode }) {
+  const t = useT();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const { early, waitShown, accepts } = useApprovalArming<'allow'>(
+    () => buttonRef.current,
+    () => [buttonRef.current?.closest('.notification-item'), buttonRef.current?.closest('.notification-rows')],
+  );
+  return (
+    <>
+      <div className="notification-actions">
+        <button
+          ref={buttonRef}
+          className={`notification-action-btn notification-action-allow is-primary${early ? ' is-pressed' : ''}`}
+          disabled={busy}
+          aria-busy={busy || undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (accepts(e, 'allow')) onAllow();
+          }}
+        >
+          {label}
+        </button>
+        {children}
+      </div>
+      <div className="notification-arming-wait" role="status" aria-live="polite">
+        <Presence show={waitShown} kind="height">
+          {waitShown ? (
+            <p>
+              <span aria-hidden="true">{t('prompt.armingWait')}</span>
+              <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
+            </p>
+          ) : null}
+        </Presence>
+      </div>
+    </>
+  );
+}
 
 export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterProps) {
   const t = useT();
@@ -279,6 +323,19 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
             const whole = n.type === 'permission_request' && rowShowsWholeRequest(n);
             const cutNote = n.type === 'permission_request' ? cutNoteKey(n) : null;
             const openable = !whole && !!n.sessionId && !!onOpenChat;
+            const deny = (
+              <button
+                className="notification-action-btn notification-action-deny"
+                disabled={answering.has(n.id)}
+                aria-busy={answering.has(n.id) || undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeny(n);
+                }}
+              >
+                {t('prompt.deny')}
+              </button>
+            );
             return (
               <div
                 className={`notification-item ${!n.read ? 'unread' : ''} ${meta.colorClass}`}
@@ -366,21 +423,17 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   {cutNote && !n.response && (
                     <span className="notification-cut-short" role="note" data-testid="notif-cut-short">{t(cutNote)}</span>
                   )}
-                  {n.type === 'permission_request' && !n.response && (
+                  {n.type === 'permission_request' && !n.response && (whole ? (
+                    <RowAllowActions
+                      label={t(allowButtonKey(n.tool))}
+                      busy={answering.has(n.id)}
+                      onAllow={() => handleApprove(n)}
+                    >
+                      {deny}
+                    </RowAllowActions>
+                  ) : (
                     <div className="notification-actions">
-                      {whole ? (
-                        <button
-                          className="notification-action-btn notification-action-allow is-primary"
-                          disabled={answering.has(n.id)}
-                          aria-busy={answering.has(n.id) || undefined}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleApprove(n);
-                          }}
-                        >
-                          {t(allowButtonKey(n.tool))}
-                        </button>
-                      ) : openable && (
+                      {openable && (
                         <button
                           className="notification-action-btn notification-action-open"
                           onClick={(e) => {
@@ -391,19 +444,9 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                           {t('notifications.devices.openChat')}
                         </button>
                       )}
-                      <button
-                        className="notification-action-btn notification-action-deny"
-                        disabled={answering.has(n.id)}
-                        aria-busy={answering.has(n.id) || undefined}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeny(n);
-                        }}
-                      >
-                        {t('prompt.deny')}
-                      </button>
+                      {deny}
                     </div>
-                  )}
+                  ))}
 
                   <Presence show={n.type === 'permission_request' && !n.response && !!answerErrors[n.id]} kind="height">
                     {answerErrors[n.id] ? (

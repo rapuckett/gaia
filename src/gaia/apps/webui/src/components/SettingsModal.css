@@ -329,3 +329,14 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* A switch's tap is its whole row, at least 44 px tall; a bare switch gets a 44 px hit area. */
+@media (max-width: 480px) {
+    .setting-row:has(.toggle-switch) { min-block-size: 44px; }
+    label.setting-row:has(.toggle-switch):active { background: var(--bg-hover); }
+    .toggle-switch::after {
+        content: '';
+        position: absolute;
+        inset: -14px -7px;
+    }
+}

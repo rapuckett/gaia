@@ -1650,6 +1650,13 @@
     .settings-disclosure > summary {
         min-height: 44px;
     }
+    .settings-pane .segmented button,
+    .settings-pane .link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+    }
 }
 
 /* The skills page's search, link field and "Clear search" are real touch targets on a phone-width window. */
@@ -1675,6 +1682,15 @@
     }
     .skill-link-actions > .skill-link-code {
         flex: 1 1 100%;
+    }
+    /* The count takes its row; "None" or "All" gets the next one. */
+    .skill-link-head {
+        flex-wrap: wrap;
+    }
+    .skill-link-head > .skill-link-found {
+        flex: 1 1 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .skill-link-warning summary,
     .skill-link-findings summary {

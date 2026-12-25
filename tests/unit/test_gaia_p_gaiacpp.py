@@ -9,6 +9,7 @@ argv it gets is asserted whole, since gaiacpp rejects an option it doesn't know.
 
 import hashlib
 import json
+import platform
 import re
 import sys
 from pathlib import Path
@@ -40,7 +41,7 @@ def home(tmp_path, monkeypatch):
     # `gaia -p --base-url` sets LEMONADE_BASE_URL itself; this puts it back.
     monkeypatch.delenv("LEMONADE_BASE_URL", raising=False)
     monkeypatch.delenv("GAIA_BASE_URL", raising=False)
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: False)
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
     return gaia_home
 
 
@@ -67,6 +68,7 @@ class _Started(list):
 @pytest.fixture
 def started(monkeypatch):
     calls = _Started()
+    platform.processor()  # cached from here on: its first call starts `uname`
     monkeypatch.setattr(harness_cli.subprocess, "Popen", calls.popen)
     return calls
 
