@@ -8063,6 +8063,30 @@ const MULTI_ACCOUNT_GOOGLE = (accounts: Array<{ account_id: string; email: strin
     oauth_client: { source: 'env', client_id: 'example-client', has_secret: false },
 });
 
+for (const locale of ['de', 'en']) {
+    test(`an open connector's header highlight runs to the card's edge (${locale}, dark, 390 px)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withConnectors(p), 'dark');
+        await page.getByRole('button', { name: /Settings|Einstellungen/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'connectors');
+        await expect(page.locator('.connectors-loading')).toHaveCount(0);
+        await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+        const header = page.locator('.connector-tile-header', { hasText: 'Google' });
+        await header.click();
+        const tile = page.locator('.connector-tile--open');
+        await tile.scrollIntoViewIfNeeded();
+        await header.hover();
+        const row = tile.locator('.connector-tile-row');
+        const [tileBox, rowBox] = [await tile.boundingBox(), await row.boundingBox()];
+        expect(rowBox!.x + rowBox!.width).toBeCloseTo(tileBox!.x + tileBox!.width, 0);
+        expect(rowBox!.x).toBeCloseTo(tileBox!.x, 0);
+        // The fill sits on the full row, not on the header that stops at the menu's slot.
+        expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+        expect(await header.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+        await shot(page, `connectors-${locale}-open-header-390`);
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     test.describe(`settings connectors (${locale})`, () => {
         const openConnectors = async (page: Page, rows?: unknown[], extra?: Record<string, unknown>) => {
