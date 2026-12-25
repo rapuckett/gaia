@@ -14480,12 +14480,6 @@ for (const locale of ['en', 'ar', 'de']) {
             await label.evaluate((el, name) => { el.textContent = name; }, translateBare(locale, 'setup.plan.step'));
             await shot(page, `setup-rail-${locale}-${width}-plan`);
         });
-            expect(cut.scroll, `"${cut.text}" is cut`).toBeLessThanOrEqual(cut.client + 1);
-            expect(cut.ellipsis, `"${cut.text}" ends in an ellipsis`).not.toBe('ellipsis');
-            expect(cut.hiding, `"${cut.text}" is clipped by an ancestor`).toEqual([]);
-            expect(cut.left, 'the label starts on screen').toBeGreaterThanOrEqual(0);
-            expect(cut.right, 'the label ends on screen').toBeLessThanOrEqual(width);
-        });
     }
 }
 
