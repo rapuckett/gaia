@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
 import { GaiaApiError } from '@/api/errors';
+import { keyRefusalText } from '@/features/chat/chatErrors';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
@@ -115,6 +116,8 @@ function refusedByPc(error: unknown): boolean {
 
 function ConnectError({ error, t }: { error: unknown; t: Translate }) {
     if (refusedByPc(error)) return <Notice tone="info" message={t('setup.plan.pcOnly')} testID="key-pc-only" />;
+    const refusal = keyRefusalText(error, t);
+    if (refusal) return <Notice tone="warning" message={refusal} testID="key-refused" />;
     return <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} />;
 }
 

@@ -16,6 +16,7 @@ import { isUsersServerAsk, useForgetProviderKey, useReconnectProvider, useRetryK
 import { describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
+import { keyRefusalText } from '@/features/chat/chatErrors';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField, Presence, LockGroup } from '@/ui';
@@ -111,6 +112,11 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
         }
         if (moved && err instanceof GaiaApiError && (err.status === 409 || err.status === 422)) {
             setOutcome({ tone: err.status === 409 ? 'warning' : 'danger', text: t('mobileApp.settings.modelActionFailed'), detail: err.detail || undefined });
+            return;
+        }
+        const refusal = keyRefusalText(err, t);
+        if (refusal) {
+            setOutcome({ tone: 'warning', text: refusal });
             return;
         }
         if (err instanceof GaiaApiError && err.status === 422) {
