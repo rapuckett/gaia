@@ -18505,7 +18505,7 @@ async function smallHitAreas(page: Page, scope: string): Promise<string[]> {
 }
 
 const DESKTOP_CHIP_WIDTH = 58;
-const ANSWER_GAP = -1;
+const ANSWER_GAP = 56;
 
 const C390_THREAD = {
     messages: [
