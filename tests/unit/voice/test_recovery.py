@@ -261,23 +261,16 @@ async def _mid_speech(final_after_reopen=True):
     return session, events
 
 
-async def test_a_reconnect_mid_sentence_does_not_drop_the_final_as_not_voiced():
-    session, events = await _mid_speech()
-    await talk(session, 2000)
-    await _until(lambda: "recovered" in kinds(events))
-    await talk(session, 600)
-    await _until(lambda: "final" in kinds(events) or "ignored" in kinds(events))
-    assert {"type": "ignored", "reason": "not_voiced"} not in events
-    assert any(e["type"] == "final" for e in events)
-    await session.close()
-
-
-async def test_a_reconnect_mid_sentence_tells_the_app_speech_was_lost():
+async def test_a_reconnect_mid_sentence_tells_the_app_and_sends_no_fragment_turn():
     session, events = await _mid_speech()
     await talk(session, 2000)
     await _until(lambda: "recovered" in kinds(events))
     recovered = next(e for e in events if e["type"] == "recovered")
     assert recovered.get("lost_speech") is True
+    await talk(session, 600)
+    await _until(lambda: "ignored" in kinds(events))
+    assert {"type": "ignored", "reason": "not_voiced"} in events
+    assert not any(e["type"] == "final" for e in events)
     await session.close()
 
 
