@@ -11618,7 +11618,7 @@ for (const locale of ['ar', 'en'] as const) {
                 type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c-image', summary: card.summary,
                 args: { path: '/Users/you/shots/checkout-error.png', question: 'What does the error message say?', _risk_note: card.note },
             }]);
-            await open(page, `#${ANSWER_SESSION}`, locale);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
             await page.locator('textarea').first().fill('what went wrong at checkout');
             await page.keyboard.press('Enter');
             const risk = page.locator('.perm-card-risk');
