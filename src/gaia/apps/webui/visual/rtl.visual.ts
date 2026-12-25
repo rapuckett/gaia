@@ -275,7 +275,9 @@ const audit = async (page: Page): Promise<string[]> => {
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
             const isName = el.getAttribute('data-cut') === 'name';
-            if (isName && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
+            // A multi-line clamp ends its last line in "…" itself; the clamp block above checks which end that is.
+            const clamped = style.getPropertyValue('-webkit-line-clamp') !== 'none' && style.display.includes('box');
+            if (isName && !clamped && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
             else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
@@ -19714,6 +19716,42 @@ for (const locale of ['en', 'ar']) {
         expect(box.y + box.height, 'the panel covers the model name').toBeLessThanOrEqual(label.y);
         expect(box.y, 'the panel runs off the top').toBeGreaterThanOrEqual(0);
         await shot(page, `footer-long-model-panel-${locale}`);
+    });
+}
+
+// The footer's model name wraps to 3 lines and ends in "…"; in Arabic its LTR text starts at the right (start) edge.
+const FOOTER_LONG_NAME = 'amd.DeepSeek-V4.1-Flash-Instruct-Preview-1214-Extended-Context-Reasoning-Long-Running-Gateway-Build-Candidate-7';
+for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const) {
+    test(`the sidebar footer clamps a very long model name at its end (${locale}, ${width}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) =>
+            route.fulfill({ json: {
+                provider: 'amd', model: FOOTER_LONG_NAME, display_name: FOOTER_LONG_NAME,
+                label: `${FOOTER_LONG_NAME} · AMD LLM Gateway`, remote: true, is_default: false, restore: { status: 'none', message: null },
+            } })), 'dark');
+        const opener = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+        if (await opener.isVisible()) await opener.click();
+        const name = page.locator('.sb-bottom .sb-location-name');
+        await expect(name).toHaveText(FOOTER_LONG_NAME);
+        await expect(name).toHaveAttribute('data-cut', 'name');
+        const m = await name.evaluate((el) => {
+            const s = getComputedStyle(el);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return {
+                clamp: s.getPropertyValue('-webkit-line-clamp'), dir: s.direction, cutOff: el.scrollHeight > el.clientHeight + 1,
+                startGap: document.documentElement.dir === 'rtl' ? box.right - text.right : text.left - box.left,
+                endGap: document.documentElement.dir === 'rtl' ? text.left - box.left : box.right - text.right,
+            };
+        });
+        expect(m.clamp).toBe('3');
+        expect(m.cutOff, 'the name is long enough to be clamped').toBe(true);
+        expect(m.dir, 'the Latin name reads left to right').toBe('ltr');
+        expect(m.startGap, 'the name starts at the start edge of its box').toBeLessThanOrEqual(1);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `footer-clamp-${locale}-${width}`);
     });
 }
 
