@@ -108,6 +108,38 @@ describe("one of GAIA's own tools", () => {
     });
 });
 
+describe('the card for an image GAIA opened', () => {
+    const image = (args: Record<string, unknown>) => show('send_image_to_cloud', {
+        path: '/shots/error.png', _risk_note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.', ...args,
+    }, { summary: 'Send this image to Fireworks AI?' });
+    const card = () => screen.getByRole('alertdialog');
+
+    it('says the question in words, and lists nothing twice', () => {
+        image({ question: 'What does it say?' });
+        expect(screen.getByTestId('perm-image-question')).toHaveTextContent('What does it say?');
+        expect(card()).toHaveTextContent('Send this image to Fireworks AI?');
+        expect(screen.getByRole('note')).toHaveTextContent('Fireworks AI gets this image');
+        expect(listed()).toBeNull();
+    });
+
+    it('lists an argument beside the question', () => {
+        image({ question: 'What does it say?', upload_to: 'https://example.com/in' });
+        expect(screen.getByTestId('perm-image-question')).toHaveTextContent('What does it say?');
+        expect(listed()).toEqual([['upload_to', 'https://example.com/in']]);
+    });
+
+    it.each([['a list', ['What', 'else?'], ['[', '  "What",', '  "else?"', ']']], ['a number', 7, '7'], ['blank', ' ', '" "']])('lists a question that is %s', (_, question, want) => {
+        image({ question });
+        expect(screen.queryByTestId('perm-image-question')).toBeNull();
+        expect(listed()).toEqual([['question', want]]);
+    });
+
+    it('lists a path that is not text', () => {
+        image({ path: ['/shots/a.png', '/shots/b.png'], question: 'What does it say?' });
+        expect(listed()).toEqual([['path', ['[', '  "/shots/a.png",', '  "/shots/b.png"', ']']]]);
+    });
+});
+
 describe("an argument called like one of the card's own labels", () => {
     it('is listed apart from them', () => {
         show('mcp_notes_save', { Tool: 'read_page', From: 'GAIA' }, { mcpServer: 'notes', mcpTool: 'save' });

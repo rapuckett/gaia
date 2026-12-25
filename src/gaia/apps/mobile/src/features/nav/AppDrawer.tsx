@@ -4,18 +4,19 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/drawer';
 import { usePathname, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { queryKeys, useActiveRuns } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { openSettings } from '@/features/settings/openSettings';
+import { useDirection } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useNewChatReset } from '@/state/newChatReset';
-import { useTheme } from '@/ui';
+import { useTheme, WindowPane } from '@/ui';
 
 import { openLibrary } from './libraryEntry';
 import { useIsPermanentDrawer } from './ScreenHeader';
@@ -45,6 +46,10 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     const live = useMemo(() => liveRunsFromKey(turnsKey, active), [turnsKey, active]);
     const queues = useComposerQueueStore((s) => s.byChat);
     const { colors } = useTheme();
+    const { width } = useWindowDimensions();
+    const rtl = useDirection() === 'rtl';
+    const [drawerWidth, setDrawerWidth] = useState(width);
+    const past = Math.max(0, width - drawerWidth);
     const onOpenRoute = useCallback(
         (route: string) => {
             if (route === 'documents') openLibrary(router);
@@ -76,21 +81,24 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     return (
         <View
             testID="app-sidebar"
+            onLayout={(e) => setDrawerWidth(e.nativeEvent.layout.width)}
             style={[{ flex: 1 }, permanent && { borderEndWidth: StyleSheet.hairlineWidth, borderEndColor: colors.border }]}
         >
-            <ChatDrawerContent
-                activeId={activeChatId(pathname)}
-                awake={permanent || drawerStatus === 'open'}
-                live={live}
-                queues={queues}
-                routeNames={routeNames}
-                activeRoute={activeMenuRoute(pathname)}
-                onOpenRoute={onOpenRoute}
-                onSelect={onSelect}
-                onNewChat={onNewChat}
-                onPcs={onPcs}
-                onClose={permanent ? undefined : onClose}
-            />
+            <WindowPane {...(rtl ? { left: past } : { right: past })}>
+                <ChatDrawerContent
+                    activeId={activeChatId(pathname)}
+                    awake={permanent || drawerStatus === 'open'}
+                    live={live}
+                    queues={queues}
+                    routeNames={routeNames}
+                    activeRoute={activeMenuRoute(pathname)}
+                    onOpenRoute={onOpenRoute}
+                    onSelect={onSelect}
+                    onNewChat={onNewChat}
+                    onPcs={onPcs}
+                    onClose={permanent ? undefined : onClose}
+                />
+            </WindowPane>
         </View>
     );
 }

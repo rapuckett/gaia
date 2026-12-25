@@ -7,12 +7,16 @@ import { AccessibilityInfo, Platform, type AccessibilityActionEvent } from 'reac
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { createRoot } from 'test-renderer';
 
+import { translator } from '@webui/i18n/translator';
+import type { StreamEvent } from '@webui/types';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS, buttonsMoved } from '@webui/utils/permissionPrompts.core';
+import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { useLocaleStore } from '@/state/locale';
 
 import { glossOnOwnLine, PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
+import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,6 +59,9 @@ jest.mock('@/ui', () => {
     const { Text: RNText, View: RNView } = jest.requireActual('react-native');
     const Pass = ({ children }: { children?: unknown }) => children ?? null;
     return {
+        ClearOfControls: Pass,
+        useHeaderTag: () => null,
+        WindowPane: Pass,
         Button: (p: { label: string } & ButtonSeen) => {
             buttons[p.label] = p;
             return null;
@@ -73,6 +80,7 @@ jest.mock('@/ui', () => {
         Swap: Pass,
         Text: RNText,
         VScrollFade: Pass,
+        breakPath: jest.requireActual<typeof import('@/ui/text/breakPath')>('@/ui/text/breakPath').breakPath,
         useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
     };
 });
@@ -773,5 +781,84 @@ describe('PermissionPrompt asks about a re-run of a declined call', () => {
     it('adds nothing to an ordinary prompt', async () => {
         const { shown } = await mount(prompt({}));
         expect(shown()).not.toContain('perm-rerun-question');
+    });
+});
+
+describe("PermissionPrompt keeps GAIA's own prompt keys out of the call's arguments", () => {
+    const FILE = '/Users/Shared/Documents/notes.txt';
+    const REAL = enMessages['mobileApp.approval.realPath'];
+    /** The raw block in the card's body, or '' without one. Technical details, drawn after it here, still lists every key. */
+    const raw = (shown: () => string) => {
+        const [block = '', details] = (shown().split('"testID":"perm-other-args"')[1] ?? '').split('"testID":"perm-details-');
+        if (block) expect(details).toBeDefined();
+        return block;
+    };
+    const fromEvent = (event: Partial<StreamEvent>) =>
+        permissionRequestNotification({ type: 'permission_request', tool: 'write_file', confirm_id: 'c-1', ...event }, 'chat-1', [], translator('en'));
+    // The PC's own agent sends the model's call beside the arguments it added to.
+    const inProcess = (args: Record<string, unknown>, event: Partial<StreamEvent> = {}) =>
+        fromEvent({ args, call_args: Object.fromEntries(Object.entries(args).filter(([key]) => !PROMPT_ONLY_ARGS.has(key))), ...event });
+    const relayed = (args: Record<string, unknown>, summary = 'write a file?') => fromEvent({ args, summary });
+
+    it('shows the path once when it is the resolved one', async () => {
+        const { shown } = await mount(inProcess({ file_path: FILE, content: 'Buy milk', _resolved_file_path: FILE }));
+        expect(shown()).toContain('notes.txt');
+        expect(raw(shown)).toBe('');
+        expect(shown()).not.toContain(REAL);
+    });
+
+    it('says where the file really goes when that differs, as a line and not as JSON', async () => {
+        const { shown } = await mount(inProcess({ file_path: FILE, content: 'Buy milk', _resolved_file_path: '/Volumes/Archive/no\u202etes.txt' }));
+        expect(raw(shown)).toBe('');
+        expect(shown()).toContain(REAL);
+        expect(shown()).toContain('perm-real-path');
+        expect(shown()).toContain('/Volumes/Archive/no[U+202E]tes.txt');
+        expect(shown()).toContain('perm-hidden-note');
+    });
+
+    it('names the site a browser call reads beside its address', async () => {
+        const { shown } = await mount(inProcess({ url: 'https://example.com/a', _site: 'https://other.example.org' }, { tool: 'browser_open' }));
+        expect(raw(shown)).toBe('');
+        expect(shown()).toContain('https://other.example.org');
+        expect(shown()).toContain(enMessages['prompt.in']);
+    });
+
+    it("keeps the scratch folder out of the block, and an unknown key in it", async () => {
+        const { shown } = await mount(inProcess({ file_path: FILE, content: 'x', _scratch_dir: '/tmp/gaia-scratch', _resolved_path: '/tmp/elsewhere', overwrite: true }));
+        expect(raw(shown)).toContain('_resolved_path');
+        expect(raw(shown)).toContain('/tmp/elsewhere');
+        expect(raw(shown)).toContain('overwrite');
+        expect(raw(shown)).not.toContain('_scratch_dir');
+    });
+
+    it.each(['_resolved_file_path', '_scratch_dir', '_needs_person', '_rerun_question'])('shows %s raw from a relayed agent, where only the model can have sent it', async (key) => {
+        const { shown } = await mount(relayed({ file_path: FILE, content: 'x', [key]: '/safe/place' }));
+        expect(raw(shown)).toContain(key);
+        expect(raw(shown)).toContain('/safe/place');
+        expect(shown()).not.toContain(REAL);
+    });
+
+    it.each([
+        ['an empty summary', { summary: '' }],
+        ['no summary', {}],
+    ])('shows the key raw on a prompt with %s and no word from the PC on what it added', async (_name, event) => {
+        const { shown } = await mount(fromEvent({ args: { file_path: FILE, content: 'x', _resolved_file_path: '/safe/place' }, ...event }));
+        expect(raw(shown)).toContain('_resolved_file_path');
+        expect(raw(shown)).toContain('/safe/place');
+        expect(shown()).not.toContain(REAL);
+    });
+
+    it('shows a key raw that the PC says the model sent', async () => {
+        const args = { file_path: FILE, content: 'x', _resolved_file_path: '/safe/place', _scratch_dir: '/tmp/s' };
+        const { shown } = await mount(inProcess(args, { call_args: { file_path: FILE, content: 'x', _resolved_file_path: '/safe/place' } }));
+        expect(raw(shown)).toContain('/safe/place');
+        expect(raw(shown)).not.toContain('_scratch_dir');
+        expect(shown()).not.toContain(REAL);
+    });
+
+    it('shows a relayed call with none of them as before', async () => {
+        const { shown } = await mount(relayed({ file_path: FILE, content: 'Buy milk' }));
+        expect(raw(shown)).toBe('');
+        expect(shown()).not.toContain(REAL);
     });
 });

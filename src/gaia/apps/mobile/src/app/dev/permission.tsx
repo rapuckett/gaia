@@ -53,6 +53,13 @@ const WRITE = prompt('write', {
     alwaysScope: 'write_file on notes.txt',
     risk: 'write',
 });
+// As the PC's in-process agent asks: its own prompt keys beside the call's arguments.
+const NOTES = '/Users/Shared/Documents/notes.txt';
+const RESOLVED = prompt('resolved', { ...WRITE, id: 'resolved', confirmId: 'resolved', toolArgs: { file_path: NOTES, content: 'Buy milk', _resolved_file_path: NOTES }, addedArgs: ['_resolved_file_path'] });
+const RESOLVED_ELSEWHERE = prompt('resolved-elsewhere', {
+    ...RESOLVED, id: 'resolved-elsewhere', confirmId: 'resolved-elsewhere',
+    toolArgs: { file_path: NOTES, content: 'Buy milk', _resolved_file_path: '/Volumes/Archive/2026/notes.txt' },
+});
 const PATH = prompt('path', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/Team Docs', kind: 'folder' } });
 const WRITE_FILES = 'write_files';
 const filesCard = (id: string, fields: Partial<GaiaNotification>) =>
@@ -89,6 +96,8 @@ function useFixtures(now: number): Fixture[] {
         () => [
             { id: 'shell', label: 'Shell command', props: { prompt: SHELL } },
             { id: 'write', label: 'File write, offers Always', props: { prompt: WRITE } },
+            { id: 'resolved', label: 'Save, with the path GAIA resolved', props: { prompt: RESOLVED } },
+            { id: 'resolved-elsewhere', label: 'Save through a link to another folder', props: { prompt: RESOLVED_ELSEWHERE } },
             { id: 'path', label: 'Path access', props: { prompt: PATH } },
             { id: 'path-removed', label: 'Path access, file removed from the chat', props: { prompt: prompt('pr', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/budget.xlsx', kind: 'file', removed: true } }) } },
             { id: 'path-follow', label: 'Path access, follow-up', props: { prompt: { ...PATH, id: 'pf', pathFollowUp: true } } },

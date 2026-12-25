@@ -33,6 +33,7 @@ import {
     IconButton,
     ListRow,
     FirstLine,
+    HeaderRow,
     HeaderTag,
     ListSkeleton,
     Notice,
@@ -515,22 +516,22 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
     if (largeText) {
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
-                <Row gap="sm">
+                <HeaderRow role={false}>
                     <HeaderTag />
                     <Spacer />
                     {buttons}
-                </Row>
+                </HeaderRow>
                 <Row gap="sm">{brand}</Row>
             </Stack>
         );
     }
     return (
         <Stack paddingX="lg" paddingY="sm">
-            <Row gap="sm" accessibilityRole="header">
+            <HeaderRow>
                 <HeaderTag />
                 {brand}
                 {buttons}
-            </Row>
+            </HeaderRow>
         </Stack>
     );
 }

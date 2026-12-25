@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { useT } from '@/i18n/useT';
-import { Pressable, Row, Stack, StatusRing, Surface, Swap, Text } from '@/ui';
+import { ClearOfControls, Pressable, Row, Stack, StatusRing, Surface, Swap, Text } from '@/ui';
+import { contentWidth, space } from '@/ui/tokens/space';
 
 import { STAGE_LABELS, type RailStep, type SetupStage } from './flow';
 
@@ -14,7 +15,9 @@ export function SetupRail({ steps, onOpen }: { steps: RailStep[]; onOpen: (id: S
     const t = useT();
     return (
         <Stack gap="sm" accessibilityRole="header">
-            <Text role="label" weight="semibold" tone="secondary">{t('setup.title')}</Text>
+            <ClearOfControls below={space.lg} margin={space.lg} cap={contentWidth.flow}>
+                <Text role="label" weight="semibold" tone="secondary">{t('setup.title')}</Text>
+            </ClearOfControls>
             <Row gap="xs" align="start" accessibilityRole="list">
                 {steps.map((step, i) => {
                     const label = t(STAGE_LABELS[step.id]);

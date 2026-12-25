@@ -5569,6 +5569,7 @@ protected:
         fs::copy_file(fs::path(GAIA_TEST_FIXTURES_DIR) / "tiny.png", pic_);
         mock().setModelsList(R"({"data":[
             {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
+            {"id":"unnamed-reader","recipe":"cloud","labels":["vision"]},
             {"id":"Gemma-4-E4B-it-GGUF","recipe":"llamacpp","labels":["vision"]}]})");
     }
     std::string look(const std::string& question = "What word is it?") const {
@@ -5584,6 +5585,11 @@ protected:
         int n = 0;
         for (const auto& req : modelRequests()) n += req.dump().find("data:image/") != std::string::npos ? 1 : 0;
         return n;
+    }
+    // What the PC, the phone and the web app agree the card says.
+    static json agreedCards() {
+        std::ifstream in(fs::path(GAIA_REPO_FIXTURES_DIR) / "image_consent_cases.json");
+        return json::parse(in)["cards"];
     }
     // The card shows, a no to it holds, and no image goes out.
     void expectAskedAndDenied(const std::string& run, const json& body) {
@@ -5610,11 +5616,7 @@ TEST_F(ImageConsentTurn, TheCardNamesWhoGetsTheImageAndOffersNoAlways) {
     const auto card = t.waitType("needs_confirmation");
     ASSERT_TRUE(card) << t.describe();
     EXPECT_EQ(card->value("action", ""), "send_image_to_cloud");
-    EXPECT_EQ(card->value("summary", ""), "Send this image to Venice AI?");
     EXPECT_EQ((*card)["args"], (json{{"path", pic_.string()}, {"question", "What word is it?"}}));
-    EXPECT_EQ((*card)["prompt_context"].value("risk_note", ""),
-              "Venice AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this "
-              "reply.");
     EXPECT_EQ((*card)["needs_person"], true);
     for (const char* lasting : {"always_scope", "always_label", "changes_scope"}) {
         EXPECT_FALSE(card->contains(lasting)) << card->dump();
@@ -5625,6 +5627,33 @@ TEST_F(ImageConsentTurn, TheCardNamesWhoGetsTheImageAndOffersNoAlways) {
     ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(t.events(), "final")) << t.describe();
     EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 1) << "one yes covers the reply: " << t.describe();
     EXPECT_EQ(imagesSent(), 2);
+}
+
+TEST_F(ImageConsentTurn, TheCardIsWordedAsTheAppsReadIt) {
+    const json cards = agreedCards();
+    ASSERT_FALSE(cards.empty());
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    bool cantTell = false;
+    int run = 0;
+    for (const json& agreed : cards) {
+        mock().pushResponse(look());
+        mock().pushResponse(answerReply("I couldn't see it."));
+        const std::string id = "run-worded-" + std::to_string(++run);
+        // With no name sent, gaiacpp takes the provider the model list gives, so that reader has none there either.
+        json body = turnBody(agreed["provider"].is_null() ? "unnamed-reader" : "venice.reader");
+        body["session_id"] = "chat-worded-" + std::to_string(run);
+        body["image_consent"]["provider_name"] = agreed["provider"];
+        cantTell = cantTell || agreed["provider"].is_null();
+        Turn t(port_, queryBody(id, "What does the picture say?", body));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+        EXPECT_EQ(card->value("summary", ""), agreed["summary"]);
+        EXPECT_EQ((*card)["prompt_context"].value("risk_note", ""), agreed["note"]);
+        ASSERT_TRUE(decide(id, "deny", card->value("confirm_id", "")));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+    }
+    EXPECT_TRUE(cantTell) << "the fixture has no card for a reader GAIA can't name";
+    EXPECT_EQ(imagesSent(), 0);
 }
 
 TEST_F(ImageConsentTurn, ALocalReaderOrAnEarlierYesShowsNoCard) {

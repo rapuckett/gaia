@@ -1165,6 +1165,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         "config_error": None,
         **_new_chat_location(model, chosen or None),
         **_place_fields("images", images),
+        "takes_images_allowed": True,
     }
 
 
@@ -1521,6 +1522,8 @@ class ProviderActiveView(WireModel):
     images_provider: Optional[str] = None
     images_provider_name: Optional[str] = None
     images_provider_network: Optional[ProviderNetworkPlace] = None
+    #: ``POST /api/chat/send`` takes ``images_allowed``; absent from an older PC.
+    takes_images_allowed: Optional[bool] = None
     #: Set by a switch that moved Settings › Abilities › Features.
     features_changed: Optional[FeaturesChanged] = None
 

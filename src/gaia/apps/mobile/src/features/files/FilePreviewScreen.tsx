@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { isolate } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
-import { Button, HeaderTag, IconButton, Ltr, Row, Screen, Stack, Text } from '@/ui';
+import { Button, HeaderRow, HeaderTag, IconButton, Ltr, Row, Screen, Stack, Text } from '@/ui';
 import { X } from '@/ui/icons';
 
 import { Body, FilePreview, targetName, useLoadedFile } from './FilePreview';
@@ -33,7 +33,7 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
         <Screen
             header={
                 <Stack paddingX="lg" paddingY="sm">
-                    <Row gap="sm" accessibilityRole="header">
+                    <HeaderRow>
                         <HeaderTag />
                         <Stack flex={1}>
                             <Text role="title" weight="semibold" numberOfLines={1} accessibilityLabel={t('fileBrowser.previewAria', { name })}>
@@ -41,7 +41,7 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
                             </Text>
                         </Stack>
                         <IconButton icon={X} label={t('fileBrowser.closePreview')} onPress={onClose} />
-                    </Row>
+                    </HeaderRow>
                 </Stack>
             }
             footer={

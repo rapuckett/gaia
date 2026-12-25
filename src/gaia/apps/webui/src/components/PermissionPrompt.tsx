@@ -24,7 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
+import { alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
@@ -556,6 +556,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
     const anyArgs = takesAnyArgs(notification);
+    const reader = imageReader(notification);
+    const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
+    const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
     // A web read runs in no folder, so its card names none.
     const folder = notification.tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
@@ -616,6 +619,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),
         ...(callCode(notification) ? ['code'] : []),
+        ...(imageQuestion ? ['question'] : []),
         ...(folder || notification.tool === 'fetch_page' ? ['working_directory'] : []),
         ...(change ? changeArgs(change, args) : []),
         ...(showAutomationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
@@ -805,6 +809,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
                     {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
                     {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
+                    {imageQuestion && (
+                        <div data-testid="perm-image-question">
+                            <p className="perm-card-detail"><MarkedText text={t('prompt.image.asks')} /></p>
+                            <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(imageQuestion, true)} /></bdi></p>
+                        </div>
+                    )}
                     {runOnly.map(([key, value]) => (
                         <Fragment key={key}>
                             <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
@@ -825,7 +835,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
-                            <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>
+                            {imageNote
+                                ? <MarkedText text={imageNote} />
+                                : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
                         </p>
                     )}
                     {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
@@ -849,7 +861,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
                     {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
-                    {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
+                    {freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>

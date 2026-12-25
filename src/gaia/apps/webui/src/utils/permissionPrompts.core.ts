@@ -16,6 +16,9 @@ export const PATH_ACCESS_TOOL = 'allow_path_access';
 /** The prompt asking whether to read a folder's CLAUDE.md, AGENTS.md and skills. Answered per folder, never "always". */
 export const PROJECT_TRUST_TOOL = 'trust_project_folder';
 
+/** Prompt-only name: an image GAIA opened itself, before a model not proven to run on the PC gets it (`SEND_IMAGE_PROMPT_TOOL` in tool_grants.py). */
+export const SEND_IMAGE_TOOL = 'send_image_to_cloud';
+
 /** How long an approval card ignores taps and clicks once it has settled, so a press meant for something else can't grant. */
 export const APPROVAL_ARM_MS = 400;
 
@@ -116,6 +119,7 @@ export const PLAIN_TITLES: Record<string, MessageKey> = {
   wait_for_condition: 'prompt.title.wait_for_condition',
   search_documentation: 'prompt.title.search_documentation',
   generate_image: 'prompt.title.generate_image',
+  [SEND_IMAGE_TOOL]: 'prompt.title.send_image',
   git_status: 'prompt.title.git',
   git_diff: 'prompt.title.git',
   git_log: 'prompt.title.git',
@@ -162,8 +166,9 @@ export function plainTitleKey(tool: string | undefined): MessageKey {
 }
 
 /** The catalog key of a request's allow button: one wording on the chat card and in the panel. */
-export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
+export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.image.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
   if (tool === PROJECT_TRUST_TOOL) return 'prompt.trust.allow';
+  if (tool === SEND_IMAGE_TOOL) return 'prompt.image.allow';
   return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
 }
 
@@ -199,6 +204,32 @@ export function rowShowsWholeRequest(n: GaiaNotification): boolean {
   return !!target && !removed && target.length <= ROW_TARGET_CHARS;
 }
 
+/** Who reads the image of a `SEND_IMAGE_TOOL` prompt: a named provider, one the PC says it can't tell, or one it worded in a way this app doesn't know. */
+export type ImageReader = { provider: string } | 'unknown' | 'unnamed';
+
+const IMAGE_TO = /^Send this image to (.+)\?$/s;
+const IMAGE_GETS = /^.+ gets this image and what GAIA asks about it\. Your answer covers images for the rest of this reply\.$/s;
+const IMAGE_CANT_TELL = /^GAIA can't tell which company's model reads this image\./;
+
+/** Read from the PC's fixed wording, which image_consent_cases.json holds for both sides; null for any other prompt. */
+export function imageReader(n: Pick<GaiaNotification, 'tool' | 'toolArgs' | 'summary'>): ImageReader | null {
+  if (n.tool !== SEND_IMAGE_TOOL) return null;
+  const note = typeof n.toolArgs?._risk_note === 'string' ? n.toolArgs._risk_note.trim() : '';
+  if (IMAGE_CANT_TELL.test(note)) return 'unknown';
+  const provider = IMAGE_GETS.test(note) ? IMAGE_TO.exec(n.summary?.trim() ?? '')?.[1] : undefined;
+  // The article belongs to the English sentence, not to the name.
+  return provider ? { provider: provider.replace(/^the (?=AMD LLM Gateway$)/, '') } : 'unnamed';
+}
+
+/** What the reader gets and how long the answer lasts; null when only the PC's own note says it. */
+export function imageNoteText(reader: ImageReader | null, t: Translate, mark: (text: string) => string): string | null {
+  if (!reader || reader === 'unnamed') return null;
+  return t.compose((say) => {
+    const gets = reader === 'unknown' ? say('prompt.image.unknown') : say('prompt.image.gets', { provider: mark(reader.provider) });
+    return `${gets} ${say('prompt.image.covers')}`;
+  });
+}
+
 export function permissionPromptText(
   n: GaiaNotification,
   t: Translate = tEn,
@@ -210,6 +241,11 @@ export function permissionPromptText(
       heading: pathAccessTitle(args, n.pathFollowUp, t),
       question: pathAccessQuestion(args, n.pathFollowUp, t, mark),
     };
+  }
+  const image = imageReader(n);
+  if (image) {
+    const heading = image === 'unknown' ? t('prompt.image.titleUnknown') : image === 'unnamed' ? t('prompt.image.titleUnnamed') : t('prompt.image.title', { provider: mark(image.provider) });
+    return { heading, question: '' };
   }
   const files = askedFiles(n);
   if (files) return { heading: askedFilesText(files, t, mark).heading, question: '' };
@@ -506,7 +542,8 @@ export function requiresFreshConsent(tool: string | undefined): boolean {
     || tool === 'append_engineering_context'
     || tool === 'approve_engineering_code'
     || tool === PATH_ACCESS_TOOL
-    || tool === PROJECT_TRUST_TOOL;
+    || tool === PROJECT_TRUST_TOOL
+    || tool === SEND_IMAGE_TOOL;
 }
 
 /** The folder a chat-only grant covers, and whether it is for new files or for reading; null for any other scope. */
