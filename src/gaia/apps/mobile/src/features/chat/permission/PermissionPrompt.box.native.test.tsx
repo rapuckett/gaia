@@ -31,6 +31,8 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
         return children ?? null;
     },
 }));
+// Its native command does not exist here.
+jest.mock('react-native/Libraries/Components/Pressable/useAndroidRippleForView', () => ({ __esModule: true, default: () => null }));
 let mockFocused = true;
 jest.mock('@/platform/useScreenFocused', () => ({ useScreenFocused: () => mockFocused }));
 
@@ -286,6 +288,25 @@ describeNative('Allow while something is over the card', () => {
             expect(await tap()).toBe(true);
         });
 
+        // VoiceOver's double tap comes with no touch.
+        (Platform.OS === 'ios' ? it : it.skip)('takes a second VoiceOver tap, never the first, under a panel that never says it closed', async () => {
+            await render(element());
+            await show();
+            const activate = () => act(async () => screen.getByTestId('perm-allow').props.onAccessibilityTap());
+            await activate();
+            await still();
+            await activate();
+            expect(answered).not.toHaveBeenCalled();
+            await leave();
+            await still();
+            await activate();
+            expect(answered).not.toHaveBeenCalled();
+            await still();
+            expect(answered).not.toHaveBeenCalled();
+            await activate();
+            expect(answered.mock.calls).toEqual([['once']]);
+        });
+
         it('opens the full-screen page only once it is gone', async () => {
             await size({ width: 320, height: 568, fontScale: 2 });
             await show();
@@ -323,6 +344,39 @@ describeNative('Allow while something is over the card', () => {
     });
 });
 
+describeNative('a finger held down while the wait runs out', () => {
+    const p = prompt({ tool: 'edit_file', toolArgs: { file_path: '/Users/Shared/a.md', old_content: 'a', new_content: 'b' }, alwaysScope: 'edit_file on a.md', changesScope: 'changes to files in /Users/Shared' });
+    const hold = async (id: string, during: () => Promise<unknown>) => {
+        const node = screen.getByTestId(id, HIDDEN);
+        const touch = { persist: () => undefined, currentTarget: { measure: () => undefined }, nativeEvent: { pageX: 1, pageY: 1, locationX: 1, locationY: 1, timestamp: Date.now(), touches: [], changedTouches: [] } };
+        await fireEvent(node, 'responderGrant', touch);
+        await during();
+        await fireEvent(node, 'responderRelease', touch);
+    };
+    it.each([['perm-allow', 'once'], ['perm-always', 'always'], ['perm-always-changes', 'always_changes']])('%s does not answer until it is pressed again', async (id, choice) => {
+        await render(app(card(p)));
+        if (id === 'perm-always-changes') await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('button', HIDDEN));
+        await act(async () => setAppActivity({ drawerOpen: true }));
+        await act(async () => setAppActivity({ drawerOpen: false }));
+        await hold(id, still);
+        expect(answered).not.toHaveBeenCalled();
+        // Nor when the wait started over under it.
+        await hold(id, async () => {
+            await act(async () => setAppActivity({ drawerOpen: true }));
+            await act(async () => setAppActivity({ drawerOpen: false }));
+            await still();
+        });
+        expect(answered).not.toHaveBeenCalled();
+        await hold(id, async () => undefined);
+        expect(answered.mock.calls).toEqual([[choice]]);
+    });
+    it('still denies', async () => {
+        await render(app(card(p)));
+        await hold('perm-deny', still);
+        expect(answered.mock.calls).toEqual([['deny']]);
+    });
+});
+
 const utf16Base64 = (s: string) => Buffer.from(s, 'utf16le').toString('base64');
 const LONG = Array.from({ length: 30 }, (_, i) => `echo "step ${i + 1}"`).join('\n');
 const FOLDER = '/Users/Shared/reports';
@@ -339,6 +393,8 @@ describeNative('Allow waits until these have been in view', () => {
         ['the folder files are saved in', prompt({ tool: 'write_files', toolArgs: { folder: FOLDER, files: [{ path: `${FOLDER}/a.md`, content: 'x' }] } }), 'perm-lead-folder'],
         ['what encoded PowerShell runs', shell(`powershell -EncodedCommand ${utf16Base64('Remove-Item x')}`), 'perm-lead-decoded'],
         ['how Windows reads a command', shell('d^el notes.txt'), 'perm-lead-reading'],
+        ['what an encoded check of an automation runs', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: `powershell -EncodedCommand ${utf16Base64('Remove-Item x')}` } }), 'perm-lead-decoded'],
+        ["how Windows reads an automation's check", prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', check: 'd^el notes.txt' } }), 'perm-lead-reading'],
         ['the path of a script', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 'perm-lead-detail'],
         ['the image a model reads', image, 'perm-lead-detail'],
         ['what GAIA asks about it', image, 'perm-lead-row'],
@@ -400,6 +456,24 @@ describeNative('Allow waits until these have been in view', () => {
             expect(shown.indexOf(line)).toBeGreaterThan(-1);
             expect(shown.indexOf(line)).toBeLessThan(shown.indexOf('powershell -EncodedCommand'));
         }
+    });
+});
+
+describeNative('a joiner that does not show', () => {
+    const joined = '/srv/\u062F\u0627\u0631\u200C';
+    it.each<[string, GaiaNotification]>([
+        ['a path of a tool GAIA does not know', prompt({ tool: 'frob_widget', toolArgs: { attach: joined, note: 'x' } })],
+        ['a path among others', prompt({ tool: 'frob_widget', toolArgs: { attach: ['/srv/a', joined], note: 'x' } })],
+        ['where a download is saved', prompt({ tool: 'download_file', toolArgs: { url: 'https://example.com', save_to: joined } })],
+    ])('shows as a code at the end of %s', async (_, p) => {
+        await render(app(card(p)));
+        expect(text()).toContain('[U+200C]');
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it('stays as written at the end of a word in a sentence', async () => {
+        await render(app(card(prompt({ tool: 'frob_widget', toolArgs: { body: '\u062F\u0627\u0631\u200C \u062F\u0627\u0631', x: 'y' } }))));
+        expect(text()).not.toContain('[U+200C]');
     });
 });
 
@@ -661,6 +735,19 @@ describeNative('Always allow names a tool', () => {
         const shown = plain(within(button).getByText(/Always/).props.children as string).replace(/\u200b/g, '');
         expect(shown).toBe(words);
         expect(plain(String(button.props.accessibilityLabel ?? shown))).toBe(words);
+    });
+
+    it('with a code for what does not show in the names of a connector and its tool, seen and spoken', async () => {
+        await render(app(card(prompt({ tool: 'mcp_north_x', mcpServer: 'north', mcpServerLabel: 'No\u200Brth', mcpTool: 'read\u202Eetirw', toolArgs: { harbour: 'Whitby' }, alwaysScope: 'read\u202Eetirw from No\u200Brth' }))));
+        const button = screen.getByTestId('perm-always');
+        const shown = within(button).getByText(/Always/).props.children as string;
+        for (const words of [shown, String(button.props.accessibilityLabel ?? shown)]) {
+            expect(plain(words).replace(/\u200b/g, '')).toContain('read[U+202E]etirw from No[U+200B]rth');
+            expect(words).not.toMatch(/\u202E|No\u200B/);
+        }
+        await still();
+        await fireEvent.press(button);
+        expect(answered.mock.calls).toEqual([['always']]);
     });
 
     it('and does not repeat the tool before what a summed-up call is given', async () => {

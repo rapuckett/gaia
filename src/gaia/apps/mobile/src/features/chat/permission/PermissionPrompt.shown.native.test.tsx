@@ -573,7 +573,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
     const people = { notify_attendees: ['ana@example.com', 'ben@example.com'] };
     const mail = (header: string) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `${header}\nSubject: Hi\n\nHello` } });
     it.each([
-        ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com'],
+        ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com', 2],
         ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com', 2],
         ['what changes in an event nobody is told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', notify_attendees: [] }), 'Late lunch'],
         ['what changes in an event people are told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'Late lunch', 2],
@@ -591,7 +591,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         it.each<[string, GaiaNotification, [number, number][]]>([
             ['a cleared field of an automation', prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h', quiet: '' } }), [[40, 40], [200, 40]]],
             ['a second change to an event', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', new_location: 'Room 2', notify_attendees: [] }), [[40, 40], [200, 40]]],
-            ['the third guest of an event', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ana@example.com', 'ben@example.com', 'cy@example.com'] }), [[40, 200]]],
+            ['the third guest of an event', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ana@example.com', 'ben@example.com', 'cy@example.com'] }), [[0, 40], [40, 200]]],
             ['the Bcc of an email', mail('From: me@example.com\nTo: ana@example.com\nBcc: cy@example.com'), [[40, 40], [200, 40]]],
             ['every address of a long To', mail(`From: me@example.com\nTo: ${Array.from({ length: 12 }, (_, i) => `person${i}@example.com`).join(', ')}`), [[40, 200]]],
             ['the last of several paths', prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: ['/Users/Shared/a', '/Users/Shared/b', '/Users/Shared/c'] } }), [[40, 200]]],
@@ -1082,7 +1082,10 @@ describeNative('what the full-screen page has shown', () => {
             await at('perm-page-heading', 24);
             await at('perm-modal-pinned', 400);
             await at('perm-lead-part', 300);
-            await at('perm-lead-row', height);
+            // The title over them, and the guests.
+            const [title, guests] = screen.getAllByTestId('perm-lead-row');
+            await fireEvent(title, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 0 } } });
+            await fireEvent(guests, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
             await at('perm-preview-scroll', 374);
             await previewHolds(374);
         };

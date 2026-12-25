@@ -493,7 +493,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     // Whoever is told about it, being emailed, and everything that changes, under the event it is about.
     const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
     const changed = tool === 'calendar/update_calendar_event' ? rows.filter((r) => news.has(r.label)) : [];
-    const leadRows = changed.length || people.length ? changed : rows.slice(0, 1);
+    const leadRows = changed.length ? changed : rows.slice(0, 1);
     const row = ({ label, value }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -601,7 +601,8 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
 }
 
-const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc']);
+/** Everyone an email goes to and every file that goes with it: each is read to its end. */
+const SENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc', 'Attachments']);
 
 /** A label and its value, read out as one. */
 function LabelledRow({ spoken, testID, children }: { spoken: string; testID?: string; children: ReactNode }) {
@@ -684,7 +685,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                     </LabelledRow>
                 );
                 // Everyone it goes to, whatever comes before; the PC writes an empty To when there is only a Cc or Bcc.
-                return RECIPIENT_FIELDS.has(label) && !none && value !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
+                return SENT_FIELDS.has(label) && !none && value !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
             })}
         </Stack>
     );
@@ -809,8 +810,8 @@ const runOrder = (key: string): number => (RUN_ARGS.includes(key) ? RUN_ARGS.ind
 
 /** Text to run or save is waited for by its first lines, wherever it points. */
 const TEXT_ARGS = [...RUN_ARGS, 'content', 'old_content', 'new_content'];
-/** A web address, a path, an email address with or without a name, or a phone number. */
-const PLACE = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:|www\.|~?[\\/]|\.{1,2}[\\/]|[a-z]:[\\/])\S|^(?:[^\n]*<)?[^\s@<>]+@[^\s@<>]+>?$|^\+?[\d\s().-]{7,}$/i;
+/** A web address, a path, an email address with or without a name, a phone number, or a host. */
+const PLACE = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:|www\.|~?[\\/]|\.{1,2}[\\/]|[a-z]:[\\/])\S|^(?:[^\n]*<)?[^\s@<>]+@[^\s@<>]+>?$|^\+?[\d\s().-]{7,}$|^(?:(?:[^\s./:?#@]+\.)+[^\s\d./:?#@][^\s./:?#@]*\.?|(?:\d+\.){3}\d+|\[[\da-f:.]+\]|localhost)(?:[:/?#]\S*)?$/i;
 const isPlace = (text: string): boolean => PLACE.test(text.trim()) || (/[\n,;]/.test(text) && text.split(/[\n,;]/).filter((it) => it.trim()).every((it) => PLACE.test(it.trim())));
 
 /** Whether an argument says who or where the call reaches, by its name or its value at any depth, so it is read to its end. */
@@ -846,8 +847,10 @@ function listedRows(others: Record<string, unknown>, unknownTool: boolean): List
         .map((row, i) => {
             const [key, value] = given[i];
             const text = RUN_ARGS.includes(key) && Array.isArray(value) ? row.text.split('\n').slice(1, -1).map(listItem).join('\n') || row.text : row.text;
-            const shown = markJoiners(text);
-            return { ...row, text: countBlanks(shown), coded: row.coded || shown !== text, whole: unknownTool && (row.key.length > LONG_ARG_NAME || saysWhere(key, value)) };
+            const where = saysWhere(key, value);
+            // Where something goes follows the rule for names, line by line.
+            const shown = where ? text.split('\n').map(visibleStrict).join('\n') : markJoiners(text);
+            return { ...row, text: countBlanks(shown), coded: row.coded || shown !== text, whole: where || (unknownTool && row.key.length > LONG_ARG_NAME) };
         })
         .sort((a, b) => runOrder(a.key) - runOrder(b.key));
 }
@@ -904,11 +907,13 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const { shown, coded: detailCoded } = field.key === 'query' ? { shown: markExact(detail), coded: unseenExact(detail) } : shownField(field.key, detail);
     const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
-    const detailWhole = detailIsPath || (takesAnyArgs(prompt) && saysWhere(field.key, detail));
+    const detailWhole = detailIsPath || saysWhere(field.key, detail);
     const command = callCommand(prompt) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
-    const decoded = command ? decodedPowerShell(command) : '';
-    const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
+    const runs = command || (automationFacts ? argText(args, 'check') : '');
+    const decoded = runs ? decodedPowerShell(runs) : '';
+    const cmdRuns = windowsPc && runs.includes('^') ? cmdReading(runs) : '';
+    const reading = cmdRuns === runs ? '' : cmdRuns;
     const change = fileChange(tool, args);
     // A request that isn't all here can only be denied.
     const cut = cutShort(prompt);
@@ -1020,7 +1025,7 @@ function drawnWhole(facts: CallFacts): string[] {
         relayed ? shownCommand(relayed.command) : '',
         shownExact(relayed?.extras ?? ''),
         shownCommand(decoded),
-        reading && reading !== command ? shownCommand(reading) : '',
+        shownCommand(reading),
         ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
         exactText || relayed ? '' : shownExact(summary ?? ''),
         paths.join('\n'),
@@ -1215,7 +1220,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     </Stack>
                 </Lead>
             ) : null}
-            {site ? inFolder(site) : null}
+            {site ? <Lead own whole name="site">{inFolder(site)}</Lead> : null}
             {folder ? <Lead own whole name="folder">{inFolder(folder)}</Lead> : null}
             {relayed?.folder ? <Lead own whole name="folder">{inFolder(relayed.folder)}</Lead> : null}
             {grants.map((place) => (
@@ -1229,15 +1234,21 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {/* Above the command, which may be long: the box holds everything that must be seen. */}
             {decoded ? caption(t('prompt.decodedCommand')) : null}
             {decoded ? <Lead own name="decoded"><Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /></Lead> : null}
-            {reading && reading !== command ? caption(t('prompt.cmdReading')) : null}
-            {reading && reading !== command ? <Lead own name="reading"><Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /></Lead> : null}
-            {beside.map((row) => <Lead key={row.key} own whole={row.whole} name="arg">{listed([row])}</Lead>)}
+            {reading ? caption(t('prompt.cmdReading')) : null}
+            {reading ? <Lead own name="reading"><Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /></Lead> : null}
+            {beside.map((row) => <Lead key={row.key} own whole={row.whole} name="arg">{listed([row], 'perm-seen-arg')}</Lead>)}
             {command ? detailPart : null}
             {lead !== 'code' && codeText ? <Lead own>{codeText}</Lead> : part('code', codeText)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
-            {part('exact', exactText ? <Exact prose={!!mail} text={mail ? shownProse(mail.body) : shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
+            {mail ? (
+                <Lead own name="body">
+                    <Exact prose text={shownProse(mail.body)} boxed={sheet} testID="perm-exact-text" />
+                </Lead>
+            ) : (
+                part('exact', exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)
+            )}
             {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
             {relayed?.extras ? exactCaption(shownExact(relayed.extras, false)) : null}
             {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact prose text={shownProse(summary)} boxed={sheet} /> : null)}
@@ -1625,10 +1636,11 @@ export function PermissionPrompt({
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action. Allow waits as for a tap.
     const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
     const scrollHint = t(toward === 'up' ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
+    const pressBegan = useRef<Partial<Record<PermissionChoice, number>>>({});
     const guarded = (answer: () => void, choice?: PermissionChoice) => {
         const allows = !!choice && choice !== 'deny';
-        const press = () => {
-            if (allows ? arm.armed() : arm.denyArmed()) {
+        const press = (began?: number) => {
+            if (allows ? arm.armed() && (began === undefined || began === arm.turn()) : arm.denyArmed()) {
                 answer();
                 return;
             }
@@ -1643,10 +1655,24 @@ export function PermissionPrompt({
             }
             AccessibilityInfo.announceForAccessibility(t('prompt.armingWaitSpoken'));
         };
-        const act = allows ? press : answer;
+        const act = allows ? () => press() : answer;
         return {
-            onPress: press,
-            ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
+            // A finger already down while Allow waits must lift and press again.
+            ...(allows ? { onPressIn: () => { pressBegan.current[choice] = arm.armed() ? arm.turn() : 0; } } : {}),
+            onPress: () => {
+                const began = choice && pressBegan.current[choice];
+                if (choice) delete pressBegan.current[choice];
+                press(began);
+            },
+            ...(Platform.OS === 'ios'
+                ? {
+                      onAccessibilityTap: () => {
+                          // It comes with no touch, so it says itself that nothing left behind is over the card. Allow still waits.
+                          appTouched();
+                          act();
+                      },
+                  }
+                : {}),
             ...(Platform.OS === 'android'
                 ? {
                       accessibilityActions: TALKBACK_ACTIVATE,
@@ -1677,7 +1703,7 @@ export function PermissionPrompt({
         }
         return t.compose((say) => {
             // Its "from" in the language of the half it goes into.
-            const connector = mcpAlwaysLabel(prompt, whole ? Infinity : undefined, { bare: say } as typeof t, (name) => mark(whole ? name : breakName(name)));
+            const connector = mcpAlwaysLabel(prompt, whole ? Infinity : undefined, { bare: say } as typeof t, (name) => mark(whole ? shownPath(name) : breakName(shownPath(name))));
             return (
                 alwaysSentence(buttonScope, keeps, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
                 say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : connector ?? (whole ? scopeIn(say, false, true) : scopeIn(say, false, false, (text) => breakName(shortScope(text)))) })

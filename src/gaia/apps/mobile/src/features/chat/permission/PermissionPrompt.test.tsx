@@ -789,7 +789,7 @@ describe("PermissionPrompt keeps GAIA's own prompt keys out of the call's argume
     const REAL = enMessages['mobileApp.approval.realPath'];
     /** The raw block in the card's body, or '' without one. Technical details, drawn after it here, still lists every key. */
     const raw = (shown: () => string) => {
-        const [block = '', details] = (shown().split('"testID":"perm-other-args"')[1] ?? '').split('"testID":"perm-details-');
+        const [block = '', details] = (shown().split(/"testID":"perm-(?:other-args|seen-arg)"/).slice(1).join('') || '').split('"testID":"perm-details-');
         if (block) expect(details).toBeDefined();
         return block;
     };
