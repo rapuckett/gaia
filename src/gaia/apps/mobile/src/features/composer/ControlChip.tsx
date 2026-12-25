@@ -10,7 +10,7 @@ import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { Icon, Pressable, Row, Text, useTheme } from '@/ui';
 import { ChevronDown } from '@/ui/icons';
 
-import { ChipMeasure, useChipCollapsed, useChipRoom } from './ChipFitContext';
+import { ChipMeasure, useChipCollapsed, useModelRoom } from './ChipFitContext';
 import { ICON_ONLY_WIDTH, type ChipId } from './chipRoom';
 
 export interface ControlChipProps {
@@ -33,7 +33,7 @@ export interface ControlChipProps {
     /** The label is a value, not UI copy: a model id stays `ltr`, a folder name follows its own script (`auto`). */
     value?: 'ltr' | 'auto';
     disabled?: boolean;
-    /** A long model name is cut with "…" at a share of the row, instead of scrolling it. */
+    /** A long model name is cut with "…" to the room the other chips leave, instead of scrolling the row. */
     truncate?: boolean;
     /** Where the model runs ("Local" or the provider), after its name when the row has room: "Gemma 4 E4B · Local". */
     place?: string | null;
@@ -45,13 +45,16 @@ export interface ControlChipProps {
 }
 
 const MODEL_CHIP_MIN = 44;
+const TRUNCATED_MIN = 64;
 
 /** A flat control in the message box's bottom row, as the desktop's composer chips: an icon, a short label and a chevron. */
 export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value, truncate }: ControlChipProps) {
     const { colors, radius } = useTheme();
     const tone = warning ? 'warning' : active ? 'accent' : 'secondary';
     const collapsed = useChipCollapsed(chip);
-    const room = useChipRoom();
+    const room = useModelRoom();
+    // Icon, two or three letters, "…" and the chevron.
+    const cap = truncate && room !== undefined ? Math.max(TRUNCATED_MIN, Math.floor(room)) : undefined;
     const placeHidden = useChipCollapsed('place');
     const shortened = useChipCollapsed('internetOffShort') && shortLabel !== undefined;
     // One line, so an ellipsis cuts the place before the name; each stays one island in Arabic.
@@ -68,7 +71,7 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, ico
                 <Icon icon={icon} size="sm" tone={tone} color={warning || active ? undefined : iconColor} />
             </View>
             {compact ? null : (
-                <View style={{ flexShrink: chip === 'model' ? 1 : 0, maxWidth: truncate && room ? Math.round(room * 0.28) : undefined }}>
+                <View style={{ flexShrink: chip === 'model' ? 1 : 0 }}>
                     <Text role="label" tone={tone} numberOfLines={1} compact dir={placed && place ? undefined : value}>
                         {text(placed, of)}
                     </Text>
@@ -82,7 +85,7 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, ico
         </Row>
     );
     return (
-        <View style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: '100%' }}>
+        <View style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: cap ?? '100%' }}>
             <ChipMeasure id={chip}>{content(false)}</ChipMeasure>
             {shortLabel !== undefined ? <ChipMeasure id="internetOffShort">{content(false, false, shortLabel)}</ChipMeasure> : null}
             {place ? <ChipMeasure id="place">{content(false, true)}</ChipMeasure> : null}

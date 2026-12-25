@@ -16,6 +16,41 @@ export const ICON_ONLY_WIDTH = 36;
 /** The context meter's bar and its gap; without it the meter is its percentage alone. */
 export const METER_BAR_WIDTH = 48;
 
+const widthIn = (full: Partial<Record<RoomId, number>>, id: RoomId): number | undefined => {
+    const w = full[id];
+    return w === undefined || w <= 0 ? undefined : w;
+};
+
+const presentChips = (full: Partial<Record<RoomId, number>>) =>
+    (['spend', 'research', 'internet', 'internetOff', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => widthIn(full, id) !== undefined);
+
+/** The row's width with `collapsed` given way. */
+function rowWidth(full: Partial<Record<RoomId, number>>, collapsed: readonly RoomId[]): number {
+    const width = (id: RoomId) => widthIn(full, id);
+    const present = presentChips(full);
+    const placed = width('place') !== undefined && !collapsed.includes('place');
+    return (
+        present.reduce((sum, id) => {
+            if (id === 'spend') return collapsed.includes('spend') ? sum : sum + ((collapsed.includes('spendToday') ? width('spendChat') : undefined) ?? width('spend') ?? 0);
+            if (id === 'internetOff') return sum + ((collapsed.includes('internetOffShort') ? width('internetOffShort') : undefined) ?? width(id) ?? 0);
+            if (id === 'model') return sum + ((placed ? width('place') : width('model')) ?? 0);
+            if (!collapsed.includes(id)) return sum + (width(id) ?? 0);
+            if (id === 'meter') return sum + (collapsed.includes('meterWord') ? (width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
+            return sum + ICON_ONLY_WIDTH;
+        }, 0) +
+        CHIP_GAP * Math.max(0, present.length - 1 - (collapsed.includes('spend') ? 1 : 0))
+    );
+}
+
+/** The width left for the model chip once the others have given way; undefined until both are measured. */
+export function modelRoom(full: Partial<Record<RoomId, number>>, available: number): number | undefined {
+    const model = widthIn(full, 'model');
+    if (available <= 0 || model === undefined) return undefined;
+    const collapsed = collapsedChips(full, available);
+    const shown = (!collapsed.includes('place') ? widthIn(full, 'place') : undefined) ?? model;
+    return available - (rowWidth(full, collapsed) - shown);
+}
+
 /** What must give way (chips to their icon, the meter to no bar, the model to its name without its place) so the measured row fits `available`. `model` is the chip with its name, `place` the same chip with its place too, `meterWord` the meter's value alone (unmeasured: no text at all). Absent (0 or unmeasured) items count for nothing. */
 export function collapsedChips(full: Partial<Record<RoomId, number>>, available: number): RoomId[] {
     if (available <= 0) return [];
@@ -23,19 +58,10 @@ export function collapsedChips(full: Partial<Record<RoomId, number>>, available:
         const w = full[id];
         return w === undefined || w <= 0 ? undefined : w;
     };
-    const present = (['spend', 'research', 'internet', 'internetOff', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => width(id) !== undefined);
+    const present = presentChips(full);
     const collapsed: RoomId[] = [];
     const placed = () => width('place') !== undefined && !collapsed.includes('place');
-    const total = () =>
-        present.reduce((sum, id) => {
-            if (id === 'spend') return collapsed.includes('spend') ? sum : sum + ((collapsed.includes('spendToday') ? width('spendChat') : undefined) ?? width('spend') ?? 0);
-            if (id === 'internetOff') return sum + ((collapsed.includes('internetOffShort') ? width('internetOffShort') : undefined) ?? width(id) ?? 0);
-            if (id === 'model') return sum + ((placed() ? width('place') : width('model')) ?? 0);
-            if (!collapsed.includes(id)) return sum + (width(id) ?? 0);
-            if (id === 'meter') return sum + (collapsed.includes('meterWord') ? (width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
-            return sum + ICON_ONLY_WIDTH;
-        }, 0) +
-        CHIP_GAP * Math.max(0, present.length - 1 - (collapsed.includes('spend') ? 1 : 0));
+    const total = () => rowWidth(full, collapsed);
     for (const id of COLLAPSE_ORDER) {
         if (total() <= available) break;
         const applies = id === 'place' ? placed() : id === 'meterWord' ? present.includes('meter') : id === 'internetOffShort' ? present.includes('internetOff') && width('internetOffShort') !== undefined : id === 'spendToday' ? present.includes('spend') && width('spendChat') !== undefined : (present as readonly RoomId[]).includes(id);
