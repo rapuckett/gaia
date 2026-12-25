@@ -2839,6 +2839,7 @@ TEST_F(GaiacppStdio, WarmUpIsSkippedForACloudModel) {
     const json status = waitFor("status");
     EXPECT_EQ(status["model_backend"], "fireworks");
     EXPECT_EQ(status["model_remote"], true);
+    EXPECT_EQ(status["model_place"], "cloud");
     ask(std::string("\0gaia:warm_up\0", 14));
     const json final = waitTerminal(1);
     ASSERT_TRUE(final.is_object());
@@ -2995,12 +2996,24 @@ TEST_F(GaiacppStdio, ModelSwitchSaysThisPcOnlyWithProof) {
         EXPECT_EQ(r["type"], "final") << r.dump();
         return r.value("answer", std::string());
     };
+    // The status ping right before the final carries the same answer.
+    const auto ping = [&] {
+        const auto all = events();
+        return all.at(all.size() - 2);
+    };
     EXPECT_NE(switchTo("tuned-GGUF").find("(runs on this PC)."), std::string::npos);
+    EXPECT_EQ(ping()["model_place"], "local");
+    EXPECT_EQ(ping()["model_remote"], false);
     EXPECT_NE(switchTo("relay").find("(cloud: chat is sent to a cloud provider)."), std::string::npos);
+    EXPECT_EQ(ping()["model_place"], "cloud");
+    EXPECT_EQ(ping()["model_remote"], true);
+    EXPECT_EQ(ping()["model_backend"], "cloud");
     const std::string routed = switchTo("routed");
     EXPECT_NE(routed.find("GAIA can't tell whether it runs on this PC or with a cloud provider"), std::string::npos)
         << routed;
     EXPECT_EQ(routed.find("runs on this PC)."), std::string::npos) << routed;
+    EXPECT_EQ(ping()["model_place"], "unknown");
+    EXPECT_EQ(ping()["model_remote"], false);
     finish();
 }
 

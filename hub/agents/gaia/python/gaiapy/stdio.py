@@ -655,6 +655,10 @@ def _model_display_name(model_id: str, is_claude: bool) -> str:
     return model_id
 
 
+#: ``InferenceLocation.place`` as the status ping spells it; the TUI says "Local" only for ``local``.
+_WIRE_PLACE = {"this_pc": "local", "cloud": "cloud", "unknown": "unknown"}
+
+
 def _model_state_event(agent: Any) -> Dict[str, Any]:
     """Canonical ``status`` ping naming the model actually resolved for chat.
 
@@ -685,6 +689,7 @@ def _model_state_event(agent: Any) -> Dict[str, Any]:
         "model_display": _model_display_name(model_id, is_claude),
         "model_backend": location.provider,
         "model_remote": location.remote,
+        "model_place": _WIRE_PLACE[location.place],
         # The header shows these, not an install record that may name another build.
         "agent_version": agent_version,
         "gaia_version": gaia_version,

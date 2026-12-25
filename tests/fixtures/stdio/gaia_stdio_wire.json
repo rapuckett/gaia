@@ -30,6 +30,7 @@
         "model_display",
         "model_backend",
         "model_remote",
+        "model_place",
         "lemonade_reachable",
         "lemonade_version",
         "lemonade_base_url",

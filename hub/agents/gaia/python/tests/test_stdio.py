@@ -1724,7 +1724,24 @@ def test_model_status_uses_live_catalog(
     event = stdio._model_state_event(agent)
     assert event["model_backend"] == backend
     assert event["model_remote"] is remote
+    assert event["model_place"] == ("cloud" if remote else "local")
     assert lemonade_http == []
+
+
+def test_model_status_says_unknown_when_nothing_proves_the_place(
+    monkeypatch, stub_lemonade
+):
+    """A model neither cloud nor proven local is never reported as local."""
+    from gaia.llm import inference_location
+
+    monkeypatch.setattr(inference_location, "runs_on_this_pc", lambda model: False)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+
+    event = stdio._model_state_event(agent)
+
+    assert event["model_place"] == "unknown"
+    assert event["model_remote"] is False
 
 
 def test_a_client_that_cannot_classify_still_completes_the_switch(
