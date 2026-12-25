@@ -54,6 +54,7 @@ import type {
 import './SetupScreen.css';
 import './setup/setup.css';
 import { Presence } from './motion';
+import { TapReason, useTapReason } from './TapReason';
 import { CopyPre } from './setup/CopyPre';
 
 const POLL_MS = 1000;
@@ -282,6 +283,10 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const [confirm, setConfirm] = useState<Confirm | null>(null);
     const [noFitAcked, setNoFitAcked] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [busyRow, setBusyRow] = useState<string | null>(null);
+    // Why a footer button or the agent link does nothing while a run is going.
+    const footerReason = useTapReason();
+    const agentReason = useTapReason();
     const [actionError, setActionError] = useState<string | null>(null);
     const [resumeOffer, setResumeOffer] = useState(false);
     const [cloudModel, setCloudModel] = useState<string | null>(null);
@@ -873,6 +878,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const retryModel = useCallback(async (id: string, kind: SetupModelProgress['error_kind'], key?: string) => {
         setActionError(null);
         setBusy(true);
+        setBusyRow(id);
         try {
             if (kind === 'verify') await api.removeSetupModel(id);
             if (key) await saveServerKey(key, t.bare('setup.fail.noServerUrl'));
@@ -888,6 +894,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
             setActionError(errorText(err));
         } finally {
             setBusy(false);
+            setBusyRow(null);
         }
     }, [keepTrying, loadPlan, t]);
 
@@ -909,6 +916,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const skipModel = useCallback(async (id: string): Promise<boolean> => {
         setActionError(null);
         setBusy(true);
+        setBusyRow(id);
         try {
             const entry = plan?.catalog?.find((e) => e.id === id);
             if (entry?.planned) setFreshPlan(await api.skipSetupModel(id, true, false));
@@ -923,6 +931,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
             return false;
         } finally {
             setBusy(false);
+            setBusyRow(null);
         }
     }, [plan, setFreshPlan]);
 
@@ -935,9 +944,14 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
         retryRun();
     }, [skipModel, retryRun]);
 
-    const restartDownloads = useCallback(async () => {
-        await cancel();
-        retryRun();
+    const restartDownloads = useCallback(async (id: string) => {
+        setBusyRow(id);
+        try {
+            await cancel();
+            retryRun();
+        } finally {
+            setBusyRow(null);
+        }
     }, [cancel, retryRun]);
 
     // The memory model a cloud setup may leave out, and with it the llama.cpp backend; one already here is no choice.
@@ -1270,15 +1284,20 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const amdInfo = providerFor('amd');
     const gatewayKeyNote: MessageKey = serverHasProvider(usersServer, amdInfo) ? 'setup.plan.gatewayWhy.serverHas'
         : amdInfo?.key_source ? 'setup.plan.gatewayWhy.saved' : 'setup.plan.gatewayWhy.needsKey';
+    const footerNote = <TapReason wrapClassName="setup-footer-note-wrap" message={footerReason.reason?.message ?? null} />;
+    const whenFree = () => footerReason.show(t('tapReason.availableAfterStep'));
     const agentLine = agentLabel ? (
+        <>
         <p className="setup-agent-line">
             {t.compose((say) => say('setup.plan.agent', { name: say(agentLabel) }))}
             {agents?.programs.find((p) => p.id === agentShown)?.from_checkout && <><span aria-hidden="true"> · </span>{t('setup.agent.fromCheckout')}</>}
             <span aria-hidden="true"> · </span>
-            <button type="button" className="link-btn" onClick={customizeAgent} disabled={busy || runGoing} aria-label={t('setup.plan.agentChangeAria')}>
+            <button type="button" className="link-btn" onClick={(e) => (runGoing ? (e.stopPropagation(), agentReason.show(t('tapReason.waitForStep'))) : customizeAgent(e))} disabled={busy} aria-disabled={runGoing || undefined} aria-label={t('setup.plan.agentChangeAria')}>
                 {t('setup.plan.agentChange')}
             </button>
         </p>
+        <TapReason message={agentReason.reason?.message ?? null} />
+        </>
     ) : null;
 
     const expectedTests: SetupTest['job'][] = ['server'];
@@ -1547,14 +1566,15 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                             </div>
                             <SetupFooter>
                                 {/* Both pick local models, which a cloud setup doesn't download. */}
-                                {where === 'local' && <button type="button" className="btn-secondary" onClick={customize} disabled={busy || runGoing}>{t('setup.plan.customize')}</button>}
+                                {where === 'local' && <button type="button" className="btn-secondary" onClick={() => (runGoing ? footerReason.show(t('tapReason.waitForStep')) : customize())} disabled={busy} aria-disabled={runGoing || undefined}>{t('setup.plan.customize')}</button>}
                                 {where !== 'local' ? (
-                                    <button type="button" className="btn-primary" onClick={continueFromPlan} disabled={runGoing}>{t('setup.continue')}</button>
+                                    <button type="button" className="btn-primary" onClick={() => (runGoing ? whenFree() : continueFromPlan())} aria-disabled={runGoing || undefined}>{t('setup.continue')}</button>
                                 ) : (
-                                    <button type="button" className="btn-primary" onClick={() => (short ? setConfirm({ kind: 'low_disk' }) : void commit(false))} disabled={busy || blocked || runGoing}>
+                                    <button type="button" className="btn-primary" onClick={() => (runGoing ? whenFree() : short ? setConfirm({ kind: 'low_disk' }) : void commit(false))} disabled={busy || blocked} aria-disabled={runGoing || undefined}>
                                         {busy && <Loader2 size={13} className="spin" aria-hidden="true" />} {pending.length ? t('setup.plan.start') : t('setup.plan.startNoDownload')}
                                     </button>
                                 )}
+                                {footerNote}
                             </SetupFooter>
                             {onClose && (
                                 <div className="setup-row">
@@ -1654,7 +1674,8 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                             <AgentChoice disabled={busy || runGoing} pending={agentPick?.id ?? null} onPending={setAgentPick} />
                             <SetupFooter>
                                 <button type="button" className="btn-secondary" onClick={backToPlan} disabled={busy}>{t('setup.back')}</button>
-                                <button type="button" className="btn-primary" onClick={continueFromPlan} disabled={runGoing}>{t('setup.continue')}</button>
+                                <button type="button" className="btn-primary" onClick={() => (runGoing ? whenFree() : continueFromPlan())} aria-disabled={runGoing || undefined}>{t('setup.continue')}</button>
+                                {footerNote}
                             </SetupFooter>
                         </>
                     )}
@@ -1730,8 +1751,10 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                         onResumeAll={retryRun}
                                         onFinishWithout={extrasLeft.length > 0 && !componentFailed ? () => void finishWithoutExtras(extrasLeft) : undefined}
                                         onSkip={(id) => void skipModel(id)}
-                                        onRestart={() => void restartDownloads()}
+                                        onRestart={(id) => void restartDownloads(id)}
                                         busy={busy || !!lostContact}
+                                        busyRow={busyRow}
+                                        lost={!!lostContact}
                                         retryLater={running}
                                         labelledBy="setup-title"
                                         parts={parts}
