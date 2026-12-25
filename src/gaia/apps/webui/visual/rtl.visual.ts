@@ -8758,7 +8758,7 @@ const untranslated = (page: Page, within = '.settings-scroll', userText = 'bdi')
             const text = n.textContent?.trim() ?? '';
             const el = n.parentElement as Element;
             if (!/[A-Za-z]{3}/.test(text) || /[\u0600-\u06ff]/.test(text) || !el.checkVisibility()) continue;
-            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
+            if (el.closest(`.i18n-gloss, code, bdi, kbd, select, .provider-tab, .skill-row-name, .skill-row-desc, .connector-tile-type, .beta-badge, .status-label, .status-value, ${skip}`)) continue;
             left.add(text.slice(0, 60));
         }
         return [...left];
@@ -9289,7 +9289,9 @@ test.describe('clamped English in Arabic ends with its own "…"', () => {
         await openSection(page.getByRole('dialog'), 'skills');
         await expect(page.locator('.skill-row-more')).toBeVisible();
         await shot(page, 'clamped-skill-ar');
-        expect(await clampedBlocks(page)).toContain('skill-row-desc ltr');
+        // One line that fades at its end: no line clamp, no "…".
+        const desc = page.locator('.skill-row-desc').first();
+        expect(await desc.evaluate((el) => `${getComputedStyle(el).direction} ${getComputedStyle(el).whiteSpace} ${getComputedStyle(el).textOverflow}`)).toBe('ltr nowrap clip');
         expect(await audit(page)).toEqual([]);
         // English in the Arabic UI fades at its own end, the right.
         expect(await page.locator('.skill-row-desc').first().evaluate((el) => getComputedStyle(el).maskImage)).toContain('to right');
@@ -20304,6 +20306,174 @@ for (const locale of ['en', 'ar']) {
         });
     });
 }
+
+// ── Phone width (390 px), dark: fixes from Design's picture pass ──
+
+/** Open Settings on a phone with Ctrl+, and go to *section*. */
+async function openPhoneSettings(page: Page, section: SettingsSection): Promise<void> {
+    await page.keyboard.press('Control+,');
+    await openSection(page.getByRole('dialog'), section);
+    await expect(page.locator(PAGE_TITLE)).toBeVisible();
+}
+
+test.describe('phone width fixes (390, dark)', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+    });
+
+    for (const locale of ['de', 'ar']) {
+        test(`the Personalize card stacks its words over its button (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withConnectors(p), 'dark');
+            await openPhoneSettings(page, 'connectors');
+            await page.locator('.connector-tile-header', { hasText: 'Google' }).first().click();
+            const card = page.locator('.connector-detail .connector-personalize');
+            await expect(card).toBeVisible();
+            await card.scrollIntoViewIfNeeded();
+            const geometry = () => card.evaluate((el) => {
+                const row = el.getBoundingClientRect();
+                const words = el.querySelector('p')!.getBoundingClientRect();
+                const button = el.querySelector('button')!.getBoundingClientRect();
+                const rtl = getComputedStyle(el).direction === 'rtl';
+                return { stacked: button.top >= words.bottom - 1, wordsShare: words.width / row.width, startGap: rtl ? row.right - button.right : button.left - row.left };
+            });
+            const phone = await geometry();
+            expect(phone.stacked, 'the button sits under the words').toBe(true);
+            expect(phone.wordsShare, 'the words take the card width').toBeGreaterThan(0.85);
+            expect(phone.startGap, 'the button sits on the start edge').toBeLessThanOrEqual(20);
+            await shot(page, `fixes-390/connector-detail-${locale}-390`);
+            // Above 480 px the card is unchanged: words and button on one line.
+            await page.setViewportSize({ width: 700, height: 844 });
+            await card.scrollIntoViewIfNeeded();
+            const wide = await geometry();
+            expect(wide.stacked, 'the button stays beside the words above 480 px').toBe(false);
+        });
+    }
+
+    test('connector chevrons line up whether or not a tile has its menu', async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, 'de', (p) => withConnectors(p), 'dark');
+        await openPhoneSettings(page, 'connectors');
+        await expect(page.locator('.connector-tile').first()).toBeVisible();
+        const edges = await page.locator('.connector-tile-chevron').evaluateAll((els) =>
+            els.filter((el) => el.checkVisibility()).map((el) => ({ right: Math.round(el.getBoundingClientRect().right), menu: !!el.closest('.connector-tile')?.querySelector('.connector-tile-menu') })));
+        expect(edges.length).toBeGreaterThan(2);
+        expect(edges.some((e) => !e.menu), 'one tile has no menu').toBe(true);
+        expect(edges.some((e) => e.menu), 'one tile has a menu').toBe(true);
+        expect(new Set(edges.map((e) => e.right)).size, `chevron right edges ${edges.map((e) => e.right)}`).toBe(1);
+        await shot(page, 'fixes-390/connectors-de-390');
+    });
+
+    for (const locale of ['ar', 'en']) {
+        test(`the library's chat choice shows the chat title cut at its end (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route('**/api/documents', (route) => route.fulfill({ json: { documents: [], total: 0, total_size_bytes: 0, total_chunks: 0 } }));
+            }, 'dark');
+            await page.locator('.sidebar-toggle').click();
+            await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+            const select = page.locator('.doc-target-choice select');
+            await expect(select).toBeVisible();
+            // The select is as wide as its longest option up to its row; a long title once filled the row and cut its own start.
+            const fit = await select.evaluate((el) => {
+                const sel = el as HTMLSelectElement;
+                return { text: sel.selectedOptions[0].text, width: sel.getBoundingClientRect().width, row: sel.parentElement!.getBoundingClientRect().width };
+            });
+            expect(fit.width, `"${fit.text}" fills the whole row, so its start is cut`).toBeLessThan(fit.row - 1);
+            expect(fit.text, 'the title ends in "…" where it is cut').toContain('…');
+            await shot(page, `fixes-390/documents-${locale}-390`);
+        });
+    }
+
+    test('a saved grant wraps after a folder, never at a hyphen', async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, 'de', (p) => withSettingsPanes(p), 'dark');
+        await openPhoneSettings(page, 'privacy');
+        const row = page.locator('.grant-row code', { hasText: 'write_file' });
+        await expect(row).toBeVisible();
+        await row.scrollIntoViewIfNeeded();
+        const hyphenBreaks = await row.evaluate((el) => {
+            const out: string[] = [];
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            let previous: { char: string; top: number } | null = null;
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                const text = n.textContent ?? '';
+                for (let i = 0; i < text.length; i += 1) {
+                    range.setStart(n, i);
+                    range.setEnd(n, i + 1);
+                    const rect = range.getBoundingClientRect();
+                    if (rect.width === 0) continue;
+                    if (previous && rect.top > previous.top + 2 && previous.char === '-') out.push(`${previous.char}|${text[i]}`);
+                    previous = { char: text[i], top: rect.top };
+                }
+            }
+            return out;
+        });
+        expect(hyphenBreaks, 'a line ends at a hyphen').toEqual([]);
+        expect(await row.evaluate((el) => (el.textContent ?? '').replace(/\u2060/g, '')), 'the label itself is unchanged').toBe('write_file: C:\\Users\\me\\Documents\\action-items.md');
+        await shot(page, 'fixes-390/settings-privacy-de-390');
+    });
+
+    for (const locale of ['de', 'ar']) {
+        test(`the default permission mode shows its choice selected (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withSettingsPanes(p), 'dark');
+            await openPhoneSettings(page, 'privacy');
+            const group = page.locator('.segmented[aria-labelledby="permission-default-label"]');
+            await expect(group.locator('[aria-checked="true"]')).toHaveCount(1);
+            await group.scrollIntoViewIfNeeded();
+            const look = await group.evaluate((el) => [...el.querySelectorAll('button')].map((b) => ({ on: b.getAttribute('aria-checked') === 'true', bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color })));
+            const active = look.find((l) => l.on)!;
+            for (const other of look.filter((l) => !l.on)) expect(active.bg, 'the chosen segment has its own fill').not.toBe(other.bg);
+            await shot(page, `fixes-390/settings-privacy-${locale}-mode-390`);
+        });
+    }
+
+    test('skill descriptions sit on the start edge, fade at their end and never end in "…" (ar)', async ({ page }) => {
+        await open(page, '', 'ar', async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/skills', (route) => route.fulfill({
+                json: {
+                    skills: [
+                        { name: 'gh-cli', source: 'agent-bundled', description: 'Work with GitHub from the terminal: issues, pull requests and releases, with a long tail.', version: '1.0.0', always_on: true },
+                        { name: 'jira', source: 'agent-bundled', description: 'Use jira.', version: '1.0.0', always_on: false },
+                        { name: 'web-research', source: 'agent-bundled', description: 'Use web-research for a task when a request needs it, and report what happened.', version: '1.0.0', always_on: false },
+                        { name: 'arabic-helper', source: 'user', description: 'يساعدك هذا الإجراء على تلخيص الرسائل الطويلة وكتابة ردود مناسبة لكل رسالة وصلت اليوم.', version: '1.0.0', always_on: false },
+                    ],
+                    invalid: {},
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /المهارات/ }).click();
+        await expect(page.getByRole('dialog').locator('[data-pane="skills"] .skill-row')).toHaveCount(4);
+        await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+        await nextFrames(page);
+        const rows = await page.locator('.skill-row').evaluateAll((els) => els.map((row) => {
+            const name = row.querySelector('.skill-row-name')!.getBoundingClientRect();
+            const desc = row.querySelector('.skill-row-desc') as HTMLElement;
+            const box = desc.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(desc);
+            const text = range.getBoundingClientRect();
+            const style = getComputedStyle(desc);
+            const cut = desc.scrollWidth > desc.clientWidth + 1;
+            return {
+                name: row.querySelector('.skill-row-name')!.textContent!.trim().slice(0, 14), dir: style.direction, cut,
+                ellipsis: style.textOverflow === 'ellipsis' || style.getPropertyValue('-webkit-line-clamp') !== 'none',
+                mask: style.maskImage,
+                // A text that fits ends at the block's right edge; one that overflows starts at its own start.
+                nameRight: Math.round(name.right), blockRight: Math.round(box.right), textRight: Math.round(text.right), textLeft: Math.round(text.left), blockLeft: Math.round(box.left),
+            };
+        }));
+        for (const row of rows) {
+            expect(row.ellipsis, `${row.name} ends in "…"`).toBe(false);
+            expect(row.blockRight, `${row.name}: the description block ends where the name does`).toBe(row.nameRight);
+            if (row.cut) expect(row.mask, `${row.name} fades at its end`).toContain(row.dir === 'rtl' ? 'to left' : 'to right');
+            else expect(row.textRight, `${row.name}: the description sits on the start edge`).toBe(row.blockRight);
+        }
+        expect(rows.some((r) => r.dir === 'rtl'), 'an Arabic description is there').toBe(true);
+        expect(rows.some((r) => r.dir === 'ltr' && !r.cut), 'a short English description is there').toBe(true);
+        expect(rows.some((r) => r.cut), 'a cut description is there').toBe(true);
+        await shot(page, 'fixes-390/skills-ar-390');
+    });
+});
 
 // ── Silent taps, batch 4 ─────────────────────────────────────────────────────
 
