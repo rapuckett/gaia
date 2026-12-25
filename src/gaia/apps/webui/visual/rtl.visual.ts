@@ -8067,7 +8067,7 @@ for (const locale of ['de', 'en']) {
     test(`an open connector's header highlight runs to the card's edge (${locale}, dark, 390 px)`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, '', locale, (p) => withConnectors(p), 'dark');
-        const sidebar = page.getByRole('button', { name: /Open sidebar|Seitenleiste/ });
+        const sidebar = page.getByRole('button', { name: /Open sidebar|Seitenleiste/ }).first();
         if (await sidebar.isVisible()) await sidebar.click();
         await page.getByRole('button', { name: /Settings|Einstellungen/ }).first().click();
         await openSection(page.getByRole('dialog'), 'connectors');
