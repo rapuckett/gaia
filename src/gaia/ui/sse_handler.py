@@ -21,7 +21,7 @@ import uuid
 from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, ClassVar, Dict, Iterator, List, Optional, Set, Tuple
 
 from gaia.agents.base.call_risk import (
     IMAGE_READER_ARG,
@@ -71,6 +71,11 @@ from gaia.llm.providers.lemonade import (
     TOOL_CALL_PROGRESS_MIN_CHARS,
 )
 from gaia.llm.reasoning import THINK_CLOSE, THINK_OPEN, has_lone_close
+from gaia.tool_cancellation import (
+    current_cancel_event,
+    tool_cancelled,
+    waiting_for_user,
+)
 from gaia.ui import scripted_user
 from gaia.ui.error_wording import plain_error
 from gaia.ui.event_narration import (
@@ -104,6 +109,39 @@ def _push_resolved(approval_id: Optional[str]) -> None:
     from gaia.ui.devices import push
 
     push.approval_resolved(approval_id)
+
+
+class _Prompt:
+    """One approval prompt, held by the thread that waits on it.
+
+    ``ended`` is set once, by whichever comes first: an answer, the time limit,
+    a newer prompt, Stop, or the agent giving up on the tool that asks. Fields
+    are written under the handler's ``_confirm_lock``.
+    """
+
+    def __init__(self, tool: str, args: Any, once_only: bool, deny_only: bool):
+        self.confirm_id = str(uuid.uuid4())
+        self.tool = tool
+        self.args: Dict[str, Any] = args if isinstance(args, dict) else {}
+        #: A re-run of a declined call: no "always" answer.
+        self.once_only = once_only
+        #: The card shows only part of what would run: it can only be denied.
+        self.deny_only = deny_only
+        self.ended = threading.Event()
+        self.approved = False
+        #: The client denied it because nobody answered.
+        self.timed_out = False
+        self.expired = False
+        self.replaced = False
+        #: Set once the agent has given up on the tool that asks.
+        self.given_up = current_cancel_event() or threading.Event()
+        #: The waiter's own verdict; None until it has one.
+        self.went_ahead: Optional[bool] = None
+        #: The grant keys an "always" answer added to the handler.
+        self.new_families: Set[str] = set()
+        self.new_scope: Optional[str] = None
+        #: Take back what else the answer granted, if the call doesn't go ahead.
+        self.undo: List[Callable[[], None]] = []
 
 
 def short_id(value: Optional[str]) -> str:
@@ -727,20 +765,12 @@ class SSEOutputHandler(OutputHandler):
     #: usable value.
     confirm_timeout_seconds: Optional[float] = TOOL_CONFIRM_TIMEOUT_SECONDS
 
-    #: The tool the live prompt is for, so an "always" answer grants the right
-    #: one without the responder having to name it.
-    _confirm_tool: Optional[str] = None
+    #: The prompt the user can answer now; a newer one ends it.
+    _prompt: Optional[_Prompt] = None
 
-    #: The arguments of the live prompt, so an "always" answer grants the scope
-    #: the user was actually shown rather than the whole tool.
-    _confirm_args: Optional[Dict[str, Any]] = None
-    #: The live prompt is a re-run of a declined call: no "always" answer.
-    _confirm_once_only: bool = False
-    #: The live prompt shows only part of what it would run: it can only be denied.
-    _confirm_deny_only: bool = False
-
-    #: Set when the client denied the live prompt because nobody answered.
-    _confirm_timed_out: bool = False
+    #: A prompt of this turn ended unanswered, so a late yes that names none
+    #: could be meant for that one.
+    _left_unanswered: bool = False
 
     #: The arguments the model sent for the call about to be confirmed, when
     #: the prompt shows more than that (see :meth:`note_call_args`).
@@ -842,14 +872,8 @@ class SSEOutputHandler(OutputHandler):
         self._answer_stream: Optional[JsonStringStreamDecoder] = None
         # Tool confirmation state (blocking until frontend responds)
         self._confirm_lock = threading.Lock()
-        self._confirm_event: Optional[threading.Event] = None
-        self._confirm_result: bool = False
-        self._confirm_timed_out: bool = False
-        self._confirm_id: Optional[str] = None
-        self._confirm_tool = None
-        self._confirm_args = None
-        self._confirm_once_only = False
-        self._confirm_deny_only = False
+        self._prompt = None
+        self._left_unanswered = False
         self._tool_start_time: Optional[float] = None
         self._last_tool_sensitive: bool = False
         # The turn's place on the model (``turn_queue.TurnSlot``); given up
@@ -871,6 +895,10 @@ class SSEOutputHandler(OutputHandler):
         self._user_input_queue: deque = deque()
         self._user_input_events: Dict[str, threading.Event] = {}
         self._user_input_results: Dict[str, str] = {}
+        #: Prompts answered "always" whose wait has not ended yet.
+        self._unsettled: List[_Prompt] = []
+        #: Per question, set once the agent has given up on the tool that asks.
+        self._user_input_given_up: Dict[str, threading.Event] = {}
         # Guards the three maps above. resolve_user_input() runs on a request
         # thread while the agent thread is timing out on the same request_id;
         # unsynchronized, that window lets a caller be told "accepted" for an
@@ -2516,7 +2544,15 @@ class SSEOutputHandler(OutputHandler):
 
         The wait is interruptible either way — ``cancelled`` breaks the loop, so
         Ctrl+C and a closed stdin both end the run before any bound is reached.
+
+        A tool the agent has given up on is not asked about, whatever mode is
+        on, and its card closes as a no if it was already up.
         """
+        if tool_cancelled():
+            # Nothing here is written down: the handler's notes on the last
+            # answer belong to the turn, which has moved on.
+            logger.info("Not asking about '%s': its tool was given up on", tool_name)
+            return False
         if timeout is _USE_HANDLER_TIMEOUT:
             timeout = self.confirm_timeout_seconds
         self._answered_prompt = None
@@ -2667,16 +2703,10 @@ class SSEOutputHandler(OutputHandler):
             self._last_denial = Denial(tool_name, unattended_message, unattended=True)
             return False
 
-        confirm_id = str(uuid.uuid4())
-        with self._confirm_lock:
-            self._confirm_event = threading.Event()
-            self._confirm_result = False
-            self._confirm_timed_out = False
-            self._confirm_id = confirm_id
-            self._confirm_tool = tool_name
-            self._confirm_args = tool_args if isinstance(tool_args, dict) else {}
-            self._confirm_once_only = rerun_question is not None
-            self._confirm_deny_only = script_cut(tool_args)
+        prompt = _Prompt(
+            tool_name, tool_args, rerun_question is not None, script_cut(tool_args)
+        )
+        confirm_id = prompt.confirm_id
         self._last_denial = None
 
         request: Dict[str, Any] = {
@@ -2735,22 +2765,32 @@ class SSEOutputHandler(OutputHandler):
         if timeout is not None:
             request["timeout_seconds"] = timeout
             request["expires_at"] = time.time() + timeout
-        self._emit(request)
+        waited = went_ahead = False
+        try:
+            self._open_prompt(prompt, request)
 
-        # Poll in short intervals so cancellation is detected promptly.
-        deadline = None if timeout is None else time.monotonic() + timeout
-        answered = False
-        with self._away_from_model():
-            while deadline is None or time.monotonic() < deadline:
-                if self.cancelled.is_set():
-                    break
-                if self._confirm_event.wait(timeout=0.5):
-                    answered = True
-                    break
+            # Poll in short intervals so cancellation is detected promptly.
+            deadline = None if timeout is None else time.monotonic() + timeout
+            with waiting_for_user(), self._away_from_model():
+                while not self.cancelled.is_set() and not prompt.ended.wait(
+                    timeout=0.2
+                ):
+                    if prompt.given_up.is_set():
+                        self._end_given_up(prompt)
+                    elif deadline is not None and time.monotonic() >= deadline:
+                        # Closed here: getting the model back can take minutes.
+                        self._expire_prompt(prompt)
+            waited = True
+        finally:
+            # An error on the way out means the call never ran.
+            went_ahead = self._settle_prompt(prompt, failed=not waited)
+
+        if went_ahead:
+            self.note_prompt_answered(tool_name)
+            return True
+
         if self.cancelled.is_set():
-            cancelled_id = self._confirm_id
-            self._clear_pending_confirmation()
-            _push_resolved(cancelled_id)
+            _push_resolved(confirm_id)
             self._last_denial = Denial(
                 tool_name,
                 f"Confirmation for '{tool_name}' was abandoned: the run was "
@@ -2759,19 +2799,17 @@ class SSEOutputHandler(OutputHandler):
             )
             return False
 
-        if not answered:
-            self._emit(
-                {
-                    "type": "permission_resolved",
-                    "confirm_id": confirm_id,
-                    "approved": False,
-                    "timed_out": True,
-                }
-            )
+        if prompt.given_up.is_set():
+            _push_resolved(confirm_id)
+            logger.info("The tool that asked about '%s' was given up on", tool_name)
+            return False
+
+        if prompt.expired:
             self._emit(
                 {
                     "type": "status",
                     "status": "warning",
+                    "closes_request": confirm_id,
                     "message": f"Confirmation for '{tool_name}' timed out ({timeout:g} s). Execution denied.",
                     "phase": "confirm_timeout",
                     "tool": tool_name,
@@ -2779,9 +2817,6 @@ class SSEOutputHandler(OutputHandler):
                 }
             )
             logger.warning("Tool confirmation timed out for '%s'", tool_name)
-            expired_id = self._confirm_id
-            self._clear_pending_confirmation()
-            _push_resolved(expired_id)
             self._last_denial = Denial(
                 tool_name,
                 timeout_denial_message(tool_name, f"{timeout:g} s"),
@@ -2789,12 +2824,22 @@ class SSEOutputHandler(OutputHandler):
             )
             return False
 
-        result = self._confirm_result
-        timed_out = self._confirm_timed_out
-        self._clear_pending_confirmation()
-        if not timed_out:
-            self.note_prompt_answered(tool_name)
-        if timed_out:
+        if prompt.replaced:
+            logger.warning(
+                "Prompt %s for '%s' was replaced by a newer one before it was answered",
+                short_id(confirm_id),
+                tool_name,
+            )
+            self._last_denial = Denial(
+                tool_name,
+                f"'{tool_name}' was not run: another request took the place of "
+                "its approval card before the user answered.",
+                timed_out=True,
+                replaced=True,
+            )
+            return False
+
+        if prompt.timed_out:
             # The client's own clock ran out and it said so: a timeout, never
             # "the user denied it".
             self._last_denial = Denial(
@@ -2802,12 +2847,161 @@ class SSEOutputHandler(OutputHandler):
                 timeout_denial_message(tool_name, "the time allowed"),
                 timed_out=True,
             )
-        elif not result:
-            self._last_denial = Denial(
-                tool_name,
-                user_denial_message(tool_name),
+            return False
+        self.note_prompt_answered(tool_name)
+        self._last_denial = Denial(tool_name, user_denial_message(tool_name))
+        return False
+
+    def _open_prompt(self, prompt: _Prompt, request: Dict[str, Any]) -> None:
+        """Show *prompt*; one still waiting ends as a no, its card closed first.
+
+        The events go out under the lock, so the last card an app gets is
+        always the prompt that is waiting. A turn already stopped, or a tool
+        already given up on, shows nothing.
+        """
+        with self._confirm_lock:
+            if self.cancelled.is_set() or prompt.given_up.is_set():
+                prompt.ended.set()
+                return
+            older = self._prompt
+            if older is not None and not older.ended.is_set():
+                older.replaced = True
+                self._end_unanswered(older)
+            else:
+                older = None
+            self._prompt = prompt
+            self._emit(request)
+        if older is not None:
+            _push_resolved(older.confirm_id)
+
+    def _expire_prompt(self, prompt: _Prompt) -> None:
+        """End *prompt* as timed out, unless something ended it first."""
+        with self._confirm_lock:
+            if prompt.ended.is_set():
+                return
+            prompt.expired = True
+            self._end_unanswered(prompt, timed_out=True)
+        _push_resolved(prompt.confirm_id)
+
+    def _end_unanswered(self, prompt: _Prompt, **extra: Any) -> None:
+        """Close *prompt* and its card as a no. Caller holds ``_confirm_lock``."""
+        self._left_unanswered = True
+        prompt.ended.set()
+        self._emit(
+            {
+                "type": "permission_resolved",
+                "confirm_id": prompt.confirm_id,
+                "approved": False,
+                **extra,
+            }
+        )
+
+    def _end_given_up(self, prompt: _Prompt) -> None:
+        """Close *prompt*, whose tool the agent has given up on, and say why."""
+        with self._confirm_lock:
+            if prompt.ended.is_set():
+                return
+            self._end_unanswered(prompt)
+        self._say_no_longer_needed(prompt.confirm_id)
+
+    def _say_no_longer_needed(self, request_id: str) -> None:
+        self._emit(
+            {
+                "type": "status",
+                "status": "warning",
+                "message": (
+                    "GAIA stopped waiting for that step, so it no longer needs "
+                    "your answer. The step did not go ahead."
+                ),
+                "closes_request": request_id,
+            }
+        )
+
+    def _settle_prompt(self, prompt: _Prompt, failed: bool = False) -> bool:
+        """Whether the call goes ahead, decided once as its wait ends.
+
+        A yes loses to a Stop, or to the agent giving up on the tool, that came
+        first, and to an error in the wait (*failed*); whatever that yes granted is then taken back.
+        """
+        with self._confirm_lock:
+            if not prompt.ended.is_set():
+                self._end_unanswered(prompt)
+            prompt.went_ahead = (
+                prompt.approved
+                and not failed
+                and not self.cancelled.is_set()
+                and not prompt.given_up.is_set()
             )
-        return result
+            if self._prompt is prompt:
+                self._prompt = None
+            if prompt in self._unsettled:
+                self._unsettled.remove(prompt)
+            if prompt.went_ahead:
+                return True
+            self.session_grants().difference_update(prompt.new_families)
+            if prompt.new_scope is not None:
+                self.session_grant_scopes().pop(prompt.new_scope, None)
+        for undo in prompt.undo:
+            try:
+                undo()
+            except Exception as exc:  # pylint: disable=broad-except
+                # Said out loud: a rule the person thinks is gone may remain.
+                logger.error("Could not take back a grant: %s", exc)
+                self._emit(
+                    {
+                        "type": "status",
+                        "status": "warning",
+                        "message": str(getattr(exc, "detail", None) or exc),
+                    }
+                )
+        return False
+
+    def settled_grants(self) -> Tuple[Set[str], Dict[str, Any]]:
+        """This turn's "always" grants, without those whose call may yet not run."""
+        with self._confirm_lock:
+            families = set(self.session_grants())
+            scopes = dict(self.session_grant_scopes())
+            for prompt in self._unsettled:
+                families -= prompt.new_families
+                if prompt.new_scope is not None:
+                    scopes.pop(prompt.new_scope, None)
+            return families, scopes
+
+    def keep_grant(self, prompt: _Prompt, undo: Callable[[], None]) -> bool:
+        """Keep a grant made with *prompt*'s answer, or say it must go.
+
+        ``False`` means the call did not go ahead, so the caller takes the
+        grant back. While that is still open, *undo* is kept for it.
+        """
+        with self._confirm_lock:
+            if prompt.went_ahead is None:
+                prompt.undo.append(undo)
+                return True
+            return prompt.went_ahead
+
+    @property
+    def _confirm_id(self) -> Optional[str]:
+        """The id of the prompt that holds the slot."""
+        prompt = self._prompt
+        return prompt.confirm_id if prompt is not None else None
+
+    def waiting_prompt(self, confirm_id: Optional[str] = None) -> Optional[_Prompt]:
+        """The prompt an answer can still reach; *confirm_id*, when given, must be its."""
+        with self._confirm_lock:
+            return self._waiting_prompt(confirm_id)
+
+    def _waiting_prompt(self, confirm_id: Optional[str]) -> Optional[_Prompt]:
+        prompt = self._prompt
+        if (
+            prompt is None
+            or prompt.ended.is_set()
+            or prompt.given_up.is_set()
+            or self.cancelled.is_set()
+        ):
+            return None
+        if confirm_id is not None and confirm_id != prompt.confirm_id:
+            return None
+        return prompt
 
     def auto_verdict(
         self,
@@ -2864,9 +3058,9 @@ class SSEOutputHandler(OutputHandler):
         to get back on the model.
         """
         with self._confirm_lock:
-            unanswered = self._confirm_event is None or not self._confirm_event.is_set()
+            prompt = self._prompt
             if (
-                self._confirm_id is not None and unanswered
+                prompt is not None and not prompt.ended.is_set()
             ) or self._relay_confirm_id is not None:
                 return "permission"
         with self._user_input_lock:
@@ -2947,16 +3141,6 @@ class SSEOutputHandler(OutputHandler):
                 return False
         return None if self.cancelled.is_set() else True
 
-    def _clear_pending_confirmation(self) -> None:
-        """Drop the live prompt's slot so a later answer cannot resolve it."""
-        with self._confirm_lock:
-            self._confirm_id = None
-            self._confirm_event = None
-            self._confirm_tool = None
-            self._confirm_args = None
-            self._confirm_once_only = False
-            self._confirm_deny_only = False
-
     def print_policy_alert(
         self,
         tool_name: str,
@@ -2981,10 +3165,8 @@ class SSEOutputHandler(OutputHandler):
 
     def confirm_deny_only(self, confirm_id: Optional[str]) -> bool:
         """Whether the live in-process prompt (*confirm_id*, when given) can only be denied."""
-        with self._confirm_lock:
-            if confirm_id is not None and confirm_id != self._confirm_id:
-                return False
-            return self._confirm_id is not None and self._confirm_deny_only
+        prompt = self.waiting_prompt(confirm_id)
+        return prompt is not None and prompt.deny_only
 
     def resolve_tool_confirmation(
         self,
@@ -3010,45 +3192,61 @@ class SSEOutputHandler(OutputHandler):
         against a prompt that has since expired or been replaced is dropped
         rather than applied to whatever is on screen now — the difference
         between approving what you read and approving what arrived while you
-        were reading.
+        were reading. Without it, an approval is taken only while no earlier
+        prompt of the turn ended unanswered.
         """
+        approving = (approved or always) and not timed_out
         with self._confirm_lock:
-            if confirm_id is not None and confirm_id != self._confirm_id:
+            prompt = self._waiting_prompt(confirm_id)
+            if prompt is None:
+                if confirm_id is not None:
+                    logger.warning(
+                        "Dropped a tool decision for prompt %s: the live prompt is %s",
+                        short_id(confirm_id),
+                        short_id(self._confirm_id),
+                    )
+                return False
+            if approving and confirm_id is None and self._left_unanswered:
                 logger.warning(
-                    "Dropped a tool decision for prompt %s: the live prompt is %s",
-                    short_id(confirm_id),
-                    short_id(self._confirm_id),
+                    "Dropped an approval without a prompt id: an earlier prompt "
+                    "ended unanswered, so it may not be for %s",
+                    short_id(prompt.confirm_id),
                 )
                 return False
-            if self._confirm_event is None:
-                # Nothing is waiting: the next prompt starts a fresh slot, so an
-                # answer recorded here would be reported delivered and then lost.
-                return False
-            if self._confirm_event.is_set():
-                # Answered already: a second answer must not overwrite the first.
-                return False
-            if (approved or always) and not timed_out and self._confirm_deny_only:
+            if approving and prompt.deny_only:
                 logger.warning(
                     "Refused to allow prompt %s: it shows only part of what it runs",
-                    short_id(self._confirm_id),
+                    short_id(prompt.confirm_id),
                 )
                 return False
-            if always and self._confirm_tool:
-                self.grant_call_for_session(self._confirm_tool, self._confirm_args)
-            resolved_id = self._confirm_id
-            approved_result = (approved or always) and not timed_out
-            self._confirm_result = approved_result
-            self._confirm_timed_out = timed_out
-            self._confirm_event.set()
-        _push_resolved(resolved_id)
-        if resolved_id is not None:
+            if approving and always and prompt.once_only:
+                logger.warning(
+                    "Refused an always answer to prompt %s: it can only be allowed once",
+                    short_id(prompt.confirm_id),
+                )
+                return False
+            if always and prompt.tool:
+                families = set(self.session_grants())
+                scopes = set(self.session_grant_scopes())
+                self.grant_call_for_session(prompt.tool, prompt.args)
+                prompt.new_families = self.session_grants() - families
+                prompt.new_scope = next(
+                    iter(set(self.session_grant_scopes()) - scopes), None
+                )
+                self._unsettled.append(prompt)
+            prompt.approved = approving
+            prompt.timed_out = timed_out
+            if timed_out:
+                self._left_unanswered = True
+            prompt.ended.set()
             self._emit(
                 {
                     "type": "permission_resolved",
-                    "confirm_id": resolved_id,
-                    "approved": approved_result,
+                    "confirm_id": prompt.confirm_id,
+                    "approved": approving,
                 }
             )
+        _push_resolved(prompt.confirm_id)
         return True
 
     def close_active_relay_response(self) -> None:
@@ -3134,7 +3332,12 @@ class SSEOutputHandler(OutputHandler):
             User's response string, the chosen option, the default value on
             timeout, or ``"__NO_RESPONSE__"`` when no default is provided and
             the timeout expires.  Never returns empty string.
+
+        A tool the agent has given up on asks nothing and gets no answer.
         """
+        if tool_cancelled():
+            logger.info("Question not asked: its tool was given up on")
+            return "__NO_RESPONSE__"
         if not self.answers_questions:
             logger.info("Question not asked: this transport cannot return an answer")
             return (
@@ -3150,9 +3353,11 @@ class SSEOutputHandler(OutputHandler):
         # client can answer before this thread reaches the registration, and
         # resolve_user_input would then reject a perfectly good answer.
         evt: Optional[threading.Event] = None
+        given_up = current_cancel_event() or threading.Event()
         if not self.background_mode:
             evt = threading.Event()
             with self._user_input_lock:
+                self._user_input_given_up[request_id] = given_up
                 self._user_input_events[request_id] = evt
                 self._user_input_queue.append(request_id)
 
@@ -3177,6 +3382,7 @@ class SSEOutputHandler(OutputHandler):
                     rid for rid in self._user_input_queue if rid != request_id
                 )
                 self._user_input_events.pop(request_id, None)
+                self._user_input_given_up.pop(request_id, None)
             evt = None
 
         if evt is None:
@@ -3190,11 +3396,11 @@ class SSEOutputHandler(OutputHandler):
 
         # Block until resolved or timeout
         deadline = time.monotonic() + timeout_seconds
-        with self._away_from_model():
+        with waiting_for_user(), self._away_from_model():
             while time.monotonic() < deadline:
-                if self.cancelled.is_set():
+                if self.cancelled.is_set() or given_up.is_set():
                     break
-                if evt.wait(timeout=0.5):
+                if evt.wait(timeout=0.2):
                     break
 
         # Clean up. Under the lock and as one step, so a resolve landing at the
@@ -3206,8 +3412,13 @@ class SSEOutputHandler(OutputHandler):
             )
             self._user_input_events.pop(request_id, None)
             response = self._user_input_results.pop(request_id, None)
+            self._user_input_given_up.pop(request_id, None)
 
-        if response is not None:
+        if given_up.is_set() and not self.cancelled.is_set():
+            _push_resolved(request_id)
+            self._say_no_longer_needed(request_id)
+            return "__NO_RESPONSE__"
+        if response is not None and not self.cancelled.is_set():
             return response
         _push_resolved(request_id)
         if default_if_no_response is not None:
@@ -3232,7 +3443,11 @@ class SSEOutputHandler(OutputHandler):
         """
         with self._user_input_lock:
             evt = self._user_input_events.get(request_id)
-            if evt is None:
+            # The first answer stands; a stopped turn or tool takes none.
+            if evt is None or evt.is_set() or self.cancelled.is_set():
+                return False
+            given_up = self._user_input_given_up.get(request_id)
+            if given_up is not None and given_up.is_set():
                 return False
             self._user_input_results[request_id] = response
             evt.set()
@@ -3403,13 +3618,14 @@ class SSEOutputHandler(OutputHandler):
     def allow_relay_without_asking(self, confirm_id: str) -> bool:
         """Allow a sidecar prompt a grant saved for every chat covers; no card shows.
 
-        False when no relayed run is live to answer. A sidecar rejection raises
+        False when no relayed run is live to answer, or it was stopped. A sidecar rejection raises
         ``SidecarError``.
         """
         with self._confirm_lock:
             proxy = self.active_relay_proxy
             run_id = self.active_relay_run_id
-        if not confirm_id or proxy is None or run_id is None:
+            stopped = self.cancelled.is_set()
+        if not confirm_id or proxy is None or run_id is None or stopped:
             return False
         proxy.tool_decision(run_id, "allow", confirm_id)
         logger.info("Relayed prompt %s allowed by a saved always-allow", confirm_id)
@@ -3426,11 +3642,13 @@ class SSEOutputHandler(OutputHandler):
         """Hand the user's answer to the sidecar run parked on it.
 
         Returns ``False`` when *confirm_id* is not the prompt pending on a live
-        relayed run, or when *always* was not offered on it. *timed_out* says
-        nobody answered in time. Claimed under the lock before the POST, so a
-        double click cannot send two answers; a sidecar rejection raises
+        relayed run, when *always* was not offered on it, or when it approves
+        on a stopped turn. *timed_out* says nobody answered in time. Claimed
+        under the lock before the POST, so a double click cannot send two
+        answers; a sidecar rejection closes the card and raises
         ``SidecarError``.
         """
+        approving = (approved or always) and not timed_out
         with self._confirm_lock:
             proxy = self.active_relay_proxy
             run_id = self.active_relay_run_id
@@ -3443,7 +3661,13 @@ class SSEOutputHandler(OutputHandler):
                 or (always and changes and self._relay_changes_scope is None)
             ):
                 return False
-            if (approved or always) and not timed_out and self._relay_deny_only:
+            if approving and self.cancelled.is_set():
+                logger.info(
+                    "Dropped an approval of relayed prompt %s: the turn was stopped",
+                    short_id(confirm_id),
+                )
+                return False
+            if approving and self._relay_deny_only:
                 logger.warning(
                     "Refused to allow relayed prompt %s: it shows only part of its call",
                     short_id(confirm_id),
@@ -3462,15 +3686,20 @@ class SSEOutputHandler(OutputHandler):
             decision = "always_changes" if changes else "always"
         else:
             decision = "allow" if approved else "deny"
-        proxy.tool_decision(run_id, decision, confirm_id)
-        _push_resolved(confirm_id)
-        self._emit(
-            {
-                "type": "permission_resolved",
-                "confirm_id": confirm_id,
-                "approved": bool(approved or always) and not timed_out,
-            }
-        )
+        delivered = False
+        try:
+            proxy.tool_decision(run_id, decision, confirm_id)
+            delivered = True
+        finally:
+            # Refused or not, nothing waits on this card any more.
+            _push_resolved(confirm_id)
+            self._emit(
+                {
+                    "type": "permission_resolved",
+                    "confirm_id": confirm_id,
+                    "approved": bool(approving) and delivered,
+                }
+            )
         return True
 
     def signal_done(self):

@@ -28,6 +28,7 @@ from gaia.ui.database import ChatDatabase
 from gaia.ui.models import ChatRequest
 from gaia.ui.routers import chat
 from gaia.ui.run_manager import RunManager
+from gaia.ui.sse_handler import _Prompt
 
 USER_STOP_WORDS = "stopped before it finished"
 
@@ -225,9 +226,10 @@ async def test_a_long_silent_tool_run_is_not_stopped(runtime, clock):
 async def test_a_long_wait_on_the_user_is_not_stopped(runtime, clock):
     def script(agent):
         handler = agent.console
-        handler._confirm_id = "pending"  # a permission prompt is on screen
+        # A permission prompt is on screen.
+        handler._prompt = _Prompt("write_file", {}, False, False)
         _pass_quietly(clock, 2400)
-        handler._confirm_id = None
+        handler._prompt = None
         handler.print_info("approved")
         return "Done after you approved."
 

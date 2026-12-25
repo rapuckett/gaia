@@ -421,8 +421,9 @@ class PermissionState:
     def detach(self, handler: Any) -> None:
         """Take the turn's grants back into the session and drop the handler."""
         with self._lock:
-            self._grants.update(handler.session_grants())
-            self._scopes.update(handler.session_grant_scopes())
+            families, scopes = handler.settled_grants()
+            self._grants.update(families)
+            self._scopes.update(scopes)
             if self._handler is handler:
                 self._handler = None
 
@@ -499,8 +500,8 @@ class PermissionState:
 
         The lock is held across the resolve: dropping it first lets the turn
         thread detach and the next turn attach a different handler in between,
-        and a decision carrying no ``confirm_id`` would then be accepted by a
-        handler nobody is waiting on while the live prompt keeps waiting.
+        and a decision carrying no ``confirm_id`` would then go to a handler
+        nobody is waiting on while the live prompt keeps waiting.
         """
         with self._lock:
             handler = self._handler

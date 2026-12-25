@@ -295,6 +295,15 @@ from gaia.llm.retry import (
 )
 from gaia.llm.surface_hints import TUI_SERVER_RESTART_HINT as SERVER_RESTART_HINT
 from gaia.logger import get_logger
+from gaia.tool_cancellation import (
+    TOOL_USER_WAIT,
+    ToolCancelEvent,
+    UserWaitClock,
+    current_cancel_event,
+    set_tool_cancel_event,
+    tool_cancelled,
+    waiting_for_user,
+)
 from gaia.utils import awake_clock
 from gaia.utils.json_string import extract_json_string_field
 from gaia.utils.power import stay_awake
@@ -818,38 +827,6 @@ class TurnCancel(threading.Event):
         """Stop the turn and end it with *message*."""
         self.message = message
         self.set()
-
-
-class _UserWaitClock:
-    """Time a tool body spends blocked on the user, which its timeout excludes.
-
-    Read on the same awake clock as the tool's timeout.
-    """
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._done = 0.0
-        self._open: List[float] = []
-
-    def begin(self) -> None:
-        with self._lock:
-            self._open.append(awake_clock.monotonic())
-
-    def end(self) -> None:
-        with self._lock:
-            self._done += awake_clock.monotonic() - self._open.pop()
-
-    def waited(self) -> float:
-        """Seconds waited so far, including a question still on screen."""
-        now = awake_clock.monotonic()
-        with self._lock:
-            return self._done + sum(now - started for started in self._open)
-
-
-# Set inside a bounded tool worker so a prompt raised from its body pauses its clock.
-_TOOL_USER_WAIT: contextvars.ContextVar[Optional[_UserWaitClock]] = (
-    contextvars.ContextVar("gaia_tool_user_wait", default=None)
-)
 
 
 def budget_notices_enabled() -> bool:
@@ -5800,7 +5777,12 @@ Do NOT wrap conversational replies in JSON.
         return None
 
     def _confirm_path_access(self, path: Path) -> bool:
-        """Ask the user, via the console's confirmation dialog, to allow *path*."""
+        """Ask the user, via the console's confirmation dialog, to allow *path*.
+
+        A tool the agent has given up on is granted nothing, asked or not.
+        """
+        if tool_cancelled():
+            return False
         decided = self._path_access_without_asking(path)
         if decided is not None:
             return decided
@@ -5814,17 +5796,27 @@ Do NOT wrap conversational replies in JSON.
         elif path.is_file():
             args["kind"] = "file"
         started = time.perf_counter()
-        clock = _TOOL_USER_WAIT.get()
-        if clock is not None:
-            clock.begin()
         try:
-            granted = (
-                self.console.confirm_tool_execution(PATH_ACCESS_PROMPT_TOOL, args)
-                is True
-            )
+            # GAIA's consoles pause the tool's limit themselves; others may not.
+            with waiting_for_user():
+                granted = (
+                    self.console.confirm_tool_execution(PATH_ACCESS_PROMPT_TOOL, args)
+                    is True
+                )
             if granted:
                 self._adopt_granted_folder(target)
-            else:
+            elif tool_cancelled():
+                # Nobody said no: the turn may still ask about this path.
+                return False
+            elif not any(
+                callable(check) and check(PATH_ACCESS_PROMPT_TOOL) is True
+                for check in (
+                    getattr(self.console, "confirmation_replaced", None),
+                    getattr(self.console, "confirmation_unattended", None),
+                )
+            ):
+                # A no, or a prompt that ran out: asking again would cost the
+                # user the whole wait a second time.
                 refused.append((turn, target))
             timed_out = getattr(self.console, "confirmation_timed_out", None)
             note = getattr(self._read_validator(), "note_access_answer", None)
@@ -5839,8 +5831,6 @@ Do NOT wrap conversational replies in JSON.
                 )
             return granted
         finally:
-            if clock is not None:
-                clock.end()
             self._confirmation_wait_s += time.perf_counter() - started
 
     def _adopt_granted_folder(self, folder: Path) -> None:
@@ -9467,17 +9457,17 @@ Do NOT wrap conversational replies in JSON.
         general mechanism here to stop that, and there isn't one planned;
         each such tool must poll the cancellation flag around its own writes.
         """
-        from gaia.agents.base.tools import set_tool_cancel_event
         from gaia.skills.human_only import agent_tool_running
 
         timeout = self._bounded_tool_timeout(tool_name, tool_args)
         holder: Dict[str, Any] = {}
-        cancel = threading.Event()
-        user_wait = _UserWaitClock()
+        # A call inside this one pauses and is given up together with it.
+        cancel = ToolCancelEvent(outer=current_cancel_event())
+        user_wait = UserWaitClock(outer=TOOL_USER_WAIT.get())
 
         def _target():
             set_tool_cancel_event(cancel)
-            _TOOL_USER_WAIT.set(user_wait)
+            TOOL_USER_WAIT.set(user_wait)
             try:
                 with agent_tool_running():
                     holder["result"] = tool(**tool_args)

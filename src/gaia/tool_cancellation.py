@@ -12,9 +12,11 @@ here that pulled in ``gaia.agents.*`` would make that a cycle.
 ``gaia.agents.base.tools`` re-exports these names for existing callers.
 """
 
+import contextvars
 import logging
 import threading
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional
 
 
 class ToolCancelled(Exception):
@@ -29,6 +31,83 @@ class ToolCancelled(Exception):
 # to completion unless it opts in by checking this — and for a multi-minute tool
 # that means a second job racing the first on the same hardware (#2600).
 _cancellation = threading.local()
+
+
+class ToolCancelEvent(threading.Event):
+    """One call's cancellation flag; also set once a call around it is given up."""
+
+    def __init__(self, outer: Optional[threading.Event] = None):
+        super().__init__()
+        self._outer = outer
+
+    def is_set(self) -> bool:
+        return super().is_set() or (self._outer is not None and self._outer.is_set())
+
+
+class UserWaitClock:
+    """Time a tool body spends blocked on the user, which its timeout excludes.
+
+    Waits that overlap count once. *outer* is the clock of the call this one
+    runs inside, which pauses with it. Read on the same awake clock as the
+    tool's timeout.
+    """
+
+    def __init__(self, outer: Optional["UserWaitClock"] = None):
+        self._outer = outer
+        self._lock = threading.Lock()
+        self._done = 0.0
+        self._open = 0
+        self._since = 0.0
+
+    @staticmethod
+    def _now() -> float:
+        # ``gaia.utils`` imports ``gaia.logger``, which imports this module.
+        from gaia.utils import awake_clock
+
+        return awake_clock.monotonic()
+
+    def begin(self) -> None:
+        with self._lock:
+            if self._open == 0:
+                self._since = self._now()
+            self._open += 1
+        if self._outer is not None:
+            self._outer.begin()
+
+    def end(self) -> None:
+        with self._lock:
+            self._open -= 1
+            if self._open == 0:
+                self._done += self._now() - self._since
+        if self._outer is not None:
+            self._outer.end()
+
+    def waited(self) -> float:
+        """Seconds waited so far, including a question still on screen."""
+        with self._lock:
+            if self._open == 0:
+                return self._done
+            return self._done + self._now() - self._since
+
+
+#: The running tool's clock, set inside its worker.
+TOOL_USER_WAIT: contextvars.ContextVar[Optional[UserWaitClock]] = (
+    contextvars.ContextVar("gaia_tool_user_wait", default=None)
+)
+
+
+@contextmanager
+def waiting_for_user() -> Iterator[None]:
+    """Stop the running tool's time limit while a person has a question to answer."""
+    clock = TOOL_USER_WAIT.get()
+    if clock is None:
+        yield
+        return
+    clock.begin()
+    try:
+        yield
+    finally:
+        clock.end()
 
 
 def set_tool_cancel_event(event: Optional[threading.Event]) -> None:
