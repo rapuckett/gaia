@@ -41,15 +41,10 @@ function boxPoints(box: Box): Array<[number, number]> {
 function samplePoints(card: Element): Array<[number, number]> {
     const head = card.querySelector('.perm-card-head');
     const headBox = head?.getBoundingClientRect();
-    // A card that scrolls as one block shows only part of each: what is scrolled away is not covered.
-    const port = card.hasAttribute('data-whole') ? card.querySelector('.perm-card-port')?.getBoundingClientRect() : null;
-    const inView = (box: Box) => (port ? clip(box, port) : box);
     const boxes: Box[] = [headBox, (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect()]
-        .filter((box): box is DOMRect => !!box && box.width > 0 && box.height > 0)
-        .flatMap((box) => inView(box) ?? []);
+        .filter((box): box is DOMRect => !!box && box.width > 0 && box.height > 0);
     for (const run of card.querySelectorAll('.perm-card-run')) {
-        const clipped = headBox ? clip(run.getBoundingClientRect(), headBox) : null;
-        const shown = clipped && inView(clipped);
+        const shown = headBox ? clip(run.getBoundingClientRect(), headBox) : null;
         if (shown) boxes.push(shown);
     }
     return boxes.flatMap(boxPoints);

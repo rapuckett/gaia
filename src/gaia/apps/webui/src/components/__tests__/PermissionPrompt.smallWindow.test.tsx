@@ -51,7 +51,8 @@ describe('PermissionPrompt in a small window', () => {
         expect(screen.getByTestId('perm-more-below')).toHaveClass('is-shown');
         head.scrollTop = 400;
         fireEvent.scroll(head);
-        expect(screen.getByTestId('perm-more-below')).not.toHaveClass('is-shown');
+        const left = screen.queryByTestId('perm-more-below');
+        expect(!left || !!left.closest('.is-exiting')).toBe(true);
         expect(head).toHaveAttribute('data-more-above');
     });
 
@@ -76,6 +77,6 @@ describe('PermissionPrompt in a small window', () => {
         matches.mockReturnValue(true);
         act(() => deny.focus());
         expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
-        expect(part('.perm-card-port')).toContainElement(deny);
+        expect(deny.closest('.perm-card-head')).toBeNull();
     });
 });

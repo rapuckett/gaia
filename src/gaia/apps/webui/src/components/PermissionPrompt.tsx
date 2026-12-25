@@ -22,7 +22,6 @@ import { approvalCardCovered } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
-import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
 import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
@@ -411,10 +410,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
-    const { more, refit } = useCardFit(cardRef);
-    // The "scroll" caption's slot is kept only for a card that overflows once it has settled, measured once.
-    // One that overflows later gets it then, growing in, and the buttons wait again.
-    const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
+    const { more, optionInBody, refit } = useCardFit(cardRef);
+    // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
+    const [crowded, setCrowded] = useState(false);
     const actionsRef = useRef<HTMLDivElement>(null);
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
     const { armed, rearm, early, waitShown, accepts } = useApprovalArming<PermissionDecision>(
@@ -424,7 +422,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         () => {
             const card = cardRef.current;
             const above = card?.parentElement;
-            return [card, above?.classList.contains('presence') ? above.parentElement : above];
+            // The body too: a caption closing above the buttons resizes it.
+            return [card, above?.classList.contains('presence') ? above.parentElement : above, card?.querySelector('.perm-card-head'), card?.querySelector('.perm-card-actions')];
         },
     );
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
@@ -653,8 +652,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
 
     const expired = remaining !== null && remaining <= 0;
     // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
-    const lineTimer = slot === 'none' && remaining !== null && !expired;
-    const headTimer = slot !== 'none' && remaining !== null && !expired;
+    const lineTimer = !crowded && remaining !== null && !expired;
+    const headTimer = crowded && remaining !== null && !expired;
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
         : null;
@@ -687,22 +686,37 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
         const entering = enteringAnimations(cardRef.current);
         if (!entering.length) {
-            if (refit()) setSlot('first');
+            if (refit()) setCrowded(true);
             return;
         }
         let live = true;
         void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
             if (!live || !refit()) return;
-            setSlot('later');
+            setCrowded(true);
             rearm();
         });
         return () => { live = false; };
     }, []);
     useEffect(() => {
-        if (slot !== 'none' || !more || enteringAnimations(cardRef.current).length) return;
-        setSlot('later');
+        if (crowded || !more || enteringAnimations(cardRef.current).length) return;
+        setCrowded(true);
         rearm();
-    }, [slot, more, rearm]);
+    }, [crowded, more, rearm]);
+    // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
+    useEffect(() => {
+        if (!showMore) return;
+        let live = true;
+        const growing = typeof document.getAnimations === 'function'
+            ? document.getAnimations().filter((a) => cardRef.current?.contains((a.effect as KeyframeEffect | null)?.target ?? null))
+            : [];
+        void Promise.allSettled(growing.map((a) => a.finished)).then(() => {
+            const opened = cardRef.current?.querySelector('[data-testid="perm-always-changes"]');
+            if (!live || !opened) return;
+            opened.scrollIntoView?.({ block: 'nearest' });
+            rearm();
+        });
+        return () => { live = false; };
+    }, [showMore, rearm]);
     // Tab can land on something partly out of view, which the browser leaves where it is.
     const showFocused = (e: ReactFocusEvent) => {
         const target = e.target as HTMLElement;
@@ -720,8 +734,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ro.observe(caption);
         return () => { ro.disconnect(); card.style.removeProperty('--perm-caption-h'); };
     }, [lineTimer]);
-    // On a short screen the secondary button scrolls with the body, so the primary button and Deny stay in one pinned row.
-    const shortScreen = useMediaQuery('(max-height: 700px)');
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -733,6 +745,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             />
             <span>{t('prompt.everywhere')}</span>
         </label>
+    );
+    // Above the buttons, or at the body's end where the window has no room for it there.
+    const everywhereOption = (
+        <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height" className="perm-card-option">
+            {everywhereBox}
+        </Presence>
     );
     const lastingButton = scope && (
         <button
@@ -762,7 +780,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             data-armed={armed || undefined}
             onFocus={showFocused}
         >
-            <div className="perm-card-port">
+            {/* The body: all of it scrolls, above buttons that stay put. */}
             <div className="perm-card-head" data-testid="perm-card-head">
                 <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
                 <div className="perm-card-text">
@@ -860,65 +878,67 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </FilesApproval>
                     ) : <ChangePreview tool={notification.tool} args={args} />}
                     {!anyArgs && <ArgRows rows={otherRows} cut={cut} />}
+                    <div className="perm-card-rest">
+                    {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
+                    {hasArgs && !exactText && (
+                        <div className="perm-card-args">
+                            <button
+                                type="button"
+                                className="perm-card-args-toggle"
+                                onClick={() => setShowArgs((v) => !v)}
+                                aria-expanded={showArgs}
+                            >
+                                <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
+                                {t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                            </button>
+                            <Presence show={showArgs} kind="height">
+                                <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>
+                            </Presence>
+                        </div>
+                    )}
+                    <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
+                        <p className="perm-card-hint">
+                            <MarkedText
+                                text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
+                                    ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
+                                    : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
+                            />
+                        </p>
+                    </Presence>
+                    <Presence show={offerChanges && !expired} kind="height">
+                        <div className="perm-card-more">
+                            <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+                                <ChevronRight size={13} className={showMore ? 'is-open' : ''} aria-hidden="true" />
+                                {t('prompt.files.more')}
+                            </button>
+                            <Presence show={showMore} kind="height">
+                                {offerEverywhere && everywhereBox}
+                                <button
+                                    type="button"
+                                    className="perm-btn is-lasting"
+                                    onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
+                                    disabled={busy}
+                                    title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                                    data-testid="perm-always-changes"
+                                >
+                                    <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' })} /></span>
+                                </button>
+                            </Presence>
+                        </div>
+                    </Presence>
+                        {optionInBody && everywhereOption}
+                    </div>
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
                 </Presence>
             </div>
-            <div className="perm-card-rest">
-            {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
-            {hasArgs && !exactText && (
-                <div className="perm-card-args">
-                    <button
-                        type="button"
-                        className="perm-card-args-toggle"
-                        onClick={() => setShowArgs((v) => !v)}
-                        aria-expanded={showArgs}
-                    >
-                        <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
-                        {t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
-                    </button>
-                    <Presence show={showArgs} kind="height">
-                        <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>
-                    </Presence>
-                </div>
-            )}
-            <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
-                <p className="perm-card-hint">
-                    <MarkedText
-                        text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
-                            ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
-                            : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
-                    />
-                </p>
+            {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
+            <Presence show={more} kind="height" className="perm-card-slot">
+                <p className="perm-card-scroll is-shown" data-testid="perm-more-below">{t('prompt.scrollFirst')}</p>
             </Presence>
-            <Presence show={offerChanges && !expired} kind="height">
-                <div className="perm-card-more">
-                    <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
-                        <ChevronRight size={13} className={showMore ? 'is-open' : ''} aria-hidden="true" />
-                        {t('prompt.files.more')}
-                    </button>
-                    <Presence show={showMore} kind="height">
-                        {offerEverywhere && everywhereBox}
-                        <button
-                            type="button"
-                            className="perm-btn is-lasting"
-                            onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
-                            disabled={busy}
-                            title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
-                            data-testid="perm-always-changes"
-                        >
-                            <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' })} /></span>
-                        </button>
-                    </Presence>
-                </div>
-            </Presence>
-                {shortScreen && !expired && lastingButton}
-            </div>
-            {/* Outside the scrolling rows: it says how long a yes lasts, right above the answers. */}
-            <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height" className="perm-card-option">
-                {everywhereBox}
-            </Presence>
+            <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
+            {!optionInBody && everywhereOption}
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
@@ -936,7 +956,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
                         </button>
                     )}
-                    {!shortScreen && lastingButton}
+                    {lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>
@@ -960,16 +980,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <Presence show={covered && !expired} kind="height">
                 <p className="perm-card-wait is-shown" role="status" data-testid="perm-covered">{t('prompt.coveredFirst')}</p>
             </Presence>
-            </div>
-            {/* A fixed slot: the caption fades in and out, so nothing around it moves. Outside the scrolling rows,
-                drawn above them or, when the card scrolls as one, under them. */}
-            {slot !== 'none' && (
-                <Presence show kind="height" appear={slot === 'later'} className="perm-card-slot">
-                    <p className={`perm-card-scroll${more ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={more ? undefined : true}>
-                        {t('prompt.scrollFirst')}
-                    </p>
-                </Presence>
-            )}
             {!lineTimer && (
                 // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
                 <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>

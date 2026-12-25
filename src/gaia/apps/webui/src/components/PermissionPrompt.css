@@ -34,53 +34,20 @@
     overflow: hidden;
 }
 
-/* The body scrolls inside the card, down to its heading and the first lines of what runs (useCardFit sets that floor).
-   Where the room can't hold that and the rows under it, the card scrolls as one block instead. */
-.perm-card-port {
-    display: contents;
-}
-
-.perm-card[data-whole] > .perm-card-port {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-height: 0;
-    overflow-y: auto;
-    /* Clear of the fades where the box has room; a short one needs every line for what Tab lands on. */
-    scroll-padding-block: clamp(0px, calc(50% - 64px), 24px);
-}
-
-.perm-card-port > * {
+/* The body scrolls inside the card; the rows under it keep their height, so the buttons are always in view. */
+.perm-card > * {
     flex-shrink: 0;
-    order: 2;
 }
 
-.perm-card-slot {
-    order: 1;
-}
-
-.perm-card-port > .perm-card-head {
+.perm-card > .perm-card-head {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     min-height: 0;
-    /* The body gives up its height before the rows under it. */
-    flex-shrink: 1000;
-    order: 0;
-    overflow-y: auto;
-    scroll-padding-bottom: 24px;
-}
-
-.perm-card-port > .perm-card-rest {
     flex-shrink: 1;
-    min-height: 0;
     overflow-y: auto;
-    scroll-padding-block: 24px;
-}
-
-.perm-card[data-whole] > .perm-card-port > :is(.perm-card-head, .perm-card-rest) {
-    flex-shrink: 0;
-    overflow: visible;
+    /* Clear of the fades where the body has room; a short one needs every line for what Tab lands on. */
+    scroll-padding-bottom: 12px;
 }
 
 .perm-card-icon {
@@ -478,22 +445,100 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    margin-block-start: 10px;
+    /* Back under the icon, at the card's start edge. */
+    margin-inline-start: -26px;
 }
 
-/* On a short screen the primary button and Deny share one pinned row; the secondary button scrolls with the body. */
-@media (max-height: 700px) {
-    .perm-card-actions {
-        flex-wrap: nowrap;
-    }
+/* A window too short for the card as it is: tighter, with the lasting button beside Deny. */
+.perm-card[data-compact] {
+    gap: 4px;
+    padding: 6px 10px;
+}
 
-    .perm-card-actions .perm-btn {
-        flex: 1 1 0;
-        min-width: 0;
-        justify-content: center;
-    }
+.perm-card[data-compact].has-caption-room {
+    padding-block-end: calc(var(--perm-caption-h) + 6px);
+}
 
-    .perm-card-rest > .perm-btn.is-lasting {
-        align-self: stretch;
+.perm-card[data-compact] .perm-card-wait.is-floating {
+    bottom: 2px;
+}
+
+.perm-card[data-compact] .perm-card-rest {
+    gap: 6px;
+    margin-block-start: 6px;
+}
+
+.perm-card[data-compact] .perm-card-change {
+    margin-top: 2px;
+}
+
+.perm-card[data-compact] .perm-card-text .perm-card-pre {
+    margin-top: 2px;
+    padding-block: 3px;
+}
+
+.perm-card[data-compact] .perm-card-actions {
+    gap: 4px;
+}
+
+.perm-card[data-compact] .perm-btn {
+    min-height: 26px;
+    padding: 2px 8px;
+    line-height: 1.3;
+}
+
+.perm-card[data-compact] .perm-card-actions .perm-btn {
+    justify-content: center;
+}
+
+.perm-card[data-compact] .perm-card-actions:has(.is-lasting) > .is-primary {
+    flex: 1 1 100%;
+}
+
+.perm-card[data-compact] .perm-card-actions > .is-lasting {
+    /* Narrower than this it takes the row and Deny goes under it. */
+    flex: 1 1 200px;
+    min-width: 0;
+    /* Beside Deny it has less width, and a long folder name must still fit in three lines. */
+    padding-inline: 4px;
+    font-size: 12px;
+}
+
+.perm-card[data-compact] .perm-card-everywhere,
+.perm-card[data-compact] .perm-card-scroll {
+    font-size: 12px;
+}
+
+/* While useCardFit tries layouts: each must be measured as drawn, not part way from the last. */
+.perm-card[data-measuring],
+.perm-card[data-measuring] * {
+    transition: none !important;
+}
+
+/* Where the heading would push what is approved out of view, that comes first and the rest follows it. */
+.perm-card[data-order] .perm-card-text {
+    display: flex;
+    flex-direction: column;
+}
+
+.perm-card[data-order] .perm-card-title {
+    order: -2;
+}
+
+.perm-card[data-order] .perm-card-text > [data-subject] {
+    order: -1;
+}
+
+.perm-card[data-order="first"] .perm-card-text > [data-subject] {
+    order: -3;
+}
+
+/* A short window has no height to spare for the transcript's padding while it asks. */
+@media (max-height: 600px) {
+    .task-view:has(.perm-card) .messages-scroll {
+        padding-block: 0;
+        margin-bottom: 0;
     }
 }
 
@@ -512,6 +557,20 @@
 
 .perm-card [data-more-below] {
     --fade-bottom: 24px;
+}
+
+/* A compact card's body is a few lines tall: a shorter fade leaves them readable. */
+.perm-card[data-compact] [data-more-above] {
+    --fade-top: 12px;
+}
+
+.perm-card[data-compact] [data-more-below] {
+    --fade-bottom: 12px;
+}
+
+/* A long file list scrolls in its own box, over what an answer covers. */
+.perm-card .perm-files {
+    overflow-y: auto;
 }
 
 /* A fade over a whole row, so the last visible file name fades out instead of being cut through. */
@@ -547,12 +606,19 @@
     margin: 0;
     color: var(--text-secondary);
     font-size: 13px;
-    opacity: 0;
-    transition: opacity var(--duration) var(--ease);
 }
 
-.perm-card-scroll.is-shown {
-    opacity: 1;
+/* Measured for the layout, never drawn. */
+.perm-card-scroll-size {
+    position: absolute;
+    inset-inline: 14px;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* One caption at a time: a command's own count gives way to the card's. */
+.perm-card[data-page-hint] .perm-card-below {
+    visibility: hidden;
 }
 
 /* The PC's note of how much it cut: not part of the call, so no "›" and the muted tone. */

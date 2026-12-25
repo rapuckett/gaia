@@ -138,34 +138,3 @@ describe('the cover check looks at the corners, not only the middles', () => {
         expect(hits.some(([x, y]) => x > 190 && y > 200 && y < 210)).toBe(true);
     });
 });
-
-describe('a card that scrolls as one block', () => {
-    const box = (top: number, bottom: number): DOMRect => ({ top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
-
-    /** The heading is scrolled above the card's window onto the page header; only its answers show. */
-    function scrolled() {
-        const el = document.createElement('section');
-        el.className = 'perm-card';
-        el.innerHTML = '<div class="perm-card-port"><div class="perm-card-head"></div><div class="perm-card-actions"><button>Allow once</button></div></div>';
-        document.body.appendChild(el);
-        const at = (selector: string, rect: DOMRect) => { el.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect; };
-        el.getBoundingClientRect = () => box(100, 300);
-        at('.perm-card-port', box(110, 290));
-        at('.perm-card-head', box(0, 90));
-        at('.perm-card-actions', box(150, 200));
-        document.elementFromPoint = (_x: number, y: number) => (y >= 100 && y <= 300 ? el : document.body);
-        return el;
-    }
-    const original = document.elementFromPoint;
-    afterEach(() => { document.elementFromPoint = original; });
-
-    it('is not covered by what lies past its own window', () => {
-        const el = scrolled();
-        el.setAttribute('data-whole', '');
-        expect(approvalCardCovered(el)).toBe(false);
-    });
-
-    it('still counts a heading covered on a card whose rows stay put', () => {
-        expect(approvalCardCovered(scrolled())).toBe(true);
-    });
-});
