@@ -138,18 +138,21 @@ class TestRelayMapsAnswerableConfirmation:
         assert not handler.relay_confirmation_pending()
 
     def test_the_next_sidecar_event_retires_the_prompt(self):
-        """Any later event means the sidecar stopped waiting (answer or timeout)."""
+        """A step's result means the sidecar stopped waiting (answer or timeout)."""
         handler = _relaying_handler(_RecordingProxy())
         relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
-        relay._dispatch_one(
-            handler, {"type": "status", "message": "timed out"}, GAIA_PROFILE, True
-        )
+        moved_on = {"type": "tool_result", "tool": "write_file", "data": {}}
+        relay._dispatch_one(handler, moved_on, GAIA_PROFILE, True)
         assert not handler.relay_confirmation_pending()
 
     def test_a_prompt_the_sidecar_gave_up_on_closes_its_card(self):
         handler = _relaying_handler(_RecordingProxy())
         relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
-        moved_on = {"type": "status", "message": "no longer needs your answer"}
+        moved_on = {
+            "type": "status",
+            "message": "no longer needs your answer",
+            "closes_request": "c-1",
+        }
         relay._dispatch_one(handler, moved_on, GAIA_PROFILE, True)
 
         _card, closed, said = _drain(handler)
@@ -159,6 +162,63 @@ class TestRelayMapsAnswerableConfirmation:
             "approved": False,
         }
         assert said["type"] == "status"
+
+    @pytest.mark.parametrize(
+        "beside",
+        [
+            {"type": "status", "message": "Reading", "closes_request": "c-0"},
+            {"type": "status", "phase": "command_output", "lines": ["ok 3"]},
+            {"type": "context_usage", "window": 65536, "used": 900},
+            {"type": "speed", "tokens": 4, "ms": 100},
+        ],
+        ids=["another card closed", "a command's output", "context", "speed"],
+    )
+    def test_an_event_from_beside_the_wait_leaves_the_card_up(self, beside):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        relay._dispatch_one(handler, beside, GAIA_PROFILE, True)
+
+        assert "permission_resolved" not in [e["type"] for e in _drain(handler)]
+        assert handler.resolve_relay_confirmation(True, "c-1") is True
+        assert proxy.decisions == [("r1", "allow", "c-1")]
+
+    def test_a_status_from_beside_the_wait_leaves_a_question_up(self):
+        handler = _relaying_handler(_RecordingProxy())
+        ask = {"type": "needs_input", "request_id": "q-1", "question": "Which?"}
+        relay._dispatch_one(handler, ask, GAIA_PROFILE, True)
+        relay._dispatch_one(
+            handler, {"type": "status", "message": "ok 3"}, GAIA_PROFILE, True
+        )
+        assert handler.waiting_on() == "question"
+        relay._dispatch_one(
+            handler, {"type": "token", "delta": "Fine"}, GAIA_PROFILE, True
+        )
+        assert handler.waiting_on() is None
+
+    def test_a_timeout_the_sidecar_no_longer_takes_still_closes_the_card(self):
+        late = SidecarHTTPError(409, "no longer pending")
+        handler = _relaying_handler(_RecordingProxy(error=late))
+        relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        handler._expire_relay_confirmation("c-1")
+        _card, closed = _drain(handler)
+        assert (closed["type"], closed["approved"]) == ("permission_resolved", False)
+
+    def test_stop_during_autos_check_shows_no_card(self, monkeypatch):
+        from gaia.ui.auto_mode import Verdict
+
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+
+        def check(*_args, **_kwargs):
+            handler.cancelled.set()
+            return Verdict(True, "")
+
+        monkeypatch.setattr(handler, "auto_verdict", check)
+        assert not relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        assert proxy.decisions == []
+        assert _drain(handler) == []
+        assert not handler.relay_confirmation_pending()
 
     def test_an_answered_prompt_is_not_closed_again(self):
         handler = _relaying_handler(_RecordingProxy())
@@ -673,3 +733,35 @@ def test_confirm_tool_clears_buffered_permission_request_from_run_replay(client)
     finally:
         helpers._active_sse_handlers.pop(sid, None)
         run_manager._runs.pop(sid, None)
+
+
+def test_the_model_stays_with_other_chats_while_a_card_is_up(monkeypatch):
+    """A status from beside the wait neither takes the model back nor ends it."""
+    handler = SSEOutputHandler()
+    moves, answered = [], []
+    monkeypatch.setattr(
+        handler, "step_away_from_model", lambda: moves.append("away") or True
+    )
+    monkeypatch.setattr(
+        handler, "come_back_to_model", lambda: moves.append("back") or True
+    )
+
+    class _Proxy(_RecordingProxy):
+        def query_stream(self, _body, **_kwargs):
+            yield dict(_CONFIRM)
+            yield {"type": "status", "message": "ok 3"}
+            moves.append("status seen")
+            answered.append(handler.resolve_relay_confirmation(True, "c-1"))
+            yield {"type": "tool_result", "tool": "write_file", "data": {}}
+            yield {"type": "final", "answer": "done"}
+
+    relay.relay_query(
+        handler,
+        _Proxy(),
+        query="q",
+        context=[],
+        profile=GAIA_PROFILE,
+        answers_confirmations=True,
+    )
+    assert moves == ["away", "status seen", "back"]
+    assert answered == [True]

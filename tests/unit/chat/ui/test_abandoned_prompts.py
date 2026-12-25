@@ -471,3 +471,153 @@ def test_a_relayed_every_chat_answer_is_not_kept_past_stop(client, handler):
     )
     assert _tap(client, "c-1", True).status_code == 409
     assert saved_grants.saved() == []
+
+
+# ── An answer to a relayed card once the turn is stopped ───────────────────
+
+
+class _Sidecar:
+    def __init__(self):
+        self.decisions = []
+
+    def tool_decision(self, _run_id, decision, _confirm_id):
+        self.decisions.append(decision)
+
+
+@pytest.fixture
+def relayed(handler):
+    handler.active_relay_proxy = sidecar = _Sidecar()
+    handler.active_relay_run_id = "r1"
+    handler.set_relay_confirmation(
+        "c-1",
+        "gh issue list",
+        tool="run_shell_command",
+        always_label="gh issue list",
+        changes_scope="files in the folder",
+    )
+    return sidecar
+
+
+@pytest.mark.parametrize(
+    "answer", [{}, {"always": True}, {"always": True, "changes": True}]
+)
+def test_a_relayed_yes_after_stop_is_not_sent(handler, relayed, answer):
+    handler.cancelled.set()
+    assert handler.resolve_relay_confirmation(True, "c-1", **answer) is False
+    assert relayed.decisions == []
+
+
+@pytest.mark.parametrize("timed_out, sent", [(False, "deny"), (True, "timeout")])
+def test_a_relayed_no_still_goes_out_after_stop(handler, relayed, timed_out, sent):
+    handler.cancelled.set()
+    assert handler.resolve_relay_confirmation(False, "c-1", timed_out=timed_out)
+    assert relayed.decisions == [sent]
+
+
+def test_a_saved_grant_answers_no_relayed_prompt_after_stop(handler, relayed):
+    handler.cancelled.set()
+    assert handler.allow_relay_without_asking("c-1") is False
+    assert relayed.decisions == []
+
+
+def test_a_relayed_every_chat_answer_after_stop_keeps_no_rule(client, handler, relayed):
+    handler.cancelled.set()
+    resp = _tap(client, "c-1", True)
+    assert resp.status_code == 409
+    assert "no longer waiting" in resp.json()["detail"]
+    assert relayed.decisions == []
+    assert saved_grants.saved() == []
+
+
+# ── An error in the wait, and an answer the card did not offer ─────────────
+
+
+@EVERYWHERE
+def test_an_error_while_the_model_is_retaken_keeps_no_grant(
+    client, handler, everywhere
+):
+    class _Breaks(_InLine):
+        def come_back(self, cancelled):
+            super().come_back(cancelled)
+            raise RuntimeError("the model server went away")
+
+    line = handler.turn_slot = _Breaks()
+    raised = []
+
+    def ask():
+        try:
+            handler.confirm_tool_execution(*CALL)
+        except RuntimeError as exc:
+            raised.append(str(exc))
+
+    worker = _Worker(ask)
+    _until(lambda: handler.waiting_prompt())
+    assert _tap(client, handler.waiting_prompt().confirm_id, everywhere).is_success
+    assert line.waiting.wait(5)
+    line.go_on.set()
+    worker.done()
+    assert raised == ["the model server went away"]
+    assert _kept(handler) == NOTHING
+    assert handler.waiting_on() is None
+
+
+def test_an_allow_once_card_takes_no_always(handler):
+    from gaia.ui.sse_handler import RERUN_QUESTION_ARG
+
+    tool, args = CALL
+    asked = {**args, RERUN_QUESTION_ARG: "You declined this. Run it now?"}
+    worker = _Worker(lambda: handler.confirm_tool_execution(tool, asked))
+    _until(lambda: handler.waiting_prompt())
+    confirm_id = handler.waiting_prompt().confirm_id
+    assert not handler.resolve_tool_confirmation(
+        True, always=True, confirm_id=confirm_id
+    )
+    assert handler.session_grants() == set()
+    assert handler.resolve_tool_confirmation(True, confirm_id=confirm_id) is True
+    assert worker.done() is True
+
+
+# ── A download stopped part-way ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("stopped", ["while asked", "part-way", "at the last chunk"])
+def test_a_download_stopped_after_its_yes_leaves_no_file(
+    tmp_path, monkeypatch, stopped
+):
+    from unittest.mock import MagicMock
+
+    from gaia.tool_cancellation import ToolCancelled
+    from gaia.web.client import WebClient
+
+    folder = tmp_path / "downloads"
+    gave_up = threading.Event()
+    web = WebClient()
+    monkeypatch.setattr(web, "validate_url", lambda _url: None)
+    monkeypatch.setattr(web, "_rate_limit_wait", lambda _domain: None)
+
+    def body(**_kwargs):
+        yield b"first"
+        if stopped == "part-way":
+            gave_up.set()
+        yield b"second"
+        if stopped == "at the last chunk":
+            gave_up.set()
+
+    response = MagicMock(status_code=200, headers={"Content-Type": "text/plain"})
+    response.iter_content.side_effect = body
+    monkeypatch.setattr(web._session, "get", lambda *_a, **_k: response)
+
+    def asked(_path):
+        if stopped == "while asked":
+            gave_up.set()
+
+    set_tool_cancel_event(gave_up)
+    try:
+        with pytest.raises(ToolCancelled):
+            web.download(
+                "https://example.com/notes.txt", str(folder), on_path_resolved=asked
+            )
+    finally:
+        set_tool_cancel_event(None)
+    assert not folder.exists() or list(folder.iterdir()) == []
+    response.close.assert_called()

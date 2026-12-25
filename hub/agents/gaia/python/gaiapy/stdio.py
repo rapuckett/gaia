@@ -421,8 +421,9 @@ class PermissionState:
     def detach(self, handler: Any) -> None:
         """Take the turn's grants back into the session and drop the handler."""
         with self._lock:
-            self._grants.update(handler.session_grants())
-            self._scopes.update(handler.session_grant_scopes())
+            families, scopes = handler.settled_grants()
+            self._grants.update(families)
+            self._scopes.update(scopes)
             if self._handler is handler:
                 self._handler = None
 

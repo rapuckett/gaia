@@ -385,3 +385,37 @@ def test_real_stdio_process_asks_again_after_clear(tmp_path):
         except subprocess.TimeoutExpired:
             child.kill()
     print("\n".join(transcript))
+
+
+def test_a_turn_that_ends_first_takes_no_grant_from_a_call_still_waiting():
+    """An "always" counts for the session only once its call went ahead."""
+    waiting, go_on = threading.Event(), threading.Event()
+
+    class _Line:
+        def step_away(self):
+            return True
+
+        def come_back(self, cancelled):
+            waiting.set()
+            go_on.wait(5)
+            return not cancelled.is_set()
+
+    state = PermissionState()
+    handler = _next_turn(state)
+    handler.grant_call_for_session(*_WRITE)
+    handler.turn_slot = _Line()
+    worker = threading.Thread(
+        target=handler.confirm_tool_execution, args=_TESTS, daemon=True
+    )
+    worker.start()
+    deadline = time.monotonic() + 5
+    while handler.waiting_prompt() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    state.resolve("always", handler.waiting_prompt().confirm_id)
+    assert waiting.wait(5)
+    state.detach(handler)
+    handler.cancelled.set()
+    go_on.set()
+    worker.join(5)
+
+    assert [g["key"] for g in state.grants()] == [grant_scope(*_WRITE).key]

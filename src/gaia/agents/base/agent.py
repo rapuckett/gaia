@@ -5808,7 +5808,15 @@ Do NOT wrap conversational replies in JSON.
             elif tool_cancelled():
                 # Nobody said no: the turn may still ask about this path.
                 return False
-            else:
+            elif not any(
+                callable(check) and check(PATH_ACCESS_PROMPT_TOOL) is True
+                for check in (
+                    getattr(self.console, "confirmation_replaced", None),
+                    getattr(self.console, "confirmation_unattended", None),
+                )
+            ):
+                # A no, or a prompt that ran out: asking again would cost the
+                # user the whole wait a second time.
                 refused.append((turn, target))
             timed_out = getattr(self.console, "confirmation_timed_out", None)
             note = getattr(self._read_validator(), "note_access_answer", None)

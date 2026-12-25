@@ -740,3 +740,33 @@ def test_a_folder_card_whose_read_is_given_up_on_grants_nothing(layout):
     )
     assert handler.session_grants() == set()
     assert agent._refused_paths == []
+
+
+def test_a_card_that_was_replaced_is_not_a_no_to_its_path(layout):
+    handler = SSEOutputHandler()
+    agent = _ReadAgent(layout["scope"], handler)
+    worker = threading.Thread(
+        target=lambda: agent._confirm_path_access(layout["file"]), daemon=True
+    )
+    worker.start()
+    deadline = time.monotonic() + 5
+    while handler.waiting_prompt() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    newer = threading.Thread(
+        target=lambda: handler.confirm_tool_execution("write_file", {}), daemon=True
+    )
+    newer.start()
+    worker.join(timeout=5)
+    handler.cancelled.set()
+    newer.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert agent._path_access_refusal_unasked(layout["file"]) == ""
+
+
+def test_a_prompt_that_ran_out_is_not_put_up_again_this_turn(layout):
+    handler = SSEOutputHandler()
+    handler.confirm_timeout_seconds = 0.2
+    agent = _ReadAgent(layout["scope"], handler)
+    assert agent._confirm_path_access(layout["file"]) is False
+    assert "this turn" in agent._path_access_refusal_unasked(layout["file"])

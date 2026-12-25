@@ -205,6 +205,8 @@ class Denial(NamedTuple):
     timed_out: bool = False
     #: Nothing could put the call to a person: not a refusal either.
     unattended: bool = False
+    #: Another request took its card before anyone answered.
+    replaced: bool = False
 
 
 def user_denial_message(tool_name: str) -> str:
@@ -948,6 +950,11 @@ class OutputHandler(ABC):
         """True when this tool's most recent denial was a prompt nobody answered."""
         recorded = self._last_denial
         return bool(recorded and recorded.tool == tool_name and recorded.timed_out)
+
+    def confirmation_replaced(self, tool_name: str) -> bool:
+        """True when this tool's most recent prompt lost its card to another one."""
+        recorded = self._last_denial
+        return bool(recorded and recorded.tool == tool_name and recorded.replaced)
 
     def confirmation_unattended(self, tool_name: str) -> bool:
         """True when this tool's most recent denial had no person to ask."""

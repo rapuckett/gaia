@@ -3049,7 +3049,8 @@ async def tool_decision(run_id: str, body: ToolDecisionRequest):
             detail=(
                 f"No tool confirmation is pending on run {run_id!r}"
                 + (f" for confirm_id {body.confirm_id!r}" if body.confirm_id else "")
-                + " — it was already answered, timed out, or never asked."
+                + " — it was already answered, timed out, or never asked, or it "
+                "can only be allowed once."
             ),
         )
     return ToolDecisionResponse(run_id=run_id, decision=body.decision, delivered=True)
