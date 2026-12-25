@@ -38,4 +38,4 @@ gaiacpp 0.28.2 built from the same commit, 8a6b84f05e. Each case ran once and pa
 20. Dictation works: the words wait in the message box, and nothing is sent
 21. After Send, Fast and light answers. The wait is long because the chat model runs on the CPU
 22. Voice mode hears the request, runs nothing, and says it needs Full-featured and where to switch
-23. After Esc: the chat gives the same reason. It also shows "Something went wrong" and a "Model server log" button under it, though nothing broke
+23. After Esc: the chat gives the same reason as a plain notice: no error card, no "Model server log" button, no Try again, and no failed mark on the chat in the sidebar. Retaken at ce00b79d23 (the PR's current head; gaiacpp built from 09a702a214, its source unchanged since), from the second of two tries: in the first, the recognizer connection dropped about 4 s into voice mode and the question was lost before the refusal (the only dropout in 17 tries, in a run at its 12 GB memory limit). The earlier picture showed "Something went wrong" and a server-log button, which this head removes
