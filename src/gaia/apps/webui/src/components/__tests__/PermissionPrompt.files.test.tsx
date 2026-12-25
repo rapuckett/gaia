@@ -84,9 +84,10 @@ describe('one card for several new files', () => {
         expect(screen.getByTestId('perm-change-unseen')).toBeInTheDocument();
     });
 
-    it('falls back to the whole summary when an entry cannot be listed', () => {
+    it('falls back to every argument as sent when an entry cannot be listed', () => {
         show({ toolArgs: { folder: FOLDER, files: [...files(2), { path: 'x.md' }], _risk_note: NEW }, summary: '3 new files in full' });
-        expect(screen.getByRole('alertdialog')).toHaveTextContent('3 new files in full');
+        expect(screen.getByTestId('perm-other-args')).toHaveTextContent(FOLDER);
+        expect(screen.getByTestId('perm-other-args')).toHaveTextContent('"path": "x.md"');
         expect(screen.queryByTestId('perm-files')).not.toBeInTheDocument();
         expect(button('Allow once')).toBeInTheDocument();
     });

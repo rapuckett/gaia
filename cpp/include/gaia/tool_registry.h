@@ -199,7 +199,8 @@ public:
 
     /// Validate tool arguments against declared ToolParameter schemas.
     /// Called automatically by executeTool() when no custom validateArgs is set.
-    /// Checks: required params present, types match ToolParamType, no unknown params.
+    /// Checks: required params present, types match ToolParamType. executeTool() itself
+    /// refuses undeclared names, unless the tool sets takesOtherArgs.
     /// @return empty string on success, error description on failure.
     static std::string validateArgsAgainstSchema(const std::vector<ToolParameter>& params,
                                                  const json& args);

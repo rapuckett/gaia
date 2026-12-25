@@ -60,14 +60,14 @@ protected:
         toolRegistry().registerTool(
             "echo", "Echo the input",
             [](const json& args) -> json { return json{{"echoed", args.value("message", "")}}; },
-            {});
+            {{"message", ToolParamType::STRING, false, "Text to echo"}});
         toolRegistry().registerTool(
             "confirm_me", "A tool that needs confirmation",
             [this](const json& args) -> json {
                 ++confirmToolRuns;
                 return json{{"ran", args.value("message", "")}};
             },
-            {}, false, ToolPolicy::CONFIRM);
+            {{"message", ToolParamType::STRING, false, "Text to run"}}, false, ToolPolicy::CONFIRM);
         ToolInfo each;
         each.name = "confirm_each";
         each.description = "A tool a person approves every time";

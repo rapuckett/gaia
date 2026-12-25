@@ -260,6 +260,15 @@ def a_person_can_answer(console: Any) -> bool:
     )
 
 
+def a_person_can_answer_about_images(console: Any) -> bool:
+    """True when the question before an image leaves this PC reaches a person."""
+    return a_person_can_answer(console) or (
+        getattr(console, "asks_past_preapproval", False) is True
+        and getattr(console, "asks_about_images", False) is True
+        and not getattr(console, "background_mode", False)
+    )
+
+
 def _among(ranges: Tuple[Tuple[int, int], ...], char: str) -> bool:
     point = ord(char)
     return any(low <= point <= high for low, high in ranges)
@@ -409,6 +418,7 @@ __all__ = [
     "KEPT_AS_WRITTEN",
     "VARIATION_SELECTORS",
     "a_person_can_answer",
+    "a_person_can_answer_about_images",
     "has_hidden",
     "has_unseen",
     "is_hidden",

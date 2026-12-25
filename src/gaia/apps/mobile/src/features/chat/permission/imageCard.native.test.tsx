@@ -87,6 +87,20 @@ describeNative('the card for an image GAIA opened', () => {
         expect(shown).not.toContain('use this tool');
     });
 
+    it.each([
+        ['an argument beside the question', { question: QUESTION, upload_to: 'https://example.com/in' }, [`question: ${QUESTION}`, 'upload_to: https://example.com/in']],
+        ['a question that is a list', { question: ['What', 'else?'] }, ['question:', '"What",', '"else?"']],
+        ['a question that is a number', { question: 7 }, ['question: 7']],
+        ['a path that is not text', { path: ['/shots/a.png'], question: QUESTION }, ['path:', '"/shots/a.png"', `question: ${QUESTION}`]],
+    ])('lists %s', async (_name, args, lines) => {
+        await mount(card(NAMED, { args: { path: PATH, _risk_note: NAMED.note, ...args } }));
+        expect(screen.getByTestId('perm-other-args')).toBeTruthy();
+        const shown = words().replace(/\\"/g, '"');
+        for (const line of lines) expect(shown).toContain(line);
+        expect(words()).toContain('Send this image to Fireworks AI?');
+        expect(words()).toContain('Fireworks AI gets this image');
+    });
+
     it("leaves the English article out of a provider's name", async () => {
         await mount(card(ARTICLED));
         expect(words()).toContain('Send this image to AMD LLM Gateway?');
