@@ -18851,6 +18851,12 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.doc-failure');
         await expect(row).toBeVisible();
         expect(await c390Small(page, '.doc-failure button, .doc-failure a')).toEqual([]);
+        const cut = await page.locator('.doc-name-head').first().evaluate((el) => ({
+            cut: el.scrollWidth > el.clientWidth,
+            ellipsis: getComputedStyle(el).textOverflow,
+            fade: getComputedStyle(el).animationName,
+        }));
+        expect(cut).toEqual({ cut: true, ellipsis: 'ellipsis', fade: 'none' });
         await shot(page, `cover390/damaged-document-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
