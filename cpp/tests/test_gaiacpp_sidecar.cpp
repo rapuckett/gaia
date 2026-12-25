@@ -9376,6 +9376,34 @@ TEST_F(GaiacppSidecar, AnUnusedChatStopsItsMcpServersAndStartsThemOnTheNextCall)
     EXPECT_EQ(third.describe().find("econnect"), std::string::npos) << third.describe();
 }
 
+// Only a schema that closes itself refuses other names: one that says nothing takes them, and the card shows them.
+TEST_F(GaiacppSidecar, AConnectorToolWithAnOpenSchemaGetsAnExtraArgumentTheCardShows) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{"h", {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    const json args = {{"task", "tidy"}, {"priority", "extra-high"}};
+    mock().pushResponse(toolReply("mcp_h_run_task", args));
+    mock().pushResponse(answerReply("Done."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+
+    Turn t(port_, queryBody("run-open", "run the task", {{"session_id", "chat-open"}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ((*card)["args"], args) << card->dump();
+    EXPECT_EQ(readFile(log).find("extra-high"), std::string::npos) << "sent before it was allowed";
+    const auto r = decideFor("run-open", "allow", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    const std::string sent = readFile(log);
+    EXPECT_NE(sent.find("\"tools/call\""), std::string::npos) << sent;
+    EXPECT_NE(sent.find("\"priority\":\"extra-high\""), std::string::npos) << sent;
+}
+
 // The MCP notice reaches the Agent UI marked as a warning with its translation key, as the
 // Python flagship sends it, so a reader in another language doesn't get English.
 TEST_F(GaiacppSidecar, AnMcpNoticeIsAKeyedWarning) {
