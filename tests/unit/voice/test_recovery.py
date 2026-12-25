@@ -227,9 +227,9 @@ class MidSpeechListener(FakeListener):
 
     async def send_pcm16(self, pcm_bytes):
         self.sent += 1
-        if self.script == "starts" and self.sent == 30:
+        if self.script == "starts" and self.sent == 5:
             self.queue.put_nowait({"type": "speech_started"})
-        if self.script == "starts" and self.sent == 60:
+        if self.script == "starts" and self.sent == 15:
             self.queue.put_nowait(None)
         if self.script == "final_only" and self.sent == 5:
             self.queue.put_nowait({"type": "final", "text": "What is on my calendar?"})
@@ -263,7 +263,7 @@ async def _mid_speech(final_after_reopen=True):
 
 async def test_a_reconnect_mid_sentence_does_not_drop_the_final_as_not_voiced():
     session, events = await _mid_speech()
-    await talk(session, 3000)
+    await talk(session, 2000)
     await _until(lambda: "recovered" in kinds(events))
     await talk(session, 600)
     await _until(lambda: "final" in kinds(events) or "ignored" in kinds(events))
@@ -274,7 +274,7 @@ async def test_a_reconnect_mid_sentence_does_not_drop_the_final_as_not_voiced():
 
 async def test_a_reconnect_mid_sentence_tells_the_app_speech_was_lost():
     session, events = await _mid_speech()
-    await talk(session, 3000)
+    await talk(session, 2000)
     await _until(lambda: "recovered" in kinds(events))
     recovered = next(e for e in events if e["type"] == "recovered")
     assert recovered.get("lost_speech") is True
