@@ -21,6 +21,7 @@ import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
 import './ScheduleManager.css';
 import { NeedLine, useFormNeeds } from './FormNeed';
+import { TapReason, useTapReason } from './TapReason';
 
 const STATUS_LABEL: Record<Schedule['status'], MessageKey> = {
     active: 'schedules.status.active',
@@ -51,6 +52,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     const { setCurrentSession, setShowSchedules } = useChatStore();
     const isSelected = selectedSchedule === schedule.name;
     const described = describeSchedule(schedule.description_parts, t);
+    const editReason = useTapReason();
 
     // Live countdown: tick every second when next_run_at is < 60s away
     const [now, setNow] = useState(() => new Date());
@@ -115,8 +117,9 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
 
     const handleEdit = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
+        if (schedule.running) { editReason.show(t('tapReason.scheduleRunning')); return; }
         onEdit(schedule);
-    }, [onEdit, schedule]);
+    }, [onEdit, schedule, editReason.show, t]);
 
     const handleToggleHistory = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
@@ -175,7 +178,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                         ? <><Pause size={11} /> {t('schedules.card.pause')}</>
                         : <><Play size={11} /> {t('schedules.card.resume')}</>}
                 </button>
-                <button className="btn-sm" onClick={handleEdit} disabled={schedule.running} title={t('schedules.card.editTitle')}>
+                <button className="btn-sm" onClick={handleEdit} aria-disabled={schedule.running || undefined} title={t('schedules.card.editTitle')}>
                     <Pencil size={11} /> {t('schedules.card.edit')}
                 </button>
                 <button className={`btn-sm danger`} onClick={handleDelete} title={t('schedules.card.delete')}>
@@ -185,6 +188,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                     {isSelected ? <ChevronUp size={11} /> : <ChevronDown size={11} />} {t('schedules.card.pastRuns')}
                 </button>
             </div>
+            <TapReason message={editReason.reason?.message ?? null} />
             {isSelected && (
                 <div className="schedule-results" id={detailsId}>
                     <h4>{t('schedules.history')}</h4>

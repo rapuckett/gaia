@@ -1511,3 +1511,14 @@ div.setup-error > details {
     font-size: 12px;
     font-weight: 400;
 }
+
+/* On a phone the address, key and button take a line each, so a focused field is never pushed off the screen. */
+@media (max-width: 480px) {
+    :is(.setup-lemonade, .setup-failure) .model-input-row {
+        flex-wrap: wrap;
+    }
+    :is(.setup-lemonade, .setup-failure) .model-input-row > :is(.model-input, .btn-primary, .btn-secondary) {
+        flex: 1 1 100%;
+        min-inline-size: 0;
+    }
+}

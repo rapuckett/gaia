@@ -131,12 +131,13 @@
     transition: all var(--duration) var(--ease);
 }
 
-.fb-search-btn:hover:not(:disabled) {
+.fb-search-btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
 }
 
-.fb-search-btn:disabled {
+.fb-search-btn:disabled,
+.fb-search-btn[aria-disabled="true"] {
     opacity: 0.4;
     cursor: not-allowed;
     box-shadow: none;
@@ -483,6 +484,18 @@
 .fb-preview-content::-webkit-scrollbar-thumb { background: var(--border-code); border-radius: var(--radius-full); }
 .fb-preview-content::-webkit-scrollbar-thumb:hover { background: var(--text-code-dim); }
 
+.fb-preview-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.fb-preview-failed p { margin: 0; }
+
 .fb-preview-loading, .fb-preview-binary {
     padding: 20px;
     text-align: center;
@@ -580,6 +593,20 @@
 
     .fb-preview {
         display: none;
+    }
+
+    /* A failed preview stays: an empty pane would read as a dead tap. */
+    .fb-preview.is-failed {
+        display: flex;
+        width: auto;
+        flex-shrink: 0;
+    }
+    .fb-content:has(.fb-preview.is-failed) {
+        flex-direction: column;
+    }
+    .fb-content:has(.fb-preview.is-failed) .fb-file-list {
+        min-width: 0;
+        min-height: 120px;
     }
 
     .fb-search-bar {
