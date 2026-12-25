@@ -99,6 +99,41 @@ describeNative('SCH-08 Pause and Resume', () => {
     });
 });
 
+describeNative('two quick Pause taps', () => {
+    it('says why when the first is refused, though the second succeeded', async () => {
+        const other = { ...DAILY, id: 'other', name: 'Weekly' };
+        let refuse!: () => void;
+        const { fetch } = createRecordingFetch((call) => {
+            const url = call.url.slice(BASE.length);
+            if (url === '/api/automations') return jsonResponse({ automations: [] });
+            return jsonResponse({ schedules: [DAILY, other], total: 2 });
+        });
+        const client = createHttpClient({ baseUrl: BASE, token: null, fetch });
+        jest.spyOn(client, 'updateScheduleStatus').mockImplementation((name, status) =>
+            name === DAILY.name ? new Promise((_yes, no) => (refuse = () => no(new Error('The PC said no.')))) : Promise.resolve({ ...other, status: status as Schedule['status'] }),
+        );
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetScope>
+                                <SchedulesScreen onOpenChat={() => {}} onOpenAutomations={() => {}} />
+                            </SheetScope>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findAllByText('Pause');
+        await fireEvent.press(screen.getAllByText('Pause')[0]!);
+        await fireEvent.press(screen.getAllByText('Pause')[0]!);
+        await act(async () => refuse());
+        expect(await screen.findByText(/The PC said no/)).toBeTruthy();
+        expect(screen.getByText('Active')).toBeTruthy();
+    });
+});
+
 describeNative('SCH-10 Past runs', () => {
     it('SCH-10: opening Past runs reads that schedule results and lists them', async () => {
         const { calls } = await mountScreen();
