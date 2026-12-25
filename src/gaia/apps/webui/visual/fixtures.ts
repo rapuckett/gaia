@@ -488,6 +488,7 @@ const ROUTES: Record<string, unknown> = {
     'GET /agents': { agents: [{ id: 'gaia', name: 'GAIA', description: '', source: 'installed', conversation_starters: [], models: [] }], total: 1 },
     'GET /connectors': { connectors: [] },
     'GET /memory/settings': { memory_enabled: true },
+    'GET /memory/conversations/search': [],
     // Nobody has chosen, as on a fresh install.
     'GET /harness': harness('full', {}, { auto: true, auto_reason: 'ram' }),
     // No update since the last start, so no What's new list.

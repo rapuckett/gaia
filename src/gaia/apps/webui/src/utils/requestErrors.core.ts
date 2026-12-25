@@ -22,6 +22,14 @@ export function isCloudNoModels(err: unknown): boolean {
 /** The backend's line when a provider lists no models for the key (providers.py, _list_outage_detail). */
 const KEY_REFUSED_RE = /^(.+) did not accept that key \(no models were discovered\)\. Check the key and try again\.$/;
 
+/** The backend's line when a provider answers 401 or 403 to the key (providers.py, the auth error). */
+const KEY_REJECTED_RE = /^(.+) rejected the key\. Check it and try again\.$/;
+
+/** A refusal of the API key the person can fix by retyping it: shown amber, never as a failure. */
+export function isKeyRefusal(err: unknown): boolean {
+    return err instanceof ApiError && (KEY_REFUSED_RE.test(err.detail) || KEY_REJECTED_RE.test(err.detail));
+}
+
 /** fetch() could not reach GAIA at all: its process is gone or not listening. */
 export function isNetworkError(err: unknown): boolean {
     return err instanceof TypeError && NETWORK_ERROR_RE.test(err.message);
@@ -37,6 +45,8 @@ export function requestErrorParam(err: unknown): Param {
         if (/\blocal only is on\b/i.test(err.detail)) return ref('settings.privacy.localOnlyBlocked');
         const refused = KEY_REFUSED_RE.exec(err.detail);
         if (refused) return ref('request.keyRefused', { name: refused[1] });
+        const rejected = KEY_REJECTED_RE.exec(err.detail);
+        if (rejected) return ref('request.keyRejected', { name: rejected[1] });
         if (err.reason === DOCUMENTS_OFF) return ref('docs.offInFeatures');
         if (err.httpStatus === 403) {
             const refusal = fileRefusalRef(err.body);

@@ -2118,6 +2118,25 @@ describe('SetupScreen: cloud', () => {
         expect(mockedApi.startSetup).not.toHaveBeenCalled();
     });
 
+    it('shows a refused key in amber, since the person can fix it', async () => {
+        const detail = 'Fireworks AI rejected the key. Check it and try again.';
+        mockedApi.connectProviderWaitingForOs.mockRejectedValue(new api.ApiError(detail, 422, detail, null));
+        await open();
+        await toKey();
+        fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
+        expect(await screen.findByRole('alert')).toHaveClass('setup-error', 'is-fixable');
+    });
+
+    it('keeps a server failure on the key step red', async () => {
+        mockedApi.connectProviderWaitingForOs.mockRejectedValue(new api.ApiError('Server error', 500, 'Server error', null));
+        await open();
+        await toKey();
+        fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveClass('setup-error');
+        expect(alert).not.toHaveClass('is-fixable');
+    });
+
     it('fails loudly when the provider lists no chat models', async () => {
         connects('fireworks');
         mockedApi.listProviderModels.mockResolvedValue({ provider: 'fireworks', models: [] });
