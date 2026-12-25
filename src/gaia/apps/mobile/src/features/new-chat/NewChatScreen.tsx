@@ -14,6 +14,7 @@ import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { RetiredModelNotice } from '@/features/model/RetiredModelNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { carryCursorTo } from '@/features/composer/keepKeyboard';
@@ -568,6 +569,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                     <>
                         <FlagshipAgentBanner />
                         <ModelRestoreNotice />
+                        <RetiredModelNotice />
                     </>
                 )}
                 {failedSetup !== null && !onPhone && (

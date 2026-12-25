@@ -158,6 +158,7 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'whats-new-several': { view: 'whatsnew', whatsNew: note([WHATS_NEW, WHATS_NEW_EARLIER], 3) },
     'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'failed', message: 'The saved model Claude Sonnet could not be restored: its API key is missing.' }) } },
     'restore-lost': { view: 'restore', data: { activeModel: { ...LOST_ACTIVE, restore: { status: 'none', message: null } } } },
+    'restore-moved': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'none', message: null, moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' }) } },
     'restore-ok': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'restored', message: 'Restored your saved model, Gemma 4 E4B.' }) } },
     'resources-full': { view: 'resources', data: { resources: RESOURCES } },
     'resources-reading': { view: 'resources', data: { resources: { interval_ms: 1000, ready: false } } },

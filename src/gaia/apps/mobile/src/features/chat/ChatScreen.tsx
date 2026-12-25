@@ -19,6 +19,7 @@ import { GaiaConsentDeclinedError, type GaiaError } from '@/api/errors';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { RetiredModelNotice } from '@/features/model/RetiredModelNotice';
 import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { cursorComesTo, takeCursor } from '@/features/composer/keepKeyboard';
@@ -321,6 +322,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                     <View onLayout={(e) => spaceIs('above', e.nativeEvent.layout.height)} testID="chat-footer-above">
                         <FlagshipAgentBanner />
                         <ModelRestoreNotice />
+                        <RetiredModelNotice />
                         <Presence show={!!actionError} kind="height">
                             {actionError ? (
                                 <Stack paddingX="lg">

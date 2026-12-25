@@ -16,6 +16,7 @@ import { useT } from '@/i18n/useT';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { NeedPrompt } from '@/features/model/ModelNeededHost';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { RetiredModelNotice } from '@/features/model/RetiredModelNotice';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { ModelStatusSheet } from '@/features/model/ModelStatusSheet';
 import { MODEL_SCENES, modelSceneClient, type ModelScene } from '@/features/model/devScenes';
@@ -90,6 +91,7 @@ function Body({ scene }: { scene: ModelScene }) {
             return (
                 <Stack padding="lg">
                     <ModelRestoreNotice onPick={noop} holdOk />
+                    <RetiredModelNotice />
                 </Stack>
             );
         case 'error':
