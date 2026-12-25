@@ -19,6 +19,7 @@ import remarkMath from 'remark-math';
 import 'temml/dist/Temml-Local.css';
 import { renderFormula } from '../utils/formula';
 import remarkWindowsPaths from '../utils/remarkWindowsPaths';
+import remarkCurrency from '../utils/remarkCurrency';
 import remarkDunderNames from '../utils/remarkDunderNames';
 import { remarkDocumentBreaks, remarkSoftBreaks } from '../utils/remarkSoftBreaks';
 import { remarkKeepIndent } from '../utils/remarkKeepIndent';
@@ -770,7 +771,14 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
                     {message.notSaved && !isError && (
-                        <p className="msg-cut-off" role="alert" dir="auto">{serverMessageText(t, message.notSaved)}</p>
+                        <p className="msg-cut-off is-error" role="alert" dir="auto">
+                            {serverMessageText(t, message.notSaved)}
+                            {hasAnswerText && (
+                                <button type="button" className="msg-cut-off-copy" onClick={handleCopy}>
+                                    {copyState === 'copied' ? t('msg.copied') : copyState === 'failed' ? t('msg.copyFailed') : t('msg.copy')}
+                                </button>
+                            )}
+                        </p>
                     )}
                     {onContinue && !isStreaming && (stopState
                         ? cleanedContent.trim() && cleanedContent.trim() !== SERVER_CANCELLED_TEXT
@@ -1395,7 +1403,7 @@ export function RenderedContent({ content, sessionId = null, showCursor, isStrea
     const citations = useMemo(() => buildCitationIndex(documents), [documents]);
     const markdown = useMemo(() => normalizeMathDelimiters(content), [content]);
     const remarkPlugins = useMemo(() => {
-        const base = [remarkGfm, REMARK_MATH, remarkNumericColumns, remarkDunderNames, remarkWindowsPaths, ...(keepIndent ? [remarkKeepIndent] : []), file ? remarkDocumentBreaks : remarkSoftBreaks] as PluggableList;
+        const base = [remarkGfm, REMARK_MATH, remarkNumericColumns, remarkDunderNames, remarkWindowsPaths, ...(keepIndent ? [remarkKeepIndent] : []), file ? remarkDocumentBreaks : remarkSoftBreaks, remarkCurrency] as PluggableList;
         return skills ? [...base, [remarkSkillCommand, { skills }]] as PluggableList : base;
     }, [skills, file, keepIndent]);
     // A streaming reply changes every frame and a skill map is per-chat, so neither is kept.

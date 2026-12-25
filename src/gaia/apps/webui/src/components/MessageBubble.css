@@ -278,6 +278,18 @@
     font-size: 13px;
 }
 
+.msg-cut-off.is-error { color: var(--danger); }
+.msg-cut-off-copy {
+    margin-inline-start: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .msg-try-again {
     display: inline-flex;
     align-items: center;

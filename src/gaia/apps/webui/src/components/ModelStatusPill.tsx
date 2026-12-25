@@ -110,7 +110,7 @@ export function ModelStatusPill() {
     const name = active?.model ? displayModelName(active.model) : null;
     const placeText = lost ? lostModelShort(t, lost) : place?.label;
     const text = [placeText, name].filter(Boolean).join(' · ') || t('modelStatus.fallbackName');
-    const title = lost ? lostModelText(t, lost) : !place
+    const title = lost ? lostModelText(t, lost, true) : !place
         ? t('modelStatus.unknownPlace')
         : place.description ?? (place.remote ? t('modelStatus.sentTo', { name: place.label }) : t('modelStatus.runsHere'));
 

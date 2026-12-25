@@ -2112,11 +2112,23 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "Undo works with both agents, Fast and light and Full-featured.\n"
          "\n"
+         "An undo also writes the files it replaced to the turn's `undone` folder in the\n"
+         "undo history, so content changed after the turn can still be found there until\n"
+         "the undo history setting removes the turn.\n"
+         "\n"
+         "From your phone, Undo works only when every file is inside the chat's folders,\n"
+         "and undo anyway works only on your PC. GAIA also refuses an undo, from anywhere,\n"
+         "when a file's folder has been swapped for a link since the turn or the file is\n"
+         "in a protected folder; nothing changes and you can restore it by hand.\n"
+         "\n"
          "On Fast and light, **Context & performance** says that the agent doesn't report\n"
          "what fills its context, unless its requests were counted, by Lemonade for a\n"
-         "local model or by the provider for an online one: then it shows that count.\n"
-         "\n"
-         "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
+         "local model or by the provider for an online one: then it shows that count.",
+     "",
+     ""},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
+     "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
          "permission, separate from the one the agent got for making the change. If macOS\n"
          "is asking, Undo says so: answer the dialog, then undo again. If access was\n"
          "denied, allow GAIA in **System Settings \342\200\272 Privacy & Security \342\200\272 Files and\n"

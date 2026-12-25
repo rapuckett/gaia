@@ -3550,6 +3550,28 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const locale of ['ar', 'en']) {
+    test(`an amount beside Arabic keeps its dollar sign where it was written (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Explain the cost', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null,
+                            content: 'في هذه المسألة، إذا كان $n$ هو الطول، فإن التكلفة تقريبًا $n \\log n$. السعر $5 لا يتغير، وكان 10$ سابقًا.' },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await expect(answer.locator('.md-math')).toHaveCount(2);
+        await expect(answer.locator('bdi[dir="ltr"]')).toHaveText(['$5', '10$']);
+        await shot(page, `m19-math-currency-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
 const LONG_SUM = `$$${Array.from({ length: 30 }, (_, i) => `a_{${i + 1}}`).join(' + ')} = S$$`;
 const LONG_FORMULA_TEXT = `The quadratic formula is $$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$ inline, and a very long one ${LONG_SUM} in the same paragraph.\n\n$$A = P\\left(1 + \\frac{r}{n}\\right)^{nt}$$`;
 
@@ -21918,4 +21940,152 @@ for (const width of [1440, 390]) {
             });
         });
     }
+}
+
+// ── Merge 19: review and undo a turn's files (#11324), a lost model (#11457, #11495), an unsaved answer (#11194) ──
+
+const LONG_CHANGED_PATH = 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed-by-finance-and-legal-2026-12-24.xlsx';
+const UNDO_FILES = [
+    { path: 'C:\\Users\\me\\notes.txt', change: 'edited', tool: 'write_file' },
+    { path: LONG_CHANGED_PATH, change: 'edited', tool: 'edit_file' },
+    { path: 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\summary.md', change: 'created', tool: 'write_file' },
+    { path: 'C:\\Users\\me\\Downloads\\old-draft.txt', change: 'deleted', tool: 'run_shell_command' },
+];
+const UNDO_DIFFS = UNDO_FILES.map((f, i) => ({
+    path: f.path, change: f.change, binary: false, too_large: false, truncated: false, before_size: f.change === 'created' ? 0 : 120, after_size: f.change === 'deleted' ? 0 : 140,
+    unified: f.change === 'created' ? `--- /dev/null\n+++ b/${f.path}\n@@ -0,0 +1,2 @@\n+# Summary ${i}\n+Revenue is up.\n`
+        : f.change === 'deleted' ? `--- a/${f.path}\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-Old draft line one\n-Old draft line two\n`
+            : `--- a/${f.path}\n+++ b/${f.path}\n@@ -1,2 +1,2 @@\n Header line\n-Total: 100\n+Total: 140\n`,
+}));
+
+/** A turn that changed four files, one with a very long path. */
+async function withSeveralChangedFiles(page: Page, undo?: { status: number; json: unknown }): Promise<void> {
+    await withFullAccessWrite(page);
+    await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/changes`, (route) =>
+        route.fulfill({
+            json: {
+                turns: [{
+                    turn_id: 't1', session_id: ANSWER_SESSION, message_id: 2, started_at: NOW.toISOString(),
+                    finished_at: NOW.toISOString(), restored_at: null, incomplete: false, untracked: [], files: UNDO_FILES,
+                }],
+            },
+        }));
+    await page.route((url) => /\/changes\/[^/]+\/diff$/.test(url.pathname), (route) => route.fulfill({ json: { turn_id: 't1', files: UNDO_DIFFS } }));
+    if (undo) await page.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) => route.fulfill(undo));
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    test(`the review of a turn's files lists every file, a long path whole (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withSeveralChangedFiles, 'dark');
+        const answer = page.locator('.msg-assistant');
+        await expect(answer.locator('.turn-changes-row')).toBeVisible();
+        await shot(page, `m19-undo-row-${locale}`);
+        expect(await audit(page), 'the row under the answer').toEqual([]);
+        await answer.locator('.turn-changes-btn').first().click();
+        const review = page.getByRole('dialog').locator('.changes-review');
+        await expect(review.locator('.changes-review-file')).toHaveCount(UNDO_FILES.length);
+        await shot(page, `m19-undo-review-${locale}`);
+        expect(await audit(page), 'the review dialog').toEqual([]);
+    });
+
+    test(`the undo confirmation for several files fits its row (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withSeveralChangedFiles, 'dark');
+        const answer = page.locator('.msg-assistant');
+        await answer.locator('.turn-changes-btn').nth(1).click();
+        await expect(answer.locator('.turn-changes-confirm')).toBeVisible();
+        await shot(page, `m19-undo-confirm-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+/** A chip, a composer and a picker for a model that is gone; its name is long. */
+const LOST_LONG_NAME = 'deepseek-v4-1-flash-instruct-preview-1214-extended-context';
+async function withLostModel(page: Page, reason: 'provider_gone' | 'not_found'): Promise<void> {
+    const id = reason === 'provider_gone' ? `venice.${LOST_LONG_NAME}` : `openrouter.${LOST_LONG_NAME}`;
+    const known = reason === 'provider_gone';
+    await page.route((url) => url.pathname === '/api/providers/active', (route) => route.fulfill({ json: {
+        provider: 'local', model: id, display_name: LOST_LONG_NAME, label: LOST_LONG_NAME, remote: known, is_default: false, downloaded: null,
+        provider_name: known ? 'Venice' : null, place: known ? 'cloud' : null, inference_remote: known || null,
+        lost: known
+            ? { reason_code: 'provider_gone', message: 'Venice is gone.', name: LOST_LONG_NAME, provider_name: 'Venice' }
+            : { reason_code: 'not_found', message: 'Not found.', name: LOST_LONG_NAME, provider_name: null },
+        restore: { status: 'none', message: null },
+    } }));
+    // A chat made on the lost pick carries it, as the backend reports it.
+    const sessions = SESSIONS.map((s) => ({ ...s, model: id, effective_model: id }));
+    await page.route((url) => url.pathname === '/api/sessions', (route) => route.fulfill({ json: { sessions, total: sessions.length } }));
+    await page.route('**/api/run-modes', (route) => {
+        const view = runModes('cloud', id) as { active: string | null; modes: Array<{ active: boolean }> };
+        if (!known) { view.active = null; for (const mode of view.modes) mode.active = false; }
+        return route.fulfill({ json: view });
+    });
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    for (const reason of ['provider_gone', 'not_found'] as const) {
+        test(`a lost model with a long name: notice, chip, footer and picker (${reason}, ${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
+            const notice = page.locator('.app-notice.is-warning');
+            await expect(notice).toBeVisible();
+            const chip = modeChip(page);
+            await expect(chip.locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await expect(chip).toHaveClass(/is-warning/);
+            await expect(chip).toContainText(`${LOST_LONG_NAME.slice(0, 31)}\u2026`);
+            await expect(chip).toHaveAttribute('title', new RegExp(LOST_LONG_NAME.replace(/-/g, '-\\u2060?')));
+            await expect(chip).toHaveAttribute('aria-label', new RegExp(LOST_LONG_NAME));
+            await expect(chip).not.toContainText(/Gemma/);
+            await shot(page, `m19-lost-${reason}-${locale}-notice`);
+            expect.soft(await audit(page), 'notice, composer chip and footer').toEqual([]);
+            await modeChip(page).click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await shot(page, `m19-lost-${reason}-${locale}-picker`);
+            expect.soft(await audit(page), 'the model picker').toEqual([]);
+            await page.keyboard.press('Escape');
+            await page.locator('.sb-location').click();
+            await expect(page.locator('.sb-location-wrap').getByRole('dialog')).toBeVisible();
+            await shot(page, `m19-lost-${reason}-${locale}-footer-status`);
+            expect.soft(await audit(page), 'the footer status popover').toEqual([]);
+        });
+    }
+
+    for (const reason of ['provider_gone', 'not_found'] as const) {
+        test(`a lost model with a long name fits a phone: notice and chip (${reason}, ${locale}, 390px)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
+            const notice = page.locator('.app-notice.is-warning');
+            await expect(notice).toBeVisible();
+            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
+            await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await shot(page, `m19-lost-${reason}-${locale}-390`);
+            const over = await page.evaluate(() => ['.app-notice.is-warning', '.composer-chip[aria-haspopup="dialog"]'].map((sel) => {
+                const el = document.querySelector(sel)!;
+                const r = el.getBoundingClientRect();
+                return { sel, wide: el.scrollWidth > el.clientWidth + 1, off: r.left < -1 || r.right > innerWidth + 1 };
+            }).filter((x) => x.wide || x.off));
+            expect(over, 'notice and composer chip fit 390 px').toEqual([]);
+        });
+    }
+
+    test(`an answer a full disk could not save keeps a Copy that works (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/send', (route) => {
+                const done = { type: 'done', content: 'Fly on Friday and stay near the river.', not_saved: DISK_FULL_ANSWER };
+                return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(done)}\n\n` });
+            });
+        }, 'dark');
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        const box = page.getByRole('textbox').first();
+        await box.fill('Plan Lisbon');
+        await box.press('Enter');
+        const reply = page.locator('.msg-assistant').last();
+        await expect(reply.locator('.msg-cut-off')).toContainText(DISK_FULL_WORDS[locale]);
+        await arrived(reply);
+        await reply.hover();
+        const copy = reply.locator('.msg-copy');
+        await expect(copy).toBeVisible();
+        await copy.click();
+        await expect(copy).toHaveClass(/copied/);
+        await shot(page, `m19-disk-full-copy-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
 }
