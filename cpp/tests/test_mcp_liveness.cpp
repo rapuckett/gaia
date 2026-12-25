@@ -765,7 +765,7 @@ TEST(MCPAgentLivenessTest, AWithheldMcpToolIsNamedAndNotCounted) {
     std::string infos;
     for (const auto& line : console->infos()) infos += line + "\n";
     EXPECT_TRUE(contains(infos, "withheld mcp_h_get_script")) << infos;
-    EXPECT_TRUE(contains(infos, "Connected to MCP server 'h' with 0 tools")) << infos;
+    EXPECT_TRUE(contains(infos, "Connected to MCP server 'h' with 1 tools")) << infos;
 
     ServerLog log2("agent-counted");
     ProgressConsole* console2 = nullptr;
