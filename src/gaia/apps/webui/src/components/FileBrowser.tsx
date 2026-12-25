@@ -614,6 +614,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                 className="fb-search-btn"
                                 onClick={() => { if (!searchQuery.trim()) searchInputRef.current?.focus(); handleSearch(); }}
                                 disabled={isSearching}
+                                aria-disabled={!searchQuery.trim() || undefined}
                                 aria-label={searchLabel}
                                 title={searchLabel}
                             >

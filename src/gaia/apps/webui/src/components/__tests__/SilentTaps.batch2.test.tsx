@@ -80,6 +80,7 @@ describe('FileBrowser', () => {
         const input = document.querySelector('.fb-search-input') as HTMLInputElement;
         const search = document.querySelector('.fb-search-btn') as HTMLButtonElement;
         expect(search).not.toBeDisabled();
+        expect(search).toHaveAttribute('aria-disabled', 'true');
         fireEvent.click(search);
         expect(input).toHaveFocus();
         expect(mockedApi.searchFiles).not.toHaveBeenCalled();

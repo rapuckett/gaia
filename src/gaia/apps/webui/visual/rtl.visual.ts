@@ -18667,7 +18667,9 @@ for (const locale of ['en', 'ar'] as const) {
         const search = page.locator('.fb-search-btn');
         await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /اكتب شيئًا للبحث/ : 'Type something to search');
         await expect(search).toHaveAttribute('title', /.+/);
-        await expect(search).toBeDisabled();
+        // Empty, it still takes the tap (it focuses the box) but reads as unavailable.
+        await expect(search).toBeEnabled();
+        await expect(search).toHaveAttribute('aria-disabled', 'true');
         const [btn, box, input] = await Promise.all([search.boundingBox(), page.locator('.fb-search-input-wrap').boundingBox(), page.locator('.fb-search-input').boundingBox()]);
         expect(btn!.width, 'the Search icon is not 44 px wide').toBeGreaterThanOrEqual(43.5);
         expect(btn!.height, 'the Search icon is not 44 px tall').toBeGreaterThanOrEqual(43.5);

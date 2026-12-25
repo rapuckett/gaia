@@ -131,12 +131,13 @@
     transition: all var(--duration) var(--ease);
 }
 
-.fb-search-btn:hover:not(:disabled) {
+.fb-search-btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
 }
 
-.fb-search-btn:disabled {
+.fb-search-btn:disabled,
+.fb-search-btn[aria-disabled="true"] {
     opacity: 0.4;
     cursor: not-allowed;
     box-shadow: none;
