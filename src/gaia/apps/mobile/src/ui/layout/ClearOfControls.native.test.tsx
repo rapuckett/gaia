@@ -49,7 +49,7 @@ function added(text = 'Chat'): { start: number; end: number } {
 const covered = (...frames: CoveredFrame[]) => act(async () => setCoveredFrames(frames));
 
 beforeEach(() => {
-    Dimensions.set({ window: { width: 378, height: 1158, scale: 2, fontScale: 1 } });
+    if (Platform.OS !== 'web') Dimensions.set({ window: { width: 378, height: 1158, scale: 2, fontScale: 1 } });
     setCoveredFrames([]);
 });
 afterEach(() => {

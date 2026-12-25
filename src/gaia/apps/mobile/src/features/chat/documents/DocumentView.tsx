@@ -15,7 +15,7 @@ import { sessionArtifactsPath } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
-import { Button, EmptyState, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, Notice, Row, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
+import { Button, EmptyState, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, Notice, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
 import { NUMBER_PAD_DONE_BAR_FOOTPRINT, NumberPadDoneBar, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
