@@ -231,7 +231,8 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
             )}
             {entry.title || tag || (wide && entry.dismissible) ? (
                 <Row gap="sm" justify="between">
-                    {tag ? <View style={{ paddingStart: space.lg }}><HeaderTag /></View> : null}
+                    {/* With no title beside it to set the gap, the tag keeps the title's own from what follows. */}
+                    {tag ? <View testID="sheet-tag" style={{ paddingStart: space.lg, paddingVertical: entry.title ? 0 : space.sm }}><HeaderTag /></View> : null}
                     <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
                             <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>

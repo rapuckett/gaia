@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useT } from '@/i18n/useT';
-import { useCompactHeight } from '@/platform/layout';
+import { COMPACT_HEIGHT } from '@/platform/layout';
 import { inDemo, useDemoStore, useInDemo } from '@/state/demo';
 import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme } from '@/ui';
 import { X } from '@/ui/icons';
@@ -27,7 +27,9 @@ function Intro() {
     const t = useT();
     const { colors, radius, space } = useTheme();
     const { reduced, duration, easing } = useMotion();
-    const short = useCompactHeight();
+    // Large text fills a tall window as a small one would, and the message box needs its room.
+    const { height, fontScale } = useWindowDimensions();
+    const short = height / Math.max(1, fontScale) < COMPACT_HEIGHT;
     const seen = useDemoStore((s) => s.introSeen);
     const leave = useLeaveDemo();
     const [confirming, setConfirming] = useState(false);

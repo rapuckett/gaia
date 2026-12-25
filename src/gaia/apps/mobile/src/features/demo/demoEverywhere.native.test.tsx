@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ComponentType, ReactNode } from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { Dimensions, Linking, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@webui/i18n/translator';
@@ -25,6 +25,7 @@ import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useDemoStore } from '@/state/demo';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { Button, CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
+import { space } from '@/ui/tokens/space';
 import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
 import { useAppearance } from '@/ui/theme/appearanceStore';
 
@@ -288,7 +289,30 @@ function DemoPillHost() {
 }
 
 describe('what the demo says', () => {
+    const saved = Dimensions.get('window');
+    const windowIs = (height: number, fontScale: number) => Dimensions.set({ window: { ...saved, width: 390, height, fontScale } });
+    afterEach(() => Dimensions.set({ window: saved }));
+
+    it.each([
+        ['in full where there is room', 844, 1, 'body'],
+        ['in short on a short window', 667, 1, 'bodyShort'],
+        ['in short at a large text size, however tall the window', 844, 3.1, 'bodyShort'],
+    ] as const)('explains itself %s', async (_name, height, fontScale, key) => {
+        windowIs(height, fontScale);
+        await render(<App><DemoIntro /></App>);
+        expect(screen.getByText(t(`mobileApp.demo.${key}`))).toBeTruthy();
+    });
+
+    it.each([
+        ['no title', undefined, space.sm],
+        ['a title', 'Title', 0],
+    ])('keeps the pill clear of what follows in a sheet with %s', async (_name, title, gap) => {
+        await render(<App><Sheet open onClose={jest.fn()} title={title}><Text role="body">first line</Text></Sheet></App>);
+        expect(screen.getByTestId('sheet-tag')).toHaveStyle({ paddingVertical: gap });
+    });
+
     it('explains itself once, until it is closed', async () => {
+        windowIs(844, 1);
         await render(<App><DemoIntro /></App>);
         expect(screen.getByText(t('mobileApp.demo.body'))).toBeTruthy();
         await fireEvent.press(screen.getByLabelText(t('banner.dismiss')));
