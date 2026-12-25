@@ -25,6 +25,7 @@ import { undoneText } from '../../utils/undoneText';
 import { untrackedWarning } from '../../utils/untrackedWork';
 import { DiffCard } from '../render/DiffCard';
 import { PanelSection } from './PanelSection';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
 import { isCodeFile } from './sessionFocus';
 import type { ChatFileChange, GitRepo, SessionChanges, SessionGit } from '../../types/sessionPanel';
@@ -371,7 +372,11 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
     useFocusTrap(dialogRef, true);
     useDialogFocus(dialogRef, true);
 
+    const needs = useFormNeeds();
+    const titleNeed = needs.line('git-title', !title.trim());
+
     const run = async () => {
+        if (!needs.check([{ id: 'git-title', missing: !title.trim(), message: t('formNeed.commitTitle') }])) return;
         setRunning(true);
         setError(null);
         try {
@@ -414,8 +419,9 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
                     </p>
                     <label className="sp-field">
                         <span>{t(kind === 'commit' ? 'mobileApp.changes.git.summary' : 'mobileApp.changes.git.prTitleField')}</span>
-                        <input value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} />
+                        <input id="git-title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} {...needProps('git-title', titleNeed)} />
                     </label>
+                    <NeedLine id="git-title" message={titleNeed} />
                     <label className="sp-field">
                         <span>{t(kind === 'commit' ? 'mobileApp.changes.git.details' : 'mobileApp.changes.git.prBodyField')}</span>
                         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={7} disabled={running} />
@@ -432,7 +438,7 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
                 </div>
                 <div className="sp-picker-actions">
                     <button type="button" className="btn-secondary" onClick={onClose} disabled={running}>{t('sp.cancel')}</button>
-                    <button type="button" className="btn-primary" onClick={() => void run()} disabled={running || !title.trim()}>
+                    <button type="button" className="btn-primary" onClick={() => void run()} disabled={running}>
                         {running && <Loader2 size={13} className="spin" aria-hidden="true" />}
                         {kind === 'commit' ? t.plural('mobileApp.changes.git.commitGo', files.length) : t('mobileApp.changes.git.prGo')}
                     </button>

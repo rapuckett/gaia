@@ -19413,3 +19413,85 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
     });
 }
+
+/** A tap that can't act answers with a line that is whole on screen, clear of its neighbors, and gone after about 5 s. */
+async function expectReasonLine(line: Locator, within: Locator, width: number): Promise<void> {
+    await expect(line).toBeVisible();
+    await line.scrollIntoViewIfNeeded();
+    await insideScreen(line, width);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the line is not cut off').toBe(true);
+    const box = (await line.boundingBox())!;
+    const clash = await within.evaluate((root, mine) => {
+        const overlaps = (a: DOMRect) => a.left < mine.x + mine.width && a.right > mine.x && a.top < mine.y + mine.height - 1 && a.bottom > mine.y + 1;
+        return [...root.querySelectorAll('button, input, textarea, select')]
+            .filter((el) => (el as HTMLElement).offsetParent !== null && overlaps(el.getBoundingClientRect()))
+            .map((el) => `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 30)}`);
+    }, box);
+    expect(clash, 'the line sits on no control').toEqual([]);
+}
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps 1225: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Send on an unchanged edit', async ({ page }) => {
+                await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+                await expect(page.getByText('Action items from Aug 28')).toBeVisible();
+                await page.locator('textarea').first().focus();
+                await page.keyboard.press('ArrowUp');
+                const editor = page.locator('.msg-edit-input');
+                await expect(editor).toBeFocused();
+                const edit = page.locator('.msg-edit');
+                await edit.locator('.msg-edit-actions .btn-primary').click();
+                const line = edit.locator('.tap-reason');
+                await expect(line).toHaveText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
+                await expectReasonLine(line, edit, width);
+                await shot(page, `silent-taps-1225/edit-unchanged-${locale}-${width}`);
+                await expect(line).toBeHidden({ timeout: 7000 });
+            });
+
+            test('Commit with an empty title', async ({ page }) => {
+                await withPanelOpen(page);
+                await open(page, `#${ANSWER_SESSION}`, locale, withCodingPanel, 'dark');
+                await page.locator('.session-panel [data-section="changes"] .sp-action').first().click();
+                const dialog = page.locator('.sp-git-dialog');
+                const title = dialog.locator('#git-title');
+                await title.fill('');
+                await dialog.locator('.sp-picker-actions .btn-primary').click();
+                await expect(title).toBeFocused();
+                await expect(title).toHaveAttribute('aria-invalid', 'true');
+                const line = dialog.locator('#git-title-need');
+                await expect(line).toHaveText(locale === 'ar' ? 'أضف عنوانًا أولًا.' : 'Add a title first.');
+                await expectReasonLine(line, dialog, width);
+                await shot(page, `silent-taps-1225/commit-no-title-${locale}-${width}`);
+            });
+
+            test('Reset chat model when nothing is customized', async ({ page }) => {
+                await openModelPage(page, locale, { theme: 'dark' });
+                const card = page.locator('.run-mode-card[data-run-mode="local"]');
+                await card.locator('.run-mode-card-actions .btn-secondary').last().click();
+                const line = card.locator('.tap-reason');
+                await expect(line).toHaveText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
+                await expectReasonLine(line, card, width);
+                await shot(page, `silent-taps-1225/reset-default-${locale}-${width}`);
+                await expect(line).toBeHidden({ timeout: 7000 });
+            });
+
+            test('Edit on a hidden memory reveals it and opens the editor', async ({ page }) => {
+                await openMemory(page, locale, {}, 'dark');
+                await memoryTab(page, /Advanced|متقدم/);
+                const row = page.locator('.mem-knowledge-table tbody tr').filter({ has: page.locator('.mem-about-link') }).first();
+                await expect(row).toBeVisible();
+                await row.locator('.mem-row-action-btn').first().click();
+                const form = page.locator('.mem-inline-form');
+                await expect(form).toBeVisible();
+                await expect(form.locator('textarea')).toHaveValue('Bank PIN hint');
+                await expect(row.locator('.mem-about-link')).toHaveCount(0);
+                await form.scrollIntoViewIfNeeded();
+                await insideScreen(form, width);
+                await shot(page, `silent-taps-1225/edit-hidden-memory-${locale}-${width}`);
+            });
+        });
+    }
+}

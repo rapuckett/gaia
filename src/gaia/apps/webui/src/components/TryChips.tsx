@@ -66,8 +66,8 @@ export function TryChips({ cards = [], onPick, disabled, pending = false }: TryC
                         className="try-chip"
                         title={`${note}\n${prompt}`}
                         aria-label={`${title}: ${prompt}`}
-                        onClick={() => onPick(rawPrompt)}
-                        disabled={disabled}
+                        onClick={() => { if (!disabled) onPick(rawPrompt); }}
+                        aria-disabled={disabled || undefined}
                     >
                         <Icon size={14} aria-hidden="true" />
                         {title}
@@ -85,8 +85,8 @@ export function TryChips({ cards = [], onPick, disabled, pending = false }: TryC
                         className="try-chip"
                         title={prompt}
                         aria-label={`${label}: ${prompt}`}
-                        onClick={() => onPick(prompt)}
-                        disabled={disabled}
+                        onClick={() => { if (!disabled) onPick(prompt); }}
+                        aria-disabled={disabled || undefined}
                     >
                         <Icon size={14} aria-hidden="true" />
                         {label}

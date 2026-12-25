@@ -72,13 +72,18 @@
     font-size: 12.5px;
 }
 
-.try-chip:hover:not(:disabled) {
+.try-chip:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
 }
 
 .try-chip:disabled {
     opacity: 0.6;
+}
+
+/* The first message is on its way: taps do nothing, and the chip shows it without dimming. */
+.try-chip[aria-disabled="true"] {
+    cursor: progress;
 }
 
 .try-chip svg {
