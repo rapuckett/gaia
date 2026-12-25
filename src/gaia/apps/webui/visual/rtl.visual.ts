@@ -17876,7 +17876,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
 
 // "Keep for every chat" says how long a yes lasts, so no box around it may cut it.
 for (const locale of ['en', 'de', 'ar'] as const) {
-    test(`the approval card's "Keep for every chat" label is never clipped at 320 (${locale})`, async ({ page }) => {
+    test(`the approval card's "Keep for every chat" label clips nothing in its own box at 320, gloss on its own line in ar (${locale})`, async ({ page }) => {
         const c = LONG_ALWAYS_CASES[1];
         await page.setViewportSize({ width: 320, height: 800 });
         await page.addInitScript(streamThenWait, [{
