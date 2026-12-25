@@ -338,6 +338,17 @@
 .notification-action-allow:hover {
   background: var(--action-fill-hover);
 }
+/* An early click, held back until the row is still: pressed, as on the approval card. */
+.notification-action-allow.is-pressed {
+  background: var(--action-fill-hover);
+  transform: translateY(1px);
+}
+
+.notification-arming-wait p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 
 .notification-action-open,
 .notification-action-deny {
