@@ -402,9 +402,11 @@
     display: flex;
     min-inline-size: 0;
     animation: none;
+    --cut-head: none;
 }
 .doc-card-name-head {
     min-inline-size: 0;
+    max-inline-size: var(--cut-head);
     overflow: hidden;
     text-overflow: ellipsis;
 }
