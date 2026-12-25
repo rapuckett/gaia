@@ -17,6 +17,7 @@ import { Notice, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AddCloudProvider, SeedAddProvider } from './settings/panes/model/AddCloudProvider';
+import { CloudPrices } from './settings/panes/model/CloudPrices';
 import { ProviderKey } from './settings/panes/model/ProviderKey';
 import type { SetupStepContext } from './setup/SetupScreen';
 import { KeyScreen } from './setup/steps/KeyScreen';
@@ -113,5 +114,16 @@ describeNative('a key the provider refuses', () => {
         await fireEvent.press(screen.getByLabelText(german('setup.key.connect')));
         expect(await rejectedInGerman()).toBeTruthy();
         expect(boxColor('key-refused')).toBe(boxColor('amber'));
+    });
+});
+
+describeNative('the price list’s source line', () => {
+    it('is worded in the person’s language, with the date checked', async () => {
+        const client = createFakeClient({
+            cloudPrices: { fireworks: { provider: 'fireworks', source: 'Fireworks list prices, checked 2026-12-01', note: null, models: [{ model: 'fireworks.kimi', name: 'Kimi', rank: 1, note: null, price: null }] } as never },
+        });
+        await render(<CloudPrices provider="fireworks" />, { wrapper: shell(client) });
+        expect(await screen.findByText(/^Listenpreis von Fireworks, geprüft am .*2026/)).toBeTruthy();
+        expect(screen.queryByText(/list prices, checked/)).toBeNull();
     });
 });
