@@ -234,6 +234,12 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
             if (!present(p.days)) return missing('days');
             return { what: ref(pluralKey('settings.devices.change.memoryPruned', removed), { count: markLtr(String(removed)), days: val('days') }) };
         }
+        case 'turnUndone':
+        case 'chatUndone': {
+            const files = p.files;
+            if (typeof files !== 'number' || !Number.isFinite(files)) return missing('files');
+            return { what: ref(pluralKey(c.kind === 'turnUndone' ? 'settings.devices.change.turnUndone' : 'settings.devices.change.chatUndone', files), { files: markLtr(String(files)) }) };
+        }
         case 'deviceRemoved':
             return present(p.device)
                 ? { what: ref('settings.devices.change.deviceRemoved', { device: val('device') }) }

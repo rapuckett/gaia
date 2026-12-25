@@ -9,6 +9,7 @@ import { pluralKey, type PluralKey, type Say } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { announceUndo } from '../utils/undoEvents';
 import { undoneText } from '../utils/undoneText';
+import { isUndoFixable, requestErrorText, undoRefusalRef } from '../utils/requestErrors';
 import { groupUntracked, untrackedChip, untrackedWarning } from '../utils/untrackedWork';
 import { ChangesReview } from './ChangesReview';
 import { QuietNote } from './QuietNote';
@@ -31,7 +32,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
     // A turn that changed no files has no record.
     const unrecorded = !turn || (turn.files.length === 0 && !turn.incomplete);
     const [phase, setPhase] = useState<Phase>('idle');
-    const [message, setMessage] = useState<{ text: string; detail?: string } | null>(null);
+    const [message, setMessage] = useState<{ text: string; detail?: string; fixable?: boolean } | null>(null);
     const [reviewing, setReviewing] = useState(false);
 
     const undo = useCallback(async (force: boolean) => {
@@ -45,6 +46,12 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
             announceUndo(sessionId);
             await refresh();
         } catch (err) {
+            const refusal = undoRefusalRef(err);
+            if (refusal) {
+                setMessage({ text: requestErrorText(err, t), fixable: isUndoFixable(err) });
+                setPhase('idle');
+                return;
+            }
             const conflict = err instanceof api.ApiError && err.reason === 'conflict';
             setMessage({
                 text: t(conflict ? 'mobileApp.changes.undoTurnConflict' : 'turnChanges.undoFailed'),
@@ -140,7 +147,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                 </div>
             )}
             {message && (
-                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : phase === 'conflict' ? ' is-warning' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
+                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : phase === 'conflict' || message.fixable ? ' is-warning' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
                     {message.text}
                     {phase === 'conflict' && (
                         <span className="turn-changes-confirm">

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../services/api';
-import { isKeyRefusal, requestErrorParam, requestErrorText } from '../requestErrors';
+import { isKeyRefusal, isUndoFixable, requestErrorParam, requestErrorText } from '../requestErrors';
 
 describe('requestErrorText', () => {
     it('maps the CLI-only Local only remedy to the Agent UI Settings guidance', () => {
@@ -47,5 +47,24 @@ describe('requestErrorText', () => {
         expect(isKeyRefusal(new ApiError(connect, 422, connect, null))).toBe(true);
         expect(isKeyRefusal(new ApiError('Server error', 500, 'Server error', null))).toBe(false);
         expect(isKeyRefusal(new TypeError('Failed to fetch'))).toBe(false);
+    });
+});
+
+describe('undo refusals', () => {
+    it.each([
+        [403, 'undo_outside_folders', 'changes.undoOutsideFolders', true],
+        [403, 'undo_force_on_pc', 'changes.undoForceOnPc', true],
+        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', false],
+    ] as const)('maps %i %s to %s', (status, reason, key, fixable) => {
+        const error = new ApiError('raw', status, 'raw', reason);
+        expect(requestErrorParam(error)).toEqual({ ref: key });
+        expect(requestErrorText(error)).not.toBe('raw');
+        expect(isUndoFixable(error)).toBe(fixable);
+    });
+
+    it('leaves a conflict to its own handling', () => {
+        const error = new ApiError('raw', 409, 'raw', 'conflict');
+        expect(isUndoFixable(error)).toBe(false);
+        expect(requestErrorParam(error)).toBe('raw');
     });
 });
