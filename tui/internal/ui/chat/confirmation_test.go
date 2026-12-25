@@ -65,6 +65,28 @@ func TestNeedsConfirmationPutsUpTheModal(t *testing.T) {
 	}
 }
 
+// A card the agent stopped waiting on comes down; one it still waits on stays.
+func TestAClosedRequestTakesItsCardDown(t *testing.T) {
+	m, c := liveModel(t)
+	m.streaming = true
+	m = feed(t, m, gatedShellCall())
+
+	m = feed(t, m, event.CanonicalStatusEvent{Type: "status", Message: "other", ClosesRequest: "cid-0"})
+	if m.confirmation == nil {
+		t.Fatal("another request's close took this card down")
+	}
+	m = feed(t, m, event.CanonicalStatusEvent{Type: "status", Message: "GAIA stopped waiting", ClosesRequest: "cid-1"})
+	if m.confirmation != nil {
+		t.Fatal("the card outlived the request it answers")
+	}
+	if len(c.decisions) != 0 {
+		t.Errorf("closing the card sent an answer: %v", c.decisions)
+	}
+	if !m.streaming {
+		t.Error("closing a card must not end the turn")
+	}
+}
+
 // A key that is not an answer never resolves the prompt — and it is not thrown
 // away either: it was typed for the composer, so that is where it goes.
 func TestKeysThatAreNotAnAnswerTypeIntoTheComposer(t *testing.T) {

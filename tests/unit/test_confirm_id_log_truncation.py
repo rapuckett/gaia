@@ -4,9 +4,8 @@
 """A dropped tool decision logs only a short prefix of each approval id."""
 
 import logging
-import threading
 
-from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.sse_handler import SSEOutputHandler, _Prompt
 
 LIVE_ID = "live0123-4567-89ab-cdef-0123456789ab"
 STALE_ID = "stale987-6543-21fe-dcba-9876543210fe"
@@ -14,11 +13,8 @@ STALE_ID = "stale987-6543-21fe-dcba-9876543210fe"
 
 def _waiting_handler():
     handler = SSEOutputHandler()
-    with handler._confirm_lock:
-        handler._confirm_id = LIVE_ID
-        handler._confirm_event = threading.Event()
-        handler._confirm_tool = "write_file"
-        handler._confirm_args = {}
+    handler._prompt = _Prompt("write_file", {}, False, False)
+    handler._prompt.confirm_id = LIVE_ID
     return handler
 
 

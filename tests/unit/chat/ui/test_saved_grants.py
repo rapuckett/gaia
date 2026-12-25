@@ -406,7 +406,7 @@ class TestConfirmEverywhere:
         resp = _everywhere(client, live_prompt, live_prompt.ask(UNSCOPED_CALL))
         assert resp.status_code == 409
         assert saved_grants.saved() == []
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_a_stale_click_saves_nothing(self, client, live_prompt):
         live_prompt.ask()
@@ -477,7 +477,7 @@ class TestConfirmEverywhere:
         assert resp.status_code == 409
         assert "once" in resp.json()["detail"]
         assert saved_grants.saved() == []
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_without_the_prompts_id_it_is_refused_and_answers_nothing(
         self, client, live_prompt
@@ -487,7 +487,7 @@ class TestConfirmEverywhere:
         assert resp.status_code == 422
         assert resp.json()["detail"]["code"] == "approval_needs_id"
         assert saved_grants.saved() == []
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_mobile_access_cannot_save_for_every_chat(self, client, live_prompt):
         confirm_id = live_prompt.ask()
@@ -504,7 +504,7 @@ class TestConfirmEverywhere:
         )
         assert resp.status_code == 403
         assert saved_grants.saved() == []
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_a_save_that_fails_answers_nothing(self, client, live_prompt, monkeypatch):
         def broken(*_a, **_k):
@@ -515,7 +515,7 @@ class TestConfirmEverywhere:
         assert resp.status_code == 500
         assert "disk full" in resp.json()["detail"]
         assert "nothing was answered" in resp.json()["detail"]
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
 
 class TestConfirmEverywhereRelayed:

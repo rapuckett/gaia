@@ -312,7 +312,7 @@ class TestConfirmTool:
         )
         assert resp.status_code == 409
         assert "allow once or deny" in resp.json()["detail"]
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
         assert permissions.for_session(live_prompt.session_id).grants() == []
 
     def test_deny_with_always_grants_nothing(self, client, live_prompt):
@@ -353,7 +353,7 @@ class TestConfirmTool:
         )
         assert resp.status_code == 409
         assert "no longer waiting" in resp.json()["detail"]
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_stale_always_does_not_grant_the_newer_prompt(self, client, live_prompt):
         """A late "always" click must not grant whatever prompt replaced it."""
@@ -370,7 +370,7 @@ class TestConfirmTool:
         assert resp.status_code == 409
         assert permissions.for_session(live_prompt.session_id).grants() == []
         assert SCOPED_KEY not in live_prompt.handler.session_grants()
-        assert not live_prompt.handler._confirm_event.is_set()
+        assert live_prompt.handler.waiting_prompt() is not None
 
     def test_always_on_a_prompt_that_expired_meanwhile_grants_nothing(
         self, client, live_prompt, monkeypatch

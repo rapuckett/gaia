@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,6 +32,7 @@ from gaia.agents.base.console import (
     terminal_is_interactive,
 )
 from gaia.agents.base.tools import tool
+from gaia.tool_cancellation import set_tool_cancel_event
 
 REPO_SRC = Path(__file__).resolve().parents[3] / "src"
 
@@ -926,3 +928,31 @@ class TestTerminalCardShowsHiddenCharacters:
             "\u0645\u0644\u0641.txt",
         ):
             assert name in format_confirmation_args({"file_path": name})
+
+
+class TestAToolTheAgentGaveUpOn:
+    """On a terminal too, it asks nothing and a late answer allows nothing."""
+
+    @pytest.fixture
+    def gave_up(self):
+        event = threading.Event()
+        set_tool_cancel_event(event)
+        yield event
+        set_tool_cancel_event(None)
+
+    def test_it_is_not_asked_about(self, tty, monkeypatch, gave_up):
+        prompts = _answer(monkeypatch, "y")
+        gave_up.set()
+        assert AgentConsole().confirm_tool_execution("send_now", {}) is False
+        assert prompts == []
+
+    def test_an_always_typed_too_late_grants_nothing(self, tty, monkeypatch, gave_up):
+        def late(_prompt=""):
+            gave_up.set()
+            return "a"
+
+        monkeypatch.setattr("builtins.input", late)
+        console = AgentConsole()
+        args = {"path": "a.py"}
+        assert console.confirm_tool_execution("write_file", args) is False
+        assert console.session_grants() == set()

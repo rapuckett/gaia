@@ -44,6 +44,7 @@ type modelSwitchRecorder interface {
 func (m ChatModel) handleCanonicalEvent(evt interface{}) (ChatModel, tea.Cmd, bool) {
 	switch e := evt.(type) {
 	case event.CanonicalStatusEvent:
+		m.closeRequest(e.ClosesRequest)
 		if e.RetractsAnswer {
 			// Not narration: dropped, so the next tool call never files it as a note.
 			m.buffer = ""
@@ -509,6 +510,25 @@ func (m *ChatModel) resolveConfirmationOnTurnEnd() {
 		m.recordApproval(m.confirmation.Action(), "denied — the run ended first", false)
 	}
 	m.confirmation = nil
+}
+
+// closeRequest takes down the card or question with this id: the agent stopped
+// waiting on it, so an answer could no longer change anything.
+func (m *ChatModel) closeRequest(id string) {
+	if id == "" {
+		return
+	}
+	if m.confirmation != nil && m.confirmation.ConfirmID() == id {
+		if m.confirmation.Pending() {
+			m.recordApproval(m.confirmation.Action(), "denied — GAIA stopped waiting", false)
+		}
+		m.confirmation = nil
+		m.markDirty()
+	}
+	if m.question != nil && m.question.RequestID() == id {
+		m.question = nil
+		m.markDirty()
+	}
 }
 
 // canRespondToPermission reports whether this transport can carry a decision

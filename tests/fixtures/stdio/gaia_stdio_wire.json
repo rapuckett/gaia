@@ -48,6 +48,7 @@
       "history_cut_extension": ["history_cut"],
       "plan_extension": ["plan"],
       "retracts_answer_extension": ["retracts_answer"],
+      "closes_request_extension": ["closes_request"],
       "event_inbox_extension": ["event_inbox"],
       "reply_styles_extension": ["reply_styles"]
     },

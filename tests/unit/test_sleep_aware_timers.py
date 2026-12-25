@@ -302,7 +302,8 @@ def test_a_sleep_during_a_prompt_does_not_hide_a_hung_tool(pc):
     screen would come off the limit twice, and the tool would hang unnoticed
     for that long after the answer.
     """
-    from gaia.agents.base.agent import _TOOL_USER_WAIT, Agent, ToolExecutionTimeout
+    from gaia.agents.base.agent import Agent, ToolExecutionTimeout
+    from gaia.tool_cancellation import TOOL_USER_WAIT
 
     class _Host:
         def _bounded_tool_timeout(self, _name, _args):
@@ -311,7 +312,7 @@ def test_a_sleep_during_a_prompt_does_not_hide_a_hung_tool(pc):
     asked, answered, release = threading.Event(), threading.Event(), threading.Event()
 
     def asks_then_hangs():
-        wait = _TOOL_USER_WAIT.get()
+        wait = TOOL_USER_WAIT.get()
         wait.begin()
         asked.set()
         assert answered.wait(10)
