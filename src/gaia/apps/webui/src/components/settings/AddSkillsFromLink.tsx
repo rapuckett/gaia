@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { isMessageKey, ref } from '../../i18n/registry';
@@ -11,6 +11,7 @@ import { useAnnounce } from '../LiveAnnouncer';
 import { requestErrorText } from '../../utils/requestErrors';
 import { SkillDescription } from './SkillDescription';
 import { Presence } from '../motion';
+import { MarkedText, markLtr } from '../MarkedText';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { FeaturedLibrary, LinkAddResult, LinkPreview, LinkSkill } from '../../types';
 
@@ -189,7 +190,12 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                             <p><bdi>{preview.warning}</bdi></p>
                         </details>
                         <div className="skill-link-head">
-                            <span>{t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}</span>
+                            <span className="skill-link-found">
+                                <MarkedText
+                                    text={t('settings.skills.link.found', { n: preview.skills.length, source: markLtr(preview.source) })}
+                                    piece={(part) => part.split(/(?<=\/)/).map((seg, i) => <Fragment key={i}>{i > 0 && <wbr />}{seg}</Fragment>)}
+                                />
+                            </span>
                             {selectable.length > 1 && (
                                 <button
                                     type="button"
