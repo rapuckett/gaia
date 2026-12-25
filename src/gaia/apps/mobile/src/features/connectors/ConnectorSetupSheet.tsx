@@ -17,6 +17,7 @@ import { Check, ExternalLink } from '@/ui/icons';
 import { canSaveSetup, connectorDescription, fieldHelp, fieldLabel, setupFields, setupPayload, setupProblem, type SetupField, type SetupForm } from './connectorList';
 import { ConnectorGuide } from './ConnectorGuide';
 import { OAuthClientLine } from './OAuthClientLine';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const SAVED_MS = 2200;
 /** Stands in for a secret the PC already holds; the secret itself never comes back. */
@@ -80,6 +81,7 @@ function SetupBody({
     clearRef: MutableRefObject<(() => void) | null>;
     onSaved: () => void;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const configure = useConfigureConnector();
     const [values, setValues] = useState<Record<string, string>>(() =>
@@ -205,7 +207,7 @@ function SetupBody({
             {problem ? <Presence show kind="height"><Notice tone="danger" message={problem} /></Presence> : null}
             {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
             {pcOnly ? <PcOnlyNotice testID="connector-setup-pc-only" /> : null}
-            <Button
+            <Button locked={pc}
                 variant="primary"
                 full
                 wrap
@@ -255,9 +257,10 @@ function SetupInput({
     onChangeText: (text: string) => void;
     testID: string;
 }) {
+    const pc = useNeedsPc();
     return (
         <Stack gap="xs">
-            <TextField
+            <TextField locked={pc}
                 label={label}
                 value={value}
                 onChangeText={onChangeText}

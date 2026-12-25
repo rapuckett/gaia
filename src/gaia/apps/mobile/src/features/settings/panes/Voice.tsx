@@ -6,7 +6,7 @@ import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
 import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Select, Stack, Switch, Text, Presence } from '@/ui';
 
@@ -17,18 +17,21 @@ import { PhoneVoices } from './voice/PhoneVoices';
 import { useSpeech } from '@/features/voice/speech';
 import { AutoSend, SpeechRecognition, TalkBack } from './voice/SpeechRecognition';
 import { TurnTaking } from './voice/TurnTaking';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Settings › Models › Voice: this phone's own speech recognition and voices, how replies are read aloud, and how voice mode takes turns. */
 export default function Voice() {
+    const pc = useNeedsPc();
     const t = useT();
     const { speech } = useSpeech();
     const settings = useVoiceSettings();
     const update = useUpdateVoiceSettings();
     const saving = update.isPending;
     const data = settings.data;
+    const readError = useReadError(settings.error);
 
     const save = (change: VoiceSettingsUpdate) => update.mutate(change);
-    const loadFailure = settings.error ? plainFailure(t, 'voice.settings.loadFailed', {}, settings.error, 'reason') : null;
+    const loadFailure = readError ? plainFailure(t, 'voice.settings.loadFailed', {}, readError, 'reason') : null;
     const failure = update.error && !isPcRefusal(update.error) ? plainFailure(t, 'voice.settings.saveFailed', {}, update.error, 'reason') : null;
 
     return (
@@ -64,7 +67,7 @@ export default function Voice() {
                             <TurnTaking />
                         </Card>
                         <Card>
-                            <Select
+                            <Select locked={pc}
                                 label={t('voice.settings.silence')}
                                 value={String(data.silence_ms ?? 700)}
                                 options={(SILENCE_STEPS.includes(data.silence_ms ?? 700) ? SILENCE_STEPS : [...SILENCE_STEPS, data.silence_ms as number].sort((a, b) => a - b)).map((ms) => ({
@@ -78,10 +81,10 @@ export default function Voice() {
                         </Card>
                         <Card>
                             <Stack gap="md">
-                                <Switch label={t('voice.settings.statusUpdates')} value={!!data.status_updates} disabled={saving} onValueChange={(status_updates) => save({ status_updates })} testID="voice-status-updates" />
-                                <Switch label={t('voice.settings.captions')} value={!!data.captions} disabled={saving} onValueChange={(captions) => save({ captions })} testID="voice-captions" />
-                                <Switch label={t('voice.settings.wakeWord')} value={!!data.wake_word} disabled={saving} onValueChange={(wake_word) => save({ wake_word })} testID="voice-wake-word" />
-                                <Switch label={t('voice.settings.chime')} value={!!data.chime} disabled={saving} onValueChange={(chime) => save({ chime })} testID="voice-chime" />
+                                <Switch locked={pc} label={t('voice.settings.statusUpdates')} value={!!data.status_updates} disabled={saving} onValueChange={(status_updates) => save({ status_updates })} testID="voice-status-updates" />
+                                <Switch locked={pc} label={t('voice.settings.captions')} value={!!data.captions} disabled={saving} onValueChange={(captions) => save({ captions })} testID="voice-captions" />
+                                <Switch locked={pc} label={t('voice.settings.wakeWord')} value={!!data.wake_word} disabled={saving} onValueChange={(wake_word) => save({ wake_word })} testID="voice-wake-word" />
+                                <Switch locked={pc} label={t('voice.settings.chime')} value={!!data.chime} disabled={saving} onValueChange={(chime) => save({ chime })} testID="voice-chime" />
                             </Stack>
                         </Card>
                     </Group>

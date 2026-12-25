@@ -17,7 +17,8 @@ jest.mock('./header', () => ({ ChatHeader: () => null }));
 
 const t = translator('en');
 const NEXT_STATUS_MS = 31_000;
-const waits = () => screen.queryAllByText(t('queue.starting'));
+/** The cards that wait, under the one line that says so. */
+const waits = () => (screen.queryByText(t('queue.starting')) ? screen.getAllByTestId(/^queued-remove-/) : []);
 const sent = (pc: FakePc) => pc.client.sent.map((s) => s.message);
 const rowAction = (key: 'queue.editAria' | 'queue.removeAria' | 'queue.sendAgainAria', text: string) => screen.getByLabelText(t(key, { text }));
 

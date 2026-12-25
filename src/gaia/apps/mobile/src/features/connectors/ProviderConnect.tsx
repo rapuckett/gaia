@@ -14,6 +14,7 @@ import { BrowserSignInWaiting, browserSignInNotice } from './BrowserSignInBlock'
 import { useBrowserSignIn, useBrowserSignInAvailable } from './browserSignIn';
 import { GOOGLE_CONNECTOR_ID } from './connectorList';
 import { DeviceCodeBlock, signInEndedNotice } from './DeviceCodeSignIn';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export interface ProviderConnectProps {
     connectorId: string;
@@ -50,12 +51,13 @@ export function ProviderConnect(props: ProviderConnectProps) {
 }
 
 function PcOnlyConnect({ connectorId, label, accessibilityLabel, testID, compact }: ProviderConnectProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [shown, setShown] = useState(false);
     return (
         <Stack gap="sm">
             <Stack align="start">
-                <Button size="sm" variant="secondary" icon={ExternalLink} wrap={!compact} label={label} accessibilityLabel={accessibilityLabel} onPress={() => setShown(true)} testID={testID ?? `connect-${connectorId}`} />
+                <Button locked={pc} size="sm" variant="secondary" icon={ExternalLink} wrap={!compact} label={label} accessibilityLabel={accessibilityLabel} onPress={() => setShown(true)} testID={testID ?? `connect-${connectorId}`} />
             </Stack>
             {shown ? <Notice tone="info" role="status" message={t('mobileApp.connectCard.onPc')} /> : null}
         </Stack>
@@ -63,6 +65,7 @@ function PcOnlyConnect({ connectorId, label, accessibilityLabel, testID, compact
 }
 
 function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, onCancelled, target, accessibilityLabel, testID, compact }: ProviderConnectProps & { row: ConnectorRow }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { signIn, startFor, cancel } = useDeviceSignIn(row, scopes);
     const [tried, setTried] = useState(false);
@@ -75,7 +78,7 @@ function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onS
     return (
         <Stack gap="sm">
             <Stack align="start">
-                <Button
+                <Button locked={pc}
                     size="sm"
                     variant="secondary"
                     icon={ExternalLink}
@@ -99,6 +102,7 @@ function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onS
 }
 
 function BrowserConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, onCancelled, target, accessibilityLabel, testID, secondary, compact }: ProviderConnectProps & { row: ConnectorRow }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { signIn, startFor, cancel } = useBrowserSignIn(row, scopes);
     const [tried, setTried] = useState(false);
@@ -114,7 +118,7 @@ function BrowserConnect({ connectorId, row, label, againLabel, scopes, onEnded, 
     return (
         <Stack gap="sm">
             <Stack align="start">
-                <Button
+                <Button locked={pc}
                     size="sm"
                     variant="secondary"
                     icon={ExternalLink}

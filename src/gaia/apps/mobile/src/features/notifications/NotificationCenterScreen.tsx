@@ -11,7 +11,7 @@ import type { GaiaNotification, NotificationType } from '@webui/types/agent';
 
 import { useConfirmTool } from '@/data';
 import { useApprovalArm } from '@/features/chat/permission/useApprovalArm';
-import { describeHttpFailure, useDirection, useLocaleCode, useT } from '@/i18n/useT';
+import { describeHttpFailure, useDirection, useLocaleCode, useT, timeWords } from '@/i18n/useT';
 import { GaiaApiError } from '@/api/errors';
 import { TOOL_CONFIRM_TIMEOUT_MS } from '@/api/constants';
 import { useChatStreamStore, useResolvedPrompt } from '@/state/chatStreams';
@@ -200,7 +200,7 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
     const { colors } = useTheme();
     const meta = (
         <Row gap="xs">
-            <Text role="caption" tone="muted">{relativeTime(n.timestamp, now, t, locale)}</Text>
+            <Text role="caption" tone="muted">{relativeTime(n.timestamp, now, timeWords(t), locale)}</Text>
             {n.read ? null : <View testID={`ntf-unread-${n.id}`} accessible={false} importantForAccessibility="no" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accentSolid }} />}
         </Row>
     );

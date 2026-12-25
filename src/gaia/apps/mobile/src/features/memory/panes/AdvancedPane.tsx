@@ -3,8 +3,10 @@
 
 import { useMemorySettings, useMemoryStats } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
+import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
+import { useWaitsForPc } from '@/state/pcReach';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { EmptyState, ErrorState, LoadingState, Stack } from '@/ui';
+import { EmptyState, ErrorState, LoadingState, Stack, Swap } from '@/ui';
 import { Brain } from '@/ui/icons';
 
 import { AdvancedBody } from '../advanced/AdvancedBody';
@@ -20,6 +22,9 @@ export function AdvancedPane({ notify, onOpenChat }: MemoryPaneProps) {
 
     const failed = (stats.isError && !stats.data) || (settings.isError && !settings.data);
     const loading = !failed && (!stats.data || !settings.data);
+    const readError = useReadError(stats.error ?? settings.error);
+    const away = useWaitsForPc();
+    const waiting = away && (!stats.data || !settings.data) && (!failed || !readError);
     const failure = describeHttpFailure(stats.error ?? settings.error, t);
     const retry = () => {
         if (stats.isError) void stats.refetch();
@@ -29,24 +34,28 @@ export function AdvancedPane({ notify, onOpenChat }: MemoryPaneProps) {
     return (
         <Stack flex={1}>
             <CoveragePill />
-            {loading ? (
-                <LoadingState title={t('mem.loadingData')} />
-            ) : failed && isPcRefusal(stats.error ?? settings.error) ? (
-                <Stack paddingX="lg" paddingY="md">
-                    <PcOnlyNotice testID="memory-advanced-pc-only" />
-                </Stack>
-            ) : failed ? (
-                <ErrorState
-                    title={t('mem.loadFailed')}
-                    message={failure.text}
-                    detail={failure.detail}
-                    action={{ label: t('mem.retry'), onPress: retry }}
-                />
-            ) : settings.data && !settings.data.memory_enabled ? (
-                <EmptyState icon={Brain} title={t('mem.offAdvanced')} />
-            ) : (
-                stats.data ? <AdvancedBody stats={stats.data} notify={notify} onOpenChat={onOpenChat} /> : null
-            )}
+            <Swap keyed={waiting} style={{ flex: 1 }}>
+                {waiting ? (
+                    <WaitsForPc />
+                ) : loading ? (
+                    <LoadingState title={t('mem.loadingData')} />
+                ) : failed && isPcRefusal(stats.error ?? settings.error) ? (
+                    <Stack paddingX="lg" paddingY="md">
+                        <PcOnlyNotice testID="memory-advanced-pc-only" />
+                    </Stack>
+                ) : failed ? (
+                    <ErrorState
+                        title={t('mem.loadFailed')}
+                        message={failure.text}
+                        detail={failure.detail}
+                        action={{ label: t('mem.retry'), onPress: retry }}
+                    />
+                ) : settings.data && !settings.data.memory_enabled ? (
+                    <EmptyState icon={Brain} title={t('mem.offAdvanced')} />
+                ) : (
+                    stats.data ? <AdvancedBody stats={stats.data} notify={notify} onOpenChat={onOpenChat} /> : null
+                )}
+            </Swap>
             {!loading && !failed && settings.data ? (
                 <Stack paddingX="lg" paddingY="md">
                     <MemoryAdmin settings={settings.data} notify={notify} />

@@ -20,6 +20,7 @@ import { useT } from '@/i18n/useT';
 import { SetupGate } from '@/features/setup/SetupGate';
 import { IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { useLocaleStore } from '@/state/locale';
 import { setNotificationFilter, useNotificationStore } from '@/state/notifications';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider } from '@/ui';
 
@@ -127,9 +128,16 @@ function NotificationsView({ found }: { found: NotificationScene }) {
     );
 }
 
-/** The notification center, connection banners, setup-gate notice and alert settings on a fake PC; `?state=<name>` (see NOTIFICATION_SCENES). */
+/** The notification center, connection banners, setup-gate notice and alert settings on a fake PC; `?state=<name>` (see NOTIFICATION_SCENES), `&lang=ar` for another language. */
 export default function NotificationsGalleryRoute() {
-    const { state = 'mixed' } = useLocalSearchParams<{ state?: string }>();
+    const { state = 'mixed', lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
+    const locale = useLocaleStore((s) => s.locale);
+    useEffect(() => {
+        if (!lang || !devGalleryEnabled()) return;
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale: lang });
+        return () => useLocaleStore.setState({ locale: before });
+    }, [lang]);
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     const found = NOTIFICATION_SCENES[state];
     if (!found) {
@@ -144,5 +152,5 @@ export default function NotificationsGalleryRoute() {
             </UIProvider>
         );
     }
-    return <KeyedScene sceneKey={state} scene={NotificationsView} props={{ found }} />;
+    return <KeyedScene sceneKey={`${state}|${locale ?? ''}`} scene={NotificationsView} props={{ found }} />;
 }

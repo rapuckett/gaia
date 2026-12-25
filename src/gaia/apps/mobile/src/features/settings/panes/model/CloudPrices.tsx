@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCloudPrices } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Divider, Notice, Stack, Text } from '@/ui';
 
@@ -13,11 +13,12 @@ import { priceText } from './modelText';
 export function CloudPrices({ provider }: { provider: string }) {
     const t = useT();
     const prices = useCloudPrices(provider, true);
+    const readError = useReadError(prices.error);
     const list = prices.data;
 
-    if (isPcRefusal(prices.error)) return <PcOnlyNotice testID="prices-pc-only" />;
-    if (prices.error) {
-        const { text, detail } = plainFailure(t, 'settings.price.loadFailed', {}, prices.error, 'reason');
+    if (isPcRefusal(readError)) return <PcOnlyNotice testID="prices-pc-only" />;
+    if (readError) {
+        const { text, detail } = plainFailure(t, 'settings.price.loadFailed', {}, readError, 'reason');
         return <Notice tone="danger" message={text} detail={detail} />;
     }
     if (!list) {

@@ -10,6 +10,7 @@ import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Tone } from '../theme/tone';
 import { Icon } from './Icon';
+import { LockBox, LockReason, useLockable, type Locked } from './locked';
 import { Pressable } from './Pressable';
 
 export interface SmallButtonProps {
@@ -20,12 +21,14 @@ export interface SmallButtonProps {
     /** `danger` is the desktop's tan outlined button; `accent` is its filled "New" button; `plain` is `.btn-secondary` and `primary` is `.btn-primary`. */
     variant?: 'default' | 'danger' | 'accent' | 'plain' | 'primary';
     disabled?: boolean;
+    locked?: Locked;
     onPress: () => void;
     testID?: string;
 }
 
 /** The desktop's compact action button (`.btn-sm`): a small bordered button inside a 44 pt touch target. */
-export function SmallButton({ label, accessibilityLabel, icon, variant = 'default', disabled, onPress, testID }: SmallButtonProps) {
+export function SmallButton({ label, accessibilityLabel, icon, variant = 'default', disabled, locked, onPress, testID }: SmallButtonProps) {
+    const lock = useLockable(locked);
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
     const accent = variant === 'accent' || variant === 'plain' || variant === 'primary';
@@ -33,9 +36,13 @@ export function SmallButton({ label, accessibilityLabel, icon, variant = 'defaul
     return (
         // Never wider than its row: a long label wraps inside the button instead of running off the screen.
         <View style={{ maxWidth: '100%' }}>
+            <LockBox locked={locked}>
             <Pressable
-                onPress={onPress}
-                disabled={disabled}
+                onPress={lock.held ? () => lock.press() : onPress}
+                disabled={disabled && !lock.away}
+                locked={lock.held}
+                dimmed={lock.away ? false : disabled || lock.held}
+                accessibilityHint={lock.held ? locked?.reason : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}
                 minSize={44}
                 shape={{ radius: accent ? radius.md : radius.sm, hug: true }}
@@ -60,6 +67,8 @@ export function SmallButton({ label, accessibilityLabel, icon, variant = 'defaul
                     </Row>
                 </View>
             </Pressable>
+            </LockBox>
+            <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>
     );
 }

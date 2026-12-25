@@ -17,6 +17,7 @@ import type { MemoryPaneProps } from '../tabs';
 import { parseWhen, whenText } from './whenInput';
 import { ContentText } from '../ContentText';
 import { SensitiveReveal, sensitiveName } from '../SensitiveReveal';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** A translator whose lookups are one language half of a `t.compose`, so a date inside them stays in that half. */
 function sayAs(say: Say, code: string): Translate {
@@ -49,6 +50,7 @@ export function memoryMeta(item: AboutYouItem, t: Translate, showSource = true):
 
 /** One memory: its text (hidden when sensitive until tapped), what it came from and when, and Edit and Forget. */
 export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const edit = useEditMemory();
     const [revealed, setRevealed] = useState(false);
@@ -105,8 +107,8 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
 
     const actions: SheetAction[] = [
         { label: t('mobile.copy'), icon: Copy, disabled: hidden, onPress: copy, testID: `memory-about-copy-${item.id}` },
-        { label: t('mem.about.edit'), icon: Pencil, disabled: hidden, onPress: open, testID: `memory-about-edit-open-${item.id}` },
-        { label: t('mem.about.forget'), icon: Trash2, destructive: true, disabled: forgetting, onPress: () => onForget(item), testID: `memory-about-forget-${item.id}` },
+        { label: t('mem.about.edit'), icon: Pencil, disabled: hidden, locked: pc, onPress: open, testID: `memory-about-edit-open-${item.id}` },
+        { label: t('mem.about.forget'), icon: Trash2, destructive: true, disabled: forgetting, locked: pc, onPress: () => onForget(item), testID: `memory-about-forget-${item.id}` },
     ];
 
     return (
@@ -114,7 +116,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
             <Stack gap="sm" paddingX="lg" paddingY="md">
                 {editing ? (
                     <Stack gap="md">
-                        <TextField
+                        <TextField locked={pc}
                             value={draft}
                             onChangeText={setDraft}
                             accessibilityLabel={t('mem.about.editLabel')}
@@ -136,7 +138,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                             />
                         ) : null}
                         <Row gap="sm" wrap stack>
-                            <Button label={t.bare('mem.about.save')} accessibilityLabel={t('mem.about.save')} variant="primary" size="sm" busy={edit.isPending} onPress={save} testID={`memory-about-save-${item.id}`} />
+                            <Button locked={pc} label={t.bare('mem.about.save')} accessibilityLabel={t('mem.about.save')} variant="primary" size="sm" busy={edit.isPending} onPress={save} testID={`memory-about-save-${item.id}`} />
                             <Button label={t.bare('mem.about.cancel')} accessibilityLabel={t('mem.about.cancel')} variant="secondary" size="sm" disabled={edit.isPending} onPress={() => setEditing(false)} />
                         </Row>
                     </Stack>

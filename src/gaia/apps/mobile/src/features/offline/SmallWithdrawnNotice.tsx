@@ -25,6 +25,7 @@ export function SmallWithdrawnNotice({ manage = false }: { manage?: boolean }) {
     const name = isolate(model.name, 'ltr');
     const confirmDelete = async () => {
         const ok = await ask({
+local: true,
             title: t('mobileApp.offline.model.deleteTitle'),
             body: [t('mobileApp.offline.model.deleteBody', { size: size(bytes) })],
             confirmLabel: t('mobileApp.offline.download.delete'),

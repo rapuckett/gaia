@@ -10,6 +10,7 @@ import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 
 import { useBrowserSignIn, type BrowserSignIn } from './browserSignIn';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type Failed = Extract<BrowserSignIn, { state: 'failed' }>;
 
@@ -83,6 +84,7 @@ export function BrowserSignInWaiting({ state, name, onCancel }: { state: 'browse
 
 /** Connect for a connector whose sign-in runs in a browser (Google): the browser opens on this phone, and the PC finishes the sign-in and keeps the account. */
 export function BrowserSignInBlock({ connector }: { connector: ConnectorRow }) {
+    const pc = useNeedsPc();
     const t = useT();
     const { signIn, start, cancel } = useBrowserSignIn(connector);
     const name = connector.display_name;
@@ -94,7 +96,7 @@ export function BrowserSignInBlock({ connector }: { connector: ConnectorRow }) {
     return (
         <Stack gap="sm">
             <Row gap="sm" wrap>
-                <ChipButton
+                <ChipButton locked={pc}
                     label={t.bare('settings.key.connect')}
                     accessibilityLabel={t('settings.key.connect')}
                     variant="accent"

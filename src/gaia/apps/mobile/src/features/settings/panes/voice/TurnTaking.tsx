@@ -6,9 +6,11 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { Notice, SegmentedControl, Stack, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Hands-free or Push to talk, saved on the PC; shared by Settings › Voice and the voice screen's quick settings. */
 export function TurnTaking() {
+    const pc = useNeedsPc();
     const t = useT();
     const settings = useVoiceSettings();
     const update = useUpdateVoiceSettings();
@@ -20,7 +22,7 @@ export function TurnTaking() {
             <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">
                 {t('voice.settings.turnTaking')}
             </Text>
-            <SegmentedControl
+            <SegmentedControl locked={pc}
                 accessibilityLabel={t('voice.settings.turnTaking')}
                 options={[
                     { value: 'hands_free', label: t.bare('voice.settings.handsFree'), accessibilityLabel: t('voice.settings.handsFree') },

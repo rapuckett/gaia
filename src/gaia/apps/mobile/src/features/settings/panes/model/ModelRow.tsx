@@ -13,6 +13,7 @@ import { Check } from '@/ui/icons';
 
 import { NpuNotReady } from '../../../setup/npu/NpuNotReady';
 import { isolate, priceText } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export interface ModelRowProps {
     model: ProviderModel;
@@ -33,6 +34,7 @@ export const SeedOpenDetails = createContext<string | null>(null);
 
 /** One model: its name and chips, the long facts behind Details, and its one action. */
 export function ModelRow({ model: m, label, current, remote, busy, onUse, onDownload, onRemove, onNpuRecheck }: ModelRowProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [detailsOpen, setDetailsOpen] = useState(useContext(SeedOpenDetails) === m.id);
     const progress = isDownloading(m) ? m.download_progress : null;
@@ -141,7 +143,7 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                     {current && blocked ? (
                         <Text role="label" tone="danger">{t('settings.model.inUseBlocked')}</Text>
                     ) : current ? null : blocked || progress ? null : !m.downloaded ? (
-                        <Button
+                        <Button locked={pc}
                             label={t.bare('settings.model.download')}
                             accessibilityLabel={t('settings.model.downloadAria', { name: label })}
                             onPress={onDownload}
@@ -151,7 +153,7 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                             testID={`model-download-${m.id}`}
                         />
                     ) : (
-                        <Button
+                        <Button locked={pc}
                             label={t.bare('settings.model.use')}
                             accessibilityLabel={t('settings.model.useAria', { name: label })}
                             onPress={onUse}
@@ -162,7 +164,7 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                         />
                     )}
                     {hasRemove ? (
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             label={t.bare('settings.models.remove')}
                             accessibilityLabel={t('settings.models.removeAria', { name: label })}

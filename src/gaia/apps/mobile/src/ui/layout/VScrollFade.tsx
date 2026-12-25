@@ -43,7 +43,8 @@ export interface VScrollFadeProps {
     style?: ViewStyle;
 }
 
-function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; testID?: string }) {
+/** The fade alone, over an edge of the box it is in: for a list that scrolls itself. */
+export function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; testID?: string }) {
     const slices = side === 'bottom' ? RAMP : [...RAMP].reverse();
     return (
         <View pointerEvents="none" testID={testID} style={{ position: 'absolute', start: 0, end: 0, height: SCROLL_FADE_WIDTH, [side]: 0 }}>

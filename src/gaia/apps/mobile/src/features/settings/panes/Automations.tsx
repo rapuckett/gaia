@@ -11,8 +11,8 @@ import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { UndoBar, useUndo } from '@/features/undo';
-import { PcLoading } from '@/features/states/WaitsForPc';
-import { technicalDetail, useT, type Translate } from '@/i18n/useT';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
+import { describeError, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
 import { Bell } from '@/ui/icons';
 
@@ -20,13 +20,14 @@ import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 import { daysPhrase, everyPhrase, formatWhen } from './automationText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Dev gallery only: opens the pane with this automation (by id) just removed and its Undo showing. */
 export const SeedAutomationRemove = createContext<string | null>(null);
 
 /** The PC's own words for a failure, for the muted detail line under our sentence. */
-function failureDetail(error: unknown): string {
-    return error instanceof GaiaApiError ? error.detail : technicalDetail(error);
+function failureDetail(error: unknown, t: Translate): string {
+    return error instanceof GaiaApiError ? error.detail : describeError(error, t);
 }
 
 function kindKey(item: Automation): MessageKey {
@@ -61,6 +62,7 @@ function WhenLine({ item, t }: { item: Automation; t: Translate }) {
 }
 
 function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; busy: boolean; onToggle: () => void; onRemove: () => void }) {
+    const pc = useNeedsPc();
     const t = useT();
     const detail = item.say || item.prompt;
     return (
@@ -97,7 +99,7 @@ function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; 
                     </Text>
                 ) : null}
                 <Row gap="xs" wrap>
-                    <Button
+                    <Button locked={pc}
                         size="sm"
                         variant="secondary"
                         label={t(item.paused ? 'settings.automations.resume' : 'settings.automations.pause')}
@@ -106,7 +108,7 @@ function AutomationCard({ item, busy, onToggle, onRemove }: { item: Automation; 
                         onPress={onToggle}
                         testID={`automation-toggle-${item.id}`}
                     />
-                    <Button size="sm" variant="danger" label={t('settings.automations.remove')} disabled={busy} onPress={onRemove} testID={`automation-remove-${item.id}`} />
+                    <Button locked={pc} size="sm" variant="danger" label={t('settings.automations.remove')} disabled={busy} onPress={onRemove} testID={`automation-remove-${item.id}`} />
                 </Row>
             </Stack>
         </Card>
@@ -118,6 +120,7 @@ export default function Automations() {
     const t = useT();
     const query = useAutomations();
     const failure = useQueryFailure(query);
+    const loadError = useReadError(failure.failed ? failure.error : null);
     const action = useAutomationAction();
     const remove = useDeleteAutomation();
     const seeded = useContext(SeedAutomationRemove);
@@ -148,15 +151,15 @@ export default function Automations() {
                 <Text role="ui" tone="secondary">
                     {t('settings.automations.lede')}
                 </Text>
-                {query.isPending && !failure.failed ? (
+                {!query.data && !loadError ? (
                     <PcLoading label={t('settings.loading')} />
                 ) : null}
-                {failure.failed && isPcRefusal(failure.error) ? <PcOnlyNotice testID="automations-pc-only" /> : null}
-                {failure.failed && !isPcRefusal(failure.error) ? (
+                {loadError && isPcRefusal(loadError) ? <PcOnlyNotice testID="automations-pc-only" /> : null}
+                {loadError && !isPcRefusal(loadError) ? (
                     <Stack testID="automations-load-failed">
                         <ErrorState
                             title={t('mobileApp.settings.automations.loadFailed')}
-                            detail={failureDetail(failure.error)}
+                            detail={failureDetail(loadError, t)}
                             action={{ label: t('settings.automations.retry'), onPress: () => void query.refetch() }}
                         />
                     </Stack>
@@ -167,7 +170,7 @@ export default function Automations() {
                         <Notice
                             tone="danger"
                             message={t('mobileApp.settings.automations.actionFailed')}
-                            detail={failureDetail(actionError)}
+                            detail={failureDetail(actionError, t)}
                             onDismiss={() => setActionError(null)}
                             testID="automations-action-failed"
                         />
