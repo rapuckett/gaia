@@ -1971,6 +1971,19 @@ TEST(CatalogEntry, TheExactIdWinsAndATieBetweenOthersIsNoMatch) {
     EXPECT_FALSE(findCatalogEntry(both, "mine-gguf"));
 }
 
+// A built-in X and an added user.X can both be listed as X.
+TEST(CatalogEntry, TwoDifferentEntriesUnderOneNameAreNoMatchAndTwoEqualOnesAre) {
+    const json different = json::parse(
+        R"({"data":[{"id":"Mine-GGUF","downloaded":true},{"id":"Mine-GGUF","downloaded":false}]})");
+    EXPECT_FALSE(findCatalogEntry(different, "user.Mine-GGUF"));
+    EXPECT_TRUE(findCatalogEntry(different, "Mine-GGUF")) << "the exact id still wins";
+    const json equal = json::parse(
+        R"({"data":[{"id":"Mine-GGUF","downloaded":true},{"id":"Mine-GGUF","downloaded":true}]})");
+    const json* entry = findCatalogEntry(equal, "user.Mine-GGUF");
+    ASSERT_TRUE(entry);
+    EXPECT_EQ((*entry)["id"], "Mine-GGUF");
+}
+
 TEST(CatalogEntry, TheServersFiguresAreReadUnderTheSavedName) {
     TempGaiaConfig noCap;
     bench::MockLlmServer mock;

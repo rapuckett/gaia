@@ -670,15 +670,19 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
     return result;
 }
 
-// The server's own spelling of `wanted` in `ids`: it lists a registered user.X as X. "" when not listed.
+// The server's own spelling of `wanted` in `ids`: it lists a registered user.X as X. "" when not
+// listed, or when different ids match and neither is exact.
 static std::string listedModelId(const json& ids, const std::string& wanted) {
     std::string found;
+    bool ambiguous = false;
     for (const auto& id : ids) {
         const std::string name = id.get<std::string>();
         if (name == wanted) return name;
-        if (found.empty() && modelIdsMatch(name, wanted)) found = name;
+        if (!modelIdsMatch(name, wanted)) continue;
+        if (found.empty()) found = name;
+        else if (found != name) ambiguous = true;
     }
-    return found;
+    return ambiguous ? "" : found;
 }
 
 json StdioServer::switchableModels() { return switchableChatModels(agent_); }

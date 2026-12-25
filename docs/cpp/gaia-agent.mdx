@@ -416,7 +416,7 @@ gaiacpp --prompt-file prompt.txt
 | `error_kind` | Meaning |
 |--------------|---------|
 | `model_unreachable` | The model server did not answer, or answered with something that isn't a model server |
-| `model_missing` | The server lists no model by that name, or the model isn't downloaded and wasn't downloaded |
+| `model_missing` | The server lists no model by that name, or several it can't choose between, or the model isn't downloaded and wasn't downloaded |
 | `auth` | The server refused the key (HTTP 401 or 403) |
 | `refused` | A gated tool needed an approval nobody could give (a `-p` run started with `--accept-edits`, or a run the sidecar made without a person), or Local only blocked a cloud model |
 | `limit` | A limit ended the run: the step, time, token or reply limit, or the provider's rate limit (HTTP 429) |

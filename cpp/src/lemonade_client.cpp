@@ -466,7 +466,7 @@ const json* findCatalogEntry(const json& catalog, const std::string& modelId) {
         if (id == modelId) return &model;
         if (!modelIdsMatch(id, modelId)) continue;
         if (!match) match = &model;
-        else if (match->value("id", "") != id) ambiguous = true;
+        else if (*match != model) ambiguous = true;  // a built-in X and an added one are both listed as X
     }
     return ambiguous ? nullptr : match;
 }

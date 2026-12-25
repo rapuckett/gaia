@@ -137,7 +137,7 @@ GAIA_API bool modelIdsMatch(const std::string& a, const std::string& b);
 
 /// modelId's entry in a model list (GET /models): the one with that exact id, else the one
 /// modelIdsMatch() finds, since Lemonade lists a user-added "user.X" as "X". Null when none
-/// matches, or when entries under different ids match and neither is exact.
+/// matches, or when no id is exact and the entries that match differ in any field.
 GAIA_API const json* findCatalogEntry(const json& catalog, const std::string& modelId);
 
 /// A streamed reply began more tool calls than maxToolCallsPerReply() allows, so the rest of
