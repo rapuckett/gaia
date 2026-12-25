@@ -7,7 +7,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import {
     X, Search, Folder, FileText, Home, Download, Monitor, ChevronRight,
     File, FolderOpen, ArrowUp, Brain, Upload, HardDrive,
-    Table, Code, Eye
+    Table, Code, Eye, Loader2
 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -272,6 +272,8 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
     // Preview state
     const [previewFile, setPreviewFile] = useState<FilePreview | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewFailed, setPreviewFailed] = useState<string | null>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
 
     // Indexing state
     const [indexingFiles, setIndexingFiles] = useState<Set<string>>(new Set());
@@ -355,16 +357,20 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
             loadDirectory(entry.path);
             setSelectedFiles(new Set());
             setPreviewFile(null);
+            setPreviewFailed(null);
         }
     }, [loadDirectory]);
 
     const handleFilePreview = useCallback(async (path: string) => {
         setPreviewLoading(true);
+        setPreviewFailed(null);
         try {
             const data = await api.previewFile(path, undefined, useChatStore.getState().currentSessionId);
             setPreviewFile({ ...data, size_display: formatSize(data.size) } as FilePreview);
         } catch (err) {
             log.ui.error('Preview failed', err);
+            setPreviewFile(null);
+            setPreviewFailed(path);
         } finally {
             setPreviewLoading(false);
         }
@@ -555,7 +561,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
 
     return (
         <div ref={dialogRef} className="modal-overlay" onClick={() => setShowFileBrowser(false)} role="dialog" aria-modal="true" aria-label={t('fileBrowser.title')}>
-            <div className={`modal-panel file-browser-modal ${previewFile ? 'has-preview' : ''}`} onClick={(e) => e.stopPropagation()}>
+            <div className={`modal-panel file-browser-modal ${previewFile || previewFailed ? 'has-preview' : ''}`} onClick={(e) => e.stopPropagation()}>
                 {/* Header */}
                 <div className="modal-header">
                     <h3><FolderOpen size={18} /> {t('fileBrowser.title')}</h3>
@@ -585,6 +591,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                         <div className="fb-search-input-wrap">
                             <input
                                 type="text"
+                                ref={searchInputRef}
                                 className="fb-search-input"
                                 placeholder={t.bare('fileBrowser.searchPlaceholder')}
                                 value={searchQuery}
@@ -605,8 +612,9 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                             <button
                                 type="button"
                                 className="fb-search-btn"
-                                onClick={handleSearch}
-                                disabled={!searchQuery.trim() || isSearching}
+                                onClick={() => { if (!searchQuery.trim()) searchInputRef.current?.focus(); handleSearch(); }}
+                                disabled={isSearching}
+                                aria-disabled={!searchQuery.trim() || undefined}
                                 aria-label={searchLabel}
                                 title={searchLabel}
                             >
@@ -771,6 +779,23 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                 );
                             })}
                         </div>
+
+                        {previewFailed && (
+                            <div className="fb-preview is-failed">
+                                <div className="fb-preview-header">
+                                    <SplitName className="fb-preview-name" dir="auto" name={visibleName(previewFailed.split(/[\\/]/).pop() || previewFailed)} title={visibleName(previewFailed)} />
+                                    <button className="btn-icon-sm" onClick={() => setPreviewFailed(null)} aria-label={t('fileBrowser.closePreview')}>
+                                        <X size={14} />
+                                    </button>
+                                </div>
+                                <div className="fb-preview-failed" role="alert">
+                                    <p>{t('fileBrowser.previewFailed')}</p>
+                                    <button type="button" className="btn-secondary" onClick={() => void handleFilePreview(previewFailed)} disabled={previewLoading}>
+                                        {previewLoading && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('docs.retry')}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                         {/* Preview Panel */}
                         {previewFile && (

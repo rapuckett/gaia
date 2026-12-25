@@ -131,12 +131,13 @@
     transition: all var(--duration) var(--ease);
 }
 
-.fb-search-btn:hover:not(:disabled) {
+.fb-search-btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
 }
 
-.fb-search-btn:disabled {
+.fb-search-btn:disabled,
+.fb-search-btn[aria-disabled="true"] {
     opacity: 0.4;
     cursor: not-allowed;
     box-shadow: none;
@@ -173,6 +174,14 @@
     color: var(--text-secondary);
     overflow-x: auto;
     flex-wrap: nowrap;
+    /* An edge with crumbs past it fades, so a scrolled bar never slices an icon. */
+    animation: fb-crumbs-fade var(--ease-linear) both;
+    animation-timeline: scroll(self x);
+}
+@keyframes fb-crumbs-fade {
+    0% { mask-image: linear-gradient(to right, black 0, black 24px, black calc(100% - 24px), transparent 100%); }
+    4%, 96% { mask-image: linear-gradient(to right, transparent 0, black 24px, black calc(100% - 24px), transparent 100%); }
+    100% { mask-image: linear-gradient(to right, transparent 0, black 24px, black calc(100% - 24px), black 100%); }
 }
 
 .fb-crumb {
@@ -393,8 +402,26 @@
     opacity: 0;
     flex-shrink: 0;
     transition: opacity var(--duration-fast) var(--ease),
+                margin-inline-start var(--duration-fast) var(--ease),
                 color var(--duration-fast) var(--ease),
                 background var(--duration-fast) var(--ease);
+}
+/* Reduced motion: the name does not slide, the button only cross-fades. */
+@media (prefers-reduced-motion: reduce) {
+    .fb-entry-preview-btn {
+        transition: opacity var(--duration-fast) var(--ease-linear),
+                    color var(--duration-fast) var(--ease-linear),
+                    background var(--duration-fast) var(--ease-linear);
+    }
+}
+/* A touch screen gets a 44 px hit area around the 24 px icon once it shows. */
+@media (hover: none) {
+    .fb-entry-preview-btn { position: relative; }
+    .fb-entry-preview-btn::after {
+        content: '';
+        position: absolute;
+        inset: -10px;
+    }
 }
 .fb-entry:hover .fb-entry-preview-btn,
 .fb-entry.selected .fb-entry-preview-btn { opacity: 1; }
@@ -482,6 +509,18 @@
 .fb-preview-content::-webkit-scrollbar-track { background: transparent; }
 .fb-preview-content::-webkit-scrollbar-thumb { background: var(--border-code); border-radius: var(--radius-full); }
 .fb-preview-content::-webkit-scrollbar-thumb:hover { background: var(--text-code-dim); }
+
+.fb-preview-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.fb-preview-failed p { margin: 0; }
 
 .fb-preview-loading, .fb-preview-binary {
     padding: 20px;
@@ -582,6 +621,20 @@
         display: none;
     }
 
+    /* A failed preview stays: an empty pane would read as a dead tap. */
+    .fb-preview.is-failed {
+        display: flex;
+        width: auto;
+        flex-shrink: 0;
+    }
+    .fb-content:has(.fb-preview.is-failed) {
+        flex-direction: column;
+    }
+    .fb-content:has(.fb-preview.is-failed) .fb-file-list {
+        min-width: 0;
+        min-height: 120px;
+    }
+
     .fb-search-bar {
         flex-wrap: wrap;
     }
@@ -645,4 +698,9 @@
 /* A phone row gives the name the room the columns only reserve. */
 @media (max-width: 480px) {
     .fb-entry-size, .fb-entry-date { min-width: 0; }
+    /* The hidden Preview button reserves no room until the row is selected, so the name takes it before it cuts. */
+    .fb-entry:not(.selected) .fb-entry-preview-btn:not(:focus-visible) {
+        margin-inline-start: -32px;
+        pointer-events: none;
+    }
 }

@@ -31,7 +31,10 @@ describe('ModelsFolderForm', () => {
         const choose = vi.spyOn(api, 'chooseSetupModelsFolder').mockResolvedValue({} as never);
         const onChanged = openForm();
         const use = screen.getByRole('button', { name: /Use this folder/ });
-        expect(use).toBeDisabled();
+        fireEvent.click(use);
+        expect(screen.getByRole('textbox', { name: 'Models folder' })).toHaveFocus();
+        expect(screen.getByRole('alert')).toHaveTextContent('Choose a folder first.');
+        expect(choose).not.toHaveBeenCalled();
         fireEvent.change(screen.getByRole('textbox', { name: 'Models folder' }), { target: { value: `  ${HUB}  ` } });
         fireEvent.click(use);
         await waitFor(() => expect(onChanged).toHaveBeenCalled());

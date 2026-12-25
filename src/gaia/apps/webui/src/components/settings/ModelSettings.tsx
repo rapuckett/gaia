@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { RadioGroup } from '../RadioGroup';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Cloud, Cpu, Loader2, Plus, RotateCw, Trash2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { ApiError } from '../../services/apiErrors';
@@ -392,20 +392,22 @@ export function ModelSettings() {
 
             <RadioGroup className="provider-tabs" aria-label={t('settings.model.whereRuns')}>
                 {tabs.filter((p) => !hiddenOffNetwork(p)).map((p) => (
+                    <Fragment key={p.id}>
                     <button
-                        key={p.id}
                         type="button"
                         role="radio"
                         aria-checked={!adding && chosen === p.id}
                         className={`provider-tab${!adding && chosen === p.id ? ' is-active' : ''}${offline(p) || blocked(p) ? ' is-disabled' : ''}`}
                         onClick={() => setChosen(p.id)}
-                        disabled={(offline(p) || blocked(p)) && chosen !== p.id}
+                        aria-describedby={blocked(p) ? `provider-tab-blocked-${p.id}` : undefined}
                         title={blocked(p) ? t('settings.privacy.localOnlyBlocked') : offline(p) ? t('setup.key.gatewayOff') : undefined}
                     >
                         {p.remote ? <Cloud size={14} className="duo" data-hue={PLACE_HUES.cloud} aria-hidden="true" /> : <Cpu size={14} className="duo" data-hue={PLACE_HUES.local} aria-hidden="true" />}
                         <span>{providerName(t, p)}</span>
                         {p.remote && p.models_discovered && <span className="provider-tab-dot" aria-label={t('settings.key.connectedDot')} />}
                     </button>
+                    {blocked(p) && <span id={`provider-tab-blocked-${p.id}`} className="visually-hidden">{t('settings.privacy.localOnlyBlocked')}</span>}
+                    </Fragment>
                 ))}
                 <button
                     type="button"

@@ -319,6 +319,11 @@
     transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 
+.schedule-card-actions .btn-sm[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .schedule-card-actions .btn-sm:hover,
 .schedule-card-actions .btn-sm:focus-visible {
     background: var(--bg-active);

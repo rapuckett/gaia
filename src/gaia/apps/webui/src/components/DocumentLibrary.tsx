@@ -5,7 +5,7 @@ import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
-import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2 } from 'lucide-react';
+import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -26,6 +26,7 @@ import type { Document, IndexFolderResponse, IndexJob } from '../types';
 import { useT } from '../i18n/useT';
 import { useAnnounce } from './LiveAnnouncer';
 import { shownTitle } from '../utils/sessionTitle';
+import { cutAtEnd } from '../utils/format';
 import { IndexingProgress } from './IndexingProgress';
 import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
@@ -134,7 +135,10 @@ export function DocumentLibrary() {
     const [target, setTarget] = useState<'chat' | 'next'>(currentSessionId ? 'chat' : 'next');
     const targetSessionId = target === 'chat' ? currentSessionId : null;
     const targetChatName = `“${shownTitle(t, currentSession) || t('docs.untitledChat')}”`;
+    // The option sits in a one-line select, which would cut a long title at its start.
+    const optionChatName = `“${cutAtEnd(shownTitle(t, currentSession) || t('docs.untitledChat'), 24)}”`;
     const [notice, setNotice] = useState('');
+    const [attachingIds, setAttachingIds] = useState<ReadonlySet<string>>(new Set());
     useAnnounce(notice);
     const [filter, setFilter] = useState('');
     const filterText = filterNeedle(filter, documents.length);
@@ -757,7 +761,11 @@ export function DocumentLibrary() {
         }
     }, [documents, setDocuments, reindexingIds]);
 
+    const attachingRef = useRef(new Set<string>());
     const handleAttachDoc = useCallback(async (docId: string) => {
+        if (attachingRef.current.has(docId)) return;
+        attachingRef.current.add(docId);
+        setAttachingIds((cur) => new Set(cur).add(docId));
         const name = documents.find((d) => d.id === docId)?.filename || docId;
         setNotice('');
         try {
@@ -768,6 +776,9 @@ export function DocumentLibrary() {
                 filename: name,
                 error: t('docs.notAttached', { chat: targetChatName, error: err instanceof Error ? err.message : String(err) }),
             });
+        } finally {
+            attachingRef.current.delete(docId);
+            setAttachingIds((cur) => { const next = new Set(cur); next.delete(docId); return next; });
         }
     }, [documents, attachToTarget, targetChatName]);
 
@@ -959,7 +970,7 @@ export function DocumentLibrary() {
                                     value={target}
                                     onChange={(e) => { setTarget(e.target.value as 'chat' | 'next'); setNotice(''); }}
                                 >
-                                    <option value="chat">{t.bare('docs.thisChat', { chat: targetChatName })}</option>
+                                    <option value="chat">{t.bare('docs.thisChat', { chat: optionChatName })}</option>
                                     <option value="next">{t.bare('docs.nextChat')}</option>
                                 </select>
                             </label>
@@ -1181,13 +1192,14 @@ export function DocumentLibrary() {
                                                     <button
                                                         className="btn-icon-sm doc-attach"
                                                         disabled={docsOff}
+                                                        aria-busy={attachingIds.has(doc.id) || undefined}
                                                         onClick={() => handleAttachDoc(doc.id)}
                                                         title={targetSessionId ? t('docs.useIn', { chat: targetChatName }) : t('docs.useNext')}
                                                         aria-label={targetSessionId
                                                             ? t('docs.attachAria', { name: visibleName(doc.filename), chat: targetChatName })
                                                             : t('docs.attachNextAria', { name: visibleName(doc.filename) })}
                                                     >
-                                                        <MessageSquarePlus size={14} />
+                                                        {attachingIds.has(doc.id) ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <MessageSquarePlus size={14} />}
                                                     </button>
                                                 )}
                                                 {doc.indexing_status !== 'indexing' && doc.indexing_status !== 'pending' && (

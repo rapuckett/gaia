@@ -237,6 +237,37 @@ describe('ChangesSection git', () => {
         expect(await screen.findByText(tEn('mobileApp.changes.git.committedAs.other', { n: 3, hash: isolate('abc1234', 'ltr') }), { exact: false })).toBeInTheDocument();
     });
 
+    it('answers Commit with an empty title by marking the title, focusing it and saying what to do', async () => {
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') });
+        const summary = within(dialog).getByLabelText(tEn('mobileApp.changes.git.summary'));
+        fireEvent.change(summary, { target: { value: '  ' } });
+        const go = within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.commitGo.other', { n: 3 }) });
+        expect(go).toBeEnabled();
+
+        fireEvent.click(go);
+
+        expect(mocked.commitChanges).not.toHaveBeenCalled();
+        expect(summary).toHaveFocus();
+        expect(summary).toHaveAttribute('aria-invalid', 'true');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('Add a title first.');
+        fireEvent.change(summary, { target: { value: 'A title' } });
+        await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+    });
+
+    it('answers Open PR with an empty title the same way', async () => {
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.pr') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.prTitle') });
+        const title = within(dialog).getByLabelText(tEn('mobileApp.changes.git.prTitleField'));
+        fireEvent.change(title, { target: { value: '' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.prGo') }));
+        expect(mocked.createPullRequest).not.toHaveBeenCalled();
+        expect(title).toHaveFocus();
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('Add a title first.');
+    });
+
     it('names the files git ignores as left out of the commit', async () => {
         mocked.getSessionGit.mockResolvedValue({
             available: true,

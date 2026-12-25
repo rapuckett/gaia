@@ -341,6 +341,7 @@ describe('AgentChoice', () => {
         fireEvent.click(await radio(/gaiacpp/));
         expect(onPending).not.toHaveBeenCalled();
         expect(mockedApi.updateSettings).not.toHaveBeenCalled();
+        expect(screen.getByText('Wait for the current step to finish.')).toBeInTheDocument();
     });
 });
 

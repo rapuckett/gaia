@@ -792,7 +792,7 @@ export function MemoryDashboard() {
     }, [loadKnowledge, showToast, t, editingId, revealedIds]);
 
     const startEdit = useCallback((entry: KnowledgeEntry) => {
-        if (entry.sensitive && !revealedIds.has(entry.id)) return;
+        if (entry.sensitive && !revealedIds.has(entry.id)) setRevealedIds(prev => new Set(prev).add(entry.id));
         setEditingId(entry.id);
         setShowAddForm(false);
         setFormData({
@@ -1659,23 +1659,23 @@ export function MemoryDashboard() {
                                             <label htmlFor={`${formUid}-domain`}>{t('mem.detail.domain')}</label>
                                             <input id={`${formUid}-domain`} type="text" value={formData.domain}
                                                 onChange={e => setFormData(prev => ({ ...prev, domain: e.target.value }))}
-                                                placeholder={t('mem.form.domainPlaceholder')} />
+                                                placeholder={t.bare('mem.form.domainPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-entity`}>{t('mem.col.entity')}</label>
                                             <input id={`${formUid}-entity`} type="text" value={formData.entity}
                                                 onChange={e => setFormData(prev => ({ ...prev, entity: e.target.value }))}
-                                                placeholder={t('mem.form.entityPlaceholder')} />
+                                                placeholder={t.bare('mem.form.entityPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label htmlFor={`${formUid}-dueAt`}>{t('mem.form.dueAt')}</label>
+                                            <label htmlFor={`${formUid}-dueAt`}>{t('mem.form.dueAtIso')}</label>
                                             <input id={`${formUid}-dueAt`} type="text" value={formData.due_at}
                                                 onChange={e => setFormData(prev => ({ ...prev, due_at: e.target.value }))}
-                                                placeholder={t('mem.form.dueAtPlaceholder')} />
+                                                placeholder={t.bare('mem.form.dueAtPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-sensitive`}>{t('mem.form.sensitive')}</label>
-                                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
+                                            <label className="mem-inline-form-check" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
                                                 <input id={`${formUid}-sensitive`} type="checkbox" checked={formData.sensitive}
                                                     onChange={e => setFormData(prev => ({ ...prev, sensitive: e.target.checked }))} />
                                                 {t('mem.form.sensitiveHint')}
@@ -1839,9 +1839,8 @@ export function MemoryDashboard() {
                                                             <td className="mem-actions-cell">
                                                                 <div className="mem-row-actions" onClick={e => e.stopPropagation()}>
                                                                     <button className="mem-row-action-btn" onClick={() => startEdit(entry)}
-                                                                        disabled={hidden}
-                                                                        title={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}
-                                                                        aria-label={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}>
+                                                                        title={t('mem.row.edit')}
+                                                                        aria-label={t('mem.row.edit')}>
                                                                         <Pencil size={13} />
                                                                     </button>
                                                                     <button className="mem-row-action-btn" onClick={() => handleToggleSensitive(entry)}

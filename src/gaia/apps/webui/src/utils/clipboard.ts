@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { stripSoftHyphens } from './softHyphen';
+
 /** Copying text, through the Clipboard API or the older textarea route. */
 
 function copyWithTextarea(text: string): boolean {
@@ -28,7 +30,8 @@ function copyWithTextarea(text: string): boolean {
  * route (plain-HTTP pages have no Clipboard API). Rejects when both fail, with
  * the Clipboard API's reason when it gave one.
  */
-export async function copyText(text: string): Promise<void> {
+export async function copyText(shown: string): Promise<void> {
+    const text = stripSoftHyphens(shown);
     let refusal: unknown = null;
     if (navigator.clipboard?.writeText) {
         try {

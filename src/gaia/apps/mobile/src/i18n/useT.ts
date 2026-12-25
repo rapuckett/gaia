@@ -4,7 +4,7 @@
 import { getLocales } from 'expo-localization';
 import { createContext, useContext } from 'react';
 
-import { DEFAULT_LOCALE, getLocale, isLocaleCode, isolate, matchLocale, setVariantPrefix, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
+import { DEFAULT_LOCALE, getLocale, isLocaleCode, isolate, matchLocale, setSoftHyphens, setVariantPrefix, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
 import { dateLocale, translator, type Translate } from '@webui/i18n/translator';
 
 import { GaiaApiError, GaiaError, GaiaNetworkError, GaiaTurnError } from '@/api/errors';
@@ -12,6 +12,7 @@ import { useLocaleStore } from '@/state/locale';
 
 // The phone says "your PC" where the shared catalog says "this PC".
 setVariantPrefix('mobileApp.yourPc.');
+setSoftHyphens(false);
 
 export { dateLocale, translator, type Translate };
 

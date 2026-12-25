@@ -325,6 +325,18 @@
     outline-offset: 2px;
 }
 
+/* A save in flight rides on the knob, so the switch says it is working. */
+.toggle-spinner {
+    position: absolute;
+    top: 4px;
+    inset-inline-start: 4px;
+    color: var(--text-secondary);
+    pointer-events: none;
+}
+.toggle-switch input:checked ~ .toggle-spinner {
+    inset-inline-start: 17px;
+}
+
 .toggle-switch input:disabled + .toggle-track {
     opacity: 0.5;
     cursor: not-allowed;

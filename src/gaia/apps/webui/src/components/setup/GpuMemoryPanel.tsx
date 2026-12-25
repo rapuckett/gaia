@@ -13,6 +13,8 @@ import { SetupFooter } from './SetupFooter';
 import { formatBinarySize, formatMemorySize } from './format';
 import { copyableCommand, gpuGbAtSetting, osName, restartLine, splitFigures } from './gpuMemory';
 import { Presence } from '../motion';
+import { stripSoftHyphens } from '../../utils/softHyphen';
+import { TapReason, useTapReason } from '../TapReason';
 
 export { copyableCommand, gpuGbAtSetting, restartLine };
 
@@ -79,13 +81,15 @@ interface PresetPickerProps {
     /** The GPU's share now, offered first as the choice to change nothing; null hides it. */
     keepGb: number | null;
     disabled?: boolean;
+    /** Something is being saved: the group says so while its choices wait. */
+    busy?: boolean;
 }
 
 /** A radiogroup of safe sizes, after keeping the current one; arrow keys move between them. */
-function PresetPicker({ presets, value, onChange, recommended, max, keepGb, disabled }: PresetPickerProps) {
+function PresetPicker({ presets, value, onChange, recommended, max, keepGb, disabled, busy }: PresetPickerProps) {
     const t = useT();
     return (
-        <RadioGroup className="gpu-presets" aria-label={t('gpu.presets.label')}>
+        <RadioGroup className="gpu-presets" aria-label={t('gpu.presets.label')} aria-busy={busy || undefined}>
             {keepGb != null && (
                 <button
                     type="button"
@@ -163,6 +167,7 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
     const [busy, setBusy] = useState<'apply' | 'revert' | 'steps' | 'done' | 'keep' | null>(null);
     const [outcome, setOutcome] = useState<Outcome>(null);
     const [copied, setCopied] = useState<string | null>(null);
+    const sizeReason = useTapReason();
 
     const preset = presets.find((p) => p.setting_gb === target) ?? null;
     // The top preset is the most GAIA allows: the CPU keeps only its floor there.
@@ -254,7 +259,7 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
 
     const copy = async (text: string) => {
         try {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(stripSoftHyphens(text));
             setCopied(text);
         } catch (err) {
             setOutcome({ kind: 'error', message: t('gpu.copyFailed', { reason: errorMessage(err) }) });
@@ -274,7 +279,9 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                 <div className="gpu-notice is-ok" role="status">
                     <Check size={14} aria-hidden="true" />
                     <span>{t('gpu.pending.tookEffect', { gb: formatMemorySize(status.gpu_gb ?? 0) })}</span>
-                    <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null}>{t('gpu.ok')}</button>
+                    <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null} aria-busy={busy === 'keep' || undefined}>
+                        {busy === 'keep' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('gpu.ok')}
+                    </button>
                 </div>
             )}
             {restartPending && (
@@ -288,8 +295,8 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                         ].filter(Boolean).join(' '))}
                     </span>
                     {pending.source === 'guided' && (
-                        <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null}>
-                            {t('gpu.keep', { gb: formatMemorySize(status.gpu_gb ?? 0) })}
+                        <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null} aria-busy={busy === 'keep' || undefined}>
+                            {busy === 'keep' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('gpu.keep', { gb: formatMemorySize(status.gpu_gb ?? 0) })}
                         </button>
                     )}
                 </div>
@@ -298,7 +305,9 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                 <div className="gpu-notice is-warn" role="status">
                     <AlertTriangle size={14} aria-hidden="true" />
                     <span>{t('gpu.pending.notApplied', { gb: formatMemorySize(status.gpu_gb ?? 0) })}</span>
-                    <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null}>{t('gpu.keep', { gb: formatMemorySize(status.gpu_gb ?? 0) })}</button>
+                    <button type="button" className="btn-secondary" onClick={() => void keepCurrent()} disabled={busy !== null} aria-busy={busy === 'keep' || undefined}>
+                        {busy === 'keep' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('gpu.keep', { gb: formatMemorySize(status.gpu_gb ?? 0) })}
+                    </button>
                 </div>
             )}
 
@@ -309,7 +318,7 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                             <Check size={13} aria-hidden="true" /> {t('gpu.keepRecommended', { model: names[fitsNow.id] ?? fitsNow.id })}
                         </p>
                     )}
-                    <PresetPicker presets={presets} value={target} onChange={setTarget} recommended={recommended} max={max} keepGb={status.gpu_gb ?? null} disabled={busy !== null} />
+                    <PresetPicker presets={presets} value={target} onChange={setTarget} recommended={recommended} max={max} keepGb={status.gpu_gb ?? null} disabled={busy !== null} busy={busy !== null} />
                     {preset && (
                         <p className="gpu-unlock">
                             {unlocks.length > 0
@@ -325,7 +334,11 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                     <p className="setup-hint">
                         {t.compose((say) => `${say('gpu.reserve', { gb: formatMemorySize(status.reserve_gb ?? 16), os: osName(status.os) })} ${say('gpu.needs')}`)}
                     </p>
-                    {!canApply && status.method_reason && <p className="setup-hint"><bdi dir="ltr">{status.method_reason}</bdi></p>}
+                    {!canApply && status.method_reason && (
+                        status.os === 'windows' && status.method === 'guided'
+                            ? <p className="setup-hint">{t('gpu.reason.windows')}</p>
+                            : <p className="setup-hint"><bdi dir="ltr">{status.method_reason}</bdi></p>
+                    )}
                 </>
             )}
             {!restartPending && !guided && presets.length === 0 && (
@@ -368,8 +381,8 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                 </div>
             )}
 
-            {busy === 'apply' || busy === 'revert' ? (
-                <p className="setup-hint" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('gpu.waiting')}</p>
+            {busy === 'apply' || busy === 'revert' || busy === 'keep' || busy === 'done' ? (
+                <p className="setup-hint" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t(busy === 'keep' ? 'gpu.saving' : busy === 'done' ? 'gpu.checking' : 'gpu.waiting')}</p>
             ) : null}
             {outcome?.kind === 'denied' && (
                 <div className="gpu-notice is-warn" role="alert">
@@ -381,13 +394,13 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
 
             {!guided && (() => {
                 const apply = !restartPending && canApply && presets.length > 0 && (
-                    <button type="button" className="btn-primary" onClick={() => setSheet('apply')} disabled={busy !== null || target == null}>
-                        {outcome?.kind === 'denied' || pending?.state === 'not_applied' ? t('gpu.tryAgain') : t('gpu.apply')}
+                    <button type="button" className="btn-primary" onClick={() => (target == null ? sizeReason.show(t('tapReason.pickSizeFirst')) : setSheet('apply'))} disabled={busy !== null} aria-disabled={target == null || undefined} aria-busy={busy === 'apply' || undefined}>
+                        {busy === 'apply' && <Loader2 size={13} className="spin" aria-hidden="true" />} {outcome?.kind === 'denied' || pending?.state === 'not_applied' ? t('gpu.tryAgain') : t('gpu.apply')}
                     </button>
                 );
                 const showMe = !restartPending && presets.length > 0 && canGuide && (
-                    <button type="button" className={canApply ? 'btn-secondary' : 'btn-primary'} onClick={() => void showSteps()} disabled={busy !== null || target == null}>
-                        {t('gpu.showMe')}
+                    <button type="button" className={canApply ? 'btn-secondary' : 'btn-primary'} onClick={() => (target == null ? sizeReason.show(t('tapReason.pickSizeFirst')) : void showSteps())} disabled={busy !== null} aria-disabled={target == null || undefined} aria-busy={busy === 'steps' || undefined}>
+                        {busy === 'steps' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('gpu.showMe')}
                     </button>
                 );
                 if (mode === 'setup') {
@@ -407,15 +420,18 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                     );
                 }
                 return (
-                    <div className="setup-row gpu-actions">
-                        {apply}
-                        {showMe}
-                        {status.revert?.available && (
-                            <button type="button" className="btn-secondary" onClick={() => setSheet('revert')} disabled={busy !== null}>
-                                <RotateCcw size={13} aria-hidden="true" /> {t('gpu.undo')}
-                            </button>
-                        )}
-                    </div>
+                    <>
+                        <div className="setup-row gpu-actions">
+                            {apply}
+                            {showMe}
+                            {status.revert?.available && (
+                                <button type="button" className="btn-secondary" onClick={() => setSheet('revert')} disabled={busy !== null} aria-busy={busy === 'revert' || undefined}>
+                                    {busy === 'revert' ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <RotateCcw size={13} aria-hidden="true" />} {t('gpu.undo')}
+                                </button>
+                            )}
+                        </div>
+                        <TapReason message={sizeReason.reason?.message ?? null} />
+                    </>
                 );
             })()}
 

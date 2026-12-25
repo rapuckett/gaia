@@ -68,8 +68,8 @@ export function ResearchChip({ sessionId, disabled }: {
         <button
             type="button"
             className="composer-chip composer-chip-research is-on"
-            onClick={() => setResearch(sessionId, false)}
-            disabled={disabled}
+            onClick={() => { if (!disabled) setResearch(sessionId, false); }}
+            aria-disabled={disabled || undefined}
             aria-pressed={true}
             aria-label={t('composer.research')}
             title={t('composer.researchOnTitle')}

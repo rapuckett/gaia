@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useState, useCallback, useRef, useId } from 'react';
-import { X, Plus, Clock, Play, Pause, Trash2, ChevronDown, ChevronUp, MessageSquare, Zap, Pencil, Bot, Undo2 } from 'lucide-react';
+import { X, Plus, Clock, Play, Pause, Trash2, ChevronDown, ChevronUp, MessageSquare, Zap, Pencil, Bot, Undo2, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useScheduleStore } from '../stores/scheduleStore';
 import { log } from '../utils/logger';
@@ -21,6 +21,7 @@ import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
 import './ScheduleManager.css';
 import { NeedLine, useFormNeeds } from './FormNeed';
+import { TapReason, useTapReason } from './TapReason';
 
 const STATUS_LABEL: Record<Schedule['status'], MessageKey> = {
     active: 'schedules.status.active',
@@ -51,6 +52,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     const { setCurrentSession, setShowSchedules } = useChatStore();
     const isSelected = selectedSchedule === schedule.name;
     const described = describeSchedule(schedule.description_parts, t);
+    const editReason = useTapReason();
 
     // Live countdown: tick every second when next_run_at is < 60s away
     const [now, setNow] = useState(() => new Date());
@@ -90,17 +92,34 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     // Flash effect when a run just completed (within last 5 seconds)
     const justRan = schedule.last_run_at && (Date.now() - new Date(schedule.last_run_at).getTime()) < 5000;
 
-    const handleToggleStatus = useCallback((e: React.MouseEvent) => {
+    const togglingRef = useRef(false);
+    const handleToggleStatus = useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (togglingRef.current) return;
+        togglingRef.current = true;
         const newStatus = schedule.status === 'active' ? 'paused' : 'active';
         log.ui.info(`Schedule "${schedule.name}": ${schedule.status} -> ${newStatus}`);
-        updateScheduleStatus(schedule.name, newStatus);
+        try {
+            await updateScheduleStatus(schedule.name, newStatus);
+        } finally {
+            togglingRef.current = false;
+        }
     }, [schedule.name, schedule.status, updateScheduleStatus]);
 
-    const handleRunNow = useCallback((e: React.MouseEvent) => {
+    const [starting, setStarting] = useState(false);
+    const startingRef = useRef(false);
+    const handleRunNow = useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (startingRef.current) return;
+        startingRef.current = true;
+        setStarting(true);
         log.ui.info(`Schedule "${schedule.name}": run now`);
-        void runScheduleNow(schedule.name);
+        try {
+            await runScheduleNow(schedule.name);
+        } finally {
+            startingRef.current = false;
+            setStarting(false);
+        }
     }, [schedule.name, runScheduleNow]);
 
     const detailsId = useId();
@@ -115,8 +134,9 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
 
     const handleEdit = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
+        if (schedule.running) { editReason.show(t('tapReason.scheduleRunning')); return; }
         onEdit(schedule);
-    }, [onEdit, schedule]);
+    }, [onEdit, schedule, editReason.show, t]);
 
     const handleToggleHistory = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
@@ -166,16 +186,17 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                     className="btn-sm"
                     onClick={handleRunNow}
                     disabled={schedule.running}
+                    aria-busy={starting || undefined}
                     title={t('schedules.card.runNowTitle')}
                 >
-                    <Zap size={11} /> {t(schedule.running ? 'schedules.card.running' : 'schedules.card.runNow')}
+                    {starting && !schedule.running ? <Loader2 size={11} className="spin" aria-hidden="true" /> : <Zap size={11} />} {t(schedule.running ? 'schedules.card.running' : 'schedules.card.runNow')}
                 </button>
                 <button className="btn-sm" onClick={handleToggleStatus} title={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}>
                     {schedule.status === 'active'
                         ? <><Pause size={11} /> {t('schedules.card.pause')}</>
                         : <><Play size={11} /> {t('schedules.card.resume')}</>}
                 </button>
-                <button className="btn-sm" onClick={handleEdit} disabled={schedule.running} title={t('schedules.card.editTitle')}>
+                <button className="btn-sm" onClick={handleEdit} aria-disabled={schedule.running || undefined} title={t('schedules.card.editTitle')}>
                     <Pencil size={11} /> {t('schedules.card.edit')}
                 </button>
                 <button className={`btn-sm danger`} onClick={handleDelete} title={t('schedules.card.delete')}>
@@ -185,6 +206,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                     {isSelected ? <ChevronUp size={11} /> : <ChevronDown size={11} />} {t('schedules.card.pastRuns')}
                 </button>
             </div>
+            <TapReason message={editReason.reason?.message ?? null} />
             {isSelected && (
                 <div className="schedule-results" id={detailsId}>
                     <h4>{t('schedules.history')}</h4>

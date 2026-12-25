@@ -6,7 +6,8 @@ import { ChevronRight, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { lemonadeKeyRejected } from '../../utils/lemonade';
 import { useT } from '../../i18n/useT';
-import type { MessageKey } from '../../i18n/registry';
+import { isolate, keepUrlTogether, type MessageKey } from '../../i18n/registry';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { LemonadeFound, LemonadeTarget } from '../../types';
 import { SetupFooter } from './SetupFooter';
 import { SetupAlert } from './SetupAlert';
@@ -33,6 +34,7 @@ export function ExistingLemonadeOffer({ onChosen, onNothingToOffer, onFound, can
     const [chosen, setChosen] = useState<'external' | 'gaia' | null>(null);
     // GAIA's own runs the version GAIA is tested with, so it is the one preselected.
     const [pick, setPick] = useState<'external' | 'gaia'>('gaia');
+    const needs = useFormNeeds();
 
     const live = useRef(true);
     const detect = useCallback(async () => {
@@ -143,7 +145,12 @@ export function ExistingLemonadeOffer({ onChosen, onNothingToOffer, onFound, can
         { mode: 'external', title: 'setup.offer.useMine', note: 'setup.offer.mineNote' },
     ];
     return (
-        <form id="setup-lemonade-form" className="setup-lemonade" aria-label={t('setup.offer.label')} onSubmit={(e) => { e.preventDefault(); void choose(pick); }}>
+        <form id="setup-lemonade-form" className="setup-lemonade" aria-label={t('setup.offer.label')} onSubmit={(e) => {
+            e.preventDefault();
+            const wantsKey = pick === 'external' && needsKey;
+            if (!needs.check([{ id: 'setup-lemonade-key', missing: wantsKey && !key.trim(), message: t('formNeed.lemonadeKey') }])) return;
+            void choose(pick);
+        }}>
             <fieldset className="setup-choices" disabled={!!busy}>
                 <legend className="setup-choice-title">{t('setup.offer.title')}</legend>
                 {options.map((o) => (
@@ -170,6 +177,7 @@ export function ExistingLemonadeOffer({ onChosen, onNothingToOffer, onFound, can
             )}
             {pick === 'external' && needsKey && (
                 <input
+                    id="setup-lemonade-key"
                     className="settings-input"
                     type="password"
                     autoComplete="off"
@@ -177,14 +185,16 @@ export function ExistingLemonadeOffer({ onChosen, onNothingToOffer, onFound, can
                     onChange={(e) => setKey(e.target.value)}
                     placeholder={t('setup.offer.keyPlaceholder')}
                     aria-label={t('setup.offer.keyLabel')}
+                    {...needProps('setup-lemonade-key', needs.line('setup-lemonade-key', !key.trim()))}
                 />
             )}
+            {pick === 'external' && needsKey && <NeedLine id="setup-lemonade-key" message={needs.line('setup-lemonade-key', !key.trim())} />}
             {/* A rejected key names the setting it came from; say what to do instead. */}
             {error && (needsKey && pick === 'external'
                 ? <p className="setup-error" role="alert">{t('setup.offer.keyRejected')}</p>
                 : <SetupAlert text={error} />)}
             <SetupFooter>
-                <button type="submit" form="setup-lemonade-form" className="btn-primary" disabled={!!busy || (pick === 'external' && needsKey && !key.trim())}>
+                <button type="submit" form="setup-lemonade-form" className="btn-primary" disabled={!!busy}>
                     {busy && <Loader2 size={13} className="spin" />} {t('setup.continue')}
                 </button>
             </SetupFooter>
@@ -201,6 +211,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [keyAsked, setKeyAsked] = useState(false);
+    const needs = useFormNeeds();
     const connect = async () => {
         setBusy(true);
         setError(null);
@@ -220,14 +231,19 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                 <ChevronRight size={13} className={open ? 'is-open' : ''} aria-hidden="true" /> {t('setup.offer.otherServer')}
             </button>
             {open && (
-                <form id="setup-other-server" className="setup-lemonade" aria-label={t.bare('setup.offer.otherServer')} onSubmit={(e) => { e.preventDefault(); if (url.trim()) void connect(); }}>
+                <form id="setup-other-server" className="setup-lemonade" aria-label={t.bare('setup.offer.otherServer')} onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!needs.check([{ id: 'setup-other-url', missing: !url.trim(), message: t('formNeed.serverUrl', { example: keepUrlTogether(t.bare('setup.offer.addressExample')) }) }])) return;
+                    void connect();
+                }}>
                     <p className="setup-choice-note">{t('setup.offer.otherServerNote')}</p>
                     <div className="model-input-row">
                         <input
                             type="text"
+                            id="setup-other-url"
                             className="model-input"
                             dir="ltr"
-                            placeholder={t.bare('setup.offer.addressExample')}
+                            placeholder={t.bare('setup.offer.addressPlaceholder', { example: isolate(t.bare('setup.offer.addressExample'), 'ltr') })}
                             value={url}
                             onChange={(e) => { setUrl(e.target.value); setError(null); }}
                             disabled={busy}
@@ -235,11 +251,12 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             autoCapitalize="off"
                             autoCorrect="off"
                             aria-label={t.bare('settings.server.address')}
+                            {...needProps('setup-other-url', needs.line('setup-other-url', !url.trim()))}
                         />
                         <input
                             type="password"
                             className="model-input"
-                            dir="ltr"
+                            dir="auto"
                             autoComplete="off"
                             placeholder={t.bare('settings.server.keyOptional')}
                             value={key}
@@ -247,10 +264,11 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             disabled={busy}
                             aria-label={t.bare('settings.server.key')}
                         />
-                        <button type="submit" className="btn-primary" disabled={busy || !url.trim()}>
+                        <button type="submit" className="btn-primary" disabled={busy}>
                             {busy && <Loader2 size={13} className="spin" />} {t('setup.offer.connect')}
                         </button>
                     </div>
+                    <NeedLine id="setup-other-url" message={needs.line('setup-other-url', !url.trim())} />
                     {error && (keyAsked
                         ? <p className="setup-error" role="alert">{t('setup.offer.keyRejected')}</p>
                         : <SetupAlert text={error} />)}

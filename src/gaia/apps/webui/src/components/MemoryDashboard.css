@@ -944,6 +944,23 @@
     min-height: 60px;
     resize: vertical;
 }
+/* On a phone each label sits above its field and every field spans the card. */
+@media (max-width: 480px) {
+    .mem-inline-form-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+    .mem-inline-form-row > label {
+        width: auto;
+    }
+    .mem-inline-form-row :is(input:not([type="checkbox"]), select, textarea) {
+        flex: none;
+        inline-size: 100%;
+        min-inline-size: 0;
+        box-sizing: border-box;
+    }
+}
 .mem-inline-form-actions {
     display: flex;
     gap: 8px;

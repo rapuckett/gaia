@@ -7,8 +7,8 @@
  * remembered per device; everything else is shared with the TUI.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Download, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Clock, Download, Loader2 } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import {
     downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettings,
@@ -29,31 +29,33 @@ function errorText(err: unknown): string {
     return err instanceof ApiError ? err.detail || err.message : err instanceof Error ? err.message : String(err);
 }
 
-function useMicrophones(): MediaDeviceInfo[] {
+function useMicrophones(): { mics: MediaDeviceInfo[]; unavailable: boolean } {
     const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
+    const [unavailable, setUnavailable] = useState(false);
     useEffect(() => {
         const devices = navigator.mediaDevices;
-        if (!devices?.enumerateDevices) return;
+        if (!devices?.enumerateDevices) { setUnavailable(true); return; }
         const read = () => {
             devices.enumerateDevices()
-                .then((all) => setMics(all.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications')))
-                .catch((err: unknown) => log.ui.warn('Could not list microphones', err));
+                .then((all) => { setMics(all.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications')); setUnavailable(false); })
+                .catch((err: unknown) => { setUnavailable(true); log.ui.warn('Could not list microphones', err); });
         };
         read();
         // A microphone plugged in later shows up without a reload.
         devices.addEventListener?.('devicechange', read);
         return () => devices.removeEventListener?.('devicechange', read);
     }, []);
-    return mics;
+    return { mics, unavailable };
 }
 
-function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
+function Toggle({ label, checked, disabled, busy, onChange }: { label: string; checked: boolean; disabled?: boolean; busy?: boolean; onChange: () => void }) {
     return (
         <label className="setting-row">
             <span>{label}</span>
             <span className="toggle-switch">
-                <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} aria-label={label} />
+                <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} aria-label={label} aria-busy={busy || undefined} />
                 <span className="toggle-track" />
+                {busy && <Loader2 size={9} className="spin toggle-spinner" aria-hidden="true" />}
             </span>
         </label>
     );
@@ -67,12 +69,13 @@ export function VoiceSettings() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [statusError, setStatusError] = useState<string | null>(null);
-    const [saving, setSaving] = useState(false);
+    // The setting being written, so only its control shows it.
+    const [saving, setSaving] = useState<keyof VoiceSettingsUpdate | null>(null);
     const [mic, setMic] = useState(savedMicId);
     const [micError, setMicError] = useState<string | null>(null);
     const [downloading, setDownloading] = useState<string | null>(null);
     const [downloadError, setDownloadError] = useState<string | null>(null);
-    const mics = useMicrophones();
+    const { mics, unavailable: micsUnavailable } = useMicrophones();
 
     const refreshStatus = useCallback(() => {
         getVoiceStatus(locale).then((s) => { setStatus(s); setStatusError(null); }).catch((err) => setStatusError(errorText(err)));
@@ -84,12 +87,12 @@ export function VoiceSettings() {
     useEffect(refreshStatus, [refreshStatus]);
 
     const save = (change: VoiceSettingsUpdate) => {
-        setSaving(true);
+        setSaving((Object.keys(change)[0] as keyof VoiceSettingsUpdate | undefined) ?? null);
         setSaveError(null);
         updateVoiceSettings(change)
             .then((next) => { setSettings(next); refreshStatus(); })
             .catch((err) => setSaveError(errorText(err)))
-            .finally(() => setSaving(false));
+            .finally(() => setSaving(null));
     };
 
     const pickMic = (id: string) => {
@@ -102,13 +105,28 @@ export function VoiceSettings() {
         }
     };
 
+    // A model tapped while another downloads waits here and starts when the running one ends.
+    const [queuedModel, setQueuedModel] = useState<string | null>(null);
+    const nextRef = useRef<string | null>(null);
+
     const download = (model: string) => {
+        if (downloading !== null) {
+            nextRef.current = model;
+            setQueuedModel(model);
+            return;
+        }
         setDownloading(model);
         setDownloadError(null);
         downloadVoiceModel(model)
             .then(refreshStatus)
             .catch((err) => setDownloadError(errorText(err)))
-            .finally(() => setDownloading(null));
+            .finally(() => {
+                setDownloading(null);
+                const next = nextRef.current;
+                nextRef.current = null;
+                setQueuedModel(null);
+                if (next) download(next);
+            });
     };
 
     const unlabeled = mics.some((m) => !m.label);
@@ -142,17 +160,20 @@ export function VoiceSettings() {
                                     <option value={mic}>{t.bare('voice.settings.micUnnamed', { n: mics.length + 1 })}</option>
                                 )}
                             </select>
-                            {unlabeled && <span className="settings-hint">{t('voice.settings.micList')}</span>}
+                            {micsUnavailable
+                                ? <span className="settings-hint">{t('voice.settings.micUnavailable')}</span>
+                                : unlabeled && <span className="settings-hint">{t('voice.settings.micList')}</span>}
                             {micError && <p className="settings-error" role="alert">{t('voice.settings.micSaveFailed', { reason: micError })}</p>}
                         </div>
 
                         <div className="settings-field">
-                            <label className="settings-label" htmlFor="voice-language">{t('voice.settings.language')}</label>
+                            <label className="settings-label" htmlFor="voice-language">{t('voice.settings.language')}{saving === 'language' && <Loader2 size={13} className="spin voice-saving" aria-hidden="true" />}</label>
                             <select
                                 id="voice-language"
                                 className="settings-input"
+                                aria-busy={saving === 'language' || undefined}
                                 value={settings.language ?? ''}
-                                disabled={saving}
+                                disabled={saving !== null}
                                 onChange={(e) => save({ language: e.target.value })}
                             >
                                 <option value="">{t.bare('voice.settings.languageFollow')}</option>
@@ -163,12 +184,13 @@ export function VoiceSettings() {
                         </div>
 
                         <div className="settings-field">
-                            <label className="settings-label" htmlFor="voice-asr">{t('voice.settings.asr')}</label>
+                            <label className="settings-label" htmlFor="voice-asr">{t('voice.settings.asr')}{saving === 'asr_model' && <Loader2 size={13} className="spin voice-saving" aria-hidden="true" />}</label>
                             <select
                                 id="voice-asr"
                                 className="settings-input"
+                                aria-busy={saving === 'asr_model' || undefined}
                                 value={settings.asr_model}
-                                disabled={saving}
+                                disabled={saving !== null}
                                 onChange={(e) => save({ asr_model: e.target.value })}
                             >
                                 {(ASR_MODELS.includes(settings.asr_model) ? ASR_MODELS : [...ASR_MODELS, settings.asr_model]).map((m) => (
@@ -191,10 +213,10 @@ export function VoiceSettings() {
                                             {m.downloaded ? (
                                                 <span className="voice-settings-ok"><Check size={13} aria-hidden="true" /> {t('voice.settings.downloaded')}</span>
                                             ) : (
-                                                <button type="button" className="btn-secondary voice-settings-dl" disabled={downloading !== null} onClick={() => download(m.id)}>
-                                                    {downloading === m.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-                                                    {downloading === m.id ? t('voice.downloading') : t('voice.download')}
-                                                    {downloading !== m.id && m.size_gb != null && <bdi dir="ltr" className="voice-settings-size">{m.size_gb} GB</bdi>}
+                                                <button type="button" className="btn-secondary voice-settings-dl" disabled={downloading === m.id || queuedModel === m.id} aria-busy={downloading === m.id || undefined} onClick={() => download(m.id)}>
+                                                    {downloading === m.id ? <Loader2 size={13} className="spin" /> : queuedModel === m.id ? <Clock size={13} /> : <Download size={13} />}
+                                                    {downloading === m.id ? t('voice.downloading') : queuedModel === m.id ? t('voice.queued') : t('voice.download')}
+                                                    {downloading !== m.id && queuedModel !== m.id && m.size_gb != null && <bdi dir="ltr" className="voice-settings-size">{m.size_gb} GB</bdi>}
                                                 </button>
                                             )}
                                         </li>
@@ -209,12 +231,13 @@ export function VoiceSettings() {
                         <h3 className="settings-label voice-settings-group" id="voice-mode">{t('voice.settings.voiceMode')}</h3>
 
                         <div className="settings-field">
-                            <label className="settings-label" htmlFor="voice-turns">{t('voice.settings.turnTaking')}</label>
+                            <label className="settings-label" htmlFor="voice-turns">{t('voice.settings.turnTaking')}{saving === 'turn_taking' && <Loader2 size={13} className="spin voice-saving" aria-hidden="true" />}</label>
                             <select
                                 id="voice-turns"
                                 className="settings-input"
+                                aria-busy={saving === 'turn_taking' || undefined}
                                 value={settings.turn_taking}
-                                disabled={saving}
+                                disabled={saving !== null}
                                 onChange={(e) => save({ turn_taking: e.target.value as Settings['turn_taking'] })}
                             >
                                 <option value="hands_free">{t.bare('voice.settings.handsFree')}</option>
@@ -223,12 +246,13 @@ export function VoiceSettings() {
                         </div>
 
                         <div className="settings-field">
-                            <label className="settings-label" htmlFor="voice-silence">{t('voice.settings.silence')}</label>
+                            <label className="settings-label" htmlFor="voice-silence">{t('voice.settings.silence')}{saving === 'silence_ms' && <Loader2 size={13} className="spin voice-saving" aria-hidden="true" />}</label>
                             <select
                                 id="voice-silence"
                                 className="settings-input"
+                                aria-busy={saving === 'silence_ms' || undefined}
                                 value={settings.silence_ms}
-                                disabled={saving}
+                                disabled={saving !== null}
                                 onChange={(e) => save({ silence_ms: Number(e.target.value) })}
                             >
                                 {(SILENCE_STEPS.includes(settings.silence_ms) ? SILENCE_STEPS : [...SILENCE_STEPS, settings.silence_ms].sort((a, b) => a - b)).map((ms) => (
@@ -240,25 +264,29 @@ export function VoiceSettings() {
                         <Toggle
                             label={t('voice.settings.statusUpdates')}
                             checked={settings.status_updates}
-                            disabled={saving}
+                            disabled={saving !== null}
+                            busy={saving === 'status_updates'}
                             onChange={() => save({ status_updates: !settings.status_updates })}
                         />
                         <Toggle
                             label={t('voice.settings.captions')}
                             checked={settings.captions}
-                            disabled={saving}
+                            disabled={saving !== null}
+                            busy={saving === 'captions'}
                             onChange={() => save({ captions: !settings.captions })}
                         />
                         <Toggle
                             label={t('voice.settings.wakeWord')}
                             checked={settings.wake_word}
-                            disabled={saving}
+                            disabled={saving !== null}
+                            busy={saving === 'wake_word'}
                             onChange={() => save({ wake_word: !settings.wake_word })}
                         />
                         <Toggle
                             label={t('voice.settings.chime')}
                             checked={settings.chime}
-                            disabled={saving}
+                            disabled={saving !== null}
+                            busy={saving === 'chime'}
                             onChange={() => save({ chime: !settings.chime })}
                         />
                         {saveError && <p className="settings-error" role="alert">{t('voice.settings.saveFailed', { reason: saveError })}</p>}

@@ -8,10 +8,13 @@ import * as providersApi from '../../services/providersApi';
 import { forgetProviders } from '../../services/modelReads';
 import { shortModelName, useModelStore } from '../../stores/modelStore';
 import { useT } from '../../i18n/useT';
-import type { MessageKey } from '../../i18n/registry';
+import { requestErrorText } from '../../utils/requestErrors';
+import { isolate, type MessageKey } from '../../i18n/registry';
 import { RadioGroup } from '../RadioGroup';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
+import { TapReason, useTapReason } from '../TapReason';
 import { CloudPrices } from '../settings/CloudPrices';
-import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, customReady, type CustomFields, type ProviderPreset } from '../providers/customProvider';
+import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, type CustomFields, type ProviderPreset } from '../providers/customProvider';
 import { FIREWORKS_KEYS_URL, GATEWAY_GUIDE_URL } from './keyLinks';
 import { SetupFooter } from './SetupFooter';
 import { SetupHead } from './SetupHead';
@@ -129,6 +132,8 @@ export function ProviderConnect({
     const [error, setError] = useState<string | null>(null);
     const [switching, setSwitching] = useState(false);
     const abort = useRef<AbortController | null>(null);
+    const needs = useFormNeeds();
+    const waitReason = useTapReason();
     useEffect(() => () => abort.current?.abort(), []);
     const busy = stage !== 'idle';
     const shown = connected && connected.provider === sel ? connected : null;
@@ -195,7 +200,7 @@ export function ProviderConnect({
             setStage('idle');
             setWaiting(null);
             if (err instanceof api.ApiError && err.reason === 'users_server_ask' && ask === null) setAsk(err.detail);
-            else setError(err instanceof Error ? err.message : String(err));
+            else setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
         } finally {
             if (abort.current === ctrl) abort.current = null;
         }
@@ -220,14 +225,27 @@ export function ProviderConnect({
             await selectModel(model);
             onConnected({ ...shown, model });
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
         } finally {
             setSwitching(false);
         }
     };
 
     const title: MessageKey = gateway ? 'setup.gateway.title' : 'setup.key.title';
-    const ready = !busy && !blocked && !offline && !runGoing && (!adding || customReady(entry.preset ?? null, fields, key));
+    const noName = !!entry.other && !fields.name.trim();
+    const noUrl = !!entry.other && !fields.baseUrl.trim();
+    const noKey = adding && !key.trim();
+    const keyNeed = needs.line('setup-key-input', noKey);
+    const submit = () => {
+        if (busy || blocked || offline) return;
+        if (runGoing) { waitReason.show(t('tapReason.availableAfterStep')); return; }
+        const ok = needs.check([
+            { id: 'setup-provider-name', missing: noName, message: t('formNeed.providerName') },
+            { id: 'setup-provider-url', missing: noUrl, message: t('formNeed.providerUrl', { example: isolate('https://api.example.com/v1', 'ltr') }) },
+            { id: 'setup-key-input', missing: noKey, message: name ? t('formNeed.apiKey', { name }) : t('formNeed.apiKeyAny') },
+        ]);
+        if (ok) void connect();
+    };
     const keyLabel = name ? t('setup.key.labelFor', { provider: name }) : t('settings.providers.key');
 
     const form = (
@@ -241,7 +259,7 @@ export function ProviderConnect({
             {sel === 'fireworks' && !blocked && (
                 <CloudPrices provider="fireworks" limit={3} picked={pick} onPick={setPick} onDefault={setListDefault} pickDisabled={busy || runGoing} quiet />
             )}
-            {entry.other && !blocked && <CustomProviderFields fields={fields} onChange={setFields} busy={busy} idPrefix="setup-provider" />}
+            {entry.other && !blocked && <CustomProviderFields fields={fields} onChange={setFields} busy={busy} idPrefix="setup-provider" nameNeed={needs.line('setup-provider-name', noName)} urlNeed={needs.line('setup-provider-url', noUrl)} />}
             {usersServer && serverHas && ask === null && (
                 <p className="setup-hint" role="status">{t('setup.key.serverHas', { name })}</p>
             )}
@@ -262,18 +280,20 @@ export function ProviderConnect({
                             id="setup-key-input"
                             className="settings-input"
                             type={showKey ? 'text' : 'password'}
-                            dir="ltr"
+                            dir="auto"
                             autoComplete="off"
                             spellCheck={false}
                             value={key}
                             readOnly={busy}
                             onChange={(e) => setKey(e.target.value)}
                             placeholder={savedKey ? t.bare('setup.key.placeholder') : t.bare('setup.key.placeholderNew')}
+                            {...needProps('setup-key-input', keyNeed)}
                         />
                         <button type="button" className="btn-secondary setup-key-show" aria-label={t(showKey ? 'setup.key.hide' : 'setup.key.show')} title={t(showKey ? 'setup.key.hide' : 'setup.key.show')} onClick={() => setShowKey((s) => !s)}>
                             {showKey ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
                         </button>
                     </div>
+                    <NeedLine id="setup-key-input" message={keyNeed} />
                 </>
             )}
             {envKey && !usersServer && !key && (
@@ -290,9 +310,10 @@ export function ProviderConnect({
                 {busy
                     ? <button type="button" className="btn-secondary" onClick={cancel}>{t('setup.progress.cancel')}</button>
                     : <button type="button" className="btn-secondary" onClick={onBack}>{t('setup.back')}</button>}
-                <button type="submit" form="setup-key-form" className="btn-primary" disabled={!ready}>
+                <button type="submit" form="setup-key-form" className="btn-primary" disabled={busy || blocked || offline} aria-disabled={runGoing || undefined} aria-busy={busy || undefined}>
                     {busy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t(ask !== null ? 'setup.key.serverAskConfirm' : asksKey ? 'setup.key.connect' : 'setup.key.connectNoKey')}
                 </button>
+                <TapReason wrapClassName="setup-footer-note-wrap" message={waitReason.reason?.message ?? null} />
             </SetupFooter>
         </>
     );
@@ -314,7 +335,8 @@ export function ProviderConnect({
             {error && <p className="setup-error" role="alert"><bdi>{error}</bdi></p>}
             <SetupFooter>
                 <button type="button" className="btn-secondary" onClick={onBack} disabled={switching}>{t('setup.back')}</button>
-                <button type="submit" form="setup-key-form" className="btn-primary" disabled={switching || runGoing}>{t('setup.continue')}</button>
+                <button type="submit" form="setup-key-form" className="btn-primary" disabled={switching} aria-disabled={runGoing || undefined}>{t('setup.continue')}</button>
+                <TapReason wrapClassName="setup-footer-note-wrap" message={waitReason.reason?.message ?? null} />
             </SetupFooter>
         </>
     );
@@ -326,8 +348,10 @@ export function ProviderConnect({
             aria-label={t(title)}
             onSubmit={(e) => {
                 e.preventDefault();
-                if (shown) onContinue(shown);
-                else if (ready) void connect();
+                if (shown) {
+                    if (runGoing) waitReason.show(t('tapReason.availableAfterStep'));
+                    else onContinue(shown);
+                } else submit();
             }}
         >
             <SetupHead stage={mode === 'gateway' ? 'gateway' : 'key'} title={t(title)} eyes={{ phase: 'wait' }}>

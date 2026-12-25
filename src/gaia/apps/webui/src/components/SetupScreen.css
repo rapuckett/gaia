@@ -124,6 +124,27 @@ button.setup-rail-step:hover,
 /* The bar keeps its height when a step has no actions, so the page never jumps. */
 .setup-footer {
     min-block-size: 61px;
+    position: relative;
+}
+
+/* A line about the bar's buttons sits on the bar's top edge, so showing it moves nothing. */
+.setup-footer .setup-footer-note-wrap {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 100%;
+    pointer-events: none;
+}
+.setup-footer .setup-footer-note-wrap > * {
+    max-inline-size: 688px;
+    margin-inline: auto;
+    padding: 6px 24px;
+    background: var(--bg-primary);
+}
+.setup-footer .setup-footer-note-wrap :is(.tap-reason, .setup-hint) {
+    margin: 0;
+}
+@media (max-width: 480px) {
+    .setup-footer .setup-footer-note-wrap > * { padding-inline: 12px; }
 }
 
 /* Back at the start, the step's main action at the end, on every screen. */
@@ -1510,4 +1531,15 @@ div.setup-error > details {
     margin-block-start: 2px;
     font-size: 12px;
     font-weight: 400;
+}
+
+/* On a phone the address, key and button take a line each, so a focused field is never pushed off the screen. */
+@media (max-width: 480px) {
+    :is(.setup-lemonade, .setup-failure) .model-input-row {
+        flex-wrap: wrap;
+    }
+    :is(.setup-lemonade, .setup-failure) .model-input-row > :is(.model-input, .btn-primary, .btn-secondary) {
+        flex: 1 1 100%;
+        min-inline-size: 0;
+    }
 }

@@ -317,18 +317,18 @@ describe('What GAIA knows about you', () => {
         expect(screen.queryByText(/Bank PIN/)).not.toBeInTheDocument();
     });
 
-    it('keeps a sensitive item hidden from its edit button until it is shown', async () => {
+    it('reveals a hidden sensitive item and opens its editor in one tap', async () => {
         await renderAbout();
 
         const edit = screen.getByRole('button', { name: 'Edit: sensitive memory' });
-        expect(edit).toBeDisabled();
-        fireEvent.click(edit);
-        expect(screen.queryByRole('textbox', { name: 'Edit memory' })).not.toBeInTheDocument();
+        expect(edit).toBeEnabled();
+        expect(edit).toHaveAttribute('title', 'Edit');
         expect(screen.queryByDisplayValue(/Bank PIN/)).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Show sensitive memory' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Edit: Bank PIN hint is the dog' }));
+        fireEvent.click(edit);
         expect(screen.getByRole('textbox', { name: 'Edit memory' })).toHaveValue('Bank PIN hint is the dog');
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByText('Bank PIN hint is the dog')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Show sensitive memory' })).not.toBeInTheDocument();
     });
 
     it('says so when it has nothing yet', async () => {

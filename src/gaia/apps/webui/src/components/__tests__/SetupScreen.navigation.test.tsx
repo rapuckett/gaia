@@ -87,7 +87,10 @@ describe('moving between steps during a run', () => {
         fireEvent.click(rail().getByRole('button', { name: /Your setup/ }));
         await screen.findByRole('heading', { name: 'Connect a cloud provider' });
         expect(screen.getByText(/Connected to Fireworks AI/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        const go = screen.getByRole('button', { name: 'Continue' });
+        expect(go).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(go);
+        expect(screen.getByText('Available when the current step finishes.')).toBeInTheDocument();
         expect(mockedApi.startSetup).toHaveBeenCalledTimes(1);
     });
 

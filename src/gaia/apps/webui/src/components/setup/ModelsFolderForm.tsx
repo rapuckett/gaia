@@ -6,6 +6,7 @@ import { ChevronRight, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
 import { Presence } from '../motion';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 const reason = (err: unknown) =>
     err instanceof api.ApiError ? err.detail || err.message : err instanceof Error ? err.message : String(err);
@@ -17,6 +18,7 @@ export function ModelsFolderForm({ folder, onChanged }: { folder: string | null;
     const [path, setPath] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const needs = useFormNeeds();
     const native = window.gaiaAPI?.dialog;
 
     const use = async (chosen: string | null) => {
@@ -45,7 +47,11 @@ export function ModelsFolderForm({ folder, onChanged }: { folder: string | null;
                 <ChevronRight size={13} className={open ? 'is-open' : ''} aria-hidden="true" /> {t('setup.modelsFolder.title')}
             </button>
             {open && (
-                <form id="setup-models-folder" className="setup-lemonade" aria-label={t.bare('setup.modelsFolder.title')} onSubmit={(e) => { e.preventDefault(); if (path.trim()) void use(path.trim()); }}>
+                <form id="setup-models-folder" className="setup-lemonade" aria-label={t.bare('setup.modelsFolder.title')} onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!needs.check([{ id: 'setup-models-path', missing: !path.trim(), message: t('formNeed.modelsFolder') }])) return;
+                    void use(path.trim());
+                }}>
                     {folder ? (
                         <div className="model-input-row">
                             <p className="setup-choice-note">
@@ -61,6 +67,7 @@ export function ModelsFolderForm({ folder, onChanged }: { folder: string | null;
                             <div className="model-input-row">
                                 <input
                                     type="text"
+                                    id="setup-models-path"
                                     className="model-input"
                                     dir="ltr"
                                     placeholder={t.bare('setup.modelsFolder.example')}
@@ -71,16 +78,18 @@ export function ModelsFolderForm({ folder, onChanged }: { folder: string | null;
                                     autoCapitalize="off"
                                     autoCorrect="off"
                                     aria-label={t.bare('setup.modelsFolder.path')}
+                                    {...needProps('setup-models-path', needs.line('setup-models-path', !path.trim()))}
                                 />
                                 {native && (
                                     <button type="button" className="btn-secondary" disabled={busy} onClick={browse}>
                                         {t('setup.modelsFolder.browse')}
                                     </button>
                                 )}
-                                <button type="submit" className="btn-primary" disabled={busy || !path.trim()}>
+                                <button type="submit" className="btn-primary" disabled={busy}>
                                     {busy && <Loader2 size={13} className="spin" />} {t('setup.modelsFolder.use')}
                                 </button>
                             </div>
+                            <NeedLine id="setup-models-path" message={needs.line('setup-models-path', !path.trim())} />
                         </>
                     )}
                     <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>

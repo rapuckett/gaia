@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { useChatStore } from '../stores/chatStore';
 import { useT } from '../i18n/useT';
 import { shownTitle } from '../utils/sessionTitle';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 /** The title index.html ships, shown when no chat is open. */
 // english: the product name, as index.html ships it
@@ -18,6 +19,6 @@ export function useWindowTitle(): void {
     const kind = session?.kind;
     useEffect(() => {
         const shown = title?.trim() ? shownTitle(t, { title: title.trim(), kind }) : '';
-        document.title = shown ? `${shown} - GAIA` : APP_TITLE;
+        document.title = shown ? stripSoftHyphens(`${shown} - GAIA`) : APP_TITLE;
     }, [title, kind, t]);
 }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Check, ChevronRight, Pause, RotateCw } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, Loader2, Pause, RotateCw } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import type { SetupComponent, SetupModelProgress, SetupModelState, SetupRunStatus } from '../../types';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -15,6 +15,7 @@ import {
 } from './downloadModel';
 import { usePageVisible } from './motion';
 import { CopyPre } from './CopyPre';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 export { downloadsActive, logAddsDetail, sortedModels };
 
@@ -31,8 +32,10 @@ interface RowProps {
     onRetry?: (id: string, kind: SetupModelProgress['error_kind'], key?: string) => void;
     onResume?: (id: string) => void;
     onSkip?: (id: string) => void;
-    onRestart?: () => void;
+    onRestart?: (id: string) => void;
     busy: boolean;
+    /** This row's own action is under way. */
+    rowBusy: boolean;
     /** The rest of the run is still downloading; Retry waits for it. */
     retryLater: boolean;
     /** The run is loading each model to check it; a verifying row is being checked now. */
@@ -43,13 +46,15 @@ interface RowProps {
     askKey: boolean;
 }
 
-function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume, onSkip, onRestart, busy, retryLater, checking, checkingFor, askKey }: RowProps) {
+function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume, onSkip, onRestart, busy, rowBusy, retryLater, checking, checkingFor, askKey }: RowProps) {
     const t = useT();
     const inSetup = useInSetup();
     const errId = useId();
     const logId = useId();
     const [showLog, setShowLog] = useState(false);
     const [key, setKey] = useState('');
+    const keyId = useId();
+    const needs = useFormNeeds();
     const refused = askKey && m.error_kind === 'refused';
     const lines = m.log ?? [];
     const onDisk = m.state === 'ready' || m.state === 'unchecked';
@@ -131,33 +136,39 @@ function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume,
                                 placeholder={t.bare('setup.fail.adminKey')}
                                 aria-label={t.bare('setup.fail.adminKey')}
                                 disabled={busy}
+                                id={keyId}
+                                {...needProps(keyId, needs.line(keyId, !key.trim()))}
                             />
                         )}
                         {onRetry && (
-                            <button type="button" className="btn-primary" disabled={busy || (refused && !key.trim())} onClick={() => (refused ? onRetry(m.id, m.error_kind, key.trim()) : onRetry(m.id, m.error_kind))} aria-describedby={errId}>
-                                <RotateCw size={13} aria-hidden="true" /> {t('setup.progress.retry')}
+                            <button type="button" className="btn-primary" disabled={busy} aria-disabled={(refused && !key.trim()) || undefined} onClick={() => {
+                                if (!refused) { onRetry(m.id, m.error_kind); return; }
+                                if (needs.check([{ id: keyId, missing: !key.trim(), message: t('formNeed.adminKey') }])) onRetry(m.id, m.error_kind, key.trim());
+                            }} aria-describedby={errId} aria-busy={rowBusy || undefined}>
+                                {rowBusy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />} {t('setup.progress.retry')}
                             </button>
                         )}
                         {onSkip && (
-                            <button type="button" className="btn-secondary" disabled={busy} onClick={() => onSkip(m.id)}>
-                                {t('setup.progress.skipModel')}
+                            <button type="button" className="btn-secondary" disabled={busy} onClick={() => onSkip(m.id)} aria-busy={rowBusy || undefined}>
+                                {rowBusy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.progress.skipModel')}
                             </button>
                         )}
                     </div>
                     )}
+                    {refused && !retryLater && onRetry && <NeedLine id={keyId} message={needs.line(keyId, !key.trim())} />}
                 </div>
             )}
             {m.state === 'cancelled' && onResume && (
                 <div className="setup-row">
-                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => onResume(m.id)}>
-                        {t('setup.progress.resume')}
+                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => onResume(m.id)} aria-busy={rowBusy || undefined}>
+                        {rowBusy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.progress.resume')}
                     </button>
                 </div>
             )}
             {stalled >= STALL_STUCK_S && onRestart && (
                 <div className="setup-row">
-                    <button type="button" className="btn-secondary" disabled={busy} onClick={onRestart}>
-                        <RotateCw size={13} aria-hidden="true" /> {t('setup.progress.retry')}
+                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => onRestart(m.id)} aria-busy={rowBusy || undefined}>
+                        {rowBusy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />} {t('setup.progress.retry')}
                     </button>
                 </div>
             )}
@@ -178,8 +189,12 @@ export interface DownloadProgressProps {
     onFinishWithout?: () => void;
     onSkip?: (id: string) => void;
     /** Cancel and start again, offered when a download has had no data for a minute. */
-    onRestart?: () => void;
+    onRestart?: (id: string) => void;
     busy?: boolean;
+    /** The row whose Retry, Skip, Resume or Restart is under way; its button shows it. */
+    busyRow?: string | null;
+    /** Contact with GAIA's backend is lost: the footer says it is reconnecting. */
+    lost?: boolean;
     /** A run is still pulling other models: a failed row waits to be retried. */
     retryLater?: boolean;
     /** Labels the region; the step or section heading. */
@@ -196,7 +211,7 @@ export interface DownloadProgressProps {
  * word; colour and motion only repeat it. The live region speaks milestones,
  * never the per-second percent.
  */
-export function DownloadProgress({ status, names, freeGb = null, onCancel, onRetry, onResume, onResumeAll, onFinishWithout, onSkip, onRestart, busy = false, retryLater = false, labelledBy, askKey = false, parts }: DownloadProgressProps) {
+export function DownloadProgress({ status, names, freeGb = null, onCancel, onRetry, onResume, onResumeAll, onFinishWithout, onSkip, onRestart, busy = false, busyRow = null, lost = false, retryLater = false, labelledBy, askKey = false, parts }: DownloadProgressProps) {
     const t = useT();
     const visible = usePageVisible();
     const models = useMemo(() => sortedModels(status.models ?? []), [status.models]);
@@ -301,6 +316,7 @@ export function DownloadProgress({ status, names, freeGb = null, onCancel, onRet
         : undefined;
     const waitingOnPart = comingPart != null && (overall?.percent ?? 0) >= 100;
     const pct = waitingOnPart ? 99 : overall?.percent ?? 0;
+    const footerBusy = busy && !lost;
     const cancel = () => {
         if ((overall?.bytes_done ?? 0) > CONFIRM_CANCEL_BYTES) setConfirmCancel(true);
         else onCancel?.();
@@ -347,7 +363,8 @@ export function DownloadProgress({ status, names, freeGb = null, onCancel, onRet
                         onSkip={onSkip}
                         onRestart={onRestart}
                         askKey={askKey}
-                        busy={busy}
+                        busy={busy || busyRow != null}
+                        rowBusy={busyRow === m.id}
                         retryLater={retryLater}
                         checking={checking}
                         checkingFor={checkingSeconds(m.id)}
@@ -356,16 +373,21 @@ export function DownloadProgress({ status, names, freeGb = null, onCancel, onRet
             </ul>
             {active && !parts && <p className="setup-hint dl-controls">{t('setup.progress.keepsGoing')}</p>}
             {/* In setup, the screen's actions sit in its bottom bar like every other step's. */}
-            {((active && onCancel) || (!active && ((cancelled.length > 0 && onResumeAll) || onFinishWithout))) && (
+            {(lost || (active && onCancel) || (!active && ((cancelled.length > 0 && onResumeAll) || onFinishWithout))) && (
                 <SetupFooter>
                     {active && onCancel && (
                         <button type="button" className="btn-secondary" onClick={cancel} disabled={busy}>{t('setup.progress.cancel')}</button>
                     )}
                     {!active && onFinishWithout && (
-                        <button type="button" className="btn-secondary" onClick={onFinishWithout} disabled={busy}>{t('setup.download.finishWithoutExtras')}</button>
+                        <button type="button" className="btn-secondary" onClick={onFinishWithout} disabled={busy} aria-busy={footerBusy || undefined}>{footerBusy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.download.finishWithoutExtras')}</button>
                     )}
                     {!active && cancelled.length > 0 && onResumeAll && (
-                        <button type="button" className="btn-primary" onClick={onResumeAll} disabled={busy}>{t('setup.progress.resumeAll')}</button>
+                        <button type="button" className="btn-primary" onClick={onResumeAll} disabled={busy} aria-busy={footerBusy || undefined}>{footerBusy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.progress.resumeAll')}</button>
+                    )}
+                    {lost && (
+                        <div className="setup-footer-note-wrap">
+                            <p className="setup-hint dl-reconnecting" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('setup.progress.reconnecting')}</p>
+                        </div>
                     )}
                 </SetupFooter>
             )}
