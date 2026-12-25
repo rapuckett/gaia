@@ -19455,6 +19455,46 @@ for (const locale of ['en', 'ar']) {
         if (gap.cut) expect(gap.gap, 'a cut name leaves blank space before the size column').toBeLessThanOrEqual(12);
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
+        // Visually hidden, Preview stays in the accessibility tree and focusable on every row.
+        const preview = page.getByRole('button', { name: /Preview|معاينة/ }).first();
+        await expect(preview).toHaveCount(1);
+        await preview.focus();
+        await expect(preview).toBeFocused();
+        await page.locator('.fb-entry-name').first().focus();
+        expect(await preview.evaluate((el) => { const c = getComputedStyle(el); return [c.display, c.visibility, el.closest('[aria-hidden="true"]') === null]; })).toEqual(['inline-flex', 'visible', true]);
+        // Selecting the row fades Preview in and the name re-cuts to make room.
+        await page.locator('.fb-entry-checkbox').first().check();
+        await expect(preview).toHaveCSS('opacity', '1');
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await shot(page, `names-ellipsis/short-name-320-selected-${locale}`);
+    });
+
+    test.describe(`touch (${locale})`, () => {
+        test.use({ hasTouch: true, isMobile: true });
+        test(`320 px: Preview keeps a 44 px hit area on a touch screen (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 640 });
+            await open(page, '', locale, async (p) => {
+                await withOldFile(p);
+                await p.route('**/api/files/browse**', (route) => route.fulfill({
+                    json: {
+                        current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                        entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                    },
+                }));
+            }, 'dark');
+            await page.locator('.sidebar-toggle').click();
+            await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+            await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+            expect(await page.evaluate(() => matchMedia('(hover: none)').matches), 'the touch context is not hover: none').toBe(true);
+            await page.locator('.fb-entry-checkbox').first().check();
+            const hit = await page.locator('.fb-entry-preview-btn').first().evaluate((el) => {
+                const a = getComputedStyle(el, '::after');
+                return { content: a.content, width: parseFloat(a.width), height: parseFloat(a.height) };
+            });
+            expect(hit.content).toBe('""');
+            expect(hit.width, 'the Preview hit area is under 44 px wide').toBeGreaterThanOrEqual(43.5);
+            expect(hit.height, 'the Preview hit area is under 44 px tall').toBeGreaterThanOrEqual(43.5);
+        });
     });
 
     test(`320 px: the file browser's path bar keeps the open folder in view and fades its cut edge (${locale}, dark)`, async ({ page }) => {
