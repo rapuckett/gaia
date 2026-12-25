@@ -15,7 +15,7 @@ import { KeyedScene } from '@/features/dev/KeyedScene';
 import { useT } from '@/i18n/useT';
 import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { NeedPrompt } from '@/features/model/ModelNeededHost';
-import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { ModelNotices } from '@/features/model/ModelNotices';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { ModelStatusSheet } from '@/features/model/ModelStatusSheet';
 import { MODEL_SCENES, modelSceneClient, type ModelScene } from '@/features/model/devScenes';
@@ -89,7 +89,7 @@ function Body({ scene }: { scene: ModelScene }) {
         case 'restore':
             return (
                 <Stack padding="lg">
-                    <ModelRestoreNotice onPick={noop} holdOk />
+                    <ModelNotices onPick={noop} holdOk />
                 </Stack>
             );
         case 'error':

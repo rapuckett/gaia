@@ -58,6 +58,7 @@ import { useSaveFailedStore } from '@/state/saveFailed';
 import { useStartupHoldStore } from '@/state/startupHold';
 import { useUndecidedStore } from '@/state/undecidedSends';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
+import { useUnsavedRepliesStore } from '@/state/unsavedReplies';
 import { useVoiceStore } from '@/state/voice';
 import { sheetDrafts } from '@/ui/overlays/sheetDrafts';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -114,6 +115,7 @@ export const CLEARED_STORES: Record<string, () => void> = {
     useTalkBack: restart(useTalkBack),
     useUndecidedStore: restart(useUndecidedStore),
     useUnreachableSignStore: restart(useUnreachableSignStore),
+    useUnsavedRepliesStore: restart(useUnsavedRepliesStore),
     useVoiceStore: restart(useVoiceStore),
 };
 

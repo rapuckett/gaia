@@ -12,6 +12,7 @@ import type { FlagshipInstallState } from '@/data';
 import type { ConsentAsk } from '@/state/cloudConsentPrompt';
 
 import type { NeedPromptInitial } from './ModelNeededHost';
+import { LOST_ACTIVE } from './lostScene';
 
 /** What a model-server scene shows, and the state its component can't be tapped into. */
 export interface ModelScene {
@@ -59,6 +60,14 @@ const other = (patch: Partial<FakeClientData> = {}): FakeClientData => ({ ...mod
 const NEED_CHAT: ModelNeed = { job: 'chat', needed: true, model: { id: 'Gemma-4-E4B-it-GGUF', name: 'Gemma 4 E4B', size_gb: 5.97, source: 'huggingface.co/amd' }, disk_free_gb: 120 };
 
 const ACTIVE_MODEL: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: 'Gemma 4 E4B', remote: false, is_default: true };
+/** A failed restore as the PC sends one, with its parts. */
+export const FAILED_RESTORE = {
+    status: 'failed' as const,
+    message: "Couldn't restore your last model, deepseek-v4p1-flash · Fireworks AI: it has no working key. Pick a model to continue.",
+    model: 'deepseek-v4p1-flash · Fireworks AI',
+    reason: 'it has no working key',
+    reason_code: 'no_key',
+};
 const ACTIVE_RESTORE = (restore: NonNullable<ActiveModel['restore']>): ActiveModel => ({ ...ACTIVE_MODEL, restore });
 
 const bars = (n: number) => Array.from({ length: 20 }, (_, i) => Math.round(n + ((i * 7) % 11) - 5));
@@ -155,7 +164,9 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'whats-new': { view: 'whatsnew', whatsNew: note([WHATS_NEW]) },
     'whats-new-short': { view: 'whatsnew', whatsNew: note([{ ...WHATS_NEW, fixed: [], more: 0 }]) },
     'whats-new-several': { view: 'whatsnew', whatsNew: note([WHATS_NEW, WHATS_NEW_EARLIER], 3) },
-    'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'failed', message: 'The saved model Claude Sonnet could not be restored: its API key is missing.' }) } },
+    'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE(FAILED_RESTORE) } },
+    'restore-lost': { view: 'restore', data: { activeModel: { ...LOST_ACTIVE, restore: { status: 'none', message: null } } } },
+    'restore-moved': { view: 'restore', data: { activeModel: { ...ACTIVE_RESTORE({ status: 'none', message: null, moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' }), provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true } } },
     'restore-ok': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'restored', message: 'Restored your saved model, Gemma 4 E4B.' }) } },
     'resources-full': { view: 'resources', data: { resources: RESOURCES } },
     'resources-reading': { view: 'resources', data: { resources: { interval_ms: 1000, ready: false } } },
