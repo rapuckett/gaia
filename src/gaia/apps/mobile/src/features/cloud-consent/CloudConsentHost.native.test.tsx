@@ -55,7 +55,7 @@ describeNative('the cloud question', () => {
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
         expect(all()).toContain('Send to Fireworks AI?');
         expect(all()).toContain("glm runs on Fireworks AI's servers, not on your PC. While you use it, Fireworks AI gets:");
-        for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you']) expect(all()).toContain(what);
+        for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you, such as files, images, email and web pages']) expect(all()).toContain(what);
         expect(all()).toContain("GAIA won't ask again for Fireworks AI on this PC");
         expect(all()).toContain('You can switch this chat');
         await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));

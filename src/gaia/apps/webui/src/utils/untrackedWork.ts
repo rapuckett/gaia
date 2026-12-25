@@ -3,7 +3,7 @@
 
 /** Wording for work a turn ran that GAIA could not copy for undo (#5225). */
 
-import { tEn, type Translate } from '../i18n/useT';
+import { plainTranslator, tEn, type Translate } from '../i18n/useT';
 import type { MessageKey, PluralKey } from '../i18n/types';
 import type { UntrackedWork } from '../types/changes';
 
@@ -117,5 +117,17 @@ export function untrackedWarning(
     t: Translate = tEn,
 ): string {
     const base: PluralKey = inChat ? 'untracked.warningChat' : also ? 'untracked.warningAlso' : 'untracked.warning';
-    return t.plural(base, list.length, { work: describeUntracked(list, t) });
+    // Each language writes its whole sentence, so the English gloss follows it once instead of nesting inside.
+    return t.compose((_say, code) => {
+        const plain = plainTranslator(code);
+        return plain.plural(base, list.length, { work: describeUntracked(list, plain) });
+    });
+}
+
+/** The chip label: "2 commands outside Undo", its gloss after the whole sentence. */
+export function untrackedChip(list: UntrackedWork[], t: Translate = tEn): string {
+    return t.compose((_say, code) => {
+        const plain = plainTranslator(code);
+        return plain('untracked.chip', { work: describeUntracked(list, plain) });
+    });
 }

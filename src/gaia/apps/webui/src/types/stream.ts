@@ -136,6 +136,8 @@ export interface StreamEvent {
     title?: string;
     detail?: string;
     args?: Record<string, unknown>;
+    /** On a `permission_request` from the PC's own agent: the call as the model sent it, when GAIA added to `args`. A relayed agent's never has it. */
+    call_args?: Record<string, unknown>;
     model?: string;
     elapsed?: number;
     tools_used?: number;

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { enMessages } from '../../i18n/locales/en';
 import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
-import { mailBccOnly, mailFieldEmpty, permissionPromptText, PLAIN_TITLES, plainTitleKey, splitMailHeader, unlistedToolName } from '../permissionPrompts.core';
+import { imageNoteText, imageReader, mailBccOnly, mailFieldEmpty, permissionPromptText, PLAIN_TITLES, plainTitleKey, splitMailHeader, unlistedToolName } from '../permissionPrompts.core';
 
 const root = path.resolve(__dirname, '../../../../../../..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -120,5 +120,29 @@ describe('the rows a card adds under its title', () => {
     expect(bccOnly('To: ana@example.com\nBcc: cy@example.com')).toBe(false);
     expect(bccOnly('To: \nCc: ben@example.com\nBcc: cy@example.com')).toBe(false);
     expect(bccOnly('To: \nBcc: ')).toBe(false);
+  });
+});
+
+describe("the question about an image GAIA opened, from the PC's own words", () => {
+  const { cards } = JSON.parse(read('tests/fixtures/image_consent_cases.json')) as { cards: Array<{ shown: string | null; summary: string; note: string }> };
+  const request = ({ summary, note }: { summary: string; note: string }) =>
+    ({ type: 'permission_request', tool: 'send_image_to_cloud', summary, toolArgs: { path: '/a.png', question: 'What is it?', _risk_note: note } }) as unknown as GaiaNotification;
+
+  it.each(cards)('names $shown in every language, or nobody', (card) => {
+    const reader = imageReader(request(card));
+    expect(reader).toEqual(card.shown ? { provider: card.shown } : 'unknown');
+    for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR'] as const) {
+      const t = translator(locale);
+      const { heading } = permissionPromptText(request(card), t);
+      const note = imageNoteText(reader, t, (s) => s);
+      for (const line of [heading, note]) {
+        if (card.shown) expect(line).toContain(card.shown);
+        else expect(line).not.toMatch(/Fireworks|AMD|\{/);
+      }
+    }
+  });
+
+  it('is no such question for any other tool', () => {
+    expect(imageReader({ ...request(cards[0]), tool: 'analyze_image' })).toBeNull();
   });
 });

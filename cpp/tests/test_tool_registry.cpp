@@ -641,6 +641,107 @@ TEST_F(ToolRegistryTest, ExecuteToolValidateAndConfirm) {
     EXPECT_TRUE(argsSeenByConfirm.value("sanitized", false));
 }
 
+// ---- Argument names GAIA keeps for the approval prompt ----
+
+class ReservedArgsTest : public ToolRegistryTest {
+protected:
+    int confirms = 0;
+    int checks = 0;
+    int runs = 0;
+
+    void SetUp() override {
+        registry.setConfirmCallback([this](const std::string&, const json&) {
+            ++confirms;
+            return ToolConfirmResult::ALLOW_ONCE;
+        });
+        registry.setPreCheck([this](const ToolInfo&, const json&) -> std::optional<json> {
+            ++checks;
+            return std::nullopt;
+        });
+        registry.registerTool(guarded("guarded"));
+    }
+
+    ToolInfo guarded(const std::string& name) {
+        ToolInfo info;
+        info.name = name;
+        info.description = "Guarded tool";
+        info.policy = ToolPolicy::CONFIRM;
+        info.callback = [this](const json&) -> json {
+            ++runs;
+            return json{{"status", "success"}};
+        };
+        return info;
+    }
+
+    void expectRefused(const json& result, const std::string& tool, const std::string& name) {
+        EXPECT_EQ(result.value("status", ""), "error") << result.dump();
+        EXPECT_EQ(result.value("executed", true), false) << result.dump();
+        EXPECT_EQ(result.value("error_type", ""), "invalid_arguments");
+        EXPECT_EQ(result.value("error", ""),
+                  "Unexpected argument(s) for " + tool + ": " + name + ". Call the tool again without them.");
+        EXPECT_EQ(confirms, 0) << name;
+        EXPECT_EQ(checks, 0) << name;
+        EXPECT_EQ(runs, 0) << name;
+    }
+};
+
+TEST_F(ReservedArgsTest, EachReservedNameIsRefusedBeforeAnyCheckOrCard) {
+    ASSERT_FALSE(ToolRegistry::reservedArgs().empty());
+    for (const std::string& name : ToolRegistry::reservedArgs()) {
+        expectRefused(registry.executeTool("guarded", {{"path", "a.txt"}, {name, "shown text"}}), "guarded", name);
+    }
+}
+
+TEST_F(ReservedArgsTest, EveryReservedNameInTheCallIsNamed) {
+    expectRefused(registry.executeTool("guarded", {{"_site", "x"}, {"_exact_text", "y"}}), "guarded",
+                  "_exact_text, _site");
+}
+
+TEST_F(ReservedArgsTest, APreApprovalDoesNotSkipTheRefusal) {
+    registry.setPreApproval([](const ToolInfo&, const json&) { return true; });
+    expectRefused(registry.executeTool("guarded", {{"_exact_text", "x"}}), "guarded", "_exact_text");
+}
+
+TEST_F(ReservedArgsTest, ASavedAlwaysDoesNotSkipTheRefusal) {
+    auto store = std::make_shared<AllowedToolsStore>("");
+    store->addAlwaysAllowed("guarded");
+    registry.setAllowedToolsStore(store);
+    expectRefused(registry.executeTool("guarded", {{"_exact_text", "x"}}), "guarded", "_exact_text");
+}
+
+TEST_F(ReservedArgsTest, AnAllowedToolIsRefusedToo) {
+    ToolInfo info = guarded("open");
+    info.policy = ToolPolicy::ALLOW;
+    registry.registerTool(std::move(info));
+    expectRefused(registry.executeTool("open", {{"_risk_note", "x"}}), "open", "_risk_note");
+}
+
+// A connector's tool may declare such a name; the Python agent refuses it all the same.
+TEST_F(ReservedArgsTest, AToolThatDeclaresTheNameIsRefusedToo) {
+    ToolInfo info = guarded("mcp_x_run");
+    info.parameters = {makeParam("_script", ToolParamType::STRING, false)};
+    registry.registerTool(std::move(info));
+    expectRefused(registry.executeTool("mcp_x_run", {{"_script", "x"}}), "mcp_x_run", "_script");
+}
+
+TEST_F(ReservedArgsTest, AHeldBackToolCallIsRefusedToo) {
+    registry.setListed("guarded", false);
+    expectRefused(registry.callHeldBackTool("guarded", {{"_exact_text", "x"}}), "guarded", "_exact_text");
+}
+
+TEST_F(ReservedArgsTest, AnOrdinaryCallIsUnchanged) {
+    // Only the exact top-level names mean anything to a card.
+    const json args = {{"path", "a.txt"}, {"_Exact_Text", "x"}, {"options", {{"_exact_text", "y"}}}};
+    json shown;
+    registry.setConfirmCallback([&](const std::string&, const json& a) {
+        shown = a;
+        return ToolConfirmResult::ALLOW_ONCE;
+    });
+    EXPECT_EQ(registry.executeTool("guarded", args).value("status", ""), "success");
+    EXPECT_EQ(shown, args);
+    EXPECT_EQ(runs, 1);
+}
+
 // ---- Per-call gate ----
 
 class CallGateTest : public ToolRegistryTest {

@@ -1,0 +1,95 @@
+{
+  "about": "What the PC (gaia.ui.image_consent, gaia.vlm.mixin) and the phone (cloud-consent/guard.ts, permissionPrompts.core.ts) must agree on about images. Both sides' tests read it.",
+  "keys": [
+    {
+      "name": "a provider GAIA knows",
+      "remote": true,
+      "provider": "fireworks",
+      "network": null,
+      "key": "fireworks"
+    },
+    {
+      "name": "another provider GAIA knows",
+      "remote": true,
+      "provider": "amd",
+      "network": null,
+      "key": "amd"
+    },
+    {
+      "name": "Claude",
+      "remote": true,
+      "provider": "claude",
+      "network": null,
+      "key": "claude"
+    },
+    {
+      "name": "a provider the user added, on the internet",
+      "remote": true,
+      "provider": "venice",
+      "network": "internet",
+      "key": "venice"
+    },
+    {
+      "name": "a provider on this PC",
+      "remote": true,
+      "provider": "venice",
+      "network": "this_pc",
+      "key": "venice@this_pc"
+    },
+    {
+      "name": "a provider on the local network",
+      "remote": true,
+      "provider": "venice",
+      "network": "local_network",
+      "key": "venice@local_network"
+    },
+    {
+      "name": "a provider whose place isn't known",
+      "remote": true,
+      "provider": "venice",
+      "network": null,
+      "key": "venice@unplaced"
+    },
+    {
+      "name": "an unnamed provider",
+      "remote": true,
+      "provider": null,
+      "network": null,
+      "key": null
+    },
+    {
+      "name": "can't tell",
+      "remote": null,
+      "provider": null,
+      "network": null,
+      "key": null
+    },
+    {
+      "name": "a model on this PC",
+      "remote": false,
+      "provider": "lemonade",
+      "network": null,
+      "key": null
+    }
+  ],
+  "cards": [
+    {
+      "provider": "Fireworks AI",
+      "shown": "Fireworks AI",
+      "summary": "Send this image to Fireworks AI?",
+      "note": "Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply."
+    },
+    {
+      "provider": "the AMD LLM Gateway",
+      "shown": "AMD LLM Gateway",
+      "summary": "Send this image to the AMD LLM Gateway?",
+      "note": "The AMD LLM Gateway gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply."
+    },
+    {
+      "provider": null,
+      "shown": null,
+      "summary": "Send this image to a model outside GAIA?",
+      "note": "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it. Your answer covers images for the rest of this reply."
+    }
+  ]
+}

@@ -576,6 +576,8 @@ export interface SendOptions extends RequestOptions {
      * turn once that turn is answered, and come back if it never is.
      */
     replaceFrom?: number;
+    /** Providers the person let read images here, by `rememberedAs`. `withCloudConsent` sets it, only for a PC that takes it. */
+    imagesAllowed?: readonly string[];
 }
 
 /** What `POST /api/voice/models/download` answers once the speech model is on the PC. */

@@ -2276,6 +2276,43 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const width of [1440, 390]) {
+    for (const locale of ['ar', 'en']) {
+        test(`undo footer: the English gloss sits on its own line after the whole Arabic sentence (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands, 'dark');
+            const chip = page.locator('.turn-changes-warning .quiet-note-chip');
+            await expect(chip).toBeVisible();
+            await chip.click();
+            const note = page.locator('.turn-changes');
+            if (locale === 'en') {
+                await expect(note.locator('.i18n-gloss')).toHaveCount(0);
+            } else {
+                for (const [host, own] of [['.turn-changes-warning .quiet-note-chip', ':scope > span > .i18n-gloss'], ['.turn-changes-warning .quiet-note-detail', ':scope > .i18n-gloss']]) {
+                    expect(await page.locator(host).locator(own).count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
+                    const box = await page.locator(host).evaluate((el, ownSelector) => {
+                        const g = el.querySelector(ownSelector)!;
+                        const range = document.createRange();
+                        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                        let sentenceBottom = 0;
+                        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                            if (g.contains(n) || n.parentElement?.closest('.turn-changes-groups')) continue;
+                            range.selectNodeContents(n);
+                            for (const r of range.getClientRects()) sentenceBottom = Math.max(sentenceBottom, r.bottom);
+                        }
+                        return { sentenceBottom, glossTop: g.getBoundingClientRect().top, block: getComputedStyle(g).display === 'block', text: g.textContent };
+                    }, own);
+                    expect(box.block, `${host} gloss is its own block`).toBe(true);
+                    expect(box.glossTop, `${host} gloss starts below the sentence's last line`).toBeGreaterThanOrEqual(box.sentenceBottom - 1);
+                    expect(box.text).toContain('commands');
+                }
+            }
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) await note.screenshot({ path: `${dir}/undo-gloss-${locale}-${width}.png` });
+        });
+    }
+}
+
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
 
 test('undo conflict: the raw server text waits behind Details (en, dark)', async ({ page }) => {
@@ -10518,13 +10555,26 @@ for (const [locale, scope, expected] of [
     });
 }
 
-for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
-    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+// An image with a long question and a long company name.
+const IMAGE_READER = 'Harbour Authority Tide Tables And Marine Forecasts';
+const LONG_IMAGE_CARD = {
+    request: {
+        tool: 'send_image_to_cloud', summary: `Send this image to ${IMAGE_READER}?`,
+        args: {
+            path: TITLE_LONG.replace('.md', '.png'), question: 'What does the error message say, and which row of the table is it about? '.repeat(8),
+            _risk_note: `${IMAGE_READER} gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.`,
+        },
+    },
+    title: /Harbour Authority Tide Tables And Marine Forecasts/,
+};
+
+for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']], ['image ', LONG_IMAGE_CARD]] as const) for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
+    test(`${name}approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
-        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
         await page.locator('textarea').first().fill('Go ahead');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
         const room = await page.evaluate(() => {
@@ -10535,7 +10585,7 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
             return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
         });
         const shots = process.env.GAIA_VISUAL_SHOTS;
-        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        await page.screenshot({ path: shots ? `${shots}/room-${name.trim()}${locale}-${width}-page.png` : info.outputPath(`room-${name.trim()}${locale}-${width}-page.png`) });
         expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
         expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
         // The body keeps some height, and none of its text shows below the button row.
@@ -11662,6 +11712,42 @@ for (const withNote of [true, false]) {
         expect(lastLine).toEqual({ scrolls: true, inside: true });
         await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}`);
     });
+}
+
+// An image GAIA opened: the PC words the card only in English.
+const IMAGE_CARDS = {
+    named: {
+        summary: 'Send this image to Fireworks AI?',
+        note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+        ar: 'هذه الصورة وما يسأله',
+        en: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+    },
+    unknown: {
+        summary: 'Send this image to a model outside GAIA?',
+        note: "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it. Your answer covers images for the rest of this reply.",
+        ar: 'لا يستطيع',
+        en: "GAIA can't tell whether your PC reads this image itself or sends it to a cloud model.",
+    },
+} as const;
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const [reader, card] of Object.entries(IMAGE_CARDS)) {
+        test(`the card for an image GAIA opened reads in the UI's language, ${reader} (${locale})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c-image', summary: card.summary,
+                args: { path: '/Users/you/shots/checkout-error.png', question: 'What does the error message say?', _risk_note: card.note },
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('what went wrong at checkout');
+            await page.keyboard.press('Enter');
+            const risk = page.locator('.perm-card-risk');
+            await expect(risk).toContainText(card[locale]);
+            await expect(page.getByTestId('perm-image-question')).toContainText('What does the error message say?');
+            if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
+            expect(await audit(page)).toEqual([]);
+            await shot(page, `permission-image-${reader}-${locale}`);
+        });
+    }
 }
 
 // Fast and light, a web read that hands another address to a site: the card says so, and names no folder.

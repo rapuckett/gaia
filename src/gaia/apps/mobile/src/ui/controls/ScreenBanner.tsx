@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { motion } from '../tokens/generated';
+import { ClearOfControls } from '../layout/ClearOfControls';
 import { useTheme } from '../theme/ThemeProvider';
 
 const BannerContext = createContext<ReactNode>(null);
@@ -19,7 +20,7 @@ export function useScreenBanner(): ReactNode {
 }
 
 /** The banner row above a `Screen`'s header: it measures what the banner renders, so an empty banner takes no space. */
-export function ScreenBannerSlot({ banner, cap }: { banner: ReactNode; cap?: number }) {
+export function ScreenBannerSlot({ banner, cap, onPush }: { banner: ReactNode; cap?: number; /** Told how far the banner pushes the header down. */ onPush?(by: number): void }) {
     const { space } = useTheme();
     const reduced = useReducedMotion();
     const [height, setHeight] = useState(0);
@@ -33,6 +34,11 @@ export function ScreenBannerSlot({ banner, cap }: { banner: ReactNode; cap?: num
         size.value = withTiming(target, config);
     }, [height, target, reduced, open, size]);
 
+    useEffect(() => {
+        onPush?.(target);
+        return () => onPush?.(0);
+    }, [target, onPush]);
+
     const style = useAnimatedStyle(() => ({
         height: size.value,
         opacity: open.value,
@@ -44,7 +50,9 @@ export function ScreenBannerSlot({ banner, cap }: { banner: ReactNode; cap?: num
         <Animated.View style={[{ overflow: 'hidden' }, style]} pointerEvents={height > 0 ? 'auto' : 'none'}>
             <View style={{ position: 'absolute', top: 0, start: 0, end: 0, alignItems: 'center' }}>
                 <View style={{ width: '100%', maxWidth: cap, paddingHorizontal: space.lg }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-                    {banner}
+                    <ClearOfControls below={0} height={height} margin={space.lg} cap={cap}>
+                        {banner}
+                    </ClearOfControls>
                 </View>
             </View>
         </Animated.View>
