@@ -19414,10 +19414,25 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+/** Holds the 4 s timer that clears a reason, so a slow runner can't lose the line mid-check; `fireTapReason` runs it. */
+async function holdTapReason(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const w = window as unknown as { __held: Array<() => void>; __fireTapReason: () => void };
+        const real = window.setTimeout.bind(window);
+        w.__held = [];
+        window.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+            if (ms === 4000 && typeof fn === 'function') { w.__held.push(fn); return 0; }
+            return real(fn, ms, ...rest);
+        }) as typeof window.setTimeout;
+        w.__fireTapReason = () => w.__held.splice(0).forEach((f) => f());
+    });
+}
+const fireTapReason = (page: Page) => page.evaluate(() => (window as unknown as { __fireTapReason: () => void }).__fireTapReason());
+
 /** A tap that can't act answers with a line that is whole on screen, clear of its neighbors, and gone after about 5 s. */
 async function expectReasonLine(line: Locator, within: Locator, width: number): Promise<void> {
     await expect(line).toBeVisible();
-    await line.scrollIntoViewIfNeeded();
+    await line.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
     await insideScreen(line, width);
     expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the line is not cut off').toBe(true);
     const box = (await line.boundingBox())!;
@@ -19436,6 +19451,7 @@ for (const width of [1440, 390]) {
             test.use({ viewport: { width, height: 844 } });
 
             test('Send on an unchanged edit', async ({ page }) => {
+                await holdTapReason(page);
                 await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
                 await expect(page.getByText('Action items from Aug 28')).toBeVisible();
                 await page.locator('textarea').first().focus();
@@ -19449,7 +19465,8 @@ for (const width of [1440, 390]) {
                 await expect(line).toContainText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
                 await expectReasonLine(line, edit, width);
                 await shot(page, `silent-taps-1225/edit-unchanged-${locale}-${width}`);
-                await expect(line).toBeHidden({ timeout: 7000 });
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
             });
 
             test('Commit with an empty title', async ({ page }) => {
@@ -19470,6 +19487,7 @@ for (const width of [1440, 390]) {
             });
 
             test('Reset chat model when nothing is customized', async ({ page }) => {
+                await holdTapReason(page);
                 await openModelPage(page, locale, { theme: 'dark' });
                 const card = page.locator('.run-mode-card[data-run-mode="local"]');
                 await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
@@ -19477,7 +19495,8 @@ for (const width of [1440, 390]) {
                 await expect(line).toContainText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
                 await expectReasonLine(line, card, width);
                 await shot(page, `silent-taps-1225/reset-default-${locale}-${width}`);
-                await expect(line).toBeHidden({ timeout: 7000 });
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
             });
 
             test('Edit on a hidden memory reveals it and opens the editor', async ({ page }) => {
