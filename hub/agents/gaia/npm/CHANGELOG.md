@@ -81,7 +81,7 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   `closes_request` names the card to take down.
 - **`always` is refused on a card that can only be allowed once.** A prompt with
   a `rerun_question` answers it with a `409` and keeps waiting.
-- **A download stopped after its approval leaves no file**, not even a partial one.
+- **A download stopped partway after its approval leaves no partial file.**
 - **Time spent on an approval or a question no longer counts toward a tool's
   time limit**, for every tool that asks.
 - **`npx @amd-gaia/gaia` installs the agent GAIA starts.** It downloaded only the

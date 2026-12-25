@@ -1378,7 +1378,7 @@ class WebClient:
 
         Raises:
             ToolCancelled: The agent stopped waiting for the tool that asked;
-                nothing is left on disk.
+                no partial file is left.
         """
         max_size = max_size or self._max_download_size
 
