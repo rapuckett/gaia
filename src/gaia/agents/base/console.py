@@ -480,6 +480,14 @@ class OutputHandler(ABC):
     scope; this lets an out-of-scope path be asked about instead of refused.
     """
 
+    asks_about_images: bool = False
+    """A person can answer whether an image may leave this PC, and only that.
+
+    Set by the Agent UI for a streamed turn started away from the PC, when the
+    agent runs in its own process. It opens no other prompt: that takes
+    :attr:`answers_confirmations`.
+    """
+
     asks_past_preapproval: bool = False
     """``confirm_tool_execution`` asks about a call marked ``NEEDS_PERSON_ARG``
     even while tools are pre-approved, and denies it when nobody can answer.
