@@ -152,7 +152,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                             key={`${hit.section}:${hit.label}`}
                             testID={`settings-hit-${hit.label}`}
                             title={translateDraw(t.locale, hit.label, hit.params)}
-                            accessibilityLabel={hit.setting ? undefined : t(hit.label, hit.params)}
+                            accessibilityLabel={hit.setting ? [t(hit.label, hit.params), hitPath(hit, t.bare)].filter(Boolean).join(', ') : t(hit.label, hit.params)}
                             titleMaxScale={TITLE_MAX_FONT_SCALE}
                             subtitle={hit.setting ? hitPath(hit, t.bare) : undefined}
                             trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}

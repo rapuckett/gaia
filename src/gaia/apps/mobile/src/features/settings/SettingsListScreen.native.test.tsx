@@ -69,6 +69,20 @@ async function show(initialSection: SectionId = first) {
         }
         await act(() => useLocaleStore.getState().setLocale(null));
     });
+
+    it('reads every German search result plain, and a setting with the page it is on', async () => {
+        await act(() => useLocaleStore.getState().setLocale('de'));
+        await show();
+        for (const query of ['Benachrichtigungen', 'Sprache']) {
+            await fireEvent.changeText(screen.getByTestId('settings-search'), query);
+            const hits = await screen.findAllByTestId(/^settings-hit-/);
+            expect(hits.length).toBeGreaterThan(0);
+            for (const hit of hits) expect(String(hit.props.accessibilityLabel), query).not.toContain('\u00AD');
+        }
+        const language = screen.getByTestId('settings-hit-settings.language');
+        expect(String(language.props.accessibilityLabel)).toContain(', ');
+        await act(() => useLocaleStore.getState().setLocale(null));
+    });
 });
 
 (Platform.OS === 'web' ? describe.skip : describe)('SET-NAV-06 the section list with a hardware keyboard', () => {

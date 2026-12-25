@@ -199,13 +199,13 @@ function fill(locale: Locale, key: MessageKey, params: Params | undefined, isola
  * Each half is a bidi isolate: unwrapped, an RTL paragraph pulls the English's
  * brackets and final punctuation to the wrong end ("Good) (?evening").
  */
+export function translate(code: string, key: MessageKey, params?: Params): string {
+    return compose(code, (say) => say(key, params));
+}
+
 /** `translate` with its soft hyphens, for drawing only; never for speech, search, copy or sharing. */
 export function translateDraw(code: string, key: MessageKey, params?: Params): string {
     return withSoftHyphens(() => translate(code, key, params));
-}
-
-export function translate(code: string, key: MessageKey, params?: Params): string {
-    return compose(code, (say) => say(key, params));
 }
 
 /**
