@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId } from 'react';
 import { File } from 'expo-file-system';
 
 import { composeWithLinks } from '@webui/utils/attachmentLinks';
@@ -11,27 +11,17 @@ import { uploadRefusalText } from '@webui/utils/uploadErrors';
 import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient, requireClient } from '@/data';
 import { describeError, useT } from '@/i18n/useT';
+import { attachedIn, beginUpload, boxOf, changeAttached, dropAttached, endUpload, releasePasted, useAttachedIn, type Attachment } from '@/state/attachments';
+import { currentOwner, useOwner } from '@/state/owner';
 
 import type { PickedFile } from './pickFiles';
 
-export interface Attachment {
-    id: string;
-    name: string;
-    uri: string;
-    blob?: Blob;
-    isImage: boolean;
-    isMedia: boolean;
-    /** Name, size and modified time: the same file picked again has the same key. */
-    key: string;
-    status: 'uploading' | 'uploaded' | 'failed';
-    /** Percent sent, 0 to 100; unset until the transport first reports it. */
-    progress?: number;
-    serverUrl?: string;
-    error?: string;
-}
+export type { Attachment };
 
 /** Files attached to the message being composed, uploaded to the PC as soon as they are added. */
 export interface Attachments {
+    /** Whose box these are in: an Undo offered in one must not outlive a change of it. */
+    box?: string;
     items: Attachment[];
     add(files: PickedFile[]): void;
     /** A chip for something that never reached the upload, such as a camera that is off. */
@@ -47,76 +37,69 @@ export interface Attachments {
     compose(text: string): string;
 }
 
-/** A web paste's object URL lives until its chip goes. */
-function revokePasted(a: Attachment) {
-    if (a.blob) URL.revokeObjectURL(a.uri);
-}
+const newId = () => `attach-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function useAttachments(): Attachments {
+/** The chat's attachments, kept while another chat shows. A page with no chat yet has its own, for as long as the page lasts. */
+export function useAttachments(chat?: string): Attachments {
     const t = useT();
     const client = useGaiaClient();
-    const [items, setItems] = useState<Attachment[]>([]);
-    const controllers = useRef(new Map<string, AbortController>());
-    const mounted = useRef(true);
-    const current = useRef<Attachment[]>([]);
-    useEffect(() => {
-        current.current = items;
-    }, [items]);
-    useEffect(() => {
-        mounted.current = true;
-        const running = controllers.current;
-        return () => {
-            mounted.current = false;
-            running.forEach((c) => c.abort());
-        };
-    }, []);
-
-    const patch = useCallback((id: string, change: Partial<Attachment>) => {
-        if (mounted.current) setItems((prev) => prev.map((a) => (a.id === id ? { ...a, ...change } : a)));
-    }, []);
+    const owner = useOwner();
+    const page = useId();
+    const box = boxOf(owner, chat ?? `new ${page}`);
+    const items = useAttachedIn(box);
+    const ownsBox = chat === undefined;
+    useEffect(() => (ownsBox ? () => dropAttached(box) : undefined), [ownsBox, box]);
 
     const upload = useCallback(
         async (a: Attachment) => {
-            const controller = new AbortController();
-            controllers.current.set(a.id, controller);
+            const patch = (change: Partial<Attachment>) => changeAttached(box, (now) => (now.some((i) => i.id === a.id) ? now.map((i) => (i.id === a.id ? { ...i, ...change } : i)) : now));
+            const controller = beginUpload(a.id);
             try {
                 const blob = a.blob ?? new File(a.uri);
                 let percent: number | undefined;
                 const onUploadProgress = (sent: number, total: number) => {
                     const next = Math.min(100, Math.floor((sent / total) * 100));
-                    if (next === percent) return;
+                    if (next === percent || controller.signal.aborted) return;
                     percent = next;
-                    patch(a.id, { progress: next });
+                    patch({ progress: next });
                 };
                 const result = await requireClient(client).uploadFile(blob, a.name, { signal: controller.signal, onUploadProgress });
-                patch(a.id, { status: 'uploaded', serverUrl: result.url });
+                if (!controller.signal.aborted) patch({ status: 'uploaded', serverUrl: result.url });
             } catch (err) {
                 if (controller.signal.aborted) return;
                 const body = err instanceof GaiaApiError ? err.body : null;
                 const reason = typeof body?.status === 'string' ? body.status : null;
-                patch(a.id, { status: 'failed', error: uploadRefusalText(reason, body, describeError(err, t), t) });
+                patch({ status: 'failed', error: uploadRefusalText(reason, body, describeError(err, t), t) });
             } finally {
-                controllers.current.delete(a.id);
+                endUpload(a.id, controller);
             }
         },
-        [client, patch, t],
+        [box, client, t],
     );
 
     const add = useCallback(
         (files: PickedFile[]) => {
+            // Picked for a PC the app has left since: it goes to no other one.
+            if (currentOwner() !== owner) {
+                files.forEach(releasePasted);
+                return;
+            }
             // The same file picked twice is one chip; a refused one may be tried again.
             const keyOf = (f: PickedFile) => (f.size === undefined ? f.uri : `${f.name}|${f.size}|${f.modified ?? ''}`);
             const seen = new Set<string>();
             const fresh = files
                 .filter((f) => {
                     const key = keyOf(f);
-                    if (seen.has(key) || current.current.some((p) => p.key === key && p.status !== 'failed')) return false;
+                    if (seen.has(key) || attachedIn(box).some((p) => p.key === key && p.status !== 'failed')) {
+                        releasePasted(f);
+                        return false;
+                    }
                     seen.add(key);
                     return true;
                 })
                 .map((f): Attachment => ({
                     key: keyOf(f),
-                    id: `attach-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    id: newId(),
                     name: f.name,
                     uri: f.uri,
                     blob: f.blob,
@@ -125,46 +108,39 @@ export function useAttachments(): Attachments {
                     status: 'uploading',
                 }));
             if (fresh.length === 0) return;
-            setItems((prev) => [...prev.filter((p) => !fresh.some((a) => a.key === p.key)), ...fresh]);
+            changeAttached(box, (now) => [...now.filter((p) => !fresh.some((a) => a.key === p.key)), ...fresh]);
             fresh.forEach((a) => void upload(a));
         },
-        [upload],
+        [box, owner, upload],
     );
 
-    const addFailed = useCallback((name: string, message: string) => {
-        const id = `attach-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        setItems((prev) => [...prev, { id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'failed', error: message }]);
-    }, []);
+    const addFailed = useCallback(
+        (name: string, message: string) => {
+            if (currentOwner() !== owner) return;
+            const id = newId();
+            changeAttached(box, (now) => [...now, { id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'failed', error: message }]);
+        },
+        [box, owner],
+    );
 
-    const remove = useCallback((id: string) => {
-        controllers.current.get(id)?.abort();
-        setItems((prev) => {
-            prev.filter((a) => a.id === id).forEach(revokePasted);
-            return prev.filter((a) => a.id !== id);
-        });
-    }, []);
+    const remove = useCallback((id: string) => changeAttached(box, (now) => now.filter((a) => a.id !== id)), [box]);
 
     const restore = useCallback(
         (a: Attachment, index: number) => {
+            if (currentOwner() !== owner || attachedIn(box).some((p) => p.id === a.id)) return;
             // A pasted file's object URL was revoked with its chip.
             const back: Attachment =
                 a.blob && typeof URL.createObjectURL === 'function'
                     ? { ...a, uri: URL.createObjectURL(a.blob) }
                     : a;
             const again = back.status === 'uploading' ? { ...back, progress: undefined } : back;
-            setItems((prev) => (prev.some((p) => p.id === a.id) ? prev : [...prev.slice(0, index), again, ...prev.slice(index)]));
+            changeAttached(box, (now) => [...now.slice(0, index), again, ...now.slice(index)]);
             if (again.status === 'uploading') void upload(again);
         },
-        [upload],
+        [box, owner, upload],
     );
 
-    const clear = useCallback(() => {
-        controllers.current.forEach((c) => c.abort());
-        setItems((prev) => {
-            prev.forEach(revokePasted);
-            return [];
-        });
-    }, []);
+    const clear = useCallback(() => dropAttached(box), [box]);
 
     const compose = useCallback(
         (text: string) =>
@@ -177,6 +153,7 @@ export function useAttachments(): Attachments {
     );
 
     return {
+        box,
         items,
         add,
         addFailed,

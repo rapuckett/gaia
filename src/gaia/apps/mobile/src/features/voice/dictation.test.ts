@@ -111,13 +111,13 @@ describe('Dictation', () => {
         expect(d.getState().error).toEqual({ detail: 'audio engine stopped' });
     });
 
-    it('going away cancels without putting anything anywhere', async () => {
+    it('going away stops the microphone and hands over the words heard so far', async () => {
         const { speech, heard, d } = setup();
         await d.start('en-US');
-        speech.emitPartial('never mind');
+        speech.emitPartial('buy milk');
         d.dispose();
         expect(speech.cancels).toBe(1);
-        expect(heard).toEqual([]);
+        expect(heard).toEqual(['buy milk']);
     });
 });
 

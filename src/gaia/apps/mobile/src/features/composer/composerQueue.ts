@@ -28,6 +28,7 @@ import type { MessageKey, Params } from '@webui/i18n/registry';
 import { folderRefusalKey } from '@/features/files/folderRefusal';
 import { sendTurn, stillReplaces, useGaiaClient } from '@/data';
 import { onThisSide, sameSide } from '@/state/appStorage';
+import { dropChatAttached } from '@/state/attachments';
 import { undecidedOf } from '@/state/undecidedSends';
 
 /** Where text typed before its chat exists waits. */
@@ -142,6 +143,7 @@ export const waitingCount = (byChat: QueueState['byChat']) => Object.values(byCh
 /** GAIA no longer has this chat (deleted), so its queue can never be sent: dropped, as the PC does. */
 function dropGone(chat: string): void {
     console.warn(`Chat ${chat} no longer exists; dropping its queued messages`);
+    dropChatAttached(chat);
     change(chat, () => []);
     setReturning(chat, false);
 }

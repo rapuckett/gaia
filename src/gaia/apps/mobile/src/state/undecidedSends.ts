@@ -3,6 +3,8 @@
 
 import { create } from 'zustand';
 
+import { dropChatAttached } from './attachments';
+
 /** A sent message no answer has acknowledged: only the chat, read back from the PC, says whether it arrived. */
 export interface UndecidedSend {
     /** Negative, so it can stand in for the message's id until the PC gives it one. */
@@ -47,7 +49,9 @@ export function settleUndecided(chat: string, id: number | undefined): void {
     useUndecidedStore.setState(({ byChat }) => ({ byChat: { ...byChat, [chat]: byChat[chat]!.filter((s) => s.id !== id) } }));
 }
 
+/** Drops what was attached there too: nothing can be sent to it any more. */
 export function markChatGone(chat: string): void {
+    dropChatAttached(chat);
     if (useUndecidedStore.getState().gone.includes(chat)) return;
     useUndecidedStore.setState(({ gone }) => ({ gone: [...gone, chat] }));
 }

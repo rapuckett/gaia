@@ -189,6 +189,8 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         await advance(NEXT_STATUS_MS);
         expect(opened).toHaveBeenCalledWith(CHAT);
         expect(focus).toHaveBeenCalledTimes(inBox ? 1 : 0);
+        // iOS moves the keyboard over as the box appears; a later focus() lets it start closing first.
+        expect(!!screen.getByTestId('composer-input').props.autoFocus).toBe(inBox);
         await fireEvent(screen.getByTestId('composer-input'), 'blur');
     });
 

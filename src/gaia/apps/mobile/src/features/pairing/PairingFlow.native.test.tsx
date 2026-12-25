@@ -155,6 +155,23 @@ describeNative('PairingFlow', () => {
         expect(calls).toBe(2);
     });
 
+    it.each([
+        ['refused', { state: 'refused' }, 'mobileApp.pairing.refused.retry'],
+        ['never reached', { state: 'unreachable' }, 'mobileApp.pairing.off.retry'],
+    ] as const)('starts over with an empty field after a code that was %s', async (_name, answer, retry) => {
+        const service = createFakePairingService();
+        service.list = async () => [{ id: 'b2'.repeat(16), name: 'Home PC', connection: { baseUrl: 'https://192.168.1.30:4243' } }];
+        service.redeem = async () => answer;
+        setPairingService(service);
+        await render(<PairingFlow initialStep="manual" />, { wrapper: wrap });
+        await fireEvent.changeText(await screen.findByTestId('pairing-input'), INVITE);
+        await fireEvent.press(screen.getByText(t('mobileApp.pairing.manual.submit')));
+        await fireEvent.press(await screen.findByTestId('pairing-confirm'));
+        await fireEvent.press(await screen.findByText(t(retry)));
+        await fireEvent.press(await screen.findByText(t('mobileApp.pairing.how.paste')));
+        expect((await screen.findByTestId('pairing-input')).props.value).toBe('');
+    });
+
     it('says a first pairing with a wrong pin did not pair, not that the phone stopped connecting', async () => {
         const service = createFakePairingService();
         service.list = async () => [];

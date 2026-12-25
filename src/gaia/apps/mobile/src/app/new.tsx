@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 
+import { PageShown } from '@/features/composer/pageShown';
 import { openLibrary } from '@/features/nav/libraryEntry';
 import { COMPOSER_FOCUS_KEYS } from '@/features/nav/focusKeys';
 import { useRefetchOnFocus } from '@/features/nav/useRefetchOnFocus';
@@ -27,5 +28,9 @@ export default function NewChat() {
         },
         [navigation],
     );
-    return <NewChatScreen onOpen={open} onLeft={onLeft} onChooseDocuments={() => openLibrary(router)} prompt={prompt ? { id: promptId ?? prompt, text: prompt } : undefined} />;
+    return (
+        <PageShown.Provider value={useIsFocused()}>
+            <NewChatScreen onOpen={open} onLeft={onLeft} onChooseDocuments={() => openLibrary(router)} prompt={prompt ? { id: promptId ?? prompt, text: prompt } : undefined} />
+        </PageShown.Provider>
+    );
 }

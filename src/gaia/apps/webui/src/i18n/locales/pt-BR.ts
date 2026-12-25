@@ -7762,6 +7762,7 @@ const messages: Messages = {
     'mobileApp.connectors.keyStore.unread': "O GAIA ainda não consegue ler o login salvo de {name}. Desbloqueie o cofre de chaves do seu PC e toque em «Tentar novamente» no topo desta tela.",
     'mobileApp.mem.noteNeeded': "Escreva a nota primeiro.",
     'mobileApp.mem.aboutNeeded': "Escreva o que o GAIA deve lembrar.",
+    'mobileApp.schedules.whenPlaceholder': 'ex.: daily at 9pm',
     'mobileApp.schedules.needTime': "Adicione um horário.",
     'mobileApp.schedules.needName': "Adicione um nome.",
     'mobileApp.schedules.needPrompt': "Adicione o que o GAIA deve fazer.",
