@@ -279,7 +279,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     if (demo) {
         return (
             <Step n={2} title={t('settings.messaging.step2.title')}>
-                <KeysNeedPc />
+                <KeysNeedPc token />
             </Step>
         );
     }

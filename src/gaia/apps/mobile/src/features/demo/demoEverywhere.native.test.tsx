@@ -22,6 +22,7 @@ import { PcReachHost } from '@/features/setup/PcReachHost';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
+import { useConnectionStore } from '@/state/connection';
 import { useDemoStore } from '@/state/demo';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { Button, CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
@@ -72,6 +73,29 @@ jest.mock('./refusal', () => {
         },
     };
 });
+/** Every way this app's own code can reach another machine, by the name of the door that was tried. */
+const mockReached: string[] = [];
+jest.mock('../../../modules/gaia-transport', () => ({
+    transportAvailable: true,
+    GaiaTransport: new Proxy({}, {
+        get: (_, name) => () => {
+            mockReached.push(`transport.${String(name)}`);
+            throw new Error(`the demo used the transport: ${String(name)}`);
+        },
+    }),
+}));
+jest.mock('../../../modules/gaia-push', () => ({
+    gaiaPush: () => {
+        mockReached.push('push module');
+        throw new Error('the demo used push');
+    },
+}));
+jest.mock('expo/fetch', () => ({
+    fetch: () => {
+        mockReached.push('expo/fetch');
+        return Promise.reject(new Error('the demo asked the network'));
+    },
+}));
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -111,8 +135,13 @@ const { palette, custom } = useAppearance.getInitialState();
 const RED = (['light', 'dark'] as const).flatMap((scheme) => { const { danger, dangerDim } = withDerivedColors(themeColors(scheme, palette, custom)); return [danger, dangerDim]; });
 const NO_WAIT = { step: 0, word: 0 };
 let queries: QueryClient;
-const network = jest.fn(() => Promise.reject(new Error('the demo asked the network')));
-const realFetch = global.fetch;
+const doors = { fetch: global.fetch, XMLHttpRequest: global.XMLHttpRequest, WebSocket: global.WebSocket };
+/** Stands in for a constructor that opens a connection. */
+const trap = (name: string) =>
+    function Trap() {
+        mockReached.push(name);
+        throw new Error(`the demo opened a ${name}`);
+    };
 
 function App({ children }: { children: ReactNode }) {
     return (
@@ -156,7 +185,7 @@ const plain = (key: string, value: unknown) => {
 };
 const seen = () => JSON.stringify([screen.toJSON(), Object.values(router).map((f) => f.mock?.calls.length), openDrawer.mock.calls.length, openURL.mock.calls.length, mockShared.mock.calls.length, mockBrowser.mock.calls.length], plain);
 
-const REFUSALS = (['needs.pair', 'needs.keys', 'needs.models', 'needs.attach'] as const).map((k) => t(`mobileApp.demo.${k}`)).concat(t('mobileApp.noPc.needs'));
+const REFUSALS = (['needs.pair', 'needs.keys', 'needs.token', 'needs.models', 'needs.attach'] as const).map((k) => t(`mobileApp.demo.${k}`)).concat(t('mobileApp.noPc.needs'));
 
 /** What the demo refused since the last call, when no text on the screen says that it needs the PC. */
 function refusedInSilence(): string[] {
@@ -181,15 +210,23 @@ beforeEach(() => {
     mockParams = {};
     mockRefused.length = 0;
     jest.clearAllMocks();
-    global.fetch = network as never;
+    mockReached.length = 0;
+    Object.assign(global, {
+        fetch: () => {
+            mockReached.push('fetch');
+            return Promise.reject(new Error('the demo asked the network'));
+        },
+        XMLHttpRequest: trap('XMLHttpRequest'),
+        WebSocket: trap('WebSocket'),
+    });
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     useDemoStore.setState({ ...useDemoStore.getInitialState(), phase: 'on' });
 });
 afterEach(async () => {
     queries.clear();
     await act(async () => useDemoStore.setState(useDemoStore.getInitialState()));
-    global.fetch = realFetch;
-    expect(network).not.toHaveBeenCalled();
+    Object.assign(global, doors);
+    expect(mockReached).toEqual([]);
 });
 
 describe('the Demo pill', () => {
@@ -239,6 +276,32 @@ describe('the Demo pill', () => {
         expect({ silent: [...silent].filter((name) => !(name in UNSEEN)), unexplained: [...unexplained] }).toEqual({ silent: [], unexplained: [] });
         expect(screen.queryByText(t('errorBoundary.title'))).toBeNull();
         expect(useDemoStore.getState().phase).toBe('on');
+    });
+
+    // The one paired PC a demo can start with: every other one keeps it from starting (see AppSession.native.test).
+    it.each(pages)('asks no network on $name while a PC is still being forgotten', async ({ load, params }) => {
+        mockParams = params ?? {};
+        useConnectionStore.setState({ connection: null, restored: true, forgottenPc: { id: 'a1'.repeat(16), name: 'Studio PC' } });
+        const Page = load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        expect(screen.getAllByTestId('demo-pill').length).toBeGreaterThan(0);
+        useConnectionStore.setState(useConnectionStore.getInitialState());
+    });
+
+    it('drafts a report of a sample answer in the mail app, which says it came from the demo', async () => {
+        mockParams = { id: 'demo-garden' };
+        const Page = PAGES['chat/[id]']![0]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        await fireEvent.press(screen.getAllByTestId('reply-more').at(-1)!);
+        await settle();
+        await fireEvent.press(screen.getByText(t('mobileApp.answerReport.action')));
+        await settle();
+        expect(openURL).toHaveBeenCalledTimes(1);
+        const link = openURL.mock.calls[0]![0];
+        expect(link).toMatch(/^mailto:support@extropolis\.ai\?/);
+        expect(decodeURIComponent(link)).toContain('This answer came from the GAIA demo.');
     });
 
     it.each(Object.keys(AWAY))('is not needed on %s, which goes back to the start', async (route) => {

@@ -10,7 +10,7 @@ import { createDemoClient } from './demoClient';
 import { DemoRefusal } from './refusal';
 import { nextRun, readWhen } from './demoSchedules';
 import { SAMPLE_TEXTS } from './sample';
-import { DOCUMENTS, HOME_FOLDER } from './sample/files';
+import { DOCUMENTS, GARDEN_FOLDER } from './sample/files';
 
 const text = SAMPLE_TEXTS.en!;
 const demo = () => createDemoClient({ step: 0, word: 0 });
@@ -101,10 +101,10 @@ describe('files in the demo', () => {
         const client = demo();
         const top = await client.browseFiles(null, undefined);
         expect(top.current_path).toBe(DOCUMENTS);
-        expect(top.entries.map((e) => e.name)).toEqual(expect.arrayContaining(['Home', 'Maple-Street-lease.pdf', 'tools.txt']));
-        expect((await client.browseFiles(null, HOME_FOLDER)).parent_path).toBe(DOCUMENTS);
-        const reached = await Promise.all(breadcrumbs(HOME_FOLDER).map((crumb) => client.browseFiles(null, crumb.path)));
-        expect(reached.map((r) => r.current_path)).toEqual(['~', DOCUMENTS, HOME_FOLDER]);
+        expect(top.entries.map((e) => e.name)).toEqual(expect.arrayContaining(['Garden', 'Maple-Street-lease.pdf', 'tools.txt']));
+        expect((await client.browseFiles(null, GARDEN_FOLDER)).parent_path).toBe(DOCUMENTS);
+        const reached = await Promise.all(breadcrumbs(GARDEN_FOLDER).map((crumb) => client.browseFiles(null, crumb.path)));
+        expect(reached.map((r) => r.current_path)).toEqual(['~', DOCUMENTS, GARDEN_FOLDER]);
         await expect(client.browseFiles(null, '/etc')).rejects.toMatchObject({ status: 404 });
         expect((await client.searchFiles('demo-garden', 'lease', '.pdf', 10)).total).toBe(2);
         await client.uploadDocumentByPath(`${DOCUMENTS}/tools.txt`, 'demo-garden');

@@ -200,9 +200,7 @@ export class DemoChats {
         }
         this.options.files.write(path, content, { sessionId, messageId: null });
         turn.push(this.savedResult());
-        // As the PC names it: a folder trail, never a path.
-        const trail = folder.replace('~/', '').split('/').join(' › ');
-        return { answer: this.say('mobileApp.demo.savedReply', { name: documentName(path), folder: trail }), wrote: true };
+        return { answer: this.say('mobileApp.demo.savedReply', { name: documentName(path), folder }), wrote: true };
     }
 
     private async answer(sessionId: string, turn: LiveTurn, message: string, aside: Message[]): Promise<void> {

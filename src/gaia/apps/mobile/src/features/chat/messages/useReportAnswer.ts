@@ -8,6 +8,7 @@ import { AccessibilityInfo, Alert } from 'react-native';
 
 import { openMailDraft } from '@/features/about/mailDraft';
 import { useT } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 
 import { answerReport } from './reportAnswer';
 
@@ -16,6 +17,7 @@ const COPIED_MS = 2000;
 /** "Report this answer": a draft in the person's own mail app, or the report to copy when the phone has none. `copied` is true for a moment after that copy. */
 export function useReportAnswer(answer: string, model: string | null | undefined): { report: () => void; copied: boolean } {
     const t = useT();
+    const demo = useInDemo();
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(
@@ -25,7 +27,7 @@ export function useReportAnswer(answer: string, model: string | null | undefined
         [],
     );
     const report = useCallback(() => {
-        const draft = answerReport(t, answer, model, Constants.expoConfig?.version);
+        const draft = answerReport(t, answer, model, Constants.expoConfig?.version, demo);
         const copy = () => {
             Clipboard.setStringAsync(draft.text).then(
                 () => {
@@ -41,6 +43,6 @@ export function useReportAnswer(answer: string, model: string | null | undefined
             );
         };
         openMailDraft(t, draft.link, { label: t.bare('mobileApp.answerReport.copy'), run: copy });
-    }, [t, answer, model]);
+    }, [t, answer, model, demo]);
     return { report, copied };
 }

@@ -21,6 +21,7 @@ import { GaiaApiError } from '@/api/errors';
 
 import { dayAgo } from './demoUsage';
 import { DOCUMENTS } from './sample/files';
+import { cloudPrices } from './sample/prices';
 
 const GB = 1024 ** 3;
 const BIG = 'Qwen4-35B-A3B-GGUF';
@@ -315,7 +316,7 @@ export class DemoPc {
                 ],
                 lemonade_error: null,
             }),
-            getCloudPrices: async (provider) => ({ provider, models: [], source: null, note: null }),
+            getCloudPrices: async (provider) => cloudPrices(provider),
             getRunModes: async () => this.runModes(),
             selectRunMode: async () => this.runModes(),
             updateRunMode: async (_mode, chat) => {

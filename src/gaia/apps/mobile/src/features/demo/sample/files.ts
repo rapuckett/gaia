@@ -3,9 +3,9 @@
 
 /** Paths as the sample PC would show them; nothing is ever opened by them outside the demo. */
 export const DOCUMENTS = '~/Documents';
-export const HOME_FOLDER = `${DOCUMENTS}/Home`;
+export const GARDEN_FOLDER = `${DOCUMENTS}/Garden`;
 
-export const CHECKLIST_FILE = `${HOME_FOLDER}/garden-cleanup-checklist.md`;
+export const CHECKLIST_FILE = `${GARDEN_FOLDER}/garden-cleanup-checklist.md`;
 export const NOTES_FILE = `${DOCUMENTS}/notes.txt`;
 export const CREW_FILE = `${DOCUMENTS}/crew-list.txt`;
 export const CREW_LIST = 'Maya\nDevon\n';

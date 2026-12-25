@@ -7,7 +7,7 @@ import { formatSize } from '@webui/utils/format';
 import type { BrowseResponse, DocumentContent, DocumentItem, DocumentResponse, FilePreviewResponse, GaiaClient } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 
-import { CREW_FILE, CREW_LIST, DOCUMENTS, HOME_FOLDER, LEASES, pdfBytes, TRAIL_FILES } from './sample/files';
+import { CREW_FILE, CREW_LIST, DOCUMENTS, GARDEN_FOLDER, LEASES, pdfBytes, TRAIL_FILES } from './sample/files';
 
 interface DemoFile {
     path: string;
@@ -144,7 +144,7 @@ export class DemoFiles {
     private browse(asked: string): BrowseResponse {
         // The file browser's crumbs put a slash before the first folder.
         const path = asked.replace(/^\/~/, '~');
-        const inside: Record<string, string[]> = { [ROOT]: [DOCUMENTS], [DOCUMENTS]: [HOME_FOLDER], [HOME_FOLDER]: [] };
+        const inside: Record<string, string[]> = { [ROOT]: [DOCUMENTS], [DOCUMENTS]: [GARDEN_FOLDER], [GARDEN_FOLDER]: [] };
         const folders = inside[path];
         if (!folders) throw gone();
         return {

@@ -84,7 +84,7 @@ describe('asking in the demo', () => {
             await allow(client, GARDEN_CHAT)(e);
         });
         expect(events.find((e) => e.type === 'permission_request')).toMatchObject({ tool: 'write_file', timeout_seconds: 600, args: { file_path: CHECKLIST_FILE } });
-        expect(said(events)).toBe('Done, in the demo only: garden-cleanup-checklist.md is in the sample files now. With your PC paired, GAIA would save it in Documents › Home on your PC.');
+        expect(said(events)).toBe('Done, in the demo only: garden-cleanup-checklist.md is in the sample files now. With your PC paired, GAIA would save it in ~/Documents/Garden on your PC.');
         const reply = (await client.getMessages(GARDEN_CHAT)).messages.at(-1)!;
         expect(reply.agentSteps!.at(-1)).toMatchObject({ narration: 'Saved in the demo only', success: true });
         expect(reply.turnSummary!.files).toMatchObject([{ path: CHECKLIST_FILE }]);
