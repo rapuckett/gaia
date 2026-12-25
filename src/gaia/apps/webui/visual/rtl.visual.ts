@@ -19812,7 +19812,7 @@ for (const width of [1440, 390]) {
                 await setupRailStep(page, locale, 'setup.plan.step').click();
                 const start = page.locator('.setup-footer .btn-primary');
                 await expect(start).toHaveAttribute('aria-disabled', 'true');
-                await start.click();
+                await start.click({ force: true });
                 const line = page.locator('.setup-footer-note-wrap .tap-reason');
                 await expect(line).toContainText(translateBare(locale, 'tapReason.availableAfterStep'));
                 await expectFooterNote(page, line, width);
@@ -19840,7 +19840,7 @@ for (const width of [1440, 390]) {
                 const show = dialog.locator('.gpu-actions .btn-primary');
                 await expect(show).toHaveAttribute('aria-disabled', 'true');
                 await settled(show);
-                await show.click();
+                await show.click({ force: true });
                 const line = dialog.locator('.gpu .tap-reason');
                 await expect(line).toContainText(translateBare(locale, 'tapReason.pickSizeFirst'));
                 await expectReasonLine(line, dialog.locator('.gpu'), width);
