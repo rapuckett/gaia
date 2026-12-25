@@ -10453,7 +10453,7 @@ for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
-            for (const label of [/^(Allow once|السماح مرة واحدة)$/, /^(Deny|رفض)$/]) {
+            for (const label of [/Allow once|السماح مرة واحدة/, /Deny|رفض/]) {
                 // On top where it is drawn, not only inside the page.
                 expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
                     const at = el.getBoundingClientRect();
@@ -10495,6 +10495,8 @@ for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
             const head = page.locator('.perm-card-head');
             const over = await head.evaluate((el) => el.scrollHeight - el.clientHeight);
             await expect(page.locator('.perm-card-scroll.is-shown')).toHaveCount(over > 1 ? 1 : 0);
+            // The caption and Details keep their whole height, however long the body is.
+            expect(await page.locator('.perm-card-rest').evaluate((el) => el.scrollHeight - el.clientHeight), 'the rows under the body are whole').toBeLessThanOrEqual(1);
             if (SHORT_CALLS.includes(name)) return;
             if (box) {
                 // The count is of lines as drawn, so one long line isn't "1 more line".

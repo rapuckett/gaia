@@ -37,6 +37,8 @@
     align-items: flex-start;
     gap: 10px;
     min-height: 0;
+    /* The body gives up its height before the rows under it, so "Scroll to see what this does." is never cut. */
+    flex-shrink: 1000;
     overflow-y: auto;
 }
 
