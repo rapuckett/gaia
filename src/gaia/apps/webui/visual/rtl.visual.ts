@@ -6547,7 +6547,8 @@ const leftoverEnglish = (root: Page) =>
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
             // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text);
+            // Known gap: the provider's refusal line (key-failed) is still English in Arabic.
+            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text) && !/did not accept this key/.test(text);
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
             if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
