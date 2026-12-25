@@ -2968,6 +2968,7 @@ const messages: Messages = {
     'voice.turnFailed': 'Dieser Durchgang wurde nicht abgeschlossen. Der Chat sagt, warum.',
     'voice.needsYou': 'Ich brauche deine Antwort auf die Anfrage auf dem Bildschirm.',
     'voice.stopped': 'Gestoppt.',
+    'voice.lostSpeech': "Die Verbindung ist abgebrochen, während du gesprochen hast. Bitte sag das noch einmal.",
     'voice.quick.open': 'Spracheinstellungen',
     'voice.quick.volume': 'Lautstärke',
     'voice.quick.speed': 'Geschwindigkeit',
