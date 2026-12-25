@@ -3,9 +3,10 @@
 
 import { render, screen } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { atFontScale } from '@/test-support/fontScale';
 import { Button, Notice, ThemeProvider } from '@/ui';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -63,5 +64,48 @@ describeNative('Notice and VoiceOver', () => {
         expect(style.borderWidth).toBe(1);
         const button = screen.getByRole('button', { name: 'Check again' });
         expect(StyleSheet.flatten(button.props.style).minHeight).toBe(48);
+    });
+});
+
+describeNative('Notice at the largest text sizes', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const at = async (fontScale: number, notice: ReactElement) => {
+        atFontScale(fontScale);
+        await render(notice, { wrapper: wrap });
+    };
+    type Node = { parent: Node | null; props: { style?: StyleProp<ViewStyle> } };
+    const holds = (node: Node, target: Node): boolean => {
+        for (let n: Node | null = target; n; n = n.parent) if (n === node) return true;
+        return false;
+    };
+    const rows = () => {
+        const close = screen.getByLabelText('Dismiss') as unknown as Node;
+        const words = screen.getByText('Saved') as unknown as Node;
+        let row: Node = close;
+        while (StyleSheet.flatten(row.props.style)?.flexDirection !== 'row') row = row.parent!;
+        return { row, words };
+    };
+    const notice = <Notice tone="info" message="Saved" onDismiss={() => {}} />;
+
+    it('puts the close button on a row above the words from 1.6', async () => {
+        await at(1.6, notice);
+        const { row, words } = rows();
+        expect(holds(row, words)).toBe(false);
+        expect(StyleSheet.flatten(row.props.style)?.justifyContent).toBe('space-between');
+    });
+
+    it('keeps the close button beside the words below 1.6', async () => {
+        await at(1.59, notice);
+        const { row, words } = rows();
+        expect(holds(row, words)).toBe(true);
+    });
+
+    it('adds no row to a notice with nothing to close', async () => {
+        await at(3.1, <Notice tone="info" message="Saved" />);
+        let n = screen.getByText('Saved') as unknown as Node;
+        while (StyleSheet.flatten(n.props.style)?.flexDirection !== 'row') n = n.parent!;
+        expect(screen.getAllByText('Saved')).toHaveLength(1);
+        expect(StyleSheet.flatten(n.props.style)?.alignItems).toBe('flex-start');
     });
 });
