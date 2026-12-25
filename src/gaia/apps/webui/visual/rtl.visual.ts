@@ -21927,6 +21927,9 @@ async function withLostModel(page: Page, reason: 'provider_gone' | 'not_found'):
             : { reason_code: 'not_found', message: 'Not found.', name: LOST_LONG_NAME, provider_name: null },
         restore: { status: 'none', message: null },
     } }));
+    // A chat made on the lost pick carries it, as the backend reports it.
+    const sessions = SESSIONS.map((s) => ({ ...s, model: id, effective_model: id }));
+    await page.route((url) => url.pathname === '/api/sessions', (route) => route.fulfill({ json: { sessions, total: sessions.length } }));
     await page.route('**/api/run-modes', (route) => {
         const view = runModes('cloud', id) as { active: string | null; modes: Array<{ active: boolean }> };
         if (!known) { view.active = null; for (const mode of view.modes) mode.active = false; }
@@ -21940,6 +21943,11 @@ for (const locale of ['en', 'de', 'ar']) {
             await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
             const notice = page.locator('.app-notice.is-warning');
             await expect(notice).toBeVisible();
+            const chip = modeChip(page);
+            await expect(chip.locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await expect(chip).toHaveClass(/is-warning/);
+            await expect(chip).toContainText(LOST_LONG_NAME);
+            await expect(chip).not.toContainText(/Gemma/);
             await shot(page, `m19-lost-${reason}-${locale}-notice`);
             expect.soft(await audit(page), 'notice, composer chip and footer').toEqual([]);
             await modeChip(page).click();
