@@ -5,6 +5,7 @@ import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
 import { useAnnounce } from '../LiveAnnouncer';
+import { stripSoftHyphens } from '../../utils/softHyphen';
 
 /** A small icon button that copies *text*, then says Copied or Couldn't copy for 2 s. */
 export function CopyButton({ text, label }: { text: () => string; label: string }) {
@@ -20,7 +21,7 @@ export function CopyButton({ text, label }: { text: () => string; label: string 
         fade.current = setTimeout(() => setCopied(null), 2000);
     };
     const copy = () => {
-        navigator.clipboard.writeText(text()).then(
+        navigator.clipboard.writeText(stripSoftHyphens(text())).then(
             () => settle('done'),
             (err) => {
                 console.warn('[CopyButton] could not copy', err);

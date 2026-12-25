@@ -2541,7 +2541,7 @@ const PROVIDER_OFFLINE = 'Fireworks AI could not be reached, because this PC loo
 const PROVIDER_OFFLINE_IN: Record<string, RegExp> = { en: /this PC looks offline/, de: /offline zu sein scheint/, ar: /يبدو غير متصل/ };
 const PROVIDER_FAILED = "Fireworks AI's connection failed: Out of memory.";
 const PROVIDER_FAILED_IN: Record<string, RegExp> = {
-    en: /connection failed: Out of memory\./, de: /Verbindungsfehler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
+    en: /connection failed: Out of memory\./, de: /Ver\u00AD?bin\u00AD?dungs\u00AD?feh\u00AD?ler: Out of memory\./, ar: /فشل الاتصال مع .*Out of memory\./,
 };
 const DROPPED_ANSWER = 'Rivers shape the land they cross. They carve valleys and carry silt to the sea.';
 
@@ -19531,4 +19531,222 @@ for (const locale of ['en', 'ar']) {
         }
         await shot(page, `names-ellipsis/breadcrumb-320-${locale}`);
     });
+}
+
+/** Line breaks that cut a word: the text before the break must end in a space, a hyphen, a soft hyphen or punctuation. */
+const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
+    page.locator(scope).evaluateAll((roots) => {
+        const okBefore = /[\s\-\u00AD\u2010\u2011\u2013\u2014.,;:!?()\[\]\/\u2026\u2022\u00B7|&+\\]/;
+        const cuts: string[] = [];
+        const seen = new Set<Node>();
+        for (const root of roots) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const el = node.parentElement;
+                if (!el || seen.has(node) || !el.checkVisibility()) continue;
+                if (el.closest('code, pre, kbd, samp, [data-cut="name"], [translate="no"], input, textarea, svg')) continue;
+                const text = node.textContent ?? '';
+                if (text.trim().length < 2) continue;
+                seen.add(node);
+                let prev: { ch: string; i: number; top: number; bottom: number } | undefined;
+                const range = document.createRange();
+                for (let i = 0; i < text.length; i++) {
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    // A hyphenated break gives the next letter a second rect, the hyphen's, first: the last rect is the letter itself.
+                    const rect = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).pop();
+                    if (!rect) continue;
+                    const word = text.slice(text.lastIndexOf(' ', i) + 1).split(/\s/)[0];
+                    if (prev && (/^[a-z0-9]+([._-][a-z0-9]+)+$/.test(word) || /[\/\\]/.test(word))) { prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom }; continue; }
+                    if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text.slice(prev.i + 1, i + 1))) {
+                        cuts.push(`${text.slice(Math.max(0, prev.i - 12), prev.i + 1)}|${text.slice(i, i + 12)}`.replace(/\u00AD/g, '~'));
+                    }
+                    prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom };
+                }
+            }
+        }
+        return cuts;
+    });
+
+for (const width of [320, 390]) {
+    test(`no German label breaks a word without a hyphen: Settings (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, '', 'de', async (p) => {
+            await withSettingsPanes(p);
+            await withConnectors(p);
+            await withDiscord(p, DISCORD_STATES.connected);
+            await p.route((url) => url.pathname === '/api/spending', (route) => route.fulfill({ json: MONTH_SPENDING }));
+            await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
+        }, 'dark');
+        await page.keyboard.press('Control+,');
+        const dialog = page.getByRole('dialog');
+        const nav = dialog.locator('.settings-nav');
+        await expect(nav).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+        await nextFrames(page);
+        const cuts: string[] = [];
+        cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')));
+        await shot(page, `de-hyphens-settings-nav-${width}`);
+        const sections = await nav.locator('[data-section]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section')!));
+        expect(sections.length).toBeGreaterThan(2);
+        for (const section of sections) {
+            const back = dialog.locator('.settings-back');
+            while (await back.isVisible()) await back.click();
+            await nav.locator(`[data-section="${section}"]`).click();
+            await nextFrames(page);
+            cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}: ${c}`));
+            if (['general', 'notifications', 'permissions', 'memory'].includes(section)) await shot(page, `de-hyphens-settings-${section}-${width}`);
+            const rows = await dialog.locator('[data-link]').evaluateAll((els) => els.map((el) => el.getAttribute('data-link')!));
+            for (const row of rows) {
+                await dialog.locator(`[data-link="${row}"]`).first().click();
+                await nextFrames(page);
+                if (!(await back.isVisible())) continue;
+                cuts.push(...(await unhyphenatedBreaks(page, '[role="dialog"]')).map((c) => `${section}/${row}: ${c}`));
+                await back.click();
+                await nextFrames(page);
+            }
+        }
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: setup (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openFailedSetup(page, 'de');
+        await nextFrames(page);
+        expect(await unhyphenatedBreaks(page, 'body'), 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+
+    test(`no German label breaks a word without a hyphen: sidebar and composer (${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, `#${ANSWER_SESSION}`, 'de', undefined, 'dark');
+        await expect(page.locator('main .composer-chip').first()).toBeVisible();
+        await nextFrames(page);
+        const cuts = [...(await unhyphenatedBreaks(page, 'main .composer-chip, main .composer-row'))];
+        await page.locator('.sidebar-toggle').first().click();
+        await nextFrames(page);
+        cuts.push(...(await unhyphenatedBreaks(page, '.sb')));
+        expect([...new Set(cuts)], 'a word is cut across lines without a hyphen').toEqual([]);
+    });
+}
+
+test('the German hyphen rule flags a word cut without a hyphen and accepts a soft hyphen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 600 });
+    await open(page, '', 'de', undefined, 'dark');
+    const probe = (text: string) => page.evaluate((t) => {
+        document.querySelector('#hyphen-probe')?.remove();
+        const el = document.createElement('p');
+        el.id = 'hyphen-probe';
+        el.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:100px;overflow-wrap:anywhere;font-size:16px';
+        el.textContent = t;
+        document.body.append(el);
+    }, text);
+    await probe('Benachrichtigungen Benachrichtigungen');
+    expect((await unhyphenatedBreaks(page, '#hyphen-probe')).length, 'a cut word is reported').toBeGreaterThan(0);
+    await probe('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
+    expect(await unhyphenatedBreaks(page, '#hyphen-probe'), 'a soft hyphen is a valid break').toEqual([]);
+});
+
+/** Holds the 4 s timer that clears a reason, so a slow runner can't lose the line mid-check; `fireTapReason` runs it. */
+async function holdTapReason(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const w = window as unknown as { __held: Array<() => void>; __fireTapReason: () => void };
+        const real = window.setTimeout.bind(window);
+        w.__held = [];
+        window.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+            if (ms === 4000 && typeof fn === 'function') { w.__held.push(fn); return 0; }
+            return real(fn, ms, ...rest);
+        }) as typeof window.setTimeout;
+        w.__fireTapReason = () => w.__held.splice(0).forEach((f) => f());
+    });
+}
+const fireTapReason = (page: Page) => page.evaluate(() => (window as unknown as { __fireTapReason: () => void }).__fireTapReason());
+
+/** A tap that can't act answers with a line that is whole on screen, clear of its neighbors, and gone after about 5 s. */
+async function expectReasonLine(line: Locator, within: Locator, width: number): Promise<void> {
+    await expect(line).toBeVisible();
+    await line.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+    await insideScreen(line, width);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the line is not cut off').toBe(true);
+    const box = (await line.boundingBox())!;
+    const clash = await within.evaluate((root, mine) => {
+        const overlaps = (a: DOMRect) => a.left < mine.x + mine.width && a.right > mine.x && a.top < mine.y + mine.height - 1 && a.bottom > mine.y + 1;
+        return [...root.querySelectorAll('button, input, textarea, select')]
+            .filter((el) => (el as HTMLElement).offsetParent !== null && overlaps(el.getBoundingClientRect()))
+            .map((el) => `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 30)}`);
+    }, box);
+    expect(clash, 'the line sits on no control').toEqual([]);
+}
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps 1225: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Send on an unchanged edit', async ({ page }) => {
+                await holdTapReason(page);
+                await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+                await expect(page.getByText('Action items from Aug 28')).toBeVisible();
+                await page.locator('textarea').first().focus();
+                await page.keyboard.press('ArrowUp');
+                const editor = page.locator('.msg-edit-input');
+                await expect(editor).toBeFocused();
+                const edit = page.locator('.msg-edit');
+                // Playwright treats aria-disabled as not enabled; a person can tap it, so force the click.
+                await settled(edit.locator('.msg-edit-actions .btn-primary'));
+                await edit.locator('.msg-edit-actions .btn-primary').click({ force: true });
+                const line = edit.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
+                await expectReasonLine(line, edit, width);
+                await shot(page, `silent-taps-1225/edit-unchanged-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('Commit with an empty title', async ({ page }) => {
+                await withPanelOpen(page);
+                await open(page, `#${ANSWER_SESSION}`, locale, withCodingPanel, 'dark');
+                if (await page.locator('.session-panel').count() === 0) await page.locator('.sp-toggle').first().click();
+                await page.locator('.session-panel [data-section="changes"] .sp-action', { hasText: /commit/i }).first().click();
+                const dialog = page.locator('.sp-git-dialog');
+                const title = dialog.locator('#git-title');
+                await title.fill('');
+                await dialog.locator('.sp-picker-actions .btn-primary').click();
+                await expect(title).toBeFocused();
+                await expect(title).toHaveAttribute('aria-invalid', 'true');
+                const line = dialog.locator('#git-title-need');
+                await expect(line).toContainText(locale === 'ar' ? 'أضف عنوانًا أولًا.' : 'Add a title first.');
+                await expectReasonLine(line, dialog, width);
+                await shot(page, `silent-taps-1225/commit-no-title-${locale}-${width}`);
+            });
+
+            test('Reset chat model when nothing is customized', async ({ page }) => {
+                await holdTapReason(page);
+                await openModelPage(page, locale, { theme: 'dark' });
+                const card = page.locator('.run-mode-card[data-run-mode="local"]');
+                await settled(card.locator('.run-mode-card-actions .btn-secondary').last());
+                await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
+                const line = card.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
+                await expectReasonLine(line, card, width);
+                await shot(page, `silent-taps-1225/reset-default-${locale}-${width}`);
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('Edit on a hidden memory reveals it and opens the editor', async ({ page }) => {
+                await openMemory(page, locale, {}, 'dark');
+                await memoryTab(page, /Advanced|متقدم/);
+                const row = page.locator('.mem-knowledge-table tbody tr').filter({ has: page.locator('.mem-about-link') }).first();
+                await expect(row).toBeVisible();
+                await row.locator('.mem-row-action-btn').first().click();
+                const form = page.locator('.mem-inline-form');
+                await expect(form).toBeVisible();
+                await expect(form.locator('textarea')).toHaveValue('Bank PIN hint');
+                await expect(row.locator('.mem-about-link')).toHaveCount(0);
+                await form.scrollIntoViewIfNeeded();
+                await insideScreen(form, width);
+                await shot(page, `silent-taps-1225/edit-hidden-memory-${locale}-${width}`);
+            });
+        });
+    }
 }

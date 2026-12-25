@@ -50,6 +50,7 @@ import { holdUndo } from '../stores/undoStore';
 import { prefetchOnPointer } from '../services/messagePrefetch';
 import './Sidebar.css';
 import { markStrayDirection } from './CalendarApproval';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 interface SidebarProps {
     onNewChat: () => void;
@@ -647,7 +648,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             if (!navigator.clipboard?.writeText) {
                 throw new Error('Clipboard is not available');
             }
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(stripSoftHyphens(text));
             setCopyNotice(t(noticeKey));
             if (copyNoticeTimer.current) clearTimeout(copyNoticeTimer.current);
             copyNoticeTimer.current = setTimeout(() => setCopyNotice(null), 2000);

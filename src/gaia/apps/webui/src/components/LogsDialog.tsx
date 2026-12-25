@@ -21,6 +21,7 @@ import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { log } from '../utils/logger';
 import './LogsDialog.css';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 const POLL_MS = 2000;
 // An <option> can't hold a <bdi>: isolate the size so "9.7 MB" stays whole in Arabic.
@@ -146,7 +147,7 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
 
     const copy = useCallback(async () => {
         try {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(stripSoftHyphens(text));
             setNotice({ ok: true, text: t('logs.copied') });
         } catch (err) {
             setNotice({ ok: false, text: t('logs.copyFailed', { error: errorText(err) }) });

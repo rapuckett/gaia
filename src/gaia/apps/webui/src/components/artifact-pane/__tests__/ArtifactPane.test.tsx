@@ -12,11 +12,13 @@ import { useChatStore } from '../../../stores/chatStore';
 import { useSessionPanelStore } from '../../../stores/sessionPanelStore';
 import { stripIsolates, translate } from '../../../i18n/registry';
 import * as documents from '../../../services/artifactApi';
+import { copyText } from '../../../utils/clipboard';
 import { ApiError } from '../../../services/api';
 import type { DocumentContent, DocumentEvent } from '../../../types/artifact';
 import type { StreamEvent } from '../../../types';
 
 vi.mock('../../../services/artifactApi');
+vi.mock('../../../utils/clipboard', () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
 
 const CHAT = 'chat-1';
 const PLAN = '/home/me/notes/plan.md';
@@ -522,5 +524,29 @@ describe('DocumentCards', () => {
         act(() => { followDocumentEvent(CHAT, { type: 'draft', tool: 'write_file', text: '# Plan', target: PLAN } as StreamEvent); });
         act(() => { followDocumentEvent(CHAT, { type: 'tool_result', tool: 'write_file', success: false, status: 'denied', timed_out: true } as StreamEvent); });
         expect(screen.getByRole('button', { name: 'Open plan.md' }).textContent).toContain('Stopped before it finished');
+    });
+});
+
+describe('ArtifactPane: bar buttons answer a tap while the document loads', () => {
+    it('shows Copy and Show in folder as busy, and copies as soon as the text arrives', async () => {
+        let resolve: (doc: DocumentContent) => void = () => undefined;
+        read.mockReturnValue(new Promise<DocumentContent>((r) => { resolve = r; }));
+        render(<ArtifactPane />);
+        act(() => useArtifactStore.getState().show(CHAT, PLAN));
+
+        const folder = await screen.findByRole('button', { name: 'Show in folder' });
+        expect(folder).toHaveAttribute('aria-busy', 'true');
+        const copyButton = screen.getByRole('button', { name: 'Copy document' });
+        expect(copyButton).toBeEnabled();
+        expect(copyButton).not.toHaveAttribute('aria-busy');
+
+        fireEvent.click(copyButton);
+        expect(copyButton).toHaveAttribute('aria-busy', 'true');
+        expect(copyText).not.toHaveBeenCalled();
+
+        await act(async () => { resolve(content()); });
+        await waitFor(() => expect(copyText).toHaveBeenCalledWith('# Plan\n\nFirst draft.\n'));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Show in folder' })).not.toHaveAttribute('aria-busy'));
+        expect(screen.getByRole('button', { name: 'Show in folder' })).toBeEnabled();
     });
 });

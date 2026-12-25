@@ -10,7 +10,7 @@
 
 import { CardName } from './DocumentCard';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { AlertTriangle, Check, Copy, FileText, FolderOpen, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, FileText, FolderOpen, Loader2, X } from 'lucide-react';
 import {
     clampDocWidth, documentName, dropUnsavedDocument, keepUnsavedDocument, samePath, takeUnsavedDocument, useArtifactStore, useChatDocuments,
     DOC_DEFAULT_WIDTH, DOC_MAX_WIDTH, DOC_MIN_WIDTH, DOC_OVERLAY_QUERY, type LiveDocument,
@@ -349,6 +349,7 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
     const doc = useDocument(chat, path, editorRef, writing, leaving);
     const [view, setView] = useState<View>('preview');
     const [copyState, copy] = useCopyFeedback();
+    const [copyWhenReady, setCopyWhenReady] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const stickRef = useRef(true);
@@ -402,6 +403,14 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
     };
 
     const failed = doc.loaded.state === 'failed' && !writing && live?.status !== 'stopped' && live?.status !== 'declined';
+    const copyWaiting = copyWhenReady && shown === null && !failed;
+    // A copy asked for while the text loads happens as soon as it arrives.
+    useEffect(() => {
+        if (!copyWhenReady) return;
+        if (shown !== null) copy(shown);
+        if (shown !== null || failed) setCopyWhenReady(false);
+    }, [copyWhenReady, shown, failed, copy]);
+
     const paneState = failed ? 'failed' : shown === null ? 'loading' : view !== 'edit' || writing ? (shown.trim() === '' ? 'empty' : 'ready') : 'ready';
     return (
         <>
@@ -433,15 +442,16 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
                 <button
                     type="button"
                     className="btn-icon-sm"
-                    onClick={() => shown !== null && copy(shown)}
-                    disabled={shown === null}
+                    onClick={() => (shown !== null ? copy(shown) : setCopyWhenReady(true))}
+                    disabled={failed && shown === null}
+                    aria-busy={copyWaiting || undefined}
                     aria-label={t(copyState === 'copied' ? 'docPane.copied' : copyState === 'failed' ? 'docPane.copyFailed' : 'docPane.copy')}
                     title={t(copyState === 'copied' ? 'docPane.copied' : copyState === 'failed' ? 'docPane.copyFailed' : 'docPane.copy')}
                 >
-                    {copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+                    {copyWaiting ? <Loader2 size={15} className="spin" aria-hidden="true" /> : copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />}
                 </button>
-                <button type="button" className="btn-icon-sm" onClick={reveal} disabled={doc.loaded.state !== 'ready'} aria-label={t('sp.showInFolder')} title={t('sp.showInFolder')}>
-                    <FolderOpen size={15} />
+                <button type="button" className="btn-icon-sm" onClick={reveal} disabled={doc.loaded.state !== 'ready'} aria-busy={doc.loaded.state === 'loading' || undefined} aria-label={t('sp.showInFolder')} title={t('sp.showInFolder')}>
+                    {doc.loaded.state === 'loading' ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <FolderOpen size={15} />}
                 </button>
             </div>
 

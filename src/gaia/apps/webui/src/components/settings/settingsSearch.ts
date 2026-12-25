@@ -7,6 +7,7 @@ import type { SettingsSection } from '../../stores/chatStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import type { ProviderId } from '../../types';
 import { isMacPlatform } from '../../utils/platform';
+import { stripSoftHyphens } from '../../utils/softHyphen';
 import { ADD_PROVIDER_TARGET, pageLabel, sectionLabel } from './settingsGroups';
 
 export interface SearchEntry {
@@ -153,7 +154,7 @@ export const SEARCH_ENTRIES: SearchEntry[] = [
 
 /** Lower case, no accents or vowel marks, ß as ss, and only letters and digits: what a match compares. */
 export function fold(text: string, locale: string): string {
-    return text
+    return stripSoftHyphens(text)
         .normalize('NFKD')
         .replace(/\p{M}+/gu, '')
         .toLocaleLowerCase(locale)

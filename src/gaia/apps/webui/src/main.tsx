@@ -11,6 +11,7 @@ import { purgeLegacyAlwaysAllow } from './stores/notificationStore';
 import { applyTheme, markTitleBar, resolveTheme, syncTitleBar, watchTitleBarScrim } from './utils/theme';
 import { applyPalette } from './utils/palette';
 import { trackInputModality } from './utils/inputModality';
+import { watchSoftHyphenCopy } from './utils/softHyphen';
 import { useChatStore } from './stores/chatStore';
 import { applyLocale } from './i18n/registry';
 import { registerServiceWorker } from './pwa/register';
@@ -38,6 +39,7 @@ applyLocale(ui.locale);
 syncTitleBar();
 watchTitleBarScrim();
 trackInputModality();
+watchSoftHyphenCopy();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
