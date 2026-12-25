@@ -20,7 +20,7 @@ def home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def client(home):
-    return TestClient(create_app(db_path=":memory:"))
+    return TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
 
 
 @pytest.fixture
@@ -171,3 +171,194 @@ def test_undo_all_with_nothing_to_undo_is_409(client, session_id):
     resp = client.post(f"/api/sessions/{session_id}/changes/undo", json={})
     assert resp.status_code == 409
     assert "no file changes" in resp.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Undo from a paired device
+# ---------------------------------------------------------------------------
+
+
+class _Devices:
+    """The paired-device list :func:`record_device_change` prunes against."""
+
+    def now(self):
+        return 1_800_000_000.0
+
+    def paired_ids(self):
+        from .device_scope import ALLOWED
+
+        return [ALLOWED.device_id]
+
+
+@pytest.fixture
+def docs(tmp_path, monkeypatch):
+    from gaia.ui import chat_folders
+
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    monkeypatch.setattr(chat_folders, "document_roots", lambda: [folder])
+    return folder
+
+
+@pytest.fixture
+def phone(client):
+    from .device_scope import ALLOWED, PC, on_listener
+
+    client.app.state.devices = _Devices()
+    return TestClient(
+        on_listener(client.app, ALLOWED), client=PC, headers={"X-Gaia-UI": "1"}
+    )
+
+
+@pytest.fixture
+def audit_lines(home, monkeypatch):
+    import logging
+
+    from gaia.security import audit_logger
+
+    lines = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record):
+            lines.append(record.getMessage())
+
+    handler = _Keep()
+    audit_logger.addHandler(handler)
+    yield lines
+    audit_logger.removeHandler(handler)
+
+
+def _device_changes(client):
+    from .device_scope import ALLOWED
+
+    rows, _ = client.app.state.db.device_changes(ALLOWED.device_id, 20)
+    return [(c["kind"], c["params"]) for c in reversed(rows)]
+
+
+@pytest.mark.parametrize("scope", ["turn", "chat"])
+def test_a_phone_cannot_undo_files_outside_the_chats_folders(
+    client, phone, session_id, docs, tmp_path, scope
+):
+    inside = docs / "plan.txt"
+    outside_dir = tmp_path / "elsewhere"
+    outside_dir.mkdir()
+    outside = outside_dir / "notes.txt"
+    inside.write_bytes(b"old")
+    outside.write_bytes(b"old")
+    with fs.recording_turn(session_id) as rec:
+        for target in (inside, outside):
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"new")
+    url = f"/api/sessions/{session_id}/changes" + (
+        f"/{rec.turn_id}/undo" if scope == "turn" else "/undo"
+    )
+
+    resp = phone.post(url, json={})
+
+    assert resp.status_code == 403, resp.text
+    detail = resp.json()["detail"]
+    assert detail["status"] == "undo_outside_folders"
+    assert detail["message"] == (
+        "Some of these files are outside this chat's folders. Finish this on your PC."
+    )
+    assert detail["restored"] == [] and detail["removed"] == []
+    assert inside.read_bytes() == b"new" and outside.read_bytes() == b"new"
+    assert _device_changes(client) == []
+
+
+@pytest.mark.parametrize("scope", ["turn", "chat"])
+def test_a_phone_cannot_undo_over_later_changes(client, phone, session_id, docs, scope):
+    target = docs / "plan.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+    target.write_bytes(b"typed later")
+    url = f"/api/sessions/{session_id}/changes" + (
+        f"/{turn}/undo" if scope == "turn" else "/undo"
+    )
+
+    resp = phone.post(url, json={"force": True})
+
+    assert resp.status_code == 403, resp.text
+    detail = resp.json()["detail"]
+    assert detail["status"] == "undo_force_on_pc"
+    assert detail["message"] == "Finish this on your PC."
+    assert target.read_bytes() == b"typed later"
+
+
+def test_a_phone_undo_is_listed_and_audited(
+    client, phone, session_id, docs, audit_lines
+):
+    from .device_scope import ALLOWED
+
+    target = docs / "plan.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+
+    resp = phone.post(f"/api/sessions/{session_id}/changes/{turn}/undo", json={})
+
+    assert resp.status_code == 200, resp.text
+    assert target.read_bytes() == b"old"
+    assert _device_changes(client) == [
+        ("turnUndone", {"files": 1, "session": session_id})
+    ]
+    assert audit_lines == [
+        f"APPROVAL | turn {turn} undone in chat {session_id} "
+        f"| by device:{ALLOWED.device_id}"
+    ]
+
+
+def test_a_phone_undo_of_the_whole_chat_is_listed(client, phone, session_id, docs):
+    a, b = docs / "a.txt", docs / "b.txt"
+    a.write_bytes(b"a")
+    with fs.recording_turn(session_id):
+        fs.before_change(a, "edit_file")
+        a.write_bytes(b"a2")
+        fs.before_change(b, "write_file")
+        b.write_bytes(b"b")
+
+    resp = phone.post(f"/api/sessions/{session_id}/changes/undo", json={})
+
+    assert resp.status_code == 200, resp.text
+    assert a.read_bytes() == b"a" and not b.exists()
+    assert _device_changes(client) == [
+        ("chatUndone", {"files": 2, "session": session_id})
+    ]
+
+
+def test_the_pc_still_undoes_anywhere_and_over_later_changes(
+    client, session_id, docs, tmp_path, audit_lines
+):
+    outside_dir = tmp_path / "elsewhere"
+    outside_dir.mkdir()
+    target = outside_dir / "notes.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+    target.write_bytes(b"typed later")
+
+    resp = client.post(
+        f"/api/sessions/{session_id}/changes/{turn}/undo", json={"force": True}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert target.read_bytes() == b"old"
+    assert resp.json()["restored"] == [str(target)]
+    assert audit_lines == []
+
+
+def test_a_phone_sees_change_paths_without_pc_folders(
+    client, phone, session_id, docs, monkeypatch
+):
+    from gaia.ui.routers import changes
+
+    target = docs / "plan.txt"
+    turn = _edit_turn(session_id, target, b"old\n", b"new\n")
+    monkeypatch.setattr(
+        changes, "hide_pc_folders", lambda text: text.replace(str(docs), "[docs]")
+    )
+
+    listed = phone.get(f"/api/sessions/{session_id}/changes").json()
+    diff = phone.get(f"/api/sessions/{session_id}/changes/{turn}/diff").json()
+    total = phone.get(f"/api/sessions/{session_id}/changes/total").json()
+
+    assert listed["turns"][0]["files"][0]["path"] == "[docs]/plan.txt"
+    assert diff["files"][0]["path"] == "[docs]/plan.txt"
+    assert total["files"][0]["path"] == "[docs]/plan.txt"
+    pc = client.get(f"/api/sessions/{session_id}/changes").json()
+    assert pc["turns"][0]["files"][0]["path"] == str(target)

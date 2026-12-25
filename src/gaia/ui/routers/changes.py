@@ -27,16 +27,36 @@ from gaia.agents.tools.protected_folders import (
 from gaia.config import GaiaConfig, GaiaConfigError
 from gaia.logger import get_logger
 
-from .. import artifacts, session_git
+from .. import artifacts, chat_folders, session_git
 from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks, require_session
 from ..devices.changes import folder_label, record_device_change
 from ..models import WireModel
-from ..security import audit_approval, detail_for, is_local_pc, open_to_devices
+from ..security import (
+    audit_approval,
+    detail_for,
+    hide_pc_folders,
+    is_local_pc,
+    open_to_devices,
+)
 
 logger = get_logger(__name__)
 
 router = APIRouter(tags=["changes"])
+
+#: Why a paired device's undo was refused; the apps translate these.
+UNDO_OUTSIDE_FOLDERS = "undo_outside_folders"
+UNDO_FORCE_ON_PC = "undo_force_on_pc"
+
+_OUTSIDE_FOLDERS_MESSAGE = (
+    "Some of these files are outside this chat's folders. Finish this on your PC."
+)
+_FORCE_ON_PC_MESSAGE = "Finish this on your PC."
+
+#: Fields that may spell out a PC path, hidden from anyone away from the PC.
+_PATH_FIELDS = frozenset(
+    {"path", "paths", "restored", "removed", "kept_folders", "detail", "message"}
+)
 
 
 class UndoRequest(BaseModel):
@@ -216,18 +236,98 @@ class GitPullRequestResult(WireModel):
     url: str
 
 
-def _snapshot_http_error(e: file_snapshots.SnapshotError) -> HTTPException:
+def _hide_paths(value, field: Optional[str] = None):
+    if isinstance(value, dict):
+        return {k: _hide_paths(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_hide_paths(v, field) for v in value]
+    if isinstance(value, str) and field in _PATH_FIELDS:
+        return hide_pc_folders(value)
+    return value
+
+
+def _shown(request: Request, value):
+    """*value* as the PC sees it; anyone else gets PC folders named, not spelled out."""
+    return value if is_local_pc(request) else _hide_paths(value)
+
+
+def _snapshot_http_error(
+    e: file_snapshots.SnapshotError, request: Optional[Request] = None
+) -> HTTPException:
     if isinstance(e, file_snapshots.RestoreConflict):
-        return HTTPException(
+        error = HTTPException(
             status_code=409,
             detail={"status": "conflict", "message": str(e), "conflicts": e.conflicts},
         )
-    if isinstance(e, file_snapshots.SnapshotNotFound):
-        return HTTPException(status_code=404, detail=str(e))
-    return HTTPException(status_code=409, detail=str(e))
+    elif isinstance(e, file_snapshots.SnapshotNotFound):
+        error = HTTPException(status_code=404, detail=str(e))
+    else:
+        error = HTTPException(status_code=409, detail=str(e))
+    if request is not None:
+        error.detail = _shown(request, {"detail": error.detail})["detail"]
+    return error
 
 
-def _refuse_if_user_edited(session_id: str, turns: list) -> None:
+def _device_refusal(code: str, message: str) -> HTTPException:
+    """403 for an undo a paired device may not make; nothing was undone."""
+    return HTTPException(
+        status_code=403,
+        detail={"status": code, "message": message, "restored": [], "removed": []},
+    )
+
+
+def _refuse_device_force(request: Request, force: bool) -> None:
+    """Undo over later changes is the PC's alone."""
+    if force and not is_local_pc(request):
+        raise _device_refusal(UNDO_FORCE_ON_PC, _FORCE_ON_PC_MESSAGE)
+
+
+def _refuse_away_undo(
+    request: Request,
+    db: ChatDatabase,
+    session_id: str,
+    turn_id: Optional[str],
+    force: bool,
+) -> None:
+    """Hold an undo from away from the PC to the chat's folders, without force.
+
+    Every file is checked before any is touched, so a refusal changes nothing.
+    """
+    if is_local_pc(request):
+        return
+    _refuse_device_force(request, force)
+    try:
+        paths = file_snapshots.undo_paths(session_id, turn_id)
+    except file_snapshots.SnapshotError as e:
+        raise _snapshot_http_error(e, request) from e
+    folders = chat_folders.granted_folders(db, session_id)
+    for path in paths:
+        if not isinstance(path, str) or not path or "\x00" in path:
+            raise _device_refusal(UNDO_OUTSIDE_FOLDERS, _OUTSIDE_FOLDERS_MESSAGE)
+        try:
+            chat_folders.checked(Path(path), folders, away=True)
+        except chat_folders.PathRefused as e:
+            logger.info("Undo from a device refused for %s: %s", path, e.code)
+            raise _device_refusal(UNDO_OUTSIDE_FOLDERS, _OUTSIDE_FOLDERS_MESSAGE) from e
+
+
+def _note_device_undo(
+    request: Request, kind: str, what: str, session_id: str, result: dict
+) -> None:
+    if is_local_pc(request):
+        return
+    audit_approval(request, what)
+    record_device_change(
+        request,
+        kind,
+        files=len(result["restored"]) + len(result["removed"]),
+        session=session_id,
+    )
+
+
+def _refuse_if_user_edited(
+    session_id: str, turns: list, request: Optional[Request] = None
+) -> None:
     """409 when undoing *turns* would discard what the user typed during them.
 
     A save from the document pane during a turn becomes part of the state the
@@ -255,17 +355,18 @@ def _refuse_if_user_edited(session_id: str, turns: list) -> None:
         return
     names = ", ".join(c["path"] for c in conflicts[:5])
     more = f" and {len(conflicts) - 5} more" if len(conflicts) > 5 else ""
+    detail = {
+        "status": "conflict",
+        "message": (
+            f"You edited {len(conflicts)} file(s) while GAIA was working: "
+            f"{names}{more}. Undoing would discard your edits too. "
+            "Nothing was restored."
+        ),
+        "conflicts": conflicts,
+    }
     raise HTTPException(
         status_code=409,
-        detail={
-            "status": "conflict",
-            "message": (
-                f"You edited {len(conflicts)} file(s) while GAIA was working: "
-                f"{names}{more}. Undoing would discard your edits too. "
-                "Nothing was restored."
-            ),
-            "conflicts": conflicts,
-        },
+        detail=_shown(request, detail) if request is not None else detail,
     )
 
 
@@ -324,14 +425,16 @@ def _refuse_if_macos_blocks(turns: list) -> None:
     response_model_exclude_unset=True,
     dependencies=[Depends(open_to_devices)],
 )
-async def list_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
+async def list_changes(
+    session_id: str, request: Request, db: ChatDatabase = Depends(get_db)
+):
     """Every turn in the session that changed files, oldest first."""
     require_session(db, session_id)
     try:
         turns = await asyncio.to_thread(file_snapshots.list_turns, session_id)
     except file_snapshots.SnapshotError as e:
-        raise _snapshot_http_error(e) from e
-    return {"turns": turns}
+        raise _snapshot_http_error(e, request) from e
+    return _shown(request, {"turns": turns})
 
 
 @router.get(
@@ -341,15 +444,18 @@ async def list_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
     dependencies=[Depends(open_to_devices)],
 )
 async def diff_changes(
-    session_id: str, turn_id: str, db: ChatDatabase = Depends(get_db)
+    session_id: str,
+    turn_id: str,
+    request: Request,
+    db: ChatDatabase = Depends(get_db),
 ):
     """What the turn did to each file, as unified diffs."""
     require_session(db, session_id)
     try:
         files = await asyncio.to_thread(file_snapshots.diff_turn, session_id, turn_id)
     except file_snapshots.SnapshotError as e:
-        raise _snapshot_http_error(e) from e
-    return {"turn_id": turn_id, "files": files}
+        raise _snapshot_http_error(e, request) from e
+    return _shown(request, {"turn_id": turn_id, "files": files})
 
 
 @router.post(
@@ -366,8 +472,13 @@ async def undo_changes(
     db: ChatDatabase = Depends(get_db),
     document_locks: dict = Depends(get_document_locks),
 ):
-    """Put every file the turn changed back as it was; all or nothing."""
+    """Put every file the turn changed back as it was; all or nothing.
+
+    From away from the PC, only files in the chat's folders, and never over
+    changes made after the turn.
+    """
     require_session(db, session_id)
+    _refuse_device_force(http_request, body.force)
     turns = await _list_turns(session_id)
     mine = [t for t in turns if t["turn_id"] == turn_id]
     await asyncio.to_thread(_refuse_if_macos_blocks, mine)
@@ -383,15 +494,28 @@ async def undo_changes(
         # silently undone.
         document_lock = document_locks.setdefault(session_id, asyncio.Lock())
         async with document_lock:
+            await asyncio.to_thread(
+                _refuse_away_undo, http_request, db, session_id, turn_id, body.force
+            )
             if not body.force:
-                await asyncio.to_thread(_refuse_if_user_edited, session_id, mine)
+                await asyncio.to_thread(
+                    _refuse_if_user_edited, session_id, mine, http_request
+                )
             try:
-                return await asyncio.to_thread(
+                result = await asyncio.to_thread(
                     file_snapshots.restore_turn, session_id, turn_id, body.force
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo of turn %s refused: %s", turn_id, e)
-                raise _snapshot_http_error(e) from e
+                raise _snapshot_http_error(e, http_request) from e
+    _note_device_undo(
+        http_request,
+        "turnUndone",
+        f"turn {turn_id} undone in chat {session_id}",
+        session_id,
+        result,
+    )
+    return _shown(http_request, result)
 
 
 @router.get(
@@ -400,13 +524,16 @@ async def undo_changes(
     response_model_exclude_unset=True,
     dependencies=[Depends(open_to_devices)],
 )
-async def session_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
+async def session_changes(
+    session_id: str, request: Request, db: ChatDatabase = Depends(get_db)
+):
     """Every file the chat changed, before its first turn against after its last."""
     require_session(db, session_id)
     try:
-        return await asyncio.to_thread(file_snapshots.session_changes, session_id)
+        changes = await asyncio.to_thread(file_snapshots.session_changes, session_id)
     except file_snapshots.SnapshotError as e:
-        raise _snapshot_http_error(e) from e
+        raise _snapshot_http_error(e, request) from e
+    return _shown(request, changes)
 
 
 @router.post(
@@ -422,8 +549,13 @@ async def undo_session_changes(
     db: ChatDatabase = Depends(get_db),
     document_locks: dict = Depends(get_document_locks),
 ):
-    """Put every file the chat changed back as it was; all or nothing."""
+    """Put every file the chat changed back as it was; all or nothing.
+
+    From away from the PC, only files in the chat's folders, and never over
+    changes made after the chat last touched them.
+    """
     require_session(db, session_id)
+    _refuse_device_force(http_request, body.force)
     live = [t for t in await _list_turns(session_id) if not t.get("restored_at")]
     await asyncio.to_thread(_refuse_if_macos_blocks, live)
     lock = http_request.app.state.session_locks.setdefault(session_id, asyncio.Lock())
@@ -435,15 +567,28 @@ async def undo_session_changes(
     async with lock:
         document_lock = document_locks.setdefault(session_id, asyncio.Lock())
         async with document_lock:
+            await asyncio.to_thread(
+                _refuse_away_undo, http_request, db, session_id, None, body.force
+            )
             if not body.force:
-                await asyncio.to_thread(_refuse_if_user_edited, session_id, live)
+                await asyncio.to_thread(
+                    _refuse_if_user_edited, session_id, live, http_request
+                )
             try:
-                return await asyncio.to_thread(
+                result = await asyncio.to_thread(
                     file_snapshots.restore_session, session_id, body.force
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo all in session %s refused: %s", session_id, e)
-                raise _snapshot_http_error(e) from e
+                raise _snapshot_http_error(e, http_request) from e
+    _note_device_undo(
+        http_request,
+        "chatUndone",
+        f"every change undone in chat {session_id}",
+        session_id,
+        result,
+    )
+    return _shown(http_request, result)
 
 
 class CommitRequest(BaseModel):
