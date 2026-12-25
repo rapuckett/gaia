@@ -18619,8 +18619,8 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
         expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
         await expect(page.locator('.msg-user')).toHaveCount(2);
-        // Integration: a user row is its bubble plus the row's 10 px padding above and below.
+        // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
         const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
-        expect(extra).toEqual([20, 20]);
+        expect(extra).toEqual([24, 24]);
     }
 });
