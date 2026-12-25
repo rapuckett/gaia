@@ -19436,7 +19436,7 @@ const unhyphenatedBreaks = (page: Page, scope: string): Promise<string[]> =>
                     range.setEnd(node, i + 1);
                     const rect = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
                     if (!rect) continue;
-                    if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text[i])) {
+                    if (prev && rect.top >= prev.bottom - rect.height / 2 && !okBefore.test(prev.ch) && !/\s/.test(text.slice(prev.i + 1, i + 1))) {
                         cuts.push(`${text.slice(Math.max(0, prev.i - 12), prev.i + 1)}|${text.slice(i, i + 12)}`.replace(/\u00AD/g, '~'));
                     }
                     prev = { ch: text[i], i, top: rect.top, bottom: rect.bottom };
