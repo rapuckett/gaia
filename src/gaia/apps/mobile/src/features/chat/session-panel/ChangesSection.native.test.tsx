@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
 import { middleTruncate } from '@webui/utils/format';
@@ -113,11 +113,12 @@ async function undoAllAgainst(error: GaiaApiError) {
         expect(fill()).toBe(colors().warning);
         expect(screen.queryByTestId('changes-undo-force')).toBeNull();
         expect(screen.queryByText(t('chg.undoAnyway'))).toBeNull();
-        expect(screen.queryByText(/a\.txt/)).toBeNull();
+        expect(screen.queryByTestId('changes-undo-details-text')).toBeNull();
         await fireEvent.press(screen.getByTestId('changes-undo-details-toggle'));
-        await screen.findByText(isolate('a.txt', 'ltr'));
-        screen.getByText(isolate(middleTruncate(long), 'ltr'));
-        screen.getByLabelText(long);
+        const list = within(await screen.findByTestId('changes-undo-details-text'));
+        list.getByText(isolate('a.txt', 'ltr'));
+        list.getByText(isolate(middleTruncate(long), 'ltr'));
+        list.getByLabelText(long);
         expect(screen.queryByText(sentenceFromPc)).toBeNull();
         expect(client.undone).toEqual([{ sessionId: 's1', turnId: '*' }]);
 

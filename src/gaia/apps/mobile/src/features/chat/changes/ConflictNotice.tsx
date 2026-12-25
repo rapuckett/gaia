@@ -4,9 +4,9 @@
 import { useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
+import { visibleName } from '@webui/utils/calendarApproval.core';
 import { documentName } from '@webui/utils/documentPath.core';
 import { middleTruncate } from '@webui/utils/format';
-import { visibleName } from '@webui/utils/permissionPrompts.core';
 
 import { useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
