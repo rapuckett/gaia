@@ -508,9 +508,9 @@ def test_after_the_reply_only_the_document_started_first_is_finished(
         _read_again_with_a_new_yes(sdks["second"], tmp_path / "second" / "scan.pdf")
 
 
-@pytest.mark.parametrize("gated", [True, False])
-def test_a_folder_past_its_time_limit_never_starts_another_file(
-    tmp_path, off_the_pc, gated
+@pytest.mark.parametrize("from_phone, files", [(True, 1), (False, 2)])
+def test_a_folder_past_its_time_limit_goes_on_only_in_a_turn_from_the_pc(
+    tmp_path, off_the_pc, from_phone, files
 ):
     from gaia.agents.base.agent import Agent, ToolExecutionTimeout
     from gaia.agents.base.tools import _TOOL_REGISTRY
@@ -550,18 +550,18 @@ def test_a_folder_past_its_time_limit_never_starts_another_file(
         def _bounded_tool_timeout(self, *_a):
             return 3.0
 
-    gate = ImageGate("vision-model") if gated else None
+    gate = ImageGate("vision-model") if from_phone else None
     with _Reader() as reader:
         with image_gate(gate), pytest.raises(ToolExecutionTimeout):
             _Bounded()._call_tool_bounded(
                 _folder, {"directory_path": str(folder)}, "index_directory"
             )
-        if gated:
+        if from_phone:
             gate.reply_over()
         reader.resume.set()
         assert done.wait(60)
-        assert sum(reader.sent.values()) == 2, "one file, and no page of the next"
-        assert len(sdk.indexed_files) == 1
+        assert sum(reader.sent.values()) == 2 * files, "two pages in each file"
+        assert len(sdk.indexed_files) == files
         assert _Host.rebuild_system_prompt.called
 
 

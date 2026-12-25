@@ -38,6 +38,7 @@ from gaia.agents.tools.path_access import (
     write_access_error,
 )
 from gaia.agents.tools.workspace_paths import _resolve_target, _workspace_default
+from gaia.llm.image_gate import current_gate
 from gaia.llm.lemonade_client import no_thinking_kwargs
 from gaia.logger import get_logger
 from gaia.rag.keyword_search import _MIN_SCORE as _KEYWORD_MIN_SCORE
@@ -3390,9 +3391,11 @@ references from the section summaries.
                     files_to_index = [f for f in dir_path.iterdir() if f.is_file()]
 
                 for file_path in files_to_index:
-                    if tool_cancelled() and indexed_files:
-                        self.rebuild_system_prompt()  # these files are indexed
-                    raise_if_cancelled()
+                    # In a turn from a phone, no file is started past its yes.
+                    if current_gate() is not None:
+                        if tool_cancelled() and indexed_files:
+                            self.rebuild_system_prompt()  # these files are indexed
+                        raise_if_cancelled()
                     rel_name = file_path.relative_to(dir_path).as_posix()
                     # A link out of the folder, or a secret in it, is not indexed.
                     if not readable_entry(self, file_path):
