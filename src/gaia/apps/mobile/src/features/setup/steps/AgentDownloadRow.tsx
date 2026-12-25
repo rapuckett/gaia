@@ -7,6 +7,7 @@ import { isolate, keepTogether } from '@webui/i18n/registry';
 import type { AgentDownload } from '@/api/client.types';
 import { downloadRefusal, agentName } from '@/features/settings/panes/model/agentText';
 import { technicalDetail, useT } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, CircleAlert, RotateCw } from '@/ui/icons';
 
@@ -28,6 +29,7 @@ export interface AgentDownloadRowProps {
 /** The gaiacpp download in the model rows' look: name, state, a bar, bytes done of total, and Retry once it failed. */
 export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupted = false, failure, busy = false }: AgentDownloadRowProps) {
     const t = useT();
+    const pc = useNeedsPc();
     const known = id === 'gaiacpp' || id === 'gaiapy';
     const name = known ? t(`setup.agent.${id}`) : id;
     const total = job.bytes_total ?? 0;
@@ -64,7 +66,7 @@ export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupt
                     {failedNote ? <Text role="caption" tone="secondary">{failedNote}</Text> : null}
                     {details ? <Details text={details} /> : null}
                     <Row gap="sm">
-                        <Button label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
+                        <Button locked={pc} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
                     </Row>
                 </Stack>
             ) : null}

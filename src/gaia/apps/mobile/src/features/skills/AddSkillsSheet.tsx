@@ -14,12 +14,13 @@ import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Divider, Ltr, Notice, Presence, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { Badge, Button, Disclosure, Divider, Ltr, Notice, Presence, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 
 import { useTypeFirst } from '../states/useTypeFirst';
 import { focusNode } from '../setup/setupScroll';
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Reads this link on arrival (the inline Read field); dev scenes may also tick the code opt-in and add. */
 export interface SkillsAddSeed {
@@ -61,6 +62,7 @@ function summarize(result: LinkAddResult, t: Translate): string {
  * keeps the add to itself, the phone hands the link over to it.
  */
 export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose: () => void; seed?: SkillsAddSeed }) {
+    const pc = useNeedsPc();
     const t = useT();
     const client = useGaiaClient();
     const routeRefused = useDeviceRefused('POST', ENDPOINTS.skillsLinkAdd);
@@ -208,7 +210,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             scrollTestID="add-skills-scroll"
             footer={
                 !refused && preview ? (
-                    <Button
+                    <Button locked={pc}
                         label={t('settings.skills.link.add', { n: picked.size })}
                         full
                         disabled={adding}
@@ -229,37 +231,41 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             }
         >
             <Stack gap="md">
-                <TextField
-                    value={url}
-                    onChangeText={setUrl}
-                    url
-                    placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
-                        github: isolate('GitHub', 'ltr'),
-                        skills: isolate('skills.sh', 'ltr'),
-                        zip: isolate('.zip', 'ltr'),
-                    })}
-                    accessibilityLabel={t('settings.skills.link.aria')}
-                    hint={t('mobileApp.skills.linkHint', {
-                        github: isolate('GitHub', 'ltr'),
-                        repo: isolate('owner/repo', 'ltr'),
-                        skills: isolate('skills.sh', 'ltr'),
-                        https: isolate('https', 'ltr'),
-                        zip: isolate('.zip', 'ltr'),
-                    })}
-                    returnKeyType="go"
-                    onSubmitEditing={readLink}
-                    inputRef={urlField}
-                    error={typeFirst.error}
-                    errorTone={typeFirst.tone}
-                    disabled={busy || adding}
-                />
-                <Button
-                    label={t(busy ? 'settings.skills.link.reading' : 'settings.skills.link.read')}
-                    variant="secondary"
-                    full
-                    disabled={busy || adding}
-                    onPress={readLink}
-                />
+                <LockGroup locked={pc}>
+                    <Stack gap="md">
+                        <TextField locked={pc}
+                            value={url}
+                            onChangeText={setUrl}
+                            url
+                            placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
+                                github: isolate('GitHub', 'ltr'),
+                                skills: isolate('skills.sh', 'ltr'),
+                                zip: isolate('.zip', 'ltr'),
+                            })}
+                            accessibilityLabel={t('settings.skills.link.aria')}
+                            hint={t('mobileApp.skills.linkHint', {
+                                github: isolate('GitHub', 'ltr'),
+                                repo: isolate('owner/repo', 'ltr'),
+                                skills: isolate('skills.sh', 'ltr'),
+                                https: isolate('https', 'ltr'),
+                                zip: isolate('.zip', 'ltr'),
+                            })}
+                            returnKeyType="go"
+                            onSubmitEditing={readLink}
+                            inputRef={urlField}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
+                            disabled={busy || adding}
+                        />
+                        <Button locked={pc}
+                            label={t(busy ? 'settings.skills.link.reading' : 'settings.skills.link.read')}
+                            variant="secondary"
+                            full
+                            disabled={busy || adding}
+                            onPress={readLink}
+                        />
+                    </Stack>
+                </LockGroup>
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
                 {preview ? (
                     <Stack gap="md">
@@ -284,7 +290,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                             ))}
                         </View>
                         {!refused && hasCode ? (
-                            <Switch
+                            <Switch locked={pc}
                                 value={allowCode}
                                 onValueChange={toggleCode}
                                 label={t('settings.skills.link.includeCode')}
@@ -345,6 +351,7 @@ function PreviewRow({
     onToggle: () => void;
     focusRef?: Ref<ComponentRef<typeof View>>;
 }) {
+    const pc = useNeedsPc();
     const t = useT();
     const tag = s.error
         ? t(s.verdict === 'BLOCK' ? 'settings.skills.link.tagBlocked' : 'settings.skills.link.tagUnreadable')
@@ -370,7 +377,7 @@ function PreviewRow({
                 {s.description ? <SkillDescription text={s.description} /> : null}
                 {!refused ? (
                     <View ref={focusRef}>
-                    <Switch
+                    <Switch locked={pc}
                         value={can && picked}
                         onValueChange={onToggle}
                         label={t('settings.skills.link.addAria', { name: isolate(s.name, 'ltr') })}

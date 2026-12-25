@@ -6,17 +6,20 @@ import { useState } from 'react';
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 
 import { useActiveModel, useGpuMemory } from '@/data';
+import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { ChoiceList, Disclosure, Notice, Row, Stack, Text, Presence } from '@/ui';
 
 import { defaultTarget } from '../../../setup/steps/gpu';
 import { SettingsAnchor } from '../../targets';
 import { GpuChange, PickGpuLine, useNeedPick } from './GpuChange';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const KEEP = 'keep';
 
 /** GPU memory on a PC that shares it: today's split, and where GAIA can write it, the sizes to apply or undo from here (the PC asks for administrator permission). */
 export function GpuMemory() {
+    const pc = useNeedsPc();
     const t = useT();
     const locale = useLocaleCode();
     const read = useGpuMemory();
@@ -25,7 +28,7 @@ export function GpuMemory() {
     const needPick = useNeedPick();
     const chatInCloud = !!useActiveModel().data?.remote;
     const status = read.data;
-    const failed = read.error;
+    const failed = useReadError(read.error);
     const failureText = failed ? describeHttpFailure(failed, t) : null;
 
     if (!status?.applies && !failed) return null;
@@ -58,7 +61,7 @@ export function GpuMemory() {
                                     {status.method === 'apply' && presets.length > 0 && status.pending?.state !== 'restart_required' ? (
                                         <>
                                             <PickGpuLine show={needPick.flagged} />
-                                            <ChoiceList
+                                            <ChoiceList locked={pc}
                                                 accessibilityLabel={t('gpu.presets.label')}
                                                 options={options}
                                                 value={target == null ? KEEP : String(target)}

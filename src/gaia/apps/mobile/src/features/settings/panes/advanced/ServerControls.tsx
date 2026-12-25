@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { middleTruncate } from '@webui/utils/format';
 
 import { useSettings } from '@/data';
-import { PcLoading } from '@/features/states/WaitsForPc';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Card, Disclosure, Ltr, Notice, Stack, Text } from '@/ui';
 
@@ -79,6 +79,7 @@ function CustomModelCard() {
     const t = useT();
     const [open, setOpen] = useState(false);
     const settings = useSettings();
+    const readError = useReadError(settings.error);
     const saved = settings.data?.custom_model;
     return (
         <SettingsAnchor name="custom-model" onTarget={() => setOpen(true)}>
@@ -91,7 +92,7 @@ function CustomModelCard() {
             >
                 {settings.data ? (
                     <CustomModel settings={settings.data} />
-                ) : settings.isPending ? (
+                ) : !readError ? (
                     <PcLoading label={t('settings.loading')} />
                 ) : isPcRefusal(settings.error) ? (
                     <PcOnlyNotice testID="advanced-custom-pc-only" />

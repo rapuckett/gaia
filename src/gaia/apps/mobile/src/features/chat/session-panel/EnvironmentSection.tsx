@@ -11,6 +11,7 @@ import { useActiveModel, useEnvironmentActions, useLocalModelStatus, usePermissi
 import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Disclosure, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
 import { Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
@@ -191,6 +192,7 @@ interface FolderRowProps {
 }
 
 function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onConfirm }: FolderRowProps) {
+    const pc = useNeedsPc();
     const name = entry.name || baseName(entry.path);
     const source = t(SOURCE_LABEL[entry.source]);
     // A folder's path says which one it is; a file's row shows where it came from.
@@ -218,7 +220,7 @@ function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onC
                     <Stack gap="sm">
                         <Text>{t('mobileApp.env.removeConfirm', { name: isolate(name, 'ltr') })}</Text>
                         <Row gap="sm" stack>
-                            <Button label={t('docs.remove')} variant="danger" size="sm" onPress={onConfirm} testID="environment-remove-confirm" />
+                            <Button locked={pc} label={t('docs.remove')} variant="danger" size="sm" onPress={onConfirm} testID="environment-remove-confirm" />
                             <Button label={t('sp.cancel')} variant="ghost" size="sm" onPress={onCancel} />
                         </Row>
                     </Stack>
@@ -348,6 +350,7 @@ const PANEL_MODES: { mode: PermissionMode; label: MessageKey }[] = [
 /** The chat's permission mode, shared with the composer's chip through the same query. */
 function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWaiting?: boolean }) {
     const t = useT();
+    const pc = useNeedsPc();
     const { mode, commandsAsk, set } = usePermissionMode(sessionId);
     const commandsNote = mode ? commandsAskNote({ mode, commands_ask: commandsAsk }) : null;
     const confirming = useSessionPanelStore((s) => s.envConfirm?.kind === 'full');
@@ -391,7 +394,7 @@ function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWai
                         <Stack gap="sm">
                             <Notice tone="warning" message={t('mobileApp.env.fullAccessWarn')} />
                             <Row gap="sm" stack>
-                                <Button
+                                <Button locked={pc}
                                     label={t('env.turnOn')}
                                     size="sm"
                                     variant="danger"

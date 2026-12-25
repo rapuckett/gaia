@@ -12,8 +12,10 @@ import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { useRenameSession, useSession, useTogglePrivate } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { exportChat } from '@/features/share/exportChat';
+import { UnreachableSignButton } from '@/features/unreachable/UnreachableSign';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Icon, IconButton, Notice, Pressable, Row, Stack, Text, TextField, useAppearance } from '@/ui';
+import { useUnreachableSignStore } from '@/state/unreachableSign';
+import { ActionSheet, Icon, IconButton, Notice, Pressable, Row, Stack, Swap, Text, TextField, useAppearance } from '@/ui';
 import { Activity, Check, Download, Ellipsis, Eye, EyeOff, PanelRight, X } from '@/ui/icons';
 
 import { DocsBar } from './DocsBar';
@@ -57,7 +59,10 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     // At the largest text a second title line would push the message box under the keyboard.
     const keyboardUp = useKeyboardUp();
     const narrow = width < NARROW_WIDTH;
-    const panelInMore = width < NARROWER_WIDTH && !!onOpenSessionPanel;
+    const signShown = useUnreachableSignStore((s) => s.shown);
+    // On a narrow phone the sign takes the session panel button's place, so the title loses no room to it.
+    const signTakesPanel = narrow && width >= NARROWER_WIDTH && !!onOpenSessionPanel;
+    const panelInMore = !!onOpenSessionPanel && (width < NARROWER_WIDTH || (signTakesPanel && signShown));
 
     const title = session.data?.title;
     const isPrivate = !!session.data?.private;
@@ -153,7 +158,11 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                     <IconButton icon={Download} size="sm" label={exportLabel} onPress={runExport} busy={exporting} testID="export-chat" />
                 </>
             )}
-            {onOpenSessionPanel && !panelInMore ? (
+            {signTakesPanel ? (
+                <Swap keyed={signShown}>
+                    {signShown ? <UnreachableSignButton /> : <IconButton icon={PanelRight} size="sm" label={t('sp.show')} onPress={onOpenSessionPanel} testID="session-panel-toggle" />}
+                </Swap>
+            ) : onOpenSessionPanel && !panelInMore ? (
                 <IconButton
                     icon={PanelRight}
                     size="sm"
@@ -167,7 +176,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
 
     return (
         <>
-            <ScreenHeader titleNode={session.data ? titleNode : undefined} end={end} />
+            <ScreenHeader titleNode={session.data ? titleNode : undefined} end={end} signInEnd={signTakesPanel && !editing} />
             {narrow ? (
                 <ActionSheet
                     open={moreOpen}

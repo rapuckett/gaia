@@ -75,7 +75,6 @@ function FormulaScroller({ children, center, testID }: { children: ReactNode; ce
     return (
         <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
             <ScrollFade
-                dir="ltr"
                 // VoiceOver reads a scroll bar out as part of the answer.
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}

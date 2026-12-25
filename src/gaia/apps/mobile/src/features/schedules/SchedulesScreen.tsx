@@ -7,6 +7,8 @@ import type { Automation, Schedule } from '@/api/client.types';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useLoadGate, useQueryFailure, useRunSchedule, useSchedules, useUpdateScheduleStatus } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { SCHEDULES_POLL_MS } from '@/api/constants';
+import { useReadError } from '@/features/states/WaitsForPc';
+import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useScreenFocused } from '@/platform/useScreenFocused';
 import { LoadGateView } from '@/features/states/LoadGateView';
@@ -21,6 +23,7 @@ import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The desktop's `.schedule-section h4`: a bold muted label above the list. */
 function ListHeading({ title }: { title: string }) {
@@ -82,7 +85,16 @@ export interface SchedulesScreenProps {
     dev?: SchedulesDevStart;
 }
 
-export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
+export function SchedulesScreen(props: SchedulesScreenProps) {
+    return (
+        <PageReads>
+            <SchedulesScreenPage {...props} />
+        </PageReads>
+    );
+}
+
+function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const { space } = useTheme();
     const focused = useScreenFocused();
@@ -93,6 +105,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const remove = useDeleteSchedule();
     const automationsQuery = useAutomations(focused ? SCHEDULES_POLL_MS : undefined);
     const automationsFailure = useQueryFailure(automationsQuery);
+    const automationsError = useReadError(automationsFailure.failed ? automationsFailure.error : null);
     const automationAction = useAutomationAction();
     const removeAutomation = useDeleteAutomation();
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(dev?.error ? { text: dev.error } : null);
@@ -199,9 +212,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                 <Text role="label" tone="secondary" testID="schedules-purpose">
                     {t('schedules.purpose')}
                 </Text>
+                <ShownAsOf />
                 <Row gap="sm" wrap>
                     {hasRows ? (
-                        <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
+                        <ChipButton locked={pc} label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
                     ) : null}
                     <ChipButton
                         label={t.bare('mobileApp.schedules.automationsLink')}
@@ -223,7 +237,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                         {t('mobileApp.schedules.emptyHint')}
                     </Text>
                     <Row justify="center">
-                        <Button label={t('schedules.new')} icon={Plus} variant="secondary" testID="schedules-empty-new" onPress={() => setCreating(true)} />
+                        <Button locked={pc} label={t('schedules.new')} icon={Plus} variant="secondary" testID="schedules-empty-new" onPress={() => setCreating(true)} />
                     </Row>
                 </Stack>
             ) : null}
@@ -251,12 +265,12 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                     <IconButton icon={X} label={t('schedules.dismissError')} onPress={() => setActionError(null)} />
                                 </Row>
                             ) : null}
-                            {automationsFailure.failed && isPcRefusal(automationsFailure.error) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
-                            {automationsFailure.failed && !isPcRefusal(automationsFailure.error) ? (
+                            {automationsError && isPcRefusal(automationsError) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
+                            {automationsError && !isPcRefusal(automationsError) ? (
                                 <Notice
                                     tone="danger"
                                     message={t('mobileApp.settings.automations.loadFailed')}
-                                    detail={describeHttpFailure(automationsFailure.error, t).text}
+                                    detail={describeHttpFailure(automationsError, t).text}
                                     testID="schedules-chat-load-failed"
                                 />
                             ) : null}

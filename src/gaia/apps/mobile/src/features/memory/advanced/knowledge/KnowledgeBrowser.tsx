@@ -8,7 +8,7 @@ import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_PAGE_SIZE, type KnowledgeEntry } from '
 import type { KnowledgeListParams } from '@/api/client.types';
 import { useAddMemory, useEditMemory, useForgetMemory, useKnowledgeBrowse, useMemoryEntities } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Chip, IconButton, Row, SearchField, Select, Sheet, Spinner, Stack, Switch, Text } from '@/ui';
+import { Button, Chip, IconButton, Row, SearchField, Select, Sheet, Spinner, Stack, Switch, Text, LockGroup } from '@/ui';
 import { Brain, ChevronLeft, ChevronRight, Plus, X } from '@/ui/icons';
 
 import type { MemoryPaneProps } from '../../tabs';
@@ -18,6 +18,7 @@ import { KnowledgeCard } from './KnowledgeCard';
 import { KnowledgeDetail } from './KnowledgeDetail';
 import { dropKnowledgeDraft, KnowledgeForm } from './KnowledgeForm';
 import { categoryLabel } from './knowledgeUi';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** The web's search delay. */
 export const KNOWLEDGE_SEARCH_DEBOUNCE_MS = 300;
@@ -29,6 +30,7 @@ interface KnowledgeBrowserProps extends Pick<MemoryPaneProps, 'notify'> {
 
 /** The Advanced tab's knowledge browser: search and filters, one card per memory, paging, and the detail and form sheets. */
 export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const [search, setSearch] = useState('');
     const [categories, setCategories] = useState<string[]>([]);
@@ -82,10 +84,10 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                 <Stack flex={1}>
                     <SectionTitle icon={Brain} title={t('mem.knowledge.title')} note={total > 0 ? String(total) : undefined} />
                 </Stack>
-                <Button label={t.bare('mem.knowledge.add')} accessibilityLabel={t('mem.knowledge.addTitle')} icon={Plus} variant="secondary" size="sm" shrink={false} onPress={() => openForm()} testID="memory-knowledge-add" />
+                <Button locked={pc} label={t.bare('mem.knowledge.add')} accessibilityLabel={t('mem.knowledge.addTitle')} icon={Plus} variant="secondary" size="sm" shrink={false} onPress={() => openForm()} testID="memory-knowledge-add" />
             </Row>
 
-            <SearchField
+            <SearchField locked={pc}
                 value={search}
                 onChangeText={refilter(setSearch)}
                 placeholder={t.bare('mem.knowledge.searchPlaceholder')}
@@ -95,7 +97,7 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
             />
             <Row gap="sm" wrap accessibilityRole="toolbar">
                 {KNOWLEDGE_CATEGORIES.map((category) => (
-                    <Chip
+                    <Chip locked={pc}
                         key={category}
                         label={categoryLabel(category, undefined, t, true)}
                         accessibilityLabel={categoryLabel(category, undefined, t, false)}
@@ -105,24 +107,24 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                     />
                 ))}
                 {categories.length > 0 ? (
-                    <Chip label={t.bare('mem.knowledge.clear')} accessibilityLabel={t('mem.knowledge.clear')} icon={X} onPress={() => refilter(setCategories)([])} testID="memory-knowledge-filter-clear" />
+                    <Chip locked={pc} label={t.bare('mem.knowledge.clear')} accessibilityLabel={t('mem.knowledge.clear')} icon={X} onPress={() => refilter(setCategories)([])} testID="memory-knowledge-filter-clear" />
                 ) : null}
             </Row>
-            <Select
+            <Select locked={pc}
                 label={t('mem.knowledge.filterContext')}
                 value={context}
                 onChange={refilter(setContext)}
                 options={options(t.bare('mem.knowledge.allContexts'), contexts.map((c) => ({ value: c, label: c })))}
                 testID="memory-knowledge-context"
             />
-            <Select
+            <Select locked={pc}
                 label={t('mem.knowledge.filterEntity')}
                 value={entity}
                 onChange={refilter(setEntity)}
                 options={options(t.bare('mem.knowledge.allEntities'), (entities.data ?? []).map((e) => ({ value: e.entity, label: `${e.entity} (${e.count})` })))}
                 testID="memory-knowledge-entity"
             />
-            <Switch value={superseded} onValueChange={refilter(setSuperseded)} label={t('mem.knowledge.superseded')} description={t('mem.knowledge.supersededTitle')} testID="memory-knowledge-superseded" />
+            <Switch locked={pc} value={superseded} onValueChange={refilter(setSuperseded)} label={t('mem.knowledge.superseded')} description={t('mem.knowledge.supersededTitle')} testID="memory-knowledge-superseded" />
 
             {list.isError && !items ? (
                 <SectionFailed error={list.error} onRetry={() => void list.refetch()} />
@@ -132,7 +134,7 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                 <Stack gap="sm" align="start">
                     <SectionEmpty icon={Brain} text={t(filtered ? 'mem.knowledge.noMatch' : 'mem.knowledge.empty')} />
                     {offset > 0 ? (
-                        <Button
+                        <Button locked={pc}
                             label={t.bare('mem.page.previous')}
                             accessibilityLabel={t('mem.page.previous')}
                             icon={ChevronLeft}
@@ -150,10 +152,12 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                         <Text role="caption" tone="muted">
                             {t('mem.page.range', { from: offset + 1, to: Math.min(offset + KNOWLEDGE_PAGE_SIZE, total), total })}
                         </Text>
+                        <LockGroup locked={pc}>
                         <Row gap="xs">
-                            <IconButton icon={ChevronLeft} label={t('mem.page.previous')} disabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - KNOWLEDGE_PAGE_SIZE))} testID="memory-knowledge-prev" />
-                            <IconButton icon={ChevronRight} label={t('mem.page.next')} disabled={offset + KNOWLEDGE_PAGE_SIZE >= total} onPress={() => setOffset(offset + KNOWLEDGE_PAGE_SIZE)} testID="memory-knowledge-next" />
+                            <IconButton locked={pc} icon={ChevronLeft} label={t('mem.page.previous')} disabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - KNOWLEDGE_PAGE_SIZE))} testID="memory-knowledge-prev" />
+                            <IconButton locked={pc} icon={ChevronRight} label={t('mem.page.next')} disabled={offset + KNOWLEDGE_PAGE_SIZE >= total} onPress={() => setOffset(offset + KNOWLEDGE_PAGE_SIZE)} testID="memory-knowledge-next" />
                         </Row>
+                        </LockGroup>
                     </Row>
                 </Stack>
             )}

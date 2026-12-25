@@ -15,6 +15,11 @@ setVariantPrefix('mobileApp.yourPc.');
 
 export { dateLocale, translator, type Translate };
 
+/** `t` for a relative time or a date: the language's own words, as a time needs no English gloss. */
+export function timeWords(t: Translate): Translate {
+    return Object.assign((key: MessageKey, params?: Params) => t.bare(key, params), t);
+}
+
 /** The phone's language with its region (`en-US`), as it reports it; '' when it reports none. */
 export function deviceLanguageTag(): string {
     return getLocales()[0]?.languageTag ?? '';

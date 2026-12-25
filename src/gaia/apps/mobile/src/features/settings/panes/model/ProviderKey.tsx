@@ -18,11 +18,12 @@ import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
-import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField, Presence } from '@/ui';
+import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField, Presence, LockGroup } from '@/ui';
 import { KeyRound, Trash2 } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** `locked`: the PC's OS key store is locked (423), with Try again where this phone may ask. */
 type Outcome = { tone: 'success' | 'info' | 'warning' | 'danger'; text: string; detail?: string } | { tone: 'locked'; detail?: string };
@@ -58,6 +59,7 @@ function typedGateway(fields: typeof NO_GATEWAY): GatewayFields | undefined {
  * says the PC's current ones, so an empty field keeps them.
  */
 export function ProviderKey({ provider, connected }: { provider: ProviderRow; connected: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
     const name = providerName(t, provider);
     const isGateway = provider.id === 'amd';
@@ -181,6 +183,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             .then(
                 (r) => {
                     if (movedOn()) return;
+                    setKey('');
                     setReplacing(false);
                     setGateway(NO_GATEWAY);
                     setOutcome(connectedOutcome(r, name, t));
@@ -203,7 +206,6 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             keyField.current?.focus();
             return;
         }
-        setKey('');
         setOutcome(null);
         send(typed, isGateway ? typedGateway(gateway) : undefined, false);
     };
@@ -248,7 +250,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         tone="warning"
                         message={t('settings.key.storeLocked')}
                         detail={lockedDetail}
-                        action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
+                        action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore, locked: pc }}
                         testID="provider-key-locked"
                     />
                 </Presence>
@@ -287,53 +289,57 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
 
             {showField ? (
                 <>
-                    <TextField
-                        value={key}
-                        onChangeText={setKey}
-                        placeholder={t.bare(replacing ? 'settings.key.pasteNew' : 'settings.key.paste')}
-                        accessibilityLabel={t('settings.key.fieldAria', { name })}
-                        accessibilityHint={t(replacing ? 'settings.key.pasteNew' : 'settings.key.paste')}
-                        secret
-                        autoFocus={replacing && !seed}
-                        disabled={busy}
-                        returnKeyType="done"
-                        onSubmitEditing={() => (busy ? undefined : onSubmit())}
-                        inputRef={keyField}
-                        error={typeFirst.error}
-                        errorTone={typeFirst.tone}
-                        testID="provider-key-field"
-                    />
-                    {isGateway ? (
-                        <>
-                            <TextField
-                                value={gateway.base_url}
-                                onChangeText={(base_url) => setGateway((g) => ({ ...g, base_url }))}
-                                label={t('settings.key.gatewayUrl')}
-                                placeholder={t.bare('mobileApp.settings.key.blankDefault')}
-                                literal
+                    <LockGroup locked={pc}>
+                        <Stack gap="sm">
+                            <TextField locked={pc}
+                                value={key}
+                                onChangeText={setKey}
+                                placeholder={t.bare(replacing ? 'settings.key.pasteNew' : 'settings.key.paste')}
+                                accessibilityLabel={t('settings.key.fieldAria', { name })}
+                                accessibilityHint={t(replacing ? 'settings.key.pasteNew' : 'settings.key.paste')}
+                                secret
+                                autoFocus={replacing && !seed}
                                 disabled={busy}
-                                testID="provider-key-gateway-url"
+                                returnKeyType="done"
+                                onSubmitEditing={() => (busy ? undefined : onSubmit())}
+                                inputRef={keyField}
+                                error={typeFirst.error}
+                                errorTone={typeFirst.tone}
+                                testID="provider-key-field"
                             />
-                            <TextField
-                                value={gateway.auth_header_name}
-                                onChangeText={(auth_header_name) => setGateway((g) => ({ ...g, auth_header_name }))}
-                                label={t('settings.key.headerName')}
-                                placeholder={t.bare('mobileApp.settings.key.blankDefault')}
-                                literal
+                            {isGateway ? (
+                                <>
+                                    <TextField locked={pc}
+                                        value={gateway.base_url}
+                                        onChangeText={(base_url) => setGateway((g) => ({ ...g, base_url }))}
+                                        label={t('settings.key.gatewayUrl')}
+                                        placeholder={t.bare('mobileApp.settings.key.blankDefault')}
+                                        literal
+                                        disabled={busy}
+                                        testID="provider-key-gateway-url"
+                                    />
+                                    <TextField locked={pc}
+                                        value={gateway.auth_header_name}
+                                        onChangeText={(auth_header_name) => setGateway((g) => ({ ...g, auth_header_name }))}
+                                        label={t('settings.key.headerName')}
+                                        placeholder={t.bare('mobileApp.settings.key.blankDefault')}
+                                        literal
+                                        disabled={busy}
+                                        testID="provider-key-gateway-header"
+                                    />
+                                </>
+                            ) : null}
+                            <Button locked={pc}
+                                variant="primary"
+                                full
+                                label={t(replacing ? 'settings.key.save' : 'settings.key.connect')}
+                                busy={sendKey.isPending}
                                 disabled={busy}
-                                testID="provider-key-gateway-header"
+                                onPress={onSubmit}
+                                testID="provider-key-connect"
                             />
-                        </>
-                    ) : null}
-                    <Button
-                        variant="primary"
-                        full
-                        label={t(replacing ? 'settings.key.save' : 'settings.key.connect')}
-                        busy={sendKey.isPending}
-                        disabled={busy}
-                        onPress={onSubmit}
-                        testID="provider-key-connect"
-                    />
+                        </Stack>
+                    </LockGroup>
                     {replacing ? (
                         <Button
                             variant="secondary"
@@ -352,7 +358,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             ) : null}
 
             {!connected && !replacing && hasKey ? (
-                <Button
+                <Button locked={pc}
                     variant="secondary"
                     full
                     label={t('settings.key.reconnect')}
@@ -384,7 +390,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     {fromEnv ? null : removeRefused ? (
                         <PcOnlyAction label={t('settings.key.remove')} icon={Trash2} detail={t('mobileApp.settings.pcOnly')} testID="provider-key-remove" />
                     ) : (
-                        <Button
+                        <Button locked={pc}
                             variant="danger"
                             full
                             icon={Trash2}

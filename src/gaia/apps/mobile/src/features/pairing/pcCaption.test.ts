@@ -77,3 +77,42 @@ describe('pcCaption last reached', () => {
         expect(caption(a, [a])).toBe('Paired Nov 10, 2020');
     });
 });
+
+describe('pcCaption on an iPhone, which has no Intl.RelativeTimeFormat or PluralRules', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    const intl = Intl as unknown as Record<string, unknown>;
+    const real = { RelativeTimeFormat: intl.RelativeTimeFormat, PluralRules: intl.PluralRules };
+    beforeEach(() => {
+        delete intl.RelativeTimeFormat;
+        delete intl.PluralRules;
+    });
+    afterEach(() => Object.assign(intl, real));
+
+    const MINUTE = 60_000;
+    const reached = (locale: string, ago: number) => {
+        const a = pc('a', 4243, '2020-11-10T09:00:00');
+        const text = pcCaption(a, [a], translator(locale), new Date(now - ago).toISOString(), now);
+        return stripIsolates(text).replace(/\u00A0/g, ' ');
+    };
+
+    it.each([
+        ['en', 1, 'Last reached 1 min. ago'],
+        ['en', 2, 'Last reached 2 min. ago'],
+        ['en', 11, 'Last reached 11 min. ago'],
+        ['ar', 1, 'قبل دقيقة واحدة'],
+        ['ar', 2, 'قبل دقيقتين'],
+        ['ar', 11, 'قبل 11 دقيقة'],
+        ['pt-BR', 1, 'há 1 min.'],
+        ['pt-BR', 2, 'há 2 min.'],
+        ['pt-BR', 11, 'há 11 min.'],
+    ])('says how long ago in %s for %i', (locale, n, text) => {
+        expect(reached(locale, n * MINUTE)).toContain(text);
+    });
+
+    it('counts in hours and days, and says now under a minute', () => {
+        expect(reached('en', 2 * 60 * MINUTE)).toBe('Last reached 2 hr. ago');
+        expect(reached('en', 24 * 60 * MINUTE)).toBe('Last reached 1 day ago');
+        expect(reached('en', 11 * 24 * 60 * MINUTE)).toBe('Last reached 11 days ago');
+        expect(reached('en', 5_000)).toBe('Last reached now');
+    });
+});

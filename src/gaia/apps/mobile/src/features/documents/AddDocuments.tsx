@@ -12,7 +12,7 @@ import { queryKeys } from '@/data/queries';
 import { partlyAdded } from '@/features/cloud-consent/partlyAdded';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { ActionSheet, Button, Notice, Presence, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason, LockGroup } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -26,6 +26,7 @@ import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fil
 import { useTypeFirst } from '../states/useTypeFirst';
 import { useNextChatDocs } from './nextChatDocs';
 import { phonePathExample } from './phonePathExample';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 // One line at a time: the indexing status, the result of the last add, or why it failed.
 export type AddLine =
@@ -132,6 +133,7 @@ interface AddDocumentsProps {
 }
 
 export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, initialLine, initialPath, menuOpen, onMenuOpenChange, showButton = true }: AddDocumentsProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const add = useAddDocument();
     const addPath = useAddPcPath();
@@ -263,10 +265,10 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     }
 
     const sheetActions = [
-        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
-        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
-        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
-        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
+        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, locked: pc, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
+        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, locked: pc, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
+        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, locked: pc, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
+        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, locked: pc, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
     ];
 
     return (
@@ -286,25 +288,27 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 title={t('mobileApp.docs.add.path')}
             >
                 <Stack gap="sm">
-                    <Row gap="sm" align="center">
-                        <Stack flex={1}>
-                            <TextField
-                                value={path}
-                                onChangeText={setPath}
-                                placeholder={pathExample}
-                                accessibilityLabel={t('docs.pathLabel')}
-                                literal
-                                url
-                                returnKeyType="go"
-                                onSubmitEditing={() => void submitPath()}
-                                inputRef={pathField}
-                                error={typeFirst.error}
-                                errorTone={typeFirst.tone}
-                                testID="docs-path"
-                            />
-                        </Stack>
-                        <Button label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
-                    </Row>
+                    <LockGroup locked={pc}>
+                        <Row gap="sm" align="center">
+                            <Stack flex={1}>
+                                <TextField locked={pc}
+                                    value={path}
+                                    onChangeText={setPath}
+                                    placeholder={pathExample}
+                                    accessibilityLabel={t('docs.pathLabel')}
+                                    literal
+                                    url
+                                    returnKeyType="go"
+                                    onSubmitEditing={() => void submitPath()}
+                                    inputRef={pathField}
+                                    error={typeFirst.error}
+                                    errorTone={typeFirst.tone}
+                                    testID="docs-path"
+                                />
+                            </Stack>
+                            <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
+                        </Row>
+                    </LockGroup>
                     <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
             </Sheet>
@@ -343,6 +347,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
 /** The one Add button; the empty state shows the same one under its message. */
 export function AddButton({ onPress, full }: { onPress: () => void; full?: boolean }) {
+    const pc = useNeedsPc();
     const t = useT();
-    return <Button label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
+    return <Button locked={pc} label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
 }

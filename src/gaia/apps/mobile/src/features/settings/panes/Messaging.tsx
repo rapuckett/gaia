@@ -15,13 +15,15 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useConnectDiscord, useDiscordAction, useDiscordStatus, type DiscordAction } from '@/data';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
+import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence } from '@/ui';
+import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence, LockGroup } from '@/ui';
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
 import { isPcRefusal } from '../PcOnlyNotice';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 // The PC serves the status and every button to an allowed phone. The pairing code comes only to the
 // device that started that pairing, and the bot token only ever travels in the connect request's body.
@@ -244,8 +246,9 @@ export const SeedDiscord = createContext<{ typed?: string; submit?: boolean; bot
 
 type Busy = DiscordAction | 'connect' | null;
 
-/** Step 2: the token lives only in this field until it is sent, and the field clears on every send. */
-function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean; onConnect: (token: string) => void }) {
+/** Step 2: the token lives only in this field until it is sent, and the field clears once the PC accepts it. */
+function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean; onConnect: (token: string) => Promise<boolean> }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedDiscord);
     const [token, setToken] = useState(seed?.typed ?? '');
@@ -259,8 +262,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
             field.current?.focus();
             return;
         }
-        setToken('');
-        onConnect(typed);
+        void onConnect(typed).then((accepted) => accepted && setToken(''));
     };
     const seededSubmit = useRef(!!seed?.submit);
     useEffect(() => {
@@ -281,33 +283,35 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     const connecting = busy === 'connect';
     return (
         <Step n={2} title={t('settings.messaging.step2.title')}>
-            <Row gap="sm" align="center" stack>
-                <Stack flex={1}>
-                    <TextField
-                        value={token}
-                        onChangeText={setToken}
-                        placeholder={t.bare('settings.messaging.tokenPlaceholder')}
-                        accessibilityLabel={t('settings.messaging.tokenLabel')}
-                        accessibilityHint={t('settings.messaging.tokenPlaceholder')}
-                        secret
+            <LockGroup locked={pc}>
+                <Row gap="sm" align="center" stack>
+                    <Stack flex={1}>
+                        <TextField locked={pc}
+                            value={token}
+                            onChangeText={setToken}
+                            placeholder={t.bare('settings.messaging.tokenPlaceholder')}
+                            accessibilityLabel={t('settings.messaging.tokenLabel')}
+                            accessibilityHint={t('settings.messaging.tokenPlaceholder')}
+                            secret
+                            disabled={busy !== null}
+                            returnKeyType="done"
+                            onSubmitEditing={submit}
+                            inputRef={field}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
+                            testID="messaging-token"
+                        />
+                    </Stack>
+                    <Button locked={pc}
+                        variant="primary"
+                        label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
+                        busy={connecting}
                         disabled={busy !== null}
-                        returnKeyType="done"
-                        onSubmitEditing={submit}
-                        inputRef={field}
-                        error={typeFirst.error}
-                        errorTone={typeFirst.tone}
-                        testID="messaging-token"
+                        onPress={submit}
+                        testID="messaging-connect"
                     />
-                </Stack>
-                <Button
-                    variant="primary"
-                    label={t(connecting ? 'settings.messaging.connecting' : 'settings.messaging.connect')}
-                    busy={connecting}
-                    disabled={busy !== null}
-                    onPress={submit}
-                    testID="messaging-connect"
-                />
-            </Row>
+                </Row>
+            </LockGroup>
             {connecting ? <Hint>{t('settings.messaging.connectingHint')}</Hint> : null}
         </Step>
     );
@@ -315,6 +319,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
 
 /** The bridge as the PC answered, with its buttons; a button the PC refuses this phone keeps the PC-only pattern. */
 function StatusView({ s }: { s: DiscordStatus }) {
+    const pc = useNeedsPc();
     const t = useT();
     const seed = useContext(SeedDiscord);
     const action = useDiscordAction();
@@ -361,7 +366,16 @@ function StatusView({ s }: { s: DiscordStatus }) {
 
     const connect = (token: string) => {
         setFailure(null);
-        connector.connect(token).then((r) => setBotPublic(r.connect.bot_public), failed);
+        return connector.connect(token).then(
+            (r) => {
+                setBotPublic(r.connect.bot_public);
+                return true;
+            },
+            (error: unknown) => {
+                failed(error);
+                return false;
+            },
+        );
     };
 
     const needsToken = !s.connected || s.state === 'token_invalid' || s.state === 'conflict';
@@ -388,7 +402,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         <PcAction id="fix" label={t(fix)} icon={fixIcon} />
                     ) : (
                         <Row>
-                            <Button variant="primary" icon={fixIcon} label={t(fix)} disabled={busy !== null} onPress={() => run(fixAction)} testID="messaging-fix" />
+                            <Button locked={pc} variant="primary" icon={fixIcon} label={t(fix)} disabled={busy !== null} onPress={() => run(fixAction)} testID="messaging-fix" />
                         </Row>
                     )}
                     {SHOW_DETAIL.has(s.state) && s.detail ? (
@@ -434,7 +448,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                             <PcAction id="show-code" label={t('settings.messaging.showCode')} icon={Link2} />
                         ) : (
                             <Row>
-                                <Button variant="primary" icon={Link2} label={t('settings.messaging.showCode')} busy={busy === 'pair'} disabled={busy !== null} onPress={() => run('pair')} testID="messaging-show-code" />
+                                <Button locked={pc} variant="primary" icon={Link2} label={t('settings.messaging.showCode')} busy={busy === 'pair'} disabled={busy !== null} onPress={() => run('pair')} testID="messaging-show-code" />
                             </Row>
                         )
                     ) : null}
@@ -470,7 +484,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         ) : null}
                         {(['stop', 'restart', 'pair'] as const).map((what) =>
                             refused(what) ? null : (
-                                <Button
+                                <Button locked={pc}
                                     key={what}
                                     size="sm"
                                     label={t.bare(ANSWERING_KEYS[what])}
@@ -501,7 +515,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         <PcAction id="forget-always" label={t('settings.messaging.forgetAlways')} icon={RefreshCw} />
                     ) : (
                         <Row>
-                            <Button
+                            <Button locked={pc}
                                 size="sm"
                                 label={t('settings.messaging.forgetAlways')}
                                 busy={busy === 'forgetAlways'}
@@ -528,7 +542,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                     <Stack gap="md">
                         <Divider />
                         <Row>
-                            <Button
+                            <Button locked={pc}
                                 variant="danger"
                                 label={t('settings.messaging.disconnect')}
                                 busy={busy === 'disconnect'}
@@ -582,6 +596,7 @@ export default function Messaging() {
     const status = useDiscordStatus(!readRefused);
     const refused = readRefused || (status.error instanceof GaiaApiError && status.error.status === 403);
     const s = status.data;
+    const loadError = useReadError(status.error);
 
     return (
         <Stack gap="lg" padding="lg">
@@ -601,18 +616,15 @@ export default function Messaging() {
                         <StatusView s={s} />
                     ) : refused ? (
                         <Refused />
-                    ) : status.error ? (
+                    ) : loadError ? (
                         <Notice
                             tone="danger"
-                            message={loadFailedText(t, status.error)}
+                            message={loadFailedText(t, loadError)}
                             action={{ label: t('settings.messaging.retry'), onPress: () => void status.refetch() }}
                             testID="messaging-load-failed"
                         />
                     ) : (
-                        <Row gap="sm">
-                            <Spinner size="sm" />
-                            <Hint>{t('settings.loading')}</Hint>
-                        </Row>
+                        <PcLoading label={t('settings.loading')} />
                     )}
                 </Stack>
             </Card>

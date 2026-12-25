@@ -1134,7 +1134,8 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         model = chosen or resolved_default_model()
         _learn_places(model)
         place = model_place(model)
-        images = image_reading_location(model)
+        # Without a picked model, a chat keeps the model it was made with.
+        images = image_reading_location(model, runs_every_chat=bool(chosen))
     except (GaiaConfigError, HybridConfigError) as e:
         # A new chat cannot start either; say why rather than name a model.
         return {
@@ -1513,7 +1514,9 @@ class ProviderActiveView(WireModel):
     #: Where a provider the user added is; null for any other. Never its address.
     inference_provider_network: Optional[ProviderNetworkPlace] = None
     inference_description: Optional[str] = None
-    #: Where images and scanned pages are read when a document is indexed.
+    #: Where images and scanned pages are read, in chats and when a document is
+    #: indexed. False only when that is known to be this PC; a chat on a cloud
+    #: model may still have that model read its images.
     images_remote: Optional[bool] = None
     images_provider: Optional[str] = None
     images_provider_name: Optional[str] = None

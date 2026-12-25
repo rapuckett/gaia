@@ -617,6 +617,35 @@ describe('PermissionPrompt shows what code and commands really do', () => {
     });
 });
 
+describe('PermissionPrompt on an iPhone, which has no Intl.RelativeTimeFormat or PluralRules', () => {
+    const intl = Intl as unknown as Record<string, unknown>;
+    const real = { RelativeTimeFormat: intl.RelativeTimeFormat, PluralRules: intl.PluralRules };
+    beforeEach(() => {
+        delete intl.RelativeTimeFormat;
+        delete intl.PluralRules;
+    });
+    afterEach(() => {
+        Object.assign(intl, real);
+        useLocaleStore.getState().setLocale(null);
+    });
+
+    it.each([
+        ['en', '1m', 'in 1 minute'],
+        ['en', '2m', 'in 2 minutes'],
+        ['en', '11m', 'in 11 minutes'],
+        ['ar', '1m', 'خلال دقيقة واحدة'],
+        ['ar', '2m', 'خلال دقيقتين'],
+        ['ar', '11m', 'خلال 11 دقيقة'],
+        ['pt-BR', '1m', 'em 1 minuto'],
+        ['pt-BR', '2m', 'em 2 minutos'],
+        ['pt-BR', '11m', 'em 11 minutos'],
+    ])('says when a one-time automation runs in %s for %s', async (locale, at, phrase) => {
+        useLocaleStore.getState().setLocale(locale);
+        const card = await mount(prompt({ tool: 'create_automation', alwaysScope: undefined, toolArgs: { name: 'Stretch', at, prompt: 'Remind me to stretch.' } }));
+        expect(card.shown()).toContain(phrase);
+    });
+});
+
 describe('PermissionPrompt says why Auto asked', () => {
     it('shows the fixed reason in the UI language, with the check failure inside it', async () => {
         const { shown } = await mount(prompt({ autoReasonCode: 'check_failed', autoReasonDetail: 'model busy' }));

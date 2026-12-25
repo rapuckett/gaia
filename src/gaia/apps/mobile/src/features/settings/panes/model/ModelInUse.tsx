@@ -11,6 +11,7 @@ import { ContextCap } from './ContextCap';
 import { ContextSize } from './ContextSize';
 import { ThinkingLevel } from './ThinkingLevel';
 import { ctxLabel, inUseName, isolate, modelLabel, sameModelId } from './modelText';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 export interface ModelInUseProps {
     active: ActiveModel | undefined;
@@ -29,6 +30,7 @@ export interface ModelInUseProps {
 
 /** The answer to "what am I using?": the model, what it runs on, and its context size. */
 export function ModelInUse({ active, readFailed, row, localModels, waitingServer, choices, busy, onSwitch }: ModelInUseProps) {
+    const pc = useNeedsPc();
     const t = useT();
     const model = active?.model ?? null;
     const remote = !!active?.remote;
@@ -85,7 +87,7 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                         </Row>
                     ) : null}
                     {choices.length > 1 || (choices.length === 1 && !offered) ? (
-                        <Select
+                        <Select locked={pc}
                             label={t('settings.model.switch')}
                             value={current}
                             options={options}

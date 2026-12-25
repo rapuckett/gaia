@@ -22,9 +22,11 @@ import { ModelRow } from '../../../setup/steps/DownloadRows';
 import { useDownloadEstimates } from '../../../setup/steps/useDownloadEstimates';
 import { useDownloadQueue } from './downloadQueue';
 import { LocalError } from './LocalError';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** Downloads moving or finished on the PC; renders nothing while there is none. */
 export function LocalDownloads() {
+    const pc = useNeedsPc();
     const t = useT();
     const status = useSetupStatus();
     const plan = useSetupPlan().data;
@@ -88,6 +90,7 @@ export function LocalDownloads() {
                             idle={!active}
                             busy={busy}
                             onRetry={retry}
+                            locked={pc}
                             onResume={(row) => act(() => download.mutateAsync({ modelId: row.id }))}
                             onSkip={(row) => act(() => skip.mutateAsync({ modelId: row.id }))}
                             onRestart={() => act(async () => { await cancel.mutateAsync(); })}
@@ -95,7 +98,7 @@ export function LocalDownloads() {
                     ))}
                     <Row gap="sm" wrap stack>
                         {active ? (
-                            <Button
+                            <Button locked={pc}
                                 label={t('setup.progress.cancel')}
                                 variant="secondary"
                                 size="sm"
@@ -104,7 +107,7 @@ export function LocalDownloads() {
                             />
                         ) : null}
                         {!active && cancelled.length > 0 ? (
-                            <Button
+                            <Button locked={pc}
                                 label={t('setup.progress.resumeAll')}
                                 variant="primary"
                                 size="sm"

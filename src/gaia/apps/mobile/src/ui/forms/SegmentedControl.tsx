@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { layoutDirection } from '@/platform/direction';
+import { LockBox, LockReason, useLockable, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { ChoiceList, type ChoiceOption } from '../feedback/ChoiceList';
 import { useTheme } from '../theme/ThemeProvider';
@@ -19,6 +20,7 @@ export interface SegmentedControlProps {
     value: string;
     onChange: (value: string) => void;
     accessibilityLabel?: string;
+    locked?: Locked;
     testID?: string;
 }
 
@@ -26,8 +28,9 @@ const HEIGHT = 48;
 const PAD = 2;
 
 // Falls back to a ChoiceList when a label wouldn't fit its segment on one line.
-export function SegmentedControl({ options, value, onChange, accessibilityLabel, testID }: SegmentedControlProps) {
+export function SegmentedControl({ options, value, onChange, accessibilityLabel, locked, testID }: SegmentedControlProps) {
     const { colors, radius } = useTheme();
+    const lock = useLockable(locked);
     // The track is always laid out LTR and mirrored by hand: iOS swaps `left` in RTL, the web doesn't.
     const rtl = layoutDirection() === 'rtl';
     const shown = rtl ? [...options].reverse() : options;
@@ -80,10 +83,9 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                         direction: 'ltr',
                         height: HEIGHT,
                         padding: PAD,
-                        borderRadius: radius.md,
-                        backgroundColor: colors.bgActive,
                     }}
                 >
+                    <LockBox locked={locked} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.md, backgroundColor: colors.bgActive }}>
                     <Animated.View
                         style={[
                             {
@@ -100,13 +102,17 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                             indicatorStyle,
                         ]}
                     />
+                    </LockBox>
                     {shown.map((o) => {
                         const on = o.value === value;
                         return (
                             <View key={o.value} style={{ flex: 1 }}>
                                 <Pressable
-                                    onPress={() => onChange(o.value)}
-                                    disabled={o.disabled}
+                                    onPress={() => (lock.held ? lock.press() : onChange(o.value))}
+                                    disabled={o.disabled && !lock.away}
+                                    locked={lock.held}
+                                    dimmed={lock.away ? false : o.disabled}
+                                    accessibilityHint={lock.held ? locked?.reason : undefined}
                                     accessibilityRole="radio"
                                     accessibilityLabel={o.accessibilityLabel ?? o.label}
                                     aria-checked={on}
@@ -114,7 +120,7 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                                     testID={testID ? `${testID}-${o.value}` : undefined}
                                 >
                                     <View style={{ alignItems: 'center', justifyContent: 'center', height: HEIGHT - PAD * 2 }}>
-                                        <Text role="ui" weight={on ? 'semibold' : 'medium'} tone={on ? 'primary' : o.disabled ? 'muted' : 'secondary'} numberOfLines={1} compact>
+                                        <Text role="ui" weight={on ? 'semibold' : 'medium'} tone={lock.away ? 'muted' : on ? 'primary' : o.disabled ? 'muted' : 'secondary'} numberOfLines={1} compact>
                                             {o.label}
                                         </Text>
                                     </View>
@@ -124,8 +130,9 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                     })}
                 </View>
             ) : (
-                <ChoiceList options={options as ChoiceOption[]} value={value} onChange={onChange} accessibilityLabel={accessibilityLabel} />
+                <ChoiceList options={options as ChoiceOption[]} value={value} onChange={onChange} accessibilityLabel={accessibilityLabel} locked={locked} />
             )}
+            {fits ? <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} /> : null}
         </View>
     );
 }

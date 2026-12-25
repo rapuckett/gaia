@@ -333,7 +333,9 @@ describeNative('editing a document', () => {
         expect(title.props.numberOfLines).toBe(1);
         expect(title.props.ellipsizeMode).toBe('middle');
         expect(stripIsolates(([] as unknown[]).concat(title.props.children).join(''))).toBe('trip-plan-lisbon-2027.md');
-        const header = screen.getByTestId('document-back').parent?.parent;
+        // The header is the nearest view holding both Up and the title.
+        let header = screen.getByTestId('document-back').parent;
+        while (header && !within(header).queryByTestId('document-title')) header = header.parent;
         expect(header).toBeTruthy();
         expect(within(header!).queryByTestId('document-status')).toBeNull();
         expect(within(header!).getByTestId('document-copy')).toBeTruthy();
