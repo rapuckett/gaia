@@ -519,8 +519,10 @@ tabs, line breaks and variation selectors too, so show them as sent. If your pro
 `timeout`, not `deny`: it still refuses, but the agent tells the user the
 request timed out instead of claiming they said no. Unknown run → **404**; a
 prompt that is no longer pending → **409**; any other decision → **422**. All loud,
-never a silent drop. Send `confirm_id`: without it a late answer resolves
-whichever prompt replaced the one it was typed against.
+never a silent drop. Send `confirm_id`: without it, an approval is refused
+(**409**) once an earlier prompt of the run ended unanswered, because it may be
+meant for that one. Only one prompt waits at a time: a newer `needs_confirmation`
+ends an older one that is still waiting, as a no.
 
 To stop being asked for a whole session:
 

@@ -449,6 +449,16 @@ def _dispatch_one(
         session_environment.forget_approved_before(session_id, approved_before or [])
     etype = event.get("type")
     if answers_confirmations:
+        older = getattr(handler, "_relay_confirm_id", None)
+        if older and etype == "needs_confirmation":
+            # A newer card takes its place, so the apps close it first.
+            handler._emit(
+                {
+                    "type": "permission_resolved",
+                    "confirm_id": older,
+                    "approved": False,
+                }
+            )
         # Any event after a prompt means the sidecar has stopped waiting on it.
         handler.set_relay_confirmation(None)
     # Likewise for a question: the run is parked until it is answered.

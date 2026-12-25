@@ -146,6 +146,22 @@ class TestRelayMapsAnswerableConfirmation:
         )
         assert not handler.relay_confirmation_pending()
 
+    def test_a_newer_prompt_closes_the_older_card_first(self):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        relay._dispatch_one(handler, dict(_CONFIRM), GAIA_PROFILE, True)
+        newer = {**_CONFIRM, "confirm_id": "c-2"}
+        relay._dispatch_one(handler, newer, GAIA_PROFILE, True)
+
+        assert [(e["type"], e["confirm_id"]) for e in _drain(handler)] == [
+            ("permission_request", "c-1"),
+            ("permission_resolved", "c-1"),
+            ("permission_request", "c-2"),
+        ]
+        assert handler.resolve_relay_confirmation(True, "c-1") is False
+        assert handler.resolve_relay_confirmation(True, "c-2") is True
+        assert proxy.decisions == [("r1", "allow", "c-2")]
+
 
 class TestReservedArgumentNames:
     """Names GAIA keeps for its prompts mean something only from ``prompt_context``."""

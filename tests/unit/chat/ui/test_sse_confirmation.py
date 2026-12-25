@@ -13,7 +13,7 @@ import time
 import pytest
 
 from gaia.agents.base.console import OutputHandler
-from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.sse_handler import SSEOutputHandler, _Prompt
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -45,9 +45,9 @@ def _wait_for_pending_confirmation(handler: SSEOutputHandler):
             )
 
     deadline = time.time() + 5.0
-    while (handler._confirm_event is None or not _emitted()) and time.time() < deadline:
+    while (handler._confirm_id is None or not _emitted()) and time.time() < deadline:
         time.sleep(0.05)
-    assert handler._confirm_event is not None
+    assert handler._confirm_id is not None
     assert _emitted(), "confirm_tool_execution never emitted permission_request"
 
 
@@ -140,9 +140,7 @@ class TestConfirmToolExecutionApprove:
         t = threading.Thread(target=run_confirm)
         t.start()
 
-        # Wait for the worker to have set up _confirm_event before we resolve.
-        # Polling _confirm_result was wrong because it starts at False; the
-        # shared helper waits for the event registration point instead.
+        # Wait for the prompt to be out before we resolve.
         _wait_for_pending_confirmation(handler)
 
         handler.resolve_tool_confirmation(approved=True)
@@ -151,8 +149,8 @@ class TestConfirmToolExecutionApprove:
         assert not t.is_alive()
         assert result_holder["result"] is True
 
-    def test_approve_sets_confirm_result(self, handler):
-        """After approval, _confirm_result is True."""
+    def test_approve_frees_the_slot(self, handler):
+        """After approval, nothing is left to answer."""
         result_holder = {}
 
         def run_confirm():
@@ -166,7 +164,9 @@ class TestConfirmToolExecutionApprove:
         handler.resolve_tool_confirmation(approved=True)
         t.join(timeout=3.0)
 
-        assert handler._confirm_result is True
+        assert result_holder["result"] is True
+        assert handler._confirm_id is None
+        assert handler.resolve_tool_confirmation(approved=True) is False
 
 
 # ===========================================================================
@@ -189,8 +189,6 @@ class TestConfirmToolExecutionDeny:
         t = threading.Thread(target=run_confirm)
         t.start()
 
-        # See note in test_approve_returns_true: wait for _confirm_event, not
-        # _confirm_result. The latter is False from the start.
         _wait_for_pending_confirmation(handler)
 
         handler.resolve_tool_confirmation(approved=False)
@@ -210,7 +208,7 @@ class TestResolveToolConfirmationNoPending:
 
     def test_no_pending_is_not_delivered(self, handler):
         assert handler.resolve_tool_confirmation(approved=True) is False
-        assert handler._confirm_event is None
+        assert handler._confirm_id is None
 
     def test_an_early_answer_does_not_cost_the_real_one(self, handler):
         """The prompt that follows still takes its own answer."""
@@ -269,9 +267,7 @@ class TestConfirmToolEndpoint:
         _active_sse_handlers[session_id] = handler
 
         # Set up a pending confirmation
-        handler._confirm_event = threading.Event()
-        handler._confirm_result = None
-        handler._confirm_id = "c-approve"
+        prompt = handler._prompt = _Prompt("run_shell_command", {}, False, False)
 
         try:
             resp = client.post(
@@ -279,14 +275,14 @@ class TestConfirmToolEndpoint:
                 json={
                     "session_id": session_id,
                     "approved": True,
-                    "confirm_id": "c-approve",
+                    "confirm_id": prompt.confirm_id,
                 },
             )
 
             assert resp.status_code == 200
             assert resp.json() == {"status": "ok", "approved": True, "granted": None}
-            assert handler._confirm_result is True
-            assert handler._confirm_event.is_set()
+            assert prompt.approved is True
+            assert prompt.ended.is_set()
         finally:
             _active_sse_handlers.pop(session_id, None)
 
@@ -298,8 +294,7 @@ class TestConfirmToolEndpoint:
         session_id = "test-session-2"
         _active_sse_handlers[session_id] = handler
 
-        handler._confirm_event = threading.Event()
-        handler._confirm_result = None
+        prompt = handler._prompt = _Prompt("run_shell_command", {}, False, False)
 
         try:
             resp = client.post(
@@ -308,7 +303,8 @@ class TestConfirmToolEndpoint:
             )
 
             assert resp.status_code == 200
-            assert handler._confirm_result is False
+            assert prompt.approved is False
+            assert prompt.ended.is_set()
         finally:
             _active_sse_handlers.pop(session_id, None)
 

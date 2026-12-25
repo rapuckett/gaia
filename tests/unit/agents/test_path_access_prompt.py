@@ -161,7 +161,7 @@ def test_relayed_full_access_grants_a_named_folder_without_asking(layout):
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] == "success"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_relayed_full_access_still_refuses_the_home_folder(layout, monkeypatch):
@@ -174,7 +174,7 @@ def test_relayed_full_access_still_refuses_the_home_folder(layout, monkeypatch):
     )
 
     assert "too broad" in json.dumps(result)
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_full_access_grants_no_path_on_an_unattended_run(layout):
@@ -183,7 +183,7 @@ def test_full_access_grants_no_path_on_an_unattended_run(layout):
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] != "success"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 @pytest.mark.parametrize("approved", [True, False])
@@ -230,7 +230,7 @@ def test_pre_approval_still_answers_ordinary_prompts_when_watched():
     handler.answers_confirmations = True
 
     assert handler.confirm_tool_execution("write_file", {"file_path": "a"}) is True
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
 
 
 def test_path_prompt_offers_no_always():
@@ -271,7 +271,6 @@ def test_always_answer_grants_only_the_prompted_path(layout):
     assert handler.session_grants() == set()
 
     # A different folder is asked about again, not covered by that "always".
-    handler._confirm_event = None
     worker = threading.Thread(
         target=read_into, args=("second", layout["other"] / "notes.txt")
     )
@@ -407,7 +406,7 @@ def test_relayed_full_access_stays_inside_gaia_allowed_paths(layout, monkeypatch
     agent = _ReadAgent(layout["scope"], handler)
 
     assert _read(agent, layout["file"])["status"] == "error"
-    assert handler._confirm_event is None
+    assert handler._confirm_id is None
     assert _granted(agent) == {layout["scope"].resolve()}
 
 
@@ -451,11 +450,11 @@ def test_an_answer_to_an_earlier_prompt_cannot_approve_this_one(layout):
     )
     worker.start()
     deadline = time.monotonic() + 5
-    while handler._confirm_event is None and time.monotonic() < deadline:
+    while handler._confirm_id is None and time.monotonic() < deadline:
         time.sleep(0.01)
 
     late = handler.resolve_tool_confirmation(approved=True, confirm_id="stale-id")
-    still_waiting = not handler._confirm_event.is_set()
+    still_waiting = handler.waiting_prompt() is not None
     handler.resolve_tool_confirmation(approved=False, confirm_id=handler._confirm_id)
     worker.join(timeout=5)
 

@@ -499,8 +499,8 @@ class PermissionState:
 
         The lock is held across the resolve: dropping it first lets the turn
         thread detach and the next turn attach a different handler in between,
-        and a decision carrying no ``confirm_id`` would then be accepted by a
-        handler nobody is waiting on while the live prompt keeps waiting.
+        and a decision carrying no ``confirm_id`` would then go to a handler
+        nobody is waiting on while the live prompt keeps waiting.
         """
         with self._lock:
             handler = self._handler

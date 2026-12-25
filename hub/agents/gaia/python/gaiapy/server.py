@@ -725,8 +725,8 @@ class ToolDecisionRequest(_Strict):
         default=None,
         description=(
             "The 'confirm_id' from the needs_confirmation event being answered. "
-            "Without it a late answer resolves whichever confirmation replaced "
-            "the one it was typed against."
+            "Without it, an approval is refused once an earlier prompt of the "
+            "run ended unanswered, because it may be meant for that one."
         ),
     )
 

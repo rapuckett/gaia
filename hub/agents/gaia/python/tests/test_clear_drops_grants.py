@@ -160,14 +160,14 @@ def test_a_clear_during_a_pending_approval_does_not_approve_it():
     )
     worker.start()
     deadline = time.monotonic() + 5
-    while handler._confirm_event is None and time.monotonic() < deadline:
+    while handler._confirm_id is None and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert handler._confirm_event is not None, "the prompt never opened"
+    assert handler._confirm_id is not None, "the prompt never opened"
 
     # Clearing while the prompt is open must neither answer it nor leave the
     # running turn holding the cleared grants.
     assert state.forget_grants() == 1
-    assert not handler._confirm_event.is_set()
+    assert handler.waiting_prompt() is not None
     assert not handler.call_is_granted(*_WRITE)
 
     state.resolve(stdio.DECISION_DENY, None)
