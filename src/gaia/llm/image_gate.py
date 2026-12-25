@@ -12,7 +12,7 @@ from __future__ import annotations
 import contextvars
 import threading
 from contextlib import contextmanager
-from typing import Callable, Iterator, Optional, Set, Tuple
+from typing import Callable, Dict, Hashable, Iterator, Optional, Set, Tuple
 
 from gaia.logger import get_logger
 
@@ -41,22 +41,82 @@ def _runs_here(model: str, base_url: Optional[str]) -> bool:
     return listed_as_local(model, base_url)
 
 
+def reader_choice(chat_model: Optional[str] = None) -> Hashable:
+    """The settings that pick who reads images; a yes ends when they change."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+
+    try:
+        config = GaiaConfig.load()
+    except GaiaConfigError as exc:
+        log.warning("Can't tell which model reads images now: %s", exc)
+        return object()  # equal to nothing, so no yes outlives it
+    return (chat_model, config.last_model, config.default_model, config.vision_model)
+
+
 class ImageGate:
-    """The user's say over images for one turn."""
+    """The user's say over images for one turn.
+
+    Work that outlives the turn, such as indexing a long document, keeps the
+    gate and passes it before each image. So a yes stops counting once the
+    choice of reader changes, and nothing is allowed after :meth:`end`.
+    """
 
     def __init__(
         self,
         allowed_model: Optional[str] = None,
         agreed: Optional[Callable[[str], bool]] = None,
+        *,
+        choice: Callable[[], Hashable] = reader_choice,
+        ended: Callable[[], bool] = lambda: False,
     ):
-        """*allowed_model*, and any model *agreed* says yes to, are not asked about."""
-        self._allowed: Set[str] = {allowed_model} if allowed_model else set()
+        """*allowed_model*, and any model *agreed* says yes to, are not asked about.
+
+        *choice* identifies who reads images now; *ended* turns true when no
+        more images may leave this PC.
+        """
         self._agreed = agreed or (lambda _model: False)
+        self._choice = choice
+        self._ended = ended
+        self._over = threading.Event()
+        #: Each model the user said yes to, and the choice in force then.
+        self._allowed: Dict[str, Hashable] = {}
+        #: Models whose yes ended with a changed choice: only a new answer counts.
+        self._lapsed: Set[str] = set()
+        self._yes_lock = threading.Lock()
+        if allowed_model:
+            self._allowed[allowed_model] = choice()
         self._refusal: Optional[str] = None
         # Proven once per turn, so a document's pages don't each read the model list.
         self._here: Set[Tuple[str, Optional[str]]] = set()
         # Held while asking, so two images at once are one question.
         self._lock = threading.RLock()
+
+    def follow(self, choice: Callable[[], Hashable], ended: Callable[[], bool]) -> None:
+        """Take *choice* and *ended* from the agent, once the turn has set it up."""
+        with self._yes_lock:
+            self._choice = choice
+            self._ended = ended
+            now = choice()
+            self._allowed = {model: now for model in self._allowed}
+
+    def end(self) -> None:
+        """No more images leave this PC, whatever was allowed."""
+        self._over.set()
+
+    def _has_ended(self) -> bool:
+        return self._over.is_set() or self._ended()
+
+    def _said_yes(self, model: str) -> bool:
+        with self._yes_lock:
+            if model not in self._allowed:
+                if model in self._lapsed or not self._agreed(model):
+                    return False
+                self._allowed[model] = self._choice()
+            if self._allowed[model] == self._choice():
+                return True
+            del self._allowed[model]
+            self._lapsed.add(model)
+            return False
 
     def _is_here(self, model: str, base_url: Optional[str]) -> bool:
         if (model, base_url) not in self._here:
@@ -70,12 +130,12 @@ class ImageGate:
     ) -> Optional[str]:
         """Who would get an image sent to *model* without a yes, or None if it may go.
 
-        *base_url* is the server it is sent through; None is the configured one.
+        Never asks. *base_url* is the server it is sent through; None is the
+        configured one.
         """
         if model and (
-            model in self._allowed
+            (not self._has_ended() and self._said_yes(model))
             or self._is_here(model, base_url)
-            or self._agreed(model)
         ):
             return None
         return (_provider_of(model) if model else None) or UNPLACED_READER
@@ -96,10 +156,15 @@ class ImageGate:
             who = self.withheld_from(model, base_url)
             if who is None:
                 return None
+            if self._has_ended():
+                return "This reply was stopped, so this image was not read."
             if self._refusal is None:
+                asked_under = self._choice()
                 answer = question(None if who == UNPLACED_READER else who)
                 if answer is True and model:
-                    self._allowed.add(model)
+                    with self._yes_lock:
+                        self._allowed[model] = asked_under
+                        self._lapsed.discard(model)
                     return None
                 said = "The user said no to" if answer is False else "Nobody allowed"
                 self._refusal = (

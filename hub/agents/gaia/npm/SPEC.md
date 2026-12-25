@@ -495,8 +495,13 @@ that a model runs here; a loopback address or a known id doesn't, since a proxy
 can have both. A local model and `allowed_model` are read with no question. Allow covers the model it asked about for the rest of the
 turn; a no, or no answer, leaves every later image in the turn unread. Full
 access, pre-approval and session grants never answer it. Document pages held as
-images never ask: they stay unread, the index result says so, and indexing the
-file again in a turn without the field reads them. `provider_name` is accepted
+images never ask, the chat's saved documents read again as the agent is set up
+included: without a yes to that model they stay unread, the index result says
+so, and indexing the file again once a yes covers it, or in a turn without the
+field, reads them. A document still being indexed when the reply ends keeps the
+turn's yes until it is done. Checked before each page, that yes ends when the
+turn is cancelled, the session ends, or the chat's model or `vision_model`
+changes; the pages left are unread ones like any other. `provider_name` is accepted
 and unused, since the agent names the reader it picked. The field never carries
 into the next turn. A null or malformed one is a `422`. Pre-2.36 binaries `422`
 the field.

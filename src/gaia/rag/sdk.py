@@ -52,7 +52,7 @@ from gaia.llm.lemonade_client import (
     resolve_local_chat_model,
     vision_off_reason,
 )
-from gaia.llm.vlm_client import VLMExtractionError
+from gaia.llm.vlm_client import ImageNotAllowedError, VLMExtractionError
 from gaia.logger import get_logger
 from gaia.rag.arabic_text import extract_pdf_page_text, normalize_arabic_pdf_text
 from gaia.rag.docx_utils import WordReadError
@@ -1263,10 +1263,11 @@ class RAGSDK:
         pages = metadata["unread_image_pages"]
         if metadata.get("images_withheld_from"):
             return (
-                f"Text in images on {pages} page(s) was not read because nobody "
-                f"allowed sending images to {metadata['images_withheld_from']} in "
-                "a reply started from a phone. Index this file again from a chat "
-                "on the PC and those images are read."
+                f"Text in images on {pages} page(s) was not read: a reply started "
+                "from a phone had no permission to send them to "
+                f"{metadata['images_withheld_from']}. Index this file again from a "
+                "chat on the PC, or once that is allowed in a new reply, and those "
+                "images are read."
             )
         return (
             f"Text in images on {pages} page(s) was not read because the vision "
@@ -2263,6 +2264,11 @@ class RAGSDK:
                             if image_texts:
                                 vlm_pages_count += 1
                                 total_images_processed += len(image_texts)
+                    except ImageNotAllowedError as withheld:
+                        # As if withheld from the start, so a later index reads it.
+                        unread_image_pages += 1
+                        withheld_from = withheld.withheld_from
+                        vlm_available, unavailable = False, True
                     except VLMExtractionError as img_error:
                         page_warning = (
                             f"image extraction failed on page {i}: {img_error}"
@@ -2693,6 +2699,11 @@ class RAGSDK:
                                 total_images_processed += len(image_texts)
                     except LeaseWaitCancelled:
                         raise
+                    except ImageNotAllowedError as withheld:
+                        # As if withheld from the start, so a later index reads it.
+                        unread_image_pages += 1
+                        withheld_from = withheld.withheld_from
+                        vlm_available, unavailable = False, True
                     except VLMExtractionError as img_error:
                         self.log.warning(
                             f"Image extraction failed on slide {i}: {img_error}"

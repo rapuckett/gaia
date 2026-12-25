@@ -10,7 +10,9 @@ it is told, who counts as away, and that no setting answers for the person.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
+import threading
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -22,7 +24,11 @@ import gaia.ui._chat_helpers as helpers
 import gaia.ui.routers.providers as providers
 from gaia.config import GaiaConfig
 from gaia.llm.inference_location import InferenceLocation
-from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeClientError
+from gaia.llm.lemonade_client import (
+    DEFAULT_MODEL_NAME,
+    LemonadeClientError,
+    LemonadeServerDownError,
+)
 from gaia.ui import permissions as session_permissions
 from gaia.ui import saved_grants
 from gaia.ui.auto_mode import ALWAYS_ASKED_TOOLS, Verdict
@@ -48,7 +54,8 @@ OLDEST: dict = {}
 class _Lemonade:
     """A model server that lists only the local default."""
 
-    unreadable = False
+    #: What reading the model list raises, if anything.
+    unreadable = None
     #: False for a proxy, which lists names and not where they run.
     says_where = True
 
@@ -57,7 +64,7 @@ class _Lemonade:
 
     def list_models(self, show_all=False):
         if self.unreadable:
-            raise LemonadeClientError("connection refused")
+            raise self.unreadable
         return {
             "data": [
                 {
@@ -140,10 +147,13 @@ def _turn(
     model=None,
     images_allowed=None,
     contract="2.27",
+    program="by contract",
     **kwargs,
 ):
     proxy = _Proxy(capabilities)
-    handle = SimpleNamespace(api_version=contract, proxy=lambda: proxy)
+    if program == "by contract":
+        program = "gaiacpp" if contract == "2.27" else "gaiapy"
+    handle = SimpleNamespace(api_version=contract, program=program, proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
@@ -258,17 +268,104 @@ def test_an_older_agent_still_reads_what_is_local_or_agreed_to(monkeypatch):
     assert "vision_unavailable" not in body and "image_consent" not in body
 
 
-@pytest.mark.parametrize("fault", [{"says_where": False}, {"unreadable": True}])
-def test_an_older_agent_reads_nothing_when_the_list_does_not_say_where(
-    monkeypatch, fault
-):
+def test_an_older_agent_reads_nothing_when_the_list_does_not_say_where(monkeypatch):
     """An id GAIA declares proves nothing: a proxy on this PC can answer to it."""
     _configure(vision_model=DEFAULT_MODEL_NAME)
-    for name, value in fault.items():
-        monkeypatch.setattr(_Lemonade, name, value)
+    monkeypatch.setattr(_Lemonade, "says_where", False)
     [body], errors = _turn(monkeypatch, OLDER, away=True)
     assert errors == [] and "vision_model" not in body
     assert "Update GAIA" in body["vision_unavailable"]
+
+
+@pytest.mark.parametrize(
+    "error, said, remedy",
+    [
+        (
+            LemonadeServerDownError("localhost:13305"),
+            "isn't answering",
+            "Start the model server",
+        ),
+        (
+            LemonadeClientError("Read timed out"),
+            "didn't send its model list",
+            "Restart the model server",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "capabilities, contract", [(OLDER, "2.27"), (OLDEST, "2.27"), ({}, "2.35")]
+)
+def test_a_silent_model_server_is_what_an_older_agent_blames(
+    monkeypatch, capabilities, contract, error, said, remedy
+):
+    _configure()
+    monkeypatch.setattr(_Lemonade, "unreadable", error)
+    bodies, errors = _turn(
+        monkeypatch,
+        capabilities,
+        away=True,
+        model=DEFAULT_MODEL_NAME,
+        contract=contract,
+    )
+    if capabilities:
+        assert errors == []
+        why = bodies[0]["vision_unavailable"]
+    else:
+        assert bodies == []
+        why = errors[0]["content"]
+    assert said in why and remedy in why
+    assert "Update GAIA" not in why
+
+
+# The saved choice can differ from the older program that is still running.
+
+
+def test_an_older_python_agent_is_judged_by_its_own_reader(monkeypatch):
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiacpp")
+    turn = dict(model=DEFAULT_MODEL_NAME, away=True, contract="2.35")
+    bodies, [error] = _turn(monkeypatch, {}, **turn)
+    assert bodies == []
+    assert "Fireworks AI" in error["content"]
+    bodies, errors = _turn(monkeypatch, {}, images_allowed=["fireworks"], **turn)
+    assert len(bodies) == 1 and errors == []
+
+
+def test_an_older_gaiacpp_is_told_its_reader_when_gaiapy_is_saved(monkeypatch):
+    _configure(vision_model=DEFAULT_MODEL_NAME, flagship_agent="gaiapy")
+    [body], errors = _turn(monkeypatch, OLDER, model=CLOUD_READER, away=True)
+    assert errors == []
+    assert body["vision_model"] == DEFAULT_MODEL_NAME
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
+    [body], errors = _turn(monkeypatch, OLDER, model=DEFAULT_MODEL_NAME, away=True)
+    assert errors == [] and "vision_model" not in body
+    assert "Fireworks AI" in body["vision_unavailable"]
+
+
+@pytest.mark.parametrize("saved", ["gaiapy", "gaiacpp"])
+@pytest.mark.parametrize(
+    "vision, chat, allowed, runs",
+    [
+        (DEFAULT_MODEL_NAME, DEFAULT_MODEL_NAME, None, True),
+        (CLOUD_READER, DEFAULT_MODEL_NAME, None, False),
+        (DEFAULT_MODEL_NAME, CLOUD_READER, None, False),
+        (OTHER_CLOUD, CLOUD_READER, ["fireworks"], False),
+        (OTHER_CLOUD, CLOUD_READER, ["fireworks", "amd"], True),
+    ],
+)
+def test_an_older_agent_of_unknown_kind_needs_both_readers_to_pass(
+    monkeypatch, saved, vision, chat, allowed, runs
+):
+    _configure(vision_model=vision, flagship_agent=saved)
+    bodies, errors = _turn(
+        monkeypatch,
+        {},
+        model=chat,
+        away=True,
+        contract="2.35",
+        program=None,
+        images_allowed=allowed,
+    )
+    assert (len(bodies), len(errors)) == ((1, 0) if runs else (0, 1))
 
 
 def test_the_oldest_agent_reads_with_its_chat_model_so_only_that_one_counts(
@@ -355,9 +452,30 @@ def test_an_agent_in_this_process_is_gated_the_same_way(
 
     request = ChatRequest(session_id="s", message="hi", images_allowed=allowed)
     run = helpers._asking_about_images(
-        lambda: images_withheld_from(CLOUD_READER), away, request
+        lambda: images_withheld_from(CLOUD_READER), away, request, lambda: False
     )
     assert run() == withheld
+
+
+def test_a_yes_in_this_process_ends_at_stop_and_with_the_run():
+    from gaia.llm.image_gate import images_withheld_from
+
+    request = ChatRequest(session_id="s", message="hi", images_allowed=["fireworks"])
+    stop = threading.Event()
+    seen, left_behind = [], []
+
+    def _run():
+        seen.append(images_withheld_from(CLOUD_READER))
+        left_behind.append(contextvars.copy_context())
+        if len(left_behind) == 2:
+            stop.set()
+            seen.append(images_withheld_from(CLOUD_READER))
+
+    run = helpers._asking_about_images(_run, True, request, stop.is_set)
+    run()
+    assert left_behind[0].run(images_withheld_from, CLOUD_READER) == "Fireworks AI"
+    run()
+    assert seen == [None, None, "Fireworks AI"]
 
 
 # ── Which yes matches which reader ─────────────────────────────────────────

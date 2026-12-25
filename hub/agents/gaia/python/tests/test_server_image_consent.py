@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import contextvars
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -27,9 +29,17 @@ class _Agent:
         self._cancel_event = None
         self._tools_registry = {}
         self.withheld: list = []
+        self.model_id = "chat-model"
+        self.settings_changed = False
+        self.withheld_when_built = images_withheld_from(CLOUD)
+
+    def built_settings_changed(self):
+        return self.settings_changed
 
     def process_query(self, query, max_steps=None):
         self.withheld.append(images_withheld_from(CLOUD))
+        # What indexing left in the background keeps.
+        self.background = contextvars.copy_context()
         return {"answer": "ok"}
 
     def close(self):
@@ -100,3 +110,133 @@ def test_a_malformed_consent_is_refused(built, consent):
     client, agents = built
     assert _query(client, image_consent=consent).status_code == 422
     assert agents == []
+
+
+def _asks(allowed=None):
+    return {"required": True, "allowed_model": allowed, "provider_name": "Fireworks AI"}
+
+
+@pytest.mark.parametrize(
+    "consent, withheld",
+    [(_asks(), "Fireworks AI"), (_asks(CLOUD), None), (None, None)],
+)
+@pytest.mark.parametrize("session", [{}, {"session_id": "chat-1"}])
+def test_the_gate_is_open_while_the_agent_is_built(built, session, consent, withheld):
+    """Building an agent indexes the chat's saved documents again."""
+    client, agents = built
+    fields = {**session, **({"image_consent": consent} if consent else {})}
+    assert _query(client, **fields).status_code == 200
+    assert agents[0].withheld_when_built == withheld
+    assert agents[0].withheld == [withheld]
+
+
+def test_the_gate_is_open_while_changed_settings_rebuild_the_agent(built):
+    client, agents = built
+    assert _query(client, session_id="chat-1").status_code == 200
+    agents[0].settings_changed = True
+    response = _query(client, session_id="chat-1", image_consent=_asks())
+    assert response.status_code == 200
+    assert [a.withheld_when_built for a in agents] == [None, "Fireworks AI"]
+
+
+@pytest.mark.parametrize("consent, sent", [(_asks(), False), (_asks(CLOUD), True)])
+def test_a_real_agent_reads_its_saved_documents_under_the_gate(
+    built, monkeypatch, tmp_path, consent, sent
+):
+    from gaiapy import chat_agent
+    from gaiapy.session import SessionManager
+
+    scan = tmp_path / "scan.pdf"
+    scan.write_bytes(b"%PDF-1.4")
+    indexed = []
+
+    def _index(path, *_a, **_k):
+        indexed.append((path, images_withheld_from(CLOUD)))
+        return {"success": True, "evicted": []}
+
+    rag = MagicMock(indexed_files=set())
+    rag.is_full.return_value = False
+    rag.index_document.side_effect = _index
+    monkeypatch.setattr(
+        chat_agent.ChatAgent, "rag", property(lambda _s: rag, lambda _s, _v: None)
+    )
+    saved = MagicMock(indexed_documents=[str(scan)], chat_history=[])
+    monkeypatch.setattr(SessionManager, "load_session", lambda _s, _id: saved)
+
+    def _build(**_kwargs):
+        chat_agent.ChatAgent(
+            chat_agent.ChatAgentConfig(
+                ui_session_id="chat-1", allowed_paths=[str(tmp_path)], silent_mode=True
+            )
+        )
+        return _Agent()
+
+    monkeypatch.setattr(sr, "build_session_agent", _build)
+    client, _ = built
+    response = _query(client, session_id="chat-1", image_consent=consent)
+    assert response.status_code == 200
+    assert indexed == [(str(scan.resolve()), None if sent else "Fireworks AI")]
+
+
+# ── Indexing that outlives the reply ───────────────────────────────────────
+
+
+def _withheld_in_the_background(agent):
+    return agent.background.run(images_withheld_from, CLOUD)
+
+
+def test_a_yes_lasts_past_the_reply_until_the_session_ends(built):
+    client, agents = built
+    _query(client, session_id="chat-1", image_consent=_asks(CLOUD))
+    assert _withheld_in_the_background(agents[0]) is None
+    assert client.delete("/v1/gaia/sessions/chat-1").status_code == 200
+    assert _withheld_in_the_background(agents[0]) == "Fireworks AI"
+
+
+def test_a_yes_ends_when_the_chat_changes_model(built):
+    client, agents = built
+    _query(client, session_id="chat-1", image_consent=_asks(CLOUD))
+    agents[0].model_id = "another-model"
+    assert _withheld_in_the_background(agents[0]) == "Fireworks AI"
+
+
+@pytest.mark.parametrize("during_setup", [True, False])
+def test_stop_ends_a_yes(built, monkeypatch, during_setup):
+    client, agents = built
+    run_id = str(uuid.uuid4())
+    seen = []
+
+    def _stop(*_a, **_k):
+        assert client.post(f"/v1/gaia/query/{run_id}/cancel").status_code == 200
+        seen.append(images_withheld_from(CLOUD))
+        return {"answer": "stopped"}
+
+    if during_setup:
+
+        def _build(**kw):
+            _stop()
+            agents.append(_Agent(**kw))
+            return agents[-1]
+
+        monkeypatch.setattr(sr, "build_session_agent", _build)
+    else:
+        monkeypatch.setattr(_Agent, "process_query", _stop)
+    _query(client, session_id="chat-1", run_id=run_id, image_consent=_asks(CLOUD))
+    assert seen == ["Fireworks AI"]
+
+
+@pytest.mark.parametrize("consent", [None, _asks()])
+def test_stopping_a_later_reply_ends_an_earlier_yes_too(built, monkeypatch, consent):
+    client, agents = built
+    _query(client, session_id="chat-1", image_consent=_asks(CLOUD))
+    assert _withheld_in_the_background(agents[0]) is None
+    run_id = str(uuid.uuid4())
+
+    def _stop(*_a, **_k):
+        assert client.post(f"/v1/gaia/query/{run_id}/cancel").status_code == 200
+        return {"answer": "stopped"}
+
+    monkeypatch.setattr(_Agent, "process_query", _stop)
+    fields = {"image_consent": consent} if consent else {}
+    _query(client, session_id="chat-1", run_id=run_id, **fields)
+    assert _withheld_in_the_background(agents[0]) == "Fireworks AI"

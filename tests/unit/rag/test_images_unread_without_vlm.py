@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -286,3 +287,107 @@ def test_an_image_file_is_not_indexed_without_a_yes(tmp_path, off_the_pc):
     assert not result["success"]
     assert "Fireworks AI" in result["error"]
     vlm.extract_from_page_images.assert_not_called()
+
+
+# ── Indexing that outlives the turn that allowed it ────────────────────────
+
+
+def _nothing(_gate):
+    pass
+
+
+def _stop(gate):
+    gate.end()
+
+
+def _end_session(gate):
+    gate.follow(choice=lambda: None, ended=lambda: True)
+
+
+def _change(setting):
+    def _save(_gate):
+        from gaia.config import GaiaConfig
+
+        GaiaConfig.save_keys({setting: "another-cloud-model"})
+
+    _save.__name__ = f"_change_{setting}"
+    return _save
+
+
+@pytest.mark.parametrize(
+    "event, pages_sent",
+    [
+        (_nothing, 3),
+        (_stop, 1),
+        (_end_session, 1),
+        (_change("vision_model"), 1),
+        (_change("last_model"), 1),
+    ],
+    ids=lambda v: getattr(v, "__name__", None),
+)
+@pytest.mark.parametrize("kind", ["pdf", "pptx"])
+def test_a_yes_is_checked_before_each_page_goes_out(
+    tmp_path, off_the_pc, kind, event, pages_sent
+):
+    """*event* comes while page 1 is with the model, after the reply has ended."""
+    from gaia.agents.tools.rag_tools import _index_within_budget
+    from gaia.llm.image_gate import ImageGate, image_gate
+    from gaia.llm.vlm_client import VLMClient
+
+    if kind == "pdf":
+        document = _pdf(tmp_path / "scan.pdf", "Figure 1", "Figure 2", "Figure 3")
+    else:
+        document = _deck(tmp_path / "deck.pptx", 3)
+    sending, resume = threading.Event(), threading.Event()
+    sent = []
+
+    def _read(**_kwargs):
+        sent.append(1)
+        sending.set()
+        assert resume.wait(30)
+        return {"choices": [{"message": {"content": f"chart {len(sent)}"}}]}
+
+    vlm = VLMClient(vlm_model="vision-model", base_url="http://127.0.0.1:1/api/v1")
+    vlm.check_availability = lambda: True
+    vlm._vlm_catalog_checked = True
+    vlm.client = MagicMock()
+    vlm.client.chat_completions.side_effect = _read
+    sdk = _sdk(tmp_path)
+    gate = ImageGate("vision-model")
+    with (
+        patch("gaia.llm.VLMClient", return_value=vlm),
+        patch("gaia.rag.sdk.resident_vision_model", return_value="vision-model"),
+    ):
+        with image_gate(gate):
+            result, job = _index_within_budget(sdk, str(document), budget=0.01)
+        assert result is None, "the reply ended first"
+        assert sending.wait(30)
+        event(gate)
+        resume.set()
+        assert job.done.wait(60)
+        assert job.error is None and job.result["success"], job.result
+        assert len(sent) == pages_sent
+        unread = 3 - pages_sent
+        assert job.result.get("unread_image_pages", 0) == unread
+        if not unread:
+            return
+        assert "Fireworks AI" in job.result["unread_images_note"]
+
+        sent.clear()
+        with image_gate(ImageGate("vision-model")):
+            again = sdk.index_document(str(document))
+        assert again["success"] and "unread_image_pages" not in again
+        assert len(sent) == 3
+
+
+def _deck(path: Path, slides: int) -> Path:
+    pptx = pytest.importorskip("pptx")
+    deck = pptx.Presentation()
+    for number in range(slides):
+        picture = io.BytesIO()
+        Image.new("RGB", (400, 300), (number * 40, 90, 90)).save(picture, format="PNG")
+        picture.seek(0)
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        slide.shapes.add_picture(picture, 0, 0)
+    deck.save(str(path))
+    return path

@@ -3711,53 +3711,100 @@ def _relayed_image_consent(
     images_allowed: list[str] | None,
     *,
     can_ask: bool = False,
+    program: str | None = None,
 ) -> tuple[ImageConsent | None, str | None, str | None]:
     """How the agent treats images in a turn started away from the PC.
 
     Returns ``(consent, vision_model, vision_unavailable)``. *can_ask* says the
     agent's contract takes the consent; gaiacpp lists it as a capability instead.
-    An agent that can ask is always told to, whichever program is the saved
-    choice: that may have changed since this one started. A gaiacpp that can't
-    is told no model reads images, unless the model list says the reader runs on
-    this PC or the user already agreed to it.
+    An agent that can ask is always told to. One that can't gets the turn only
+    when the model list says its reader runs on this PC or the user already
+    agreed to it; a gaiacpp that takes ``vision_unavailable`` is told no model
+    reads images instead.
+
+    *program* is the one running, which the saved choice may no longer name.
+    When it isn't known, both programs' readers have to pass.
 
     Raises:
         _CannotAskAboutImagesError: an agent that can't ask and can't be told to
             leave images alone, whose reader the user didn't agree to.
     """
     from gaia.daemon.sidecars import fetch
-    from gaia.llm.inference_location import listed_as_local
     from gaia.llm.lemonade_client import LemonadeClient, vision_reader
 
     capabilities = {} if can_ask else proxy.capabilities()
+    if can_ask:
+        program = fetch.PYTHON_FLAGSHIP
+    elif capabilities:
+        program = fetch.NATIVE_FLAGSHIP  # the Python agent lists none
     can_ask = can_ask or capabilities.get("image_consent") is True
     if vision_unavailable:
         return ImageConsent() if can_ask else None, None, vision_unavailable
-    if _turn_program(agent_type) == fetch.NATIVE_FLAGSHIP:
-        reader = vision_model or model_id
-    else:
-        # The Python agent picks its own reader, by this same rule.
-        reader, off = vision_reader(model_id, LemonadeClient(verbose=False))
-        if off:
-            return ImageConsent() if can_ask else None, None, None
-    place = model_place(reader)
-    agreed = is_agreed(place, images_allowed)
-    name = provider_name(place)
+
+    takes_reader = capabilities.get("vision_model") is True
+    readers = []
+    if program == fetch.NATIVE_FLAGSHIP and vision_model:
+        readers.append(vision_model)
+    elif program != fetch.PYTHON_FLAGSHIP and not takes_reader:
+        readers.append(model_id)
+    if program != fetch.NATIVE_FLAGSHIP or (takes_reader and not vision_model):
+        # The Python agent picks its own reader by this rule; gaiacpp is told it.
+        picked, off = vision_reader(model_id, LemonadeClient(verbose=False))
+        if takes_reader:
+            vision_model = picked
+            if off:
+                consent = ImageConsent() if can_ask else None
+                return consent, None, _agent_ui_wording(off)
+        if not off:
+            readers.append(picked)
+
     if can_ask:
+        reader = readers[0] if readers else None
+        place = model_place(reader)
         consent = ImageConsent(
-            allowed_model=reader if agreed else None, provider_name=name
+            allowed_model=reader if is_agreed(place, images_allowed) else None,
+            provider_name=provider_name(place),
         )
         return consent, vision_model, None
-    if agreed or listed_as_local(reader):
+    whys = (_why_not_read_by(reader, images_allowed) for reader in readers)
+    why = next(filter(None, whys), None)
+    if why is None:
         return None, vision_model, None
-    why = (
-        "This version of the GAIA agent can't ask before it sends an image to "
-        f"{name or 'a model GAIA cannot place'}. Update GAIA on your PC, or choose "
-        "an image model that runs on it."
-    )
-    if capabilities.get("vision_model") is not True:
+    if not takes_reader:
         raise _CannotAskAboutImagesError(why)
     return None, None, why
+
+
+def _why_not_read_by(
+    reader: str | None, images_allowed: list[str] | None
+) -> str | None:
+    """Why an agent that can't ask may not read images with *reader*; None when it may."""
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.inference_location import check_listed_as_local
+    from gaia.llm.lemonade_client import LemonadeClientError, LemonadeServerDownError
+
+    unchecked = "GAIA couldn't check where images would be read"
+    place = model_place(reader)
+    if is_agreed(place, images_allowed):
+        return None
+    try:
+        if check_listed_as_local(reader):
+            return None
+    except LemonadeServerDownError as exc:
+        return f"{unchecked}. {plain_error(exc)}"
+    except LemonadeClientError as exc:
+        logger.warning("Can't read the model list to place %s: %s", reader, exc)
+        return (
+            f"{unchecked}, because the model server didn't send its model list. "
+            "Restart the model server on your PC, then send the message again."
+        )
+    except HybridConfigError as exc:
+        logger.warning("Can't tell where %s runs: %s", reader, exc)
+    return (
+        "This version of the GAIA agent can't ask before it sends an image to "
+        f"{provider_name(place) or 'a model GAIA cannot place'}. Update GAIA on "
+        "your PC, or choose an image model that runs on it."
+    )
 
 
 def _relayed_thinking_level(proxy, agent_type: str, model_id: str | None) -> str | None:
@@ -4213,6 +4260,7 @@ def _dispatch_sidecar_query(
                 vision_unavailable,
                 request.images_allowed,
                 can_ask=image_consent_supported(profile, handle.api_version),
+                program=handle.program,
             )
     except _CannotAskAboutImagesError as exc:
         sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
@@ -4575,10 +4623,13 @@ def _as_interactive_turn(run, cancel_event, sse_handler=None, on_wait_event=None
     return _run
 
 
-def _asking_about_images(run, away: bool, request: ChatRequest):
+def _asking_about_images(
+    run, away: bool, request: ChatRequest, stopped: Callable[[], bool]
+):
     """*run*, asking before an image leaves the PC when the turn started *away* from it.
 
-    For an agent in this process; a relayed one is told in its request.
+    For an agent in this process; a relayed one is told in its request. A yes
+    ends with the run or once *stopped* says so, for work the run left behind too.
     """
     if not away:
         return run
@@ -4587,9 +4638,15 @@ def _asking_about_images(run, away: bool, request: ChatRequest):
         from gaia.llm.image_gate import ImageGate, image_gate
 
         allowed = request.images_allowed
-        gate = ImageGate(agreed=lambda model: is_agreed(model_place(model), allowed))
-        with image_gate(gate):
-            return run()
+        gate = ImageGate(
+            agreed=lambda model: is_agreed(model_place(model), allowed),
+            ended=stopped,
+        )
+        try:
+            with image_gate(gate):
+                return run()
+        finally:
+            gate.end()
 
     return _run
 
@@ -6139,7 +6196,7 @@ async def _get_chat_response(
         worker = asyncio.get_running_loop().run_in_executor(
             None,
             _as_interactive_turn(
-                _asking_about_images(_do_chat, away, request),
+                _asking_about_images(_do_chat, away, request, cancel_event.is_set),
                 cancel_event,
                 on_wait_event=_queue_update,
             ),
@@ -6812,7 +6869,12 @@ async def _stream_chat_impl(
         idle_message = None
         producer = threading.Thread(
             target=_as_interactive_turn(
-                _asking_about_images(_run_agent, away, request),
+                _asking_about_images(
+                    _run_agent,
+                    away,
+                    request,
+                    lambda: sse_handler.cancelled.is_set() or cancel_event.is_set(),
+                ),
                 cancel_event,
                 sse_handler,
             ),

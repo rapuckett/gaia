@@ -17,6 +17,7 @@ from PIL import Image
 import gaia.llm.image_gate as gate_mod
 import gaia.llm.lemonade_client as lemonade_client
 from gaia.agents.base.call_risk import IMAGE_READER_ARG, NEEDS_PERSON_ARG
+from gaia.config import GaiaConfig
 from gaia.llm.image_gate import ImageGate, image_gate, images_withheld_from
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeClientError
 from gaia.llm.vlm_client import ImageNotAllowedError, VLMClient
@@ -266,6 +267,8 @@ def _preapprove(handler):
 
 
 def _full_access(handler):
+    # As the turn sets it: full access comes with pre-approval.
+    handler.auto_approve_gated_tools = True
     handler.full_access = True
 
 
@@ -317,3 +320,42 @@ def test_the_environment_switch_does_not_answer_it(picture, monkeypatch):
     with image_gate(ImageGate()):
         assert "Nobody allowed" in agent._analyze_image(picture)["error"]
     agent.reader.client.chat_completions.assert_not_called()
+
+
+# ── When a yes ends ────────────────────────────────────────────────────────
+
+
+def test_stop_ends_every_yes_but_not_reading_on_this_pc():
+    gate = ImageGate(CLOUD, agreed=lambda _m: True)
+    assert gate.withheld_from(CLOUD) is None
+    gate.end()
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    assert gate.withheld_from(DEFAULT_MODEL_NAME) is None
+    asked = []
+    assert "stopped" in gate.ask(CLOUD, asked.append)
+    assert asked == []
+
+
+@pytest.mark.parametrize("setting", ["vision_model", "last_model", "default_model"])
+@pytest.mark.parametrize(
+    "gate", [lambda: ImageGate(CLOUD), lambda: ImageGate(agreed=lambda m: m == CLOUD)]
+)
+def test_a_changed_reader_ends_a_yes_for_good(gate, setting):
+    gate = gate()
+    assert gate.withheld_from(CLOUD) is None
+    before = getattr(GaiaConfig.load(), setting)
+    GaiaConfig.save_keys({setting: OTHER})
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    GaiaConfig.save_keys({setting: before})
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    assert gate.ask(CLOUD, lambda _who: True) is None
+    assert gate.withheld_from(CLOUD) is None
+
+
+def test_a_changed_chat_model_ends_a_yes():
+    chat = ["a"]
+    gate = ImageGate(CLOUD)
+    gate.follow(choice=lambda: chat[0], ended=lambda: False)
+    assert gate.withheld_from(CLOUD) is None
+    chat[0] = "b"
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"

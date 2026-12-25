@@ -307,27 +307,39 @@ def _read_catalog(model_id: str, base_url: Optional[str] = None) -> dict:
 
 
 def listed_as_local(model_id: Optional[str], base_url: Optional[str] = None) -> bool:
+    """:func:`check_listed_as_local`, with False when the list can't be read."""
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    try:
+        return check_listed_as_local(model_id, base_url)
+    except (LemonadeClientError, HybridConfigError) as exc:
+        logger.warning("Can't tell where %s runs: %s", model_id, exc)
+        return False
+
+
+def check_listed_as_local(
+    model_id: Optional[str], base_url: Optional[str] = None
+) -> bool:
     """True only when the server's model list says *model_id* runs on its machine.
 
     Stricter than :func:`runs_on_this_pc`, for a question that must not be
     skipped on a guess: an id GAIA declares, or a server on this PC, proves
-    nothing, since a proxy can listen here and answer to any name. A list that
-    can't be read proves nothing either.
+    nothing, since a proxy can listen here and answer to any name.
+
+    Raises:
+        LemonadeClientError: the list couldn't be read, or wasn't a model list.
+        HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
     """
-    from gaia.llm.hybrid import HybridConfigError
-    from gaia.llm.lemonade_client import LemonadeClientError, _model_ids_match
+    from gaia.llm.lemonade_client import _model_ids_match
     from gaia.llm.local_only import is_local_recipe
 
     model_id = (model_id or "").strip()
-    try:
-        if not model_id or known_cloud_provider(model_id):
-            return False
-        entries = _read_catalog(model_id, base_url)["data"]
-        # Reading the list records the cloud ids in it.
-        if known_cloud_provider(model_id):
-            return False
-    except (LemonadeClientError, HybridConfigError) as exc:
-        logger.warning("Can't tell where %s runs: %s", model_id, exc)
+    if not model_id or known_cloud_provider(model_id):
+        return False
+    entries = _read_catalog(model_id, base_url)["data"]
+    # Reading the list records the cloud ids in it.
+    if known_cloud_provider(model_id):
         return False
     named = [e for e in entries if e.get("id") == model_id] or [
         e for e in entries if _model_ids_match(str(e.get("id") or ""), model_id)

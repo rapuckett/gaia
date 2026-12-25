@@ -82,7 +82,16 @@ class VisionModelMissingError(VLMExtractionError):
 
 
 class ImageNotAllowedError(VLMExtractionError):
-    """The turn started on a phone, and nobody agreed to this model getting images."""
+    """The turn started on a phone, and no yes covers this model getting images now."""
+
+    def __init__(self, withheld_from: str, page_num: int, image_num: int):
+        #: Who would have got the image.
+        self.withheld_from = withheld_from
+        super().__init__(
+            f"no permission now to send images to {withheld_from}.",
+            page_num,
+            image_num,
+        )
 
 
 class VLMClient:
@@ -256,11 +265,7 @@ Output format: Clean markdown with the ACTUAL text from the image."""
             self._refuse_missing_vlm(page_num, image_num)
             withheld = images_withheld_from(self.vlm_model, self.base_url)
             if withheld:
-                raise ImageNotAllowedError(
-                    f"nobody allowed sending images to {withheld} in this reply.",
-                    page_num,
-                    image_num,
-                )
+                raise ImageNotAllowedError(withheld, page_num, image_num)
 
             import time
 
