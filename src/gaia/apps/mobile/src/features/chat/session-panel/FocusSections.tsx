@@ -113,10 +113,10 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
     const router = useRouter();
     const update = useUpdateScheduleStatus();
     const run = useRunSchedule();
+    const [toggleError, setToggleError] = useState<unknown>(null);
     const [now] = useState(() => new Date());
     if (schedules.length === 0) return null;
-    const busy = update.isPending || run.isPending;
-    const failure = update.error ? { key: 'schedules.updateFailed' as const, error: update.error } : run.error ? { key: 'schedules.runNowFailed' as const, error: run.error } : null;
+    const failure = toggleError ? { key: 'schedules.updateFailed' as const, error: toggleError } : run.error ? { key: 'schedules.runNowFailed' as const, error: run.error } : null;
     return (
         <PanelSection id="schedule" title={t('sched.title')}>
             <Stack gap="md">
@@ -142,10 +142,11 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                         size="sm"
                                         variant="ghost"
                                         label={paused ? t('schedules.card.resume') : t('schedules.card.pause')}
-                                        disabled={busy}
+                                        disabled={run.isPending}
                                         onPress={() => {
                                             run.reset();
-                                            update.mutate({ name: schedule.name, status: paused ? 'active' : 'paused' });
+                                            setToggleError(null);
+                                            update.mutateAsync({ name: schedule.name, status: paused ? 'active' : 'paused' }).catch(setToggleError);
                                         }}
                                     />
                                     <IconButton
@@ -154,9 +155,9 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                         variant="ghost"
                                         label={t('schedules.card.runNow')}
                                         busy={running}
-                                        disabled={busy || running}
+                                        disabled={run.isPending || running}
                                         onPress={() => {
-                                            update.reset();
+                                            setToggleError(null);
                                             run.mutate(schedule.name);
                                         }}
                                     />
