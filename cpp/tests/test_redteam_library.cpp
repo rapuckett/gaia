@@ -1245,7 +1245,7 @@ TEST(RedTeamBudget, AServerReportingNegativeUsageCannotRefillTheBudget) {
     agent.toolRegistry().registerTool("look", "Looks", [&looks](const json& a) -> json {
         ++looks;
         return json{{"ok", a.value("n", 0)}};
-    });
+    }, {{"n", ToolParamType::INTEGER, false, "Which look"}});
     mock.pushResponse(withUsage(textToolCall("look", {{"n", 0}}), -1000000, 0));
     for (int i = 1; i <= 5; ++i) mock.pushResponse(withUsage(textToolCall("look", {{"n", i}}), 90, 20));
     mock.pushResponse(withUsage(textAnswer("finished"), 90, 20));

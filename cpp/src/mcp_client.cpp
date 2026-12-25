@@ -413,6 +413,11 @@ ToolInfo MCPToolSchema::toToolInfo(const std::string& serverName) const {
     // inherits the fail-closed verdict.
     info.policy = requiresConfirmation() ? ToolPolicy::CONFIRM : ToolPolicy::ALLOW;
 
+    // Only a closed schema says which names the server takes; any other passes the rest on.
+    const bool closed = inputSchema.is_object() && inputSchema.contains("additionalProperties") &&
+                        inputSchema["additionalProperties"] == false && !inputSchema.contains("patternProperties");
+    info.takesOtherArgs = !closed;
+
     // Convert JSON Schema properties to ToolParameter list
     if (inputSchema.is_object() && inputSchema.contains("properties") && inputSchema["properties"].is_object()) {
         auto required = inputSchema.value("required", json::array());

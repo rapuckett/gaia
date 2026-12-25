@@ -4334,6 +4334,31 @@ TEST_F(GaiacppSidecar, AReservedArgumentNameIsRefusedWithNoCard) {
     }
 }
 
+TEST_F(GaiacppSidecar, AnArgumentTheToolDoesNotTakeIsRefusedWithNoCard) {
+    const fs::path note = work_ / "undeclared.txt";
+    json args = writeArgs(note, "saved text");
+    args["old_content"] = "before";
+    args["new_content"] = "after";
+    mock().pushResponse(toolReply("file_write", args));
+    mock().pushResponse(answerReply("Not written."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-undeclared", "write the note",
+                            {{"session_id", "chat-undeclared"}, {"allowed_paths", json::array({work_.string()})}}));
+    ASSERT_TRUE(t.waitEvent([](const json& e) {
+        const std::string type = e.value("type", "");
+        return type == "needs_confirmation" || type == "final" || type == "error";
+    })) << t.describe();
+    const auto events = t.events();
+    ASSERT_EQ(indexOf(events, "needs_confirmation"), -1) << t.describe();
+    const int result = indexOf(events, "tool_result");
+    ASSERT_GE(result, 0) << t.describe();
+    EXPECT_NE(events[result]["data"].dump().find("Unexpected argument(s) for file_write: new_content, old_content"),
+              std::string::npos)
+        << events[result].dump();
+    EXPECT_FALSE(fs::exists(note));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+}
+
 // Full-featured notes in the step that full access skipped the question; the UI words the action.
 TEST_F(GaiacppSidecar, FullAccessSaysInTheStepThatNobodyWasAsked) {
     const fs::path note = work_ / "full-note.txt";

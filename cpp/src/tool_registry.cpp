@@ -409,6 +409,41 @@ const std::vector<std::string>& ToolRegistry::reservedArgs() {
     return names;
 }
 
+namespace {
+// `args` with each alias under its parameter's own name, which wins when both are sent.
+json withoutAliases(const ToolInfo& tool, const json& args) {
+    if (tool.argAliases.empty() || !args.is_object()) return args;
+    json out = args;
+    for (const auto& [alias, param] : tool.argAliases) {
+        const auto it = out.find(alias);
+        if (it == out.end()) continue;
+        json value = std::move(*it);
+        out.erase(it);
+        if (!out.contains(param)) out[param] = std::move(value);
+    }
+    return out;
+}
+
+// The refusal for a call using names the tool doesn't take, worded as on the Python agent.
+std::optional<json> undeclaredRefusal(const ToolInfo& tool, const json& args) {
+    if (tool.takesOtherArgs || !args.is_object()) return std::nullopt;
+    std::set<std::string> accepted;
+    for (const auto& param : tool.parameters) accepted.insert(param.name);
+    std::string unexpected;
+    for (const auto& [key, _] : args.items()) {
+        if (!accepted.count(key)) unexpected += (unexpected.empty() ? "" : ", ") + key;
+    }
+    if (unexpected.empty()) return std::nullopt;
+    std::string takes;
+    for (const auto& key : accepted) takes += (takes.empty() ? "" : ", ") + key;
+    return json{{"status", "error"},
+                {"error_type", "invalid_arguments"},
+                {"error", "Unexpected argument(s) for " + tool.name + ": " + unexpected + ". Accepted argument(s): " +
+                              (takes.empty() ? "none" : takes) + "."},
+                {"executed", false}};
+}
+}  // namespace
+
 json ToolRegistry::executeTool(const std::string& name, const json& args) {
     // Before anything copies, prints or compares them: each recurses once per level.
     if (!jsonDepthWithin(args)) {
@@ -486,10 +521,12 @@ json ToolRegistry::executeTool(const std::string& name, const json& args) {
     }
 
     // 2. Argument validation (runs before confirmation so user sees clean args)
-    json effectiveArgs = args;
+    json effectiveArgs = withoutAliases(*tool, args);
+    // Read off what the caller sent: a validator may add names of its own.
+    const std::optional<json> undeclared = undeclaredRefusal(*tool, effectiveArgs);
     if (tool->validateArgs.has_value()) {
         try {
-            effectiveArgs = (*tool->validateArgs)(resolvedName, args);
+            effectiveArgs = (*tool->validateArgs)(resolvedName, effectiveArgs);
         } catch (const std::invalid_argument& e) {
             return json{{"status", "error"}, {"error", std::string("Argument validation failed: ") + e.what()}};
         }
@@ -501,6 +538,9 @@ json ToolRegistry::executeTool(const std::string& name, const json& args) {
             return json{{"status", "error"}, {"error", "Invalid arguments for '" + resolvedName + "': " + validationError}};
         }
     }
+
+    // A name the tool ignores would still show on the approval card.
+    if (undeclared) return *undeclared;
 
     if (argRewrite_) argRewrite_(*tool, effectiveArgs);
     if (preCheck_) {
