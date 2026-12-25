@@ -2280,10 +2280,10 @@ for (const width of [1440, 390]) {
             if (locale === 'en') {
                 await expect(note.locator('.i18n-gloss')).toHaveCount(0);
             } else {
-                for (const host of ['.turn-changes-warning .quiet-note-chip', '.turn-changes-warning .quiet-note-detail']) {
-                    expect(await page.locator(`${host} .i18n-gloss`).count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
-                    const box = await page.locator(host).evaluate((el) => {
-                        const g = el.querySelector('.i18n-gloss')!;
+                for (const [host, own] of [['.turn-changes-warning .quiet-note-chip', ':scope > span > .i18n-gloss'], ['.turn-changes-warning .quiet-note-detail', ':scope > .i18n-gloss']]) {
+                    expect(await page.locator(host).locator(own).count(), `${host} has one gloss block, not English inside the sentence`).toBe(1);
+                    const box = await page.locator(host).evaluate((el, ownSelector) => {
+                        const g = el.querySelector(ownSelector)!;
                         const range = document.createRange();
                         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
                         let sentenceBottom = 0;
@@ -2293,7 +2293,7 @@ for (const width of [1440, 390]) {
                             for (const r of range.getClientRects()) sentenceBottom = Math.max(sentenceBottom, r.bottom);
                         }
                         return { sentenceBottom, glossTop: g.getBoundingClientRect().top, block: getComputedStyle(g).display === 'block', text: g.textContent };
-                    });
+                    }, own);
                     expect(box.block, `${host} gloss is its own block`).toBe(true);
                     expect(box.glossTop, `${host} gloss starts below the sentence's last line`).toBeGreaterThanOrEqual(box.sentenceBottom - 1);
                     expect(box.text).toContain('commands');
