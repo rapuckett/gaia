@@ -9,6 +9,7 @@ import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Se
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, harnessIn } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { FAILED_RESTORE } from '@/features/model/devScenes';
 import { jumpToMessage } from './messages/jumpToMessage';
 import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { failureOf, queueUnsent, useComposerQueueStore } from '@/features/composer/composerQueue';
@@ -334,7 +335,7 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
         const base = createFakeClient({
             sessions: [state === 'empty-retired' ? { ...SESSION, agent_type: 'chat' } : state === 'long-title' ? { ...SESSION, title: 'Quarterly planning review notes' } : SESSION],
             ...(WAITING_IN[state] ? { status: STARTING } : {}),
-            activeModel: model === 'none' ? undefined : state === 'moved-model' ? { ...ACTIVE_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { status: 'failed' as const, message: 'Could not restore your last model.', moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } : ACTIVE_MODEL,
+            activeModel: model === 'none' ? undefined : state === 'moved-model' ? { ...ACTIVE_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { ...FAILED_RESTORE, moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } : ACTIVE_MODEL,
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
             messages: { dev: state.startsWith('permission-') || state === 'long-chat' ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state === 'failed-no-retry-unknown' ? [FIXTURES.short.messages[0]!, NO_RETRY_UNKNOWN_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
             ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),

@@ -3,14 +3,14 @@
 
 import { useEffect, useState } from 'react';
 
-import { keepTogether } from '@webui/i18n/registry';
-import { restoreFailedText } from '@webui/utils/restoreNotice';
+import { isolate, keepTogether } from '@webui/i18n/registry';
+import { restoreFailedText, restoreReasonText } from '@webui/utils/restoreNotice';
 
 import { useActiveModel } from '@/data';
 import { useRunModeSheet } from '@/features/composer/RunModeChip';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
-import { Notice, Presence } from '@/ui';
+import { Notice, Presence, Text } from '@/ui';
 
 import { isLost, LostModelNotice } from './LostModelNotice';
 
@@ -34,10 +34,14 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
     // A lost model says more than a failed restore, and shows with nothing to restore.
     const message = lost ? lost.lost.message : restore && restore.status !== 'none' ? restore.message : null;
     const name = active.data?.display_name ?? active.data?.label;
-    // The PC's own sentence stays off ours: it goes on the detail line.
+    // The PC's own words stay off our sentence: only why, when it sends that apart, else its whole line.
     const failed = restore?.status === 'failed';
     const sentence = failed ? t('mobileApp.model.restoreFailed') : ok && name ? t('mobileApp.model.restored', { name: keepTogether(name) }) : message;
-    const detail = failed && message ? restoreFailedText(t, { message, model: restore?.model, reason: restore?.reason, reasonCode: restore?.reason_code }) : undefined;
+    const why = failed && restore?.reason_code !== 'config_error' ? restore?.reason : undefined;
+    const worded = why ? restoreReasonText(t, { reason: why, reasonCode: restore?.reason_code }) : null;
+    const detail = why
+        ? worded ? undefined : isolate(why, 'ltr')
+        : failed && message ? restoreFailedText(t, { message, reason: restore?.reason, reasonCode: restore?.reason_code }) : undefined;
     const recheck = restore?.status === 'pending' || (restore?.status === 'failed' && !!restore.retry);
     const { refetch } = active;
 
@@ -70,13 +74,19 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
                 <Notice
                     tone={ok ? 'info' : 'warning'}
                     message={sentence ?? message}
-                    detail={detail ?? undefined}
+                    detail={detail}
                     action={ok ? undefined : { label: t('startup.pickModel'), onPress: () => { dismiss(); onPick(); } }}
                     onDismiss={dismiss}
                     dismissLabel={t('banner.dismiss')}
                     role="status"
                     testID="model-restore-notice"
-                />
+                >
+                    {worded ? (
+                        <Text role="caption" tone="muted">
+                            {worded}
+                        </Text>
+                    ) : null}
+                </Notice>
             ) : null}
         </Presence>
         {menu.sheet}

@@ -25,3 +25,9 @@ export function restoreFailedText(t: Translate, { message, model, reason, reason
     const why: Param = reasonCode && isMessageKey(key) && tEn(key) === reason ? ref(key) : reason;
     return t('model.restore.failed', { model, reason: why });
 }
+
+/** The reason on its own, worded in the reader's language; null when we have no words for what was sent. */
+export function restoreReasonText(t: Translate, { reason, reasonCode }: Pick<RestoreFailure, 'reason' | 'reasonCode'>): string | null {
+    const key = `model.restore.reason.${reasonCode}`;
+    return reason && reasonCode && isMessageKey(key) && tEn(key) === reason ? t(key) : null;
+}

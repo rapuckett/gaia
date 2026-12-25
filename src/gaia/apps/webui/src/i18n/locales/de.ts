@@ -6169,7 +6169,7 @@ const messages: Messages = {
     'mobileApp.error.modelListFailed': 'Die Modellliste konnte nicht vom Modellserver gelesen werden.',
     'mobileApp.error.pricesFailed': 'Die Preise konnten nicht geladen werden.',
     'mobileApp.model.downloadFailedShort': 'Der Download von {model} ist fehl\u00ADge\u00ADschla\u00ADgen.',
-    'mobileApp.model.restoreFailed': 'Dein gespeichertes Modell konnte nicht wie\u00ADder\u00ADher\u00ADge\u00ADstellt werden.',
+    'mobileApp.model.restoreFailed': 'GAIA konnte dein letztes Modell nicht wie\u00ADder\u00ADher\u00ADstel\u00ADlen.',
     'mobileApp.model.restored': 'Dein gespeichertes Modell {name} wurde wie\u00ADder\u00ADher\u00ADge\u00ADstellt.',
     'mobileApp.settings.model.cantRunNoReason': 'Läuft hier nicht',
     'mobileApp.error.shareFailed': 'Teilen nicht möglich.',

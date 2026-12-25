@@ -23,7 +23,7 @@ export interface UnsavedReply {
     retryable?: boolean;
 }
 
-const useStore = create<{ chats: Readonly<Record<string, readonly UnsavedReply[]>> }>(() => ({ chats: {} }));
+export const useUnsavedRepliesStore = create<{ chats: Readonly<Record<string, readonly UnsavedReply[]>> }>(() => ({ chats: {} }));
 
 const NONE: readonly UnsavedReply[] = [];
 let made = 0;
@@ -31,16 +31,16 @@ let made = 0;
 /** Far below any temporary id a send uses. */
 export const unsavedId = () => -(Number.MAX_SAFE_INTEGER - ++made);
 
-export const unsavedOf = (sessionId: string) => useStore.getState().chats[sessionId] ?? NONE;
+export const unsavedOf = (sessionId: string) => useUnsavedRepliesStore.getState().chats[sessionId] ?? NONE;
 
-export const useUnsavedReplies = (sessionId: string) => useStore((s) => s.chats[sessionId] ?? NONE);
+export const useUnsavedReplies = (sessionId: string) => useUnsavedRepliesStore((s) => s.chats[sessionId] ?? NONE);
 
 export function addUnsavedReply(sessionId: string, reply: UnsavedReply): void {
-    useStore.setState((s) => ({ chats: { ...s.chats, [sessionId]: [...(s.chats[sessionId] ?? NONE), reply] } }));
+    useUnsavedRepliesStore.setState((s) => ({ chats: { ...s.chats, [sessionId]: [...(s.chats[sessionId] ?? NONE), reply] } }));
 }
 
 export function dropUnsavedReplies(): void {
-    useStore.setState({ chats: {} });
+    useUnsavedRepliesStore.setState({ chats: {} });
 }
 
 /** The transcript with each unsaved reply under its question, wherever a fresh read of the chat has left it. */

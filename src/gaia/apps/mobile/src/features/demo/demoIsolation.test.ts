@@ -152,6 +152,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'state/routeChoice.ts': ['wanted', 'the route keeper, which does nothing without a PC'],
     'state/systemLanguage.ts': ['firstCheck giveUp', "the phone's own setting"],
     'state/undecidedSends.ts': ['lastId', 'a counter'],
+    'state/unsavedReplies.ts': ['made', 'a counter'],
     'state/unsentMessages.ts': ['queue', 'saves by PC, in order'],
     'ui/controls/locked.tsx': ['tapped dismissers touch', 'the reasons on screen, gone with their controls'],
     'ui/controls/NumberPadDoneBar.tsx': ['focused listeners', 'the focused field'],

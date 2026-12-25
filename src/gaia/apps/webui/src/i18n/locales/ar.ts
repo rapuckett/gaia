@@ -6564,7 +6564,7 @@ const messages: Messages = {
     'mobileApp.error.modelListFailed': 'تعذّرت قراءة قائمة النماذج من خادم النماذج.',
     'mobileApp.error.pricesFailed': 'تعذّر تحميل الأسعار.',
     'mobileApp.model.downloadFailedShort': 'فشل تنزيل {model}.',
-    'mobileApp.model.restoreFailed': 'تعذّرت استعادة النموذج المحفوظ.',
+    'mobileApp.model.restoreFailed': 'تعذّر على GAIA استعادة نموذجك الأخير.',
     'mobileApp.model.restored': 'تمت استعادة النموذج المحفوظ، {name}.',
     'mobileApp.settings.model.cantRunNoReason': 'لا يمكن تشغيله هنا',
     'mobileApp.error.shareFailed': 'تعذّرت المشاركة.',

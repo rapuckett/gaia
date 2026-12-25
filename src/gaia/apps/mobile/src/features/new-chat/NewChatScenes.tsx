@@ -10,6 +10,7 @@ import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, harnessIn } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { FAILED_RESTORE } from '@/features/model/devScenes';
 import { useNextChatFolder } from '@/features/composer';
 import { useResearchStore } from '@/state/research';
 import { useNextChatDocs } from '@/features/documents';
@@ -176,7 +177,7 @@ function clientFor(state: NewChatScene) {
     if (state === 'new-chat-assistant') {
         return createFakeClient({ ...base, start: { ...START, skills_error: 'Could not list skills: agent process exited with code 1' } });
     }
-    if (state === 'new-chat-moved-model') return createFakeClient({ ...base, activeModel: { ...LOCAL_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { status: 'failed' as const, message: 'Could not restore your last model.', moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } });
+    if (state === 'new-chat-moved-model') return createFakeClient({ ...base, activeModel: { ...LOCAL_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { ...FAILED_RESTORE, moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } });
     const fake = createFakeClient(base);
     if (state === 'create-failed') {
         return { ...fake, createSession: () => Promise.reject(new GaiaNetworkError('http://pc.local:4200/api/sessions', new Error('Network request failed'))) };

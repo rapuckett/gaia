@@ -68,6 +68,20 @@ describe('ModelRestoreNotice', () => {
         expect(StyleSheet.flatten(screen.getByText(/API key is missing\./).props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 
+    it('with its parts, gives only the reason under our sentence', async () => {
+        const reason = 'it has no working key';
+        await mount({ status: 'failed', message: `Couldn't restore your last model, x: ${reason}. Pick a model to continue.`, model: 'x', reason, reason_code: 'no_key' });
+        expect(await screen.findByText(t('model.restore.reason.no_key'))).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.model.restoreFailed'))).toBeTruthy();
+        expect(screen.queryByText(/Pick a model to continue/)).toBeNull();
+    });
+
+    it("shows a reason it has no words for as the PC sent it", async () => {
+        const reason = 'Lemonade reports no NPU';
+        await mount({ status: 'failed', message: `Couldn't restore your last model, x: ${reason}. Pick a model to continue.`, model: 'x', reason, reason_code: null });
+        expect(await screen.findByText(/^\W?Lemonade reports no NPU\W?$/)).toBeTruthy();
+    });
+
     it("a restore that worked names the model in our sentence and shows no detail line", async () => {
         await mount({ status: 'restored', message: 'Put back the saved model.' });
         expect(await screen.findByText(t('mobileApp.model.restored', { name: keepTogether('Gemma 4 E4B') }))).toBeTruthy();

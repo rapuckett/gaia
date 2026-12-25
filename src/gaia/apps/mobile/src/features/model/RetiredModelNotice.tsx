@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 
 import { glossParts, isolate } from '@webui/i18n/registry';
 import { sameModelId, shortModelName } from '@webui/utils/modelList.core';
@@ -11,9 +12,13 @@ import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
 import { appStorage } from '@/state/appStorage';
 import { pcOf, useConnectionStore } from '@/state/connection';
-import { Notice, Presence, Text } from '@/ui';
+import { Notice, Presence, Text, useTheme } from '@/ui';
 
 const SEEN_KEY = 'gaia:retired-model-seen';
+/** Screen padding, the notice's padding, icon, close button and gaps: what a line of it loses to the screen's width. */
+const NOTICE_CHROME = 130;
+/** A mono character's width as a share of the text size. */
+const MONO_ADVANCE = 0.62;
 
 /**
  * The PC moved the saved model off one its provider is retiring. Closing this is remembered
@@ -25,6 +30,8 @@ export function RetiredModelNotice() {
     const restore = active?.restore;
     // Read from what the phone already has; `false` asks the PC for nothing.
     const listed = useProviderModels(active?.provider, false).data?.models;
+    const { width, fontScale } = useWindowDimensions();
+    const { type } = useTheme();
     const pc = useConnectionStore((s) => pcOf(s.connection));
     const from = restore?.moved_from;
     const to = restore?.moved_to;
@@ -56,11 +63,15 @@ export function RetiredModelNotice() {
 
     const displayName = (id: string) =>
         (active?.model && sameModelId(active.model, id) ? active.display_name : null) ?? listed?.find((m) => sameModelId(m.id, id))?.display_name ?? null;
-    const lastPart = (id: string) => {
-        const last = shortModelName(id);
-        return last.length > 32 ? `${last.slice(0, 16)}\u2026${last.slice(-12)}` : last;
+    // A name never splits over two lines: it has no break points, and is cut in the middle when one line can't hold it.
+    const fits = Math.max(9, Math.floor((width - NOTICE_CHROME) / (type.label * fontScale * MONO_ADVANCE)));
+    const full = (id: string) => displayName(id) ?? shortModelName(id);
+    const plain = (id: string) => {
+        const name = full(id);
+        const head = Math.ceil((fits - 1) / 2);
+        const cut = name.length > fits ? `${name.slice(0, head)}\u2026${name.slice(head + 1 - fits)}` : name;
+        return isolate(cut.replace(/-/g, '\u2011').replace(/ /g, '\u00A0'), 'ltr');
     };
-    const plain = (id: string) => isolate(displayName(id) ?? lastPart(id), 'ltr');
     const mono = (id: string, key: string) =>
         displayName(id) ? (
             plain(id)
@@ -96,7 +107,7 @@ export function RetiredModelNotice() {
                     dismissLabel={t('banner.dismiss')}
                     testID="retired-model-notice"
                 >
-                    <Text role="label" tone="secondary">
+                    <Text role="label" tone="secondary" accessibilityLabel={t('model.retired.moved', { from: isolate(full(from), 'ltr'), to: isolate(full(to), 'ltr') })}>
                         {body}
                     </Text>
                 </Notice>
