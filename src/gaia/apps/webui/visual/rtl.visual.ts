@@ -244,12 +244,14 @@ const audit = async (page: Page): Promise<string[]> => {
             const text = el.textContent?.trim() ?? '';
             if (el.querySelector(':scope > :not(i18n-label)') || !text) continue;
 
-            // Cut text fades out at its end; a "…" is the old look, and a hard cut hides that more exists.
+            // A cut inside a name ends in "…" (data-cut="name"); any other cut text fades, and a hard cut hides that more exists.
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
-            else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
+            const isName = el.getAttribute('data-cut') === 'name';
+            if (isName && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
+            else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
             if (cut && box.width < 40) {
@@ -4852,7 +4854,7 @@ for (const locale of ['en', 'ar']) {
         const tail = page.locator('.doc-name-tail').first();
         await expect(tail).toHaveText(/finance\)\.pdf$/);
         await expect(tail).toBeInViewport();
-        // A cut name fades at its own end: the right for an English name, the left for an Arabic one, in either UI.
+        // A cut name takes the direction of its own script: the right for an English name, the left for an Arabic one, in either UI.
         const fades = await page.locator('.doc-name-head').evaluateAll((els) =>
             els.map((el) => getComputedStyle(el).getPropertyValue('--fade-to').trim()));
         expect(fades).toEqual(['right', 'left']);
@@ -14450,11 +14452,33 @@ for (const locale of ['en', 'ar', 'de']) {
             await expect(logs).toHaveAccessibleName(/\S/);
             const railBox = (await rail.boundingBox())!;
             expect(railBox.height, 'the rail is one line').toBeLessThanOrEqual(box.height + 24);
-            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
-            const cut = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
-            expect(cut.ellipsis).toBe('ellipsis');
-            if (width === 390) expect(cut.scroll, 'the current step is not truncated at 390').toBeLessThanOrEqual(cut.client);
             await shot(page, `setup-rail-${locale}-${width}`);
+        });
+
+        test(`no setup rail label is cut, it wraps (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await openFailedSetup(page, locale);
+            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
+            await expect(label).toBeVisible();
+            for (const key of ['setup.check.title', 'setup.plan.step', 'setup.download.step', 'setup.test.step', 'setup.ready.step'] as const) {
+                const text = translateBare(locale, key);
+                const cut = await label.evaluate((el, name) => {
+                    el.textContent = name;
+                    const hiding: string[] = [];
+                    for (let n: Element | null = el.parentElement; n && n !== document.body; n = n.parentElement) {
+                        if (getComputedStyle(n).overflowX !== 'visible' && n.scrollWidth > n.clientWidth + 1) hiding.push(String(n.className));
+                    }
+                    const box = el.getBoundingClientRect();
+                    return { scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow, hiding, left: box.left, right: box.right };
+                }, text);
+                expect(cut.scroll, `"${text}" is cut`).toBeLessThanOrEqual(cut.client + 1);
+                expect(cut.ellipsis, `"${text}" ends in an ellipsis`).not.toBe('ellipsis');
+                expect(cut.hiding, `"${text}" is clipped by an ancestor`).toEqual([]);
+                expect(cut.left, `"${text}" starts on screen`).toBeGreaterThanOrEqual(0);
+                expect(cut.right, `"${text}" ends on screen`).toBeLessThanOrEqual(width);
+            }
+            await label.evaluate((el, name) => { el.textContent = name; }, translateBare(locale, 'setup.plan.step'));
+            await shot(page, `setup-rail-${locale}-${width}-plan`);
         });
     }
 }
@@ -18920,6 +18944,12 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.doc-failure');
         await expect(row).toBeVisible();
         expect(await c390Small(page, '.doc-failure button, .doc-failure a')).toEqual([]);
+        const cut = await page.locator('.doc-name-head').first().evaluate((el) => ({
+            cut: el.scrollWidth > el.clientWidth,
+            ellipsis: getComputedStyle(el).textOverflow,
+            fade: getComputedStyle(el).animationName,
+        }));
+        expect(cut).toEqual({ cut: true, ellipsis: 'ellipsis', fade: 'none' });
         await shot(page, `cover390/damaged-document-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
