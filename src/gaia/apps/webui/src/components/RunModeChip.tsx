@@ -23,7 +23,7 @@ import { isolate, keepTogether } from '../i18n/registry';
 import { keyStoreOf } from '../utils/keyStore';
 import { needsCloudConsent } from '../utils/cloudConsent.core';
 import { LOCAL_PROVIDER, providerName, providerNotice, runModeOfModelId, runModeOfProvider, shownInModelMenus } from '../utils/providerText';
-import { lostModelName, lostModelShort, lostModelText } from '../utils/lostModel';
+import { LOST_NAME_CHIP, lostModelName, lostModelShort, lostModelText } from '../utils/lostModel';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { MarkedText, markLtr } from './MarkedText';
 import { log } from '../utils/logger';
@@ -628,7 +628,7 @@ export function RunModeChip() {
 
     /** The line under a mode's name: its chat model, or what stands in the way of using it. */
     const modeState = (mode: RunModeId): { text: string; warning: boolean } | null => {
-        if (active?.lost && !queued && mode === currentMode) return { text: `${lostModelShort(t, active.lost)} · ${lostModelName(active.lost)}`, warning: true };
+        if (active?.lost && !queued && mode === currentMode) return { text: `${lostModelShort(t, active.lost)} · ${lostModelName(active.lost, LOST_NAME_CHIP)}`, warning: true };
         const inMode = groupsIn(mode);
         const target = chatOf(mode);
         const name = target ? displayModelName(target) : null;
@@ -663,7 +663,7 @@ export function RunModeChip() {
     const Icon = lost ? TriangleAlert : chipMode ? MODE_ICONS[chipMode] : HelpCircle;
     const name = chipModel ? displayModelName(chipModel) : t('runMode.noModel');
     // A lost pick is named alone, as the phone names a model with no place; the title says why it can't run.
-    const label = lost ? lostModelName(lost) : chipMode ? t(`runMode.${chipMode}`) : t('runMode.unknown');
+    const label = lost ? lostModelName(lost, LOST_NAME_CHIP) : chipMode ? t(`runMode.${chipMode}`) : t('runMode.unknown');
     // A queued switch to the other mode is named by the mode; within a mode, by the model.
     const queuedMode: RunModeId | null = !queued ? null
         : queuedGroup ? modeOf(queuedGroup)
@@ -679,7 +679,7 @@ export function RunModeChip() {
             : active?.config_error
                 ? active.config_error
                 : lost
-                    ? lostModelText(t, lost)
+                    ? lostModelText(t, lost, true)
                 : notDownloaded
                     ? t('modelChip.notDownloadedTitle', { name })
                     : !place
@@ -698,6 +698,7 @@ export function RunModeChip() {
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 title={title}
+                aria-label={lost ? `${lostModelName(lost)}, ${lostModelShort(t, lost)}` : undefined}
             >
                 <Icon size={13} aria-hidden="true" />
                 <span className="composer-chip-label" dir="auto" data-cut="name">{label}</span>

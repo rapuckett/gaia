@@ -21968,7 +21968,9 @@ for (const locale of ['en', 'de', 'ar']) {
             const chip = modeChip(page);
             await expect(chip.locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
             await expect(chip).toHaveClass(/is-warning/);
-            await expect(chip).toContainText(LOST_LONG_NAME);
+            await expect(chip).toContainText(`${LOST_LONG_NAME.slice(0, 31)}\u2026`);
+            await expect(chip).toHaveAttribute('title', new RegExp(LOST_LONG_NAME.replace(/-/g, '-\\u2060?')));
+            await expect(chip).toHaveAttribute('aria-label', new RegExp(LOST_LONG_NAME));
             await expect(chip).not.toContainText(/Gemma/);
             await shot(page, `m19-lost-${reason}-${locale}-notice`);
             expect.soft(await audit(page), 'notice, composer chip and footer').toEqual([]);
@@ -21981,6 +21983,19 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(page.locator('.sb-location-wrap').getByRole('dialog')).toBeVisible();
             await shot(page, `m19-lost-${reason}-${locale}-footer-status`);
             expect.soft(await audit(page), 'the footer status popover').toEqual([]);
+        });
+    }
+
+    for (const reason of ['provider_gone', 'not_found'] as const) {
+        test(`a lost model with a long name fits a phone: notice and chip (${reason}, ${locale}, 390px)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
+            const notice = page.locator('.app-notice.is-warning');
+            await expect(notice).toBeVisible();
+            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
+            await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await shot(page, `m19-lost-${reason}-${locale}-390`);
+            expect(await audit(page), 'notice and composer chip at 390').toEqual([]);
         });
     }
 
