@@ -11740,6 +11740,31 @@ for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['a
     });
 }
 
+// The PC resolved the path the call gave and it leads elsewhere: the card says where, on a line of its own.
+for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 1440, 900], ['ar', 390, 844]] as const) {
+    test(`a file card says where its path really leads (${locale} ${width}, dark)`, async ({ page }, info) => {
+        const given = '/Users/you/Documents/tide-notes.md';
+        const real = '/Volumes/Harbour/shared/2026/tide-notes.md';
+        const call = { file_path: given, content: 'High water 06:12\nLow water 12:31\n' };
+        await page.setViewportSize({ width, height });
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'write_file', tool_label: 'writing file', args: { ...call, _resolved_file_path: real }, call_args: call }), 'dark');
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+        const line = page.getByTestId('perm-real-path');
+        await expect(line).toContainText(locale === 'ar' ? 'يؤدي هذا المسار فعليًا إلى' : 'This path really leads to:');
+        await expect(line.locator('code[dir="ltr"]')).toHaveText(real);
+        await expect(page.getByTestId('perm-other-args')).toHaveCount(0);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        const at = await line.evaluate((el) => {
+            const [own, head] = [el.getBoundingClientRect(), el.closest('.perm-card-head')!.getBoundingClientRect()];
+            return { inside: own.top >= head.top && own.bottom <= head.bottom + 1, clipped: el.scrollWidth > el.clientWidth + 1 };
+        });
+        expect(at, 'in view before Allow, and whole').toEqual({ inside: true, clipped: false });
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/real-path-${locale}-${width}.png` : info.outputPath(`real-path-${locale}-${width}.png`) });
+    });
+}
+
 // An image GAIA opened: the PC words the card only in English.
 const IMAGE_CARDS = {
     named: {
