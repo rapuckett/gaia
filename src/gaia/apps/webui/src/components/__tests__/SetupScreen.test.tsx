@@ -2481,7 +2481,11 @@ describe('SetupScreen: a Lemonade the user already runs', () => {
         pickMine();
         const key = screen.getByLabelText('Model server API key');
         expect(key).toHaveAttribute('type', 'password');
-        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        // Continue with no key points at the field instead of doing nothing.
+        proceed();
+        expect(await screen.findByText('Enter the API key first.')).toBeVisible();
+        expect(key).toHaveFocus();
+        expect(mockedApi.setLemonadeTarget).not.toHaveBeenCalled();
         fireEvent.change(key, { target: { value: 'sk-secret' } });
         holdPlan();
         proceed();

@@ -16,6 +16,7 @@ import { formatSize } from './format';
 import { SetupFooter } from './SetupFooter';
 import { Presence } from '../motion';
 import { CopyPre } from './CopyPre';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { onNative, requiredFailures, testHeading } from './testHeading.core';
 
 export { testHeading };
@@ -79,6 +80,7 @@ interface Props {
 export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnother, onCancel, onDownloadAgain, onAdminKey, busy }: Props) {
     const t = useT();
     const [adminKey, setAdminKey] = useState('');
+    const needs = useFormNeeds();
     const rows = run.tests ?? [];
     const seen = new Set(rows.map((r) => r.job));
     const waiting = expected.filter((job) => !seen.has(job));
@@ -201,9 +203,15 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                                     : required.some((r) => r.kind === 'memory') ? t('setup.test.failedMemory') : t('setup.test.failedHelp')}</p>
                     )}
                     {refused && onAdminKey && (
-                        <form className="model-input-row" onSubmit={(e) => { e.preventDefault(); if (adminKey.trim()) void onAdminKey(adminKey.trim()); }}>
+                        <>
+                        <form className="model-input-row" onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!needs.check([{ id: 'setup-admin-key', missing: !adminKey.trim(), message: t('formNeed.adminKey') }])) return;
+                            void onAdminKey(adminKey.trim());
+                        }}>
                             <input
                                 type="password"
+                                id="setup-admin-key"
                                 className="model-input"
                                 autoComplete="off"
                                 spellCheck={false}
@@ -213,9 +221,12 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                                 placeholder={t.bare('setup.fail.adminKey')}
                                 aria-label={t.bare('setup.fail.adminKey')}
                                 disabled={busy}
+                                {...needProps('setup-admin-key', needs.line('setup-admin-key', !adminKey.trim()))}
                             />
-                            <button type="submit" className="btn-primary" disabled={busy || !adminKey.trim()}>{t('setup.test.useAdminKey')}</button>
+                            <button type="submit" className="btn-primary" disabled={busy}>{t('setup.test.useAdminKey')}</button>
                         </form>
+                        <NeedLine id="setup-admin-key" message={needs.line('setup-admin-key', !adminKey.trim())} />
+                        </>
                     )}
                     {nativeFailed && <p className="setup-failure-hint">{t('setup.agent.hint')}</p>}
                     <Presence show={!!switchError} kind="height">{switchError ? <p className="setup-result-error">{t('newChat.agent.switchFailed', { error: switchError })}</p> : null}</Presence>
