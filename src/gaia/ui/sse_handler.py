@@ -228,7 +228,7 @@ _HARNESS_PROGRESS_LABELS = frozenset(
 #   {"thought": "...", "goal": "...", "tool": "search_file", "tool_args": {...}}
 # The leading .* allows optional fields (thought, goal, plan) before "tool".
 _TOOL_CALL_JSON_RE = re.compile(
-    r'^\s*\{.*["\s]*tool["\s]*:\s*"[^"]+"\s*,\s*["\s]*tool_args["\s]*:\s*\{.*\}\s*\}\s*$',
+    r'^\s*\{.*tool["\s]*:\s*"[^"]+"\s*,["\s]*tool_args["\s]*:\s*\{.*\}\s*\}\s*$',
     re.DOTALL,
 )
 
@@ -244,31 +244,65 @@ _TOOL_CALL_JSON_SUB_RE = re.compile(
     re.DOTALL,
 )
 
-# A match starts where its blank space does; trying again from inside a long run costs its length squared.
-_TOOL_CALL_JSON_FROM_RUN_START_RE = re.compile(
-    r"(?<!\s)" + _TOOL_CALL_JSON_SUB_RE.pattern, _TOOL_CALL_JSON_SUB_RE.flags
+# The strip_* functions below remove the blanks before a match by hand: a pattern
+# that starts with them rescans a long run from every place in it, which costs
+# the run's length squared.
+_TOOL_CALL_JSON_CORE_RE = re.compile(
+    _TOOL_CALL_JSON_SUB_RE.pattern.removeprefix(r"\s*"), _TOOL_CALL_JSON_SUB_RE.flags
 )
+
+
+def _cut_matches(core: "re.Pattern", text: str, lead: str = "") -> str:
+    """*text* without each match of *core* and the run of blank space before it.
+
+    Characters in *lead* count as part of that run.
+    """
+    kept: List[str] = []
+    end = 0
+    for match in core.finditer(text):
+        start = match.start()
+        if lead:
+            while start > end and (
+                text[start - 1] in lead or text[start - 1].isspace()
+            ):
+                start -= 1
+            kept.append(text[end:start])
+        else:
+            kept.append(text[end:start].rstrip())
+        end = match.end()
+    kept.append(text[end:])
+    return "".join(kept)
 
 
 def strip_tool_call_json(text: str) -> str:
     """Return *text* without the tool-call JSON in it."""
-    return _TOOL_CALL_JSON_FROM_RUN_START_RE.sub("", text)
+    return _cut_matches(_TOOL_CALL_JSON_CORE_RE, text)
 
 
-# Regex to remove {"thought": "..."} JSON blocks from LLM output.
-_THOUGHT_JSON_SUB_RE = re.compile(r'\s*\{\s*"thought"\s*:\s*"[^"]*"[^}]*\}\s*')
+# A {"thought": "..."} JSON block and the blank space after it.
+_THOUGHT_JSON_CORE_RE = re.compile(r'\{\s*"thought"\s*:\s*"[^"]*"[^}]*\}\s*')
+
+
+def strip_thought_json(text: str) -> str:
+    """Return *text* without {"thought": ...} blocks and the blanks around them."""
+    return _cut_matches(_THOUGHT_JSON_CORE_RE, text)
+
 
 # Regex to detect {"answer": "..."} JSON blocks from LLM output.
 # These duplicate the already-streamed text content and should be stripped.
-_ANSWER_JSON_RE = re.compile(r'\s*\{\s*"answer"\s*:\s*"', re.DOTALL)
+_ANSWER_JSON_RE = re.compile(r'\{\s*"answer"\s*:\s*"', re.DOTALL)
 
-# Regex for use with re.sub() to strip {"answer": "..."} JSON blobs embedded
-# in content.  Used in print_final_answer to remove trailing JSON wrappers
-# that some models append after their plain-text response.
-# Handles escaped quotes (\") inside the answer string value.
-_ANSWER_JSON_SUB_RE = re.compile(
-    r'\s*\{\s*"answer"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}', re.DOTALL
+# A {"answer": "..."} JSON blob that some models append after their plain-text
+# response. Handles escaped quotes (\") inside the answer string value.
+_ANSWER_JSON_CORE_RE = re.compile(
+    r'\{\s*"answer"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}', re.DOTALL
 )
+
+
+def strip_answer_json(text: str) -> str:
+    """Return *text* without {"answer": ...} blobs and the blanks before them."""
+    return _cut_matches(_ANSWER_JSON_CORE_RE, text)
+
 
 # Regex to remove <think>...</think> tags that some models output.
 _THINK_TAG_SUB_RE = re.compile(r"<think>[\s\S]*?</think>")
@@ -280,10 +314,17 @@ _THINK_TAG_SUB_RE = re.compile(r"<think>[\s\S]*?</think>")
 # JSON that downstream turns will misread as factual content.
 # Note: chunks array contains nested objects like [{"text":"...", "score":...}]
 # so we use [\s\S]*? with a lookahead to stop at the outer closing brace.
-_RAG_RESULT_JSON_SUB_RE = re.compile(
-    r'[}\s`]*\{[^{}]*"chunks"\s*:\s*\[[\s\S]*?\][^{}]*\}[}\s`]*',
+_RAG_RESULT_JSON_CORE_RE = re.compile(
+    r'\{[^{}]*"chunks"\s*:\s*\[[\s\S]*?\][^{}]*\}[}\s`]*',
     re.DOTALL,
 )
+
+
+def strip_rag_result_json(text: str) -> str:
+    """Return *text* without leaked tool results, nor the ``}``, backticks and
+    blanks around them."""
+    return _cut_matches(_RAG_RESULT_JSON_CORE_RE, text, lead="}`")
+
 
 # Regex to remove trailing unclosed code fences (``` at end of response).
 _TRAILING_CODE_FENCE_RE = re.compile(r"\n?```\s*$")
@@ -578,7 +619,7 @@ def _fence_after(
 
 # Leftover tags of a call whose opener streamed before this filter saw it.
 _MARKUP_STRAY_RE = re.compile(
-    rf"<\s*/?\s*{_BAR}\s*DSML\s*{_BAR}[^>\n]{{0,80}}>"
+    rf"<\s*(?:/\s*)?{_BAR}\s*DSML\s*{_BAR}[^>\n]{{0,80}}>"
     rf"|<{_BAR}tool{_SEP}(?:calls?{_SEP}(?:begin|end)|sep){_BAR}>"
 )
 _MARKUP_TOOL_NAME_RE = re.compile(r'name\s*=\s*"([\w.-]+)"')
@@ -1791,15 +1832,15 @@ class SSEOutputHandler(OutputHandler):
             answer, scope_line = split_verification_scope(answer)
             answer = _THINK_TAG_SUB_RE.sub("", answer)
             # Extract answer text from {"thought":..., "answer":...} JSON before
-            # the regex cleaners run.  _THOUGHT_JSON_SUB_RE would otherwise strip
+            # the regex cleaners run.  strip_thought_json would otherwise strip
             # the entire blob (including the answer value) leaving an empty string.
             answer = _clean_answer_json(answer.strip())
             # Strip any trailing {"answer": "..."} JSON blob that some models
             # append to their plain-text response.
-            answer = _ANSWER_JSON_SUB_RE.sub("", answer)
-            answer = _RAG_RESULT_JSON_SUB_RE.sub("", answer)
+            answer = strip_answer_json(answer)
+            answer = strip_rag_result_json(answer)
             answer = strip_tool_call_json(answer)
-            answer = _THOUGHT_JSON_SUB_RE.sub("", answer)
+            answer = strip_thought_json(answer)
             answer = answer.strip()
             if answer and scope_line:
                 answer = f"{answer}\n\n{scope_line}"
@@ -2305,7 +2346,7 @@ class SSEOutputHandler(OutputHandler):
                         # stripping thought/tool-call JSON artifacts that the
                         # model sometimes outputs before its think block.
                         before = self._stream_buffer[:open_idx]
-                        before = _THOUGHT_JSON_SUB_RE.sub("", before)
+                        before = strip_thought_json(before)
                         before = strip_tool_call_json(before)
                         if before.strip():
                             self._json_filtered = False
@@ -2336,7 +2377,7 @@ class SSEOutputHandler(OutputHandler):
             # {"tool": ..., "tool_args": {...}} or {"thought": ..., "answer": ...}.
             # We MUST see "tool" or "answer" before routing to Case 1/1b.
             # Releasing early (e.g., on "thought") causes partial JSON to leak
-            # as text chunks and then get stripped by _THOUGHT_JSON_SUB_RE,
+            # as text chunks and then get stripped by strip_thought_json,
             # producing an empty response.
             # Hold limit: 8 KB for proper JSON objects ({"...}), 30 bytes for
             # curly braces in plain text (e.g. "Use {var} in your code").
@@ -2368,7 +2409,7 @@ class SSEOutputHandler(OutputHandler):
                     # preceded by "thought"/"goal" keys, e.g.:
                     #   {"thought": "...", "goal": "...", "tool": "x", "tool_args": {...}}
                     cleaned = strip_tool_call_json(stripped)
-                    cleaned = _THOUGHT_JSON_SUB_RE.sub("", cleaned).strip()
+                    cleaned = strip_thought_json(cleaned).strip()
                     if not cleaned:
                         logger.debug(
                             "Filtered compound tool-call JSON: %s", stripped[:100]
@@ -2458,7 +2499,7 @@ class SSEOutputHandler(OutputHandler):
             # Case 3.5: Buffer contains "chunks" — RAG tool-result JSON leaking
             # into the response stream.  Strip it out and emit the clean text.
             elif '"chunks"' in stripped:
-                cleaned = _RAG_RESULT_JSON_SUB_RE.sub("", self._stream_buffer).strip()
+                cleaned = strip_rag_result_json(self._stream_buffer).strip()
                 if cleaned:
                     self._emit({"type": "chunk", "content": cleaned})
                 self._stream_buffer = ""
@@ -4139,6 +4180,7 @@ def _fix_double_escaped(text: str) -> str:
 
 
 _CODE_FENCE_RE = re.compile(r"^[ \t]*`{3,}", re.MULTILINE)
+_DANGLING_FENCE_RE = re.compile(r"`{3,}\s*$")
 
 
 def clean_reply_text(text: str) -> str:
@@ -4148,17 +4190,17 @@ def clean_reply_text(text: str) -> str:
     original = text
     text = _strip_native_envelope(text)
     text = strip_tool_call_json(text)
-    # _clean_answer_json MUST run before _THOUGHT_JSON_SUB_RE, or a leaked
+    # _clean_answer_json MUST run before strip_thought_json, or a leaked
     # {"thought":..., "answer":...} blob is stripped whole, answer included.
     text = _clean_answer_json(text)
-    text = _THOUGHT_JSON_SUB_RE.sub("", text)
-    text = _RAG_RESULT_JSON_SUB_RE.sub("", text)
+    text = strip_thought_json(text)
+    text = strip_rag_result_json(text)
     # Mixed content: plain text followed by a duplicate {"answer": "..."} wrapper.
-    text = _ANSWER_JSON_SUB_RE.sub("", text)
+    text = strip_answer_json(text)
     text = _fix_double_escaped(text)
     # 3+ closing braces at the end are a leaked nested tool result.
     text = re.sub(r"\}{3,}\s*$", "", text).strip()
     # A fence left by a removed JSON envelope, e.g. "}\n```"; a balanced one is the reply's own.
     if text != original.strip() and len(_CODE_FENCE_RE.findall(text)) % 2:
-        text = re.sub(r"[\n\s]*`{3,}\s*$", "", text).strip()
+        text = _cut_matches(_DANGLING_FENCE_RE, text).strip()
     return text
