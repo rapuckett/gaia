@@ -80,6 +80,7 @@ jest.mock('@/ui', () => {
         Swap: Pass,
         Text: RNText,
         VScrollFade: Pass,
+        breakPath: jest.requireActual<typeof import('@/ui/text/breakPath')>('@/ui/text/breakPath').breakPath,
         useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
     };
 });
@@ -788,8 +789,9 @@ describe("PermissionPrompt keeps GAIA's own prompt keys out of the call's argume
     const REAL = enMessages['mobileApp.approval.realPath'];
     /** The raw block in the card's body, or '' without one. Technical details, drawn after it here, still lists every key. */
     const raw = (shown: () => string) => {
-        const blocks = shown().split('"testID":"perm-other-args"');
-        return blocks.length < 2 ? '' : blocks[1]!.slice(0, blocks[1]!.indexOf('"testID":"perm-details"') >>> 0);
+        const [block = '', details] = (shown().split('"testID":"perm-other-args"')[1] ?? '').split('"testID":"perm-details-');
+        if (block) expect(details).toBeDefined();
+        return block;
     };
     const fromEvent = (event: Partial<StreamEvent>) =>
         permissionRequestNotification({ type: 'permission_request', tool: 'write_file', confirm_id: 'c-1', ...event }, 'chat-1', [], translator('en'));
@@ -826,7 +828,7 @@ describe("PermissionPrompt keeps GAIA's own prompt keys out of the call's argume
         expect(raw(shown)).toContain('_resolved_path');
         expect(raw(shown)).toContain('/tmp/elsewhere');
         expect(raw(shown)).toContain('overwrite');
-        expect(raw(shown).split('perm-details')[0]).not.toContain('_scratch_dir');
+        expect(raw(shown)).not.toContain('_scratch_dir');
     });
 
     it.each(['_resolved_file_path', '_scratch_dir', '_needs_person', '_rerun_question'])('shows %s raw from a relayed agent, where only the model can have sent it', async (key) => {
