@@ -1775,11 +1775,11 @@ export function PermissionPrompt({
     const measured = fixedH.head > 0 && fixedH.answers > 0;
     const overflows = measured && !typing && (fit === 'measured' ? inSheet && room - rowH < previewMin : fit === 'short' && inSheet);
     useEffect(() => {
-        // iOS opens no window while a panel of its own is up.
-        if (!overflows || panel) return undefined;
+        // iOS opens no window while a panel of its own is up. Under open details it would draw them anew, from their top.
+        if (!overflows || panel || sheetOpen) return undefined;
         const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
         return () => clearTimeout(timer);
-    }, [overflows, panel]);
+    }, [overflows, panel, sheetOpen]);
     const page = fullScreen && !expired;
     const [pageMore, setPageMore] = useState(false);
     // Kept for this window: the room it frees would otherwise bring the note straight back.

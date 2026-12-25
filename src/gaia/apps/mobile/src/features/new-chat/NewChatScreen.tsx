@@ -31,7 +31,7 @@ import { openSettings } from '@/features/settings/openSettings';
 import { useReachToSend } from '@/features/setup/gateReach';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { useStartupHoldStore } from '@/state/startupHold';
+import { holdStartup } from '@/state/startupHold';
 import { useLastChatStore } from '@/state/lastChat';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
@@ -160,8 +160,8 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     }, [examplesLeaving, duration.fast]);
     useLayoutEffect(() => {
         if (!partsPending) return undefined;
-        useStartupHoldStore.setState({ held: true });
-        return () => void setTimeout(() => useStartupHoldStore.setState({ held: false }), duration.standard);
+        const release = holdStartup();
+        return () => release(duration.standard);
     }, [partsPending, duration.standard]);
     const memoryOff = !memory.isError && memory.data?.memory_enabled === false;
     // With memory off the switch is disabled and reads off, so a choice made earlier can't stay in force unseen.

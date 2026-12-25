@@ -131,6 +131,27 @@ describeNative('a new chat while the PC is away', () => {
         expect(useStartupHoldStore.getState().held).toBe(false);
     });
 
+    it('keeps the startup screen for a new chat that follows one just left', async () => {
+        useStartupHoldStore.setState({ held: false });
+        const pending = { getStartScreen: () => new Promise<StartScreen>(() => undefined) };
+        const held = () => useStartupHoldStore.getState().held;
+        jest.useFakeTimers();
+        const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+        try {
+            await mount('answered', pending);
+            await screen.unmount();
+            await mount('answered', pending);
+            // Longer than the fade the first one waited for, shorter than a start screen may take.
+            await pass(1_000);
+            expect(held()).toBe(true);
+            await screen.unmount();
+            await pass(1_000);
+            expect(held()).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('counts the warm-up seconds between two reads of the status', () => {
         const status = { state: 'warming', elapsed_seconds: 0.4 } as const;
         expect(warmUpProgress(status)?.seconds).toBe(0);

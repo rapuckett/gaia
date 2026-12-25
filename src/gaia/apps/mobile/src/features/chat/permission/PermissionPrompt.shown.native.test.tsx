@@ -899,19 +899,44 @@ describeNative('a request whose content changes', () => {
         expect(noAnswer.mock.calls).toEqual([['once']]);
     });
 
-    it('is drawn from its first line again in the open details sheet', async () => {
+    describe('in the open details sheet', () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
         const lines = (n: number) => Array.from({ length: n }, (_, i) => `echo ${i + 1}`).join('\n');
-        await mount(shell(lines(300)), { maxHeight: 420 });
-        await layout('perm-head', 24);
-        await layout('perm-answers', 230);
-        await previewHolds(600);
-        await fireEvent.press(screen.getByTestId('perm-show-details'));
         const chunks = () => queriesWithin(screen.getByTestId('perm-details-sheet')).getAllByTestId('perm-code-chunk');
-        for (let i = 0; i < 3; i++) await fireEvent(chunks().at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
-        expect(queriesWithin(screen.getByTestId('perm-details-sheet')).getByText('echo 300')).toBeTruthy();
-        await screen.rerender(<Card p={shell(lines(500))} maxHeight={420} />);
-        // A part kept from before is laid out already, so nothing would ask for the one after it.
-        expect(chunks()).toHaveLength(1);
+        const last = () => queriesWithin(screen.getByTestId('perm-details-sheet')).queryByText('echo 300');
+        const openDetails = async () => {
+            await mount(shell(lines(300)), { maxHeight: 420 });
+            await layout('perm-head', 24);
+            await layout('perm-answers', 230);
+            await previewHolds(600);
+            await fireEvent.press(screen.getByTestId('perm-show-details'));
+            for (let i = 0; i < 3; i++) await fireEvent(chunks().at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+            expect(last()).toBeTruthy();
+        };
+        // Then the page's own sheet, which comes up in its turn.
+        const pass = async () => {
+            for (let i = 0; i < 5; i++) await act(async () => { jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS + 50); });
+        };
+        // Also behind the sheet.
+        const page = () => screen.queryByTestId('perm-modal', { includeHiddenElements: true });
+
+        it('is drawn from its first line again', async () => {
+            await openDetails();
+            await screen.rerender(<Card p={shell(lines(500))} maxHeight={420} />);
+            // A part kept from before is laid out already, so nothing would ask for the one after it.
+            expect(chunks()).toHaveLength(1);
+        });
+
+        it('stays as it is for as long as it is open, and the full-screen page opens after it', async () => {
+            await openDetails();
+            await pass();
+            expect(last()).toBeTruthy();
+            expect(page()).toBeNull();
+            await fireEvent.press(screen.getByTestId('perm-details-sheet-close'));
+            await pass();
+            expect(page()).toBeTruthy();
+        });
     });
 
     it('but not when only its text is drawn again', async () => {
