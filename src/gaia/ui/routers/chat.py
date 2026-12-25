@@ -748,6 +748,10 @@ async def _confirm_relayed_tool(
     except SidecarError as exc:
         if undo_id is not None:
             await run_in_threadpool(_forget_saved, undo_id)
+        if handler.relay_answer_lost:
+            raise HTTPException(
+                status_code=502, detail=f"{handler.relay_answer_lost} ({exc})"
+            ) from exc
         raise HTTPException(
             status_code=409, detail=f"Could not deliver the decision: {exc}"
         ) from exc

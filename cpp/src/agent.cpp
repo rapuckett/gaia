@@ -379,7 +379,8 @@ Agent::Agent(const AgentConfig& config)
 
     // Auto-install terminal confirm callback for interactive agents
     if (!config_.silentMode) {
-        tools_.setConfirmCallback([this](const std::string& tool, const json& args) {
+        setToolConfirmCallback([this](const std::string& tool, const json& args) {
+            if (turnOver()) return ToolConfirmResult::UNATTENDED;
             releaseNpu();
             const ToolInfo* info = tools_.findTool(tool);
             return promptStdinConfirm(tool, info && offersAlways(*info, args));
@@ -462,8 +463,12 @@ void Agent::setToolConfirmCallback(ToolConfirmCallback cb) {
     }
     tools_.setConfirmCallback([this, cb = std::move(cb)](const std::string& tool, const json& args) {
         const auto asked = std::chrono::steady_clock::now();
+        const bool wasOver = turnOver();
         const ToolConfirmResult decision = cb(tool, args);
         addApprovalWait(std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count());
+        const bool yes = decision == ToolConfirmResult::ALLOW_ONCE || decision == ToolConfirmResult::ALWAYS_ALLOW;
+        // The turn ended while the person was deciding. One already over still takes a callback that asks nobody.
+        if (yes && !wasOver && turnOver()) return ToolConfirmResult::UNATTENDED;
         return decision;
     });
 }
@@ -832,11 +837,6 @@ int hostedSilenceSec() {
     }
     return static_cast<int>(std::ceil((std::min)(seconds, static_cast<double>(LEMONADE_REQUEST_TIMEOUT))));
 }
-
-/// The model server lists no model by this name, so no load or download can start.
-struct ModelNotListed : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
 
 // A cloud provider as it reads mid-sentence (gaia.llm.inference_location.provider_phrase).
 std::string cloudProviderPhrase(const std::string& provider) {
@@ -2654,7 +2654,7 @@ bool Agent::foldOlderTurns(std::vector<Message>& messages, size_t& turnStart, co
     if (used > budget * kFoldFraction && !cfg.maxTokensFromWindow) {
         // Another program may have loaded the model with a larger window than the configured one.
         const LemonadeHealth h = lemonade_.healthCheck();
-        const int loaded = h.running && h.modelId == cfg.modelId ? cappedLoadedWindow(cfg, h.contextSize) : 0;
+        const int loaded = h.running && modelIdsMatch(h.modelId, cfg.modelId) ? cappedLoadedWindow(cfg, h.contextSize) : 0;
         if (loaded > window) {
             window = loaded;
             budget = historyBudget(cfg, window, overheadBytes);
@@ -4732,7 +4732,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     if (cfg.maxTokensFromWindow || cfg.usersServer) {
         // Another client may have loaded the model with a larger window than the configured one.
         const LemonadeHealth h = lemonade_.healthCheck();
-        const bool loaded = h.running && h.modelId == cfg.modelId;
+        const bool loaded = h.running && modelIdsMatch(h.modelId, cfg.modelId);
         if (cfg.usersServer) {
             // A model that stays loaded sets the budget, larger or smaller; one about to be reloaded gets contextSize.
             const bool stays = loaded && !lemonade_.wouldReload(h.contextSize, cfg.contextSize);
@@ -4967,7 +4967,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         if (!hostedAtStart) {
             // Another program may have loaded the model with a larger window than the configured one.
             const LemonadeHealth h = lemonade_.healthCheck();
-            const int loaded = h.running && h.modelId == cfg.modelId ? cappedLoadedWindow(cfg, h.contextSize) : 0;
+            const int loaded = h.running && modelIdsMatch(h.modelId, cfg.modelId) ? cappedLoadedWindow(cfg, h.contextSize) : 0;
             if (loaded > window) {
                 window = loaded;
                 if (!isOver()) return;
@@ -6708,7 +6708,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         if (!foldsHistory && window > 0 && bytes > 0 && tokens > historyRoom(window, cfg.maxTokens)) {
             // Another program may have loaded the model with a larger window than the configured one.
             const LemonadeHealth h = lemonade_.healthCheck();
-            if (h.running && h.modelId == cfg.modelId) window = (std::max)(window, cappedLoadedWindow(cfg, h.contextSize));
+            if (h.running && modelIdsMatch(h.modelId, cfg.modelId)) window = (std::max)(window, cappedLoadedWindow(cfg, h.contextSize));
             const long room = historyRoom(window, cfg.maxTokens);
             if (tokens > room && evictor) {
                 // Earlier turns keep their key lines; the whole text stays readable by id.

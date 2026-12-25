@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from gaia.agents.base.agent import Agent, ToolExecutionTimeout
+from gaia.daemon.sidecars.errors import SidecarError, SidecarHTTPError
 from gaia.tool_cancellation import set_tool_cancel_event
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui import permissions, saved_grants
@@ -529,6 +530,163 @@ def test_a_relayed_every_chat_answer_after_stop_keeps_no_rule(client, handler, r
     assert saved_grants.saved() == []
 
 
+# ── An answer lost on its way to the agent ─────────────────────────────────
+
+
+class _Unreachable(_Sidecar):
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    def tool_decision(self, *args):
+        super().tool_decision(*args)
+        raise self.error
+
+
+LOST = pytest.mark.parametrize(
+    "error",
+    [SidecarError("the connection dropped"), SidecarHTTPError(500, "it broke")],
+    ids=["in transit", "500"],
+)
+
+
+@pytest.fixture
+def unreachable(handler, relayed, monkeypatch):
+    def fail_with(error):
+        handler.active_relay_proxy = _Unreachable(error)
+        closed = []
+        monkeypatch.setattr(
+            handler, "close_active_relay_response", lambda: closed.append(True)
+        )
+        return closed
+
+    return fail_with
+
+
+@LOST
+@EVERYWHERE
+def test_a_lost_yes_is_not_called_a_no_and_stops_the_run(
+    client, handler, unreachable, error, everywhere
+):
+    closed = unreachable(error)
+    resp = _tap(client, "c-1", everywhere)
+    assert resp.status_code == 502
+    assert "may or may not have run" in resp.json()["detail"]
+    [resolved] = _events(handler, "permission_resolved")
+    assert resolved == {"type": "permission_resolved", "confirm_id": "c-1"}
+    assert closed == [True]
+    assert _kept(handler) == NOTHING
+
+
+@LOST
+def test_a_lost_no_is_still_a_no_and_stops_the_run(handler, unreachable, error):
+    closed = unreachable(error)
+    with pytest.raises(SidecarError):
+        handler.resolve_relay_confirmation(False, "c-1")
+    [resolved] = _events(handler, "permission_resolved")
+    assert resolved["approved"] is False
+    assert "was not approved" in handler.relay_answer_lost
+    assert closed == [True]
+
+
+@pytest.mark.parametrize("status", [404, 409])
+def test_a_refused_yes_did_not_run_and_the_run_goes_on(
+    client, handler, unreachable, status
+):
+    closed = unreachable(SidecarHTTPError(status, "no longer pending"))
+    assert _tap(client, "c-1", True).status_code == 409
+    [resolved] = _events(handler, "permission_resolved")
+    assert resolved["approved"] is False
+    assert (closed, handler.relay_answer_lost) == ([], None)
+    assert saved_grants.saved() == []
+
+
+@pytest.mark.parametrize("answered_by", ["the person", "Auto", "a saved rule"])
+def test_the_reply_says_what_a_lost_yes_may_have_done(
+    handler, monkeypatch, answered_by
+):
+    from gaia.ui.auto_mode import Verdict
+    from gaia.ui.sidecar.profiles import GAIA_PROFILE
+    from gaia.ui.sidecar.relay import relay_query
+
+    ended = threading.Event()
+    cancels = []
+
+    class _Agent(_Unreachable):
+        agent_id = "gaia"
+
+        def query_stream(self, _body, **_kwargs):
+            yield {
+                "type": "needs_confirmation",
+                "action": "run_shell_command",
+                "args": CALL[1],
+                "summary": "Run it?",
+                "confirm_id": "c-1",
+                "always_scope": "gh issue list",
+            }
+            assert ended.wait(5), "the run was left waiting"
+
+        def cancel_query(self, run_id):
+            cancels.append(run_id)
+            return {}
+
+    monkeypatch.setattr(handler, "close_active_relay_response", ended.set)
+    if answered_by == "Auto":
+        monkeypatch.setattr(
+            handler, "auto_verdict", lambda *_a, **_k: Verdict(True, "")
+        )
+    elif answered_by == "a saved rule":
+        monkeypatch.setattr(saved_grants, "allows", lambda *_a: True)
+    agent = _Agent(SidecarError("the connection dropped"))
+    turn = threading.Thread(
+        target=lambda: relay_query(
+            handler,
+            agent,
+            query="hi",
+            context=[],
+            profile=GAIA_PROFILE,
+            answers_confirmations=True,
+            offers_always=True,
+        ),
+        daemon=True,
+    )
+    turn.start()
+    if answered_by == "the person":
+        _until(lambda: handler.relay_confirmation_pending("c-1"))
+        with pytest.raises(SidecarError):
+            handler.resolve_relay_confirmation(True, "c-1")
+    turn.join(5)
+    assert not turn.is_alive()
+    [said] = _events(handler, "agent_error")
+    assert "may or may not have run" in said["content"]
+    assert said["fatal"] is True
+    assert len(cancels) == 1
+
+
+# ── Stop while Auto checks a call ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("allow", [True, False])
+@pytest.mark.parametrize("ends", ["stop", "given up"])
+def test_a_call_auto_was_still_checking_does_not_run(handler, monkeypatch, ends, allow):
+    from gaia.ui.auto_mode import Verdict
+
+    checking, go_on = threading.Event(), threading.Event()
+
+    def check(*_args, **_kwargs):
+        checking.set()
+        go_on.wait(5)
+        return Verdict(allow, "" if allow else "Not sure.")
+
+    monkeypatch.setattr(handler, "auto_verdict", check)
+    worker = _Worker(_ask(handler, timeout=2))
+    assert checking.wait(5)
+    (handler.cancelled if ends == "stop" else worker.gave_up).set()
+    go_on.set()
+    assert worker.done() is False
+    assert _events(handler, "status", "permission_request") == []
+
+
 # ── An error in the wait, and an answer the card did not offer ─────────────
 
 
@@ -580,44 +738,75 @@ def test_an_allow_once_card_takes_no_always(handler):
 # ── A download stopped part-way ────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("stopped", ["while asked", "part-way", "at the last chunk"])
-def test_a_download_stopped_after_its_yes_leaves_no_file(
-    tmp_path, monkeypatch, stopped
-):
+@pytest.fixture
+def slow_file(monkeypatch):
+    """A web client whose file calls ``at`` before each chunk and after the last."""
     from unittest.mock import MagicMock
 
-    from gaia.tool_cancellation import ToolCancelled
     from gaia.web.client import WebClient
 
-    folder = tmp_path / "downloads"
-    gave_up = threading.Event()
     web = WebClient()
+    web.at = lambda _moment: None
     monkeypatch.setattr(web, "validate_url", lambda _url: None)
     monkeypatch.setattr(web, "_rate_limit_wait", lambda _domain: None)
 
     def body(**_kwargs):
         yield b"first"
-        if stopped == "part-way":
-            gave_up.set()
+        web.at("part-way")
         yield b"second"
-        if stopped == "at the last chunk":
-            gave_up.set()
+        web.at("at the last chunk")
 
-    response = MagicMock(status_code=200, headers={"Content-Type": "text/plain"})
-    response.iter_content.side_effect = body
-    monkeypatch.setattr(web._session, "get", lambda *_a, **_k: response)
+    web.response = MagicMock(status_code=200, headers={"Content-Type": "text/plain"})
+    web.response.iter_content.side_effect = body
+    monkeypatch.setattr(web._session, "get", lambda *_a, **_k: web.response)
+    return web
 
-    def asked(_path):
-        if stopped == "while asked":
-            gave_up.set()
 
+@pytest.mark.parametrize("stopped", ["while asked", "part-way", "at the last chunk"])
+def test_a_download_stopped_after_its_yes_leaves_no_file(tmp_path, slow_file, stopped):
+    from gaia.tool_cancellation import ToolCancelled
+
+    folder = tmp_path / "downloads"
+    gave_up = threading.Event()
+    slow_file.at = lambda moment: gave_up.set() if moment == stopped else None
     set_tool_cancel_event(gave_up)
     try:
         with pytest.raises(ToolCancelled):
-            web.download(
-                "https://example.com/notes.txt", str(folder), on_path_resolved=asked
+            slow_file.download(
+                "https://example.com/notes.txt",
+                str(folder),
+                on_path_resolved=lambda _path: slow_file.at("while asked"),
             )
     finally:
         set_tool_cancel_event(None)
     assert not folder.exists() or list(folder.iterdir()) == []
-    response.close.assert_called()
+    slow_file.response.close.assert_called()
+
+
+@pytest.mark.parametrize("stopped", ["part-way", "at the last chunk", "never"])
+def test_the_download_tool_sees_the_turns_stop_itself(
+    handler, tmp_path, slow_file, monkeypatch, stopped
+):
+    """The agent gives up on a tool a moment after Stop; the file must not land first."""
+    from gaia.agents.tools.browser_tools import BrowserToolsMixin
+
+    host, registry = _registered(
+        BrowserToolsMixin,
+        "register_browser_tools",
+        console=handler,
+        _web_client=slow_file,
+        _path_validator=None,
+    )
+    monkeypatch.setattr(host, "_download_may_land", lambda *_a: None, raising=False)
+    slow_file.at = lambda moment: (
+        handler.cancelled.set() if moment == stopped else None
+    )
+    said = registry["download_file"](
+        url="https://example.com/notes.txt", save_to=str(tmp_path / "downloads")
+    )
+    saved = [p.name for p in tmp_path.rglob("*") if p.is_file()]
+    if stopped == "never":
+        assert saved == ["notes.txt"], said
+    else:
+        assert "Stopped" in said
+        assert saved == []
