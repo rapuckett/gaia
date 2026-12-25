@@ -19533,7 +19533,7 @@ for (const width of [1440, 390]) {
                 await holdTapReason(page);
                 await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, running: true }]), 'dark');
                 await openSidebarIfShut(page);
-                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled/ }).click();
                 const card = page.locator('.schedule-card').first();
                 const edit = card.locator('.schedule-card-actions .btn-sm[aria-disabled="true"]');
                 await expect(edit).toHaveCount(1);
