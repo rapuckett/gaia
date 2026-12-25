@@ -10409,6 +10409,28 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
         await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
         expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
         expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
+        // The body keeps some height, and none of its text shows below the button row.
+        const body = await page.evaluate(() => {
+            const card = document.querySelector('.perm-card')!;
+            const actions = card.querySelector('.perm-card-actions')!.getBoundingClientRect();
+            const skip = '.perm-card-actions, .perm-card-line, .perm-card-wait, .perm-card-error';
+            const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+            const bleeding: string[] = [];
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const owner = node.parentElement!;
+                if (!node.textContent?.trim() || owner.closest(skip)) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const box of range.getClientRects()) {
+                    if (!box.height || box.top < actions.top - 1 || box.top >= innerHeight) continue;
+                    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                    if (hit && owner.contains(hit) && !hit.closest(skip)) bleeding.push((node.textContent ?? '').trim().slice(0, 30));
+                }
+            }
+            return { headH: document.querySelector('.perm-card-head')!.getBoundingClientRect().height, bleeding };
+        });
+        expect(body.headH, JSON.stringify(body)).toBeGreaterThan(0);
+        expect(body.bleeding, 'body text below the button row').toEqual([]);
         expect(room.denyTop, JSON.stringify(room)).toBeGreaterThanOrEqual(0);
         expect(room.denyBottom, JSON.stringify(room)).toBeLessThanOrEqual(room.innerHeight);
     });
