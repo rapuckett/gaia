@@ -769,6 +769,31 @@ function jsonText(name: string, root: unknown): string {
   return out.join('');
 }
 
+/** The keys GAIA adds to a prompt's arguments for its own use: PROMPT_ONLY_ARGS in agents/base/tool_grants.py, held to it by the phone app's test. */
+export const PROMPT_ONLY_ARGS: ReadonlySet<string> = new Set([
+  '_risk_note',
+  '_scratch_dir',
+  '_exact_text',
+  '_image_reader',
+  '_resolved_file_path',
+  '_needs_person',
+  '_rerun_question',
+  '_script',
+  '_site',
+]);
+
+/**
+ * What the PC says it added to a call: the keys, where the file really goes when that isn't the path given, and the site.
+ * The same key without the PC's word may be the model's, so it is listed like any argument.
+ */
+export function addedByGaia(n: Pick<GaiaNotification, 'toolArgs' | 'addedArgs'>): { keys: ReadonlySet<string>; realPath: string; site: string } {
+  const args = n.toolArgs ?? {};
+  const keys = new Set(n.addedArgs?.filter((key) => PROMPT_ONLY_ARGS.has(key)));
+  const text = (key: string) => (keys.has(key) ? textArg(args[key]) : '');
+  const realPath = text('_resolved_file_path');
+  return { keys, realPath: realPath === args.file_path ? '' : realPath, site: text('_site') };
+}
+
 /** The arguments a card shows nowhere else, given the keys it does, so none is left behind Details. */
 export function unshownArgs(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>, shown: ReadonlySet<string>): Record<string, unknown> | null {
   // One of GAIA's own tools reads null as not given; to any other tool it may mean something.

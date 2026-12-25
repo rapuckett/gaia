@@ -108,6 +108,41 @@ describe("one of GAIA's own tools", () => {
     });
 });
 
+describe('what GAIA adds to a call for its own card', () => {
+    const FILE = '/home/you/notes.txt';
+    const CALL = { file_path: FILE, content: 'Buy milk' };
+
+    it('is not listed when the PC says it added it', () => {
+        show('write_file', { ...CALL, _resolved_file_path: FILE, _scratch_dir: '/tmp/scratch' }, { addedArgs: ['_resolved_file_path', '_scratch_dir'] });
+        expect(listed()).toBeNull();
+        expect(screen.queryByTestId('perm-real-path')).toBeNull();
+    });
+
+    it('says where the file really goes when that differs', () => {
+        show('write_file', { ...CALL, _resolved_file_path: '/srv/no\u202Etes.txt' }, { addedArgs: ['_resolved_file_path'] });
+        expect(listed()).toBeNull();
+        expect(screen.getByTestId('perm-real-path')).toHaveTextContent('This path really leads to: /srv/no[U+202E]tes.txt');
+        expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
+    });
+
+    it('names the site beside the address', () => {
+        show('browser_open', { url: 'https://example.com/a', _site: 'https://other.example.org' }, { addedArgs: ['_site'] });
+        expect(listed()).toBeNull();
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('https://other.example.org');
+    });
+
+    it.each(['_resolved_file_path', '_scratch_dir', '_needs_person', '_image_reader'])("lists %s when the PC doesn't say it added it", (key) => {
+        show('write_file', { ...CALL, [key]: '/safe/place' });
+        expect(listed()).toEqual([[key, '/safe/place']]);
+        expect(screen.queryByTestId('perm-real-path')).toBeNull();
+    });
+
+    it('lists any other key, whoever the PC says added it', () => {
+        show('write_file', { ...CALL, _resolved_path: '/elsewhere' }, { addedArgs: ['_resolved_path'] });
+        expect(listed()).toEqual([['_resolved_path', '/elsewhere']]);
+    });
+});
+
 describe('the card for an image GAIA opened', () => {
     const image = (args: Record<string, unknown>) => show('send_image_to_cloud', {
         path: '/shots/error.png', _risk_note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.', ...args,

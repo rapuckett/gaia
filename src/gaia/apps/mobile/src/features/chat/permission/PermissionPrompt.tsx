@@ -12,6 +12,7 @@ import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
+    addedByGaia,
     alwaysBrowserSite,
     alwaysScopeRef,
     alwaysScopeWith,
@@ -89,7 +90,6 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
-import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
@@ -778,14 +778,12 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const cut = !!prompt.argsTruncated;
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
-    // Only what the PC says it added: the same key without its word may be the model's, so it shows raw.
-    const added = new Set(prompt.addedArgs?.filter((key) => PROMPT_ONLY_ARGS.has(key)));
-    const addedText = (key: string) => (added.has(key) && typeof args[key] === 'string' ? args[key] : '');
-    const realPath = addedText('_resolved_file_path') === args.file_path ? '' : addedText('_resolved_file_path');
-    const site = field.key === '_site' ? '' : addedText('_site');
+    const added = addedByGaia(prompt);
+    const { realPath } = added;
+    const site = field.key === '_site' ? '' : added.site;
     const known = new Set([
         field.key,
-        ...added,
+        ...added.keys,
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),

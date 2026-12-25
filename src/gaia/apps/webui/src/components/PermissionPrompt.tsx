@@ -24,7 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
+import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
@@ -613,8 +613,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Who approving it sends to; the email and calendar cards already list them in full.
     const recipients = exactText || calendar ? [] : recipientArgs(args).filter(([key]) => key !== field.key);
     const change = asked ? null : fileChange(notification.tool, args);
+    const added = addedByGaia(notification);
+    const site = field.key === '_site' ? '' : added.site;
     const shownKeys = new Set([
         field.key,
+        ...added.keys,
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),
@@ -635,7 +638,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
-        || [args.path, folder, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || [args.path, folder, added.realPath, site, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
 
 
     // Take focus from the composer so its Enter can't land on a button here.
@@ -832,6 +835,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </dl>
                     )}
                     {anyArgs && <ArgRows rows={otherRows} cut={cut} />}
+                    {added.realPath && (
+                        <p className="perm-card-detail" data-testid="perm-real-path">
+                            <MarkedText text={t('mobileApp.approval.realPath')} /> <code dir="ltr"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                        </p>
+                    )}
+                    {site && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(site)} /></code></p>}
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
