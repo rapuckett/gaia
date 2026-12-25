@@ -328,7 +328,8 @@ indistinguishable from a dead one.
     "always_scope": { "type": "string" },  // what an "always" answer grants; absent = don't offer it
     "risk":        { "enum": ["read", "write", "execute", "destructive"] },
     "tool_label":  { "type": "string" },   // the tool in plain words
-    "args":        { "type": "object" },   // exactly the model's arguments, values capped
+    "args":        { "type": "object" },   // exactly the model's arguments, values capped; the Agent UI
+                                           // denies a call whose args use a name GAIA keeps for its prompts
     "args_truncated": { "const": true },   // a value in args was cut
     "rerun_question": { "type": "string" }, // repeats a declined effect: the card's text; allow once only
     "needs_person": { "const": true },     // only a person's answer approves it

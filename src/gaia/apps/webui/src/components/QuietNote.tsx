@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useId, useState, type ReactNode } from 'react';
+import { MarkedText } from './MarkedText';
 import './QuietNote.css';
 
 /**
@@ -29,11 +30,11 @@ export function QuietNote({ icon, label, text, className, children }: {
                 onClick={() => setOpen((v) => !v)}
             >
                 {icon}
-                <span>{label}</span>
+                <span><MarkedText text={label} /></span>
             </button>
             {open && (
                 <div id={id} className="quiet-note-detail" role="note">
-                    {text}
+                    <MarkedText text={text} />
                     {children}
                 </div>
             )}

@@ -43,9 +43,11 @@ from typing import Any, Callable, ContextManager, Dict, List, Optional
 
 from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
+from gaia.agents.base.person_approval import visible_line
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PROJECT_TRUST_PROMPT_TOOL,
+    PROMPT_ONLY_ARGS,
     SEND_IMAGE_PROMPT_TOOL,
     SITE_ARG,
     is_mcp_tool_name,
@@ -348,6 +350,14 @@ def _is_query_route(path: str, profile: RelayProfile) -> bool:
     return path.rstrip("/") == f"/v1/{profile.agent_id}/query"
 
 
+def _take_reserved(args: Dict[str, Any]) -> List[str]:
+    """Remove and return the names in *args* that only GAIA may write into a prompt."""
+    taken = sorted(PROMPT_ONLY_ARGS.intersection(args))
+    for name in taken:
+        del args[name]
+    return taken
+
+
 def _has_risk_note(event: Dict[str, Any]) -> bool:
     """True when the sidecar warns about this call: a saved grant never answers it."""
     context = event.get("prompt_context")
@@ -456,6 +466,7 @@ def _dispatch_one(
             # and resolved path from args, as in-process, so prompt_context goes
             # back there.
             args = dict(event["args"]) if isinstance(event.get("args"), dict) else {}
+            reserved = _take_reserved(args)
             context = event.get("prompt_context")
             if isinstance(context, dict):
                 # A connector's tool receives no folder: the card must not suggest one was sent.
@@ -471,10 +482,14 @@ def _dispatch_one(
                     args[SCRIPT_ARG] = context["script"]
                 # What GAIA checked, in place of the model's own spelling.
                 if isinstance(context.get("shown_args"), dict):
-                    args.update(context["shown_args"])
+                    checked = dict(context["shown_args"])
+                    reserved += _take_reserved(checked)
+                    args.update(checked)
             _, args = as_flagship_call(tool, args)
             # Part of the call isn't on the card, so it can be denied and nothing else.
-            deny_only = bool(event.get("args_truncated")) or script_cut(args)
+            deny_only = (
+                bool(reserved) or bool(event.get("args_truncated")) or script_cut(args)
+            )
             offered = str(event.get("always_scope") or "")
             # Reading a folder's files for this chat is the one lasting answer to a folder card.
             fresh_consent = tool in _FRESH_CONSENT_TOOLS and not (
@@ -527,6 +542,22 @@ def _dispatch_one(
             # gaiacpp's names for a tool and its arguments, read as the flagship's.
             shown_tool, _ = as_flagship_call(tool, None)
             label = _tool_label(shown_tool, profile)
+            # Covers args and shown_args. The rest of prompt_context is trusted, though an
+            # older gaiacpp moves a risk note from the model's own call into it.
+            if reserved and handler.resolve_relay_confirmation(False, confirm_id):
+                names = ", ".join(sorted(set(reserved)))
+                handler._emit(
+                    {
+                        "type": "status",
+                        "status": "warning",
+                        "message": (
+                            f"GAIA refused {visible_line(shown_tool)}: the call "
+                            "used names GAIA keeps for its own approval cards "
+                            f"({names})."
+                        ),
+                    }
+                )
+                return False
             request: Dict[str, Any] = {
                 "type": "permission_request",
                 "tool": shown_tool,
