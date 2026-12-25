@@ -242,8 +242,10 @@
 .flow-warning > span {
     flex: 1 1 0;
     min-width: 0;
-    /* An English line in an Arabic chat still starts at the chat's start edge. */
-    text-align: match-parent;
+}
+/* An English line in an Arabic chat still starts at the chat's start edge. */
+html[dir="rtl"] .flow-warning > span {
+    text-align: right;
 }
 .flow-warning > span:dir(rtl) {
     /* The same 29 em measure, at the notice's own smaller size. */
