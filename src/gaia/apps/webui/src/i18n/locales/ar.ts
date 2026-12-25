@@ -3336,6 +3336,7 @@ const messages: Messages = {
     'voice.error.settings_invalid.body': 'أرسلت خدمة الصوت في GAIA إعدادات لا يفهمها هذا الإصدار. أعد تشغيل GAIA. إذا تكرر ذلك، فاحفظ تقرير استكشاف الأخطاء.',
     'voice.error.bad_request': 'واجه الصوت مشكلة',
     'voice.error.bad_request.body': 'أعد المحاولة. إن تكررت المشكلة، أبلغ عنها على GitHub.',
+    'voice.refusal.leadIn': 'لم يبدأ وضع الصوت:',
     'dictation.start': 'إملاء',
     'dictation.stop': 'إيقاف الإملاء',
     'dictation.live': 'جارٍ الإملاء',

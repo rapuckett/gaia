@@ -961,3 +961,35 @@ describe('voice mode failures', () => {
         expect(fx.mics[fx.mics.length - 1].stop).toHaveBeenCalled();
     });
 });
+
+describe('leaving a refused voice mode', () => {
+    it('hands the reason and what was heard but never sent to the chat', async () => {
+        const refused = vi.fn();
+        await open(host({ refused }), { ...READY, ready: false, error_code: 'mic_busy', error: 'busy' });
+        useVoiceStore.setState({ heard: 'remind me to', heardPartial: true });
+        closeVoice();
+        expect(refused).toHaveBeenCalledWith({ code: 'mic_busy', detail: 'busy' }, 'remind me to');
+    });
+
+    it('does not draft a finished utterance that was already sent', async () => {
+        const refused = vi.fn();
+        await open(host({ refused }));
+        serve({ type: 'ready', speech: true });
+        (socket().handlers as { onFailure: (f: unknown) => void }).onFailure({ code: 'session_lost' });
+        useVoiceStore.setState({ heard: 'what time is it', heardPartial: false });
+        closeVoice();
+        expect(refused).toHaveBeenCalledWith({ code: 'session_lost' }, '');
+    });
+
+    it('says nothing when voice mode was working, or the chat is just changing', async () => {
+        const refused = vi.fn();
+        await open(host({ refused }));
+        closeVoice();
+        expect(refused).not.toHaveBeenCalled();
+        const again = vi.fn();
+        await open(host({ refused: again }), { ...READY, ready: false, error_code: 'mic_missing', error: 'none' });
+        closeVoice({ silent: true });
+        expect(again).not.toHaveBeenCalled();
+    });
+});
+

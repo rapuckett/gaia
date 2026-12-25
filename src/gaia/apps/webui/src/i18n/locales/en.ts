@@ -3338,6 +3338,7 @@ export const enMessages = {
     'voice.error.settings_invalid.body': 'GAIA\'s voice service sent settings this version doesn\'t understand. Restart GAIA. If it keeps happening, save a troubleshooting report.',
     'voice.error.bad_request': 'Voice ran into a problem',
     'voice.error.bad_request.body': 'Try again. If it keeps happening, report it on GitHub.',
+    'voice.refusal.leadIn': "Voice mode didn't start:",
     'dictation.start': 'Dictate',
     'dictation.stop': 'Stop dictation',
     'dictation.live': 'Dictating',

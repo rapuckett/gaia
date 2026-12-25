@@ -48,7 +48,7 @@ import { PermissionModeChip } from './PermissionModeChip';
 import { readSkillsForResearch, researchNeedsSkills, ResearchChip, useResearchItem, useResearchMode, withResearch } from './ResearchChip';
 import { hasGaiaBrowserCommand } from '../utils/builtinCommands';
 import { browserPaneApi, useBrowserPaneStore } from '../stores/browserPaneStore';
-import { HistoryNotice } from './ChatNotices';
+import { HistoryNotice, VoiceRefusalLine } from './ChatNotices';
 import { PermissionPrompt } from './PermissionPrompt';
 import { QueuedMessages } from './QueuedMessages';
 import { ContextMeter, ContextWarning } from './ContextMeter';
@@ -103,6 +103,7 @@ import { STOP_GRACE_MS } from '../utils/turnEnding.core';
 import { withVoiceTap, type VoiceTurnTap } from '../voice/turnTap';
 import { chatIdle, closeVoice, openVoice, type VoiceHost } from '../voice/controller';
 import { useVoiceStore } from '../stores/voiceStore';
+import type { VoiceErrorCode } from '../voice/protocol';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { VoiceScreen } from './voice/VoiceScreen';
 import { TerminalToggle, useTerminalShortcut } from './terminal/TerminalToggle';
@@ -234,6 +235,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const retiredAgent = session?.agent_type && session.agent_type !== FLAGSHIP_AGENT_ID ? session.agent_type : null;
 
     const [liveHistoryNotice, setLiveHistoryNotice] = useState<string | null>(null);
+    const [voiceRefusal, setVoiceRefusal] = useState<{ code: VoiceErrorCode; messages: number } | null>(null);
     // Render keys that outlive a message's temporary id, and answers already on screen as the live bubble.
     const messageKeysRef = useRef(new Map<number, number>());
     const settledIdsRef = useRef(new Set<number>());
@@ -1574,15 +1576,26 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 .catch((err) => log.ui.error('Answering the permission prompt by voice failed', err));
             return true;
         },
+        refused: (failure, unsent) => {
+            setVoiceRefusal({ code: failure.code, messages: useChatStore.getState().messages.length });
+            if (unsent) setInput((current) => (current.trim() ? `${unsent}\n\n${current}` : unsent));
+        },
         allowable: () => {
             const prompt = selectSessionPermissionPrompt(sessionId)(useNotificationStore.getState());
             if (!prompt || !spokenAllowCounts(prompt.id)) return null;
             // Its id and what it asks, so a yes begun on one request never answers another.
             return `${prompt.id}\u0000${JSON.stringify(prompt.toolArgs ?? null)}\u0000${prompt.summary ?? ''}`;
         },
-    }), [sessionId]);
-    const openVoiceMode = useCallback(() => openVoice(sessionId, voiceHost, { phone }), [sessionId, voiceHost, phone]);
-    useEffect(() => () => { if (useVoiceStore.getState().sessionId === sessionId) closeVoice(); }, [sessionId]);
+    }), [sessionId, setInput]);
+    const openVoiceMode = useCallback(() => {
+        setVoiceRefusal(null);
+        openVoice(sessionId, voiceHost, { phone });
+    }, [sessionId, voiceHost, phone]);
+    useEffect(() => () => { if (useVoiceStore.getState().sessionId === sessionId) closeVoice({ silent: true }); }, [sessionId]);
+    // The line belongs to the end of the chat as it was when voice mode closed.
+    useEffect(() => {
+        setVoiceRefusal((note) => (note && note.messages !== messages.length ? null : note));
+    }, [messages.length, sessionId]);
     // The new-chat box's voice button made this chat: open voice mode once, here.
     const voiceRequested = useChatStore((s) => s.pendingVoice === sessionId);
     useEffect(() => {
@@ -2255,6 +2268,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
                             />
                         </div>
                     )}
+                    <Presence show={!!voiceRefusal && !isStreaming && !voiceOpen}>
+                        {voiceRefusal && <VoiceRefusalLine code={voiceRefusal.code} onAction={retiredAgent ? undefined : openVoiceMode} />}
+                    </Presence>
                     <div ref={messagesEndRef} />
                 </div>
             </div>
