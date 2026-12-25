@@ -597,7 +597,7 @@ bool StdioServer::askForPath(const std::string& path) {
     else if (fs::is_regular_file(fs::u8path(path), ec)) args["kind"] = "file";
     // Asked inside a turn, so the turn's stop or time limit ends the wait.
     const bool granted = events_->requestConfirmation(kPathAccessPrompt, args, [this] {
-        return agent_.isCancelled();
+        return agent_.turnOver();
     }) == ToolConfirmResult::ALLOW_ONCE;
     if (!granted) declinedPaths_.insert(path);
     return granted;
@@ -608,7 +608,7 @@ ToolConfirmResult StdioServer::askToRead(const std::vector<std::string>& files, 
     if (files.size() > 1) args = {{"paths", files}, {"kind", "files"}};
     readGrant_ = grant;
     const ToolConfirmResult answer =
-        events_->requestConfirmation(kPathAccessPrompt, args, [this] { return agent_.isCancelled(); });
+        events_->requestConfirmation(kPathAccessPrompt, args, [this] { return agent_.turnOver(); });
     readGrant_.clear();
     if (answer != ToolConfirmResult::ALLOW_ONCE && answer != ToolConfirmResult::ALWAYS_ALLOW) {
         declinedPaths_.insert(files.begin(), files.end());
@@ -664,6 +664,7 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
               : cancelled_ ? "the turn was cancelled"
               : inputClosed_ || hostGone_ ? "the host left before answering"
               : !stopped.empty() ? "the turn stopped (" + stopped + ")"
+              : agent_.turnOver() ? "the turn's time limit passed"
               : "no answer to the approval request in " + wire::waitWords(options_.confirmTimeout)));
     }
     return result;

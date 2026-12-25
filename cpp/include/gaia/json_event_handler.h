@@ -115,8 +115,8 @@ public:
     /// cancelled, timed out or the handler is destroyed. For an embedder's own
     /// prompts, from any thread; its cards offer no "always". `stopped`, when given,
     /// is asked several times a second, with no lock held, while the card waits: true
-    /// refuses it (UNATTENDED). Pass `[&agent] { return agent.isCancelled(); }` for a
-    /// prompt raised inside a turn, so the turn's Stop and run budget end the wait.
+    /// refuses it (UNATTENDED). Pass `[&agent] { return agent.turnOver(); }` for a
+    /// prompt raised inside a turn, so the turn's Stop and its limits end the wait.
     ToolConfirmResult requestConfirmation(const std::string& tool, const json& args,
                                           const std::function<bool()>& stopped = {});
 

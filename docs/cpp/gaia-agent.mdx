@@ -615,7 +615,7 @@ printf '%s\n' '{"gaia_query": "What is in this folder?"}' | gaiacpp --stdio -m Q
 
 | Control | Fields | Effect |
 |---|---|---|
-| `tool_decision` | `decision` (`allow`, `deny`, `always`, `timeout`), `confirm_id` | Answers the open approval; the first answer to a card stands, and a second one is dropped. An answer for another `confirm_id`, or with nothing waiting, is dropped and the tool does not run. Without a `confirm_id`, `deny` and `timeout` answer the open approval, and `allow` and `always` are dropped |
+| `tool_decision` | `decision` (`allow`, `deny`, `always`, `timeout`), `confirm_id` | Answers the open approval; the first answer to a card stands, and a second one is dropped. An answer for another `confirm_id`, or with nothing waiting, is dropped and the tool does not run. Without a `confirm_id`, `deny` and `timeout` answer the open approval, and `allow` and `always` are dropped. A yes that arrives after the turn was stopped or its time limit passed runs nothing, and `always` isn't kept. |
 | `full_access` | `enabled` | Approval prompts off or on, from the next tool call |
 | `accept_edits` | `enabled` | File edits inside the working directory run without asking |
 | `workspace` | `enabled` | Accepted and ignored: workspace mode (commands in an OS sandbox) is the Python agent's for now, so approvals still ask, and turning it on is logged |

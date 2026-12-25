@@ -5686,6 +5686,64 @@ TEST_F(ImageConsentTurn, StopWhileTheCardIsUpSendsNothing) {
     EXPECT_EQ(imagesSent(), 0) << t.describe();
 }
 
+#ifndef _WIN32
+// An answered card waits for the working folder while another chat's command holds it. Stop lands
+// there as the folder comes free, for each answer and each kind of card.
+TEST_F(ImageConsentTurn, AYesThatCrossesAStopRunsNothingAndKeepsNoGrant) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const fs::path outside = fs::canonical(root_ / "outside");
+    struct Card {
+        std::string decision, call;
+        fs::path written;  // "" for a card that writes nothing
+    };
+    int n = 0;
+    const auto write = [](const fs::path& p) { return toolReply("file_write", writeArgs(p, "x")); };
+    const std::vector<Card> cards = {
+        {"allow", write(work_ / "once.txt"), work_ / "once.txt"},
+        {"always", write(work_ / "always.txt"), work_ / "always.txt"},
+        {"always_changes", write(outside / "changes.txt"), outside / "changes.txt"},
+        {"allow", toolReply("file_read", {{"path", (outside / "secret.txt").string()}}), {}},
+        {"allow", look(), {}},
+    };
+    for (const Card& c : cards) {
+        const std::string id = std::to_string(++n);
+        SCOPED_TRACE(id + ": " + c.decision + " " + c.call);
+        const std::string chat = "chat-cross-" + id, run = "run-cross-" + id;
+        const fs::path started = root_ / ("started-" + id), go = root_ / ("go-" + id);
+        mock().pushResponse(c.call);
+        json body = turnBody();
+        body["session_id"] = chat;
+        Turn t(port_, queryBody(run, "do it", body));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+
+        mock().pushResponse(toolReply(
+            "bash_execute", {{"command", "touch '" + started.string() + "'; i=0; while [ ! -e '" + go.string() +
+                                             "' ] && [ $i -lt 1000 ]; do sleep 0.01; i=$((i+1)); done"}}));
+        mock().pushResponse(answerReply("Other chat done."));
+        Turn other(port_, queryBody("run-busy-" + id, "hold it", {{"surface", "cli"}, {"full_access", true}}));
+        ASSERT_TRUE(waitUntil([&] { return fs::exists(started); }, seconds(30))) << other.describe();
+
+        const auto yes = decide(run, c.decision, card->value("confirm_id", ""));
+        ASSERT_TRUE(yes);
+        ASSERT_EQ(yes->status, 200) << yes->body;
+        std::this_thread::sleep_for(milliseconds(30));
+        const auto cancel = send("POST", "/v1/gaia/query/" + run + "/cancel", bearer());
+        ASSERT_TRUE(cancel && cancel->status == 200);
+        std::ofstream(go) << "go";
+
+        ASSERT_TRUE(t.waitDone(seconds(30))) << t.describe();
+        ASSERT_TRUE(other.waitDone(seconds(30))) << other.describe();
+        if (!c.written.empty()) EXPECT_FALSE(fs::exists(c.written)) << t.describe();
+        EXPECT_EQ(t.raw().find("outside secret 4471"), std::string::npos) << t.describe();
+        EXPECT_EQ(imagesSent(), 0) << t.describe();
+        const auto grants = send("GET", "/v1/gaia/sessions/" + chat + "/grants", bearer());
+        ASSERT_TRUE(grants && grants->status == 200);
+        EXPECT_TRUE(json::parse(grants->body)["grants"].empty()) << grants->body;
+    }
+}
+#endif
+
 TEST_F(ImageConsentTurn, FullAccessDoesNotAnswerIt) {
     mock().pushResponse(answerReply("hi"));
     ASSERT_NO_FATAL_FAILURE(startSidecar());

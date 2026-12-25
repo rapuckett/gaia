@@ -113,7 +113,7 @@ One message per line on stdin, `
 
 | `gaia_control` | Fields | Effect |
 |---|---|---|
-| `tool_decision` | `decision`: `allow`, `deny`, `always` or `timeout`; `confirm_id` | Answers the approval with that `confirm_id`. The first answer stands; a later one, or one for an id nobody is waiting on, is dropped and the tool does not run. Without `confirm_id`, `deny` and `timeout` answer every open approval and `allow`/`always` are dropped. An unknown decision counts as `deny` |
+| `tool_decision` | `decision`: `allow`, `deny`, `always` or `timeout`; `confirm_id` | Answers the approval with that `confirm_id`. The first answer stands; a later one, or one for an id nobody is waiting on, is dropped and the tool does not run. Without `confirm_id`, `deny` and `timeout` answer every open approval and `allow`/`always` are dropped. A yes that arrives after the turn was stopped or its time limit passed runs nothing, and `always` isn't kept. An unknown decision counts as `deny` |
 | `cancel` | | Stops the running turn, which still ends with its one terminal event. Open approvals are answered `timeout`. A query read but not started ends at once with an empty `final` |
 | `full_access` | `enabled` (boolean) | Approval prompts off or on from the next tool call. Folder prompts, `install_cli` and shell commands GAIA can't check still ask |
 | `accept_edits` | `enabled` (boolean) | File writes and edits inside the working folder run without asking |
@@ -209,7 +209,7 @@ When the GAIA daemon starts `gaiacpp --host 127.0.0.1 --port <P>` with `GAIA_GAI
 | `GET /v1/gaia/init` | Whether the model server answers and the model is there: 200 when ready, 503 with a `hint` otherwise |
 | `POST /v1/gaia/query` | Runs a turn; the reply is an SSE stream (below) |
 | `POST /v1/gaia/query/{run_id}/cancel` | Stops the run. An id not seen yet is remembered, so a cancel that races the query still lands |
-| `POST /v1/gaia/query/{run_id}/tool_decision` | `decision` (`allow`, `deny`, `always`, `always_changes`, `timeout`), `confirm_id`: answers an approval. `always_changes` allows the event's `changes_scope`. 404 no such run, 409 nothing waiting, 422 a bad decision or `allow`/`always` without `confirm_id` |
+| `POST /v1/gaia/query/{run_id}/tool_decision` | `decision` (`allow`, `deny`, `always`, `always_changes`, `timeout`), `confirm_id`: answers an approval. `always_changes` allows the event's `changes_scope`. A yes that crosses a cancel runs nothing and keeps no standing answer. 404 no such run, 409 nothing waiting or a yes to a run that was stopped, 422 a bad decision or `allow`/`always` without `confirm_id` |
 | `POST /v1/gaia/query/{run_id}/followup` | `text`: a message added to the running turn at its next step |
 | `POST /v1/gaia/query/{run_id}/respond` | Always 404: gaiacpp asks no questions mid-turn |
 | `POST /v1/gaia/sessions/{id}/bypass` | `enabled`: full access for that chat |

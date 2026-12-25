@@ -216,7 +216,8 @@ public:
     void setUnattendedRemedy(std::string remedy) { tools_.setUnattendedRemedy(std::move(remedy)); }
 
     /// Set the confirmation callback for CONFIRM-policy tools.
-    /// Delegates to ToolRegistry::setConfirmCallback().
+    /// Delegates to ToolRegistry::setConfirmCallback(). A yes that comes back after the
+    /// turn ended (turnOver()) counts as UNATTENDED: nothing runs and no grant is kept.
     void setToolConfirmCallback(ToolConfirmCallback cb);
 
     /// Give up the NPU until this agent's next model call. A confirm callback calls it
@@ -402,6 +403,15 @@ public:
 
     /// Check whether a cancel has been requested, or the running turn's run budget is spent.
     bool isCancelled() const { return cancelRequested(); }
+
+    /// Whether the running turn takes no more approvals: isCancelled(), or its time limit
+    /// (AgentConfig::timeLimitSec) has passed. Time spent waiting for a person counts toward
+    /// both limits. For a prompt raised inside a turn.
+    bool turnOver() const {
+        if (isCancelled()) return true;
+        const auto left = turnTimeLeft();
+        return left && left->count() <= 0;
+    }
 
     /// Why isCancelled() is true: "cancelled" (requestCancel() or the cancel check),
     /// "token_limit_reached" or "time_limit_reached" (the run budget); "" while it is false.

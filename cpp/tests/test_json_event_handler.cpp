@@ -1699,6 +1699,89 @@ TEST(JsonEventPolicy, ThePolicySettlesACallWithNoCardOrAsks) {
     EXPECT_EQ(seen.load(), 3);
 }
 
+// ---- an answer the turn did not live to use ----
+
+namespace {
+// Each way a turn ends while its card waits: a limit on the config, then what runs out the clock.
+struct TurnEnd {
+    const char* name;
+    std::function<void(AgentConfig&)> limit;
+    bool stop;
+};
+const std::vector<TurnEnd>& turnEnds() {
+    static const std::vector<TurnEnd> ends = {
+        {"stop", [](AgentConfig&) {}, true},
+        {"run budget", [](AgentConfig& c) { c.maxTurnSeconds = 2; }, false},
+        {"time limit", [](AgentConfig& c) { c.timeLimitSec = 2; }, false},
+    };
+    return ends;
+}
+}  // namespace
+
+TEST(LateApproval, ACardPastItsTurnsLimitClosesAndTakesNoYes) {
+    for (const TurnEnd& end : turnEnds()) {
+        if (end.stop) continue;  // a Stop closes the card at once: JsonEventConfirm's own tests
+        SCOPED_TRACE(end.name);
+        GatedRun run;
+        auto grants = std::make_shared<AllowedToolsStore>("");
+        run.agent.setAllowedToolsStore(grants);
+        AgentConfig cfg = mockConfig(run.mock);
+        end.limit(cfg);
+        run.agent.setConfig(cfg);
+        run.mock.pushResponse(toolCall("write", {{"path", "a.txt"}}));
+        run.mock.pushResponse(answerReply("Not saved."));
+        run.start();
+        const json card = run.sink.waitFor("needs_confirmation");
+        ASSERT_TRUE(card.is_object());
+        std::this_thread::sleep_for(std::chrono::milliseconds(2300));
+        EXPECT_FALSE(run.handler->answerConfirmation(card["confirm_id"], "always")) << "the card had closed";
+        run.join();
+        EXPECT_EQ(run.agent.ran, 0) << run.result.dump();
+        EXPECT_FALSE(grants->isAlwaysAllowed("write"));
+    }
+}
+
+TEST(LateApproval, AYesTypedAfterTheTurnEndedRunsNothingAndKeepsNoGrant) {
+    for (const TurnEnd& end : turnEnds()) {
+        SCOPED_TRACE(end.name);
+        bench::MockLlmServer mock;
+        AgentConfig cfg = mockConfig(mock);
+        end.limit(cfg);
+        GatedAgent agent(cfg);
+        agent.initForTest();
+        auto grants = std::make_shared<AllowedToolsStore>("");
+        agent.setAllowedToolsStore(grants);
+        // A prompt that can't be interrupted, as the terminal's is.
+        agent.setToolConfirmCallback([&](const std::string&, const json&) {
+            if (end.stop) agent.requestCancel();
+            else std::this_thread::sleep_for(std::chrono::milliseconds(2200));
+            return ToolConfirmResult::ALWAYS_ALLOW;
+        });
+        mock.pushResponse(toolCall("write", {{"path", "a.txt"}}));
+        mock.pushResponse(answerReply("Not saved."));
+        const json r = agent.processQuery("save it");
+        EXPECT_EQ(agent.ran, 0) << r.dump();
+        EXPECT_FALSE(grants->isAlwaysAllowed("write"));
+    }
+}
+
+TEST(LateApproval, AYesInsideTheLimitsStillRunsAndIsKept) {
+    bench::MockLlmServer mock;
+    AgentConfig cfg = mockConfig(mock);
+    cfg.maxTurnSeconds = 60;
+    cfg.timeLimitSec = 60;
+    GatedAgent agent(cfg);
+    agent.initForTest();
+    auto grants = std::make_shared<AllowedToolsStore>("");
+    agent.setAllowedToolsStore(grants);
+    agent.setToolConfirmCallback([](const std::string&, const json&) { return ToolConfirmResult::ALWAYS_ALLOW; });
+    mock.pushResponse(toolCall("write", {{"path", "a.txt"}}));
+    mock.pushResponse(answerReply("Saved."));
+    agent.processQuery("save it");
+    EXPECT_EQ(agent.ran, 1);
+    EXPECT_TRUE(grants->isAlwaysAllowed("write"));
+}
+
 TEST(JsonEventPolicy, AnEmbeddersOwnPromptGoesThroughThePolicyToo) {
     LineSink sink;
     std::ostream out(&sink);
