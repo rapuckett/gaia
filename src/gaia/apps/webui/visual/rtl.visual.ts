@@ -19518,3 +19518,151 @@ for (const width of [1440, 390]) {
         });
     }
 }
+
+const openSidebarIfShut = async (page: Page) => {
+    const toggle = page.getByRole('button', { name: /Open sidebar/ });
+    if (await toggle.isVisible()) await toggle.click();
+};
+
+for (const width of [1440, 390]) {
+    for (const locale of ['en', 'ar']) {
+        test.describe(`silent taps b2: a tap that can't act says why (${locale}, ${width}px)`, () => {
+            test.use({ viewport: { width, height: 844 } });
+
+            test('Edit on a schedule that is running', async ({ page }) => {
+                await holdTapReason(page);
+                await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, running: true }]), 'dark');
+                await openSidebarIfShut(page);
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+                const card = page.locator('.schedule-card').first();
+                const edit = card.locator('.schedule-card-actions .btn-sm[aria-disabled="true"]');
+                await expect(edit).toHaveCount(1);
+                await settled(edit);
+                await edit.click({ force: true });
+                const line = card.locator('.tap-reason');
+                await expect(line).toContainText(locale === 'ar' ? 'يمكنك تعديل هذه المهمة المجدولة عند انتهاء هذا التشغيل.' : 'You can edit this schedule when this run ends.');
+                await expectReasonLine(line, card, width);
+                await shot(page, `silent-taps-b2/schedule-running-${locale}-${width}`);
+                if (locale === 'ar') {
+                    // Only the Arabic line is amber; its English gloss keeps the shared gray.
+                    const colors = await line.evaluate((el) => {
+                        const gloss = el.querySelector('.i18n-gloss');
+                        const probe = document.createElement('p');
+                        probe.style.color = 'var(--text-secondary)';
+                        probe.innerHTML = '<small class="i18n-gloss">gloss</small>';
+                        el.parentElement!.appendChild(probe);
+                        const shared = getComputedStyle(probe.firstElementChild!).color;
+                        probe.remove();
+                        return { line: getComputedStyle(el).color, gloss: gloss ? getComputedStyle(gloss).color : null, shared };
+                    });
+                    expect(colors.gloss, 'the reason has an English gloss').not.toBeNull();
+                    expect(colors.gloss, 'the gloss is not the amber of the line').not.toBe(colors.line);
+                    expect(colors.gloss, 'the gloss is the shared gloss gray').toBe(colors.shared);
+                    await shot(page, `silent-taps-b2/gloss-gray-under-amber-ar-${width}`);
+                }
+                await fireTapReason(page);
+                await expect(line).toBeHidden({ timeout: 5000 });
+            });
+
+            test('A file preview that fails', async ({ page }) => {
+                await open(page, '', locale, async (p) => {
+                    await withOldFile(p);
+                    await p.route('**/api/files/browse**', (route) => route.fulfill({
+                        json: {
+                            current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                            entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                        },
+                    }));
+                    await p.route('**/api/files/preview**', (route) => route.fulfill({ status: 500, json: { detail: 'unreadable' } }));
+                }, 'dark');
+                await openSidebarIfShut(page);
+                await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+                await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+                await expect(page.locator('.fb-entry-name').first()).toBeVisible();
+                await page.locator('.fb-entry-preview-btn').first().click({ force: true });
+                const pane = page.locator('.fb-preview.is-failed');
+                const line = pane.locator('.fb-preview-failed p');
+                await expect(line).toContainText(locale === 'ar' ? 'تعذّر على GAIA عرض هذا الملف.' : "GAIA couldn't show this file.");
+                await expectReasonLine(line, pane, width);
+                await expect(pane.getByRole('button', { name: /Retry|إعادة المحاولة/ })).toBeVisible();
+                await insideScreen(pane.getByRole('button', { name: /Retry|إعادة المحاولة/ }), width);
+                const red = await line.evaluate((el) => getComputedStyle(el).backgroundColor);
+                expect(red, 'a muted line, not a red banner').toBe('rgba(0, 0, 0, 0)');
+                await shot(page, `silent-taps-b2/preview-failed-${locale}-${width}`);
+            });
+
+            test('Connect to another server with no address', async ({ page }) => {
+                const s = scene('check-found');
+                await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+                await s.reach(page);
+                const other = page.locator('.setup-other-server').first();
+                await other.scrollIntoViewIfNeeded();
+                await other.locator('.setup-log-toggle').click();
+                const form = page.locator('#setup-other-server');
+                await form.locator('button[type="submit"]').click();
+                const address = form.locator('#setup-other-url');
+                await expect(address).toBeFocused();
+                await expect(address).toHaveAttribute('aria-invalid', 'true');
+                const line = form.locator('#setup-other-url-need');
+                await expect(line).toContainText(locale === 'ar' ? 'اكتب عنوان' : "Type the model server's address");
+                await expectReasonLine(line, form, width);
+                await shot(page, `silent-taps-b2/server-address-${locale}-${width}`);
+            });
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    test.describe(`silent taps b2: the memory editor (${locale})`, () => {
+        const LONG = locale === 'ar'
+            ? 'يفضّل المستخدم أن تبدأ كل إجابة بالأرقام أولًا ثم تأتي الشروح القصيرة بعدها، وأن تُكتب التواريخ بالتقويم الميلادي دائمًا، وألا تُرسل إليه أي رسالة قبل الثامنة صباحًا.'
+            : 'Prefers every answer to lead with the numbers, followed by a short explanation, with dates written day first, and no messages before eight in the morning on weekdays.';
+
+        test('at 390 each label sits above a full-width field', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await openMemory(page, locale, {}, 'dark');
+            await memoryTab(page, /Advanced|متقدم/);
+            await page.locator('.mem-knowledge-table tbody tr', { hasText: locale === 'ar' ? 'يفضّل' : 'Lives in Calgary' }).locator('.mem-row-action-btn').first().click();
+            const form = page.locator('.mem-inline-form');
+            await expect(form).toBeVisible();
+            await form.locator('textarea').fill(LONG);
+            await form.scrollIntoViewIfNeeded();
+            const card = (await form.boundingBox())!;
+            expect(card.x).toBeGreaterThanOrEqual(0);
+            expect(card.x + card.width).toBeLessThanOrEqual(390);
+            const rows = await form.locator('.mem-inline-form-row').evaluateAll((els) => els.map((row) => {
+                const label = row.querySelector(':scope > label')!.getBoundingClientRect();
+                const field = row.querySelector('input:not([type="checkbox"]), select, textarea')?.getBoundingClientRect() ?? null;
+                const hint = row.querySelector('.mem-inline-form-check');
+                return { label: label.toJSON(), field: field?.toJSON() ?? null, hint: hint ? { ...hint.getBoundingClientRect().toJSON(), lines: Math.round(hint.getBoundingClientRect().height / parseFloat(getComputedStyle(hint).lineHeight === 'normal' ? '16' : getComputedStyle(hint).lineHeight)) } : null };
+            }));
+            expect(rows.length).toBeGreaterThanOrEqual(7);
+            for (const row of rows) {
+                if (row.field) {
+                    expect(row.field.left, 'a field starts inside the card').toBeGreaterThanOrEqual(card.x);
+                    expect(row.field.right, 'a field ends inside the card').toBeLessThanOrEqual(card.x + card.width);
+                    expect(row.field.right, 'a field is inside the screen').toBeLessThanOrEqual(390);
+                    expect(row.field.left, 'a field is inside the screen').toBeGreaterThanOrEqual(0);
+                    expect(row.label.bottom, 'the label is above its field').toBeLessThanOrEqual(row.field.top + 1);
+                }
+            }
+            const widths = rows.filter((r) => r.field).map((r) => Math.round(r.field!.width));
+            expect(Math.max(...widths) - Math.min(...widths), 'Content, Category and the rest share one width').toBeLessThanOrEqual(1);
+            const sensitive = rows.at(-1)!;
+            expect(sensitive.hint!.lines, 'the Sensitive label does not wrap a word per line').toBeLessThanOrEqual(2);
+            expect(sensitive.hint!.width, 'the Sensitive label has room').toBeGreaterThan(150);
+            await shot(page, `silent-taps-b2/memory-editor-${locale}-390`);
+        });
+
+        test('at 1440 the label stays beside its field', async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openMemory(page, locale, {}, 'dark');
+            await memoryTab(page, /Advanced|متقدم/);
+            await page.locator('.mem-section-add-btn').click();
+            const row = page.locator('.mem-inline-form-row').first();
+            const [label, field] = await Promise.all([row.locator('label').boundingBox(), row.locator('textarea').boundingBox()]);
+            expect(Math.abs((label!.y + label!.height / 2) - (field!.y + field!.height / 2)), 'the label is level with its field').toBeLessThan(field!.height);
+            expect(label!.y, 'the label is not above the field').toBeLessThan(field!.y + field!.height / 2);
+        });
+    });
+}
