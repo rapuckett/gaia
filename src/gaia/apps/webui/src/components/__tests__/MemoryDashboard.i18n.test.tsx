@@ -108,8 +108,8 @@ function leftoverEnglish(root: HTMLElement = document.body): string[] {
     for (const el of root.querySelectorAll('[placeholder], [aria-label]')) {
         for (const name of ['placeholder', 'aria-label']) {
             const value = el.getAttribute(name);
-            // "global" is the default context's literal value, shown as the example to type.
-            if (!value || value === 'global') continue;
+            // "global" is the default context's literal value; the others are bare examples of what to type.
+            if (!value || ['global', 'python, frontend', 'person:sarah_chen'].includes(value)) continue;
             if (/[A-Za-z]{3}/.test(value) && !/[\u0600-\u06ff]/.test(value)) left.push(`${name}="${value}"`);
         }
     }

@@ -6,7 +6,7 @@ import { ChevronRight, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { lemonadeKeyRejected } from '../../utils/lemonade';
 import { useT } from '../../i18n/useT';
-import { keepUrlTogether, type MessageKey } from '../../i18n/registry';
+import { isolate, keepUrlTogether, type MessageKey } from '../../i18n/registry';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { LemonadeFound, LemonadeTarget } from '../../types';
 import { SetupFooter } from './SetupFooter';
@@ -243,7 +243,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             id="setup-other-url"
                             className="model-input"
                             dir="ltr"
-                            placeholder={t.bare('setup.offer.addressExample')}
+                            placeholder={t.bare('setup.offer.addressPlaceholder', { example: isolate(t.bare('setup.offer.addressExample'), 'ltr') })}
                             value={url}
                             onChange={(e) => { setUrl(e.target.value); setError(null); }}
                             disabled={busy}
@@ -256,7 +256,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                         <input
                             type="password"
                             className="model-input"
-                            dir="ltr"
+                            dir="auto"
                             autoComplete="off"
                             placeholder={t.bare('settings.server.keyOptional')}
                             value={key}
