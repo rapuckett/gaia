@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ts from 'typescript';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
+import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, useCloudConsentStore, wipeCloudConsent } from '@/state/cloudConsent';
@@ -609,18 +610,211 @@ describe('the model that reads images', () => {
     });
 
     it.each([
-        ['a photo the phone could not type', '[IMG.HEIC](/api/files/uploads/a1.heic)', true],
-        ['an image above more words', '![a](/api/files/uploads/a1)\nand then', true],
-        ['a document', '[report.pdf](/api/files/uploads/a1.pdf)', false],
-        ['a link the person typed', '![a](https://example.com/a.png)', false],
-    ])('knows whether a message carries an image: %s', async (_what, text, carries) => {
+        ['a photo the phone could not type', '[IMG.HEIC](/api/files/uploads/a1.heic)', 'images'],
+        ['an image above more words', '![a](/api/files/uploads/a1)\nand then', 'images'],
+        ['a document and an image', '[report.pdf](/api/files/uploads/a1.pdf)\n![a](/api/files/uploads/a2.png)', 'images'],
+        ['a PDF', '[report.pdf](/api/files/uploads/a1.pdf)', 'files'],
+        ['a Word file', '[a](/api/files/uploads/a1.DOCX)', 'files'],
+        ['slides', '[a](/api/files/uploads/a1.pptx)', 'files'],
+        ['a sheet', '[a](/api/files/uploads/a1.xlsx)', 'files'],
+        ['plain text', '[a](/api/files/uploads/a1.txt)', null],
+        ['code', '[a](/api/files/uploads/a1.py)', null],
+        ['a CSV', '[a](/api/files/uploads/a1.csv)', null],
+        ['a link the person typed', '![a](https://example.com/a.png)', null],
+    ])("when the PC can't tell, asks only for what an image could be in: %s", async (_what, text, carried) => {
         const { client, out } = pc(LOCAL, ACTIVE.local);
         const sent = say(client, text);
         await settle();
-        expect(asks()).toHaveLength(carries ? 1 : 0);
-        if (carries) await answer(true);
+        expect(asks()).toHaveLength(carried ? 1 : 0);
+        if (carried) {
+            expect(out).toEqual([]);
+            expect(asks()[0]!.forImages).toEqual({ answeredHere: true, onlyFiles: carried === 'files' });
+            await answer(true);
+        }
         await sent;
         expect(out).toEqual(['sendMessage']);
+    });
+
+    const NPU = { ...IMAGES_LOCAL, model: 'gemma4-it-e4b-FLM' };
+
+    it.each([
+        ['another model', NPU, 'Qwen4', true],
+        ['another model, with the NPU id in lowercase', { ...NPU, model: 'gemma4-it-e4b-flm' }, 'Qwen4', true],
+        ['a model the PC did not name', NPU, null, true],
+        ['that same NPU model', NPU, NPU.model, false],
+        ['another model, when the active one is not on the NPU', IMAGES_LOCAL, 'Gemma-4-E4B-it-GGUF', false],
+    ])('"images are read on this PC" from the active model, for a chat on %s', async (_what, active, effective_model, asked) => {
+        const { client, out } = pc({ ...LOCAL, effective_model }, active);
+        await say(client, 'hi');
+        await client.createGoal({} as never);
+        expect(asks()).toEqual([]);
+        for (const text of [PICTURE, '[report.pdf](/api/files/uploads/a1.pdf)']) {
+            const before = out.length;
+            const sent = say(client, text);
+            await settle();
+            expect(asks()).toHaveLength(asked ? 1 : 0);
+            if (asked) {
+                expect(out).toHaveLength(before);
+                expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { where: 'unknown' } });
+                await answer(true);
+            }
+            await sent;
+            expect(out).toHaveLength(before + 1);
+        }
+    });
+
+    it.each([
+        ["the PC can't tell", images({ images_remote: null })],
+        ['several providers share the images', images({ images_remote: true, images_provider: null })],
+    ])('two image messages at once get a question each, and a no to one keeps only that one, when %s', async (_why, active) => {
+        const { client, out } = pc(LOCAL, active);
+        const first = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        const second = say(client, PICTURE);
+        await settle();
+        expect(asks()).toHaveLength(1);
+        const { key } = asks()[0]!;
+        await answer(false);
+        await first;
+        expect(out).toEqual([]);
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]!.key).not.toBe(key);
+        await answer(true);
+        await second;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('a yes to one of two image messages never sends the other', async () => {
+        const { client, out } = pc(LOCAL, images({ images_remote: null }));
+        const first = say(client, PICTURE);
+        const second = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        await answer(true);
+        await first;
+        expect(out).toEqual(['sendMessage']);
+        expect(asks()).toHaveLength(1);
+        await answer(false);
+        await second;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('asks again when another provider reads the images by the time of the yes', async () => {
+        const { client, out, state } = pc(LOCAL, IMAGES_FIREWORKS);
+        const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        state.active = { ...IMAGES_CLAUDE, ...ACTIVE.local };
+        await answer(true);
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'claude' } });
+        await answer(false);
+        await sent;
+        expect(out).toEqual([]);
+    });
+
+    it('a yes given after the app moved to another PC sends nothing', async () => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://other', pcId: 'pc-2' } });
+        await answer(true);
+        await sent;
+        expect(out).toEqual([]);
+        expect(asks()).toEqual([]);
+        expect(useCloudConsentStore.getState().imageReaders['pc-2']).toBeUndefined();
+    });
+
+    describe('when the active model stops answering', () => {
+        /** The PC's answer, or null to leave the read hanging until it is given up. */
+        const stalling = (first: object | null) => {
+            const now: { active: object | null } = { active: first };
+            const reads = jest.fn((o?: { signal?: AbortSignal }) =>
+                now.active ? Promise.resolve(now.active) : new Promise((_, reject) => o?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+            );
+            return { ...pc(LOCAL, ACTIVE.local, 'pc-1', { getActiveModel: reads } as never), now, reads };
+        };
+        const pass = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+        const reply = (go: boolean) => {
+            answerConsent(asks()[0]!.key, go);
+            return pass(0);
+        };
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        });
+        afterEach(() => jest.useRealTimers());
+
+        it.each([
+            ['nothing was read before', null],
+            ['the last answer was on the PC', IMAGES_LOCAL],
+            ["the last answer was that it can't tell", images({ images_remote: null })],
+        ])('a text message goes out after 5 seconds when %s', async (_when, before) => {
+            const { client, out, now } = stalling(before);
+            if (before) await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS - 1);
+            expect(out).toEqual([]);
+            await pass(1);
+            await sent;
+            expect(IMAGE_READER_TIMEOUT_MS).toBe(5000);
+            expect(asks()).toEqual([]);
+            expect(out).toEqual(['sendMessage']);
+        });
+
+        it('a text message is asked about when the PC last named a cloud, and a yes covers the chat', async () => {
+            const { client, out, now } = stalling(IMAGES_FIREWORKS);
+            await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            expect(out).toEqual([]);
+            expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'fireworks' } });
+            await reply(true);
+            await pass(IMAGE_READER_RETRY_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+        });
+
+        it('an image is asked about even when the last answer was on the PC, and a yes waits no second 5 seconds', async () => {
+            const { client, out, now, reads } = stalling(IMAGES_LOCAL);
+            await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, PICTURE);
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            expect(asks()[0]).toMatchObject({ place: { where: 'unknown' } });
+            await reply(true);
+            expect(IMAGE_READER_RETRY_MS).toBeLessThanOrEqual(1000);
+            await pass(IMAGE_READER_RETRY_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+            expect(reads).toHaveBeenCalledTimes(3);
+        });
+
+        it('a cloud named by the time of the yes is still asked about', async () => {
+            const { client, out, now } = stalling(null);
+            const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            now.active = IMAGES_FIREWORKS;
+            await reply(true);
+            expect(asks()[0]).toMatchObject({ place: { provider: 'fireworks' } });
+            await reply(false);
+            await sent;
+            expect(out).toEqual([]);
+        });
+
+        it.each([
+            ['forgotten', () => forgetPcConsent('pc-1')],
+            ['wiped with every answer', () => wipeCloudConsent()],
+        ])('what the PC last named is %s', async (_how, forget) => {
+            const { client, out, now } = stalling(IMAGES_FIREWORKS);
+            await client.getActiveModel();
+            await forget();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+        });
     });
 
     it.each(JOB_CALLS)('%s on the PC asks about the provider that reads its images', async (name, call) => {

@@ -4,6 +4,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
+import type { ModelPlace } from './cloudConsentPrompt';
+
 // Phone-only: the cloud providers the person allowed for each paired PC. Never sent anywhere or logged.
 const KEY = 'gaia:cloud-consent';
 
@@ -15,9 +17,13 @@ interface CloudConsentState {
     loaded: boolean;
     /** Providers that may read one chat's images, by PC and chat. Never saved, and never a yes to anything else. */
     imageReaders: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+    /** The cloud each PC last said reads its images, by PC; none once it said anything else. Never saved, and no yes. */
+    lastImageCloud: Readonly<Record<string, CloudPlace>>;
 }
 
-export const useCloudConsentStore = create<CloudConsentState>(() => ({ allowed: {}, loaded: false, imageReaders: {} }));
+type CloudPlace = Extract<ModelPlace, { where: 'cloud' }>;
+
+export const useCloudConsentStore = create<CloudConsentState>(() => ({ allowed: {}, loaded: false, imageReaders: {}, lastImageCloud: {} }));
 
 function parse(raw: string | null): Allowed {
     if (!raw) return {};
@@ -85,6 +91,15 @@ function forgetImageReaders(pc: string): void {
     useCloudConsentStore.setState(({ imageReaders: { [pc]: _gone, ...rest } }) => ({ imageReaders: rest }));
 }
 
+export function noteImageCloud(pc: string, place: CloudPlace | null): void {
+    useCloudConsentStore.setState(({ lastImageCloud: { [pc]: _old, ...rest } }) => ({ lastImageCloud: place ? { ...rest, [pc]: place } : rest }));
+}
+
+/** For when the PC can't be asked right now. */
+export function lastImageCloud(pc: string): CloudPlace | null {
+    return own(useCloudConsentStore.getState().lastImageCloud, pc) ?? null;
+}
+
 /** Remembers a yes for this provider on this PC; one that can't be saved holds until the app closes. */
 export async function allowCloud(pc: string, provider: string, name: string): Promise<void> {
     try {
@@ -106,11 +121,12 @@ export function forgetCloudProvider(pc: string, provider: string): Promise<void>
 /** The PC was removed from this phone. Its answers stop counting even when that can't be saved: asking once more is the safe side. */
 export function forgetPcConsent(pc: string): Promise<void> {
     forgetImageReaders(pc);
+    noteImageCloud(pc, null);
     return change(({ [pc]: _gone, ...rest }) => rest, { keepUnsaved: true });
 }
 
 export function wipeCloudConsent(): Promise<void> {
-    useCloudConsentStore.setState({ imageReaders: {} });
+    useCloudConsentStore.setState({ imageReaders: {}, lastImageCloud: {} });
     return change(() => ({}), { keepUnsaved: true });
 }
 
@@ -118,5 +134,5 @@ export function wipeCloudConsent(): Promise<void> {
 export function resetCloudConsentForTest(): void {
     loading = null;
     writes = Promise.resolve();
-    useCloudConsentStore.setState({ allowed: {}, loaded: false, imageReaders: {} });
+    useCloudConsentStore.setState({ allowed: {}, loaded: false, imageReaders: {}, lastImageCloud: {} });
 }

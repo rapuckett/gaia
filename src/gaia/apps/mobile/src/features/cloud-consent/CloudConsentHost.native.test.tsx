@@ -76,8 +76,8 @@ describeNative('the cloud question', () => {
         useLocaleStore.setState({ locale: 'ar' });
         await mount();
         await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: 'Costs' } }));
-        expect(all()).toMatch(/المحادثة\s\(Chat\): Costs(\n|$)/);
-        expect(all().match(/Costs/g)).toHaveLength(1);
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/\(Chat\).*: \W*Costs\W*$/);
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).not.toHaveTextContent(/Costs.*Costs/);
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
 
@@ -114,8 +114,40 @@ describeNative('the cloud question', () => {
     it("never says a chat runs on the PC when it doesn't, or when that isn't known", async () => {
         await mount();
         await act(async () => void askConsent({ ...FIREWORKS, forImages: { answeredHere: false } }));
-        expect(all()).toContain('Fireworks AI reads the images in this chat.');
+        expect(all()).toContain('The images in this chat are read by Fireworks AI. It gets the images and scanned pages GAIA opens');
         expect(all()).not.toContain('runs on your PC');
+    });
+
+    it.each(['en', 'de', 'es-419', 'pt-BR'] as const)('starts no sentence in lowercase when the provider has no name: %s', async (locale) => {
+        useLocaleStore.setState({ locale });
+        await mount();
+        for (const about of ['chat', 'job'] as const)
+            for (const answeredHere of [true, false]) {
+                await act(async () => void askConsent({ key: `${about}${answeredHere}`, about, forImages: { answeredHere }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } }));
+                expect(all()).not.toMatch(/(^|\n|\. )(a cloud|ein Cloud|un proveedor|um provedor)/);
+                await act(async () => cancelConsentAsks());
+            }
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
+    it.each([
+        ['this_pc', 'Studio server is a server running on your PC.'],
+        ['local_network', 'Studio server is a server on your network.'],
+        [null, 'Studio server is a server you added.'],
+        ['internet', null],
+    ] as const)("says where the person's own image reader is: %s", async (network, line) => {
+        await mount();
+        await act(async () => void askConsent({ key: 'studio', about: 'chat', forImages: { answeredHere: true }, place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network } }));
+        if (line) expect(all()).toContain(line);
+        else expect(all()).not.toContain('is a server');
+    });
+
+    it('closing the sheet is a no', async () => {
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent({ ...FIREWORKS, forImages: { answeredHere: true } }).then((v) => (go = v)));
+        await fireEvent.press(screen.getByTestId('sheet-scrim', HIDDEN));
+        await waitFor(() => expect(go).toBe(false));
     });
 
     it('says that a schedule or goal runs on the PC and who reads its images', async () => {
@@ -130,8 +162,15 @@ describeNative('the cloud question', () => {
         await mount();
         await act(async () => void askConsent({ key: 'unknown:images', about: 'chat', forImages: { answeredHere: true }, place: { where: 'unknown' } }));
         expect(all()).toContain('Send these images anyway?');
-        expect(all()).toContain("the images in this message go to that model's provider.");
+        expect(all()).toContain("the images and scanned pages in this message go to that model's provider.");
         expect(all()).not.toMatch(/asks again|won't ask again|saved memories|You can switch this chat/);
+    });
+
+    it('calls them files when the message has only documents', async () => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:images', about: 'chat', forImages: { answeredHere: true, onlyFiles: true }, place: { where: 'unknown' } }));
+        expect(all()).toContain('Send these files anyway?');
+        expect(all()).not.toContain('Send these images anyway?');
     });
 
     it('gives a file the full list for a named provider, without the line about a chat', async () => {

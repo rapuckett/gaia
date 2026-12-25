@@ -4,9 +4,9 @@
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session } from '@/api/client.types';
-import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
+import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS, SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
-import { allowCloud, allowImagesInChat, isCloudAllowed, isImagesYesInChat, loadCloudConsent } from '@/state/cloudConsent';
+import { allowCloud, allowImagesInChat, isCloudAllowed, isImagesYesInChat, lastImageCloud, loadCloudConsent, noteImageCloud } from '@/state/cloudConsent';
 import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
@@ -64,12 +64,16 @@ export function rememberedAs(place: ModelPlace): string | null {
 const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>
     place.where === 'unknown' ? 'unknown' : place.provider ? `provider:${rememberedAs(place)}` : `unnamed:${place.name ?? ''}`;
 
+/** FastFlowLM's builds, which run on the PC's NPU, are named for it. */
+const runsOnNpu = (model: string | null | undefined): boolean => /-flm$/i.test(model ?? '');
+
 /**
- * Where the images of a turn are read, for a chat answered at `answered`. `active` is null when the PC couldn't be asked.
+ * Where the images of a turn are read, for a chat answered at `answered` by `chatModel`.
  * The PC works this out for its active model, so its answer can be wrong for a chat that runs on another one.
  */
-function placeOfTurnImages(active: ActiveModel | null, answered: ModelPlace): ModelPlace {
-    if (!active) return { where: 'unknown' };
+function placeOfTurnImages(active: ActiveModel, answered: ModelPlace, chatModel: string | null | undefined): ModelPlace {
+    // An NPU model always reads its own images, so its "on this PC" says nothing about a chat on another model.
+    if (active.images_remote === false && runsOnNpu(active.model) && chatModel !== active.model) return { where: 'unknown' };
     const place = placeOfImages(active);
     if (place.where !== 'cloud' || active.images_remote === true) return place;
     // Only a likely reader, and only for a chat that same provider answers.
@@ -82,19 +86,27 @@ interface Need {
     forImages?: ConsentAsk['forImages'];
 }
 
-/** What a turn needs a yes for. GAIA can open an image by itself in any turn, but not knowing who reads images only counts when the message carries one. */
-function needsOf(answered: ModelPlace, active: ActiveModel | null, carriesImage: boolean): Need[] {
-    const images = placeOfTurnImages(active, answered);
-    const asks = images.where === 'cloud' || (images.where === 'unknown' && carriesImage);
+/** What a turn needs a yes for. GAIA can open an image by itself in any turn, but not knowing who reads images only counts when the message carries something they could be in. */
+function needsOf(answered: ModelPlace, images: ModelPlace, carried: Carried = null): Need[] {
+    const asks = images.where === 'cloud' || (images.where === 'unknown' && carried !== null);
     if (!asks || (answered.where !== 'local' && identity(answered) === identity(images))) return [{ place: answered }];
-    return [{ place: answered }, { place: images, forImages: { answeredHere: answered.where === 'local' } }];
+    return [{ place: answered }, { place: images, forImages: { answeredHere: answered.where === 'local', onlyFiles: carried === 'files' } }];
 }
 
 const UPLOAD_LINK = /(!?)\[[^\]]*\]\(\/api\/files\/uploads\/([^)\s]+)\)/g;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|tiff?|avif)$/i;
+/** Documents whose pages can be scans or hold images. */
+const PAGED_FILE = /\.(pdf|doc[xm]?|ppt[xm]?|xls[xm]?)$/i;
 
-/** Whether a message links an uploaded image, as `composeWithLinks` writes it. */
-const carriesImage = (text: string): boolean => [...text.matchAll(UPLOAD_LINK)].some(([, mark, file]) => mark === '!' || IMAGE_FILE.test(file!));
+/** What a message links that the image reader could get: images, or only documents that can hold them. */
+type Carried = 'images' | 'files' | null;
+
+/** Reads the links to uploads that `composeWithLinks` writes. */
+function carriedBy(text: string): Carried {
+    const links = [...text.matchAll(UPLOAD_LINK)];
+    if (links.some(([, mark, file]) => mark === '!' || IMAGE_FILE.test(file!))) return 'images';
+    return links.some(([, , file]) => PAGED_FILE.test(file!)) ? 'files' : null;
+}
 
 interface BatchAnswer {
     key: string;
@@ -119,19 +131,19 @@ function batchAnswer(batch: object = {}): BatchAnswer {
     return fresh;
 }
 
-async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?: AbortSignal): Promise<T> {
+async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?: AbortSignal, ms = SEND_HEADER_TIMEOUT_MS): Promise<T> {
     const controller = new AbortController();
     let late = false;
     const limit = setTimeout(() => {
         late = true;
         controller.abort();
-    }, SEND_HEADER_TIMEOUT_MS);
+    }, ms);
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort);
     try {
         return await read({ signal: controller.signal });
     } catch (err) {
-        if (late) throw new GaiaStreamTimeoutError('send', SEND_HEADER_TIMEOUT_MS);
+        if (late) throw new GaiaStreamTimeoutError('send', ms);
         throw err;
     } finally {
         clearTimeout(limit);
@@ -145,6 +157,14 @@ async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?:
  * queue or voice turn it comes from, so a new way to send needs no check of its own. `pc` is the PC's key (`pcOf`).
  */
 export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
+    /** Every read of the active model, the app's own included, so the guard knows what the PC last said about images. */
+    const readActive = async (options?: RequestOptions): Promise<ActiveModel> => {
+        const active = await client.getActiveModel(options);
+        const images = active.images_remote === true ? placeOfImages(active) : null;
+        noteImageCloud(pc, images?.where === 'cloud' ? images : null);
+        return active;
+    };
+
     /** Resolves once the call may go; rejects with GaiaConsentDeclinedError, or the read's own failure. `scope` is what an answer that isn't remembered covers. */
     async function clear(
         about: ConsentSubject,
@@ -158,6 +178,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
         await loadCloudConsent();
+        const thisCall = ownScope('call');
         // Read again after every yes: the model may have changed on the PC while the sheet was open.
         for (;;) {
             const needs = await inTime(read, signal);
@@ -177,7 +198,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const id = identity(place);
             const remembered = rememberedAs(place);
             // Each chat, job or batch of files has its own question: an answer covers only what the sheet names.
-            const key = `${id}:${about}:${scope}:${adding ?? ''}${forImages ? ':images' : ''}`;
+            // In a chat, one that can't be remembered covers a single message.
+            const key = `${id}:${about}:${chat && !remembered ? thisCall : scope}:${adding ?? ''}${forImages ? ':images' : ''}`;
             const endTurn = takeTurn(key);
             if (!endTurn) {
                 if (!(await waitTurn(chat?.id, signal))) throw declined();
@@ -201,13 +223,13 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         }
     }
 
-    /** Null when it can't be read, which must not hold up a message to a model on the PC. */
-    const activeOrNull = async (options: RequestOptions): Promise<ActiveModel | null> => {
+    /** Null when it can't be read in time, which must not hold up a message to a model on the PC. */
+    const activeWithin = async (ms: number, options: RequestOptions): Promise<{ active: ActiveModel | null; late: boolean }> => {
         try {
-            return await client.getActiveModel(options);
+            return { active: await inTime(readActive, options.signal, ms), late: false };
         } catch (err) {
             if (!options.signal?.aborted) console.warn('Could not ask the PC where images are read', err);
-            return null;
+            return { active: null, late: err instanceof GaiaStreamTimeoutError };
         }
     };
 
@@ -223,20 +245,27 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         return clear('chat', scope, read, options?.signal, undefined, undefined, () => ({ id: sessionId, title }));
     };
     /** For anything that starts or continues a turn, in which GAIA can open images. */
-    const forTurn = (sessionId: string, text: string, options?: RequestOptions) =>
-        askForChat(sessionId, sessionId, async (chat, o) => {
-            const [session, active] = await Promise.all([chat, activeOrNull(o)]);
-            return needsOf(placeOfChat(session), active, carriesImage(text));
+    const forTurn = (sessionId: string, text: string, options?: RequestOptions) => {
+        let limit = IMAGE_READER_TIMEOUT_MS;
+        return askForChat(sessionId, sessionId, async (chat, o) => {
+            const [session, { active, late }] = await Promise.all([chat, activeWithin(limit, o)]);
+            if (late) limit = IMAGE_READER_RETRY_MS;
+            const answered = placeOfChat(session);
+            // An older "on the PC" proves nothing now; an older cloud is still the likely reader.
+            const images = active ? placeOfTurnImages(active, answered, session.effective_model) : (lastImageCloud(pc) ?? { where: 'unknown' as const });
+            return needsOf(answered, images, carriedBy(text));
         }, options);
+    };
     /** A schedule or goal runs the same agent as a chat, so it can open images too. */
     const forJob = (options?: RequestOptions) =>
         clear('job', ownScope('job'), async (o) => {
-            const active = await client.getActiveModel(o);
-            return needsOf(placeOfActive(active), active, false);
+            const active = await readActive(o);
+            const answered = placeOfActive(active);
+            return needsOf(answered, placeOfTurnImages(active, answered, active.model));
         }, options?.signal);
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
-        return clear('file', batch.key, async (o) => [{ place: placeOfImages(await client.getActiveModel(o)) }], options?.signal, batch, adding);
+        return clear('file', batch.key, async (o) => [{ place: placeOfImages(await readActive(o)) }], options?.signal, batch, adding);
     };
     const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
         const files = options?.batch?.files;
@@ -255,7 +284,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
 
     /** Memory cleanup reads older chats, which are promised to stay on the PC: refused, never asked about, whatever was allowed. */
     const forMemory = async (options?: RequestOptions) => {
-        const place = await inTime(async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
+        const place = await inTime(async (o) => placeOfActive(await readActive(o)), options?.signal);
         if (options?.signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw new GaiaConsentDeclinedError('job');
         if (place.where !== 'local') throw new GaiaMemoryLocalOnlyError();
     };
@@ -271,6 +300,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
 
     return {
         ...client,
+        getActiveModel: readActive,
         async *sendMessage(sessionId, message, options) {
             const release = holdForConsent(sessionId);
             try {

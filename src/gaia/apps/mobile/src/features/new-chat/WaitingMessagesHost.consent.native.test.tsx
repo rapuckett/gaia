@@ -167,6 +167,19 @@ describeNative('the cloud question for messages the phone sends', () => {
         expect(pc.sent()).toEqual(chat ? ['A1', 'A2'] : ['A1']);
     });
 
+    it.each([
+        ['that NPU model', 'gemma4-it-e4b-FLM', 0],
+        ['another model', 'Qwen4', 1],
+    ])("a new chat's first message with an image, beside an active NPU model, when the chat is made on %s", async (_which, effective_model, questions) => {
+        const active = { model: 'gemma4-it-e4b-FLM', inference_remote: false, images_remote: false };
+        const pc = await start({ up: true, places: { 'new-1': { ...LOCAL, effective_model } }, active });
+        await go('/');
+        await type('![a](/api/files/uploads/a1.png)');
+        await advance(2_000);
+        expect(asks()).toHaveLength(questions);
+        expect(pc.net).toHaveLength(1 - questions);
+    });
+
     it('Cancel from another screen keeps the message in its chat, says so there, and asks once', async () => {
         const pc = await start();
         await wrote({ a: ['A1', 'A2'], b: ['B1'] });

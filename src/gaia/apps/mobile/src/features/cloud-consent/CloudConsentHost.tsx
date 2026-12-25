@@ -66,6 +66,15 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const answersLead = () => cloud
         ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
         : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
+    /** The person's own server is no cloud, and the lines about images don't say where it is. */
+    const readerIsAt = () => {
+        if (!forImages || !cloud?.name) return null;
+        if (cloud.network === 'this_pc') return t('mobileApp.cloudConsent.images.thisPc', { provider });
+        if (cloud.network === 'local_network') return t('mobileApp.cloudConsent.images.network', { provider });
+        return isUnplacedServer(cloud) ? t('mobileApp.cloudConsent.images.added', { provider }) : null;
+    };
+    const where = readerIsAt();
+    const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? added : about}.unknownTitle` as const);
     const remembered = rememberedAs(place) !== null;
     // Several providers with no single name are asked about at every message, so nothing is promised for the chat.
     const covers = !forImages
@@ -78,7 +87,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             open
             over
             onClose={() => onAnswer(false)}
-            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${forImages ? 'images' : about === 'file' ? added : about}.unknownTitle`)}
+            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
             footer={
                 <Stack gap="sm">
                     <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />
@@ -93,6 +102,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                     </Text>
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>
+                {where ? <Text role="body">{where}</Text> : null}
                 {!forImages && (cloud || about !== 'file') ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (
