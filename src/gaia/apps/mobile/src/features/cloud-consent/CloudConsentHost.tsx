@@ -77,12 +77,14 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const where = readerIsAt();
     const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? added : about}.unknownTitle` as const);
     const remembered = rememberedAs(place) !== null;
-    // Several providers with no single name are asked about at every message, so nothing is promised for the chat.
-    const covers = !forImages
-        ? remembered && t('mobileApp.cloudConsent.remembered', { provider })
-        : about === 'job'
-          ? cloud && t('mobileApp.cloudConsent.images.jobOnly')
-          : remembered && t('mobileApp.cloudConsent.images.chatOnly');
+    /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
+    const lasts = () => {
+        if (!cloud) return null;
+        if (remembered && !forImages) return t('mobileApp.cloudConsent.remembered', { provider });
+        if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : 'filesOnly'}`);
+        return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
+    };
+    const covers = lasts();
     return (
         <Sheet
             open

@@ -102,6 +102,7 @@ const FIREWORKS = { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI',
 
 export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-chat': { view: 'consent', consent: { key: 'scene', about: 'chat', place: FIREWORKS } },
+    'consent-chat-unnamed': { view: 'consent', consent: { key: 'scene', about: 'chat', chat: { id: 'a', title: 'Quarterly reports' }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } } },
     'consent-chat-no-policy': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network: 'internet' } } },
     'consent-chat-network': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'local_network' } } },
     'consent-chat-this-pc': { view: 'consent', consent: { key: 'scene', about: 'chat', place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: 'qwen4-35b', network: 'this_pc' } } },
@@ -115,6 +116,7 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-images-network': { view: 'consent', consent: { key: 'scene', about: 'chat', forImages: { answeredHere: true }, chat: { id: 'a', title: 'Quarterly reports' }, place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network: 'local_network' } } },
     'consent-images-unnamed': { view: 'consent', consent: { key: 'scene', about: 'chat', forImages: { answeredHere: false }, chat: { id: 'a', title: 'Quarterly reports' }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } } },
     'consent-file': { view: 'consent', consent: { key: 'scene', about: 'file', place: FIREWORKS } },
+    'consent-files-unnamed': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'files', place: { where: 'cloud', provider: null, name: null, model: null, network: null } } },
     'consent-file-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'file', place: { where: 'unknown' } } },
     'consent-folder-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'folder', place: { where: 'unknown' } } },
     'consent-files-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'files', place: { where: 'unknown' } } },
