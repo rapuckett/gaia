@@ -18568,7 +18568,9 @@ for (const locale of ['en', 'ar']) {
             ],
         }));
         expect(await c390Small(page, '.settings-back, .settings-close, .settings-more > summary')).toEqual([]);
-        await page.locator('.toggle-switch .toggle-track').first().click();
+        // A person scrolls to the row and taps it: the switch's 44 px hit area sits over its track, and Playwright's own scroll leaves the row under the sticky page title.
+        await scrollPane(page, 'top');
+        await page.locator('label.setting-row:has(.toggle-switch)').first().click();
         const notice = page.locator('.settings-error[role="alert"]');
         await expect(notice).toBeVisible();
         const more = page.locator('[data-settings-target="local-only"]').locator('xpath=ancestor::section').locator('details.settings-more');
