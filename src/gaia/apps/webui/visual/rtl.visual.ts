@@ -19884,7 +19884,7 @@ for (const width of [1440, 390]) {
 
 for (const locale of ['en', 'ar']) {
     test.describe(`silent taps b3: placeholders (${locale}, 390px)`, () => {
-        test.use({ viewport: { width: 390, height: 844 } });
+        test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 
         test('the server address reads as an example, not as a value', async ({ page }) => {
             const s = scene('check-found');
@@ -19900,6 +19900,7 @@ for (const locale of ['en', 'ar']) {
             expect(placeholder).toContain('http://192.168.1.20:8000');
             await expect(page.locator('#setup-other-url-need')).toHaveCount(0);
             await address.scrollIntoViewIfNeeded();
+            if (process.env.GAIA_VISUAL_SHOTS) await address.screenshot({ path: `${process.env.GAIA_VISUAL_SHOTS}/silent-taps-b3/server-address-field-${locale}-390.png` });
             const muted = await address.evaluate((el) => { const a = getComputedStyle(el, '::placeholder').color; const b = getComputedStyle(el).color; return { a, b }; });
             expect(muted.a, 'the placeholder is lighter than typed text').not.toBe(muted.b);
             await shot(page, `silent-taps-b3/server-address-example-${locale}-390`);
@@ -19915,6 +19916,7 @@ for (const locale of ['en', 'ar']) {
             const key = page.locator('#setup-other-server input[type="password"]');
             await expect(key).toHaveAttribute('dir', 'auto');
             await key.scrollIntoViewIfNeeded();
+            if (process.env.GAIA_VISUAL_SHOTS) await key.screenshot({ path: `${process.env.GAIA_VISUAL_SHOTS}/silent-taps-b3/key-placeholder-field-${locale}-390.png` });
             const placeholder = (await key.getAttribute('placeholder')) ?? '';
             if (locale === 'ar') expect(placeholder, 'API is its own island').toContain('\u2066API\u2069');
             await shot(page, `silent-taps-b3/key-placeholder-${locale}-390`);
