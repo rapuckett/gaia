@@ -1772,13 +1772,16 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     <ul className="setup-rows">
                                         {optional.map((e) => {
                                             const added = queued.includes(e.id) || fetching.includes(e.id);
+                                            const fetchState = fullRun?.models?.find((m) => m.id === e.id)?.state;
+                                            const adding = (installed && queued.includes(e.id)) || fetchState === 'queued' || fetchState === 'downloading' || fetchState === 'verifying';
                                             return (
                                                 <li key={e.id} className="setup-result is-waiting">
                                                     <span className="setup-result-label">{t(`setup.purpose.${e.roles[0]}`)}</span>
                                                     <span className="setup-result-value">
                                                         <bdi dir="ltr">{e.size_gb != null ? formatSize(e.size_gb) : ''}</bdi>
-                                                        <button type="button" className="btn-secondary" aria-pressed={added} disabled={fetching.includes(e.id)} onClick={() => setQueued((q) => (added ? q.filter((id) => id !== e.id) : [...q, e.id]))}>
-                                                            {added ? t('setup.optional.added') : t('setup.optional.add')}
+                                                        <button type="button" className={`btn-secondary${adding ? ' btn-busy' : ''}`} aria-pressed={added} aria-busy={adding || undefined} disabled={fetching.includes(e.id)} onClick={() => setQueued((q) => (added ? q.filter((id) => id !== e.id) : [...q, e.id]))}>
+                                                            <span className="btn-busy-label">{added ? t('setup.optional.added') : t('setup.optional.add')}</span>
+                                                            {adding && <Loader2 size={13} className="spin btn-busy-spinner" aria-hidden="true" />}
                                                         </button>
                                                     </span>
                                                 </li>

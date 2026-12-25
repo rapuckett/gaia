@@ -48,6 +48,7 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
     const t = useT();
     const [url, setUrl] = useState('');
     const [busy, setBusy] = useState<'preview' | 'add' | null>(null);
+    const [chip, setChip] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [preview, setPreview] = useState<LinkPreview | null>(null);
     const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -132,13 +133,15 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                         <button
                             key={f.id}
                             type="button"
-                            className="btn-secondary skill-link-chip"
-                            onClick={() => { setUrl(f.url); void read(f.url); }}
+                            className={`btn-secondary skill-link-chip${chip === f.id ? ' btn-busy' : ''}`}
+                            onClick={() => { setUrl(f.url); setChip(f.id); void read(f.url).finally(() => setChip(null)); }}
                             disabled={busy !== null}
+                            aria-busy={chip === f.id || undefined}
                             title={known ? t(key) : f.description}
                             aria-label={t('settings.skills.link.getAria', { name: f.name, description: known ? ref(key) : f.description })}
                         >
-                            {t('settings.skills.link.get', { name: f.name })}
+                            <span className="btn-busy-label">{t('settings.skills.link.get', { name: f.name })}</span>
+                            {chip === f.id && <Loader2 size={13} className="spin btn-busy-spinner" aria-hidden="true" />}
                         </button>
                     );
                 })}
