@@ -136,6 +136,8 @@
 .path-subfolders input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .path-subfolders:has(input:disabled) { cursor: not-allowed; opacity: 0.55; }
 .path-icon { color: var(--text-muted); flex-shrink: 0; }
+/* The icon's room goes to the example path, which must read whole at phone width. */
+@media (max-width: 480px) { .path-icon { display: none; } }
 /* Wide enough for the example path, so it reads whole; the buttons wrap first. */
 .path-input {
     flex: 1 1 290px;

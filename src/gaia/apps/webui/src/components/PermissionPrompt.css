@@ -351,6 +351,11 @@
     accent-color: var(--accent-solid);
 }
 
+/* The English gloss starts on its own line under the whole label. */
+.perm-card-everywhere .i18n-gloss.i18n-gloss {
+    display: block;
+}
+
 .perm-card-everywhere:has(input:disabled) {
     opacity: 0.6;
     cursor: default;
