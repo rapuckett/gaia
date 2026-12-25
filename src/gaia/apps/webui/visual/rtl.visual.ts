@@ -19750,8 +19750,8 @@ for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const
         expect(m.cutOff, 'the name is long enough to be clamped').toBe(true);
         expect(m.dir, 'the Latin name reads left to right').toBe('ltr');
         expect(m.startGap, 'the name starts at the start edge of its box').toBeLessThanOrEqual(1);
-        expect(await audit(page)).toEqual([]);
         await shot(page, `footer-clamp-${locale}-${width}`);
+        expect(await audit(page)).toEqual([]);
     });
 }
 
