@@ -71,7 +71,7 @@ export class DemoSchedules {
 
     constructor(text: SampleText, now: number) {
         this.add(text.morning.name, 'daily at 8:00', text.morning.prompt, now);
-        this.add(text.review.name, 'every 7 days', text.review.prompt, now);
+        this.add(text.review.name, 'fridays at 16:00', text.review.prompt, now);
     }
 
     private add(name: string, interval: string, prompt: string, now: number): Schedule {

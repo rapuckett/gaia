@@ -126,6 +126,11 @@ export class DemoChats {
         return this.messages.get(id) ?? [];
     }
 
+    /** Every answer so far, the samples' and the demo's own; Private chats aren't counted, as on a PC. */
+    answers(): Message[] {
+        return this.sessions.filter((s) => !s.private).flatMap((s) => this.list(s.id).filter((m) => m.role === 'assistant'));
+    }
+
     private save(sessionId: string, role: Message['role'], content: string, at: number, extra: Partial<Message> = {}): Message {
         const message: Message = { id: ++this.lastId, session_id: sessionId, role, content, created_at: new Date(at).toISOString(), rag_sources: null, ...extra };
         const list = [...this.list(sessionId), message];

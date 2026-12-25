@@ -11,6 +11,7 @@ import { DemoFiles } from './demoFiles';
 import { DemoMemory } from './demoMemory';
 import { DemoPc } from './demoPc';
 import { DemoSchedules } from './demoSchedules';
+import { DemoUsage } from './demoUsage';
 import { refusal } from './refusal';
 import { sampleText } from './sample';
 
@@ -41,6 +42,7 @@ function scripted(pace: Pace): Partial<GaiaClient> {
         ...new DemoSchedules(text, now).methods(),
         ...new DemoMemory(text, now).methods(),
         ...new DemoPc().methods(),
+        ...new DemoUsage(() => chats.answers()).methods(),
         checkSetup: async () => READY,
         watchSessionEvents: (options) => quiet(options),
     };

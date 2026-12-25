@@ -26,6 +26,8 @@ describe('schedules in the demo', () => {
             expect(s).toMatchObject({ run_count: 0, last_run_at: null, status: 'active' });
         }
         expect(new Date(schedules[0]!.next_run_at!).getHours()).toBe(8);
+        const review = new Date(schedules[1]!.next_run_at!);
+        expect([review.getDay(), review.getHours(), review.getMinutes()]).toEqual([5, 16, 0]);
     });
 
     it('adds, pauses, edits and deletes', async () => {
@@ -52,6 +54,28 @@ describe('schedules in the demo', () => {
         expect(at('daily at 11am')).toEqual(new Date(2026, 11, 25, 11, 0));
         expect(at('weekdays at 9am')).toEqual(new Date(2026, 11, 28, 9, 0));
         expect(at('every 7 days').getTime()).toBe(friday + 7 * 86_400_000);
+    });
+});
+
+describe('usage in the demo', () => {
+    it('counts the sample chats on the days they were, on the PC and at no cost', async () => {
+        const report = await demo().getUsage(7);
+        const chats = (await demo().listSessions()).sessions.length;
+        expect(report.totals.local.answers).toBe(chats);
+        expect(report.by_day).toHaveLength(7);
+        expect(report.by_day.reduce((sum, d) => sum + d.local.tokens_out, 0)).toBe(report.totals.local.tokens_out);
+        expect(report.by_day[5]!.local.answers).toBeGreaterThanOrEqual(3);
+        expect(report.totals.cloud).toMatchObject({ answers: 0, usd: 0, unpriced: 0 });
+        expect(report.models).toEqual([expect.objectContaining({ local: true, answers: chats, usd: null })]);
+        expect(report.rate_cards).toEqual([]);
+    });
+
+    it('is cleared for this demo only', async () => {
+        const client = demo();
+        const { cleared } = await client.clearUsage();
+        expect(cleared).toBeGreaterThan(0);
+        expect(await client.getUsage(30)).toMatchObject({ totals: { local: { answers: 0 } }, models: [], speed_by_day: [] });
+        expect((await demo().getUsage(30)).totals.local.answers).toBe(cleared);
     });
 });
 

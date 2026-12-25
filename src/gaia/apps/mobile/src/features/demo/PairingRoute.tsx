@@ -15,9 +15,11 @@ import { useLeaveDemo } from './useLeaveDemo';
 
 /** A link can come from another app, so leaving waits for a yes; staying drops the link. */
 function AskToPair() {
+    const t = useT();
     const router = useRouter();
     return (
-        <Screen banner={null} header={null}>
+        <Screen banner={null} header={<ScreenHeader title={t('mobileApp.pairing.pcs.title')} />}>
+            <EmptyState icon={Monitor} title={t('mobileApp.noPc.needs')} message={t('mobileApp.demo.needs.pair')} />
             <LeaveDemoSheet
                 open
                 onClose={(leaving) => {

@@ -56,7 +56,8 @@ function Intro() {
                         <View testID="demo-intro" style={{ flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.accentDim2, borderWidth: 1, borderColor: colors.borderLight, borderRadius: radius.md, paddingStart: space.md }}>
                             <View style={{ flex: 1, minWidth: 0, paddingTop: short ? 0 : space.sm }}>
                                 <Row wrap>
-                                    <View style={{ maxWidth: '100%', marginEnd: space.md }}>
+                                    {/* A short window's one line sits beside the link; a narrow one's two need the space themselves. */}
+                                    <View style={{ maxWidth: '100%', marginEnd: space.md, paddingVertical: short ? space.sm : 0 }}>
                                         <Text role="label" tone="secondary">
                                             {t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}
                                         </Text>

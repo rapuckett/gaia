@@ -25,7 +25,7 @@ import { startDemo } from './TryDemo';
 
 const mockRouter = { replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
 const mockReplace = mockRouter.replace;
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => mockRouter }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useNavigation: () => ({}), useRouter: () => mockRouter }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');

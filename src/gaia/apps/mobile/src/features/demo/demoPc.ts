@@ -15,11 +15,11 @@ import type {
     SpendingReport,
     SpeechSettings,
     SystemStatus,
-    UsageReport,
     VoiceSettings,
 } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 
+import { dayAgo } from './demoUsage';
 import { DOCUMENTS } from './sample/files';
 
 const GB = 1024 ** 3;
@@ -139,10 +139,6 @@ const CONNECTORS = [
     connector('mcp-notion', 'Notion', 'mcp_server', 'productivity', 'Search, read and edit the Notion pages and databases you share with GAIA.'),
 ];
 
-const NO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
-
-const dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-
 /** How the sample PC is set up. What the phone may change is kept until the demo ends; the rest needs a real PC. */
 export class DemoPc {
     private settings = SETTINGS;
@@ -248,19 +244,6 @@ export class DemoPc {
         return {
             month: dayAgo(0).slice(0, 7), total_usd: 0, turns: 0, unpriced_turns: 0, unreported_turns: 0, limit_usd: this.spendingLimit,
             state: this.spendingLimit === null ? 'no_limit' : 'ok', by_model: [], price_source: '', may_raise: true,
-        };
-    }
-
-    private usage(days: number): UsageReport {
-        return {
-            days,
-            since: dayAgo(days - 1),
-            by_day: Array.from({ length: days }, (_, i) => ({ date: dayAgo(days - 1 - i), local: NO_TOKENS, cloud: NO_TOKENS })),
-            totals: { local: NO_TOKENS, cloud: { ...NO_TOKENS, usd: 0, unpriced: 0 } },
-            models: [],
-            speed_by_day: [],
-            rate_cards: [],
-            price_source: '',
         };
     }
 
@@ -392,8 +375,6 @@ export class DemoPc {
                 return this.spending();
             },
             allowSpendingThisMonth: async () => this.spending(),
-            getUsage: async (days) => this.usage(days),
-            clearUsage: async () => ({ cleared: 0 }),
             getChatSpending: async (_id, since) => ({
                 paid: false, model: null, chat: { usd: 0, answers: 0, unpriced_answers: 0, items: [] }, today: { usd: 0, answers: 0, unpriced_answers: 0, chats: 0, since }, price_source: '',
             }),
