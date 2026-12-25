@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useState } from 'react';
-import { AlertCircle, CheckCircle2, FileText, X } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, FileText, Loader2, X } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import * as api from '../services/api';
 import { log } from '../utils/logger';
@@ -11,6 +11,7 @@ import { SplitName } from './SplitName';
 import { useT } from '../i18n/useT';
 import { pluralKey } from '../i18n/registry';
 import { needsRetry, waitsForServerReturn } from '../utils/documentFailure';
+import { Presence } from './motion';
 
 /** What one chat searches at once: ``RAGConfig.max_indexed_files`` and ``max_total_chunks`` in ``gaia/rag/sdk.py``. */
 export const SEARCHED_AT_ONCE = 100;
@@ -45,31 +46,46 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
     const setShowDocLibrary = useChatStore((s) => s.setShowDocLibrary);
     const updateSessionInList = useChatStore((s) => s.updateSessionInList);
     const [docsExpanded, setDocsExpanded] = useState(false);
+    // Pills whose detach is running (dimmed) and pills that finished it and are fading out.
+    const [detaching, setDetaching] = useState<ReadonlySet<string>>(new Set());
+    const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+    const inFlight = useRef(new Set<string>());
     const t = useT();
 
     const sessionDocIds = new Set(session?.document_ids ?? []);
     const sessionDocs = documents.filter(d => sessionDocIds.has(d.id));
 
+    /** Drop a detached document from the chat's list once its pill has faded out. */
+    const finishDetach = useCallback((docId: string) => {
+        // Read fresh state to avoid stale-closure bugs when documents are removed in quick succession.
+        const freshSession = useChatStore.getState().sessions.find(s => s.id === sessionId);
+        const remaining = (freshSession?.document_ids ?? []).filter(id => id !== docId);
+        updateSessionInList(sessionId, { document_ids: remaining });
+        setLeaving((cur) => { const next = new Set(cur); next.delete(docId); return next; });
+        // Auto-collapse when 3 or fewer session docs remain after removal
+        if (remaining.length <= 3) setDocsExpanded(false);
+    }, [sessionId, updateSessionInList]);
+
     /** Detach a document from this session via the context bar (does not delete from library). */
     const handleRemoveDocument = useCallback(async (e: React.MouseEvent, docId: string) => {
         e.stopPropagation(); // Don't trigger the context bar click
+        if (inFlight.current.has(docId)) return;
+        inFlight.current.add(docId);
+        setDetaching((cur) => new Set(cur).add(docId));
         const doc = documents.find((d) => d.id === docId);
         log.doc.info(`Detaching document from session: ${doc?.filename || docId}`);
         try {
             await api.detachDocument(sessionId, docId);
-            // Read fresh state after await to avoid stale-closure bugs when
-            // the user removes multiple documents in quick succession.
-            const freshSession = useChatStore.getState().sessions.find(s => s.id === sessionId);
-            const remaining = (freshSession?.document_ids ?? []).filter(id => id !== docId);
-            updateSessionInList(sessionId, { document_ids: remaining });
-            // Auto-collapse when 3 or fewer session docs remain after removal
-            if (remaining.length <= 3) setDocsExpanded(false);
             log.doc.info(`Detached document from session: ${doc?.filename || docId}`);
+            setLeaving((cur) => new Set(cur).add(docId));
         } catch (err) {
             log.doc.error(`Failed to detach document: ${doc?.filename || docId}`, err);
             onDetachFailed(doc?.filename ? visibleName(doc.filename) : docId, err);
+        } finally {
+            inFlight.current.delete(docId);
+            setDetaching((cur) => { const next = new Set(cur); next.delete(docId); return next; });
         }
-    }, [documents, sessionId, updateSessionInList, onDetachFailed]);
+    }, [documents, sessionId, onDetachFailed]);
 
     if (sessionDocs.length === 0) return null;
 
@@ -116,10 +132,11 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
                     const failedTitle = waitsForServerReturn(d.error_kind)
                         ? 'docsBar.serverTitle'
                         : needsRetry(d.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle';
+                    const removing = detaching.has(d.id) || leaving.has(d.id);
                     return (
+                    <Presence key={d.id} as="span" show={!leaving.has(d.id)} appear={false} onExited={() => finishDetach(d.id)}>
                     <span
-                        key={d.id}
-                        className={`doc-pill${failed ? ' doc-pill-failed' : ''}`}
+                        className={`doc-pill${failed ? ' doc-pill-failed' : ''}${removing ? ' doc-pill-detaching' : ''}`}
                         title={failed ? t(failedTitle, { name: visibleName(d.filename) }) : visibleName(d.filepath || d.filename)}
                     >
                         {failed
@@ -130,10 +147,12 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
                             className="doc-pill-remove"
                             onClick={(e) => handleRemoveDocument(e, d.id)}
                             aria-label={t('docsBar.remove', { name: visibleName(d.filename) })}
+                            aria-busy={removing || undefined}
                         >
-                            <X size={10} />
+                            {removing ? <Loader2 size={10} className="spin" aria-hidden="true" /> : <X size={10} />}
                         </button>
                     </span>
+                    </Presence>
                     );
                 })}
                 {!docsExpanded && hiddenCount > 0 && (

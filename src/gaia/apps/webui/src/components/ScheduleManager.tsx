@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useState, useCallback, useRef, useId } from 'react';
-import { X, Plus, Clock, Play, Pause, Trash2, ChevronDown, ChevronUp, MessageSquare, Zap, Pencil, Bot, Undo2 } from 'lucide-react';
+import { X, Plus, Clock, Play, Pause, Trash2, ChevronDown, ChevronUp, MessageSquare, Zap, Pencil, Bot, Undo2, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useScheduleStore } from '../stores/scheduleStore';
 import { log } from '../utils/logger';
@@ -92,17 +92,34 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     // Flash effect when a run just completed (within last 5 seconds)
     const justRan = schedule.last_run_at && (Date.now() - new Date(schedule.last_run_at).getTime()) < 5000;
 
-    const handleToggleStatus = useCallback((e: React.MouseEvent) => {
+    const togglingRef = useRef(false);
+    const handleToggleStatus = useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (togglingRef.current) return;
+        togglingRef.current = true;
         const newStatus = schedule.status === 'active' ? 'paused' : 'active';
         log.ui.info(`Schedule "${schedule.name}": ${schedule.status} -> ${newStatus}`);
-        updateScheduleStatus(schedule.name, newStatus);
+        try {
+            await updateScheduleStatus(schedule.name, newStatus);
+        } finally {
+            togglingRef.current = false;
+        }
     }, [schedule.name, schedule.status, updateScheduleStatus]);
 
-    const handleRunNow = useCallback((e: React.MouseEvent) => {
+    const [starting, setStarting] = useState(false);
+    const startingRef = useRef(false);
+    const handleRunNow = useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (startingRef.current) return;
+        startingRef.current = true;
+        setStarting(true);
         log.ui.info(`Schedule "${schedule.name}": run now`);
-        void runScheduleNow(schedule.name);
+        try {
+            await runScheduleNow(schedule.name);
+        } finally {
+            startingRef.current = false;
+            setStarting(false);
+        }
     }, [schedule.name, runScheduleNow]);
 
     const detailsId = useId();
@@ -169,9 +186,10 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                     className="btn-sm"
                     onClick={handleRunNow}
                     disabled={schedule.running}
+                    aria-busy={starting || undefined}
                     title={t('schedules.card.runNowTitle')}
                 >
-                    <Zap size={11} /> {t(schedule.running ? 'schedules.card.running' : 'schedules.card.runNow')}
+                    {starting && !schedule.running ? <Loader2 size={11} className="spin" aria-hidden="true" /> : <Zap size={11} />} {t(schedule.running ? 'schedules.card.running' : 'schedules.card.runNow')}
                 </button>
                 <button className="btn-sm" onClick={handleToggleStatus} title={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}>
                     {schedule.status === 'active'

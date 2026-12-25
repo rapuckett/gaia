@@ -770,6 +770,18 @@
     font: inherit;
 }
 
+.vs-set-row.is-loading { position: relative; }
+.vs-set-row.is-loading select { cursor: progress; }
+/* Over the select's own arrow gutter, so nothing moves when the voices arrive. */
+.vs-set-loading {
+    position: absolute;
+    inset-inline-end: 30px;
+    inset-block-start: 50%;
+    margin-block-start: -6px;
+    color: var(--text-secondary);
+    pointer-events: none;
+}
+
 .vs-set-row input[type="range"] {
     min-width: 0;
 }

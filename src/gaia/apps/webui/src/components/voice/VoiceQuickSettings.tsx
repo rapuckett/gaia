@@ -4,7 +4,7 @@
 /** The voice screen's own settings: volume, voice, speed and the wake word, changed without leaving it. */
 
 import { useEffect, useRef, useState } from 'react';
-import { Settings2 } from 'lucide-react';
+import { Loader2, Settings2 } from 'lucide-react';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useT } from '../../i18n/useT';
@@ -51,6 +51,8 @@ export function VoiceQuickSettings() {
         });
     };
 
+    const loading = !speech && !failed;
+
     return (
         <div className="vs-set" ref={boxRef}>
             <button
@@ -83,9 +85,10 @@ export function VoiceQuickSettings() {
                         />
                         <bdi dir="ltr" className="vs-set-val">{volume}%</bdi>
                     </label>
-                    <label className="vs-set-row">
+                    <label className={`vs-set-row${loading ? ' is-loading' : ''}`}>
                         <span>{t('readAloud.settings.voice')}</span>
-                        <select value={speech?.voice ?? ''} disabled={!speech} onChange={(e) => save({ voice: e.target.value })}>
+                        {loading && <Loader2 size={12} className="spin vs-set-loading" aria-hidden="true" />}
+                        <select value={speech?.voice ?? ''} disabled={!speech} aria-busy={loading || undefined} onChange={(e) => save({ voice: e.target.value })}>
                             {(speech?.voices ?? []).map((v) => (
                                 <option key={v.id} value={v.id}>
                                     {v.name} · {t.bare(`readAloud.group.${v.accent}.${v.gender}`)}
@@ -93,9 +96,10 @@ export function VoiceQuickSettings() {
                             ))}
                         </select>
                     </label>
-                    <label className="vs-set-row">
+                    <label className={`vs-set-row${loading ? ' is-loading' : ''}`}>
                         <span>{t('voice.quick.speed')}</span>
-                        <select value={speech?.speed ?? 100} disabled={!speech} onChange={(e) => save({ speed: Number(e.target.value) })}>
+                        {loading && <Loader2 size={12} className="spin vs-set-loading" aria-hidden="true" />}
+                        <select value={speech?.speed ?? 100} disabled={!speech} aria-busy={loading || undefined} onChange={(e) => save({ speed: Number(e.target.value) })}>
                             {[...new Set([...SPEEDS, speech?.speed ?? 100])].sort((a, b) => a - b).map((s) => (
                                 <option key={s} value={s}>{s}%</option>
                             ))}
