@@ -35,7 +35,7 @@ from gaia.llm.image_gate import current_gate
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.llm.vlm_client import VisionModelMissingError
 from gaia.logger import get_logger
-from gaia.tool_cancellation import tool_cancelled
+from gaia.tool_cancellation import tool_cancelled, waiting_for_user
 
 logger = get_logger(__name__)
 
@@ -278,8 +278,9 @@ class VLMToolsMixin:
             args[IMAGE_READER_ARG] = provider
         started = time.perf_counter()
         try:
-            if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
-                return True
+            with waiting_for_user():
+                if console.confirm_tool_execution(SEND_IMAGE_PROMPT_TOOL, args) is True:
+                    return True
         finally:
             self._confirmation_wait_s = (
                 getattr(self, "_confirmation_wait_s", 0.0) or 0.0

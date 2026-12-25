@@ -302,6 +302,7 @@ from gaia.tool_cancellation import (
     current_cancel_event,
     set_tool_cancel_event,
     tool_cancelled,
+    waiting_for_user,
 )
 from gaia.utils import awake_clock
 from gaia.utils.json_string import extract_json_string_field
@@ -5796,10 +5797,12 @@ Do NOT wrap conversational replies in JSON.
             args["kind"] = "file"
         started = time.perf_counter()
         try:
-            granted = (
-                self.console.confirm_tool_execution(PATH_ACCESS_PROMPT_TOOL, args)
-                is True
-            )
+            # GAIA's consoles pause the tool's limit themselves; others may not.
+            with waiting_for_user():
+                granted = (
+                    self.console.confirm_tool_execution(PATH_ACCESS_PROMPT_TOOL, args)
+                    is True
+                )
             if granted:
                 self._adopt_granted_folder(target)
             elif tool_cancelled():
