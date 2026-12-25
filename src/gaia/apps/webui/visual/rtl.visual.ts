@@ -19606,6 +19606,9 @@ for (const width of [1440, 390]) {
                 const line = form.locator('#setup-other-url-need');
                 await expect(line).toContainText(locale === 'ar' ? 'اكتب عنوان' : "Type the model server's address");
                 await expectReasonLine(line, form, width);
+                // Focusing the field must not push the page sideways: the field and its button stay in the screen.
+                await insideScreen(address, width);
+                await insideScreen(form.locator('button[type="submit"]'), width);
                 await shot(page, `silent-taps-b2/server-address-${locale}-${width}`);
             });
         });
