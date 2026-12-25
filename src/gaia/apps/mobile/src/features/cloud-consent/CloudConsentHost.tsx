@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { isolate, isolateUnit } from '@webui/i18n/registry';
+import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { useT } from '@/i18n/useT';
@@ -48,8 +48,9 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const { about, chat, forImages, place } = ask;
     const added = ask.adding ?? 'adding';
     const cloud = place.where === 'cloud' ? place : null;
-    const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
-    const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.theModel');
+    // A stand-in is a reference, so the English under an Arabic line gets it in English.
+    const provider = cloud?.name ? isolate(cloud.name, 'ltr') : ref('mobileApp.settings.privacy.cloudProvider');
+    const model = cloud?.model ? isolate(cloud.model, 'ltr') : ref('mobileApp.cloudConsent.theModel');
     const link = cloud?.provider && Object.hasOwn(PRIVACY_POLICIES, cloud.provider) ? PRIVACY_POLICIES[cloud.provider] : null;
     const openPolicy = (url: string) => {
         setLinkFailed(false);
@@ -64,7 +65,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
     };
     const answersLead = () => cloud
-        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
+        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : cloud.name ? 'lead' : 'leadUnnamed'}`, { model, provider })
         : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
     /** The person's own server is no cloud, and the lines about images don't say where it is. */
     const readerIsAt = () => {
@@ -87,7 +88,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             open
             over
             onClose={() => onAnswer(false)}
-            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
+            title={cloud ? (cloud.name ? t('mobileApp.cloudConsent.title', { provider }) : t('mobileApp.cloudConsent.titleUnnamed')) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
             footer={
                 <Stack gap="sm">
                     <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />

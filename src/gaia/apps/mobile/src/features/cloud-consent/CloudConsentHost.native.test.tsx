@@ -130,6 +130,36 @@ describeNative('the cloud question', () => {
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
 
+    const UNNAMED = { where: 'cloud', provider: null, name: null, model: null, network: null } as const;
+
+    it.each([
+        ['de', 'An einen Cloud-Anbieter senden?', 'auf den Servern eines Cloud-Anbieters'],
+        ['es-419', '¿Enviar a un proveedor en la nube?', 'en los servidores de un proveedor en la nube'],
+        ['pt-BR', 'Enviar para um provedor na nuvem?', 'nos servidores de um provedor na nuvem'],
+    ] as const)('declines a provider with no name to fit its sentence: %s', async (locale, title, lead) => {
+        useLocaleStore.setState({ locale });
+        await mount();
+        await act(async () => void askConsent({ key: 'unnamed', about: 'chat', place: UNNAMED }));
+        expect(all()).toContain(title);
+        expect(all()).toContain(lead);
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
+    it('the English under the Arabic holds no Arabic when the provider has no name', async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        await mount();
+        for (const about of ['chat', 'job'] as const)
+            for (const forImages of [undefined, { answeredHere: true }, { answeredHere: false }]) {
+                await act(async () => void askConsent({ key: `${about}${forImages?.answeredHere}`, about, forImages, place: UNNAMED }));
+                const english = all().split('\n').filter((line) => /[a-z]{2}/.test(line));
+                expect(english).toContain('Send to a cloud provider?');
+                expect(english.filter((line) => line.includes('a cloud provider')).length).toBeGreaterThan(1);
+                expect(english.filter((line) => /[\u0600-\u06ff]/.test(line))).toEqual([]);
+                await act(async () => cancelConsentAsks());
+            }
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
     it.each([
         ['this_pc', 'Studio server is a server running on your PC.'],
         ['local_network', 'Studio server is a server on your network.'],
