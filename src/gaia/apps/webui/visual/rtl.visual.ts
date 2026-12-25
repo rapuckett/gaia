@@ -17864,8 +17864,17 @@ for (const locale of ['en', 'de', 'ar'] as const) {
             expect(text, 'three dots instead of one ellipsis').not.toContain('...');
             const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
             expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
-            const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));
-            expect(lines, 'the Always button runs past 3 lines').toBeLessThanOrEqual(4);
+            // The label's own lines count at its line height and the English gloss under it at the gloss's, so a gloss never counts as a full line.
+            const rows = await always.evaluate((el) => {
+                const cs = getComputedStyle(el);
+                const inner = el.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+                const gloss = el.querySelector('.i18n-gloss');
+                const gcs = gloss ? getComputedStyle(gloss) : null;
+                const glossH = gloss ? gloss.getBoundingClientRect().height : 0;
+                return { label: Math.round((inner - glossH) / parseFloat(cs.lineHeight)), gloss: gcs ? Math.round(glossH / parseFloat(gcs.lineHeight)) : 0 };
+            });
+            expect(rows.label, 'the Always button runs past 3 lines').toBeLessThanOrEqual(3);
+            expect(rows.gloss, 'the English gloss under the Always button runs past 2 lines').toBeLessThanOrEqual(2);
             const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });
             const labelPx = await always.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
             if (glossPx !== null) expect(glossPx).toBeLessThan(labelPx);
@@ -18617,7 +18626,9 @@ for (const locale of ['en', 'ar']) {
             ],
         }));
         expect(await c390Small(page, '.settings-back, .settings-close, .settings-more > summary')).toEqual([]);
-        await page.locator('.toggle-switch .toggle-track').first().click();
+        // A person scrolls to the row and taps it: the switch's 44 px hit area sits over its track, and Playwright's own scroll leaves the row under the sticky page title.
+        await scrollPane(page, 'top');
+        await page.locator('label.setting-row:has(.toggle-switch)').first().click();
         const notice = page.locator('.settings-error[role="alert"]');
         await expect(notice).toBeVisible();
         const more = page.locator('[data-settings-target="local-only"]').locator('xpath=ancestor::section').locator('details.settings-more');
