@@ -666,6 +666,7 @@ button.setup-rail-step:hover,
 
     .setup-rail-step.is-shown > .setup-rail-label {
         min-inline-size: 0;
+        hyphens: auto;
         overflow-wrap: anywhere;
     }
 
