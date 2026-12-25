@@ -260,6 +260,7 @@ class SDToolsMixin:
                 output_path=output_path,
             )
 
+        # Before offering these: they send an image and don't pass gaia.llm.image_gate.
         if self.sd_enable_edit_tools:
 
             @tool(atomic=True, timeout=900)
@@ -406,6 +407,7 @@ class SDToolsMixin:
                         )
                 return result
 
+        # Before offering this: it sends an image and doesn't pass gaia.llm.image_gate.
         if self.sd_enable_variation_tools:
 
             @tool(atomic=True, timeout=1800)

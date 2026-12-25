@@ -1,0 +1,361 @@
+# Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+"""In a turn started on a phone, no image reaches a model off the PC without a yes."""
+
+from __future__ import annotations
+
+import contextvars
+import io
+import re
+import threading
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from PIL import Image
+
+import gaia.llm.image_gate as gate_mod
+import gaia.llm.lemonade_client as lemonade_client
+from gaia.agents.base.call_risk import IMAGE_READER_ARG, NEEDS_PERSON_ARG
+from gaia.config import GaiaConfig
+from gaia.llm.image_gate import ImageGate, image_gate, images_withheld_from
+from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeClientError
+from gaia.llm.vlm_client import ImageNotAllowedError, VLMClient
+from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.sse_translation import CanonicalTranslator
+from gaia.vlm.mixin import VLMToolsMixin
+
+CLOUD = "fireworks.qwen3-vl"
+OTHER = "amd.gemma-vision"
+ROUTER = "some-router"
+
+
+@pytest.fixture(autouse=True)
+def _places(monkeypatch):
+    """Only the default model runs here; no model list is read."""
+    monkeypatch.setattr(gate_mod, "_runs_here", lambda m, _url: m == DEFAULT_MODEL_NAME)
+
+
+REAL_RUNS_HERE = gate_mod._runs_here
+
+
+def _png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (32, 32), "gray").save(out, format="PNG")
+    return out.getvalue()
+
+
+def _reader(model: str) -> VLMClient:
+    reader = VLMClient(vlm_model=model, base_url="http://127.0.0.1:1/api/v1")
+    reader._vlm_catalog_checked = True
+    reader.client = MagicMock()
+    reader.client.chat_completions.return_value = {
+        "choices": [{"message": {"content": "APPLE"}}]
+    }
+    return reader
+
+
+# ── At the moment of sending ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("model", [CLOUD, ROUTER, DEFAULT_MODEL_NAME])
+def test_a_turn_with_no_gate_sends_as_before(model):
+    reader = _reader(model)
+    assert reader.extract_from_image(_png()) == "APPLE"
+    assert reader.client.chat_completions.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "model, who", [(CLOUD, "Fireworks AI"), (ROUTER, "can't place")]
+)
+def test_a_gated_turn_sends_nothing_off_the_pc(model, who):
+    reader = _reader(model)
+    with image_gate(ImageGate()), pytest.raises(ImageNotAllowedError, match=who):
+        reader.extract_from_image(_png())
+    reader.client.chat_completions.assert_not_called()
+
+
+def test_a_local_or_already_agreed_model_is_read():
+    for model, gate in [
+        (DEFAULT_MODEL_NAME, ImageGate()),
+        (CLOUD, ImageGate(CLOUD)),
+        (CLOUD, ImageGate(agreed=lambda m: m == CLOUD)),
+    ]:
+        with image_gate(gate):
+            assert _reader(model).extract_from_image(_png()) == "APPLE"
+
+
+def test_the_gate_reaches_a_thread_that_copies_the_context_and_ends_with_the_turn():
+    seen = []
+    with image_gate(ImageGate()):
+        ctx = contextvars.copy_context()
+        worker = threading.Thread(
+            target=lambda: ctx.run(lambda: seen.append(images_withheld_from(CLOUD)))
+        )
+        worker.start()
+        worker.join()
+    assert seen == ["Fireworks AI"]
+    assert images_withheld_from(CLOUD) is None
+
+
+def test_only_known_modules_build_image_messages():
+    """A new sender must pass the gate too: add it there, then here."""
+    root = Path(gate_mod.__file__).resolve().parents[1]
+    senders = {
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.py")
+        if re.search(r"[\"']image_url[\"']\s*:", p.read_text(encoding="utf-8"))
+    }
+    assert senders == {"llm/vlm_client.py", "installer/init_command.py"}
+
+
+_LOCAL = {"id": DEFAULT_MODEL_NAME, "recipe": "llamacpp"}
+
+
+@pytest.mark.parametrize(
+    "model, entries, asks",
+    [
+        (DEFAULT_MODEL_NAME, [_LOCAL], False),
+        ("my-own-vlm", [{"id": "user.my-own-vlm", "recipe": "llamacpp"}], False),
+        # A proxy such as LiteLLM lists names, not where they run.
+        (DEFAULT_MODEL_NAME, [{"id": DEFAULT_MODEL_NAME, "object": "model"}], True),
+        (DEFAULT_MODEL_NAME, [{**_LOCAL, "cloud_provider": "venice"}], True),
+        (DEFAULT_MODEL_NAME, [{**_LOCAL, "recipe": "collection.router"}], True),
+        (DEFAULT_MODEL_NAME, [], True),
+        (DEFAULT_MODEL_NAME, None, True),
+        (DEFAULT_MODEL_NAME, LemonadeClientError("connection refused"), True),
+    ],
+)
+def test_only_the_model_list_proves_a_model_runs_here(
+    monkeypatch, model, entries, asks
+):
+    """Not an address on this PC, nor an id GAIA declares."""
+    read = []
+
+    class _Server:
+        def __init__(self, base_url=None, **_kw):
+            read.append(base_url)
+
+        def list_models(self, show_all=False):
+            if isinstance(entries, Exception):
+                raise entries
+            return {"data": entries}
+
+    monkeypatch.setattr(gate_mod, "_runs_here", REAL_RUNS_HERE)
+    monkeypatch.setattr(lemonade_client, "LemonadeClient", _Server)
+    here = "http://127.0.0.1:4000/v1"
+    gate = ImageGate()
+    for _ in range(2):
+        assert (gate.withheld_from(model, here) is not None) is asks
+    assert set(read) == {here}, "the list of the server the image goes through"
+    if not asks:
+        assert len(read) == 1, "read once a turn"
+
+
+# ── The image tools ask ────────────────────────────────────────────────────
+
+
+class _Agent(VLMToolsMixin):
+    def __init__(self, console, reader):
+        self.console = console
+        self.vlm_model = reader.vlm_model
+        self.reader = reader
+
+    def _image_reader(self):
+        return self.reader
+
+
+class _Answers:
+    """A console with a person at it, who gives *answer*."""
+
+    asks_past_preapproval = True
+    answers_confirmations = True
+    background_mode = False
+
+    def __init__(self, answer, timed_out=False):
+        self.answer = answer
+        self.timed_out = timed_out
+        self.asked: list = []
+
+    def confirm_tool_execution(self, tool, args):
+        self.asked.append((tool, args))
+        return self.answer
+
+    def confirmation_timed_out(self, _tool):
+        return self.timed_out
+
+    def confirmation_unattended(self, _tool):
+        return False
+
+
+@pytest.fixture
+def picture(tmp_path):
+    path = tmp_path / "a.png"
+    path.write_bytes(_png())
+    return str(path)
+
+
+def test_a_yes_covers_that_model_for_the_rest_of_the_turn(picture):
+    console = _Answers(True)
+    agent = _Agent(console, _reader(CLOUD))
+    with image_gate(ImageGate()):
+        assert agent._answer_question_about_image(picture, "word?")["answer"] == "APPLE"
+        assert agent._analyze_image(picture)["status"] == "success"
+        assert len(console.asked) == 1
+        agent.reader = _reader(OTHER)
+        agent._analyze_image(picture)
+    assert len(console.asked) == 2, "another model is another question"
+    tool, args = console.asked[0]
+    assert tool == "send_image_to_cloud"
+    assert args[NEEDS_PERSON_ARG] is True
+    assert args[IMAGE_READER_ARG] == "Fireworks AI"
+    assert (args["path"], args["question"]) == (picture, "word?")
+    with image_gate(ImageGate()):
+        agent._analyze_image(picture)
+    assert len(console.asked) == 3, "the next turn asks again"
+
+
+@pytest.mark.parametrize(
+    "console, said",
+    [
+        (_Answers(False), "The user said no"),
+        (_Answers(False, timed_out=True), "Nobody allowed"),
+        (None, "Nobody allowed"),
+    ],
+)
+def test_without_a_yes_nothing_is_sent_and_it_is_asked_once(picture, console, said):
+    agent = _Agent(console, _reader(CLOUD))
+    with image_gate(ImageGate()):
+        results = [agent._analyze_image(picture) for _ in range(2)]
+    for result in results:
+        assert result["status"] == "error"
+        assert said in result["error"] and "Fireworks AI" in result["error"]
+    assert console is None or len(console.asked) == 1
+    agent.reader.client.chat_completions.assert_not_called()
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_stop_during_the_question_or_just_after_a_yes_sends_nothing(picture, answer):
+    class _Stops(_Answers):
+        def confirm_tool_execution(self, tool, args):
+            agent._cancel_event.set()
+            return super().confirm_tool_execution(tool, args)
+
+    agent = _Agent(_Stops(answer), _reader(CLOUD))
+    agent._cancel_event = threading.Event()
+    with image_gate(ImageGate()):
+        result = agent._analyze_image(picture)
+    assert result["status"] == "error" and "Stopped" in result["error"]
+    agent.reader.client.chat_completions.assert_not_called()
+
+
+@pytest.mark.parametrize("gate", [None, ImageGate(), ImageGate(CLOUD)])
+def test_no_question_with_no_gate_a_local_model_or_an_earlier_yes(picture, gate):
+    console = _Answers(False)
+    model = CLOUD if gate is None or CLOUD in gate._allowed else DEFAULT_MODEL_NAME
+    with image_gate(gate):
+        result = _Agent(console, _reader(model))._analyze_image(picture)
+    assert result["status"] == "success"
+    assert console.asked == []
+
+
+# ── Nothing but a person answers the card ──────────────────────────────────
+
+
+def _preapprove(handler):
+    handler.auto_approve_gated_tools = True
+
+
+def _full_access(handler):
+    # As the turn sets it: full access comes with pre-approval.
+    handler.auto_approve_gated_tools = True
+    handler.full_access = True
+
+
+def _auto(handler):
+    handler.auto_mode = True
+    handler.auto_reviewer = MagicMock()
+
+
+def _granted(handler):
+    handler.call_is_granted = lambda *_a, **_k: True
+
+
+@pytest.mark.parametrize("setting", [_preapprove, _full_access, _auto, _granted])
+def test_no_setting_answers_for_the_person(picture, setting):
+    handler = SSEOutputHandler()
+    handler.answers_confirmations = True
+    handler.confirm_timeout_seconds = 0.6
+    setting(handler)
+    agent = _Agent(handler, _reader(CLOUD))
+    with image_gate(ImageGate()):
+        result = agent._answer_question_about_image(picture, "word?")
+    assert "Nobody allowed" in result["error"]
+    agent.reader.client.chat_completions.assert_not_called()
+    events = []
+    while not handler.event_queue.empty():
+        events.append(handler.event_queue.get_nowait())
+    [card] = [e for e in events if e and e["type"] == "permission_request"]
+    assert card["summary"] == "Send this image to Fireworks AI?"
+    assert card["needs_person"] is True
+    assert "always_scope" not in card
+    assert IMAGE_READER_ARG not in card["args"]
+
+    [wire] = CanonicalTranslator(run_id="r", agent_id="gaia").translate(card)
+    assert wire["action"] == "send_image_to_cloud"
+    assert wire["summary"] == "Send this image to Fireworks AI?"
+    assert wire["needs_person"] is True and "always_scope" not in wire
+    assert wire["args"] == {"path": picture, "question": "word?"}
+    assert "Fireworks AI gets this image" in wire["prompt_context"]["risk_note"]
+
+
+def test_the_environment_switch_does_not_answer_it(picture, monkeypatch):
+    monkeypatch.setattr(
+        "gaia.agents.base.console.auto_approve_env_enabled", lambda: True
+    )
+    handler = SSEOutputHandler()
+    handler.answers_confirmations = True
+    handler.confirm_timeout_seconds = 0.6
+    agent = _Agent(handler, _reader(CLOUD))
+    with image_gate(ImageGate()):
+        assert "Nobody allowed" in agent._analyze_image(picture)["error"]
+    agent.reader.client.chat_completions.assert_not_called()
+
+
+# ── When a yes ends ────────────────────────────────────────────────────────
+
+
+def test_stop_ends_every_yes_but_not_reading_on_this_pc():
+    gate = ImageGate(CLOUD, agreed=lambda _m: True)
+    assert gate.withheld_from(CLOUD) is None
+    gate.end()
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    assert gate.withheld_from(DEFAULT_MODEL_NAME) is None
+    asked = []
+    assert "stopped" in gate.ask(CLOUD, asked.append)
+    assert asked == []
+
+
+@pytest.mark.parametrize("setting", ["vision_model", "last_model", "default_model"])
+@pytest.mark.parametrize(
+    "gate", [lambda: ImageGate(CLOUD), lambda: ImageGate(agreed=lambda m: m == CLOUD)]
+)
+def test_a_changed_reader_ends_a_yes_for_good(gate, setting):
+    gate = gate()
+    assert gate.withheld_from(CLOUD) is None
+    before = getattr(GaiaConfig.load(), setting)
+    GaiaConfig.save_keys({setting: OTHER})
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    GaiaConfig.save_keys({setting: before})
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+    assert gate.ask(CLOUD, lambda _who: True) is None
+    assert gate.withheld_from(CLOUD) is None
+
+
+def test_a_changed_chat_model_ends_a_yes():
+    chat = ["a"]
+    gate = ImageGate(CLOUD)
+    gate.follow(choice=lambda: chat[0], ended=lambda: False)
+    assert gate.withheld_from(CLOUD) is None
+    chat[0] = "b"
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"

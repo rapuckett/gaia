@@ -267,6 +267,9 @@ class RelayProfile:
     #: Contract version from which ``/query`` takes ``reply_style`` for voice
     #: turns. ``None`` means voice turns can't be relayed to this agent.
     min_reply_style_api_version: Optional[Tuple[int, int]] = None
+    #: Contract version from which ``/query`` takes ``image_consent`` for turns
+    #: started away from the PC. ``None`` means the agent can't ask about images.
+    min_image_consent_api_version: Optional[Tuple[int, int]] = None
     #: Shown in Agent info when the installed agent can't list its tools.
     tools_upgrade_message: str = ""
     #: Contract version from which ``DELETE /sessions/{id}`` ends a session and
@@ -599,6 +602,8 @@ GAIA_PROFILE = RelayProfile(
     min_reasoning_api_version=(2, 22),
     # 2.34 added /query's reply_style field.
     min_reply_style_api_version=(2, 34),
+    # 2.36 added /query's image_consent field.
+    min_image_consent_api_version=(2, 36),
     # 2.21 added /query's final.context.
     min_context_api_version=(2, 21),
     context_upgrade_message=(
@@ -807,6 +812,15 @@ def reply_style_supported(profile: RelayProfile, api_version: Optional[str]) -> 
     Same evidence rule as :func:`api_version_supported`: no version, no claim.
     """
     floor = profile.min_reply_style_api_version
+    return floor is not None and _meets(api_version, floor)
+
+
+def image_consent_supported(profile: RelayProfile, api_version: Optional[str]) -> bool:
+    """True when *api_version* takes ``/query``'s ``image_consent`` field.
+
+    Same evidence rule as :func:`api_version_supported`: no version, no claim.
+    """
+    floor = profile.min_image_consent_api_version
     return floor is not None and _meets(api_version, floor)
 
 

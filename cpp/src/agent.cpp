@@ -4290,6 +4290,30 @@ void Agent::settleModelPlace(const AgentConfig& cfg) {
     lookupServerModel(cfg);  // cached once found; a server that could not say is asked again next turn
 }
 
+bool Agent::listedLocal(const AgentConfig& cfg) {
+    if (cfg.modelId.empty() || namesBuiltInCloud(cfg.modelId) || !cloudServerName(cfg.baseUrl).empty()) return false;
+    const auto info = lookupServerModel(cfg);
+    if (!info || info->cloud) return false;
+    if (info->listedLocal) return *info->listedLocal;
+    // Not listed under that exact id: Lemonade may list it with or without "user.".
+    bool here = false;
+    try {
+        const json catalog = lemonade_.listModels(true);
+        for (const json& model : catalog.at("data")) {
+            if (!modelIdsMatch(model.value("id", ""), cfg.modelId)) continue;
+            if (!model.value("cloud_provider", "").empty() || !isLocalRecipe(model.value("recipe", ""))) return false;
+            here = true;
+        }
+    } catch (const std::exception& e) {
+        if (cfg.debug) {
+            std::cerr << "[agent] no readable model list at " << redactUrlCredentials(cfg.baseUrl) << ": " << e.what()
+                      << "\n";
+        }
+        return false;
+    }
+    return here;
+}
+
 int Agent::hostedContextWindow(const AgentConfig& cfg) {
     const std::string key = cfg.baseUrl + "\n" + cfg.modelId;
     std::optional<int> listed;
