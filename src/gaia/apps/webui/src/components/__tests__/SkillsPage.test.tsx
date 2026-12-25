@@ -48,14 +48,14 @@ describe('SkillsPage', () => {
     it('lets you read a description that is cut off', async () => {
         const full = 'Run a short personal check-in. Use when the user says good morning.';
         mockedApi.listSkills.mockResolvedValue({ skills: [skill('check-in', full)], invalid: {} });
-        const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(80);
-        const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(36);
+        const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(80);
+        const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(36);
         render(<SkillsPage onUseSkill={vi.fn()} />);
         const row = (await screen.findByText('check-in')).closest('li')!;
         const more = within(row).getByRole('button', { name: 'Show more' });
         expect(more).toHaveAttribute('aria-expanded', 'false');
         fireEvent.click(more);
-        expect(within(row).getByText(full).parentElement).toHaveClass('is-open');
+        expect(within(row).getByText(full)).toHaveClass('is-open');
         expect(within(row).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
         scroll.mockRestore();
         client.mockRestore();
