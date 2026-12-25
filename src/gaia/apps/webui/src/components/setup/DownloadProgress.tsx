@@ -15,6 +15,7 @@ import {
 } from './downloadModel';
 import { usePageVisible } from './motion';
 import { CopyPre } from './CopyPre';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 export { downloadsActive, logAddsDetail, sortedModels };
 
@@ -52,6 +53,8 @@ function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume,
     const logId = useId();
     const [showLog, setShowLog] = useState(false);
     const [key, setKey] = useState('');
+    const keyId = useId();
+    const needs = useFormNeeds();
     const refused = askKey && m.error_kind === 'refused';
     const lines = m.log ?? [];
     const onDisk = m.state === 'ready' || m.state === 'unchecked';
@@ -133,10 +136,15 @@ function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume,
                                 placeholder={t.bare('setup.fail.adminKey')}
                                 aria-label={t.bare('setup.fail.adminKey')}
                                 disabled={busy}
+                                id={keyId}
+                                {...needProps(keyId, needs.line(keyId, !key.trim()))}
                             />
                         )}
                         {onRetry && (
-                            <button type="button" className="btn-primary" disabled={busy || (refused && !key.trim())} onClick={() => (refused ? onRetry(m.id, m.error_kind, key.trim()) : onRetry(m.id, m.error_kind))} aria-describedby={errId} aria-busy={rowBusy || undefined}>
+                            <button type="button" className="btn-primary" disabled={busy} aria-disabled={(refused && !key.trim()) || undefined} onClick={() => {
+                                if (!refused) { onRetry(m.id, m.error_kind); return; }
+                                if (needs.check([{ id: keyId, missing: !key.trim(), message: t('formNeed.adminKey') }])) onRetry(m.id, m.error_kind, key.trim());
+                            }} aria-describedby={errId} aria-busy={rowBusy || undefined}>
                                 {rowBusy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />} {t('setup.progress.retry')}
                             </button>
                         )}
@@ -147,6 +155,7 @@ function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume,
                         )}
                     </div>
                     )}
+                    {refused && !retryLater && onRetry && <NeedLine id={keyId} message={needs.line(keyId, !key.trim())} />}
                 </div>
             )}
             {m.state === 'cancelled' && onResume && (
