@@ -29,7 +29,8 @@ jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
 }));
 jest.mock('@/features/chat/ChatScreen', () => {
-    const { Text } = jest.requireActual('react-native');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Text } = require('react-native');
     return { ChatScreen: ({ sessionId }: { sessionId: string }) => <Text>{`chat:${sessionId}`}</Text> };
 });
 
