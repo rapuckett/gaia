@@ -1065,10 +1065,7 @@
         inset-inline-start: -0.5px;
         inset-block: 14px;
     }
-    /* Room for the 44 px row under the bubble, so it covers nothing of the next message. */
-    .msg-user .msg-inner { margin-block-end: 44px; }
     .msg-user .msg-actions { bottom: -44px; }
-    .msg-user .msg-busy-hint-slot { margin-block-start: 0; }
     .file-path-link { position: relative; }
     .file-path-link::after {
         content: '';
@@ -1081,4 +1078,7 @@
 /* With no hover to reveal them, every message shows its actions. */
 @media (max-width: 480px) and (hover: none) {
     .msg-actions { opacity: 1; }
+    /* Always shown, so the 44 px row gets its own room under the bubble and covers nothing of the next message. */
+    .msg-user .msg-inner { margin-block-end: 44px; }
+    .msg-user .msg-busy-hint-slot { margin-block-start: 0; }
 }
