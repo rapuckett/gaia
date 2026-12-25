@@ -92,7 +92,9 @@ func isolatedDaemonEnv(t *testing.T, src string) []string {
 	gaiaHome := filepath.Join(root, ".gaia")
 	isolated := map[string]string{
 		"HOME":              root,
+		"USERPROFILE":       root,
 		"GAIA_HOME":         gaiaHome,
+		"GAIA_CONFIG_DIR":   gaiaHome,
 		daemon.EnvHome:      filepath.Join(gaiaHome, "host"),
 		"GAIA_LOG_FILE":     filepath.Join(gaiaHome, "gaia.log"),
 		"LEMONADE_BASE_URL": "http://127.0.0.1:9",

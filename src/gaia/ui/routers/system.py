@@ -33,6 +33,7 @@ from gaia.llm.lemonade_client import (
     runs_on_npu,
 )
 from gaia.llm.lemonade_manager import gpu_display_info, gpu_names
+from gaia.llm.model_origin import model_place as recorded_place
 from gaia.llm.model_server_info import entry_ctx_size
 from gaia.tls import client_ssl_context
 
@@ -965,8 +966,13 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
                                         _target, m.get("size")
                                     )
                                     break
-                            # Model not found in catalog → treat as not downloaded
-                            if expected_missing and status.model_downloaded is None:
+                            # Not in the catalog → not downloaded, unless it may
+                            # be a cloud model whose provider is gone.
+                            if (
+                                expected_missing
+                                and status.model_downloaded is None
+                                and recorded_place(_target)
+                            ):
                                 status.model_downloaded = False
                             _probe_ok("catalog")
                     except probe_errors as exc:

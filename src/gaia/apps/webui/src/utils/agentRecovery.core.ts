@@ -3,6 +3,8 @@
 
 /** When a failed chat reply may offer the agent's two fixes. Pure, so the phone app can import it. */
 
+import { DISK_FULL } from './diskFull.core';
+
 export const FLAGSHIP_FAST = 'gaiacpp';
 
 /** True while the Fast and light agent is the chosen flagship. */
@@ -11,7 +13,7 @@ export function isFastAgent(flagship: string | null | undefined): boolean {
 }
 
 /** Failure causes (`done.failure`) that are not the agent's doing. */
-const NOT_THE_AGENTS_FAULT = new Set(['model_server_down', 'model_unavailable', 'reply_cut']);
+const NOT_THE_AGENTS_FAULT = new Set(['model_server_down', 'model_unavailable', 'reply_cut', DISK_FULL]);
 
 /** The agent itself failed: not the model server or the model, whose own fixes switching agents wouldn't replace. */
 export function agentsFault(msg: { failed?: boolean; failure?: string }): boolean {

@@ -135,11 +135,12 @@ GAIA_API std::string skillUnavailableReason(const std::string& skillName,
 
 /// The system-prompt block naming what the user may ask for that gaiacpp can't do: the
 /// Full-featured-only features on any model, and `notOffered`, the parts this model isn't
-/// offered. A transcription model or a connected mail tool takes its line out; `picturesOff`
-/// and `helpersOff` say those are turned off for any model.
+/// offered. A transcription model, a connected mail tool or the browser pane's tools take
+/// their line out; `picturesOff` and `helpersOff` say those are turned off for any model.
 GAIA_API std::string unavailableFeaturesPrompt(const std::string& modelId,
                                                const std::vector<std::string>& notOffered,
                                                bool canTranscribe = false, bool hasMailTools = false,
-                                               bool picturesOff = false, bool helpersOff = false);
+                                               bool picturesOff = false, bool helpersOff = false,
+                                               bool hasBrowserPane = false);
 
 } // namespace gaia

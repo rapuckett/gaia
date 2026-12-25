@@ -13,9 +13,15 @@ describe("the demo's cloud prices", () => {
     it("are GAIA's own list prices, every one it offers, with the day they were checked", () => {
         const pricing = read('pricing.py');
         const table = /^RATES:[^=]*= \{\n([\s\S]*?)^\}/m.exec(pricing)![1]!;
+        const retired = read('retired_models.py');
+        const gone = new Set([
+            ...[...retired.matchAll(/^ {4}"fireworks\.([^"]+)":/gm)].map(([, name]) => name),
+            ...[.../WITHDRAWN_FIREWORKS_MODELS = frozenset\(\s*\{([^}]*)\}/.exec(retired)![1]!.matchAll(/"([^"]+)"/g)].map(([, name]) => name),
+        ]);
+        const ranked = read('recommended_models.py');
         const cards = [...table.matchAll(/^ {4}"([^"]+)": \(([\d.]+), ([\d.]+), ([\d.]+)\)/gm)]
-            // As offered_models() in fireworks_known_models.py: a dated snapshot is priced but no longer offered.
-            .filter(([, name]) => !/-\d{4}$/.test(name!))
+            // As offered_models() in fireworks_known_models.py: not retired or withdrawn, and a dated snapshot only when recommended.
+            .filter(([, name]) => !gone.has(name!) && (ranked.includes(`"fireworks.${name}"`) || !/-\d{4}$/.test(name!)))
             .map(([, name, ...rates]) => [name, ...rates.map(Number)]);
         expect(cards.length).toBeGreaterThan(3);
         const { models, source } = cloudPrices('fireworks');
