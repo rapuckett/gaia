@@ -1675,7 +1675,7 @@ export function MemoryDashboard() {
                                         </div>
                                         <div className="mem-inline-form-row">
                                             <label htmlFor={`${formUid}-sensitive`}>{t('mem.form.sensitive')}</label>
-                                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
+                                            <label className="mem-inline-form-check" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
                                                 <input id={`${formUid}-sensitive`} type="checkbox" checked={formData.sensitive}
                                                     onChange={e => setFormData(prev => ({ ...prev, sensitive: e.target.checked }))} />
                                                 {t('mem.form.sensitiveHint')}

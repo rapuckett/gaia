@@ -16,6 +16,7 @@ import { AGENT_OPTIONS as OPTIONS, AGENT_WHY as WHY, agentInstalled, agentNeedsD
 import { formatBytes } from './format';
 import './setup.css';
 import { Presence } from '../motion';
+import { TapReason, useTapReason } from '../TapReason';
 
 export type { AgentPick };
 
@@ -99,6 +100,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const [saveError, setSaveError] = useState<Param | null>(null);
     const [busy, setBusy] = useState<BusyChat[]>([]);
     const [saving, setSaving] = useState(false);
+    const waitReason = useTapReason();
     const [open, setOpen] = useState(false);
     const mounted = useRef(true);
 
@@ -165,7 +167,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
 
     const choose = (id: FlagshipAgent) => {
         const p = program(id);
-        if (!listing || !p || disabled || off(p)) return;
+        if (!listing || !p || off(p)) return;
+        if (disabled || (inSettings && (saving || downloading))) { waitReason.show(t('tapReason.waitForStep')); return; }
         // Setup saves nothing here: Continue gets the agent and saves it before setup's own test runs.
         if (!inSettings) {
             onPending?.(id === listing.current ? null : { id, download: !installed(p), current: listing.current, sizeBytes: p.size_bytes });
@@ -281,6 +284,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                             );
                         })}
                     </RadioGroup>
+                    <TapReason message={waitReason.reason?.message ?? null} />
                     {inSettings && otherRuns && !saving && (
                         <p className="agent-choice-why" role="status">
                             {t('settings.agent.runningOther', { running: listing.running ?? '', current: listing.current })}
