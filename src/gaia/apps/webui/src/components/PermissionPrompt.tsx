@@ -837,7 +837,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {anyArgs && <ArgRows rows={otherRows} cut={cut} />}
                     {added.realPath && (
                         <p className="perm-card-detail" data-testid="perm-real-path">
-                            <MarkedText text={t('mobileApp.approval.realPath')} /> <code dir="ltr"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                            <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
                         </p>
                     )}
                     {addedSite && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}

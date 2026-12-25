@@ -11741,13 +11741,13 @@ for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['a
 }
 
 // The PC resolved the path the call gave and it leads elsewhere: the card says where, on a line of its own.
-for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar', 1440, 900], ['ar', 390, 844]] as const) {
-    test(`a file card says where its path really leads (${locale} ${width}, dark)`, async ({ page }, info) => {
+for (const [locale, width, height, theme] of [['en', 1440, 900, 'dark'], ['en', 390, 844, 'dark'], ['en', 390, 844, 'light'], ['ar', 1440, 900, 'dark'], ['ar', 390, 844, 'dark'], ['ar', 390, 844, 'light']] as const) {
+    test(`a file card says where its path really leads (${locale} ${width}, ${theme})`, async ({ page }, info) => {
         const given = '/Users/you/Documents/tide-notes.md';
         const real = '/Volumes/Harbour/shared/2026/tide-notes.md';
         const call = { file_path: given, content: 'High water 06:12\nLow water 12:31\n' };
         await page.setViewportSize({ width, height });
-        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'write_file', tool_label: 'writing file', args: { ...call, _resolved_file_path: real }, call_args: call }), 'dark');
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, { tool: 'write_file', tool_label: 'writing file', args: { ...call, _resolved_file_path: real }, call_args: call }), theme);
         await page.locator('textarea').first().fill('Go ahead');
         await page.keyboard.press('Enter');
         const line = page.getByTestId('perm-real-path');
@@ -11760,8 +11760,44 @@ for (const [locale, width, height] of [['en', 1440, 900], ['en', 390, 844], ['ar
             return { inside: own.top >= head.top && own.bottom <= head.bottom + 1, clipped: el.scrollWidth > el.clientWidth + 1 };
         });
         expect(at, 'in view before Allow, and whole').toEqual({ inside: true, clipped: false });
+        const look = await line.evaluate((el, claimed) => {
+            const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+            const rgb = (color: string) => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = color;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data];
+            };
+            const light = (color: number[]) => {
+                const [r, g, b] = color.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+            };
+            let behind: Element | null = el;
+            while (behind && rgb(getComputedStyle(behind).backgroundColor)[3] !== 255) behind = behind.parentElement;
+            const back = light(rgb(behind ? getComputedStyle(behind).backgroundColor : '#fff'));
+            const ratio = (part: Element) => {
+                const own = light(rgb(getComputedStyle(part).color));
+                return Math.max(own, back) / Math.min(own, back);
+            };
+            const style = (part: Element) => {
+                const { color, fontFamily, fontSize, fontWeight, opacity } = getComputedStyle(part);
+                return { color, fontFamily, fontSize, fontWeight, opacity };
+            };
+            const label = el.querySelector('.perm-card-real')!;
+            const amber = document.createElement('i');
+            amber.style.color = 'var(--accent-yellow)';
+            el.append(amber);
+            const token = getComputedStyle(amber).color;
+            amber.remove();
+            const first = [...el.closest('.perm-card')!.querySelectorAll('.perm-card-detail > code')].find((code) => code.textContent === claimed)!;
+            return { claimed: style(first), real: style(el.querySelector('code')!), label: getComputedStyle(label).color, token, ratios: [label, ...label.querySelectorAll('.i18n-gloss')].map(ratio) };
+        }, given);
+        expect(look.real, 'the real path looks like the one the call gave').toEqual(look.claimed);
+        expect(look.label).toBe(look.token);
+        expect(look.label).not.toBe(look.real.color);
+        for (const ratio of look.ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
         const shots = process.env.GAIA_VISUAL_SHOTS;
-        await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/real-path-${locale}-${width}.png` : info.outputPath(`real-path-${locale}-${width}.png`) });
+        await page.locator('.perm-card').screenshot({ path: shots ? `${shots}/real-path-${locale}-${width}-${theme}.png` : info.outputPath(`real-path-${locale}-${width}-${theme}.png`) });
     });
 }
 

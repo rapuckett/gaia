@@ -1085,7 +1085,9 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {lead === 'others' && detailText ? <Lead own>{detailText}</Lead> : part('detail', detailText)}
             {realPath ? (
                 <Stack gap="xs">
-                    {caption(t('mobileApp.approval.realPath'))}
+                    <Text role="caption" tone="warning" maxScale={NOTE_MAX_SCALE}>
+                        {t('mobileApp.approval.realPath')}
+                    </Text>
                     {pathLine(realPath, 'perm-real-path')}
                 </Stack>
             ) : null}

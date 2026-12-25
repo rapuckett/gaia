@@ -68,6 +68,11 @@
     overflow-wrap: anywhere;
 }
 
+/* Only the words are marked: the path reads like the one it corrects. */
+.perm-card-real {
+    color: var(--accent-yellow);
+}
+
 .perm-card code {
     font-family: var(--font-mono);
     font-size: 12.5px;
