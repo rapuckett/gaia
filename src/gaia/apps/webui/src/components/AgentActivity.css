@@ -240,8 +240,10 @@
     margin-block-start: calc((1lh - 13px) / 2);
 }
 .flow-warning > span {
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-width: 0;
+    /* An English line in an Arabic chat still starts at the chat's start edge. */
+    text-align: match-parent;
 }
 .flow-warning > span:dir(rtl) {
     /* The same 29 em measure, at the notice's own smaller size. */
