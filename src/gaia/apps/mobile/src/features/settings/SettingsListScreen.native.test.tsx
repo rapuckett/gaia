@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { Platform, TextInput } from 'react-native';
 
 import { fakeHardwareKeyboard } from '@/test-support/fakeHardwareKeyboard';
+import { useLocaleStore } from '@/state/locale';
 import { ThemeProvider } from '@/ui';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
@@ -54,6 +55,19 @@ async function show(initialSection: SectionId = first) {
         expect(screen.getByText('Permissions').props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
         await fireEvent.changeText(screen.getByTestId('settings-search'), 'permissions');
         expect(screen.getAllByText('Permissions')[0]!.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+    });
+
+    it('draws a long German name with places to break, and says and finds the plain one', async () => {
+        await act(() => useLocaleStore.getState().setLocale('de'));
+        await show();
+        expect(row('notifications')).toHaveTextContent('Be\u00ADnach\u00ADrich\u00ADti\u00ADgun\u00ADgen');
+        for (const [id, name] of [['notifications', 'Benachrichtigungen'], ['permissions', 'Berechtigungen']] as const) {
+            expect(row(id).props.accessibilityLabel).toBe(name);
+            await fireEvent.changeText(screen.getByTestId('settings-search'), name);
+            expect(screen.getByTestId(`settings-hit-settings.section.${id}`).props.accessibilityLabel).toBe(name);
+            await fireEvent.changeText(screen.getByTestId('settings-search'), '');
+        }
+        await act(() => useLocaleStore.getState().setLocale(null));
     });
 });
 

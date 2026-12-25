@@ -10,6 +10,7 @@ import { COMPACT_HEIGHT } from '@/platform/layout';
 import { inDemo, useDemoStore, useInDemo } from '@/state/demo';
 import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme, VScrollFade } from '@/ui';
 import { X } from '@/ui/icons';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { LeaveDemoSheet } from './DemoPill';
 import { useLeaveDemo } from './useLeaveDemo';
@@ -51,7 +52,7 @@ function Intro({ room, onHeight }: DemoIntroProps) {
     const { reduced, duration, easing } = useMotion();
     // Large text fills a tall window as a small one would, and the message box needs its room.
     const { height, fontScale } = useWindowDimensions();
-    const short = height / Math.max(1, fontScale) < COMPACT_HEIGHT;
+    const short = height / Math.min(TITLE_MAX_FONT_SCALE, Math.max(1, fontScale)) < COMPACT_HEIGHT;
     const seen = useDemoStore((s) => s.introSeen);
     const leave = useLeaveDemo();
     const [confirming, setConfirming] = useState(false);
@@ -92,13 +93,13 @@ function Intro({ room, onHeight }: DemoIntroProps) {
                                     <Row wrap>
                                         {/* A short window's one line sits beside the link; a narrow one's two need the space themselves. */}
                                         <View style={{ maxWidth: '100%', marginEnd: space.md, paddingVertical: short ? space.sm : 0 }}>
-                                            <Text role="label" tone="secondary">
+                                            <Text role="label" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE}>
                                                 {t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}
                                             </Text>
                                         </View>
                                         <View style={{ maxWidth: '100%' }}>
                                             <Pressable onPress={() => (useDemoStore.getState().changed ? setConfirming(true) : leave(true))} testID="demo-intro-pair">
-                                                <Text role="label" weight="semibold" tone="accent">
+                                                <Text role="label" weight="semibold" tone="accent" maxScale={TITLE_MAX_FONT_SCALE}>
                                                     {t('mobileApp.demo.pair')}
                                                 </Text>
                                             </Pressable>
