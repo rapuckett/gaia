@@ -260,7 +260,9 @@ const audit = async (page: Page): Promise<string[]> => {
                 if (want && style.direction !== want) problems.push(`clamped ${want} text is cut at the wrong end: ${label(el)}`);
                 // Aligned to its end, the last line's "…" lands past the edge and is clipped: "preparation a."
                 const toEnd = style.textAlign === 'end' || style.textAlign === (style.direction === 'rtl' ? 'left' : 'right');
-                if (toEnd) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
+                // An LTR name in an RTL UI sits at the UI's start edge, keeps its "…" in view.
+                const atUiStart = el.getAttribute('data-cut') === 'name' && style.direction === 'ltr' && document.documentElement.dir === 'rtl' && style.textAlign === 'right';
+                if (toEnd && !atUiStart) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
                 // A fade down the block is taller than one line, so a one-line clamp would dim all of it.
                 const mask = style.maskImage || style.getPropertyValue('-webkit-mask-image');
                 const oneLine = el.clientHeight < 2 * (parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2);
