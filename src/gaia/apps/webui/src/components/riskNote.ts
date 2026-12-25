@@ -2,7 +2,35 @@
 // SPDX-License-Identifier: MIT
 
 import { ref, type MessageKey, type Param } from '../i18n/registry';
+import { tEn } from '../i18n/translator';
 import type { Translate } from '../i18n/useT';
+
+/** GAIA's notes that always read the same. The English text is the one the PC sends, so a note is known by it. */
+const FIXED_NOTES: readonly MessageKey[] = [
+    'prompt.codeRisk',
+    'prompt.note.changes',
+    'prompt.note.anyCode',
+    'prompt.note.uninspectable',
+    'prompt.note.push',
+    'prompt.note.credential',
+    'prompt.note.screens',
+    'prompt.note.clipboardRead',
+    'prompt.note.clipboardWrite',
+    'prompt.note.windows',
+    'prompt.note.ownBrowser',
+    'prompt.note.docsTool',
+    'prompt.note.unreadElement',
+    'prompt.note.hiddenSaved',
+    'prompt.note.outsideNew',
+    'prompt.note.outsideExisting',
+];
+
+let fixedNotes: Map<string, MessageKey> | null = null;
+
+function fixedNote(note: string): MessageKey | undefined {
+    fixedNotes ??= new Map(FIXED_NOTES.map((key) => [tEn(key), key]));
+    return fixedNotes.get(note.trim());
+}
 
 /** Fast and light's note on a shell command it can't check (cpp `shellApprovalNote`). */
 const UNCHECKED = /^GAIA can't check where this command reads or writes: (.+)\. It can reach files outside the folders this chat may use(, and GAIA can't tell whether it goes online)?\.$/s;
@@ -35,15 +63,16 @@ function reason(text: string): Param | null {
 }
 
 /**
- * An approval card's risk note in the UI's language. Fast and light writes its
- * note on an unchecked command in English; the ones it words the same way every
- * time are translated, with a reason the UI doesn't know left out outside English.
- * Any other note is shown as the agent wrote it. `mark` wraps the addresses of a
+ * An approval card's risk note in the UI's language: GAIA's fixed notes, matched
+ * whole, and Fast and light's note on an unchecked command, with a reason the UI
+ * doesn't know left out outside English. Any other note is shown as the agent wrote it. `mark` wraps the addresses of a
  * forwarding note, which the card then shows as marked text (`isForwardedNote`).
  */
 export function riskNoteText(note: string, t: Translate, mark: (s: string) => string = (s) => s): string {
     const forwarded = FORWARDED.exec(note.trim());
     if (forwarded) return t('prompt.forwarded', { address: mark(forwarded[1]), site: mark(forwarded[2]) });
+    const fixed = fixedNote(note);
+    if (fixed) return t(fixed);
     const match = UNCHECKED.exec(note.trim());
     if (!match) return note;
     const online = !!match[2];
@@ -51,4 +80,11 @@ export function riskNoteText(note: string, t: Translate, mark: (s: string) => st
     if (why) return t(online ? 'prompt.unchecked.offline' : 'prompt.unchecked', { why });
     if (t.locale === 'en') return note;
     return t(online ? 'prompt.unchecked.plainOffline' : 'prompt.unchecked.plain');
+}
+
+/** A tool's summary, with the fixed note GAIA ends it with taken off and put in the UI's language. */
+export function splitSummaryNote(summary: string, t: Translate): { text: string; note: string } {
+    const at = summary.lastIndexOf('\n');
+    const fixed = at > 0 ? fixedNote(summary.slice(at + 1)) : undefined;
+    return fixed ? { text: summary.slice(0, at), note: t(fixed) } : { text: summary, note: '' };
 }

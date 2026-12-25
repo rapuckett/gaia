@@ -6557,8 +6557,8 @@ for (const locale of ['ar', 'en'] as const) {
 }
 
 /** Text left in English in the Arabic UI, outside names, numbers and the English gloss. */
-const leftoverEnglish = (root: Page) =>
-    root.locator('.setup').evaluate((setup) => {
+const leftoverEnglish = (root: Page, within = '.setup') =>
+    root.locator(within).evaluate((setup) => {
         const left: string[] = [];
         const walker = document.createTreeWalker(setup, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -6568,7 +6568,8 @@ const leftoverEnglish = (root: Page) =>
             // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
             const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
-            if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
+            // What a tool sends stays as sent.
+            if (parent.closest('.i18n-gloss, pre, code, .setup-result-error, .perm-card-box')) continue;
             if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
         }
@@ -10652,7 +10653,7 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
     'custom-lines': { request: { tool: 'post_notice', args: { board: 'harbour-office', text: 'High water 06:12\nLow water 12:40\nboard: north-pier', pinned: true } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
     'wrong-type': { request: { tool: 'write_file', args: { file_path: '/Users/ada/projects/tides.md', content: ['High water 06:12', 'Low water 12:40'] } }, title: /Save this file\?|هل تريد حفظ هذا الملف/ },
     'connector-write': { request: { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args: { path: 'harbour/tides.md', content: '# Tides\n\nHigh water 06:12\nLow water 12:40\n', overwrite: true } }, title: /Let GAIA use Team Notes\?|هل تسمح لـ GAIA/ },
-    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code, with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
 for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
@@ -12303,7 +12304,7 @@ for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['a
         await page.setViewportSize({ width: 1280, height: 720 });
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'run_shell_command', tool_label: 'running a shell command', confirm_id: 'c-long',
-            args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code with your permissions.' } : {}) },
+            args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code, with your permissions.' } : {}) },
         }]);
         await open(page, `#${ANSWER_SESSION}`, locale);
         await page.locator('textarea').first().fill('build the workbook');
@@ -12686,6 +12687,21 @@ for (const [name, { request, subject }] of Object.entries(ASKED_CARDS)) {
             }
         });
     }
+}
+
+const SPOKEN_CARDS: Record<string, Record<string, unknown>> = {
+    ...Object.fromEntries(Object.entries(SMALL_CARDS).map(([name, { request }]) => [name, request])),
+    ...Object.fromEntries(Object.entries(APPROVAL_TITLES).map(([name, { request }]) => [`title ${name}`, request])),
+    'command that runs code': { tool: 'run_shell_command', tool_label: 'Running a command', always_scope: 'python3', args: { command: 'python3 build.py', working_directory: '/Users/ada/projects', _risk_note: 'Can run any code, with your permissions.' } },
+    'command as a summary': { tool: 'run_shell_command', tool_label: 'Running a command', summary: 'git push\nin /Users/ada/projects\nSends your commits to the remote repository.' },
+    edit: { tool: 'edit_file', tool_label: 'editing file', args: { file_path: '/Users/ada/projects/tides.md', old_content: 'High water 06:12', new_content: 'High water 06:20', _risk_note: "This file is already there, outside this chat's folders. Allowing it once covers only this change." } },
+};
+
+for (const [name, request] of Object.entries(SPOKEN_CARDS)) {
+    test(`an approval's own words are in the UI's language, ${name} (ar, dark)`, async ({ page }) => {
+        await openSmallCard(page, request, 'ar', 390, 844);
+        expect(await leftoverEnglish(page, '.perm-card')).toEqual([]);
+    });
 }
 
 test('a card that changes its layout makes its answers wait again, and Tab follows what is seen (en, dark)', async ({ page }) => {

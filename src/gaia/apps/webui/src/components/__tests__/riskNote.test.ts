@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { riskNoteText } from '../riskNote';
+import { riskNoteText, splitSummaryNote } from '../riskNote';
 
 const en = translator('en');
 const ar = translator('ar');
@@ -41,6 +41,22 @@ describe('riskNoteText', () => {
     });
 
     it("shows any other agent's note as written", () => {
-        expect(riskNoteText('Sends your commits to the remote repository.', ar)).toBe('Sends your commits to the remote repository.');
+        expect(riskNoteText('Publishes the site.', ar)).toBe('Publishes the site.');
+    });
+
+    it('puts a fixed note in the UI language only when it is the whole note', () => {
+        const fixed = 'Can run any code, with your permissions.';
+        expect(stripIsolates(riskNoteText(fixed, ar))).toBe(`يمكنه تشغيل أي برنامج بصلاحياتك. (${fixed})`);
+        for (const other of [`${fixed} Reads or changes files outside this project: /etc/hosts.`, `Really: ${fixed}`, 'Can run any code with your permissions.', fixed.toLowerCase()]) {
+            expect(riskNoteText(other, ar)).toBe(other);
+        }
+    });
+
+    it('takes a fixed note off the end of a summary, and nothing else', () => {
+        const note = 'Captures everything on your screens, on every monitor.';
+        expect(splitSummaryNote(`Take a screenshot?\n${note}`, ar)).toEqual({ text: 'Take a screenshot?', note: riskNoteText(note, ar) });
+        for (const summary of [note, `Take a screenshot? ${note}`, `${note}\nTake a screenshot?`]) {
+            expect(splitSummaryNote(summary, ar)).toEqual({ text: summary, note: '' });
+        }
     });
 });

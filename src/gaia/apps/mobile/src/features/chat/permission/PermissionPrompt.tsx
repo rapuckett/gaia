@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
+import { isForwardedNote, riskNoteText, splitSummaryNote } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -1015,7 +1015,11 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) warnings.push({ key: 'relayed', text: shownNote(relayed.note), pc: true });
+    if (relayed?.note) {
+        const written = shownNote(relayed.note);
+        const said = riskNoteText(written, t);
+        warnings.push(said === written ? { key: 'relayed', text: written, pc: true } : { key: 'relayed', text: said });
+    }
     if (calendarUnseen) warnings.push({ key: 'calendar-unseen', testID: 'perm-calendar-unseen', text: calendarUnseen });
     if (changeUnseen || (asked && asked.files.length > 1 && askedFilesUnseen(asked))) {
         warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
@@ -1225,7 +1229,16 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {eachSeen ? <SeenRows rows={rest} /> : rest.length ? listed(rest, 'perm-other-args') : null}
         </ArgsBox>
     );
-    const summaryText = !summaryAlone ? null : exactCaption(shownExact(facts.summaryListed ? visibleBlankRuns(summaryAlone) : summaryAlone));
+    const summaryParts = facts.summaryListed ? { text: visibleBlankRuns(summaryAlone), note: '' } : splitSummaryNote(summaryAlone, t);
+    const summaryLine = !summaryAlone ? null : exactCaption(shownExact(summaryParts.text));
+    const summaryText = !summaryParts.note ? summaryLine : (
+        <Stack gap="xs">
+            {summaryLine}
+            <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID="perm-summary-note">
+                {summaryParts.note}
+            </Text>
+        </Stack>
+    );
     const summaryLead = summaryText && names ? <Lead row whole>{summaryText}</Lead> : summaryText;
     return (
         <Stack gap="sm">

@@ -81,7 +81,7 @@ import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePrevi
 import { changeArgs } from '../utils/permissionChange.core';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, riskNoteText } from './riskNote';
+import { isForwardedNote, riskNoteText, splitSummaryNote } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
 
@@ -642,6 +642,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
     // A connector's relayed summary is its arguments in one line.
     const summaryBoxed = summaryOnly && summaryIsArgs(notification);
+    const summaryParts = splitSummaryNote(summaryText, t);
     const oddBlanks = (text: string) => visibleBlankRuns(text) !== text;
     const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value) || oddBlanks(value)) || [command, decoded].some(unseenCommand)
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
@@ -997,13 +998,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
         </>
     );
-    const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>;
+    const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{riskNoteText(relayed.note, t)}</bdi></p>;
     const factBlock = (
         <>
             {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
             {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
             {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-            {summaryOnly && !summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
+            {summaryOnly && !summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryParts.text, true)} /></bdi></p>}
+            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-detail" role="note"><bdi>{summaryParts.note}</bdi></p>}
         </>
     );
     const consentLine = freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>;
