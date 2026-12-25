@@ -986,7 +986,9 @@ describeNative('what the full-screen page has shown', () => {
         const ALLOW = 48;
         const ALWAYS = 112;
         const END = 16;
-        const limit = PINNED + ALWAYS + END;
+        // Both at once, with the 8 points above each.
+        const ANSWERS = 8 + ALLOW + 8 + ALWAYS;
+        const limit = PINNED + ANSWERS + END;
 
         it.each([limit - 60, limit - 2, limit, limit + 2, limit + 200])('on a page %i points tall', async (region) => {
             await mount(prompt({ tool: 'run_shell_command', toolArgs: { command: COMMAND }, alwaysScope: 'run_shell_command:echo' }), { maxHeight: 300 });
@@ -996,7 +998,7 @@ describeNative('what the full-screen page has shown', () => {
             await still();
             await at('perm-modal-scroll', region);
             const answers = { 'perm-page-answer-once': ALLOW, 'perm-page-answer-always': ALWAYS };
-            const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices ? PINNED : 0);
+            const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices.includes(1) ? PINNED : 0);
             const switches = new Set<number>();
             for (let i = 0; i < 4; i++) {
                 await at('perm-modal-pinned', PINNED);
@@ -1006,7 +1008,11 @@ describeNative('what the full-screen page has shown', () => {
             }
             expect(switches.size).toBeLessThanOrEqual(2);
             // At the end of the page, with the last answer resting on its bottom padding.
-            for (const height of Object.values(answers)) expect(region - pinned() - END).toBeGreaterThanOrEqual(height);
+            if (pinned()) expect(region - PINNED - END).toBeGreaterThanOrEqual(ANSWERS);
+            // Where they can't all show, the answer for this time stops at the top of the page.
+            expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices.at(-1)).toBe(3);
+            expect(within(screen.getByTestId('perm-allow'), 'perm-page-once')).toBe(true);
+            expect(within(screen.getByTestId('perm-always'), 'perm-page-once')).toBe(false);
             expect(pinned() > 0).toBe(region >= limit - 1);
             // Whichever way it settles, the preview can be read and Allow turns on.
             await lay({ head: 24, region, pinned: PINNED }, { view: 86, content: 600, command: 0 });

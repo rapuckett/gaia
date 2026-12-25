@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -1177,8 +1177,11 @@ function ApprovalPage({
     head,
     pinned,
     least,
-    tallestAnswer,
+    answersHeight,
     children,
+    once,
+    lasting,
+    foot,
     bar,
     onRelayout,
     onPreviewShows,
@@ -1189,8 +1192,13 @@ function ApprovalPage({
     pinned: ((room: number) => ReactNode) | null;
     /** The least height `pinned` takes when it has more to show. */
     least: number;
-    tallestAnswer: number;
+    /** What `once` and all under it take. */
+    answersHeight: number;
     children: ReactNode;
+    /** The answer for this time only: with `lasting` under it, it stops at the page's top instead of leaving. */
+    once: ReactNode;
+    lasting: ReactNode;
+    foot: ReactNode;
     bar: ReactNode;
     onRelayout(): void;
     /** Told whether the whole preview is in the part of the page that shows. */
@@ -1204,8 +1212,8 @@ function ApprovalPage({
     const [boxPart] = useState(boxPartStore);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    // Under the pinned box each answer must be able to show whole, with the page's end below it.
-    const answerRoom = Math.max(DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE), tallestAnswer) + space.lg;
+    // Under the pinned box every answer must be able to show at once, with the page's end below them.
+    const answerRoom = Math.max(DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE), answersHeight) + space.lg;
     const room = region - answerRoom - 2 * space.md;
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
     const pins = room >= least || pinnedHeight + answerRoom <= region + 1;
@@ -1233,6 +1241,7 @@ function ApprovalPage({
         return () => clearTimeout(timer);
     }, []);
     const sides = space.gutter + Math.max(insets.left, insets.right);
+    const sticky = [...(pinned && pins ? [1] : []), ...(lasting ? [3] : [])];
     return (
         <View
             style={{ flex: 1, backgroundColor: colors.bgPrimary }}
@@ -1248,7 +1257,7 @@ function ApprovalPage({
                 style={{ flex: 1, marginTop: insets.top }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
-                stickyHeaderIndices={pinned && pins ? [1] : undefined}
+                stickyHeaderIndices={sticky.length ? sticky : undefined}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
                     laidOut({ region: e.nativeEvent.layout.height });
@@ -1281,7 +1290,17 @@ function ApprovalPage({
                 >
                     <BoxPartContext.Provider value={boxPart}>{pinned?.(room)}</BoxPartContext.Provider>
                 </View>
-                <View onLayout={onRelayout}>{children}</View>
+                <View onLayout={onRelayout} style={{ paddingBottom: space.xs }}>{children}</View>
+                {/* A lasting answer never shows without it. */}
+                <View onLayout={onRelayout} style={{ paddingTop: space.sm, backgroundColor: colors.bgPrimary }} testID="perm-page-once">
+                    {once}
+                </View>
+                <View onLayout={onRelayout} style={{ paddingTop: space.sm }}>
+                    <Stack gap="md">
+                        {lasting}
+                        {foot}
+                    </Stack>
+                </View>
             </ScrollView>
             <View
                 onLayout={onRelayout}
@@ -1379,7 +1398,8 @@ export function PermissionPrompt({
     // Early taps: the line under the answers says why until the card arms, and long enough to be read. The taps are never kept.
     const [early, setEarly] = useState<{ deny: boolean; taps: number } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
-    const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
+    const pageOnceRef = useRef<ComponentRef<typeof View>>(null);
+    const pageLastingRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
     const earlyOver = early !== null && (early.deny ? arm.denyReady : arm.ready);
     useEffect(() => {
@@ -1892,6 +1912,18 @@ export function PermissionPrompt({
         </Row>
     );
 
+    const pageAnswer = (choice: PermissionChoice, ref: Ref<ComponentRef<typeof View>>) => (
+        <View
+            ref={ref}
+            onLayout={(e) => {
+                const h = Math.ceil(e.nativeEvent.layout.height);
+                setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
+            }}
+            testID={`perm-page-answer-${choice}`}
+        >
+            {answerButton(choice, { full: true, wrap: true })}
+        </View>
+    );
     // The page's box holds everything Allow waits for, so scrolling the page alone reaches it.
     const least = Math.max(previewSizes.min, needed);
     if (page) {
@@ -1913,7 +1945,10 @@ export function PermissionPrompt({
                         {/* Its details sheet draws over the page, not behind the modal. */}
                         <SheetScope id={pageScope}>
                             <ApprovalPage
-                                onRelayout={() => arm.buttonsLaidOut('page', pageButtonsRef)}
+                                onRelayout={() => {
+                                    arm.buttonsLaidOut('page', pageOnceRef);
+                                    if (pageLastingRef.current) arm.buttonsLaidOut('lasting', pageLastingRef);
+                                }}
                                 onPreviewShows={onPreviewShows}
                                 onEscape={focusDeny}
                                 bar={
@@ -1928,7 +1963,10 @@ export function PermissionPrompt({
                                     </Stack>
                                 }
                                 least={least}
-                                tallestAnswer={Math.max(0, ...choices.map((c) => (c === 'deny' ? 0 : (pageAnswers[c] ?? 0))))}
+                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + (pageAnswers[c] ?? 0)), 2 * space.sm + errorRoom)}
+                                once={choices.includes('once') ? pageAnswer('once', pageOnceRef) : null}
+                                lasting={choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
+                                foot={failure(true)}
                                 pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
@@ -1955,23 +1993,6 @@ export function PermissionPrompt({
                                     <DetailsButton {...guarded(() => setSheetOpen(true))} />
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
-                                    <View ref={pageButtonsRef}>
-                                        <Stack gap="sm">
-                                            {choices.filter((c) => c !== 'deny').map((choice) => (
-                                                <View
-                                                    key={choice}
-                                                    onLayout={(e) => {
-                                                        const h = Math.ceil(e.nativeEvent.layout.height);
-                                                        setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
-                                                    }}
-                                                    testID={`perm-page-answer-${choice}`}
-                                                >
-                                                    {answerButton(choice, { full: true, wrap: true })}
-                                                </View>
-                                            ))}
-                                        </Stack>
-                                    </View>
-                                    {failure()}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}
