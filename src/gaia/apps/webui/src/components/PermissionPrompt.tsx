@@ -614,7 +614,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const recipients = exactText || calendar ? [] : recipientArgs(args).filter(([key]) => key !== field.key);
     const change = asked ? null : fileChange(notification.tool, args);
     const added = addedByGaia(notification);
-    const site = field.key === '_site' ? '' : added.site;
+    const addedSite = field.key === '_site' ? '' : added.site;
     const shownKeys = new Set([
         field.key,
         ...added.keys,
@@ -638,7 +638,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
-        || [args.path, folder, added.realPath, site, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || [args.path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
 
 
     // Take focus from the composer so its Enter can't land on a button here.
@@ -840,7 +840,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <MarkedText text={t('mobileApp.approval.realPath')} /> <code dir="ltr"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
                         </p>
                     )}
-                    {site && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(site)} /></code></p>}
+                    {addedSite && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
