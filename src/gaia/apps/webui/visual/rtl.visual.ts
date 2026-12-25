@@ -19288,7 +19288,7 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(page.locator('.fb-entry-name .split-name-tail').first()).toBeInViewport({ ratio: 0.99 });
         // The cut is the single "…" (text-overflow: ellipsis), never three dots typed into the name.
         expect(await page.locator('.fb-entry-name').evaluateAll((els) => els.map((el) => el.textContent?.includes('...')))).not.toContain(true);
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/file-browser-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
