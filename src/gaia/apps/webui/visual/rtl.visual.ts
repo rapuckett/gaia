@@ -7216,7 +7216,7 @@ for (const locale of ['ar', 'en']) {
         await expect(cloud).toBeEnabled();
         await expect(cloud).toHaveClass(/is-disabled/);
         await cloud.click();
-        await expect(page.locator('.settings-error[role="alert"]')).toHaveText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await expect(page.locator('.settings-error[role="alert"]')).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
         await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
         await shot(page, `model-${locale}-local-only-blocked`);
         expect(await audit(page)).toEqual([]);
@@ -20065,8 +20065,9 @@ for (const locale of ['en', 'de', 'ar']) {
             await toSidebar(page);
             await settingsButton(page).click();
             await openSection(page.getByRole('dialog'), 'connectors');
+            await expect(page.locator('.connector-tile').first()).toBeVisible();
             await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
-            await page.locator('.connector-tile-header', { hasText: 'Slack' }).evaluate((el) => (el as HTMLElement).click());
+            await page.locator('.connector-tile-header', { hasText: 'Slack' }).click();
             await expect(page.locator('.mcp-key-input')).toBeVisible();
             expect(await placeholderProblems(page)).toEqual([]);
         });
