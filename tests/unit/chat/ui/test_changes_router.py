@@ -74,6 +74,24 @@ def test_conflict_is_409_with_the_files_named(client, session_id, tmp_path):
     assert target.read_bytes() == b"old"
 
 
+def test_an_unsafe_record_is_409_with_its_own_status(
+    client, session_id, tmp_path, monkeypatch
+):
+    target = tmp_path / "doc.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+
+    def refuse(*args, **kwargs):
+        raise fs.UnsafeRecord("Undo won't touch it. Nothing was changed.")
+
+    monkeypatch.setattr(fs, "restore_turn", refuse)
+    resp = client.post(f"/api/sessions/{session_id}/changes/{turn}/undo", json={})
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert detail["status"] == "undo_unsafe_record"
+    assert detail["message"] == "GAIA can't undo this safely, so it changed nothing."
+    assert target.read_bytes() == b"new"
+
+
 def test_unknown_session_and_turn(client, session_id):
     assert client.get("/api/sessions/missing/changes").status_code == 404
     resp = client.get(f"/api/sessions/{session_id}/changes/nope/diff")
@@ -259,7 +277,8 @@ def test_a_phone_cannot_undo_files_outside_the_chats_folders(
     detail = resp.json()["detail"]
     assert detail["status"] == "undo_outside_folders"
     assert detail["message"] == (
-        "Some of these files are outside this chat's folders. Finish this on your PC."
+        "Some of these files are outside this chat's folders, so you can only undo "
+        "these changes on your PC."
     )
     assert detail["restored"] == [] and detail["removed"] == []
     assert inside.read_bytes() == b"new" and outside.read_bytes() == b"new"
@@ -280,7 +299,7 @@ def test_a_phone_cannot_undo_over_later_changes(client, phone, session_id, docs,
     assert resp.status_code == 403, resp.text
     detail = resp.json()["detail"]
     assert detail["status"] == "undo_force_on_pc"
-    assert detail["message"] == "Finish this on your PC."
+    assert detail["message"] == "Undoing over later changes only works on your PC."
     assert target.read_bytes() == b"typed later"
 
 

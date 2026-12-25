@@ -34,6 +34,18 @@ describe('locale registry', () => {
         }
     });
 
+    it('reads the undone-turn count in the form Arabic agrees with', () => {
+        const key = 'settings.devices.change.turnUndone.other' as MessageKey;
+        const at = (n: number) => ar(key, { n });
+        expect(at(0)).toContain('لا ملفات');
+        expect(at(1)).toContain('ملف واحد');
+        expect(at(2)).toContain('ملفان');
+        expect(at(5)).toContain('5 ملفات');
+        expect(at(12)).toContain('12 ملفًا');
+        expect(stripIsolates(translate('en', key, { n: 1 }))).toBe('Undid a turn (1 file)');
+        expect(stripIsolates(translate('en', key, { n: 3 }))).toBe('Undid a turn (3 files)');
+    });
+
     it('registers each code once, with metadata Settings can list', () => {
         const codes = LOCALES.map((l) => l.meta.code);
         expect(new Set(codes).size).toBe(codes.length);
