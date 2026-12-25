@@ -16,6 +16,7 @@ import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/Harness
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { carryCursorTo } from '@/features/composer/keepKeyboard';
 import { useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
 import { useKeyboardUp } from '@/features/chat/header/useKeyboardUp';
@@ -216,12 +217,12 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // The chat is made and its screen is coming: this page stays as it is until that shows.
     const opened = state.open !== null;
     // What the footer may take, and the parts of it that never shrink.
-    const [footerSpace, setFooterSpace] = useState({ room: 0, footer: 0, undo: 0, lede: 0, greeting: 0 });
+    const [footerSpace, setFooterSpace] = useState({ room: 0, footer: 0, undo: 0, lede: 0, greeting: 0, notices: 0 });
     const spaceIs = (part: keyof typeof footerSpace, height: number) => setFooterSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // The greeting shows whole or not at all once the keyboard or the waiting cards take its room.
     const keyboardUp = useKeyboardUp();
     const crowded = footerSpace.room > 0 && (keyboardUp || showsCards(queue.held));
-    const fit = crowded ? greetingFit({ body: footerSpace.room - footerSpace.footer, text: footerSpace.greeting, top: space.xl }) : 'all';
+    const fit = crowded ? greetingFit({ body: footerSpace.room - footerSpace.footer, text: footerSpace.greeting, top: space.xl + (footerSpace.notices > 0 ? footerSpace.notices + space.lg : 0) }) : 'all';
     const current = useMemo(() => ({ held: queue.held, isPrivate: makePrivate, internet, mode }), [queue.held, makePrivate, internet, mode]);
     const [shown, setShown] = useState(current);
     if (!opened && shown !== current) setShown(current);
@@ -379,6 +380,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     useEffect(() => {
         if (!state.open) return undefined;
         const stop = onLeft?.(settled);
+        carryCursorTo(state.open);
         onOpen(state.open);
         if (!stop) settled();
         return stop;
@@ -529,8 +531,11 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
             }
         >
             <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
-                {onPhone ? null : <HarnessNotice />}
-                {onPhone ? null : <FeaturesChangedNotice />}
+                {/* Measured with nothing in it too, when it must not add a gap of its own. */}
+                <View onLayout={(e) => spaceIs('notices', e.nativeEvent.layout.height)} style={{ gap: space.lg, marginBottom: footerSpace.notices > 0 ? 0 : -space.lg }} testID="new-chat-notices">
+                    {onPhone ? null : <HarnessNotice />}
+                    {onPhone ? null : <FeaturesChangedNotice />}
+                </View>
                 {!state.sending && (
                     <AnimatedRows>
                         <GreetingRoom gone={fit === 'none'}>

@@ -49,7 +49,7 @@ export interface ChatAlertSpec {
 
 /** The banner the chat-alert feed raises, in the viewer's language: the catalog's headline, with the chat's own title as the body. */
 export const chatAlertBanner = (spec: ChatAlertSpec, t: Translate): ChatAlertBanner => {
-    if (spec.event === 'notSent') return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: t('queue.notSentBare'), message: spec.title };
+    if (spec.event === 'notSent') return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: t('mobileApp.banner.notSentIn', { chat: spec.title }) };
     const { title: headline, body } = alertText(spec.event, { title: spec.title, last_run_status: spec.status } as Session, t);
     return { sessionId: 's-chat', event: spec.event, tone: spec.tone, title: headline, message: body };
 };
