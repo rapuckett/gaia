@@ -1712,7 +1712,7 @@ def test_model_status_tracks_cloud_and_local_switches(lemonade_http):
             True,
             "cloud",
         ),
-        # Lemonade's catalog doesn't list it, so nothing proves it runs here.
+        # No catalog read has placed it yet, and a ping never reads one.
         (
             "custom.gemma",
             {"recipe": "llamacpp", "downloaded": True},
@@ -1742,15 +1742,53 @@ def test_model_status_uses_live_catalog(
     assert lemonade_http == []
 
 
+def test_model_status_reads_the_place_settled_once_per_model(monkeypatch, stub_lemonade):
+    """The catalog is read once per model; every later ping reads that answer."""
+    reads = []
+
+    def runs_here(model_id):
+        reads.append(model_id)
+        return True
+
+    monkeypatch.setattr(stdio, "runs_on_this_pc", runs_here)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+
+    assert stdio._model_state_event(agent)["model_place"] == "unknown"
+    assert reads == [], "a ping must not read the catalog"
+    stdio._settle_model_place(agent)
+    stdio._settle_model_place(agent)
+    assert reads == ["someones-model"]
+    assert stdio._model_state_event(agent)["model_place"] == "local"
+    assert reads == ["someones-model"]
+
+
+def test_an_unreadable_catalog_is_asked_again(monkeypatch, stub_lemonade):
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    calls = []
+
+    def unreadable(model_id):
+        calls.append(model_id)
+        raise LemonadeClientError("catalog down")
+
+    monkeypatch.setattr(stdio, "runs_on_this_pc", unreadable)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+    stdio._settle_model_place(agent)
+    stdio._settle_model_place(agent)
+    assert len(calls) == 2
+    assert stdio._model_state_event(agent)["model_place"] == "unknown"
+
+
 def test_model_status_says_unknown_when_nothing_proves_the_place(
     monkeypatch, stub_lemonade
 ):
     """A model neither cloud nor proven local is never reported as local."""
-    from gaia.llm import inference_location
-
-    monkeypatch.setattr(inference_location, "runs_on_this_pc", lambda model: False)
+    monkeypatch.setattr(stdio, "runs_on_this_pc", lambda model: False)
     agent = _ModelSwitchAgent()
     agent.chat.config.model = "someones-model"
+    stdio._settle_model_place(agent)
 
     event = stdio._model_state_event(agent)
 

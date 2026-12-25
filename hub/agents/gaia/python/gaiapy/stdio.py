@@ -94,7 +94,11 @@ from gaia.agents.base.model_switch import (  # noqa: F401
     switch_concrete_model,
 )
 from gaia.home import gaia_home
-from gaia.llm.inference_location import resolve_inference_location
+from gaia.llm.inference_location import (
+    declared_on_this_pc,
+    resolve_inference_location,
+    runs_on_this_pc,
+)
 from gaia.llm.lemonade_client import (
     LemonadeClient,
     cloud_model_provider,
@@ -658,6 +662,52 @@ def _model_display_name(model_id: str, is_claude: bool) -> str:
 #: ``InferenceLocation.place`` as the status ping spells it; the TUI says "Local" only for ``local``.
 _WIRE_PLACE = {"this_pc": "local", "cloud": "cloud", "unknown": "unknown"}
 
+#: Whether a model runs on this PC, read from Lemonade's catalog once per
+#: ``(model, base URL)`` by :func:`_settle_model_place`.
+_PROVEN_LOCAL: Dict[tuple, bool] = {}
+
+
+def _place_key(agent: Any, model_id: str) -> tuple:
+    return (model_id, getattr(agent.chat.config, "base_url", None) or "")
+
+
+def _settle_model_place(agent: Any) -> None:
+    """Read the catalog once for the chat model, so pings can say where it runs.
+
+    A catalog that can't be read is not cached: the next startup or switch asks again.
+    """
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    model_id = agent.chat.effective_model
+    key = _place_key(agent, model_id)
+    if agent.chat.config.use_claude or key in _PROVEN_LOCAL:
+        return
+    try:
+        _PROVEN_LOCAL[key] = runs_on_this_pc(model_id)
+    except (LemonadeClientError, HybridConfigError) as exc:
+        logger.warning("Can't tell where %s runs: %s", model_id, exc)
+
+
+def _cached_proven_local(agent: Any) -> Callable[[str], bool]:
+    """Proof of local from what is known now; never reads the catalog."""
+
+    def proven(model_id: str) -> bool:
+        cached = _PROVEN_LOCAL.get(_place_key(agent, model_id))
+        return cached if cached is not None else declared_on_this_pc(model_id)
+
+    return proven
+
+
+def _location(agent: Any, *, use_claude: bool):
+    lookup = getattr(getattr(agent.chat, "llm_client", None), "cloud_model_provider", None)
+    return resolve_inference_location(
+        agent.chat.effective_model,
+        use_claude=use_claude,
+        cloud_provider_lookup=lookup if callable(lookup) else None,
+        proven_local=_cached_proven_local(agent),
+    )
+
 
 def _model_state_event(agent: Any) -> Dict[str, Any]:
     """Canonical ``status`` ping naming the model actually resolved for chat.
@@ -676,12 +726,7 @@ def _model_state_event(agent: Any) -> Dict[str, Any]:
     chat = agent.chat
     is_claude = bool(chat.config.use_claude)
     model_id = chat.effective_model
-    lookup = getattr(getattr(chat, "llm_client", None), "cloud_model_provider", None)
-    location = resolve_inference_location(
-        model_id,
-        use_claude=is_claude,
-        cloud_provider_lookup=lookup if callable(lookup) else None,
-    )
+    location = _location(agent, use_claude=is_claude)
     event = {
         "type": "status",
         "message": "",
@@ -1086,6 +1131,7 @@ def run_model_command(agent: Any, query: str, out) -> None:
         return
 
     logger.info("switched model to %s (%s)", arg, display)
+    _settle_model_place(agent)
     _write(_model_state_event(agent), out)
     router = getattr(agent, "hybrid_router", None)
     if router is not None:
@@ -1099,17 +1145,9 @@ def run_model_command(agent: Any, query: str, out) -> None:
             out,
         )
         return
-    # Pass the live client's classifier, as the system prompt does — the id
-    # prefix knows only two providers, so a runtime-discovered one would be
-    # called local here while the prompt calls it cloud.
-    lookup = getattr(
-        getattr(agent.chat, "llm_client", None), "cloud_model_provider", None
-    )
-    location = resolve_inference_location(
-        agent.chat.effective_model,
-        use_claude=bool(agent._use_claude),
-        cloud_provider_lookup=lookup if callable(lookup) else None,
-    )
+    # The live client's classifier, as the system prompt uses: the id prefix
+    # knows only two providers.
+    location = _location(agent, use_claude=bool(agent._use_claude))
     name = display if location.provider == "claude" else location.model_name
     _write(
         {
@@ -2147,6 +2185,7 @@ def main(argv: Optional[list] = None) -> int:
             },
             out,
         )
+    _settle_model_place(agent)
     if not _write_if_wire_alive(_model_state_event(agent), out):
         # Model load is the longest window the parent has to leave in, and it
         # is gone — there is nobody left to serve.
