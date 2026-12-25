@@ -86,7 +86,12 @@ describe('the form a lost model opens', () => {
         expect(within(card).getByLabelText('Name')).toHaveValue('Nimbus');
         expect(within(card).getByLabelText('API address')).toHaveValue('');
         expect(within(card).getByLabelText('API key')).toHaveValue('');
-        expect(within(card).getByRole('button', { name: /Add and connect/ })).toBeDisabled();
+        // The button stays live and names what is missing, as every Settings form does.
+        fireEvent.click(within(card).getByRole('button', { name: /Add and connect/ }));
+        expect(within(card).getByText(/Type the provider's API address, like/)).toBeInTheDocument();
+        expect(within(card).getByText('Paste your Nimbus API key.')).toBeInTheDocument();
+        expect(within(card).queryByText('Type a name for this provider.')).toBeNull();
+        expect(mockedProviders.addProvider).not.toHaveBeenCalled();
     });
 
     it('reopens after another tab, and Add provider itself starts blank', async () => {
