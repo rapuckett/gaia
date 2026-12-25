@@ -178,7 +178,47 @@ describeNative('the approval card shows what will run beside its answers', () =>
         await mount(prompt({ tool: 'frob_run', toolArgs: { name: 'tidy', script: 'make clean', depth: 3 } }), { maxHeight: 560 });
         const shown = screen.getByText(/make clean/);
         expect(within(shown, 'perm-preview')).toBe(true);
-        expect(screen.getByText(/"depth": 3/)).toBeTruthy();
+        expect(screen.getByText(/depth: 3/)).toBeTruthy();
+    });
+
+    it('and shows each argument of an unknown tool on its own line, a text of several lines barred', async () => {
+        await mount(prompt({ tool: 'mcp_job', toolArgs: { note: 'ok\ntarget: staging', target: 'prod', force: null } }), { maxHeight: 560 });
+        for (const line of ['note:', '\u2502 ok', '\u2502 target: staging', 'target: prod', 'force: null']) expect(screen.getByText(line)).toBeTruthy();
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+    });
+
+    it("and tells an argument called like one of the card's own labels from the label", async () => {
+        await mount(prompt({ tool: 'mcp_notes_save', mcpServer: 'notes', mcpServerLabel: 'Team Notes', mcpTool: 'save', toolArgs: { Tool: 'read_page', From: 'GAIA' } }), { maxHeight: 560 });
+        const font = (node: Node) => StyleSheet.flatten(node.props.style).fontFamily;
+        const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+        for (const [label, line] of [['Tool', 'Tool: read_page'], ['From', 'From: GAIA']]) {
+            expect(font(screen.getByText(label))).not.toBe(mono);
+            expect(font(screen.getByText(line))).toBe(mono);
+        }
+        // Each listed line also opens with the mark the card's own rows don't have.
+        const marks = (id: string) => queriesWithin(screen.getByTestId(id)).queryAllByText('\u2066\u203A\u2069', { includeHiddenElements: true }).length;
+        expect(marks('perm-other-args')).toBe(2);
+        expect(marks('perm-tool-rows')).toBe(0);
+    });
+
+    it('and shows a main argument of the wrong type', async () => {
+        await mount(prompt({ tool: 'write_file', toolArgs: { file_path: 'a.sh', content: ['make'] } }), { maxHeight: 560 });
+        expect(screen.getByTestId('perm-other-args')).toBeTruthy();
+        expect(screen.getByText(/"make"/)).toBeTruthy();
+    });
+
+    it('and shows what a write saves, whatever other names the call carries', async () => {
+        await mount(prompt({ tool: 'write_file', toolArgs: { file_path: 'a.sh', content: 'saved text', old_content: 'before', new_content: 'after' } }), { maxHeight: 560 });
+        expect(screen.getByText('saved text')).toBeTruthy();
+        expect(screen.queryByText('-before')).toBeNull();
+        expect(screen.getByText(/^old_content: before/)).toBeTruthy();
+    });
+
+    it('and shows the address a browser call opens, with any other argument named beside it', async () => {
+        await mount(prompt({ tool: 'browser_open', toolArgs: { url: 'https://example.com/a', command: 'git status' } }), { maxHeight: 560 });
+        expect(screen.getByText('https://example.com/a')).toBeTruthy();
+        expect(screen.queryByText('git status')).toBeNull();
+        expect(screen.getByText('command: git status')).toBeTruthy();
     });
 
     it('and keeps both ends of a long file, with the count left out, and the whole of it a tap away', async () => {
@@ -262,7 +302,7 @@ describeNative('the approval card shows direction marks as codes', () => {
     const codeOf = (char: string) => `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
 
     it.each(MARKS)('in code: %j', async (char) => {
-        await mount(prompt({ tool: 'execute_python_file', toolArgs: { code: `a = 1${char}\n\tb = 2` } }), { maxHeight: 560 });
+        await mount(prompt({ tool: 'run_python', toolArgs: { code: `a = 1${char}\n\tb = 2` } }), { maxHeight: 560 });
         expect(screen.getByText(`a = 1${codeOf(char)}`)).toBeTruthy();
         expect(screen.getByText('\tb = 2')).toBeTruthy();
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
@@ -270,10 +310,10 @@ describeNative('the approval card shows direction marks as codes', () => {
 
     it('in code, though an emoji keeps the marks it is drawn with', async () => {
         const family = '\u{1F468}\u200d\u{1F469}\u{1F3FD}\u200d\u{1F467}';
-        await mount(prompt({ tool: 'execute_python_file', toolArgs: { code: `say("${family} \u2764\ufe0f")` } }), { maxHeight: 560 });
+        await mount(prompt({ tool: 'run_python', toolArgs: { code: `say("${family} \u2764\ufe0f")` } }), { maxHeight: 560 });
         expect(screen.getByText(`say("${family} \u2764\ufe0f")`)).toBeTruthy();
         expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
-        await screen.rerender(<Card p={prompt({ tool: 'execute_python_file', toolArgs: { code: 'o\u200ds = x\ufe0f' } })} maxHeight={560} />);
+        await screen.rerender(<Card p={prompt({ tool: 'run_python', toolArgs: { code: 'o\u200ds = x\ufe0f' } })} maxHeight={560} />);
         expect(screen.getByText('o[U+200D]s = x[U+FE0F]')).toBeTruthy();
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
     });
@@ -296,6 +336,8 @@ describeNative('the approval card shows a direction mark outside prose as a code
     const codeOf = (char: string) => `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
     const places: [string, (text: string) => GaiaNotification][] = [
         ["an unknown tool's argument", (text) => prompt({ tool: 'mcp_job', toolArgs: { note: text } })],
+        ["the name of an unknown tool's argument", (text) => prompt({ tool: 'mcp_job', toolArgs: { [text]: 1, note: 'x' } })],
+        ["a line of an unknown tool's text", (text) => prompt({ tool: 'mcp_job', toolArgs: { note: `one\n${text}\nthree` } })],
         ["a name in an unknown tool's arguments", (text) => prompt({ tool: 'mcp_job', toolArgs: { size: 1, target: text } })],
         ['a search', (text) => prompt({ tool: 'web_search', toolArgs: { query: text } })],
         ['the exact text of something other than an email', (text) => prompt({ tool: 'send_note', toolArgs: { _exact_text: text } })],
@@ -1298,7 +1340,7 @@ describeNative('where a line of a command or code starts', () => {
         await mount(shell(`one${char}two`), { maxHeight: 560 });
         expect(marks()).toBe(1);
         expect(screen.getByText(`one${code}two`)).toBeTruthy();
-        await screen.rerender(<Card p={prompt({ tool: 'execute_python_file', toolArgs: { code: `three${char}four` } })} maxHeight={560} />);
+        await screen.rerender(<Card p={prompt({ tool: 'run_python', toolArgs: { code: `three${char}four` } })} maxHeight={560} />);
         expect(marks()).toBe(1);
         expect(screen.getByText(`three${code}four`)).toBeTruthy();
     });
@@ -1315,7 +1357,7 @@ describeNative('where a line of a command or code starts', () => {
     it("is marked in an automation's command and drawn the same in the details sheet", async () => {
         await mount(prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1d', check: 'one --a\ntwo' } }), { maxHeight: 560 });
         expect(marks()).toBe(2);
-        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'execute_python_file', toolArgs: { code: 'x = 1 --1' } })} maxHeight={420} />);
+        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'run_python', toolArgs: { code: 'x = 1 --1' } })} maxHeight={420} />);
         await layout('perm-head', 24);
         await layout('perm-answers', 230);
         await previewHolds(60);

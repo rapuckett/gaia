@@ -70,6 +70,7 @@ from gaia.agents.base.command_facts import (
     read_command,
 )
 from gaia.agents.base.person_approval import visible_strict
+from gaia.agents.base.verification import NOT_EXECUTED
 from gaia.agents.base.write_safety import (
     has_hidden_part,
     is_too_broad_folder,
@@ -323,6 +324,25 @@ PROMPT_ONLY_ARGS = frozenset(
         SITE_ARG,
     }
 )
+
+
+def reserved_args_refusal(tool_name: str, tool_args: Any) -> Optional[Dict[str, Any]]:
+    """The result for a call that passes a prompt-only name, or None to go on."""
+    reserved = sorted(
+        PROMPT_ONLY_ARGS.intersection(tool_args if isinstance(tool_args, dict) else ())
+    )
+    if not reserved:
+        return None
+    return {
+        **NOT_EXECUTED,
+        "status": "error",
+        "error_type": "invalid_arguments",
+        "error": (
+            f"Unexpected argument(s) for {tool_name}: {', '.join(reserved)}. "
+            "Call the tool again without them."
+        ),
+    }
+
 
 #: Arguments that name one file, folder, address or id: on an approval card,
 #: every character that doesn't show or joins letters reads as its code.
@@ -1098,4 +1118,5 @@ __all__ = [
     "mcp_tool_identity",
     "pane_tool_name",
     "path_argument",
+    "reserved_args_refusal",
 ]

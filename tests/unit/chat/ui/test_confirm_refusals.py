@@ -16,7 +16,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from gaia.agents.base.call_risk import SCRIPT_ARG, script_cut
+from gaia.agents.base.call_risk import RERUN_QUESTION_ARG, SCRIPT_ARG, script_cut
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.database import ChatDatabase
 from gaia.ui.routers.chat import APPROVAL_NEEDS_ID, REQUEST_CUT_SHORT
@@ -403,3 +403,18 @@ class TestAGrantDoesNotCoverACutScript:
         whole = {"file_path": "ok.py", SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 0}}
         assert handler.confirm_tool_execution("execute_python_file", whole, 0.3)
         assert handler.event_queue.empty()
+
+
+def test_asking_leaves_the_callers_arguments_as_they_were():
+    handler = SSEOutputHandler()
+    handler.confirm_timeout_seconds = 0.1
+    args = {"command": "git fetch", RERUN_QUESTION_ARG: "Run it again?"}
+
+    handler.confirm_tool_execution("run_shell_command", args)
+
+    assert args == {"command": "git fetch", RERUN_QUESTION_ARG: "Run it again?"}
+    asked = handler.event_queue.get_nowait()
+    while asked["type"] != "permission_request":
+        asked = handler.event_queue.get_nowait()
+    assert asked["rerun_question"] == "Run it again?"
+    assert RERUN_QUESTION_ARG not in asked["args"]

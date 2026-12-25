@@ -24,14 +24,18 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
+import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
     CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
+    argRows,
     argsText,
+    type ArgRow,
     CODE_TOOLS,
+    callCode,
+    callCommand,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
     MAIL_ADDRESS_FIELDS,
@@ -59,8 +63,10 @@ import {
     splitCommandSummary,
     splitMailHeader,
     unlistedToolName,
+    unshownArgs,
     recipientArgs,
     summarizeField,
+    takesAnyArgs,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
 import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
@@ -70,6 +76,7 @@ import { MarkedText, markLtr } from './MarkedText';
 import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
 import { ChangePreview, fileChange } from './PermissionChangePreview';
+import { changeArgs } from '../utils/permissionChange.core';
 import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
@@ -192,6 +199,24 @@ function UnknownToolRow({ name }: { name: string }) {
     );
 }
 
+/** A value longer than this gets a box that scrolls and counts, so it doesn't push the others off the card. */
+const LONG_VALUE_CHARS = 500;
+
+/** Arguments one to a row, whole: a value sits beside its name, so no text in one reads as another. */
+function ArgRows({ rows, cut }: { rows: ArgRow[]; cut: boolean }) {
+    if (!rows.length) return null;
+    return (
+        <dl className="perm-card-facts perm-card-listed" data-testid="perm-other-args">
+            {rows.map(({ key, text }) => (
+                <Fragment key={key}>
+                    <dt><LtrValue text={key} /></dt>
+                    <dd>{text.includes('\n') || text.length > LONG_VALUE_CHARS ? <RunnableText text={text} cut={cut} /> : <code dir="ltr"><IsolatedRuns text={text} /></code>}</dd>
+                </Fragment>
+            ))}
+        </dl>
+    );
+}
+
 /** Whether "Always allow" keeps the grant for every chat; the person's last choice, unticked at first. */
 const EVERYWHERE_KEY = 'gaia:always-allow-everywhere';
 
@@ -310,10 +335,13 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
         const count = () => {
             const bottom = box.scrollTop + box.clientHeight;
             let n = 0;
+            // A long line counts as the lines it wraps to; unknown before layout, and then one.
+            const height = parseFloat(getComputedStyle(box).lineHeight) || Infinity;
             if (box.scrollHeight - box.clientHeight > 1) {
                 for (const line of box.children) {
                     const el = line as HTMLElement;
-                    if (el.offsetTop + el.offsetHeight > bottom + 1) n++;
+                    const hidden = el.offsetTop + el.offsetHeight - bottom;
+                    if (hidden > 1) n += Math.max(1, Math.round(Math.min(hidden, el.offsetHeight) / height));
                 }
             }
             setBelow(n);
@@ -355,7 +383,7 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
 const CUT_MARK = /…\s?\[\+[\d,]+ more characters not shown\]$/;
 
 /** Arguments that run something but have no place of their own on the card. */
-const RUN_ONLY_ARGS = ['cmd', 'argv', 'script', 'check'] as const;
+const RUN_ONLY_ARGS = ['command', 'cmd', 'argv', 'script', 'check'] as const;
 
 /**
  * The permission question for this chat, inline above the composer: allow once,
@@ -513,7 +541,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const hasArgs = Object.keys(args).length > 0;
     const showAutomationFacts = automation && hasAutomationFacts(args);
     const asked = askedFiles(notification);
-    const paths = askedPaths(args);
+    const paths = notification.tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
     const field = automation || asked ? { key: '', text: '' } : summarizeField(notification);
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
@@ -527,16 +555,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
+    const anyArgs = takesAnyArgs(notification);
     const reader = imageReader(notification);
     const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
-    const imageQuestion = reader && typeof args.question === 'string' ? args.question.trim() : '';
+    const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
     // A web read runs in no folder, so its card names none.
-    const folder = riskNote && notification.tool !== 'fetch_page' && typeof args.working_directory === 'string'
-        ? args.working_directory : '';
+    const folder = notification.tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(notification.tool, args);
-    const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
+    const code = callCode(notification) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
@@ -564,7 +592,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const runsDetail = /^(command|cmd|argv)$/.test(field.key);
     // What runs and would otherwise sit only under Details: shown in the body, before Allow.
     const runOnly: Array<[string, string]> = RUN_ONLY_ARGS
-        .filter((key) => key !== field.key && !(key === 'check' && showAutomationFacts) && !(key === 'script' && script))
+        .filter((key) => (anyArgs || (key === 'check' && automation)) && key !== field.key && !(key === 'check' && showAutomationFacts) && !(key === 'script' && script))
         .flatMap((key): Array<[string, string]> => {
             const value = args[key];
             if (typeof value === 'string' && value.trim()) return [[key, value]];
@@ -572,7 +600,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             if (Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) return [[key, value.map((v) => JSON.stringify(v)).join('\n')]];
             return [];
         });
-    const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
+    const command = callCommand(notification) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = onWindows && command.includes('^') ? cmdReading(command) : '';
@@ -584,12 +612,33 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const calendar = CALENDAR_WRITE_TOOLS.has(notification.tool ?? '');
     // Who approving it sends to; the email and calendar cards already list them in full.
     const recipients = exactText || calendar ? [] : recipientArgs(args).filter(([key]) => key !== field.key);
+    const change = asked ? null : fileChange(notification.tool, args);
+    const added = addedByGaia(notification);
+    const addedSite = field.key === '_site' ? '' : added.site;
+    const shownKeys = new Set([
+        field.key,
+        ...added.keys,
+        '_risk_note',
+        ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
+        ...(script ? ['_script'] : []),
+        ...(callCode(notification) ? ['code'] : []),
+        ...(imageQuestion ? ['question'] : []),
+        ...(folder || notification.tool === 'fetch_page' ? ['working_directory'] : []),
+        ...(change ? changeArgs(change, args) : []),
+        ...(showAutomationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
+        ...(notification.tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
+        ...runOnly.map(([key]) => key),
+        ...recipients.map(([key]) => key),
+    ]);
+    const others = asked || exactText || calendar ? null : unshownArgs(notification, shownKeys);
+    const otherRows = others ? argRows(others) : [];
     // The summary is what the card shows when it has nothing more of the call.
-    const summaryOnly = !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
+    const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
     const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [command, decoded].some(unseenCommand)
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
-        || [args.path, folder, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || otherRows.some(({ coded }) => coded)
+        || [args.path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
 
 
     // Take focus from the composer so its Enter can't land on a button here.
@@ -771,12 +820,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     )}
                     {runOnly.map(([key, value]) => (
                         <Fragment key={key}>
-                            <p className="perm-card-detail"><LtrValue text={key} /></p>
+                            <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
                             <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
                         </Fragment>
                     ))}
                     {recipients.length > 0 && (
-                        <dl className="perm-card-facts" data-testid="perm-recipients">
+                        <dl className="perm-card-facts perm-card-listed" data-testid="perm-recipients">
                             {recipients.map(([key, value]) => (
                                 <Fragment key={key}>
                                     <dt><LtrValue text={key} /></dt>
@@ -785,6 +834,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             ))}
                         </dl>
                     )}
+                    {anyArgs && <ArgRows rows={otherRows} cut={cut} />}
+                    {added.realPath && (
+                        <p className="perm-card-detail" data-testid="perm-real-path">
+                            <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                        </p>
+                    )}
+                    {addedSite && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
                     {riskNote && (
                         <p className="perm-card-risk" role="note">
@@ -818,9 +874,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>
-                            <ChangePreview args={args} />
+                            <ChangePreview tool={notification.tool} args={args} />
                         </FilesApproval>
-                    ) : <ChangePreview args={args} />}
+                    ) : <ChangePreview tool={notification.tool} args={args} />}
+                    {!anyArgs && <ArgRows rows={otherRows} cut={cut} />}
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
@@ -846,7 +903,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         aria-expanded={showArgs}
                     >
                         <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
-                        {t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                        {t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
                     <Presence show={showArgs} kind="height">
                         <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>

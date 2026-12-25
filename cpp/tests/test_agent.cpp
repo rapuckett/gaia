@@ -696,7 +696,8 @@ TEST(AgentTest, AutoStagesParsesThinkTagWrappedJson) {
         [&](const json& args) -> json {
             planCalls.push_back(args);
             return json{{"status", "ok"}};
-        });
+        },
+        {{"items", ToolParamType::ARRAY, true, "The stages"}});
 
     const json res = agent.processQuery("Look up ETH price and compare its trend to SOL, then give a verdict.");
     EXPECT_EQ(res["status"], "success");
@@ -729,7 +730,8 @@ TEST(AgentTest, AutoStagesParsesProseWrappedJson) {
         [&](const json& args) -> json {
             planCalls.push_back(args);
             return json{{"status", "ok"}};
-        });
+        },
+        {{"items", ToolParamType::ARRAY, true, "The stages"}});
 
     const json res = agent.processQuery("Find where auth tokens are checked in this repo and summarize it.");
     EXPECT_EQ(res["status"], "success");
@@ -760,7 +762,8 @@ TEST(AgentTest, AutoStagesParsesJsonWithTrailingBraces) {
         [&](const json& args) -> json {
             planCalls.push_back(args);
             return json{{"status", "ok"}};
-        });
+        },
+        {{"items", ToolParamType::ARRAY, true, "The stages"}});
 
     const json res = agent.processQuery("Find where auth tokens are checked in this repo and summarize it.");
     EXPECT_EQ(res["status"], "success");

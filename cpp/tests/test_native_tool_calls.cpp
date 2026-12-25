@@ -729,6 +729,7 @@ TEST(NativeToolCallsTest, Qwen35_2BSeedsStagePlanOnMultiStepAndAdvancesStages) {
             ToolInfo plan;
             plan.name = "update_plan";
             plan.description = "Update stage checklist";
+            plan.parameters = {{"items", ToolParamType::ARRAY, true, "The stages"}};
             plan.callback = [h = history](const json& args) -> json {
                 h->push_back(args);
                 return {{"status", "success"}, {"message", "The user sees the plan."}};
@@ -787,6 +788,7 @@ TEST(NativeToolCallsTest, Qwen35_2BSkipsStagePlanOnSimplePromptAndKeepsFirstRepl
             ToolInfo plan;
             plan.name = "update_plan";
             plan.description = "Update stage checklist";
+            plan.parameters = {{"items", ToolParamType::ARRAY, true, "The stages"}};
             plan.callback = [c = calls](const json&) -> json {
                 ++(*c);
                 return {{"status", "success"}};
@@ -815,6 +817,7 @@ public:
         ToolInfo plan;
         plan.name = "update_plan";
         plan.description = "Update stage checklist";
+        plan.parameters = {{"items", ToolParamType::ARRAY, true, "The stages"}};
         plan.callback = [h = history](const json& args) -> json {
             h->push_back(args);
             return {{"status", "success"}};

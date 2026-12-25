@@ -689,6 +689,7 @@ TEST(StandingGrantTest, AnAlwaysOnAnMcpToolStillAsksNextTime) {
     ToolInfo mcp;
     mcp.name = "mcp_tracker_create_issue";
     mcp.mcpServer = "tracker";
+    mcp.parameters = {{"title", ToolParamType::STRING, true, "Title"}};
     mcp.policy = ToolPolicy::CONFIRM;
     mcp.callback = [](const json&) -> json { return {{"status", "success"}}; };
     reg.registerTool(std::move(mcp));

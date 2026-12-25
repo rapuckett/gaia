@@ -1505,6 +1505,7 @@ ToolInfo WebTools::webSearch() {
         {"num_results", ToolParamType::INTEGER, false,
          "Number of results to return (default 5, max 10)."},
     };
+    info.argAliases = {{"max_results", "num_results"}};
     info.callback = [](const json& args) { return withFailedSearchAdvice(doWebSearch(args)); };
     info.policy = ToolPolicy::ALLOW;
     info.usesWorkingFolder = false;
@@ -1636,8 +1637,6 @@ json WebTools::doWebSearch(const json& args) {
     long long requested = 5;
     if (args.contains("num_results") && args["num_results"].is_number_integer()) {
         requested = args["num_results"].get<long long>();
-    } else if (args.contains("max_results") && args["max_results"].is_number_integer()) {
-        requested = args["max_results"].get<long long>();
     }
     const int numResults = static_cast<int>(std::clamp<long long>(requested, 1, 10));
     const std::string formBody = "q=" + urlEncode(query) + "&b=";
