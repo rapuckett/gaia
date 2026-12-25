@@ -614,9 +614,9 @@ describe('the model that reads images', () => {
         ['an image above more words', '![a](/api/files/uploads/a1)\nand then', 'images'],
         ['a document and an image', '[report.pdf](/api/files/uploads/a1.pdf)\n![a](/api/files/uploads/a2.png)', 'images'],
         ['a PDF', '[report.pdf](/api/files/uploads/a1.pdf)', 'files'],
-        ['a Word file', '[a](/api/files/uploads/a1.DOCX)', 'files'],
-        ['slides', '[a](/api/files/uploads/a1.pptx)', 'files'],
-        ['a sheet', '[a](/api/files/uploads/a1.xlsx)', 'files'],
+        ['a PowerPoint file', '[a](/api/files/uploads/a1.PPTX)', 'files'],
+        ['a Word file', '[a](/api/files/uploads/a1.docx)', null],
+        ['an Excel file', '[a](/api/files/uploads/a1.xlsx)', null],
         ['plain text', '[a](/api/files/uploads/a1.txt)', null],
         ['code', '[a](/api/files/uploads/a1.py)', null],
         ['a CSV', '[a](/api/files/uploads/a1.csv)', null],
@@ -874,6 +874,38 @@ describe('the model that reads images', () => {
 });
 
 describe('adding files', () => {
+    const NPU = { ...IMAGES_LOCAL, model: 'gemma4-it-e4b-FLM' };
+    const ADDS: [string, (c: GaiaClient, forChat?: string) => Promise<unknown>][] = [
+        ['uploadDocument', (c, forChat) => c.uploadDocument({} as never, { forChat })],
+        ['uploadDocumentByPath', (c, forChat) => c.uploadDocumentByPath('/a.pdf', 'c', { forChat })],
+        ['indexFolder', (c, forChat) => c.indexFolder('/a', false, 'c', { forChat })],
+    ];
+
+    it.each(ADDS)('%s for a chat on another model than the active NPU model asks', async (name, add) => {
+        const { client, out } = pc(LOCAL, NPU);
+        const adding = add(client, 'c');
+        await settle();
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ about: 'file', place: { where: 'unknown' } });
+        await answer(true);
+        await adding;
+        expect(out).toEqual([name]);
+    });
+
+    it.each(ADDS)('%s goes straight out beside an active NPU model from the Documents page, for a chat on that model, or when its model is not known', async (_name, add) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, out, state } = pc(LOCAL, NPU);
+        await add(client);
+        state.session = { ...LOCAL, effective_model: NPU.model };
+        await add(client, 'c');
+        state.session = { ...LOCAL, effective_model: null };
+        await add(client, 'c');
+        const unread = pc(LOCAL, NPU, 'pc-1', { getSession: () => Promise.reject(new GaiaApiError(503, 'busy')) });
+        await add(unread.client, 'c');
+        expect(asks()).toEqual([]);
+        expect([...out, ...unread.out]).toHaveLength(4);
+    });
+
     it.each([
         ['an older PC says nothing about images', ACTIVE.local],
         ["the PC can't tell", { ...ACTIVE.local, images_remote: null }],

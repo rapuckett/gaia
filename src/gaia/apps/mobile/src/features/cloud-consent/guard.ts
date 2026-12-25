@@ -67,13 +67,16 @@ const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>
 /** FastFlowLM's builds, which run on the PC's NPU, are named for it. */
 const runsOnNpu = (model: string | null | undefined): boolean => /-flm$/i.test(model ?? '');
 
+/** An NPU model always reads its own images, so its "on this PC" says nothing about a chat on another model. */
+const saidForNpuOnly = (active: ActiveModel, chatModel: string | null | undefined): boolean =>
+    active.images_remote === false && runsOnNpu(active.model) && chatModel !== active.model;
+
 /**
  * Where the images of a turn are read, for a chat answered at `answered` by `chatModel`.
  * The PC works this out for its active model, so its answer can be wrong for a chat that runs on another one.
  */
 function placeOfTurnImages(active: ActiveModel, answered: ModelPlace, chatModel: string | null | undefined): ModelPlace {
-    // An NPU model always reads its own images, so its "on this PC" says nothing about a chat on another model.
-    if (active.images_remote === false && runsOnNpu(active.model) && chatModel !== active.model) return { where: 'unknown' };
+    if (saidForNpuOnly(active, chatModel)) return { where: 'unknown' };
     const place = placeOfImages(active);
     if (place.where !== 'cloud' || active.images_remote === true) return place;
     // Only a likely reader, and only for a chat that same provider answers.
@@ -95,8 +98,8 @@ function needsOf(answered: ModelPlace, images: ModelPlace, carried: Carried = nu
 
 const UPLOAD_LINK = /(!?)\[[^\]]*\]\(\/api\/files\/uploads\/([^)\s]+)\)/g;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|tiff?|avif)$/i;
-/** Documents whose pages can be scans or hold images. */
-const PAGED_FILE = /\.(pdf|doc[xm]?|ppt[xm]?|xls[xm]?)$/i;
+/** The documents whose images and scanned pages the PC reads; it takes only the text of the others. */
+const PAGED_FILE = /\.(pdf|pptx)$/i;
 
 /** What a message links that the image reader could get: images, or only documents that can hold them. */
 type Carried = 'images' | 'files' | null;
@@ -263,9 +266,23 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const answered = placeOfActive(active);
             return needsOf(answered, placeOfTurnImages(active, answered, active.model));
         }, options?.signal);
+    /** Null when it isn't known: files then follow the active model, as they do outside a chat. */
+    const modelOfChat = async (chat: string, options: RequestOptions): Promise<string | null> => {
+        try {
+            return (await inTime((o) => client.getSession(chat, o), options.signal, IMAGE_READER_TIMEOUT_MS)).effective_model ?? null;
+        } catch (err) {
+            if (!options.signal?.aborted) console.warn('Could not ask the PC which model a chat uses', err);
+            return null;
+        }
+    };
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
-        return clear('file', batch.key, async (o) => [{ place: placeOfImages(await readActive(o)) }], options?.signal, batch, adding);
+        const read = async (o: RequestOptions): Promise<Need[]> => {
+            const active = await readActive(o);
+            const model = options?.forChat && saidForNpuOnly(active, null) ? await modelOfChat(options.forChat, o) : null;
+            return [{ place: model && saidForNpuOnly(active, model) ? { where: 'unknown' } : placeOfImages(active) }];
+        };
+        return clear('file', batch.key, read, options?.signal, batch, adding);
     };
     const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
         const files = options?.batch?.files;
