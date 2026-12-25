@@ -3003,8 +3003,23 @@ for (const locale of ['en', 'ar']) {
         // Slack of 5: the Mac's Arabic face sets a few more characters per line than nzxt's.
         expect(Math.max(...m.lines), `a line runs past about 80 characters: ${m.lines}`).toBeLessThanOrEqual(85);
         expect(Math.abs(m.table - m.paragraph), 'the table does not start as wide as the paragraph').toBeLessThanOrEqual(1);
+        // A numbers column's header and values share the end edge (the left in an Arabic table, the right in English).
+        const edges = await content.locator('.md-table').evaluate((table) => {
+            const rtl = getComputedStyle(table).direction === 'rtl';
+            const textEdge = (cell: Element) => {
+                const range = document.createRange();
+                range.selectNodeContents(cell);
+                const r = range.getBoundingClientRect();
+                return rtl ? r.left : r.right;
+            };
+            const col = [...table.querySelectorAll('tr')].map((row) => row.children[1]);
+            return { rtl, header: col[0].textContent, edges: col.map(textEdge), numeric: col.map((c) => c.classList.contains('is-numeric')) };
+        });
+        expect(edges.numeric, 'the price column is not marked numeric, header included').toEqual([true, true, true, true]);
+        for (const e of edges.edges.slice(1)) expect(Math.abs(e - edges.edges[0]), `a number is off the header's end edge: ${edges.edges}`).toBeLessThanOrEqual(1.5);
         expect(await audit(page)).toEqual([]);
         await shot(page, `arabic-answer-${locale}`);
+        expect(edges, 'probe').toEqual({});
     });
 }
 
@@ -13899,7 +13914,7 @@ const SAVED_AFTER_INDEXING = {
 for (const locale of ['ar', 'en']) {
     test(`a document the agent indexes joins the chat's document bar (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, INDEXED_OUTSIDE);
-        await open(page, `#${ANSWER_SESSION}`, locale);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
         await page.locator('textarea').first().fill(INDEX_REQUEST);
         await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: SAVED_AFTER_INDEXING }));
         await page.keyboard.press('Enter');
@@ -13920,6 +13935,22 @@ for (const locale of ['ar', 'en']) {
         });
         expect(place.iconTop, 'the icon starts above the first line').toBeGreaterThanOrEqual(place.lineTop - 3);
         expect(place.iconBottom, 'the icon sits below the first line').toBeLessThanOrEqual(place.lineBottom + 3);
+        // An Arabic notice keeps the reading measure: about 85 characters a line at most.
+        const lineChars = await notice.locator(':scope > span').evaluate((el) => {
+            const lines = new Map<number, number>();
+            const range = document.createRange();
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (let i = 0; i < node.textContent!.length; i++) {
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const r = range.getClientRects()[0];
+                    if (r) lines.set(Math.round(r.top), (lines.get(Math.round(r.top)) ?? 0) + 1);
+                }
+            }
+            return Math.max(...lines.values());
+        });
+        if (locale === 'ar') expect(lineChars, 'a step notice runs wider than the reading measure').toBeLessThanOrEqual(85);
         expect(await audit(page)).toEqual([]);
         await shot(page, `agent-indexed-document-${locale}`);
     });
@@ -19409,7 +19440,58 @@ for (const locale of ['en', 'ar']) {
             return { clipped: t.left < box.left - 1 || t.right > box.right + 1, head: el.querySelector('.split-name-head')!.getBoundingClientRect().width };
         })).toMatchObject({ clipped: false });
         expect((await page.locator('.fb-entry-name .split-name-head').first().boundingBox())!.width).toBeGreaterThanOrEqual(10);
+        // A cut name takes the free space first: nothing blank sits between it and the size column.
+        const gap = await page.locator('.fb-entry').first().evaluate((row) => {
+            const name = row.querySelector('.fb-entry-name')!;
+            const head = name.querySelector('.split-name-head')!;
+            const tail = name.querySelector('.split-name-tail')!;
+            const h = head.getBoundingClientRect();
+            const t = tail.getBoundingClientRect();
+            const size = row.querySelector('.fb-entry-size')!.getBoundingClientRect();
+            const left = Math.min(h.left, t.left);
+            const right = Math.max(h.right, t.right);
+            const rtl = getComputedStyle(row).direction === 'rtl';
+            return { cut: head.scrollWidth > head.clientWidth, gap: rtl ? left - size.right : size.left - right, rtl };
+        });
+        if (gap.cut) expect(gap.gap, 'a cut name leaves blank space before the size column').toBeLessThanOrEqual(12);
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
+        // Probe: the gap is reported whether or not the name is cut.
+        expect(gap, 'probe').toEqual({});
+    });
+
+    test(`320 px: the file browser's path bar keeps the open folder in view and fades its cut edge (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        await expect(page.locator('.fb-crumb').last()).toHaveText('Documents');
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        const bar = await page.locator('.fb-breadcrumb').evaluate((el) => {
+            const edge = el.getBoundingClientRect();
+            const fade = getComputedStyle(el).maskImage !== 'none';
+            const crumbs = [...el.querySelectorAll('.fb-crumb')].map((c) => {
+                const b = c.getBoundingClientRect();
+                return { text: c.textContent ?? '', current: c.getAttribute('aria-current') === 'location', hasIcon: !!c.querySelector('svg'), left: b.left - edge.left, right: b.right - edge.right };
+            });
+            return { fade, crumbs, scrolls: el.scrollWidth > el.clientWidth + 1 };
+        });
+        const current = bar.crumbs.find((c) => c.current)!;
+        expect(current.left, 'the open folder starts outside the path bar').toBeGreaterThanOrEqual(-1);
+        expect(current.right, 'the open folder ends outside the path bar').toBeLessThanOrEqual(1);
+        for (const c of bar.crumbs.filter((x) => x.hasIcon && (x.left < -1 || x.right > 1))) {
+            expect(bar.fade, `the "${c.text}" icon is cut by the bar's edge with no fade`).toBe(true);
+        }
+        await shot(page, `names-ellipsis/breadcrumb-320-${locale}`);
+        expect(bar, 'probe').toEqual({});
     });
 }

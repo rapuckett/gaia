@@ -173,6 +173,14 @@
     color: var(--text-secondary);
     overflow-x: auto;
     flex-wrap: nowrap;
+    /* An edge with crumbs past it fades, so a scrolled bar never slices an icon. */
+    animation: fb-crumbs-fade var(--ease-linear) both;
+    animation-timeline: scroll(self x);
+}
+@keyframes fb-crumbs-fade {
+    0% { mask-image: linear-gradient(to right, black 0, black 24px, black calc(100% - 24px), transparent 100%); }
+    4%, 96% { mask-image: linear-gradient(to right, transparent 0, black 24px, black calc(100% - 24px), transparent 100%); }
+    100% { mask-image: linear-gradient(to right, transparent 0, black 24px, black calc(100% - 24px), black 100%); }
 }
 
 .fb-crumb {
