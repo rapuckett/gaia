@@ -250,7 +250,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.doc-name-tail { flex-shrink: 0; white-space: pre; }
+.doc-name-tail { flex-shrink: 0; white-space: pre; position: relative; inset-inline-start: calc(-1 * var(--cut-pull, 0px)); }
 
 .doc-timestamp { cursor: default; }
 

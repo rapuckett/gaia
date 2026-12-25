@@ -244,12 +244,14 @@ const audit = async (page: Page): Promise<string[]> => {
             const text = el.textContent?.trim() ?? '';
             if (el.querySelector(':scope > :not(i18n-label)') || !text) continue;
 
-            // Cut text fades out at its end; a "…" is the old look, and a hard cut hides that more exists.
+            // A cut inside a name ends in "…" (data-cut="name"); any other cut text fades, and a hard cut hides that more exists.
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head, .doc-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
-            else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
+            const isName = el.getAttribute('data-cut') === 'name';
+            if (isName && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
+            else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
             if (cut && box.width < 40) {
@@ -4852,7 +4854,7 @@ for (const locale of ['en', 'ar']) {
         const tail = page.locator('.doc-name-tail').first();
         await expect(tail).toHaveText(/finance\)\.pdf$/);
         await expect(tail).toBeInViewport();
-        // A cut name fades at its own end: the right for an English name, the left for an Arabic one, in either UI.
+        // A cut name takes the direction of its own script: the right for an English name, the left for an Arabic one, in either UI.
         const fades = await page.locator('.doc-name-head').evaluateAll((els) =>
             els.map((el) => getComputedStyle(el).getPropertyValue('--fade-to').trim()));
         expect(fades).toEqual(['right', 'left']);

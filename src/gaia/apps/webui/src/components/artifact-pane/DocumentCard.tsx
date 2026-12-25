@@ -7,7 +7,8 @@
  * document opens in the pane beside the chat; the grid opens the rest.
  */
 
-import { memo, useEffect, useId, useMemo, useState, type RefObject } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCutNamePull } from '../../hooks/useCutNamePull';
 import {
     FileArchive, FileAudio, FileBraces, FileCode, FileImage, FileSpreadsheet, FileText, FileType, FileVideo, File as FileIcon, Presentation,
     type LucideIcon,
@@ -130,13 +131,15 @@ const NAME_TAIL_CHARS = 8;
 
 /** A file name that, when it doesn't fit, is cut in the middle rather than at the end. */
 export function CardName({ name }: { name: string }) {
+    const root = useRef<HTMLSpanElement>(null);
+    useCutNamePull(root, '.doc-card-name-head', name);
     // Code points, so an emoji at the cut isn't split into two broken halves.
     const chars = Array.from(name);
     if (chars.length <= NAME_TAIL_CHARS + 4) return <span className="doc-card-name" dir="ltr">{name}</span>;
     // Left to right in any language, so the extension stays last.
     return (
-        <span className="doc-card-name is-split" dir="ltr">
-            <span className="doc-card-name-head">{chars.slice(0, -NAME_TAIL_CHARS).join('')}</span>
+        <span ref={root} className="doc-card-name is-split" dir="ltr">
+            <span className="doc-card-name-head" data-cut="name">{chars.slice(0, -NAME_TAIL_CHARS).join('')}</span>
             <span className="doc-card-name-tail">{chars.slice(-NAME_TAIL_CHARS).join('')}</span>
         </span>
     );
