@@ -244,7 +244,7 @@ class TestRefusals:
             fs.restore_turn(SID, rec.turn_id, root=root)
         assert first.read_text(encoding="utf-8") == "turn"
         assert second.read_text(encoding="utf-8") == "turn"
-        assert not (rec.dir / "rollback").exists()
+        assert not (rec.dir / fs.UNDONE_DIR).exists()
 
     def test_copy_failure_blocks_the_change(self, root, work, monkeypatch):
         target = work / "a.txt"
@@ -926,3 +926,163 @@ def test_a_form_feed_or_unicode_separator_is_not_a_line_end(separator):
     diff = _unified_diff(before, before.replace("two", "2"), "a/x", "b/x")
 
     assert "No newline" not in diff
+
+
+# ---------------------------------------------------------------------------
+# What an undo may touch
+# ---------------------------------------------------------------------------
+
+
+def _rewrite_manifest(rec, change):
+    path = rec.dir / fs.MANIFEST
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    change(manifest["files"][0])
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+class TestUndoChecksItsRecord:
+    @pytest.mark.parametrize("change", ["edited", "created", "deleted"])
+    @pytest.mark.parametrize("force", [False, True])
+    def test_a_folder_swapped_for_a_link_is_refused(
+        self, root, work, tmp_path, change, force
+    ):
+        sub = work / "sub"
+        sub.mkdir()
+        target = sub / "a.txt"
+        if change != "created":
+            target.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(target, "edit_file")
+            if change == "deleted":
+                target.unlink()
+            else:
+                target.write_bytes(b"v1")
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        if change != "deleted":
+            (outside / "a.txt").write_bytes(b"v1")
+        sub.rename(work / "sub-moved")
+        sub.symlink_to(outside, target_is_directory=True)
+        before = _tree(outside)
+
+        with pytest.raises(fs.UnsafeRecord, match="link"):
+            fs.restore_turn(SID, rec.turn_id, force=force, root=root)
+        with pytest.raises(fs.UnsafeRecord, match="link"):
+            fs.restore_session(SID, force=force, root=root)
+
+        assert _tree(outside) == before
+        manifest = json.loads((rec.dir / fs.MANIFEST).read_text(encoding="utf-8"))
+        assert manifest["restored_at"] is None
+
+    @pytest.mark.parametrize("key", ["before_blob", "after_blob"])
+    @pytest.mark.parametrize("name", ["../../escape.after", "/etc/hosts", "0000.x"])
+    def test_a_copy_name_no_recorder_writes_is_refused(self, root, work, key, name):
+        target = work / "a.txt"
+        target.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v1")
+        _rewrite_manifest(rec, lambda e: e.__setitem__(key, name))
+
+        with pytest.raises(fs.UnsafeRecord, match="saved copy"):
+            fs.diff_turn(SID, rec.turn_id, root=root)
+        with pytest.raises(fs.UnsafeRecord, match="saved copy"):
+            fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+        assert target.read_bytes() == b"v1"
+
+    def test_a_protected_folder_is_refused(self, root, tmp_path, monkeypatch):
+        import gaia.security as security
+
+        keys = tmp_path / "home" / ".ssh"
+        keys.mkdir(parents=True)
+        target = keys / "config"
+        target.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v1")
+        monkeypatch.setattr(
+            security, "BLOCKED_DIRECTORIES", {*security.BLOCKED_DIRECTORIES, str(keys)}
+        )
+
+        with pytest.raises(fs.UnsafeRecord, match="protected"):
+            fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+        assert target.read_bytes() == b"v1"
+
+    def test_a_file_in_the_undo_history_is_refused(self, root, work):
+        target = work / "a.txt"
+        target.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v1")
+        inside = rec.dir / fs.MANIFEST
+        _rewrite_manifest(rec, lambda e: e.__setitem__("path", str(inside)))
+
+        with pytest.raises(fs.UnsafeRecord, match="undo history"):
+            fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+        assert json.loads(inside.read_text(encoding="utf-8"))["restored_at"] is None
+
+    def test_a_relative_path_is_refused(self, root, work):
+        target = work / "a.txt"
+        with _record(root) as rec:
+            fs.before_change(target, "write_file")
+            target.write_bytes(b"new")
+        _rewrite_manifest(rec, lambda e: e.__setitem__("path", "a.txt"))
+
+        with pytest.raises(fs.UnsafeRecord, match="relative"):
+            fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+        assert target.read_bytes() == b"new"
+
+    def test_a_created_folder_that_does_not_hold_the_file_is_refused(
+        self, root, work, tmp_path
+    ):
+        target = work / "new" / "a.txt"
+        with _record(root) as rec:
+            fs.before_change(target, "write_file")
+            target.parent.mkdir()
+            target.write_bytes(b"new")
+        assert json.loads((rec.dir / fs.MANIFEST).read_text())["files"][0][
+            "created_dirs"
+        ] == [str(work / "new")]
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        _rewrite_manifest(
+            rec, lambda e: e.__setitem__("created_dirs", [str(elsewhere)])
+        )
+
+        with pytest.raises(fs.UnsafeRecord, match="doesn't hold it"):
+            fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+        assert target.read_bytes() == b"new" and elsewhere.is_dir()
+
+    def test_a_forced_undo_keeps_what_it_overwrote(self, root, work):
+        target = work / "a.txt"
+        target.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v1")
+        target.write_bytes(b"typed later")
+
+        fs.restore_turn(SID, rec.turn_id, force=True, root=root)
+
+        assert target.read_bytes() == b"v0"
+        kept = rec.dir / fs.UNDONE_DIR
+        index = json.loads((kept / fs.UNDONE_INDEX).read_text(encoding="utf-8"))
+        (entry,) = index["files"]
+        assert entry["path"] == str(target)
+        assert (kept / entry["copy"]).read_bytes() == b"typed later"
+
+    def test_undo_all_keeps_what_it_overwrote(self, root, work):
+        target = work / "a.txt"
+        target.write_bytes(b"v0")
+        with fs.recording_turn(SID, "20260101000000-aaaaaaaa", root=root):
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v1")
+        with fs.recording_turn(SID, "20260101000001-bbbbbbbb", root=root) as last:
+            fs.before_change(target, "edit_file")
+            target.write_bytes(b"v2")
+
+        fs.restore_session(SID, root=root)
+
+        assert target.read_bytes() == b"v0"
+        kept = last.dir / fs.UNDONE_DIR
+        (entry,) = json.loads((kept / fs.UNDONE_INDEX).read_text())["files"]
+        assert (kept / entry["copy"]).read_bytes() == b"v2"
