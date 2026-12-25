@@ -243,6 +243,10 @@
     flex: 1 1 0;
     min-width: 0;
 }
+.flow-warning > span:dir(rtl) {
+    /* The same 29 em measure, at the notice's own smaller size. */
+    max-width: 29em;
+}
 .flow-warning-details {
     flex-basis: 100%;
     margin-inline-start: 20px;
