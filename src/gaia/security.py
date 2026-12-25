@@ -1236,6 +1236,103 @@ def _chat_data_root(real_path: Path) -> Optional[Path]:
     return None
 
 
+def write_block_reason(path: str) -> Tuple[str, str]:
+    """Why *path* may not be written, and what to say to a writer.
+
+    Returns:
+        ``(why, advice)``: *why* names what the path is, with no verb, so
+        a refused read can give it too; *advice* is for a writer only.
+        ``("", "")`` when the path may be written.
+    """
+    try:
+        # Use os.path.realpath exclusively for symlink resolution — do NOT
+        # chain Path.resolve(), which re-resolves on Python <3.12 via a
+        # separate code path and can disagree with realpath.
+        real_path_str = _real_path(path)
+        real_path = Path(real_path_str)
+        # Apply macOS /private normalization so /etc, /var/run, etc. match
+        # the BLOCKED_DIRECTORIES entries (they're stored unprefixed).
+        norm_path = os.path.normpath(_normalize_macos_symlinks(real_path_str))
+        file_name = real_path.name.lower()
+        file_ext = real_path.suffix.lower()
+
+        # Chats share one copy of each attached file; editing it edits theirs.
+        if _chat_data_root(real_path) is not None:
+            return (
+                f"'{real_path.name}' is GAIA's copy of a file "
+                "attached to a chat, which other chats may share",
+                ". Save the changed version as a new file in a folder this "
+                "chat can write to.",
+            )
+
+        # Check blocked directories (case-insensitive where the disk is)
+        for blocked_dir in BLOCKED_DIRECTORIES:
+            normalized_blocked = os.path.normpath(
+                _normalize_macos_symlinks(blocked_dir)
+            )
+            cmp_norm = fold_path_case(norm_path)
+            cmp_blocked = fold_path_case(normalized_blocked)
+            if cmp_norm.startswith(cmp_blocked + os.sep) or cmp_norm == cmp_blocked:
+                if _is_gaia_state_dir(normalized_blocked) and (
+                    _is_gaia_user_content(norm_path, normalized_blocked)
+                ):
+                    continue
+                return (
+                    f"'{real_path}' is inside protected directory " f"'{blocked_dir}'",
+                    "",
+                )
+
+        # Credential folders also hold config their tools execute.
+        for secret_dir in SECRET_DIRECTORIES:
+            if _path_is_within(real_path, Path(secret_dir)):
+                return (
+                    f"'{real_path}' is inside protected directory "
+                    f"'{secret_dir}', which holds credentials and tool "
+                    "configuration",
+                    ". Edit it yourself if you need to.",
+                )
+        shared = secret_folder_sharing(real_path)
+        if shared:
+            return (
+                f"'{real_path}' is the same file as one inside "
+                f"'{shared}', which holds credentials and tool configuration",
+                ". Edit it yourself if you need to.",
+            )
+
+        # Check sensitive file names
+        if file_name in {s.lower() for s in SENSITIVE_FILE_NAMES}:
+            return (
+                f"'{real_path.name}' is a sensitive file " "(credentials/keys/secrets)",
+                ". Writing to it is not allowed.",
+            )
+
+        # Check sensitive extensions
+        if file_ext in SENSITIVE_EXTENSIONS:
+            return (
+                f"files with extension '{file_ext}' are sensitive "
+                "(certificates/keys)",
+                ". Writing is not allowed.",
+            )
+
+        startup_reason = _startup_execution_reason(real_path)
+        if startup_reason:
+            return (
+                startup_reason,
+                ". Writing to it would make the agent's content run on your "
+                "machine without you asking. Edit it yourself if that is what "
+                "you intended.",
+            )
+
+        return ("", "")
+
+    except UncheckablePathError as e:
+        return (str(e), "")
+    except Exception as e:
+        logger.error(f"Error checking write block for {path}: {e}")
+        # Fail-closed: block if we can't determine safety
+        return (f"unable to validate path safety: {e}", "")
+
+
 class PathValidator:
     """
     Validates file paths against an allowed list, with user prompting for exceptions.
@@ -2251,102 +2348,8 @@ class PathValidator:
         return (True, f"Write blocked: {why}{advice}")
 
     def _write_block(self, path: str) -> Tuple[str, str]:
-        """Why *path* may not be written, and what to say to a writer.
-
-        Returns:
-            ``(why, advice)``: *why* names what the path is, with no verb, so
-            a refused read can give it too; *advice* is for a writer only.
-            ``("", "")`` when the path may be written.
-        """
-        try:
-            # Use os.path.realpath exclusively for symlink resolution — do NOT
-            # chain Path.resolve(), which re-resolves on Python <3.12 via a
-            # separate code path and can disagree with realpath.
-            real_path_str = _real_path(path)
-            real_path = Path(real_path_str)
-            # Apply macOS /private normalization so /etc, /var/run, etc. match
-            # the BLOCKED_DIRECTORIES entries (they're stored unprefixed).
-            norm_path = os.path.normpath(_normalize_macos_symlinks(real_path_str))
-            file_name = real_path.name.lower()
-            file_ext = real_path.suffix.lower()
-
-            # Chats share one copy of each attached file; editing it edits theirs.
-            if _chat_data_root(real_path) is not None:
-                return (
-                    f"'{real_path.name}' is GAIA's copy of a file "
-                    "attached to a chat, which other chats may share",
-                    ". Save the changed version as a new file in a folder this "
-                    "chat can write to.",
-                )
-
-            # Check blocked directories (case-insensitive where the disk is)
-            for blocked_dir in BLOCKED_DIRECTORIES:
-                normalized_blocked = os.path.normpath(
-                    _normalize_macos_symlinks(blocked_dir)
-                )
-                cmp_norm = fold_path_case(norm_path)
-                cmp_blocked = fold_path_case(normalized_blocked)
-                if cmp_norm.startswith(cmp_blocked + os.sep) or cmp_norm == cmp_blocked:
-                    if _is_gaia_state_dir(normalized_blocked) and (
-                        _is_gaia_user_content(norm_path, normalized_blocked)
-                    ):
-                        continue
-                    return (
-                        f"'{real_path}' is inside protected directory "
-                        f"'{blocked_dir}'",
-                        "",
-                    )
-
-            # Credential folders also hold config their tools execute.
-            for secret_dir in SECRET_DIRECTORIES:
-                if _path_is_within(real_path, Path(secret_dir)):
-                    return (
-                        f"'{real_path}' is inside protected directory "
-                        f"'{secret_dir}', which holds credentials and tool "
-                        "configuration",
-                        ". Edit it yourself if you need to.",
-                    )
-            shared = secret_folder_sharing(real_path)
-            if shared:
-                return (
-                    f"'{real_path}' is the same file as one inside "
-                    f"'{shared}', which holds credentials and tool configuration",
-                    ". Edit it yourself if you need to.",
-                )
-
-            # Check sensitive file names
-            if file_name in {s.lower() for s in SENSITIVE_FILE_NAMES}:
-                return (
-                    f"'{real_path.name}' is a sensitive file "
-                    "(credentials/keys/secrets)",
-                    ". Writing to it is not allowed.",
-                )
-
-            # Check sensitive extensions
-            if file_ext in SENSITIVE_EXTENSIONS:
-                return (
-                    f"files with extension '{file_ext}' are sensitive "
-                    "(certificates/keys)",
-                    ". Writing is not allowed.",
-                )
-
-            startup_reason = _startup_execution_reason(real_path)
-            if startup_reason:
-                return (
-                    startup_reason,
-                    ". Writing to it would make the agent's content run on your "
-                    "machine without you asking. Edit it yourself if that is what "
-                    "you intended.",
-                )
-
-            return ("", "")
-
-        except UncheckablePathError as e:
-            return (str(e), "")
-        except Exception as e:
-            logger.error(f"Error checking write block for {path}: {e}")
-            # Fail-closed: block if we can't determine safety
-            return (f"unable to validate path safety: {e}", "")
+        """Why *path* may not be written; see :func:`write_block_reason`."""
+        return write_block_reason(path)
 
     def validate_write(
         self,
