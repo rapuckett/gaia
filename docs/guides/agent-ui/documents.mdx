@@ -515,6 +515,15 @@ that later change. Undo the later turn first to keep it. To undo every turn at o
 
 Undo works with both agents, Fast and light and Full-featured.
 
+An undo also writes the files it replaced to the turn's `undone` folder in the
+undo history, so content changed after the turn can still be found there until
+the undo history setting removes the turn.
+
+From your phone, Undo works only when every file is inside the chat's folders,
+and undo anyway works only on your PC. GAIA also refuses an undo, from anywhere,
+when a file's folder has been swapped for a link since the turn or the file is
+in a protected folder; nothing changes and you can restore it by hand.
+
 On Fast and light, **Context & performance** says that the agent doesn't report
 what fills its context, unless its requests were counted, by Lemonade for a
 local model or by the provider for an online one: then it shows that count.
