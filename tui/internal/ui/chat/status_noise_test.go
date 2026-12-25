@@ -10,7 +10,7 @@ import "testing"
 // what the agent was doing (the tool call and its query) scrolled away.
 func TestAgentLoopMechanicsAreNotShownToTheUser(t *testing.T) {
 	for _, noise := range []string{
-		"Processing with Gemma-4-E4B-it-GGUF...", // identical every message
+		"Processing with Gemma 4 E4B…", // identical every message
 		"Step 1/50",                              // a loop bound, not progress
 		"Step 12/50",
 		"Thinking", // the spinner already says this
