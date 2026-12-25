@@ -19904,3 +19904,78 @@ for (const locale of ['en', 'ar']) {
         });
     });
 }
+
+/** Fields whose placeholder is cut off, or whose Latin run in Arabic text isn't isolated. */
+const placeholderProblems = (page: Page): Promise<string[]> => page.evaluate(() => {
+    const paint = document.createElement('canvas').getContext('2d')!;
+    const out: string[] = [];
+    for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')) {
+        const type = (field as HTMLInputElement).type;
+        if (['checkbox', 'radio', 'hidden', 'range', 'file'].includes(type) || field.value) continue;
+        const box = field.getBoundingClientRect();
+        if (!box.width || !box.height || getComputedStyle(field).visibility === 'hidden') continue;
+        const hint = field.placeholder;
+        const s = getComputedStyle(field);
+        const ph = getComputedStyle(field, '::placeholder');
+        paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
+        const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
+        const need = paint.measureText(hint.replace(/[\u2066-\u2069]/g, '')).width;
+        const id = `${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''}`;
+        if (need > room + 1 && !(field instanceof HTMLTextAreaElement && field.rows > 1)) out.push(`${id} cut off (${Math.round(need)}px in ${Math.round(room)}px): "${hint}"`);
+        const outside = hint.replace(/\u2066[^\u2069]*\u2069/g, '').replace(/GAIA/g, '');
+        if (/[\u0600-\u06ff]/.test(hint) && /[A-Za-z]{2,}/.test(outside) && field.dir !== 'ltr') out.push(`${id} has a Latin run not isolated: "${hint}"`);
+    }
+    return out;
+});
+
+for (const locale of ['en', 'de', 'ar']) {
+    test.describe(`placeholders fit at 390 (${locale})`, () => {
+        test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 390, height: 844 }); });
+        const settingsButton = (page: Page) => page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first();
+        const toSidebar = async (page: Page) => { await page.locator('.sidebar-toggle').click(); };
+        const nav = (page: Page, key: 'sidebar.schedules' | 'sidebar.documents') =>
+            page.locator('.sb-nav-item').filter({ hasText: translateBare(locale, key) }).click();
+
+        test('new chat composer', async ({ page }) => {
+            await open(page, '', locale);
+            await expect(page.locator('.new-chat textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('chat composer', async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await expect(page.locator('main textarea').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('documents', async ({ page }) => {
+            await open(page, '', locale);
+            await toSidebar(page);
+            await nav(page, 'sidebar.documents');
+            await expect(page.locator('.path-input').first()).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        test('schedules', async ({ page }) => {
+            await open(page, '', locale, (p) => withSchedules(p));
+            await toSidebar(page);
+            await nav(page, 'sidebar.schedules');
+            await page.locator('.schedule-lead .btn-primary').click();
+            await expect(page.locator('.schedule-nl-input')).toBeVisible();
+            expect(await placeholderProblems(page)).toEqual([]);
+        });
+
+        const panes: SettingsSection[] = ['general', 'features', 'permissions', 'notifications', 'privacy', 'advanced', 'developer', 'model', 'messaging', 'connectors', 'skills'];
+        for (const section of panes) {
+            test(`settings ${section}`, async ({ page }) => {
+                await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p); await withDiscord(p, Object.values(DISCORD_STATES)[0]); });
+                await toSidebar(page);
+                await settingsButton(page).click();
+                await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+                await page.locator('.settings-disclosure:not([open]) > summary, .settings-more:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+                expect(await placeholderProblems(page)).toEqual([]);
+            });
+        }
+    });
+}
