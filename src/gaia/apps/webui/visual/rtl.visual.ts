@@ -2944,6 +2944,80 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
     }
 }
 
+/** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
+const overlappingHitAreas = (page: Page, within = 'body', atLeast = 2): Promise<string[]> => page.evaluate(([within, atLeast]) => {
+    const boxes: { name: string; left: number; top: number; right: number; bottom: number }[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(`${within as string} :is(button, .toggle-switch, [role="button"], a)`)) {
+        const hit = getComputedStyle(el, '::after');
+        if (hit.content !== '""' || hit.position !== 'absolute') continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const own = getComputedStyle(el);
+        // A control fading out takes no taps.
+        if (own.position === 'static' || el.closest('.is-exiting') || own.pointerEvents === 'none') continue;
+        const left = r.left + parseFloat(own.borderLeftWidth) + parseFloat(hit.left);
+        const top = r.top + parseFloat(own.borderTopWidth) + parseFloat(hit.top);
+        const name = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
+        boxes.push({ name, left, top, right: left + parseFloat(hit.width), bottom: top + parseFloat(hit.height) });
+    }
+    const eps = 0.5;
+    const found: string[] = [];
+    for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (x > eps && y > eps) found.push(`${a.name} and ${b.name} overlap by ${x.toFixed(1)} x ${y.toFixed(1)} px`);
+        }
+    }
+    // A rule that finds no hit areas passes for the wrong reason.
+    if (boxes.length < (atLeast as number)) found.push(`only ${boxes.length} hit areas found, expected at least ${atLeast}`);
+    return found;
+}, [within, atLeast] as const);
+
+// A tap between two neighbors must land on the one it is nearest: their 44 px hit areas never overlap.
+for (const width of [390, 320]) {
+    for (const locale of ['en', 'ar']) {
+        test(`hit areas in the message box never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale, async (p) => {
+                await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                await withAgentPrograms(p, { current: 'gaiacpp' });
+            }, 'dark');
+            await expect(page.locator('main .composer-chip-agent')).toBeVisible();
+            expect(await page.locator('main .composer-chip, main .composer-row button').count()).toBeGreaterThan(2);
+            expect(await overlappingHitAreas(page)).toEqual([]);
+            await shot(page, `hit-areas-composer-${width}-${locale}`);
+            await page.locator('main .composer-input').fill(locale === 'ar' ? 'مرحبا' : 'Hello');
+            expect(await overlappingHitAreas(page)).toEqual([]);
+        });
+
+        test(`hit areas in an open chat's message box and replies never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await withModelPage(p, MODEL_LIST, SETUP_PLAN);
+                await withAgentPrograms(p, { current: 'gaiacpp' });
+            }, 'dark');
+            await expect(page.locator('main .composer-chip').first()).toBeVisible();
+            expect(await overlappingHitAreas(page)).toEqual([]);
+            await shot(page, `hit-areas-chat-${width}-${locale}`);
+        });
+
+        test(`hit areas in the settings switches never overlap (${width} px, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale, withSettingsPanes, 'dark');
+            await page.locator('.sidebar-toggle').first().click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            for (const section of ['permissions', 'memory', 'general'] as const) {
+                await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.settings-pane .toggle-switch').first()).toBeVisible();
+                expect(await overlappingHitAreas(page, '[role="dialog"]', 1), section).toEqual([]);
+            }
+        });
+    }
+}
+
 const CHIP_PATH = 'C:\\Users\\me\\Documents\\action-items-for-the-volunteer-board.md';
 
 for (const width of [390, 320]) {
@@ -11949,7 +12023,7 @@ for (const locale of ['ar', 'en'] as const) {
         await page.keyboard.press('Enter');
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
-        const always = card.locator('.perm-btn').nth(1);
+        const always = card.getByTestId('perm-always');
         if (locale === 'en') {
             await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
             await expect(always).toHaveText('Always allow changing files in uxa in this chat');
