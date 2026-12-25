@@ -1829,6 +1829,8 @@ def test_consent_turned_off_mid_inference_stops_it(setup, monkeypatch):
     monkeypatch.setattr(discovery, "unsupported_reason", lambda key: None)
     called = []
     monkeypatch.setattr("gaia.llm.create_client", lambda **k: called.append(k))
+    # The model check runs before the scan; this test is about the scan.
+    monkeypatch.setattr(memory, "local_chat_model", lambda: "Gemma-4-E4B-it-GGUF")
     resp = clients["device"].get(_SCANS[1], headers={"X-Gaia-UI": "1"})
     assert _events(resp)[-2:] == [
         {"type": "error", "source": "consent", "message": memory.NO_DISCOVERY_CONSENT},
@@ -1856,7 +1858,7 @@ def test_a_device_with_consent_gets_the_inference_stream(setup, monkeypatch):
     monkeypatch.setattr("gaia.llm.lemonade_client.resolve_chat_model", lambda: model)
     monkeypatch.setattr("gaia.llm.hybrid.start_model", lambda m, *a, **k: m)
     monkeypatch.setattr("gaia.ui._chat_helpers._runs_on_this_pc", lambda m: True)
-    monkeypatch.setattr(memory, "_downloaded_on_this_pc", lambda m: True)
+    monkeypatch.setattr(memory, "local_chat_model", lambda: model)
     llm = MagicMock()
     llm.chat.return_value = (
         '[{"content": "Works on GAIA", "confidence": "high", "domain": "work"}]'

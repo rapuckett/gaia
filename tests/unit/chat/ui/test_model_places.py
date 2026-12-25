@@ -476,7 +476,8 @@ class TestUpkeepByHand:
     def test_reconcile_with_no_chat_open_follows_the_same_rule(self, monkeypatch):
         monkeypatch.setattr(memory, "_reconcile_fn", None)
         monkeypatch.setattr(memory, "_get_store", MagicMock())
-        monkeypatch.setattr(lc, "resolve_local_chat_model", lambda: CLOUD["id"])
+        # Past the downloaded-model check, the this-PC check still refuses a cloud model.
+        monkeypatch.setattr(memory, "local_chat_model", lambda: CLOUD["id"])
         monkeypatch.setattr(
             "gaia.agents.base.memory.reconcile_memories",
             lambda _store, classify, **_k: classify("two memories"),

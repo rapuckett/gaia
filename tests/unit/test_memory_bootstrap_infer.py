@@ -251,6 +251,10 @@ def run_infer(monkeypatch):
     _FakeDiscovery.ran = []
     monkeypatch.setattr(memory_store, "MemoryStore", _FakeStore)
     monkeypatch.setattr(discovery, "SystemDiscovery", lambda: _FakeDiscovery())
+    # --infer reads nothing unless System discovery is on.
+    monkeypatch.setattr(
+        "gaia.agents.base.memory._system_context_is_enabled", lambda: True
+    )
     monkeypatch.setattr(
         "gaia.llm.lemonade_client.resolve_default_chat_model", lambda: DEFAULT
     )
