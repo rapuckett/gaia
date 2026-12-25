@@ -170,6 +170,7 @@ it('lists a composer attachment for the chat and removes it from there', async (
     });
 
     expect(mockedApi.detachDocument).toHaveBeenCalledWith(SESSION.id, 'doc-brief');
-    expect(useChatStore.getState().sessions[0].document_ids).toEqual([]);
-    expect(screen.queryByLabelText('1 document added to this chat')).not.toBeInTheDocument();
+    // The pill fades out first, then the chat lets go of the document.
+    await waitFor(() => expect(useChatStore.getState().sessions[0].document_ids).toEqual([]));
+    await waitFor(() => expect(screen.queryByLabelText('1 document added to this chat')).not.toBeInTheDocument());
 });
