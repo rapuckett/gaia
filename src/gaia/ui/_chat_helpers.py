@@ -6344,6 +6344,7 @@ async def _stream_chat_impl(
     try:
         # Create SSE handler for streaming events
         sse_handler = SSEOutputHandler()
+        sse_handler.asks_about_images = away
         perms = session_permissions.for_session(session_id)
         if perms.mode == session_permissions.MODE_WORKSPACE:
             perms.set_workspace_roots(load_environment(db, session_id)["folders"])

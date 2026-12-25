@@ -238,11 +238,11 @@ class VLMToolsMixin:
             NEEDS_PERSON_ARG,
             RISK_NOTE_ARG,
         )
-        from gaia.agents.base.person_approval import a_person_can_answer
+        from gaia.agents.base.person_approval import a_person_can_answer_about_images
         from gaia.agents.base.tool_grants import SEND_IMAGE_PROMPT_TOOL
 
         console = getattr(self, "console", None)
-        if not a_person_can_answer(console):
+        if not a_person_can_answer_about_images(console):
             return None
         if provider:
             note = (
