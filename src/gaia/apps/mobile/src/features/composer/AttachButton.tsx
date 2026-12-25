@@ -3,12 +3,13 @@
 
 import { isolate } from '@webui/i18n/registry';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 
 import { useSessionEnvironment } from '@/data';
+import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { describeError, useT, type Translate } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
-import { Button, Divider, FirstLine, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
+import { Button, Divider, FirstLine, Icon, IconButton, LockBox, LockReason, Pressable, Row, Sheet, Stack, Switch, Text, useLockable, type Locked } from '@/ui';
 import { Bot, Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
 import type { ComposerOptions } from './composerOptions';
@@ -26,16 +27,22 @@ export interface AttachMenu {
     unavailable?: string;
 }
 
-function AttachRow({ label, icon, onPress, disabled, testID }: { label: string; icon: typeof Camera; onPress(): void; disabled: boolean; testID?: string }) {
+function AttachRow({ label, icon, onPress, locked, testID }: { label: string; icon: typeof Camera; onPress(): void; locked: Locked; testID: string }) {
+    const lock = useLockable(locked);
     return (
-        <Pressable accessibilityLabel={label} aria-disabled={disabled} disabled={disabled} onPress={onPress} testID={testID}>
-            <Row gap="md" align="center">
-                <Icon icon={icon} size="md" tone="secondary" />
-                <Text role="body" tone={disabled ? 'muted' : 'primary'} numberOfLines={2}>
-                    {label}
-                </Text>
-            </Row>
-        </Pressable>
+        <View>
+            <LockBox locked={locked}>
+                <Pressable accessibilityLabel={label} accessibilityHint={lock.held ? locked.reason : undefined} locked={lock.held} dimmed={false} onPress={() => (lock.held ? lock.press() : onPress())} testID={testID}>
+                    <Row gap="md" align="center">
+                        <Icon icon={icon} size="md" tone="secondary" />
+                        <Text role="body" numberOfLines={2}>
+                            {label}
+                        </Text>
+                    </Row>
+                </Pressable>
+            </LockBox>
+            <LockReason reason={lock.shown?.reason ?? null} testID={`${testID}-reason`} />
+        </View>
     );
 }
 
@@ -90,8 +97,10 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
     const { onPick, onError } = attach;
     const chat = options?.internet?.kind === 'chat' ? options.internet : null;
     const demo = useInDemo();
-    const reason = demo ? t('mobileApp.demo.needs.attach') : onPick && onError ? attach.unavailable : (attach.unavailable ?? t('mobileApp.noPc.needs'));
-    const off = !onPick || !onError || !!reason;
+    const pc = useNeedsPc();
+    const missing = !onPick || !onError ? t('mobileApp.noPc.needs') : pc.away ? pc.reason : '';
+    const reason = demo ? t('mobileApp.demo.needs.attach') : attach.unavailable || missing;
+    const locked: Locked = { reason, away: reason !== '' };
     const run = (act: (pick: (files: PickedFile[]) => void, fail: (name: string, message: string) => void) => void) => () => {
         setOpen(false);
         if (onPick && onError) act(onPick, onError);
@@ -105,14 +114,13 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
             <Switch
                 key="research"
                 value={research.on}
-                disabled={!!research.unavailable}
-                dimSwitchOnly
+                locked={{ reason: research.unavailable ? t('mobileApp.composer.researchUnavailable', { reason: research.unavailable }) : '', away: !!research.unavailable }}
                 onValueChange={(on) => {
                     research.onChange(on);
                     toggled(t('composer.research'), on);
                 }}
                 label={t('composer.research')}
-                description={research.unavailable ? t('mobileApp.composer.researchUnavailable', { reason: research.unavailable }) : t('mobileApp.composer.researchHelp')}
+                description={t('mobileApp.composer.researchHelp')}
                 testID="composer-menu-research"
             />,
         );
@@ -148,14 +156,13 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
             <Switch
                 key="private"
                 value={priv.on}
-                disabled={priv.disabled}
-                dimSwitchOnly
+                locked={{ reason: priv.note ?? t('composer.privateChatNote'), away: !!priv.disabled }}
                 onValueChange={(on) => {
                     priv.onChange(on);
                     toggled(t('composer.privateChat'), on);
                 }}
                 label={t('composer.privateChat')}
-                description={priv.note ?? t('composer.privateChatNote')}
+                description={(priv.disabled ? undefined : priv.note) ?? t('composer.privateChatNote')}
                 testID="composer-menu-private"
             />,
         );
@@ -166,15 +173,10 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
             <Sheet open={open} onClose={() => setOpen(false)}>
                 <Stack gap="sm">
                     <Heading>{t('mobileApp.composer.section.attach')}</Heading>
-                    {reason ? (
-                        <Text role="caption" tone="secondary" testID="composer-menu-attach-off">
-                            {reason}
-                        </Text>
-                    ) : null}
                     <AttachRow
                         label={t('mobileApp.composer.attachCamera')}
                         icon={Camera}
-                        disabled={off}
+                        locked={locked}
                         testID="composer-menu-camera"
                         onPress={run((pick, fail) =>
                             void pickCamera().then(pick, (err: unknown) => {
@@ -183,10 +185,10 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                             }),
                         )}
                     />
-                    <AttachRow label={t('composer.attachPhoto')} icon={Image} disabled={off} testID="composer-menu-photo" onPress={run((pick) => void pickPhotos().then(pick))} />
-                    <AttachRow label={t('composer.attachFile')} icon={FileText} disabled={off} testID="composer-menu-file" onPress={run((pick) => void pickDocuments().then(pick))} />
+                    <AttachRow label={t('composer.attachPhoto')} icon={Image} locked={locked} testID="composer-menu-photo" onPress={run((pick) => void pickPhotos().then(pick))} />
+                    <AttachRow label={t('composer.attachFile')} icon={FileText} locked={locked} testID="composer-menu-file" onPress={run((pick) => void pickDocuments().then(pick))} />
                     {canPaste || showPaste ? (
-                        <AttachRow label={t('mobileApp.composer.attachPaste')} icon={ClipboardPaste} disabled={off} testID="composer-menu-paste" onPress={run((pick, fail) => void attachPasted(pick, fail, t))} />
+                        <AttachRow label={t('mobileApp.composer.attachPaste')} icon={ClipboardPaste} locked={locked} testID="composer-menu-paste" onPress={run((pick, fail) => void attachPasted(pick, fail, t))} />
                     ) : null}
                     {chatRows.length > 0 ? (
                         <>

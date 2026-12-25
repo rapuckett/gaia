@@ -372,6 +372,7 @@ describe('what the demo says', () => {
         await render(<App><DemoConnect name="GitHub" label="Connect" testID="c" /><AttachButton attach={{ onPick: jest.fn(), onError: jest.fn() }} initialOpen /></App>);
         await fireEvent.press(screen.getByTestId('c', { includeHiddenElements: true }));
         expect(screen.getByTestId('c-needs-pc', { includeHiddenElements: true })).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('composer-menu-photo'));
         expect(screen.getByText(t('mobileApp.demo.needs.attach'))).toBeTruthy();
     });
 

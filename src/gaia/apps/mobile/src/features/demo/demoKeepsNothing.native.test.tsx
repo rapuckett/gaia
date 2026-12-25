@@ -416,10 +416,10 @@ it('can be left with a sheet still open over its data', async () => {
         during: async () => {
             await fireEvent.press(screen.getByTestId('composer-attach'));
             await settle();
-            expect(screen.getByTestId('composer-menu-attach-off')).toBeTruthy();
+            expect(screen.getByTestId('composer-menu-camera')).toBeTruthy();
         },
     });
-    expect(screen.queryByTestId('composer-menu-attach-off')).toBeNull();
+    expect(screen.queryByTestId('composer-menu-camera')).toBeNull();
     expect(left).toEqual(NOTHING);
 });
 
@@ -433,6 +433,7 @@ describe('added in the demo', () => {
                     const row = screen.getByTestId(`composer-menu-${id}`);
                     expect(row.props['aria-disabled'] ?? row.props.accessibilityState?.disabled).toBe(true);
                     await fireEvent.press(row);
+                    expect(screen.getByTestId(`composer-menu-${id}-reason`)).toBeTruthy();
                 }
             },
         });
