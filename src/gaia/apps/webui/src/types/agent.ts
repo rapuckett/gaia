@@ -33,6 +33,8 @@ export interface GaiaNotification {
   /** For permission_request type. */
   tool?: string;
   toolArgs?: Record<string, unknown>;
+  /** The keys of `toolArgs` the PC says it added itself, so the model did not send them. Absent when it doesn't say. */
+  addedArgs?: string[];
   /** Chat session that raised the request; "always allow" grants are scoped to it. */
   sessionId?: string;
   /** Echoed back on the answer so a late click cannot answer a newer prompt. */

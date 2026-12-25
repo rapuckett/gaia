@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
-import { HeaderTag, Row, Spacer, Stack, Text, UpButton, useHeaderTag } from '@/ui';
+import { HeaderRow, HeaderTag, Row, Spacer, Stack, Text, UpButton, useHeaderTag } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 /** The settings header: back (when given), the title, and a badge beside the title, and actions at the end. At large text sizes the title goes under the buttons. */
@@ -26,12 +26,12 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
         return (
             <Stack paddingX="lg" paddingY="sm" gap="xs" accessibilityRole="header">
                 {back || tag || end || signShown ? (
-                    <Row gap="sm">
+                    <HeaderRow role={false}>
                         {back}
                         <HeaderTag />
                         <Spacer />
                         {trailing}
-                    </Row>
+                    </HeaderRow>
                 ) : null}
                 <Row gap="sm" wrap>
                     <View style={{ flexShrink: 1, minWidth: 0 }}>{titleText}</View>
@@ -42,7 +42,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
     }
     return (
         <Stack paddingX="lg" paddingY="sm">
-            <Row gap="sm" accessibilityRole="header">
+            <HeaderRow>
                 {back}
                 <HeaderTag />
                 <Row gap="sm" flex={1}>
@@ -50,7 +50,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
                     {titleEnd}
                 </Row>
                 {trailing}
-            </Row>
+            </HeaderRow>
         </Stack>
     );
 }

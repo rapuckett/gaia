@@ -137,6 +137,10 @@ PC. The simulator must reach the PC's home-network address, so run both on the s
   headers and sheets draw it, and a screen with its own header must place `<HeaderTag />` in it, or
   `demoEverywhere.native.test.tsx` fails. That test also taps every control on every page: each must change
   something you can see, and a refusal must say what it needs. `/dev/demo?to=<path>` opens the demo in the gallery.
+- **An iPad's window controls.** iPadOS draws its window controls over the top corner of the app, an iPhone-only
+  build included. `modules/gaia-window-controls` (iOS 27.1 and up) reports where, and a full-height page's top
+  bar starts past them: use `HeaderRow` for its row, or `ClearOfControls` around anything else in that corner.
+  Sheets don't need it. In the web gallery, `&controls=21,11,41,22` stands in for them.
 - **Google sign-in from the phone.** Google's sign-in returns to a loopback address, so a paired
   phone catches it itself: `modules/gaia-oauth-loopback` (Swift `NWListener`, Kotlin
   `ServerSocket`) listens on the phone's `127.0.0.1` for one `GET /callback`, the browser runs in

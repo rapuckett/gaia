@@ -5,10 +5,11 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Image, Modal, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SHARE_IMAGE_PREFIX } from '@/features/files/shareTemp';
 import { useT } from '@/i18n/useT';
-import { IconButton, Notice, Row, useTheme } from '@/ui';
+import { ClearOfControls, IconButton, Notice, Row, useTheme, WindowPane } from '@/ui';
 import { Share2, X } from '@/ui/icons';
 
 import type { LoadedImage } from './generatedImage';
@@ -37,6 +38,7 @@ export interface ImagePreviewProps {
 export function ImagePreview({ image, alt, onClose }: ImagePreviewProps) {
     const t = useT();
     const { colors } = useTheme();
+    const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
     const [error, setError] = useState<string | null>(null);
     const share = () => {
@@ -67,10 +69,14 @@ export function ImagePreview({ image, alt, onClose }: ImagePreviewProps) {
                     <Image source={{ uri: image.uri }} accessibilityLabel={alt || undefined} resizeMode="contain" style={{ width, height: height * 0.8 }} />
                 </ScrollView>
                 <View style={{ position: 'absolute', top: 0, start: 0, end: 0, padding: 12, paddingTop: 48 }}>
-                    <Row justify="between" align="center">
-                        <IconButton icon={X} label={t('fileBrowser.closePreview')} variant="filled" onPress={onClose} testID="image-preview-close" />
-                        <IconButton icon={Share2} label={t('cards.share')} variant="filled" onPress={share} testID="image-preview-share" />
-                    </Row>
+                    <WindowPane>
+                        <ClearOfControls below={48 - insets.top} margin={12}>
+                            <Row justify="between" align="center">
+                                <IconButton icon={X} label={t('fileBrowser.closePreview')} variant="filled" onPress={onClose} testID="image-preview-close" />
+                                <IconButton icon={Share2} label={t('cards.share')} variant="filled" onPress={share} testID="image-preview-share" />
+                            </Row>
+                        </ClearOfControls>
+                    </WindowPane>
                     {error ? <Notice tone="danger" title={t('cards.shareFailed', { error })} /> : null}
                 </View>
             </View>
