@@ -10436,13 +10436,26 @@ for (const [locale, scope, expected] of [
     });
 }
 
-for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
-    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+// An image with a long question and a long company name.
+const IMAGE_READER = 'Harbour Authority Tide Tables And Marine Forecasts';
+const LONG_IMAGE_CARD = {
+    request: {
+        tool: 'send_image_to_cloud', summary: `Send this image to ${IMAGE_READER}?`,
+        args: {
+            path: TITLE_LONG.replace('.md', '.png'), question: 'What does the error message say, and which row of the table is it about? '.repeat(8),
+            _risk_note: `${IMAGE_READER} gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.`,
+        },
+    },
+    title: /Harbour Authority Tide Tables And Marine Forecasts/,
+};
+
+for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']], ['image ', LONG_IMAGE_CARD]] as const) for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
+    test(`${name}approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
-        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
         await page.locator('textarea').first().fill('Go ahead');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
         const room = await page.evaluate(() => {
@@ -10453,7 +10466,7 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
             return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
         });
         const shots = process.env.GAIA_VISUAL_SHOTS;
-        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        await page.screenshot({ path: shots ? `${shots}/room-${name.trim()}${locale}-${width}-page.png` : info.outputPath(`room-${name.trim()}${locale}-${width}-page.png`) });
         expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
         expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
         // The body keeps some height, and none of its text shows below the button row.
