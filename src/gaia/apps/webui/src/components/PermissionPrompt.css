@@ -568,11 +568,6 @@
     line-height: 1.35;
 }
 
-.perm-card[data-compact] .perm-card-text {
-    display: flex;
-    flex-direction: column;
-}
-
 .perm-card[data-compact] .perm-card-rest,
 .perm-card[data-compact] .perm-card-pair {
     margin-inline-start: 0;

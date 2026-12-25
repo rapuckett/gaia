@@ -32,7 +32,6 @@ function EditDiff({ lines, style }: { lines: string[]; style: RunStyle }) {
     );
 }
 
-/** The file content a write will save, or the lines an edit will change, as they will land. */
 /** Whether a previewed change holds characters that don't show. */
 export function changeUnseen(tool: string | undefined, args: Record<string, unknown>): boolean {
     const change = fileChange(tool, args);
@@ -40,6 +39,7 @@ export function changeUnseen(tool: string | undefined, args: Record<string, unkn
     return change.kind === 'edit' ? fileUnseen(args.old_content) || fileUnseen(args.new_content) : fileUnseen(change.text);
 }
 
+/** The file content a write will save, or the lines an edit will change, as they will land. */
 export function ChangePreview({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
     const t = useT();
     const change = fileChange(tool, args);
