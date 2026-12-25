@@ -433,3 +433,19 @@ def test_stop_sidecar_daemon_error_from_attach_wraps_as_sidecar_error(monkeypatc
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize("program", ["gaiapy", "gaiacpp", None])
+def test_the_handle_says_which_program_is_running(monkeypatch, program):
+    payload = {**ENSURE_PAYLOAD, "program": program}
+    if program is None:
+        del payload["program"]  # a daemon from before it was reported
+    monkeypatch.setattr(
+        daemon_client_module, "start_or_attach", lambda **k: _daemon_instance()
+    )
+    monkeypatch.setattr(
+        daemon_client_module.requests,
+        "post",
+        _RecordingPost(_FakeResponse(200, payload)),
+    )
+    assert daemon_client_module.acquire_handle("gaia").program == program

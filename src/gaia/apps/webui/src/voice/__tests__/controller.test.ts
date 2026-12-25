@@ -114,6 +114,28 @@ beforeEach(() => {
 afterEach(() => closeVoice());
 
 describe('voice mode turn loop', () => {
+    it('tells the person when the recognizer dropped while they were speaking', async () => {
+        await open();
+        serve({ type: 'ready', speech: true });
+        serve({ type: 'speech_started' });
+        serve({ type: 'recovering' });
+        serve({ type: 'recovered', lost_speech: true });
+        const line = getT()('voice.lostSpeech');
+        expect(line).toMatch(/say that again/i);
+        expect(state().log[state().log.length - 1]).toMatchObject({ kind: 'note', text: line });
+        expect(socket().speak).toHaveBeenCalledWith(line, 'status');
+        expect(state().phase).toBe('listening');
+    });
+
+    it('stays quiet when the recognizer reconnects between sentences', async () => {
+        await open();
+        serve({ type: 'ready', speech: true });
+        serve({ type: 'recovering' });
+        serve({ type: 'recovered' });
+        expect(state().log.some((r) => r.kind === 'note')).toBe(false);
+        expect(socket().speak).not.toHaveBeenCalled();
+    });
+
     it('warms up, then listens once the socket is ready', async () => {
         status.value = READY;
         openVoice('s1', host());

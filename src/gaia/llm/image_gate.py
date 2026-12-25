@@ -1,0 +1,253 @@
+# Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+"""Whether an image may go to a model outside this PC, in a turn started on a phone.
+
+The host opens a gate around such a turn. With none open, nothing here refuses
+or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
+every reader passes it; only the image tools ask, through :meth:`ImageGate.ask`.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import threading
+from collections.abc import Hashable
+from contextlib import contextmanager
+from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
+
+from gaia.logger import get_logger
+
+log = get_logger(__name__)
+
+#: What a reader GAIA can't place is called mid-sentence.
+UNPLACED_READER = "a model GAIA can't place"
+
+
+def _provider_of(model: str) -> Optional[str]:
+    """Who runs *model*, as it reads mid-sentence; None when GAIA can't tell."""
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.inference_location import known_cloud_provider, provider_phrase
+
+    try:
+        provider = known_cloud_provider(model)
+    except HybridConfigError as exc:
+        log.warning("Can't tell who runs %s: %s", model, exc)
+        return None
+    return provider_phrase(provider) if provider else None
+
+
+def _runs_here(model: str, base_url: Optional[str]) -> bool:
+    from gaia.llm.inference_location import listed_as_local
+
+    return listed_as_local(model, base_url)
+
+
+def reader_choice(chat_model: Optional[str] = None) -> Hashable:
+    """The settings that pick who reads images; a yes ends when they change."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+
+    try:
+        config = GaiaConfig.load()
+    except GaiaConfigError as exc:
+        log.warning("Can't tell which model reads images now: %s", exc)
+        return object()  # equal to nothing, so no yes outlives it
+    return (chat_model, config.last_model, config.default_model, config.vision_model)
+
+
+class ImageGate:
+    """The user's say over images for one turn.
+
+    Work that outlives the turn, such as indexing a long document, keeps the
+    gate and passes it before each image. So a yes stops counting once the
+    choice of reader changes, covers one document at most after
+    :meth:`reply_over`, and nothing after :meth:`end`.
+    """
+
+    def __init__(
+        self,
+        allowed_model: Optional[str] = None,
+        agreed: Optional[Callable[[str], bool]] = None,
+        *,
+        choice: Callable[[], Hashable] = reader_choice,
+        ended: Callable[[], bool] = lambda: False,
+    ):
+        """*allowed_model*, and any model *agreed* says yes to, are not asked about.
+
+        *choice* identifies who reads images now; *ended* turns true when no
+        more images may leave this PC.
+        """
+        self._agreed = agreed or (lambda _model: False)
+        self._choice = choice
+        self._ended = ended
+        self._over = threading.Event()
+        #: The documents being indexed, in the order they started.
+        self._reading: List[object] = []
+        self._replied = False
+        #: The one document that may finish once the reply is over.
+        self._may_finish: Optional[object] = None
+        #: Each model the user said yes to, and the choice in force then.
+        self._allowed: Dict[str, Hashable] = {}
+        #: Models whose yes ended with a changed choice: only a new answer counts.
+        self._lapsed: Set[str] = set()
+        self._yes_lock = threading.Lock()
+        if allowed_model:
+            self._allowed[allowed_model] = choice()
+        self._refusal: Optional[str] = None
+        # Proven once per turn, so a document's pages don't each read the model list.
+        self._here: Set[Tuple[str, Optional[str]]] = set()
+        # Held while asking, so two images at once are one question.
+        self._lock = threading.RLock()
+
+    def follow(self, choice: Callable[[], Hashable], ended: Callable[[], bool]) -> None:
+        """Take *choice* and *ended* from the agent, once the turn has set it up."""
+        with self._yes_lock:
+            self._choice = choice
+            self._ended = ended
+            now = choice()
+            self._allowed = {model: now for model in self._allowed}
+
+    def end(self) -> None:
+        """No more images leave this PC, whatever was allowed."""
+        self._over.set()
+
+    def reply_over(self) -> None:
+        """The turn's run ended: a yes now covers only the document that started
+        first of those being indexed, until it is done."""
+        with self._yes_lock:
+            if not self._replied:
+                self._replied = True
+                self._may_finish = self._reading[0] if self._reading else None
+
+    @contextmanager
+    def reading_document(self) -> Iterator[None]:
+        """Mark what this context sends as pages of one document."""
+        document = object()
+        with self._yes_lock:
+            self._reading.append(document)
+        token = _DOCUMENT.set(document)
+        try:
+            yield
+        finally:
+            _DOCUMENT.reset(token)
+            with self._yes_lock:
+                self._reading.remove(document)
+
+    def _has_ended(self) -> bool:
+        if self._over.is_set() or self._ended():
+            return True
+        with self._yes_lock:
+            return self._replied and (
+                self._may_finish is None or _DOCUMENT.get() is not self._may_finish
+            )
+
+    def _said_yes(self, model: str) -> bool:
+        with self._yes_lock:
+            if model not in self._allowed:
+                if model in self._lapsed or not self._agreed(model):
+                    return False
+                self._allowed[model] = self._choice()
+            if self._allowed[model] == self._choice():
+                return True
+            del self._allowed[model]
+            self._lapsed.add(model)
+            return False
+
+    def _is_here(self, model: str, base_url: Optional[str]) -> bool:
+        if (model, base_url) not in self._here:
+            if not _runs_here(model, base_url):
+                return False
+            self._here.add((model, base_url))
+        return True
+
+    def withheld_from(
+        self, model: Optional[str], base_url: Optional[str] = None
+    ) -> Optional[str]:
+        """Who would get an image sent to *model* without a yes, or None if it may go.
+
+        Never asks. *base_url* is the server it is sent through; None is the
+        configured one.
+        """
+        if model and (
+            (not self._has_ended() and self._said_yes(model))
+            or self._is_here(model, base_url)
+        ):
+            return None
+        return (_provider_of(model) if model else None) or UNPLACED_READER
+
+    def ask(
+        self,
+        model: Optional[str],
+        question: Callable[[Optional[str]], Optional[bool]],
+        base_url: Optional[str] = None,
+    ) -> Optional[str]:
+        """Why an image may not go to *model*, or None when it may; asks if needed.
+
+        *question* gets the provider's name (None when unknown) and returns the
+        user's answer, or None when nobody gave one. A yes covers *model* for
+        the rest of the turn, a no every later image in it.
+        """
+        with self._lock:
+            who = self.withheld_from(model, base_url)
+            if who is None:
+                return None
+            if self._has_ended():
+                return "This reply is over or was stopped, so this image was not read."
+            if self._refusal is None:
+                asked_under = self._choice()
+                answer = question(None if who == UNPLACED_READER else who)
+                if answer is True and model:
+                    with self._yes_lock:
+                        self._allowed[model] = asked_under
+                        self._lapsed.discard(model)
+                    return None
+                said = "The user said no to" if answer is False else "Nobody allowed"
+                self._refusal = (
+                    f"{said} sending images to {who}, so this image was not read. "
+                    "That holds for every image in this reply: don't call an image "
+                    "tool again. Tell the user what you could not see. Don't try to "
+                    "read the image another way: no shell commands, OCR tools or "
+                    "guesses."
+                )
+            return self._refusal
+
+
+#: The document whose pages this context is reading, if any.
+_DOCUMENT: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar(
+    "gaia_image_gate_document", default=None
+)
+_GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
+    "gaia_image_gate", default=None
+)
+
+
+@contextmanager
+def image_gate(gate: Optional[ImageGate]) -> Iterator[None]:
+    """Hold *gate* over everything this context runs; None leaves images ungated."""
+    token = _GATE.set(gate)
+    try:
+        yield
+    finally:
+        _GATE.reset(token)
+
+
+def current_gate() -> Optional[ImageGate]:
+    return _GATE.get()
+
+
+def images_withheld_from(
+    model: Optional[str], base_url: Optional[str] = None
+) -> Optional[str]:
+    """Who this turn may not send an image to through *model*, or None if it may."""
+    gate = _GATE.get()
+    return gate.withheld_from(model, base_url) if gate is not None else None
+
+
+@contextmanager
+def reading_document() -> Iterator[None]:
+    """Hold this over indexing one document, so its pages are told from another's."""
+    gate = _GATE.get()
+    if gate is None:
+        yield
+        return
+    with gate.reading_document():
+        yield

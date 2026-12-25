@@ -334,6 +334,8 @@ def close_agent(agent: Any) -> None:
     probing only ``close_db``, which ``GaiaAgent`` does not define, and every
     eviction leaked the whole agent while looking like it had cleaned up.
     """
+    # First: indexing left in the background sends no more images off this PC.
+    agent._closing = True
     # Background memory extraction still holds this agent's store and embedder.
     from gaia.agents.base.memory import drain_memory_extraction
 

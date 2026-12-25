@@ -322,6 +322,7 @@ async def send_message(
                         agent_request,
                         model_messages=model_messages,
                         turn_box=turn_box,
+                        **({} if is_local_pc(http_request) else {"away": True}),
                     )
                     # Clean LLM output artifacts (same pipeline as streaming path)
                     if response_text:

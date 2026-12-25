@@ -15,6 +15,7 @@ from typing import Optional
 from gaia.credential_shapes import redact_url_userinfo
 from gaia.daemon.broker_client import LeaseWaitCancelled
 from gaia.env import load_env
+from gaia.llm.image_gate import images_withheld_from
 from gaia.utils.image_alpha import UnreadableImageError, flatten_image_bytes
 from gaia.utils.image_fit import fit_image_bytes
 
@@ -78,6 +79,19 @@ class VLMExtractionError(RuntimeError):
 
 class VisionModelMissingError(VLMExtractionError):
     """The vision model isn't on this PC, so no image is read until it is downloaded."""
+
+
+class ImageNotAllowedError(VLMExtractionError):
+    """The turn started on a phone, and no yes covers this model getting images now."""
+
+    def __init__(self, withheld_from: str, page_num: int, image_num: int):
+        #: Who would have got the image.
+        self.withheld_from = withheld_from
+        super().__init__(
+            f"no permission now to send images to {withheld_from}.",
+            page_num,
+            image_num,
+        )
 
 
 class VLMClient:
@@ -249,6 +263,9 @@ Output format: Clean markdown with the ACTUAL text from the image."""
 
         try:
             self._refuse_missing_vlm(page_num, image_num)
+            withheld = images_withheld_from(self.vlm_model, self.base_url)
+            if withheld:
+                raise ImageNotAllowedError(withheld, page_num, image_num)
 
             import time
 

@@ -1024,6 +1024,10 @@ private:
             return askToRead(*raw, files, grant);
         };
         agent->setFileCards(std::move(cards));
+        agent->setImagePrompt([this, raw](const std::string& path, const std::string& question,
+                                          const std::string& provider) {
+            return askToSendImage(*raw, path, question, provider);
+        });
         auto console = std::make_unique<SidecarConsole>();
         SidecarConsole* consolePtr = console.get();
         agent->setOutputHandler(std::move(console));
@@ -1191,9 +1195,31 @@ private:
         return answer;
     }
 
-    // Park the agent thread until the UI decides. `readGrant` is what "always" on a folder card covers.
+    // The card for an image GAIA opened itself, before a model that may run elsewhere gets it.
+    ToolConfirmResult askToSendImage(Session& s, const std::string& path, const std::string& question,
+                                     const std::string& provider) {
+        const std::string who = visible(provider, Shown::Name);
+        // In the note as well as the question: a client that words this card itself may show only the note.
+        const std::string note =
+            who.empty() ? "GAIA can't tell which company's model reads this image. That model gets the image and "
+                          "what GAIA asks about it."
+                        : upperFirst(who) + " gets this image and what GAIA asks about it.";
+        return confirm(s, kSendImagePrompt,
+                       {{"path", path},
+                        {"question", question},
+                        {"_risk_note", note + " Your answer covers images for the rest of this reply."}},
+                       "", who.empty() ? "Send this image to a model outside GAIA?" : "Send this image to " + who + "?");
+    }
+
+    static std::string upperFirst(std::string text) {
+        if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = static_cast<char>(text[0] - 'a' + 'A');
+        return text;
+    }
+
+    // Park the agent thread until the UI decides. `readGrant` is what "always" on a folder card covers;
+    // `question` words a card that isn't about one of the agent's tools.
     ToolConfirmResult confirm(Session& s, const std::string& tool, const json& asked,
-                              const std::string& readGrant = "") {
+                              const std::string& readGrant = "", const std::string& question = "") {
         const GaiaAgent::FileCard card = s.agent ? s.agent->fileCard() : GaiaAgent::FileCard{};
         // The registry's risk note goes on the card, not in the arguments shown.
         json args = asked;
@@ -1307,7 +1333,8 @@ private:
             browserSummary =
                 url.empty() ? "Wait for sign-in in GAIA Browser" : "Open " + url + " in GAIA Browser for sign-in";
         }
-        const std::string summary = shell                     ? "Run: " + visible(args.value("command", ""), Shown::Command)
+        const std::string summary = !question.empty()         ? question
+                                    : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
                                     : pathAccess || tool == kWriteFilesPrompt ? approvalSummary(tool, args)
                                     : tool == "web_fetch"     ? forwardingQuestion(args)
                                     : !browserSummary.empty() ? browserSummary
@@ -1324,6 +1351,7 @@ private:
             ev["risk"] = toolRisk(tool);
             ev["tool_label"] = shownTool;
         }
+        if (tool == kSendImagePrompt) ev["needs_person"] = true;
         if (!key.empty()) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
@@ -1361,6 +1389,9 @@ private:
                                                     (args.contains("paths")
                                                          ? std::string("those files stay closed.")
                                                          : visible(args.value("path", ""), Shown::Name) + " stays closed.")
+                                  : tool == kSendImagePrompt
+                                      ? "No answer in " + wire::waitWords(opts_.confirmTimeout) +
+                                            ", so the image wasn't sent."
                                               : "No answer to the approval request in " +
                                                     wire::waitWords(opts_.confirmTimeout) + ", so " + shownTool +
                                                     " was not run."}});
@@ -1745,6 +1776,7 @@ private:
         if (action == "take_screenshot") return "Taking screenshot";
         if (action == "generate_image") return "Generating image";
         if (action == kPathAccessPrompt) return "Accessing a folder or file";
+        if (action == kSendImagePrompt) return "Sending an image to a cloud model";
         std::string label = action;
         std::replace(label.begin(), label.end(), '_', ' ');
         return label.empty() ? "tool" : label;
@@ -1756,6 +1788,9 @@ private:
         std::string answer;
         if (changesLearnedSkills(run.refusedAction)) {
             answer = "I stopped before changing what GAIA learned about a skill: that needs a person's "
+                     "approval, and nobody can be asked in this run. Ask for it in a chat, where you can approve it.";
+        } else if (run.refusedAction == kSendImagePrompt) {
+            answer = "I stopped before sending an image to a model outside this computer: that needs a person's "
                      "approval, and nobody can be asked in this run. Ask for it in a chat, where you can approve it.";
         } else if (needsPersonToApprove(run.refusedAction)) {
             // No flag stands in for a person on an install, so none is offered; worded as the -p pre-check.
@@ -1812,6 +1847,7 @@ private:
     }
 
     static json capabilities() { return {{"one_shot_fields", kOneShotFields}, {"vision_model", true},
+                                         {"image_consent", true},
                                          {"reasoning_effort", true}, {"ctx_size", true},
                                          {"turns_complete", true}, {"warm_up", true},
                                          {"reply_style", true}, {"end_session", true}}; }
@@ -1834,6 +1870,27 @@ private:
         if (!body.contains(key) || body[key].is_null()) return false;
         if (!body[key].is_boolean()) throw BadRequest(422, std::string(key) + " must be true or false");
         return body[key].get<bool>();
+    }
+
+    // image_consent: absent asks about nothing. A null or malformed one is refused, never read as "don't ask".
+    static GaiaAgent::ImageConsent imageConsentField(const json& body) {
+        GaiaAgent::ImageConsent consent;
+        if (!body.contains("image_consent")) return consent;
+        const json& sent = body["image_consent"];
+        if (!sent.is_object() || !sent.contains("required") || !sent["required"].is_boolean()) {
+            throw BadRequest(422, "image_consent must be an object whose required is true or false");
+        }
+        const auto text = [&](const char* key) -> std::string {
+            if (!sent.contains(key) || sent[key].is_null()) return "";
+            if (!sent[key].is_string()) {
+                throw BadRequest(422, std::string("image_consent.") + key + " must be a string or null");
+            }
+            return sent[key].get<std::string>();
+        };
+        consent.required = sent["required"].get<bool>();
+        consent.allowedModel = text("allowed_model");
+        consent.providerName = text("provider_name");
+        return consent;
     }
 
     // Withhold the tools a one-shot's disallowed_tools globs match, as the Python agent's deny_tools does.
@@ -2060,6 +2117,7 @@ private:
         if (!visionModel.empty() && !visionUnavailable.empty()) {
             throw BadRequest(422, "send vision_model or vision_unavailable, not both");
         }
+        const GaiaAgent::ImageConsent imageConsent = imageConsentField(body);
         // A voice turn asks for a <spoken> lead; absent or null is a typed turn.
         const std::string replyStyle = body.contains("reply_style") && !body["reply_style"].is_null()
                                            ? textField("reply_style", "text or voice")
@@ -2237,7 +2295,7 @@ private:
         try {
         std::vector<std::string> attachedFiles = documents;
         attachedFiles.insert(attachedFiles.end(), allowed.begin(), allowed.end());
-        std::thread([this, s, run, history = std::move(history), text, model, effort, ctxSize, visionModel, visionUnavailable, maxSteps,
+        std::thread([this, s, run, history = std::move(history), text, model, effort, ctxSize, visionModel, visionUnavailable, imageConsent, maxSteps,
                      documents, hasDocuments, attachedFiles,
                      reasoning, hasTurns, turnsComplete, workdir, warmUp, replyStyle]() mutable {
             // Another gaiacpp on this PC holds off its idle review while this turn has the model.
@@ -2397,6 +2455,7 @@ private:
                 }
                 s->agent->setRemovedDocuments({gone.begin(), gone.end()});
                 s->agent->setVisionReader(visionModel, visionUnavailable);
+                s->agent->setImageConsent(imageConsent);
                 s->agent->setVoiceTurn(replyStyle == "voice");
                 s->agent->setAppSurface(run->surface);
                 s->agent->rebuildSystemPrompt();  // memory or indexed documents may have changed
