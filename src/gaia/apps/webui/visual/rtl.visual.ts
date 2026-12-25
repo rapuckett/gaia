@@ -10323,6 +10323,25 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
+            // Measured once the card has finished growing in: its entrance squeezes the body.
+            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            // The card opens on its first line: nothing scrolled the body, and a location line is in view.
+            expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
+            // No button is cut off by the card's bottom edge.
+            const cut = await page.locator('.perm-card').evaluate((card) => [...card.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 1).map((b) => b.textContent));
+            expect(cut, 'buttons below the card').toEqual([]);
+            if (name === 'file-changes') {
+                const place = page.locator('.perm-card-head').getByText(TITLE_FOLDER).first();
+                const inView = await place.evaluate((el) => {
+                    const box = el.getBoundingClientRect();
+                    const head = el.closest('.perm-card-head')!;
+                    const body = head.getBoundingClientRect();
+                    const scrolled: Record<string, number> = {};
+                    for (let up: Element | null = el; up; up = up.parentElement) if (up.scrollTop) scrolled[up.className || up.tagName] = up.scrollTop;
+                    return { ok: box.top >= body.top - 1 && box.bottom <= body.bottom + 1, top: box.top, bottom: box.bottom, bodyTop: body.top, bodyBottom: body.bottom, scrolled, text: el.textContent, headH: head.clientHeight, headScrollH: head.scrollHeight, card: head.closest('.perm-card')!.getBoundingClientRect().toJSON(), firstChild: head.firstElementChild?.className };
+                });
+                expect(inView.ok, `the location line is inside the body: ${JSON.stringify(inView)}`).toBe(true);
+            }
             if (name === 'deny-only') await expect(page.locator('.perm-card')).not.toContainText(/Can run any code|يمكنه تشغيل/);
             if (name === 'file-changes') {
                 await expect(page.getByTestId('perm-files').getByRole('listitem')).toHaveCount(7);
@@ -10340,6 +10359,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             const at = (suffix: string) => (shots ? `${shots}/titles-${name}-${locale}-${width}${suffix}.png` : info.outputPath(`titles-${name}-${locale}-${width}${suffix}.png`));
             await page.locator('.perm-card').screenshot({ path: at('') });
             await page.screenshot({ path: at('-page') });
+            expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop), 'still at the top after the shots').toBeLessThanOrEqual(1);
             if (name === 'connector') {
                 const from = page.getByTestId('perm-row-from');
                 await expect(from).toBeVisible();

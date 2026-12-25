@@ -380,6 +380,15 @@
     font-size: 12px;
 }
 
+/* A long card squeezes its body to a sliver in a narrow window: it keeps room for the location line and the first rows. */
+.perm-card-head.has-more {
+    min-height: 9rem;
+}
+
+.perm-card:has(.perm-card-head.has-more) {
+    max-height: 80vh;
+}
+
 /* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
