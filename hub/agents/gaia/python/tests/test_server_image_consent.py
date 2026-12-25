@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import contextvars
+import threading
 import uuid
 from unittest.mock import MagicMock
 
@@ -264,3 +267,60 @@ def test_stopping_a_later_reply_ends_an_earlier_yes_too(built, monkeypatch, cons
     fields = {"image_consent": consent} if consent else {}
     _query(client, session_id="chat-1", run_id=run_id, **fields)
     assert _withheld_in_the_background(agents[0]) == "Fireworks AI"
+
+
+def test_a_reply_that_ends_in_an_error_leaves_only_the_document_under_way(
+    built, monkeypatch
+):
+    client, agents = built
+    answer = _Agent.process_query
+
+    def _fail(self, *args, **kwargs):
+        answer(self, *args, **kwargs)
+        raise RuntimeError("the model broke")
+
+    monkeypatch.setattr(_Agent, "process_query", _fail)
+    _query(client, session_id="chat-1", image_consent=_asks(CLOUD))
+    assert _withheld_in_the_background(agents[0]) is None
+    assert agents[0].next_file.run(_read_a_document) == "Fireworks AI"
+
+
+def test_the_phone_hanging_up_mid_reply_ends_the_yes(built, monkeypatch):
+    _, agents = built
+    answer = _Agent.process_query
+    answering, let_go = threading.Event(), threading.Event()
+
+    def _slow(self, *args, **kwargs):
+        result = answer(self, *args, **kwargs)
+        answering.set()
+        let_go.wait(30)
+        return result
+
+    monkeypatch.setattr(_Agent, "process_query", _slow)
+
+    async def _hang_up():
+        response = await server_mod.query(
+            server_mod.QueryRequest(
+                query="hi",
+                run_id=str(uuid.uuid4()),
+                context=[],
+                session_id="chat-1",
+                image_consent=_asks(CLOUD),
+            )
+        )
+        stream = response.body_iterator
+        waiting = asyncio.ensure_future(stream.__anext__())
+        assert await asyncio.to_thread(answering.wait, 30)
+        assert _withheld_in_the_background(agents[0]) is None
+        waiting.cancel()
+        with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+            await waiting
+        await stream.aclose()
+
+    try:
+        asyncio.run(_hang_up())
+        # The run itself is still going.
+        assert _withheld_in_the_background(agents[0]) == "Fireworks AI"
+        assert agents[0].next_file.run(_read_a_document) == "Fireworks AI"
+    finally:
+        let_go.set()
