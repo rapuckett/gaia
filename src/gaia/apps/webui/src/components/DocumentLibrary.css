@@ -461,3 +461,17 @@
 .doc-folder-job-file.is-failed .doc-folder-job-state { color: var(--danger); }
 .doc-folder-job-file.is-queued, .doc-folder-job-file.is-cancelled { opacity: 0.7; }
 .doc-folder-job-file.is-failed .doc-folder-job-reason { flex-basis: 100%; color: var(--danger); }
+
+/* Retry and a failed document's reason toggle are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .btn-retry {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+    }
+    .doc-failure-reason summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}

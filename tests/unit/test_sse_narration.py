@@ -4,7 +4,7 @@
 User-facing progress events on the canonical ``/query`` stream (#2804).
 
 A user watching a two-minute turn used to see only ``Step 1/50`` /
-``Processing with Gemma-4-E4B-it-GGUF...`` / ``Thinking`` — three lines about
+``Processing with Gemma 4 E4B…`` / ``Thinking`` — three lines about
 the harness and none about the work. These tests pin the three halves of the
 fix: ``tool_call.narration`` says what the agent is doing, ``tool_result.preview``
 says how it went, and the harness bookkeeping only reaches a debug channel.
@@ -497,7 +497,7 @@ class TestHarnessDebugChannel:
         event = {
             "type": "status",
             "status": "working",
-            "message": "Processing with Gemma-4-E4B-it-GGUF...",
+            "message": "Processing with Gemma 4 E4B…",
             "channel": "debug",
         }
         assert _tr().translate(event) == []

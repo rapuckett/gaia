@@ -6162,7 +6162,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         _active_sse_handlers[session_id] = sse_handler
 
         # ── Immediate browser feedback ────────────────────────────────────
-        # Yield "Connecting to LLM..." directly (not via the queue) so the
+        # Yield the "Connecting to the model" status directly (not via the queue) so the
         # browser sees it *before* the producer thread starts — giving instant
         # visual feedback even if agent construction or LemonadeManager take
         # several seconds on first turn.
@@ -6173,7 +6173,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         # the stream closes.  Without this, the browser sees nothing for the
         # entire duration and then gets a batch-dump of all events at the end.
         yield (
-            'data: {"type":"status","status":"info","message":"Connecting to LLM..."}\n\n'
+            'data: {"type":"status","status":"info","message":"Connecting to the model\u2026"}\n\n'
             ": " + "x" * 512 + "\n\n"
         )
 
@@ -6372,7 +6372,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                         {
                             "type": "status",
                             "status": "info",
-                            "message": "Sending to model...",
+                            "message": "Sending to the model\u2026",
                         }
                     )
 
@@ -6525,7 +6525,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                         {
                             "type": "status",
                             "status": "info",
-                            "message": "Sending to model...",
+                            "message": "Sending to the model\u2026",
                         }
                     )
 
