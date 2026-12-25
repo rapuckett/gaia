@@ -162,7 +162,9 @@ def test_undone_turn_shows_its_files_as_undone(client, session_id, tmp_path):
     item = client.get(f"/api/sessions/{session_id}/outputs").json()["items"][0]
     assert (item["change"], item["state"]) == ("created", "present")
 
-    client.post(f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={})
+    pc = TestClient(client.app, client=("127.0.0.1", 50000))
+    undo = pc.post(f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={})
+    assert undo.status_code == 200, undo.text
     item = client.get(f"/api/sessions/{session_id}/outputs").json()["items"][0]
     assert item["state"] == "undone"
     assert item["openable"] is False and item["revealable"] is False

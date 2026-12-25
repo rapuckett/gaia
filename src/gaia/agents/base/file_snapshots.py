@@ -64,6 +64,13 @@ _SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 #: What :func:`new_turn_id` makes; a turn's folders sort in the order they ran.
 TURN_ID_PATTERN = r"^\d{14}-[0-9a-f]{8}$"
 
+#: The names the recorders give saved copies, in the turn's ``blobs`` folder.
+_BLOB_NAME = re.compile(r"^\d{4,6}\.(before|after)$")
+
+#: Where a successful undo keeps the files it replaced, inside the turn.
+UNDONE_DIR = "undone"
+UNDONE_INDEX = "index.json"
+
 
 class SnapshotError(RuntimeError):
     """A snapshot could not be taken, read, or restored exactly."""
@@ -71,6 +78,10 @@ class SnapshotError(RuntimeError):
 
 class SnapshotNotFound(SnapshotError):
     """No saved changes exist for that turn (never recorded, or expired)."""
+
+
+class UnsafeRecord(SnapshotError):
+    """The undo record names a file or copy GAIA won't act on."""
 
 
 class RestoreConflict(SnapshotError):
@@ -707,10 +718,83 @@ def list_turns(session_id: str, root: Optional[Path] = None) -> List[Dict[str, A
     return turns
 
 
+def _blob_path(turn: _Turn, blob: str) -> Path:
+    """Where the copy *blob* is saved; refuses a name no recorder writes."""
+    if not isinstance(blob, str) or not _BLOB_NAME.match(blob):
+        raise UnsafeRecord(
+            f"The undo record in {turn.dir} names a saved copy {blob!r} that "
+            "GAIA never writes, so it won't be read. Nothing was changed."
+        )
+    return turn.dir / "blobs" / blob
+
+
 def _read_blob(turn: _Turn, blob: Optional[str]) -> bytes:
     if blob is None:
         return b""
-    return (turn.dir / "blobs" / blob).read_bytes()
+    return _blob_path(turn, blob).read_bytes()
+
+
+def _refuse(path: Any, why: str) -> UnsafeRecord:
+    return UnsafeRecord(
+        f"Undo won't touch {path}: {why}. Nothing was changed. Restore it by "
+        "hand if you need the earlier version."
+    )
+
+
+def _check_entry(turn: _Turn, entry: Dict[str, Any]) -> None:
+    """Refuse an entry whose file or saved copies GAIA should not act on.
+
+    The recorders save each path with every link resolved, so a path that
+    resolves elsewhere now has a link in it that the turn didn't write through.
+    """
+    from gaia.security import write_block_reason
+
+    path = entry.get("path")
+    if not isinstance(path, str) or not path or "\x00" in path:
+        raise _refuse(repr(path), "the record holds no usable path")
+    if not os.path.isabs(path):
+        raise _refuse(path, "the record holds a relative path")
+    if os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
+        raise _refuse(path, "a folder on its path is now a link to somewhere else")
+    if os.path.islink(path):
+        raise _refuse(path, "it is now a link")
+    store = os.path.normcase(os.path.realpath(turn.dir.parent.parent))
+    if (os.path.normcase(path) + os.sep).startswith(store + os.sep):
+        raise _refuse(path, "it is inside GAIA's undo history")
+    why, _advice = write_block_reason(path)
+    if why:
+        raise _refuse(path, why)
+    for key in ("before_blob", "after_blob"):
+        if entry.get(key) is not None:
+            _blob_path(turn, entry[key])
+    folder_of = os.path.normcase(path)
+    for folder in entry.get("created_dirs") or []:
+        if not isinstance(folder, str) or not os.path.isabs(folder):
+            raise _refuse(path, f"the record names a folder {folder!r} it can't use")
+        parent = os.path.normcase(os.path.normpath(folder))
+        if not folder_of.startswith(parent.rstrip(os.sep) + os.sep):
+            raise _refuse(path, f"the record names {folder}, which doesn't hold it")
+
+
+def _check_records(turns: List[_Turn]) -> None:
+    """Every entry of *turns* must pass :func:`_check_entry` before any undo."""
+    for turn in turns:
+        for entry in turn.manifest["files"]:
+            _check_entry(turn, entry)
+
+
+def undo_paths(session_id: str, turn_id: Optional[str] = None) -> List[str]:
+    """Every file an undo of *turn_id*, or of the whole chat, would touch."""
+    if turn_id is not None:
+        turns = [_load(session_id, turn_id)]
+    else:
+        turns = _live_turns(session_id, None)
+    paths: List[str] = []
+    for turn in turns:
+        for entry in turn.manifest["files"]:
+            if entry.get("path") not in paths:
+                paths.append(entry.get("path"))
+    return paths
 
 
 def _as_text(data: bytes) -> Optional[str]:
@@ -810,7 +894,7 @@ class _Step:
         existed = entry["existed"]
         return cls(
             path=entry["path"],
-            source=turn.dir / "blobs" / entry["before_blob"] if existed else None,
+            source=_blob_path(turn, entry["before_blob"]) if existed else None,
             sha256=entry["before_sha256"] if existed else None,
             mode=entry.get("mode"),
             created_dirs=list(entry.get("created_dirs") or []),
@@ -849,26 +933,44 @@ def _raise_conflicts(checks: List[tuple], since: str) -> None:
     )
 
 
+def _fresh_dir(base: Path) -> Path:
+    """*base*, or a new sibling of it when *base* is taken."""
+    candidate = base
+    n = 1
+    while candidate.exists():
+        n += 1
+        candidate = base.with_name(f"{base.name}-{n}")
+    return candidate
+
+
 def _apply(
-    steps: List[_Step], rollback_dir: Path, extra_dirs: Iterable[str] = ()
+    steps: List[_Step], keep_dir: Path, extra_dirs: Iterable[str] = ()
 ) -> List[str]:
     """Write every step, or none: a failure puts back the files already written.
+
+    The files on disk before the undo are copied into *keep_dir* first, and
+    stay there once it succeeds, listed in its ``index.json``.
 
     Returns the folders a removed file's turn created (plus *extra_dirs*) that
     could not be removed because something else is in them.
     """
-    # Copy what is on disk now, so a failure part-way can be rolled back.
-    shutil.rmtree(rollback_dir, ignore_errors=True)
-    rollback_dir.mkdir(parents=True)
+    rollback_dir = _fresh_dir(keep_dir)
     rollback: List[tuple] = []
+    target: Optional[Path] = None
     try:
+        rollback_dir.mkdir(parents=True)
+        index = []
         for i, step in enumerate(steps):
             target = Path(step.path)
             saved = None
             if target.is_file():
                 saved = rollback_dir / f"{i:04d}"
                 shutil.copyfile(target, saved)
+                index.append({"path": step.path, "copy": saved.name})
             rollback.append((target, saved, step))
+        _write_json_atomic(
+            rollback_dir / UNDONE_INDEX, {"undone_at": _now_iso(), "files": index}
+        )
     except OSError as e:
         shutil.rmtree(rollback_dir, ignore_errors=True)
         raise SnapshotError(
@@ -913,7 +1015,6 @@ def _apply(
             f"Undo failed on {failing}: {e}. Every file was put back as it was, "
             "so nothing changed."
         ) from e
-    shutil.rmtree(rollback_dir, ignore_errors=True)
 
     kept_dirs = []
     created = {d for step in steps for d in step.created_dirs} | set(extra_dirs)
@@ -952,6 +1053,7 @@ def restore_turn(
             "files by hand from the copies in " + str(turn.dir / "blobs") + "."
         )
 
+    _check_records([turn])
     entries = [e for e in m["files"] if _change_kind(e) != "unchanged"]
     steps = [_Step.before(turn, e) for e in entries]
     _check_copies(steps)
@@ -959,7 +1061,7 @@ def restore_turn(
         _raise_conflicts(
             [(e["path"], _current_matches_after(e)) for e in entries], "this turn"
         )
-    kept_dirs = _apply(steps, turn.dir / "rollback")
+    kept_dirs = _apply(steps, turn.dir / UNDONE_DIR)
 
     m["restored_at"] = _now_iso()
     _write_json_atomic(turn.dir / MANIFEST, m)
@@ -1158,6 +1260,7 @@ def restore_session(
             + str(unfinished[0].dir / "blobs")
             + "."
         )
+    _check_records(turns)
     spans = _spans(turns)
     steps = [_Step.before(span.first_turn, span.first) for span in spans]
     _check_copies(steps)
@@ -1166,7 +1269,6 @@ def restore_session(
             [(s.first["path"], _current_matches_after(s.last)) for s in spans],
             "this chat last changed them",
         )
-    session_dir = turns[0].dir.parent
     # A file made and then deleted within the chat leaves only its folders.
     leftover = [
         d
@@ -1174,7 +1276,7 @@ def restore_session(
         if span.change == "unchanged" and not span.first["existed"]
         for d in span.first.get("created_dirs") or []
     ]
-    kept_dirs = _apply(steps, session_dir / "rollback", extra_dirs=leftover)
+    kept_dirs = _apply(steps, turns[-1].dir / UNDONE_DIR, extra_dirs=leftover)
 
     restored_at = _now_iso()
     for turn in turns:

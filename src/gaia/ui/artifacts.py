@@ -36,14 +36,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from gaia.agents.base import file_snapshots
 from gaia.agents.tools.text_files import text_encoding
 from gaia.logger import get_logger
-from gaia.security import protected_directory_of, read_block
 from gaia.utils.file_lock import write_bytes_atomic
 from gaia.utils.text_decoding import detect_encoding
 
-from . import session_environment, session_outputs
+from . import chat_folders, session_outputs
 from .database import ChatDatabase
 from .turn_summary import is_openable
-from .utils import document_roots
 
 logger = get_logger(__name__)
 
@@ -185,63 +183,18 @@ def _recorded_documents(db: ChatDatabase, session_id: str) -> List[Dict[str, Any
 
 def _granted_folders(db: ChatDatabase, session_id: str) -> List[str]:
     """The folders this chat was given, home or not."""
-    session = db.get_session(session_id)
-    if session is None:
-        return []
-    scope = session_environment.describe(db, session)
-    return [entry["path"] for entry in scope["folders"]]
-
-
-#: Set in every Windows reparse tag that redirects to another name: symbolic
-#: links, junctions, WSL links. Cloud-file placeholders don't carry it.
-_NAME_SURROGATE_BIT = 0x20000000
-
-
-def _is_link(path: str) -> bool:
-    try:
-        st = os.lstat(path)
-    except OSError as e:
-        # A folder that can't be inspected might be a link: refuse, don't guess.
-        logger.debug("Treating %s as a link: %s", path, e)
-        return True
-    return stat.S_ISLNK(st.st_mode) or (
-        getattr(st, "st_reparse_tag", 0) & _NAME_SURROGATE_BIT
-    )
-
-
-def _linked(raw: Path) -> bool:
-    """Whether any folder on *raw*'s path is a link or junction."""
-    parent = Path(os.path.abspath(raw)).parent
-    return any(_is_link(str(folder)) for folder in (parent, *parent.parents))
+    return chat_folders.granted_folders(db, session_id)
 
 
 def _checked(raw: Path, folders: List[str], away: bool = False) -> Path:
     """*raw* resolved, once it is safe to show; raises :class:`ArtifactError`.
 
-    Inside the document roots or a folder the chat was given, the resolved
-    file counts. Elsewhere only the very path the chat wrote does, so a folder
-    swapped for a link since the write can't point the pane at another file.
-    Away from the PC (a paired device or the tunnel), only the roots and the
-    chat's folders count.
+    The rules are :func:`gaia.ui.chat_folders.checked`'s.
     """
-    if raw.is_symlink():
-        raise ArtifactError(400, "symlink", "Symbolic links are not opened here.")
-    resolved = raw.resolve(strict=False)
-    shown = any(resolved.is_relative_to(root) for root in document_roots()) or any(
-        session_environment.within(str(resolved), folder) for folder in folders
-    )
-    if not shown and (away or _linked(raw)):
-        raise ArtifactError(
-            403, "outside", "That document is outside the folders GAIA shows."
-        )
-    blocked, _ = read_block(str(resolved))
-    if blocked or protected_directory_of(str(resolved)):
-        raise ArtifactError(
-            403,
-            "protected",
-            "This file holds credentials or system settings, so GAIA won't open it.",
-        )
-    return resolved
+    try:
+        return chat_folders.checked(raw, folders, away)
+    except chat_folders.PathRefused as e:
+        raise ArtifactError(e.status, e.code, e.detail) from e
 
 
 def list_artifacts(
