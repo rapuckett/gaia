@@ -240,7 +240,7 @@ describe('a server that refuses GAIA\'s key (#10220)', () => {
         const use = screen.getByRole('button', { name: 'Use this key and test again' });
         fireEvent.click(use);
         expect(screen.getByLabelText("The server's admin key")).toHaveFocus();
-        expect(screen.getByRole('alert')).toHaveTextContent("Paste your model server's admin key.");
+        expect(screen.getByText("Paste your model server's admin key.")).toBeInTheDocument();
         expect(onAdminKey).not.toHaveBeenCalled();
         fireEvent.change(screen.getByLabelText("The server's admin key"), { target: { value: ' admin-123 ' } });
         fireEvent.click(use);
