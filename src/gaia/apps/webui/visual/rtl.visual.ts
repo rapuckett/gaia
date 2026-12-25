@@ -149,6 +149,7 @@ const measured = (page: Page) =>
 /** Every rule break on the page, as readable lines. */
 const audit = async (page: Page): Promise<string[]> => {
     await nextFrames(page);
+    await page.addStyleTag({ content: '[data-audit-no-hit]::after { display: none !important; }' });
     // A state that just landed (a fetch resolving) is mid-transition, and an inherited
     // colour starts a second one on the child; audit where they all end.
     // Bounded by time, not frames: a page still loading on a busy CI runner starts a few in a row.
@@ -394,9 +395,16 @@ const audit = async (page: Page): Promise<string[]> => {
             if (!shown(button) || inScroller(button)) continue;
             const r = button.getBoundingClientRect();
             if (r.left < -1 || r.right > window.innerWidth + 1) problems.push(`button runs off the window: ${label(button)}`);
-            if (button.scrollWidth > button.clientWidth + 1) problems.push(`label spills out of its button: ${label(button)}`);
+            // An empty ::after is a 44 px hit area, invisible and reaching past the button on purpose; it is no label.
+            const hit = getComputedStyle(button, '::after');
+            const hitArea = hit.content === '""' && hit.position === 'absolute';
+            if (hitArea) button.setAttribute('data-audit-no-hit', '');
+            const spillsWide = button.scrollWidth > button.clientWidth + 1;
+            const spillsTall = button.scrollHeight > button.clientHeight + 1;
+            button.removeAttribute('data-audit-no-hit');
+            if (spillsWide) problems.push(`label spills out of its button: ${label(button)}`);
             // A label that wraps inside a fixed-height button spills out above and below it.
-            if (button.scrollHeight > button.clientHeight + 1) problems.push(`label spills out of its button's height: ${label(button)}`);
+            if (spillsTall) problems.push(`label spills out of its button's height: ${label(button)}`);
             // A filled button whose words reach its edge reads as text spilling out of a pill.
             if (button.textContent?.trim() && rgb(getComputedStyle(button).backgroundColor)[3] > 0) {
                 const text = visibleTextBox(button);
