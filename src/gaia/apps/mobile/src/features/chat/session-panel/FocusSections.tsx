@@ -124,6 +124,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                     {schedules.map((schedule) => {
                         const paused = schedule.status === 'paused';
                         const running = schedule.running === true;
+                        const starting = run.isPending && run.variables === schedule.name;
                         const when = describeSchedule(schedule.description_parts, t) ?? schedule.description;
                         const next = t.compose((say, code) =>
                             paused ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, dateLocale(translator(code))),
@@ -154,7 +155,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                         size="sm"
                                         variant="ghost"
                                         label={t('schedules.card.runNow')}
-                                        busy={running}
+                                        busy={running || starting}
                                         disabled={run.isPending || running}
                                         onPress={() => {
                                             setToggleError(null);

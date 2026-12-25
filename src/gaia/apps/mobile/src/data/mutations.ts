@@ -210,7 +210,8 @@ export function useAttachDocument() {
     const queryClient = useQueryClient();
     return useMutation<void, Error, { sessionId: string; docId: string }>({
         mutationFn: ({ sessionId, docId }) => requireClient(client).attachDocument(sessionId, docId),
-        onSuccess: (_result, { sessionId }) => {
+        onSuccess: (_result, { sessionId, docId }) => {
+            queryClient.setQueryData<{ document_ids?: string[] }>(queryKeys.session(sessionId), (s) => s && { ...s, document_ids: [...new Set([...(s.document_ids ?? []), docId])] });
             void queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionId) });
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
         },
