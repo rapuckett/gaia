@@ -7762,6 +7762,7 @@ const messages: Messages = {
     'mobileApp.connectors.keyStore.unread': "GAIA todavía no puede leer el inicio de sesión guardado de {name}. Desbloquea el almacén de claves de tu PC y toca «Intentar de nuevo» en la parte superior de esta pantalla.",
     'mobileApp.mem.noteNeeded': "Escribe primero la nota.",
     'mobileApp.mem.aboutNeeded': "Escribe lo que GAIA debe recordar.",
+    'mobileApp.schedules.whenPlaceholder': 'p. ej., daily at 9pm',
     'mobileApp.schedules.needTime': "Agrega una hora.",
     'mobileApp.schedules.needName': "Agrega un nombre.",
     'mobileApp.schedules.needPrompt': "Agrega lo que GAIA debe hacer.",

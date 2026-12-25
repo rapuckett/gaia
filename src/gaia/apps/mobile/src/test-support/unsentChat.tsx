@@ -17,6 +17,7 @@ import { dropAllTurns, GaiaClientProvider } from '@/data';
 import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useKeepUnsent } from '@/features/composer/keepUnsent';
+import { dropAllAttached } from '@/state/attachments';
 import { useUndecidedStore } from '@/state/undecidedSends';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -62,9 +63,9 @@ export function fakePc(): FakePc {
     });
     let nextId = 3;
     // As the PC's `replace_from`: what is asked again is set aside, and comes back, less its own empty tries, unless the new turn is answered.
-    client.sendMessage = async function* (_chat, text, options): AsyncGenerator<StreamEvent> {
+    client.sendMessage = async function* (chat, text, options): AsyncGenerator<StreamEvent> {
         const from = options?.replaceFrom;
-        client.sent.push({ sessionId: CHAT, message: text, ...(from != null ? { replaceFrom: from } : {}) });
+        client.sent.push({ sessionId: chat, message: text, ...(from != null ? { replaceFrom: from } : {}) });
         if (!pc.up && !pc.takesSilently) throw gone();
         if (pc.refuseWith) throw pc.refuseWith;
         const at = saved.findIndex((m) => m.id === from && m.role === 'user');
@@ -140,6 +141,7 @@ export async function quit() {
     await advance(10);
     await screen.unmount();
     dropAllTurns();
+    dropAllAttached();
     useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [], busy: [] });
     useUndecidedStore.setState({ byChat: {}, gone: [] });
 }

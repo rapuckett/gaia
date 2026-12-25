@@ -37,6 +37,7 @@ import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { useComparisonStore } from '@/state/answerComparison';
 import { useAppActivity } from '@/state/appActivity';
 import { holdAppStorage, leaveSide, releaseAppStorage } from '@/state/appStorage';
+import { dropAllAttached } from '@/state/attachments';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { useChatRunsStore } from '@/state/chatRuns';
@@ -74,6 +75,7 @@ export const CLEARED_STORES: Record<string, () => void> = {
     useChatStreamStore: restart(useChatStreamStore),
     useAgentPickStore: restart(useAgentPickStore),
     useAppActivity: restart(useAppActivity),
+    useAttachmentStore: dropAllAttached,
     useBannerDismissedStore: restart(useBannerDismissedStore),
     useChatAlertBannerStore: restart(useChatAlertBannerStore),
     useChatRunsStore: restart(useChatRunsStore),

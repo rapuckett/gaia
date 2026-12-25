@@ -25,10 +25,11 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const t = translator('en');
-/** True when the element sits inside a scroll view, as every row of the inverted list does. */
-function inList(element: { type: unknown; parent: unknown }): boolean {
-    for (let node = element as { type: unknown; parent: unknown } | null; node; node = node.parent as typeof node) {
-        if (node.type === 'RCTScrollView') return true;
+type Node = { type: unknown; props: { testID?: string }; parent: unknown };
+/** True when the element sits inside the transcript, as every row of the inverted list does. */
+function inList(element: Node): boolean {
+    for (let node = element as Node | null; node; node = node.parent as typeof node) {
+        if (node.type === 'RCTScrollView' && node.props.testID === 'transcript') return true;
     }
     return false;
 }
@@ -44,6 +45,20 @@ describeNative('empty chat', () => {
         expect(screen.getByText(t('chat.empty.title'))).toBeTruthy();
         expect(screen.getByText(t('chat.empty.hint'))).toBeTruthy();
         expect(inList(screen.getByTestId('chat-empty'))).toBe(false);
+    });
+
+    it('scrolls, faded at the cut, when its words are taller than the room', async () => {
+        await render(
+            <ThemeProvider>
+                <MessageListView messages={[]} idle />
+            </ThemeProvider>,
+        );
+        const scroller = screen.getByTestId('chat-empty-room-scroll');
+        await fireEvent(scroller, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 200 } } });
+        await fireEvent(scroller, 'contentSizeChange', 375, 180);
+        expect(screen.queryByTestId('chat-empty-room-fade')).toBeNull();
+        await fireEvent(scroller, 'contentSizeChange', 375, 420);
+        expect(screen.getByTestId('chat-empty-room-fade')).toBeTruthy();
     });
 
     it('the list check does see a populated list', async () => {

@@ -7502,6 +7502,7 @@ const messages: Messages = {
     'mobileApp.connectors.keyStore.unread': "GAIA kann die gespeicherte Anmeldung für {name} noch nicht lesen. Entsperre den Schlüsselspeicher deines PCs und tippe dann oben auf diesem Bildschirm auf „Erneut versuchen“.",
     'mobileApp.mem.noteNeeded': "Schreib zuerst die Notiz.",
     'mobileApp.mem.aboutNeeded': "Schreib, was sich GAIA merken soll.",
+    'mobileApp.schedules.whenPlaceholder': 'z. B. daily at 9pm',
     'mobileApp.schedules.needTime': "Gib eine Zeit an.",
     'mobileApp.schedules.needName': "Gib einen Namen an.",
     'mobileApp.schedules.needPrompt': "Gib an, was GAIA tun soll.",

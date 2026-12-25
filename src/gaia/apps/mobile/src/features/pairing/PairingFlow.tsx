@@ -269,11 +269,14 @@ export function PairingFlow({ initialStep = 'welcome', openAt, initialText: scen
     const cancel = () => {
         void getPairingService().cancel();
         setError(null);
+        setText('');
         setView('how');
     };
 
     const retry = () => {
         setError(null);
+        // The PC never saw the code while iOS blocked the way, so that one is still good.
+        if (!deniedFor) setText('');
         setView('how');
     };
 
