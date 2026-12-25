@@ -226,6 +226,7 @@
     --read-leading: 1.65;
     --read-measure: calc(var(--fs-prose) * 34.5);   /* about 74 characters of Inter */
     --read-measure-rtl: calc(var(--fs-prose) * 29);   /* about 75 characters of Arabic, which sets narrower */
+    --table-measure: var(--read-measure);   /* a table starts as wide as the prose beside it */
     --read-code: max(12px, 0.86em);   /* a code word inside a sentence */
     --read-code-block: 13.5px;
 
