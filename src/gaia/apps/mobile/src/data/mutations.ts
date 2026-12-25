@@ -195,7 +195,9 @@ export function useDetachDocument() {
     const queryClient = useQueryClient();
     return useMutation<void, Error, { sessionId: string; docId: string }>({
         mutationFn: ({ sessionId, docId }) => requireClient(client).detachDocument(sessionId, docId),
-        onSuccess: (_result, { sessionId }) => {
+        onSuccess: (_result, { sessionId, docId }) => {
+            // The chat drops it now, even if the re-read below fails.
+            queryClient.setQueryData<{ document_ids?: string[] }>(queryKeys.session(sessionId), (s) => s && { ...s, document_ids: (s.document_ids ?? []).filter((id) => id !== docId) });
             void queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionId) });
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
         },
