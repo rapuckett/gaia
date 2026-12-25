@@ -19454,7 +19454,8 @@ for (const width of [320, 390]) {
         await open(page, '', 'de', async (p) => {
             await withSettingsPanes(p);
             await withConnectors(p);
-            await withDiscord(p, { configured: false, running: false });
+            await withDiscord(p, DISCORD_STATES.connected);
+            await p.route((url) => url.pathname === '/api/spending', (route) => route.fulfill({ json: MONTH_SPENDING }));
             await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
         }, 'dark');
         await page.keyboard.press('Control+,');
