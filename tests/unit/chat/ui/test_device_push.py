@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import socket
-import threading
 import time
 from types import SimpleNamespace
 
