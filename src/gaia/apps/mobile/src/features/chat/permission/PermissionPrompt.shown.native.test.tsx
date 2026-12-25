@@ -379,7 +379,7 @@ describeNative('Allow waits until every line is drawn', () => {
     it('keeps room for the tallest of its captions from the start, whichever shows', async () => {
         await mount(shell('ls'), { maxHeight: 560 });
         const room = screen.getByTestId('perm-arming-spacer', { includeHiddenElements: true });
-        for (const line of ['Read it first.', 'Scroll to see what this does.', 'Loading the full command\u2026']) {
+        for (const line of ['Read it first.', 'Scroll inside the gray box.', 'Loading the full command\u2026']) {
             expect(queriesWithin(room).getByText(line, { includeHiddenElements: true })).toBeTruthy();
             expect(screen.queryByText(line)).toBeNull();
         }
@@ -510,7 +510,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         await previewHolds(400);
         expect(await allow()).toBe(false);
         expect(allowableRef.current?.()).toBeNull();
-        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll to see what this does.');
+        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll inside the gray box.');
         // In the box, but still under its faded edge.
         await scrollTo(60);
         expect(await allow()).toBe(false);
