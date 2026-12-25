@@ -55,7 +55,7 @@ export function useAddPcFiles() {
             for (const path of paths) {
                 let document: DocumentResponse | undefined;
                 try {
-                    document = await api.uploadDocumentByPath(path, chatId, { batch });
+                    document = await api.uploadDocumentByPath(path, chatId, { batch, forChat: chatId });
                     if (document.indexing_status === 'failed') {
                         result.unreadable.push(document);
                         continue;
@@ -115,14 +115,14 @@ export function useAddPcPath() {
         mutationFn: async ({ path: typed, readChatId, chatId, onFolder, recursive = false }) => {
             const api = requireClient(client);
             const path = cleanPastedPath(typed);
-            const batch = {};
+            const options = { batch: {}, ...(chatId ? { forChat: chatId } : {}) };
             let document: DocumentResponse;
             try {
-                document = await api.uploadDocumentByPath(path, readChatId, { batch });
+                document = await api.uploadDocumentByPath(path, readChatId, options);
             } catch (err) {
                 if (!(err instanceof GaiaApiError && err.body?.status === 'is_folder')) throw err;
                 onFolder?.();
-                const result = await api.indexFolder(path, recursive, readChatId, { batch });
+                const result = await api.indexFolder(path, recursive, readChatId, options);
                 return { kind: 'folder', result, attachError: await attachEach(api, chatId, result.documents.map((d) => d.id)) };
             }
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.

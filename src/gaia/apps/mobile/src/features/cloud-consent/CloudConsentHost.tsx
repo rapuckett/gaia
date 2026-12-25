@@ -45,11 +45,12 @@ const GETS = ['messages', 'memories', 'reads'] as const;
 export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go: boolean) => void }) {
     const t = useT();
     const [linkFailed, setLinkFailed] = useState(false);
-    const { about, chat, place } = ask;
+    const { about, chat, forImages, place } = ask;
     const added = ask.adding ?? 'adding';
     const cloud = place.where === 'cloud' ? place : null;
-    const provider = cloud?.name ? isolate(cloud.name, 'ltr') : t.bare('mobileApp.settings.privacy.cloudProvider');
-    const model = cloud?.model ? isolate(cloud.model, 'ltr') : t.bare('mobileApp.cloudConsent.theModel');
+    // A stand-in is a reference, so the English under an Arabic line gets it in English.
+    const provider = cloud?.name ? isolate(cloud.name, 'ltr') : ref('mobileApp.settings.privacy.cloudProvider');
+    const model = cloud?.model ? isolate(cloud.model, 'ltr') : ref('mobileApp.cloudConsent.theModel');
     const link = cloud?.provider && Object.hasOwn(PRIVACY_POLICIES, cloud.provider) ? PRIVACY_POLICIES[cloud.provider] : null;
     const openPolicy = (url: string) => {
         setLinkFailed(false);
@@ -58,15 +59,38 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             setLinkFailed(true);
         });
     };
-    const lead = cloud
-        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : 'lead'}`, { model, provider })
+    const imagesLead = (answeredHere: boolean) => {
+        if (!cloud) return t('mobileApp.cloudConsent.images.unknownBody');
+        if (about === 'job') return t(`mobileApp.cloudConsent.images.${answeredHere ? 'jobHere' : 'jobElsewhere'}`, { provider });
+        return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
+    };
+    const answersLead = () => cloud
+        ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : cloud.name ? 'lead' : 'leadUnnamed'}`, { model, provider })
         : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
+    /** The person's own server is no cloud, and the lines about images don't say where it is. */
+    const readerIsAt = () => {
+        if (!forImages || !cloud?.name) return null;
+        if (cloud.network === 'this_pc') return t('mobileApp.cloudConsent.images.thisPc', { provider });
+        if (cloud.network === 'local_network') return t('mobileApp.cloudConsent.images.network', { provider });
+        return isUnplacedServer(cloud) ? t('mobileApp.cloudConsent.images.added', { provider }) : null;
+    };
+    const where = readerIsAt();
+    const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? added : about}.unknownTitle` as const);
+    const remembered = rememberedAs(place) !== null;
+    /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
+    const lasts = () => {
+        if (!cloud) return null;
+        if (remembered && !forImages) return t('mobileApp.cloudConsent.remembered', { provider });
+        if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : 'filesOnly'}`);
+        return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
+    };
+    const covers = lasts();
     return (
         <Sheet
             open
             over
             onClose={() => onAnswer(false)}
-            title={cloud ? t('mobileApp.cloudConsent.title', { provider }) : t(`mobileApp.cloudConsent.${about === 'file' ? added : about}.unknownTitle`)}
+            title={cloud ? (cloud.name ? t('mobileApp.cloudConsent.title', { provider }) : t('mobileApp.cloudConsent.titleUnnamed')) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
             footer={
                 <Stack gap="sm">
                     <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />
@@ -77,11 +101,12 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             <Stack gap="md">
                 {chat ? (
                     <Text role="label" tone="secondary" testID="cloud-consent-chat">
-                        {t('mobileApp.cloudConsent.fromChat', { title: chat.title ? isolateUnit(chat.title) : ref('docs.untitledChat') })}
+                        {`${t('mobileApp.cloudConsent.chatLabel')}: ${chat.title ? isolateUnit(chat.title) : t('docs.untitledChat')}`}
                     </Text>
                 ) : null}
-                <Text role="body">{lead}</Text>
-                {cloud || about !== 'file' ? (
+                <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>
+                {where ? <Text role="body">{where}</Text> : null}
+                {!forImages && (cloud || about !== 'file') ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (
                             <Stack key={what} accessible accessibilityLabel={t(`mobileApp.cloudConsent.gets.${what}`)}>
@@ -95,12 +120,12 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                         ))}
                     </Stack>
                 ) : null}
-                {rememberedAs(place) ? <Text role="body">{t('mobileApp.cloudConsent.remembered', { provider })}</Text> : null}
+                {covers ? <Text role="body">{covers}</Text> : null}
                 {link ? <Button variant="ghost" iconEnd={ExternalLink} label={t('mobileApp.cloudConsent.policy', { provider })} onPress={() => openPolicy(link)} /> : null}
                 <Presence show={linkFailed} kind="height">
                     <Notice tone="danger" message={t('mobileApp.cloudConsent.policyFailed')} />
                 </Presence>
-                {about === 'chat' && cloud?.network !== 'this_pc' ? (
+                {about === 'chat' && !forImages && cloud?.network !== 'this_pc' ? (
                     <Text role="label" tone="secondary">
                         {t('mobileApp.cloudConsent.switchInstead')}
                     </Text>

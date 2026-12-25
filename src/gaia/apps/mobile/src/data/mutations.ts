@@ -236,7 +236,7 @@ export function useAddDocument() {
     return useMutation<AddDocumentResult, Error, AddDocumentRequest>({
         mutationFn: async ({ file, chatId, batch }) => {
             const api = requireClient(client);
-            const document = await api.uploadDocument(file, { batch });
+            const document = await api.uploadDocument(file, { batch, ...(chatId ? { forChat: chatId } : {}) });
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.
             if (!chatId || document.indexing_status === 'failed') return { document, attachError: null };
             try {
