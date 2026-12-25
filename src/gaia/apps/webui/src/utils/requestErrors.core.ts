@@ -22,7 +22,7 @@ export function isCloudNoModels(err: unknown): boolean {
 const KEY_REFUSED_RE = /^(.+) did not accept that key \(no models were discovered\)\. Check the key and try again\.$/;
 
 /** The backend's line when a provider answers 401 or 403 to the key (providers.py, the auth error). */
-const KEY_REJECTED_RE = /^.+ rejected the key\. Check it and try again\.$/;
+const KEY_REJECTED_RE = /^(.+) rejected the key\. Check it and try again\.$/;
 
 /** A refusal of the API key the person can fix by retyping it: shown amber, never as a failure. */
 export function isKeyRefusal(err: unknown): boolean {
@@ -44,6 +44,8 @@ export function requestErrorParam(err: unknown): Param {
         if (/\blocal only is on\b/i.test(err.detail)) return ref('settings.privacy.localOnlyBlocked');
         const refused = KEY_REFUSED_RE.exec(err.detail);
         if (refused) return ref('request.keyRefused', { name: refused[1] });
+        const rejected = KEY_REJECTED_RE.exec(err.detail);
+        if (rejected) return ref('request.keyRejected', { name: rejected[1] });
         if (err.reason === DOCUMENTS_OFF) return ref('docs.offInFeatures');
         if (err.httpStatus === 403) {
             const refusal = fileRefusalRef(err.body);

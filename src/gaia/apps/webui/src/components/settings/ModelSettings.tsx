@@ -235,7 +235,7 @@ export function ModelSettings() {
                 if (err instanceof ApiError && err.reason === 'users_server_ask') setServerAsk(err.detail);
                 else setNotice({
                     ok: false,
-                    text: insecure ? t('settings.key.gatewayInsecureHttp', { scheme: isolate('https://', 'ltr') }) : err instanceof Error ? err.message : String(err),
+                    text: insecure ? t('settings.key.gatewayInsecureHttp', { scheme: isolate('https://', 'ltr') }) : err instanceof ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err),
                     fixable: isKeyRefusal(err),
                 });
             }

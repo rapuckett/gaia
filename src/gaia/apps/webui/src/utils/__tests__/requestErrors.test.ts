@@ -33,6 +33,13 @@ describe('requestErrorText', () => {
         expect(requestErrorText(error)).toBe(detail);
     });
 
+    it('translates the connect-path key refusal, keeping the provider name', () => {
+        const detail = 'Fireworks AI rejected the key. Check it and try again.';
+        const error = new ApiError(detail, 422, detail, null);
+        expect(requestErrorParam(error)).toEqual({ ref: 'request.keyRejected', params: { name: 'Fireworks AI' } });
+        expect(requestErrorText(error)).toBe(detail);
+    });
+
     it('calls both key refusals fixable, and a server failure or a dropped connection not', () => {
         const added = 'Venice did not accept that key (no models were discovered). Check the key and try again.';
         const connect = 'Fireworks AI rejected the key. Check it and try again.';
