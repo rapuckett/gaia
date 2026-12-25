@@ -3019,7 +3019,6 @@ for (const locale of ['en', 'ar']) {
         for (const e of edges.edges.slice(1)) expect(Math.abs(e - edges.edges[0]), `a number is off the header's end edge: ${edges.edges}`).toBeLessThanOrEqual(1.5);
         expect(await audit(page)).toEqual([]);
         await shot(page, `arabic-answer-${locale}`);
-        expect(edges, 'probe').toEqual({});
     });
 }
 
@@ -19453,11 +19452,10 @@ for (const locale of ['en', 'ar']) {
             const rtl = getComputedStyle(row).direction === 'rtl';
             return { cut: head.scrollWidth > head.clientWidth, gap: rtl ? left - size.right : size.left - right, rtl };
         });
-        if (gap.cut) expect(gap.gap, 'a cut name leaves blank space before the size column').toBeLessThanOrEqual(12);
+        expect(gap.cut, 'the name should be cut at 320').toBe(true);
+        expect(gap.gap, 'a cut name leaves blank space before the size column').toBeLessThanOrEqual(12);
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/short-name-320-${locale}`);
-        // Probe: the gap is reported whether or not the name is cut.
-        expect(gap, 'probe').toEqual({});
     });
 
     test(`320 px: the file browser's path bar keeps the open folder in view and fades its cut edge (${locale}, dark)`, async ({ page }) => {
@@ -19492,6 +19490,5 @@ for (const locale of ['en', 'ar']) {
             expect(bar.fade, `the "${c.text}" icon is cut by the bar's edge with no fade`).toBe(true);
         }
         await shot(page, `names-ellipsis/breadcrumb-320-${locale}`);
-        expect(bar, 'probe').toEqual({});
     });
 }

@@ -653,4 +653,9 @@
 /* A phone row gives the name the room the columns only reserve. */
 @media (max-width: 480px) {
     .fb-entry-size, .fb-entry-date { min-width: 0; }
+    /* The hidden Preview button reserves no room until the row is selected, so the name takes it before it cuts. */
+    .fb-entry:not(.selected) .fb-entry-preview-btn:not(:focus-visible) {
+        margin-inline-start: -32px;
+        pointer-events: none;
+    }
 }
