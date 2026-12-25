@@ -19818,7 +19818,7 @@ for (const width of [1440, 390]) {
                 await expectFooterNote(page, line, width);
                 await shot(page, `silent-taps-b3/footer-run-going-${locale}-${width}`);
                 await expect(line).toBeHidden({ timeout: 9000 });
-                await page.locator('.setup-footer .btn-secondary').first().click();
+                await page.locator('.setup-footer .btn-secondary').first().click({ force: true });
                 await expect(line).toContainText(translateBare(locale, 'tapReason.waitForStep'));
                 await expectFooterNote(page, line, width);
             });
