@@ -237,6 +237,11 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
     },
 
     updateScheduleStatus: async (name, status) => {
+        const before = get().schedules.find((s) => s.name === name)?.status;
+        // Flip at once; the server's answer replaces it, and a refusal puts it back.
+        set((state) => ({
+            schedules: state.schedules.map((s) => (s.name === name ? { ...s, status: status as Schedule['status'] } : s)),
+        }));
         try {
             const updated = await api.updateSchedule(name, status);
             set((state) => ({
@@ -245,7 +250,10 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
             }));
         } catch (err) {
             log.api.error(`Failed to update schedule "${name}"`, err);
-            set({ actionError: parseApiError(err, ref('schedules.updateFailed')) });
+            set((state) => ({
+                schedules: before ? state.schedules.map((s) => (s.name === name ? { ...s, status: before } : s)) : state.schedules,
+                actionError: parseApiError(err, ref('schedules.updateFailed')),
+            }));
         }
     },
 

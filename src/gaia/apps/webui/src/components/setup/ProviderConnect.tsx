@@ -8,6 +8,7 @@ import * as providersApi from '../../services/providersApi';
 import { forgetProviders } from '../../services/modelReads';
 import { shortModelName, useModelStore } from '../../stores/modelStore';
 import { useT } from '../../i18n/useT';
+import { requestErrorText } from '../../utils/requestErrors';
 import { isolate, type MessageKey } from '../../i18n/registry';
 import { RadioGroup } from '../RadioGroup';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
@@ -199,7 +200,7 @@ export function ProviderConnect({
             setStage('idle');
             setWaiting(null);
             if (err instanceof api.ApiError && err.reason === 'users_server_ask' && ask === null) setAsk(err.detail);
-            else setError(err instanceof Error ? err.message : String(err));
+            else setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
         } finally {
             if (abort.current === ctrl) abort.current = null;
         }
@@ -224,7 +225,7 @@ export function ProviderConnect({
             await selectModel(model);
             onConnected({ ...shown, model });
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
         } finally {
             setSwitching(false);
         }

@@ -954,18 +954,19 @@
 }
 
 .skill-row-desc {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    /* One line: a fade down the block would dim the whole line, so fade its end. */
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self block);
-    -webkit-box-orient: vertical;
+    display: block;
     overflow: hidden;
+    text-overflow: clip;
+    white-space: nowrap;
+    /* One line, fading at its end rather than ending in "…". */
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
 }
 
 .skill-row-desc.is-open {
-    display: block;
     overflow: visible;
+    white-space: normal;
+    animation: none;
 }
 
 .skill-row-desc.is-toggle {
