@@ -1742,7 +1742,9 @@ def test_model_status_uses_live_catalog(
     assert lemonade_http == []
 
 
-def test_model_status_reads_the_place_settled_once_per_model(monkeypatch, stub_lemonade):
+def test_model_status_reads_the_place_settled_once_per_model(
+    monkeypatch, stub_lemonade
+):
     """The catalog is read once per model; every later ping reads that answer."""
     reads = []
 

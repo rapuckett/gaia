@@ -679,6 +679,8 @@ def _settle_model_place(agent: Any) -> None:
     from gaia.llm.hybrid import HybridConfigError
     from gaia.llm.lemonade_client import LemonadeClientError
 
+    if getattr(agent, "chat", None) is None:
+        return  # no chat client, so no model to place
     model_id = agent.chat.effective_model
     key = _place_key(agent, model_id)
     if agent.chat.config.use_claude or key in _PROVEN_LOCAL:
@@ -700,7 +702,9 @@ def _cached_proven_local(agent: Any) -> Callable[[str], bool]:
 
 
 def _location(agent: Any, *, use_claude: bool):
-    lookup = getattr(getattr(agent.chat, "llm_client", None), "cloud_model_provider", None)
+    lookup = getattr(
+        getattr(agent.chat, "llm_client", None), "cloud_model_provider", None
+    )
     return resolve_inference_location(
         agent.chat.effective_model,
         use_claude=use_claude,
