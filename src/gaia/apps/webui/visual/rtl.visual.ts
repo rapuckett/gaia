@@ -18533,7 +18533,7 @@ for (const locale of ['en', 'ar']) {
                 if (locale === 'en') {
                     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
                     await page.mouse.down();
-                    expect(await row.evaluate((el) => el.matches(':active') && getComputedStyle(el).backgroundColor), 'the pressed row shows no background').not.toMatch(/^(false|rgba\(0, 0, 0, 0\)|transparent)$/);
+                    await expect.poll(() => row.evaluate((el) => el.matches(':active') && getComputedStyle(el).backgroundColor), { message: 'the pressed row shows no background' }).not.toMatch(/^(false|rgba\(0, 0, 0, 0\)|transparent)$/);
                     await shot(page, 'cover390c/settings-privacy-en-390-pressed');
                     await page.mouse.move(0, 0);
                     await page.mouse.up();
