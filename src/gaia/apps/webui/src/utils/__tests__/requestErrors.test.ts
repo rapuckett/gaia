@@ -24,4 +24,12 @@ describe('requestErrorText', () => {
         expect(requestErrorParam(error)).toEqual({ ref: 'docs.offInFeatures' });
         expect(requestErrorText(error)).toBe('The document library is turned off under Settings › Abilities › Features.');
     });
+
+    it('translates the backend line for a key a provider did not accept, keeping the provider name', () => {
+        const detail = 'Fireworks AI did not accept that key (no models were discovered). Check the key and try again.';
+        const error = new ApiError(detail, 422, detail, null);
+
+        expect(requestErrorParam(error)).toEqual({ ref: 'request.keyRefused', params: { name: 'Fireworks AI' } });
+        expect(requestErrorText(error)).toBe(detail);
+    });
 });

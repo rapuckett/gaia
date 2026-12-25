@@ -4804,7 +4804,7 @@ const messages: Messages = {
     'settings.skills.link.get': 'الحصول على {name}',
     'settings.skills.link.getAria': 'الحصول على {name}: {description}',
     'settings.skills.link.featured.pstack': 'سير عمل هندسي: التصميم والمراجعة وإصلاح CI وTDD وترتيب طلبات الدمج، برخصة MIT',
-    'settings.skills.link.placeholder': 'الصق رابط \u2066GitHub\u2069 أو \u2066skills.sh\u2069 أو ملف \u2066.zip\u2069',
+    'settings.skills.link.placeholder': 'الصق رابط \u2066GitHub\u2069 أو \u2066skills.sh\u2069 أو ملف \u2066\u200E.zip\u2069',
     'settings.skills.link.hint': 'مستودع أو مجلد على GitHub، أو owner/repo، أو صفحة skills.sh، أو رابط https لملف ‎.zip. المكتبة تضيف كل مهارة فيها.',
     'settings.skills.link.aria': 'رابط مهارة أو مكتبة مهارات',
     'settings.skills.link.read': 'قراءة',

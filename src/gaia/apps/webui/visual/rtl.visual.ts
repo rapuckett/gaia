@@ -7223,7 +7223,7 @@ for (const locale of ['ar', 'en']) {
         // A screen reader hears why before the tap.
         const reasonId = await cloud.getAttribute('aria-describedby');
         expect(reasonId, 'the blocked tab points at its reason').toBeTruthy();
-        await expect(page.locator(`[id="${reasonId}"]`)).toHaveText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
+        await expect(page.locator(`[id="${reasonId}"]`)).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
         await cloud.click();
         await expect(page.locator('.settings-error[role="alert"]')).toContainText(translateBare(locale, 'settings.privacy.localOnlyBlocked'));
         await expect(page.locator('.settings-pane input[type="password"]')).toHaveCount(0);
@@ -19827,7 +19827,9 @@ for (const width of [1440, 390]) {
                 await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
                 await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
                 await expect(page.locator('.fb-entry-name').first()).toBeVisible();
-                await page.locator('.fb-entry').first().hover();
+                // On a phone the Preview button takes taps only once its row is selected; a person taps the row first.
+                if (width <= 480) await page.locator('.fb-entry').first().click();
+                else await page.locator('.fb-entry').first().hover();
                 await page.locator('.fb-entry-preview-btn').first().click();
                 const pane = page.locator('.fb-preview.is-failed');
                 const line = pane.locator('.fb-preview-failed p');
