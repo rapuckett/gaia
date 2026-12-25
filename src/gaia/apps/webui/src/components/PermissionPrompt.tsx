@@ -25,8 +25,9 @@ import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useApprovalArming } from '../hooks/useApprovalArming';
 import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
+import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {
-    CalendarApproval, CalendarUnseen, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -75,10 +76,10 @@ import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
 import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
-import { ChangePreview, ChangeUnseen, fileChange } from './PermissionChangePreview';
+import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePreview';
 import { changeArgs } from '../utils/permissionChange.core';
-import { FilesApproval, FilesCover, FilesExists, FilesUnseen, PathList } from './PermissionFiles';
-import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
+import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
+import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
@@ -174,7 +175,7 @@ function MailFacts({ header }: { header: MailHeader }) {
 type Part =
     | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'runBlock' | 'recipientList' | 'argsBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsAfter' | 'previewNotes' | 'fromRow' | 'lastingPair';
+    | 'consentLine' | 'fileBlock' | 'argsAfter' | 'existsNote' | 'fromRow' | 'lastingPair';
 
 const FULL_ORDER: Part[] = [
     'cutLine', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock', 'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'realLine',
@@ -184,7 +185,7 @@ const FULL_ORDER: Part[] = [
 
 /** A small card: warnings, then who it sends to, then what is approved, then the rest. */
 function smallOrder(listed: boolean): Part[] {
-    const warnings: Part[] = ['cutLine', 'rerunLine', 'autoLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'previewNotes'];
+    const warnings: Part[] = ['cutLine', 'rerunLine', 'autoLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote'];
     const approved: Part[] = ['imageBlock', 'commandBlock', 'runBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBlock', 'argsAfter'];
     const rest: Part[] = ['fromRow', 'relayedLines', 'consentLine'];
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
@@ -530,7 +531,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // A files card says its own note in the user's language.
     const rawNote = typeof args._risk_note === 'string' && !asked ? args._risk_note : '';
     const forwarded = isForwardedNote(rawNote);
-    const riskNote = !rawNote || cut ? ''
+    // A calendar's own note on hidden characters gives way to the card's one notice.
+    const riskNote = !rawNote || rawNote === UNSEEN_NOTE || cut ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
@@ -618,7 +620,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
-        || [args.path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+    // One notice a card: a file card's text is saved as written, anything else is shown as it will run.
+    const writesFile = !!asked || !!change;
+    const anyHidden = hidden || rawNote === UNSEEN_NOTE || changeUnseen(notification.tool, args)
+        || (!!asked && (askedFilesUnseen(asked) || asked.files.some((file) => unseenStrict(file.path))))
+        || (calendar && hasArgs && !!calendarFacts(notification.tool!, args, t).unseenNote);
 
 
     // Take focus from the composer so its Enter can't land on a button here.
@@ -925,7 +932,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
         </>
     );
-    const hiddenLine = hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>;
+    const hiddenLine = anyHidden && (
+        <p className="perm-card-risk" role="note" data-testid={writesFile ? 'perm-change-unseen' : 'perm-hidden-note'}>
+            <bdi>{t(writesFile ? 'prompt.unseenChars' : 'prompt.hiddenChars')}</bdi>
+        </p>
+    );
     const relayedLines = (
         <>
             {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
@@ -934,7 +945,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>;
     const factBlock = (
         <>
-            {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} warned={!small} />}
+            {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
             {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
             {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
             {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
@@ -946,9 +957,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {paths.length > 0 && <PathList paths={paths} />}
             {asked ? (
                 <FilesApproval asked={asked} warned={!small}>
-                    <ChangePreview tool={notification.tool} args={args} warned={!small} />
+                    <ChangePreview tool={notification.tool} args={args} />
                 </FilesApproval>
-            ) : <ChangePreview tool={notification.tool} args={args} warned={!small} />}
+            ) : <ChangePreview tool={notification.tool} args={args} />}
         </>
     );
     const argsAfter = !anyArgs && <ArgRows rows={otherRows} cut={cut} />;
@@ -959,19 +970,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         </div>
     );
     const listed = otherRows.length > 0 || paths.length > 0 || (asked?.files.length ?? 0) > 1;
-    // The notes a small card lifts out of the previews and lists that otherwise hold them.
-    const previewNotes = small && (
-        <>
-            {calendar && hasArgs && <CalendarUnseen tool={notification.tool!} args={args} />}
-            {asked && <><FilesExists asked={asked} /><FilesUnseen asked={asked} /></>}
-            {(!asked || asked.files.length === 1) && <ChangeUnseen tool={notification.tool} args={args} />}
-        </>
-    );
+    // A small card lifts this note out of the list that otherwise holds it.
+    const existsNote = small && asked && <FilesExists asked={asked} />;
     const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
     const parts = {
         cutLine, rerunLine, autoLine, commandBlock, imageBlock, runBlock, recipientList, argsBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsAfter, previewNotes, fromRow, lastingPair: small && lastingPair,
+        argsAfter, existsNote, fromRow, lastingPair: small && lastingPair,
     };
     return (
         <section

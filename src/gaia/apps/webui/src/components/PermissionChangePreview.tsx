@@ -33,16 +33,14 @@ function EditDiff({ lines, style }: { lines: string[]; style: RunStyle }) {
 }
 
 /** The file content a write will save, or the lines an edit will change, as they will land. */
-/** Says that a previewed change holds characters that don't show. */
-export function ChangeUnseen({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
-    const t = useT();
+/** Whether a previewed change holds characters that don't show. */
+export function changeUnseen(tool: string | undefined, args: Record<string, unknown>): boolean {
     const change = fileChange(tool, args);
-    if (!change) return null;
-    const hidden = change.kind === 'edit' ? fileUnseen(args.old_content) || fileUnseen(args.new_content) : fileUnseen(change.text);
-    return hidden ? <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p> : null;
+    if (!change) return false;
+    return change.kind === 'edit' ? fileUnseen(args.old_content) || fileUnseen(args.new_content) : fileUnseen(change.text);
 }
 
-export function ChangePreview({ tool, args, warned = true }: { tool: string | undefined; args: Record<string, unknown>; warned?: boolean }) {
+export function ChangePreview({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
     const t = useT();
     const change = fileChange(tool, args);
     if (!change) return null;
@@ -59,7 +57,6 @@ export function ChangePreview({ tool, args, warned = true }: { tool: string | un
                 : change.text
                 ? <CodeBlock code={fileText(change.text, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-write-preview" exact isolateRuns lineStyle={style} />
                 : <p className="perm-card-detail">{t('prompt.emptyFile')}</p>}
-            {warned && <ChangeUnseen tool={tool} args={args} />}
         </div>
     );
 }

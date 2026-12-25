@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { pluralKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
-import { askedFilesUnseen, type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
+import { type AskedFile, type AskedFiles } from '../utils/permissionFiles.core';
 import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
@@ -85,13 +85,6 @@ export function FilesExists({ asked }: { asked: AskedFiles }) {
     );
 }
 
-/** Characters that don't show, in one of a list's files; a single file's preview says so itself. */
-export function FilesUnseen({ asked }: { asked: AskedFiles }) {
-    const t = useT();
-    if (asked.files.length < 2 || !askedFilesUnseen(asked)) return null;
-    return <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p>;
-}
-
 /** Where the files go and what they hold. */
 export function FilesApproval({ asked, children, warned = true }: { asked: AskedFiles; children?: ReactNode; warned?: boolean }) {
     const t = useT();
@@ -103,7 +96,6 @@ export function FilesApproval({ asked, children, warned = true }: { asked: Asked
             </p>
             {warned && <FilesExists asked={asked} />}
             {many ? <FullList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
-            {warned && <FilesUnseen asked={asked} />}
         </>
     );
 }

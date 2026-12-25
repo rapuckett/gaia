@@ -12556,6 +12556,28 @@ for (const [name, request] of Object.entries(LEAD_CARDS)) {
     }
 }
 
+// One notice about hidden characters leaves room to see where the files go and the first of them.
+for (const locale of ['en', 'de', 'ar']) {
+    test(`a small file list with hidden characters shows its folder and first name (${locale}, dark)`, async ({ page }) => {
+        const card = await openSmallCard(page, LEAD_CARDS['file-list-warned'], locale, 320, 568);
+        await expect(card.locator('.perm-card-risk')).toHaveCount(1);
+        const seen = await card.evaluate((el) => {
+            const view = el.querySelector('.perm-card-head')!.getBoundingClientRect();
+            /** How far an element's first line ends below the body's edge. */
+            const short = (selector: string) => {
+                const walker = document.createTreeWalker(el.querySelector(selector)!, NodeFilter.SHOW_TEXT);
+                let node = walker.nextNode();
+                while (node && !node.textContent!.trim()) node = walker.nextNode();
+                const range = document.createRange();
+                range.selectNodeContents(node!);
+                return Math.max(0, Math.round(range.getClientRects()[0].bottom - view.bottom));
+            };
+            return { folder: short('[data-testid="perm-files-folder"]'), firstFile: short('.perm-files li') };
+        });
+        expect(seen, 'pixels below the fold').toEqual({ folder: 0, firstFile: 0 });
+    });
+}
+
 // Where a command runs is above it at every size.
 for (const [width, height] of [[320, 568], [1440, 900]]) {
     test(`a command's folder comes before the command (en ${width}, dark)`, async ({ page }, info) => {
