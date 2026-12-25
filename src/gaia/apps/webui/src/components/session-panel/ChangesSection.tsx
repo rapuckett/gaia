@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CornerDownRight, FileDiff as FileDiffIcon, GitBranch, GitCommit, GitPullRequest, Loader2, Undo2, X } from 'lucide-react';
 import * as api from '../../services/api';
 import { expectShape } from '../../utils/responseShape';
-import { requestErrorParam, requestErrorText } from '../../utils/requestErrors';
+import { isUndoFixable, requestErrorParam, requestErrorText } from '../../utils/requestErrors';
 import { log } from '../../utils/logger';
 import { useTurnEnd } from '../../hooks/useTurnEnd';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
@@ -133,11 +133,13 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
     const [reviewing, setReviewing] = useState(false);
     const [phase, setPhase] = useState<UndoPhase>('idle');
     const [message, setMessage] = useState<string | null>(null);
+    const [fixable, setFixable] = useState(false);
     const count = changes.files.length;
 
     const undoAll = async (force: boolean) => {
         setPhase('working');
         setMessage(null);
+        setFixable(false);
         try {
             const result = await api.undoAllChanges(sessionId, force);
             const text = undoneText(result, t);
@@ -149,6 +151,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
         } catch (err) {
             const conflict = (err as { reason?: unknown } | null)?.reason === 'conflict';
             setMessage(requestErrorText(err));
+            setFixable(isUndoFixable(err));
             setPhase(conflict ? 'conflict' : 'idle');
         }
     };
@@ -224,7 +227,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
                 </div>
             )}
             {message && (
-                <div className={phase === 'done' ? 'sp-ok' : 'sp-error'} role={phase === 'done' ? 'status' : 'alert'}>
+                <div className={phase === 'done' ? 'sp-ok' : fixable ? 'sp-error is-fixable' : 'sp-error'} role={phase === 'done' ? 'status' : 'alert'}>
                     {message}
                     {phase === 'conflict' && (
                         <span className="sp-actions-row">

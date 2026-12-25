@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ApiError, fileRefusalRef } from '../services/apiErrors';
-import { ref, type Param } from '../i18n/registry';
+import { ref, type MessageRef, type Param } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
 import { diskFullRef } from './diskFull.core';
 
@@ -30,6 +30,24 @@ export function isKeyRefusal(err: unknown): boolean {
     return err instanceof ApiError && (KEY_REFUSED_RE.test(err.detail) || KEY_REJECTED_RE.test(err.detail));
 }
 
+const UNDO_REFUSAL_KEYS = {
+    undo_outside_folders: 'changes.undoOutsideFolders',
+    undo_force_on_pc: 'changes.undoForceOnPc',
+    undo_unsafe_record: 'changes.undoUnsafeRecord',
+} as const;
+
+/** The backend's refusal of an undo (403 from a paired device, 409 for a record it won't act on) as a message reference. */
+export function undoRefusalRef(err: unknown): MessageRef | null {
+    if (!(err instanceof ApiError) || err.reason === null || !Object.prototype.hasOwnProperty.call(UNDO_REFUSAL_KEYS, err.reason)) return null;
+    const key = UNDO_REFUSAL_KEYS[err.reason as keyof typeof UNDO_REFUSAL_KEYS];
+    return key === 'changes.undoUnsafeRecord' ? ref(key, { review: ref('changes.label') }) : ref(key);
+}
+
+/** An undo refused with nothing changed, which the person can finish another way: shown amber, never as a failure. */
+export function isUndoFixable(err: unknown): boolean {
+    return undoRefusalRef(err) !== null;
+}
+
 /** fetch() could not reach GAIA at all: its process is gone or not listening. */
 export function isNetworkError(err: unknown): boolean {
     return err instanceof TypeError && NETWORK_ERROR_RE.test(err.message);
@@ -38,6 +56,8 @@ export function isNetworkError(err: unknown): boolean {
 /** Why a request failed, as an `{error}` param: never the browser's raw "Failed to fetch". */
 export function requestErrorParam(err: unknown): Param {
     if (isNetworkError(err)) return ref('request.gaiaUnreachable');
+    const undoRefusal = undoRefusalRef(err);
+    if (undoRefusal) return undoRefusal;
     if (err instanceof ApiError) {
         // The shared backend also serves the CLI and TUI, where its command
         // remedy is correct. The Agent UI has its own Local only switch, so do
