@@ -36,6 +36,7 @@ from gaia.llm.gateway import (
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.llm.recommended_models import RECOMMENDED_MODELS, rank
 from gaia.ui.database import ChatDatabase
+from gaia.ui.models import ChatRequest
 from gaia.ui.routers import providers
 
 from ...test_custom_models import ARCH_SOURCE, SYSTEM_INFO
@@ -856,6 +857,12 @@ def test_a_saved_key_is_read_afresh_after_connect_or_forget():
 
 
 # ── GET /api/providers/active ──────────────────────────────────────────────
+
+
+def test_the_active_model_says_a_chat_takes_image_yeses(client):
+    body = client.get("/api/providers/active").json()
+    assert body["takes_images_allowed"] is True
+    assert "images_allowed" in ChatRequest.model_fields
 
 
 def _cloud_models():

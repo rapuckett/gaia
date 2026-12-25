@@ -10,7 +10,7 @@ import type { AgentStep, RunAsk, RunStep } from '../types';
 import { visibleText } from './calendarApproval.core';
 import { eyesPhase } from './gaiaEyes';
 import { localizeLiveStatus, splitToolAction } from './liveStatus';
-import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, pathAccessTitle } from './permissionPrompts.core';
+import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL, SEND_IMAGE_TOOL, pathAccessTitle } from './permissionPrompts.core';
 
 export interface RunStepView {
     act: 'think' | 'read' | 'tool';
@@ -87,6 +87,7 @@ export function runAskText(ask: RunAsk | undefined, t: Translate): string {
     if (!ask.tool) return '';
     if (ask.tool === PATH_ACCESS_TOOL) return pathAccessTitle({ kind: ask.path_kind }, false, t);
     if (ask.tool === PROJECT_TRUST_TOOL) return t('prompt.trust.title');
+    if (ask.tool === SEND_IMAGE_TOOL) return t('prompt.title.send_image');
     return toolRowText(asToolStep(ask), t);
 }
 

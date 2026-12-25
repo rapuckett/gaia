@@ -9,7 +9,7 @@ import { isolate } from '@webui/i18n/registry';
 import { middleTruncate } from '@webui/utils/format';
 import { useDirection, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
-import { Icon, IconButton, Spinner, Text, useTheme } from '@/ui';
+import { ClearOfControls, Icon, IconButton, Spinner, Text, useTheme, WindowPane } from '@/ui';
 import { ChevronLeft, ChevronRight, ImageOff, X } from '@/ui/icons';
 
 import type { SentAttachment } from './attachedLinks';
@@ -48,7 +48,9 @@ export function ImageViewer(props: ImageViewerProps) {
     return (
         <Modal visible transparent animationType="fade" onRequestClose={props.onClose} supportedOrientations={['portrait', 'landscape']}>
             <SafeAreaProvider>
-                <ViewerBody {...props} />
+                <WindowPane>
+                    <ViewerBody {...props} />
+                </WindowPane>
             </SafeAreaProvider>
         </Modal>
     );
@@ -97,7 +99,9 @@ function ViewerBody({ images, index, onIndex, onClose }: ImageViewerProps) {
                     <Stage key={image.url} image={image} width={width} height={height - insets.top - insets.bottom - 160} />
                 </View>
                 <View style={{ ...bar, top: insets.top + 8, flexDirection: 'row', justifyContent: 'flex-start' }}>
-                    <IconButton icon={X} label={t('imageViewer.close')} variant="filled" onPress={onClose} testID="image-viewer-close" />
+                    <ClearOfControls below={8} margin={12}>
+                        <IconButton icon={X} label={t('imageViewer.close')} variant="filled" onPress={onClose} testID="image-viewer-close" />
+                    </ClearOfControls>
                 </View>
                 {many ? (
                     <View style={{ ...bar, top: height / 2 - 24, flexDirection: 'row', justifyContent: 'space-between' }} pointerEvents="box-none">

@@ -3,6 +3,7 @@
 
 // First, so every size read sees the web gallery's ?fontScale= (dev builds on web only).
 import '@/features/dev/webFontScale';
+import '@/features/dev/webWindowControls';
 import { focusManager, QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';

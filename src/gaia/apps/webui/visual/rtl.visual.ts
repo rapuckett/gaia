@@ -10473,13 +10473,26 @@ for (const [locale, scope, expected] of [
     });
 }
 
-for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
-    test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
+// An image with a long question and a long company name.
+const IMAGE_READER = 'Harbour Authority Tide Tables And Marine Forecasts';
+const LONG_IMAGE_CARD = {
+    request: {
+        tool: 'send_image_to_cloud', summary: `Send this image to ${IMAGE_READER}?`,
+        args: {
+            path: TITLE_LONG.replace('.md', '.png'), question: 'What does the error message say, and which row of the table is it about? '.repeat(8),
+            _risk_note: `${IMAGE_READER} gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.`,
+        },
+    },
+    title: /Harbour Authority Tide Tables And Marine Forecasts/,
+};
+
+for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']], ['image ', LONG_IMAGE_CARD]] as const) for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
+    test(`${name}approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
-        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, request), 'dark');
         await page.locator('textarea').first().fill('Go ahead');
         await page.keyboard.press('Enter');
-        await expect(page.locator('.perm-card-title')).toHaveText(APPROVAL_TITLES['file-changes'].title);
+        await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
         const room = await page.evaluate(() => {
@@ -10490,7 +10503,7 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
             return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
         });
         const shots = process.env.GAIA_VISUAL_SHOTS;
-        await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
+        await page.screenshot({ path: shots ? `${shots}/room-${name.trim()}${locale}-${width}-page.png` : info.outputPath(`room-${name.trim()}${locale}-${width}-page.png`) });
         expect(room.headerTop, `the header is on screen: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(-1);
         expect(room.cardTop, JSON.stringify(room)).toBeGreaterThanOrEqual(room.headerBottom - 1);
         // The body keeps some height, and none of its text shows below the button row.
@@ -11617,6 +11630,42 @@ for (const withNote of [true, false]) {
         expect(lastLine).toEqual({ scrolls: true, inside: true });
         await shot(page, `permission-long-command-${withNote ? 'note' : 'plain'}`);
     });
+}
+
+// An image GAIA opened: the PC words the card only in English.
+const IMAGE_CARDS = {
+    named: {
+        summary: 'Send this image to Fireworks AI?',
+        note: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+        ar: 'هذه الصورة وما يسأله',
+        en: 'Fireworks AI gets this image and what GAIA asks about it. Your answer covers images for the rest of this reply.',
+    },
+    unknown: {
+        summary: 'Send this image to a model outside GAIA?',
+        note: "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it. Your answer covers images for the rest of this reply.",
+        ar: 'لا يستطيع',
+        en: "GAIA can't tell whether your PC reads this image itself or sends it to a cloud model.",
+    },
+} as const;
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const [reader, card] of Object.entries(IMAGE_CARDS)) {
+        test(`the card for an image GAIA opened reads in the UI's language, ${reader} (${locale})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, [{
+                type: 'permission_request', tool: 'send_image_to_cloud', confirm_id: 'c-image', summary: card.summary,
+                args: { path: '/Users/you/shots/checkout-error.png', question: 'What does the error message say?', _risk_note: card.note },
+            }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('what went wrong at checkout');
+            await page.keyboard.press('Enter');
+            const risk = page.locator('.perm-card-risk');
+            await expect(risk).toContainText(card[locale]);
+            await expect(page.getByTestId('perm-image-question')).toContainText('What does the error message say?');
+            if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
+            expect(await audit(page)).toEqual([]);
+            await shot(page, `permission-image-${reader}-${locale}`);
+        });
+    }
 }
 
 // Fast and light, a web read that hands another address to a site: the card says so, and names no folder.
