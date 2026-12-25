@@ -7286,6 +7286,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownTitle': "¿Agregar este archivo de todos modos?",
     'mobileApp.cloudConsent.file.unknownBody': "GAIA no puede saber si tu PC lee las imágenes por su cuenta o las envía a un modelo en la nube. Si las envía, las imágenes y las páginas escaneadas de este archivo van al proveedor de ese modelo.",
     'mobileApp.cloudConsent.files.unknownTitle': "¿Agregar estos archivos de todos modos?",
+    'mobileApp.cloudConsent.files.sent': "Los archivos que agregas, con las páginas escaneadas que tengan, van a {provider} para que los lea.",
+    'mobileApp.cloudConsent.files.sentUnnamed': "Los archivos que agregas, con las páginas escaneadas que tengan, van a un proveedor en la nube para que los lea.",
     'mobileApp.cloudConsent.folder.unknownTitle': "¿Agregar esta carpeta de todos modos?",
     'mobileApp.cloudConsent.adding.unknownTitle': "¿Agregar de todos modos?",
     'mobileApp.cloudConsent.adding.unknownBody': "GAIA no puede saber si tu PC lee las imágenes por su cuenta o las envía a un modelo en la nube. Si las envía, las imágenes y las páginas escaneadas de lo que agregas van al proveedor de ese modelo.",

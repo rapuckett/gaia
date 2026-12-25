@@ -156,7 +156,7 @@ async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?:
 
 /**
  * The PC's client with one rule in front of every call that hands a model something: a provider outside GAIA
- * gets it only once the person allowed that provider for this PC. Every such call goes through here, whatever screen,
+ * gets it only once the person allowed that provider for this PC, or those very files. Every such call goes through here, whatever screen,
  * queue or voice turn it comes from, so a new way to send needs no check of its own. `pc` is the PC's key (`pcOf`).
  */
 export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
@@ -193,7 +193,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 const saved = rememberedAs(place);
                 if (saved && isCloudAllowed(pc, saved)) return false;
                 if (saved && forImages && chat) return !isImagesYesInChat(pc, chat.id, saved);
-                if (saved && !forImages) return true;
+                // A yes to adding files is for those files alone, so only a saved one spares that question.
+                if (saved && !forImages && about !== 'file') return true;
                 return batch.agreed[forImages ? 'images' : 'answers'] !== identity(place) || (batch.adding === 'file' && adding === 'folder');
             });
             if (!open || open.place.where === 'local') return;
@@ -216,7 +217,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 }
                 batch.agreed[forImages ? 'images' : 'answers'] = id;
                 batch.adding = adding;
-                if (!remembered || place.where !== 'cloud') continue;
+                if (!remembered || place.where !== 'cloud' || about === 'file') continue;
                 // A yes to reading images is no yes to answering: it counts for this chat, or this one job, and is never saved.
                 if (!forImages) await allowCloud(pc, remembered, place.name ?? remembered);
                 else if (chat) allowImagesInChat(pc, chat.id, remembered);

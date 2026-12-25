@@ -6723,6 +6723,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownTitle': "Diese Datei trotzdem hinzufügen?",
     'mobileApp.cloudConsent.file.unknownBody': "GAIA kann nicht erkennen, ob dein PC Bilder selbst liest oder an ein Cloud-Modell sendet. Wenn er sie sendet, gehen die Bilder und gescannten Seiten in dieser Datei an den Anbieter dieses Modells.",
     'mobileApp.cloudConsent.files.unknownTitle': "Diese Dateien trotzdem hinzufügen?",
+    'mobileApp.cloudConsent.files.sent': "Die Dateien, die du hinzufügst, samt den darin enthaltenen gescannten Seiten, gehen zum Lesen an {provider}.",
+    'mobileApp.cloudConsent.files.sentUnnamed': "Die Dateien, die du hinzufügst, samt den darin enthaltenen gescannten Seiten, gehen zum Lesen an einen Cloud-Anbieter.",
     'mobileApp.cloudConsent.folder.unknownTitle': "Diesen Ordner trotzdem hinzufügen?",
     'mobileApp.cloudConsent.adding.unknownTitle': "Trotzdem hinzufügen?",
     'mobileApp.cloudConsent.adding.unknownBody': "GAIA kann nicht erkennen, ob dein PC Bilder selbst liest oder an ein Cloud-Modell sendet. Wenn er sie sendet, gehen die Bilder und gescannten Seiten in dem, was du hinzufügst, an den Anbieter dieses Modells.",

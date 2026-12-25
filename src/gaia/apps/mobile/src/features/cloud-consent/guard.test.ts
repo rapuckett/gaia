@@ -110,7 +110,7 @@ describe('withCloudConsent', () => {
         await answer(true);
         await done;
         expect(out).toEqual([name]);
-        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(true);
+        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(!FILE_CALLS.some(([file]) => file === name));
     });
 
     it.each([...CHAT_CALLS, ...JOB_CALLS, ...FILE_CALLS])('%s never goes out after Cancel, and nothing is remembered', async (_name, call) => {
@@ -957,15 +957,105 @@ describe('adding files', () => {
         expect(out).toEqual([]);
     });
 
-    it('a yes to a named provider, asked for a file, covers its chats too', async () => {
-        const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
-        const adding = client.uploadDocument({} as never);
-        await settle();
-        expect(asks()[0]).toMatchObject({ about: 'file', place: { provider: 'fireworks' } });
-        await answer(true);
-        await adding;
-        await send(client);
-        expect(out).toEqual(['uploadDocument', 'sendMessage']);
+    describe('to a named provider, which asks about library files on their own', () => {
+        const yes = async (client: GaiaClient, files = 1) => {
+            const adding = client.uploadDocument({} as never, { batch: { files } });
+            await settle();
+            expect(asks()[0]).toMatchObject({ about: 'file', place: { provider: 'fireworks' } });
+            await answer(true);
+            await adding;
+        };
+        /** Asks, and on Cancel nothing more goes out. */
+        const asksFor = async (call: () => Promise<unknown>, about: object) => {
+            const refused = expect(call()).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+            await settle();
+            expect(asks()).toHaveLength(1);
+            expect(asks()[0]).toMatchObject(about);
+            await answer(false);
+            await refused;
+        };
+
+        it.each([
+            ['the first chat message', (c: GaiaClient) => send(c), { about: 'chat' }],
+            ['a schedule', (c: GaiaClient) => c.createSchedule({} as never), { about: 'job' }],
+            ['a goal', (c: GaiaClient) => c.createGoal({} as never), { about: 'job' }],
+        ])('a yes for files is no yes for %s', async (_what, call, about) => {
+            const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+            await yes(client);
+            await asksFor(() => call(client), about);
+            expect(out).toEqual(['uploadDocument']);
+        });
+
+        it('a yes for files is no yes for an image in a chat', async () => {
+            const { client, out, state } = pc(FIREWORKS, ACTIVE.cloud);
+            await yes(client);
+            state.session = LOCAL;
+            state.active = IMAGES_FIREWORKS;
+            await asksFor(async () => {
+                const turn = client.sendMessage('c', 'see ![a](/api/files/uploads/a.png)')[Symbol.asyncIterator]();
+                while (!(await turn.next()).done);
+            }, { about: 'chat', forImages: { answeredHere: true } });
+            expect(out).toEqual(['uploadDocument']);
+        });
+
+        it('a message carries no yes from the library to the PC', async () => {
+            const sent: unknown[] = [];
+            const { client, state } = pc(FIREWORKS, ACTIVE.cloud, 'pc-1', {
+                async *sendMessage(_chat, _text, options): AsyncGenerator<StreamEvent> {
+                    sent.push(options?.imagesAllowed);
+                    yield { type: 'done' } as StreamEvent;
+                },
+            });
+            await yes(client);
+            state.session = LOCAL;
+            state.active = { ...IMAGES_LOCAL, takes_images_allowed: true } as never;
+            await send(client);
+            expect(sent).toEqual([[]]);
+        });
+
+        it('nothing of the yes is saved, so none of it is there after a restart', async () => {
+            const { client } = pc(FIREWORKS, ACTIVE.cloud);
+            await yes(client);
+            expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
+            expect(await AsyncStorage.getItem('gaia:cloud-consent')).toBeNull();
+            resetCloudConsentForTest();
+            await asksFor(() => pc(FIREWORKS, ACTIVE.cloud).client.uploadDocument({} as never), { about: 'file' });
+        });
+
+        it('several files of one add ask once, and the next add asks again', async () => {
+            const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+            const batch = { files: 3 };
+            const first = client.uploadDocument({} as never, { batch });
+            await settle();
+            await answer(true);
+            await first;
+            await client.uploadDocument({} as never, { batch });
+            await client.uploadDocument({} as never, { batch });
+            expect(asks()).toEqual([]);
+            expect(out).toHaveLength(3);
+            await asksFor(() => client.uploadDocument({} as never, { batch: { files: 1 } }), { about: 'file' });
+            expect(out).toHaveLength(3);
+        });
+
+        it.each([
+            ['reindexDocument', (c: GaiaClient) => c.reindexDocument('d')],
+            ['uploadDocumentByPath', (c: GaiaClient) => c.uploadDocumentByPath('/a.pdf', 'c', { batch: {} })],
+            ['indexFolder', (c: GaiaClient) => c.indexFolder('/a', false, 'c')],
+        ])('%s after a yes for other files asks, and Cancel sends nothing', async (_name, call) => {
+            const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+            await yes(client);
+            await asksFor(() => call(client), { about: 'file' });
+            expect(out).toEqual(['uploadDocument']);
+        });
+
+        it('a provider already allowed for chats is not asked about for files', async () => {
+            await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+            const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+            await client.uploadDocument({} as never);
+            await client.reindexDocument('d');
+            expect(asks()).toEqual([]);
+            expect(out).toEqual(['uploadDocument', 'reindexDocument']);
+        });
     });
 });
 

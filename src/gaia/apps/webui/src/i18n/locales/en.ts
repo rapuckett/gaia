@@ -7124,6 +7124,8 @@ export const enMessages = {
     'mobileApp.cloudConsent.file.unknownTitle': "Add this file anyway?",
     'mobileApp.cloudConsent.file.unknownBody': "GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in this file go to that model's provider.",
     'mobileApp.cloudConsent.files.unknownTitle': "Add these files anyway?",
+    'mobileApp.cloudConsent.files.sent': "The files you're adding, with any scanned pages in them, go to {provider} to be read.",
+    'mobileApp.cloudConsent.files.sentUnnamed': "The files you're adding, with any scanned pages in them, go to a cloud provider to be read.",
     'mobileApp.cloudConsent.folder.unknownTitle': "Add this folder anyway?",
     'mobileApp.cloudConsent.adding.unknownTitle': "Add this anyway?",
     'mobileApp.cloudConsent.adding.unknownBody': "GAIA can't tell whether your PC reads images itself or sends them to a cloud model. If it sends them, the images and scanned pages in what you're adding go to that model's provider.",

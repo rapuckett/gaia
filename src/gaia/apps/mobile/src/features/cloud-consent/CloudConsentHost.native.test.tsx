@@ -203,12 +203,38 @@ describeNative('the cloud question', () => {
         expect(all()).not.toContain('Send these images anyway?');
     });
 
-    it('gives a file the full list for a named provider, without the line about a chat', async () => {
+    const adds = (place: ConsentAsk['place']): ConsentAsk => ({ key: 'files', about: 'file', place });
+    const NOT_SENT = /messages|answers|memories|email|web pages|switch this chat|won't ask again|not on your PC/;
+
+    it('names only the files for a named provider, and asks again each time', async () => {
         await mount();
-        await act(async () => void askConsent({ ...FIREWORKS, about: 'file' }));
+        await act(async () => void askConsent(adds(FIREWORKS.place)));
         expect(all()).toContain('Send to Fireworks AI?');
-        expect(all()).toContain('your saved memories');
-        expect(all()).not.toContain('You can switch this chat');
+        expect(all()).toContain("The files you're adding, with any scanned pages in them, go to Fireworks AI to be read.");
+        expect(all()).toContain('GAIA asks again each time you add files.');
+        expect(all()).toMatch(/privacy policy/);
+        expect(all()).not.toMatch(NOT_SENT);
+    });
+
+    it('names only the files for a provider with no name', async () => {
+        await mount();
+        await act(async () => void askConsent(adds({ where: 'cloud', provider: null, name: null, model: null, network: null })));
+        expect(all()).toContain('Send to a cloud provider?');
+        expect(all()).toContain("The files you're adding, with any scanned pages in them, go to a cloud provider to be read.");
+        expect(all()).toContain('GAIA asks again each time you add files.');
+        expect(all()).not.toMatch(NOT_SENT);
+    });
+
+    it.each([
+        ['this_pc', 'Studio server is a server running on your PC.'],
+        ['local_network', 'Studio server is a server on your network.'],
+        [null, 'Studio server is a server you added.'],
+    ] as const)("says where the person's own server is when it reads added files: %s", async (network, line) => {
+        await mount();
+        await act(async () => void askConsent(adds({ where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network })));
+        expect(all()).toContain("go to Studio server to be read.");
+        expect(all()).toContain(line);
+        expect(all()).not.toMatch(NOT_SENT);
     });
 
     it("says what a file would send when the PC can't tell, and promises nothing", async () => {

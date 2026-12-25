@@ -7286,6 +7286,8 @@ const messages: Messages = {
     'mobileApp.cloudConsent.file.unknownTitle': "Adicionar este arquivo mesmo assim?",
     'mobileApp.cloudConsent.file.unknownBody': "O GAIA não consegue saber se o seu PC lê as imagens por conta própria ou as envia para um modelo na nuvem. Se ele as enviar, as imagens e as páginas digitalizadas deste arquivo vão para o provedor desse modelo.",
     'mobileApp.cloudConsent.files.unknownTitle': "Adicionar estes arquivos mesmo assim?",
+    'mobileApp.cloudConsent.files.sent': "Os arquivos que você está adicionando, com as páginas digitalizadas que houver neles, vão para {provider} para serem lidos.",
+    'mobileApp.cloudConsent.files.sentUnnamed': "Os arquivos que você está adicionando, com as páginas digitalizadas que houver neles, vão para um provedor na nuvem para serem lidos.",
     'mobileApp.cloudConsent.folder.unknownTitle': "Adicionar esta pasta mesmo assim?",
     'mobileApp.cloudConsent.adding.unknownTitle': "Adicionar mesmo assim?",
     'mobileApp.cloudConsent.adding.unknownBody': "O GAIA não consegue saber se o seu PC lê as imagens por conta própria ou as envia para um modelo na nuvem. Se ele as enviar, as imagens e as páginas digitalizadas do que você está adicionando vão para o provedor desse modelo.",

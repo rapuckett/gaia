@@ -64,12 +64,14 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         if (about === 'job') return t(`mobileApp.cloudConsent.images.${answeredHere ? 'jobHere' : 'jobElsewhere'}`, { provider });
         return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
     };
-    const answersLead = () => cloud
+    const answersLead = () => cloud && about === 'file'
+        ? cloud.name ? t('mobileApp.cloudConsent.files.sent', { provider }) : t('mobileApp.cloudConsent.files.sentUnnamed')
+        : cloud
         ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : cloud.name ? 'lead' : 'leadUnnamed'}`, { model, provider })
         : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
-    /** The person's own server is no cloud, and the lines about images don't say where it is. */
+    /** The person's own server is no cloud, and the lines about images and files don't say where it is. */
     const readerIsAt = () => {
-        if (!forImages || !cloud?.name) return null;
+        if ((!forImages && about !== 'file') || !cloud?.name) return null;
         if (cloud.network === 'this_pc') return t('mobileApp.cloudConsent.images.thisPc', { provider });
         if (cloud.network === 'local_network') return t('mobileApp.cloudConsent.images.network', { provider });
         return isUnplacedServer(cloud) ? t('mobileApp.cloudConsent.images.added', { provider }) : null;
@@ -80,7 +82,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
     const lasts = () => {
         if (!cloud) return null;
-        if (remembered && !forImages) return t('mobileApp.cloudConsent.remembered', { provider });
+        if (remembered && !forImages && about !== 'file') return t('mobileApp.cloudConsent.remembered', { provider });
         if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : 'filesOnly'}`);
         return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
     };
@@ -106,7 +108,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>
                 {where ? <Text role="body">{where}</Text> : null}
-                {!forImages && (cloud || about !== 'file') ? (
+                {!forImages && about !== 'file' ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (
                             <Stack key={what} accessible accessibilityLabel={t(`mobileApp.cloudConsent.gets.${what}`)}>
