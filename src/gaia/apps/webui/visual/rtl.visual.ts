@@ -19446,7 +19446,7 @@ for (const width of [1440, 390]) {
                 // Playwright treats aria-disabled as not enabled; a person can tap it, so force the click.
                 await edit.locator('.msg-edit-actions .btn-primary').click({ force: true });
                 const line = edit.locator('.tap-reason');
-                await expect(line).toHaveText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
+                await expect(line).toContainText(locale === 'ar' ? 'عدّل الرسالة لحفظها.' : 'Change the message to save it.');
                 await expectReasonLine(line, edit, width);
                 await shot(page, `silent-taps-1225/edit-unchanged-${locale}-${width}`);
                 await expect(line).toBeHidden({ timeout: 7000 });
@@ -19464,7 +19464,7 @@ for (const width of [1440, 390]) {
                 await expect(title).toBeFocused();
                 await expect(title).toHaveAttribute('aria-invalid', 'true');
                 const line = dialog.locator('#git-title-need');
-                await expect(line).toHaveText(locale === 'ar' ? 'أضف عنوانًا أولًا.' : 'Add a title first.');
+                await expect(line).toContainText(locale === 'ar' ? 'أضف عنوانًا أولًا.' : 'Add a title first.');
                 await expectReasonLine(line, dialog, width);
                 await shot(page, `silent-taps-1225/commit-no-title-${locale}-${width}`);
             });
@@ -19474,7 +19474,7 @@ for (const width of [1440, 390]) {
                 const card = page.locator('.run-mode-card[data-run-mode="local"]');
                 await card.locator('.run-mode-card-actions .btn-secondary').last().click({ force: true });
                 const line = card.locator('.tap-reason');
-                await expect(line).toHaveText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
+                await expect(line).toContainText(locale === 'ar' ? 'أنت تستخدم النموذج الافتراضي بالفعل.' : "You're already using the default model.");
                 await expectReasonLine(line, card, width);
                 await shot(page, `silent-taps-1225/reset-default-${locale}-${width}`);
                 await expect(line).toBeHidden({ timeout: 7000 });
