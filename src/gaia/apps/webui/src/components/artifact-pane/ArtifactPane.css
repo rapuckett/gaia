@@ -405,10 +405,11 @@
 }
 .doc-card-name-head {
     min-inline-size: 0;
+    max-inline-size: var(--cut-head, none);
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.doc-card-name-tail { flex-shrink: 0; white-space: pre; position: relative; inset-inline-start: calc(-1 * var(--cut-pull, 0px)); }
+.doc-card-name-tail { flex-shrink: 0; white-space: pre; }
 .doc-card-meta { font-size: 12px; color: var(--text-muted); }
 /* A size and its unit stay on one line. */
 .doc-card-meta bdi { white-space: nowrap; }

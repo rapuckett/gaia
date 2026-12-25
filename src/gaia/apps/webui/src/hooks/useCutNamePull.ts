@@ -1,14 +1,15 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
-/** Sets --cut-pull on a split name: the blank the browser leaves after the "…", so the tail can close it. */
+/** Sets --cut-head on a split name: the head's width down to its "…", so no blank is left before the tail. */
 export function useCutNamePull(root: RefObject<HTMLElement | null>, headSelector: string, name: string): void {
     useLayoutEffect(() => {
         const el = root.current;
         if (!el || typeof ResizeObserver === 'undefined') return undefined;
         const measure = () => {
+            el.style.removeProperty('--cut-head');
             const head = el.querySelector<HTMLElement>(headSelector);
             const text = head?.firstChild;
-            let pull = 0;
+            let fitted: number | null = null;
             if (head && text && text.nodeType === Node.TEXT_NODE && head.scrollWidth > head.clientWidth
                 && getComputedStyle(head).direction === 'ltr') {
                 const len = (text as Text).length;
@@ -30,9 +31,9 @@ export function useCutNamePull(root: RefObject<HTMLElement | null>, headSelector
                 }
                 range.setStart(text, 0);
                 range.setEnd(text, lo);
-                pull = Math.max(0, right - range.getBoundingClientRect().right - ellipsis);
+                fitted = range.getBoundingClientRect().right + ellipsis - head.getBoundingClientRect().left;
             }
-            el.style.setProperty('--cut-pull', `${pull.toFixed(1)}px`);
+            if (fitted !== null) el.style.setProperty('--cut-head', `${Math.ceil(fitted)}px`);
         };
         measure();
         const observer = new ResizeObserver(measure);
