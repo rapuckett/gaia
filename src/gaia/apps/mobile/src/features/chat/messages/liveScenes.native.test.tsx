@@ -145,7 +145,7 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
 
     it('activity-not-saved says one save was kept and one refused', async () => {
         await open('messages', { state: 'activity-not-saved' });
-        expect(await screen.findByText('Saved to memory (1 not saved)', opts)).toBeTruthy();
+        expect(await screen.findByText('Saved 1 thing to memory (1 not saved)', opts)).toBeTruthy();
     });
 
     it('activity-vision offers the vision model on the step', async () => {

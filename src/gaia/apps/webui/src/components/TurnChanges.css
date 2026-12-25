@@ -157,3 +157,16 @@
     gap: 6px;
 }
 
+
+/* Review, Undo and their confirm buttons are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .turn-changes-btn {
+        min-height: 44px;
+    }
+    .turn-changes-details > summary {
+        min-width: 44px;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+}

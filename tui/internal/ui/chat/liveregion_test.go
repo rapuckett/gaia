@@ -53,7 +53,7 @@ func TestLiveRegionKeepsBoundedHistory(t *testing.T) {
 func TestLiveRegionNarratesToolsInPlainLanguage(t *testing.T) {
 	m := newTestChat(t)
 	m = feed(t, m,
-		event.CanonicalStatusEvent{Type: "status", Message: "Processing with Gemma-4-E4B-it-GGUF..."},
+		event.CanonicalStatusEvent{Type: "status", Message: "Processing with Gemma 4 E4B…"},
 		event.CanonicalStatusEvent{Type: "status", Message: "Step 1/50"},
 		event.CanonicalStatusEvent{Type: "status", Message: "Thinking"},
 		event.CanonicalToolCallEvent{Type: "tool_call", Tool: "list_skills"},

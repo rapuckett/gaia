@@ -23,6 +23,7 @@ import { en } from './locales/en';
 import { es419 } from './locales/es-419';
 import { ptBR } from './locales/pt-BR';
 import type { Locale, LocaleMeta, MessageKey, PluralKey } from './types';
+import { pluralCategory } from '../utils/plural.core';
 
 export type { Locale, LocaleMeta, MessageKey, PluralKey } from './types';
 
@@ -156,9 +157,10 @@ function pluralForLocale(locale: Locale, key: MessageKey, params: Params | undef
     if (typeof n !== 'number' || !key.endsWith('.other')) return key;
     const one = `${key.slice(0, -'.other'.length)}.one` as MessageKey;
     if (!(one in locale.messages)) return key;
-    // Hermes on iOS has no Intl.PluralRules; Portuguese is the one shipped language whose rule differs from pluralKey's.
-    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return n === 0 && locale.meta.code.startsWith('pt') ? one : key;
-    return new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
+    // Hermes on iOS has no Intl.PluralRules.
+    const hasRules = typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function';
+    const form = hasRules ? new Intl.PluralRules(locale.meta.code).select(n) : pluralCategory(locale.meta.code, n);
+    return form === 'one' ? one : key;
 }
 
 function fill(locale: Locale, key: MessageKey, params: Params | undefined, isolateText = false): string {

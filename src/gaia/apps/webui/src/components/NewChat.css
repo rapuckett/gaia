@@ -272,3 +272,14 @@
 .new-chat-doc-remove:hover {
     color: var(--text-primary);
 }
+
+/* The agent recovery's buttons and its Details toggle are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .agent-recovery-actions :is(.btn-primary, .btn-secondary),
+    .agent-recovery .new-chat-details {
+        min-height: 44px;
+    }
+    .agent-recovery .new-chat-details {
+        min-width: 44px;
+    }
+}
