@@ -17900,7 +17900,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
                 const o = getComputedStyle(p);
                 if (o.overflowY === 'visible' && o.overflowX === 'visible') continue;
                 const b = p.getBoundingClientRect();
-                if (r.bottom > b.bottom + 1 || r.top < b.top - 1) cut.push(`${p.className} hides ${Math.round(Math.max(r.bottom - b.bottom, b.top - r.top))}px`);
+                if (r.bottom > b.bottom + 1 || r.top < b.top - 1) cut.push(`${p.className} hides ${Math.round(Math.max(r.bottom - b.bottom, b.top - r.top))}px (box ${Math.round(b.height)}, scroll ${p.scrollHeight}, label ${Math.round(r.height)}, text ${text.innerHTML.slice(0, 200)})`);
             }
             const gloss = text.querySelector('.i18n-gloss') as HTMLElement | null;
             const g = gloss?.getBoundingClientRect();
@@ -17909,6 +17909,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
                 gloss: gloss ? { shown: !!g && g.width > 0 && g.height > 0, below: !!g && g.top >= r.top + (r.height - g.height) - 1, block: getComputedStyle(gloss).display } : null,
             };
         });
+        await shot(page, `permission-keep-label-${locale}`);
         expect(seen.label, 'label clips its own content').toBe(true);
         expect(seen.text, 'label text clips its own content').toBe(true);
         expect(seen.cut, 'an ancestor hides part of the label').toEqual([]);
@@ -17917,7 +17918,6 @@ for (const locale of ['en', 'de', 'ar'] as const) {
             expect(seen.gloss!.shown).toBe(true);
             expect(seen.gloss!.block, 'the gloss sits on its own line').toBe('block');
         }
-        await shot(page, `permission-keep-label-${locale}`);
     });
 }
 
