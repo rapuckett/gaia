@@ -1048,9 +1048,23 @@
     }
 }
 
-/* Message actions are 44 px targets on a phone-width window; the icons keep their size. */
+/* A path in an answer is a 44 px target on a phone-width window. */
 @media (max-width: 480px) {
-    .msg-actions { gap: 0; }
+    .file-path-link { position: relative; }
+    .file-path-link::after {
+        content: '';
+        position: absolute;
+        inset-block: -11px;
+        inset-inline: 0;
+    }
+}
+
+/* With no hover to reveal them, every message shows its actions as 44 px targets; the icons keep their size. With a mouse they keep their desktop size. */
+@media (max-width: 480px) and (hover: none) {
+    .msg-actions {
+        gap: 0;
+        opacity: 1;
+    }
     .msg-actions .msg-action-btn,
     .msg-actions .msg-copy {
         min-block-size: 44px;
@@ -1065,20 +1079,8 @@
         inset-inline-start: -0.5px;
         inset-block: 14px;
     }
+    /* The 44 px row gets its own room under the bubble and covers nothing of the next message. */
     .msg-user .msg-actions { bottom: -44px; }
-    .file-path-link { position: relative; }
-    .file-path-link::after {
-        content: '';
-        position: absolute;
-        inset-block: -11px;
-        inset-inline: 0;
-    }
-}
-
-/* With no hover to reveal them, every message shows its actions. */
-@media (max-width: 480px) and (hover: none) {
-    .msg-actions { opacity: 1; }
-    /* Always shown, so the 44 px row gets its own room under the bubble and covers nothing of the next message. */
     .msg-user .msg-inner { margin-block-end: 44px; }
     .msg-user .msg-busy-hint-slot { margin-block-start: 0; }
 }
