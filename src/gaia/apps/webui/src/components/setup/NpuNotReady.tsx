@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useT } from '../../i18n/useT';
 import * as api from '../../services/api';
 import type { SetupNpuProblem } from '../../types';
 import { Presence } from '../motion';
+import { TapReason, useTapReason } from '../TapReason';
 
 const NPU_PROBLEM_KEYS = {
     driver: ['setup.npu.problem.driver', 'setup.npu.fix.driver'],
@@ -61,12 +63,14 @@ export function NpuNotReady({ problems, disabled, onRecheck, id = 'setup-npu-pro
     id?: string;
 }) {
     const t = useT();
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState<'fix' | 'recheck' | null>(null);
+    const waitReason = useTapReason();
     const [error, setError] = useState<string | null>(null);
     const canFix = problems.some((p) => p.code === 'memlock' && p.params.fix === 'apply');
 
-    const act = async (call: () => Promise<unknown>, failed: 'setup.npu.fixError.failed' | 'setup.npu.recheckFailed') => {
-        setBusy(true);
+    const act = async (kind: 'fix' | 'recheck', call: () => Promise<unknown>, failed: 'setup.npu.fixError.failed' | 'setup.npu.recheckFailed') => {
+        if (disabled) { waitReason.show(t('tapReason.waitForStep')); return; }
+        setBusy(kind);
         setError(null);
         try {
             await call();
@@ -76,7 +80,7 @@ export function NpuNotReady({ problems, disabled, onRecheck, id = 'setup-npu-pro
             const key = code && code in MEMLOCK_FIX_ERRORS ? MEMLOCK_FIX_ERRORS[code as keyof typeof MEMLOCK_FIX_ERRORS] : failed;
             setError(t(key));
         } finally {
-            setBusy(false);
+            setBusy(null);
         }
     };
 
@@ -88,16 +92,17 @@ export function NpuNotReady({ problems, disabled, onRecheck, id = 'setup-npu-pro
             <Presence show={!!error} kind="height">{error ? <p className="setup-npu-error" role="alert">{error}</p> : null}</Presence>
             <div className="setup-npu-actions">
                 {canFix && (
-                    <button type="button" className="btn-primary" disabled={disabled || busy} onClick={() => void act(api.fixSetupNpuMemlock, 'setup.npu.fixError.failed')}>
-                        {t('setup.npu.fixMemlock')}
+                    <button type="button" className="btn-primary" disabled={busy !== null} aria-disabled={disabled || undefined} aria-busy={busy === 'fix' || undefined} onClick={() => void act('fix', api.fixSetupNpuMemlock, 'setup.npu.fixError.failed')}>
+                        {busy === 'fix' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.npu.fixMemlock')}
                     </button>
                 )}
                 {onRecheck && (
-                    <button type="button" className="btn-secondary" disabled={disabled || busy} onClick={() => void act(api.recheckSetupNpu, 'setup.npu.recheckFailed')}>
-                        {t('setup.npu.recheck')}
+                    <button type="button" className="btn-secondary" disabled={busy !== null} aria-disabled={disabled || undefined} aria-busy={busy === 'recheck' || undefined} onClick={() => void act('recheck', api.recheckSetupNpu, 'setup.npu.recheckFailed')}>
+                        {busy === 'recheck' && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.npu.recheck')}
                     </button>
                 )}
             </div>
+            <TapReason message={waitReason.reason?.message ?? null} />
         </div>
     );
 }

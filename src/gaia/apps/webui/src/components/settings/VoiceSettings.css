@@ -65,3 +65,10 @@
 .voice-settings-size {
     opacity: 0.75;
 }
+
+/* A save in flight shows beside the label of the one control being written. */
+.voice-saving {
+    margin-inline-start: 6px;
+    vertical-align: -2px;
+    color: var(--text-secondary);
+}
