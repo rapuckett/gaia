@@ -244,6 +244,8 @@ Only tools registered via `registerTool()` or discovered from a connected MCP se
 
 For tools with declared parameters, `ToolRegistry::executeTool()` converts unambiguous string values to the declared types and checks required fields and types before calling the tool. Invalid arguments return an `Invalid arguments for '<tool>': …` error to the model; the callback does not run. Without declared parameters, the registry performs no schema check. A custom `validateArgs` callback replaces the built-in conversion and validation entirely; it must check the fields it needs, and a rejected call returns `Argument validation failed: …`. See [Argument Validation](/cpp/security#argument-validation).
 
+Some argument names, such as `_risk_note` and `_exact_text`, are ones GAIA writes into its own approval prompts. `ToolRegistry::reservedArgs()` lists them. `executeTool()` refuses a call that passes one at the top level, even when the tool declares it, so don't give a tool parameter one of those names.
+
 The tool callback remains responsible for semantic checks the schema cannot express, including ranges, formats, path containment, shell argument safety, and consistency between fields. Reject unexpected or dangerous inputs before using them.
 
 Example — a safe file-reading tool:

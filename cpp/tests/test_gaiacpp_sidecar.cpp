@@ -4302,6 +4302,38 @@ TEST_F(GaiacppSidecar, FullAccessOpensAnOutsidePathWithoutAsking) {
     EXPECT_NE(events[result]["data"].dump().find("outside secret 4471"), std::string::npos) << events[result].dump();
 }
 
+// A name GAIA keeps for its own prompts: the call is refused, with a person to ask and with full access.
+TEST_F(GaiacppSidecar, AReservedArgumentNameIsRefusedWithNoCard) {
+    const fs::path note = work_ / "reserved.txt";
+    json args = writeArgs(note, "hello");
+    args["_exact_text"] = "shown text";
+    mock().pushResponse(toolReply("file_write", args));
+    mock().pushResponse(answerReply("Not written."));
+    mock().pushResponse(toolReply("file_write", args));
+    mock().pushResponse(answerReply("Not written."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json chat = {{"session_id", "chat-reserved"}, {"allowed_paths", json::array({work_.string()})}};
+    for (const char* run : {"run-reserved-1", "run-reserved-2"}) {
+        Turn t(port_, queryBody(run, "write the note", chat));
+        ASSERT_TRUE(t.waitEvent([](const json& e) {
+            const std::string type = e.value("type", "");
+            return type == "needs_confirmation" || type == "final" || type == "error";
+        })) << t.describe();
+        const auto events = t.events();
+        ASSERT_EQ(indexOf(events, "needs_confirmation"), -1) << t.describe();
+        const int result = indexOf(events, "tool_result");
+        ASSERT_GE(result, 0) << t.describe();
+        EXPECT_NE(events[result]["data"].dump().find("Unexpected argument(s) for file_write: _exact_text"),
+                  std::string::npos)
+            << events[result].dump();
+        EXPECT_FALSE(fs::exists(note));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        auto bypass = send("POST", "/v1/gaia/sessions/chat-reserved/bypass", bearer(), R"({"enabled":true})");
+        ASSERT_TRUE(bypass);
+        ASSERT_EQ(bypass->status, 200) << bypass->body;
+    }
+}
+
 // Full-featured notes in the step that full access skipped the question; the UI words the action.
 TEST_F(GaiacppSidecar, FullAccessSaysInTheStepThatNobodyWasAsked) {
     const fs::path note = work_ / "full-note.txt";

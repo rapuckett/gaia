@@ -17,6 +17,7 @@ import pytest
 from gaia.agents.base.agent import Agent, user_named_file, user_requested_call
 from gaia.agents.base.call_risk import RISK_NOTE_ARG
 from gaia.agents.base.console import AUTO_APPROVE_ENV_VAR, AgentConsole, SilentConsole
+from gaia.agents.base.tool_grants import PROMPT_ONLY_ARGS
 from gaia.agents.base.tools import tool
 from gaia.agents.base.write_safety import name_parts, run_by_grant, runs_on_its_own
 from gaia.agents.tools import browser_use_tools
@@ -306,6 +307,20 @@ def _edit_agent(console, grants=("pytest", "python", "python3", "git"), message=
 
 def _write(agent, path):
     return agent._execute_tool("write_file", {"file_path": str(path), "content": "x"})
+
+
+@pytest.mark.parametrize("name", sorted(PROMPT_ONLY_ARGS))
+def test_a_reserved_argument_name_is_refused_unasked(workspace, name):
+    console = _Recording(True)
+    agent = _edit_agent(console)
+    result = agent._execute_tool(
+        "write_file", {"file_path": "a.txt", "content": "x", name: "shown text"}
+    )
+    assert result["error"] == (
+        f"Unexpected argument(s) for write_file: {name}. "
+        "Call the tool again without them."
+    )
+    assert console.asked == [] and agent.wrote == []
 
 
 @pytest.mark.parametrize(
