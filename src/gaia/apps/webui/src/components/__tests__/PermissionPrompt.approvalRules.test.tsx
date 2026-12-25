@@ -222,20 +222,19 @@ describe('a card body taller than the card', () => {
         Object.defineProperty(head, 'scrollHeight', { configurable: true, get: () => 600 });
         Object.defineProperty(head, 'clientHeight', { configurable: true, get: () => 200 });
         Object.defineProperty(head, 'scrollTop', { configurable: true, get: () => top, set: (v) => { top = v; } });
-        // It fit at first paint, so it had no slot; overflowing now gives it one.
+        // It fit at first paint, so it had no caption; overflowing now gives it one.
         expect(screen.queryByTestId('perm-more-below')).toBeNull();
         act(() => { head.dispatchEvent(new Event('scroll')); });
         const caption = screen.getByTestId('perm-more-below');
         expect(caption).toHaveTextContent('Scroll to see what this does.');
         expect(caption).toHaveClass('is-shown');
         expect(caption).not.toHaveAttribute('aria-hidden');
-        expect(head).toHaveClass('has-more');
+        expect(head).toHaveAttribute('data-more-below');
         top = 400;
         act(() => { head.dispatchEvent(new Event('scroll')); });
-        expect(head).not.toHaveClass('has-more');
-        // The same slot stays, faded out, so nothing below it moves.
-        expect(screen.getByTestId('perm-more-below')).toBe(caption);
-        expect(caption).not.toHaveClass('is-shown');
-        expect(caption).toHaveAttribute('aria-hidden', 'true');
+        expect(head).not.toHaveAttribute('data-more-below');
+        // Read to the end, the caption goes and its room with it.
+        const left = screen.queryByTestId('perm-more-below');
+        expect(!left || !!left.closest('.is-exiting')).toBe(true);
     });
 });

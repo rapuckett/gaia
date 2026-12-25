@@ -2722,14 +2722,16 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. When a request is taller than its card, the question stays at the top and the buttons at the bottom while the part between them scrolls, and \"Scroll to see what this does.\" shows until you reach the end. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
-         "\n"
-         "The answers:",
+     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. The folder it runs in is above it. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. The answer buttons stay at the bottom of the card. When a request is taller than its card, the part above them scrolls, and \"Scroll to see what this does.\" shows until you reach the end; while a long command's count of further lines is on screen, that count says it instead. In a small window only **Allow once** and **Deny** stay at the bottom. **Always allow** and **Keep for every chat** scroll with the request instead. Under the question come the connector the tool is from, any warnings and everyone the call sends to, then what you're approving. A very short window keeps only **Deny** at the bottom: **Allow** is after what you're approving, and \"Scroll down to see it all.\" shows until you get there. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny*",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "- **Allow once**\n"
+     "*, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+         "\n"
+         "The answers:\n"
+         "\n"
+         "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
          "  file write or edit, this covers changes to files in that folder: writing,\n"
          "  editing, and a plain rename that keeps the file in the folder. Unresolved or\n"

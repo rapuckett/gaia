@@ -54,7 +54,7 @@ describe('a permission card shows what will run', () => {
         const card = show({ tool: 'write_file', toolArgs: { file_path: 'C:\\w\\inv\u200Boice.txt', content: 'x' } });
         expect(card).toHaveTextContent('inv[U+200B]oice.txt');
         expect(card.textContent).not.toContain('\u200B');
-        expect(screen.getByTestId('perm-hidden-note')).toBeInTheDocument();
+        expect(screen.getByTestId('perm-change-unseen')).toBeInTheDocument();
     });
 
     it('shows a right-to-left override in a path prompt as a code', () => {
