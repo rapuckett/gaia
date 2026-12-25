@@ -12,7 +12,10 @@ import { RunModeSettings } from '../settings/RunModeSettings';
 import { useModelStore, resetModelRetryForTests } from '../../stores/modelStore';
 import { useChatStore } from '../../stores/chatStore';
 import * as api from '../../services/api';
-import { LOCALES, stripIsolates, translateBare } from '../../i18n/registry';
+import { LOCALES, stripIsolates as stripBidi, translateBare } from '../../i18n/registry';
+
+/** Isolates and the word joiners that keep a name on one line. */
+const stripIsolates = (text: string) => stripBidi(text).replace(/\u2060/g, '');
 import { lostModelText } from '../../utils/lostModel';
 import { useT } from '../../i18n/useT';
 import { runModesView } from '../../test/runModes';
@@ -78,7 +81,7 @@ describe('a model that is gone', () => {
         expect(screen.queryByText('Model in use')).toBeNull();
         expect(screen.queryByText('Not downloaded')).toBeNull();
         expect(screen.getByText('Last model picked')).toBeInTheDocument();
-        expect(screen.getByRole('alert')).toHaveTextContent(active.lost!.name);
+        expect(stripIsolates(screen.getByRole('alert').textContent ?? '')).toContain(NAME);
         expect(screen.getByRole('button', { name: 'Pick a model' })).toBeInTheDocument();
     });
 
