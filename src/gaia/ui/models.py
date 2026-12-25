@@ -4,7 +4,7 @@
 """Pydantic models for GAIA Agent UI API."""
 
 import sys
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -738,6 +738,11 @@ class ChatRequest(BaseModel):
     )
     #: "voice" asks for a spoken summary first; see docs/plans/voice.mdx.
     reply_style: Literal["text", "voice"] = "text"
+    #: Providers the user already let read images here, by the key the phone keeps
+    #: each yes under. Read only for a turn started away from the PC, for that turn.
+    images_allowed: Optional[List[Annotated[str, Field(max_length=128)]]] = Field(
+        None, max_length=64
+    )
     #: Id of the earlier question this message asks again. It and everything after
     #: it are replaced once this one is answered, and kept if it never is.
     replace_from: Optional[int] = None

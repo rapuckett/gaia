@@ -89,6 +89,7 @@ from gaia.ui.sidecar.profiles import (
     documents_supported,
     followups_supported,
     grants_supported,
+    image_consent_supported,
     internet_supported,
     memory_supported,
     profile_for,
@@ -113,6 +114,7 @@ from . import spending
 from .database import PLACEHOLDER_TITLES, SESSION_DEFAULT_MODEL, ChatDatabase
 from .devices import push
 from .generated_media import media_card
+from .image_consent import ImageConsent, is_agreed, provider_name
 from .models import ChatRequest
 from .session_environment import apply_environment, folders_refusal, held_internet_off
 from .session_environment import load as load_environment
@@ -3696,6 +3698,113 @@ def _relayed_vision_reader(
     return model, _agent_ui_wording(why) if why else None
 
 
+class _CannotAskAboutImagesError(RuntimeError):
+    """This agent would send images to a model off the PC without asking."""
+
+
+def _relayed_image_consent(
+    proxy,
+    model_id: str | None,
+    vision_model: str | None,
+    vision_unavailable: str | None,
+    images_allowed: list[str] | None,
+    *,
+    can_ask: bool = False,
+    program: str | None = None,
+) -> tuple[ImageConsent | None, str | None, str | None]:
+    """How the agent treats images in a turn started away from the PC.
+
+    Returns ``(consent, vision_model, vision_unavailable)``. *can_ask* says the
+    agent's contract takes the consent; gaiacpp lists it as a capability instead.
+    An agent that can ask is always told to. One that can't gets the turn only
+    when the model list says its reader runs on this PC or the user already
+    agreed to it; a gaiacpp that takes ``vision_unavailable`` is told no model
+    reads images instead.
+
+    *program* is the one running, which the saved choice may no longer name.
+    When it isn't known, both programs' readers have to pass.
+
+    Raises:
+        _CannotAskAboutImagesError: an agent that can't ask and can't be told to
+            leave images alone, whose reader the user didn't agree to.
+    """
+    from gaia.daemon.sidecars import fetch
+    from gaia.llm.lemonade_client import LemonadeClient, vision_reader
+
+    capabilities = {} if can_ask else proxy.capabilities()
+    if can_ask:
+        program = fetch.PYTHON_FLAGSHIP
+    elif capabilities:
+        program = fetch.NATIVE_FLAGSHIP  # the Python agent lists none
+    can_ask = can_ask or capabilities.get("image_consent") is True
+    if vision_unavailable:
+        return ImageConsent() if can_ask else None, None, vision_unavailable
+
+    takes_reader = capabilities.get("vision_model") is True
+    readers = []
+    if program == fetch.NATIVE_FLAGSHIP and vision_model:
+        readers.append(vision_model)
+    elif program != fetch.PYTHON_FLAGSHIP and not takes_reader:
+        readers.append(model_id)
+    if program != fetch.NATIVE_FLAGSHIP or (takes_reader and not vision_model):
+        # The Python agent picks its own reader by this rule; gaiacpp is told it.
+        picked, off = vision_reader(model_id, LemonadeClient(verbose=False))
+        if takes_reader:
+            vision_model = picked
+            if off:
+                consent = ImageConsent() if can_ask else None
+                return consent, None, _agent_ui_wording(off)
+        if not off:
+            readers.append(picked)
+
+    if can_ask:
+        reader = readers[0] if readers else None
+        place = model_place(reader)
+        consent = ImageConsent(
+            allowed_model=reader if is_agreed(place, images_allowed) else None,
+            provider_name=provider_name(place),
+        )
+        return consent, vision_model, None
+    whys = (_why_not_read_by(reader, images_allowed) for reader in readers)
+    why = next(filter(None, whys), None)
+    if why is None:
+        return None, vision_model, None
+    if not takes_reader:
+        raise _CannotAskAboutImagesError(why)
+    return None, None, why
+
+
+def _why_not_read_by(
+    reader: str | None, images_allowed: list[str] | None
+) -> str | None:
+    """Why an agent that can't ask may not read images with *reader*; None when it may."""
+    from gaia.llm.inference_location import check_listed_as_local
+    from gaia.llm.lemonade_client import LemonadeClientError, LemonadeServerDownError
+
+    unchecked = "GAIA couldn't check where images would be read"
+    place = model_place(reader)
+    if is_agreed(place, images_allowed):
+        return None
+    try:
+        if check_listed_as_local(reader):
+            return None
+    except LemonadeServerDownError as exc:
+        return f"{unchecked}. {plain_error(exc)}"
+    except LemonadeClientError as exc:
+        logger.warning("Can't read the model list to place %s: %s", reader, exc)
+        return (
+            f"{unchecked}, because the model server didn't send its model list. "
+            "Restart the model server on your PC, then send the message again."
+        )
+    except HybridConfigError as exc:
+        logger.warning("Can't tell where %s runs: %s", reader, exc)
+    return (
+        "This version of the GAIA agent can't ask before it sends an image to "
+        f"{provider_name(place) or 'a model GAIA cannot place'}. Update GAIA on "
+        "your PC, or choose an image model that runs on it."
+    )
+
+
 def _relayed_thinking_level(proxy, agent_type: str, model_id: str | None) -> str | None:
     """The thinking level the user chose for *model_id*, for gaiacpp to send.
 
@@ -3758,11 +3867,15 @@ def _dispatch_sidecar_query(
     max_steps: int | None = None,
     turns: list | None = None,
     warm_up: bool = False,
+    away: bool = False,
 ) -> None:
     """Relay one chat turn to *agent_type*'s daemon sidecar (#2109, #4161).
 
     *warm_up* primes the turn's prompt instead of answering it
     (:func:`prime_relayed_new_chat`).
+
+    *away* says the turn was started away from the PC, by the listener its
+    request came in on: the agent then asks before an image leaves the PC.
 
     *record_followup* saves a message the user added mid-turn to the chat. A
     sidecar that takes such messages gets them while it runs; otherwise the
@@ -4135,6 +4248,20 @@ def _dispatch_sidecar_query(
         vision_model, vision_unavailable = _relayed_vision_reader(
             proxy, agent_type, model_id
         )
+        image_consent = None
+        if away:
+            image_consent, vision_model, vision_unavailable = _relayed_image_consent(
+                proxy,
+                model_id,
+                vision_model,
+                vision_unavailable,
+                request.images_allowed,
+                can_ask=image_consent_supported(profile, handle.api_version),
+                program=handle.program,
+            )
+    except _CannotAskAboutImagesError as exc:
+        sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+        return
     except (SidecarError, requests.exceptions.RequestException) as exc:
         sse_handler._emit(
             {
@@ -4290,6 +4417,7 @@ def _dispatch_sidecar_query(
             reply_style=relayed_reply_style,
             vision_model=vision_model,
             vision_unavailable=vision_unavailable,
+            image_consent=image_consent.body() if image_consent else None,
             reasoning_effort=thinking_level,
             ctx_size=ctx_size,
             max_steps=max_steps,
@@ -4488,6 +4616,34 @@ def _as_interactive_turn(run, cancel_event, sse_handler=None, on_wait_event=None
             cancel=_Stopped(),
         ):
             return run()
+
+    return _run
+
+
+def _asking_about_images(
+    run, away: bool, request: ChatRequest, stopped: Callable[[], bool]
+):
+    """*run*, asking before an image leaves the PC when the turn started *away* from it.
+
+    For an agent in this process; a relayed one is told in its request. A yes
+    ends with the run or once *stopped* says so, for work the run left behind too.
+    """
+    if not away:
+        return run
+
+    def _run():
+        from gaia.llm.image_gate import ImageGate, image_gate
+
+        allowed = request.images_allowed
+        gate = ImageGate(
+            agreed=lambda model: is_agreed(model_place(model), allowed),
+            ended=stopped,
+        )
+        try:
+            with image_gate(gate):
+                return run()
+        finally:
+            gate.end()
 
     return _run
 
@@ -5712,8 +5868,12 @@ async def _get_chat_response(
     *,
     model_messages: list | None = None,
     turn_box: dict | None = None,
+    away: bool = False,
 ) -> str:
     """Get a non-streaming chat response from the ChatAgent.
+
+    *away* says the turn was started away from the PC: no image then goes to a
+    model off it, since this path has no card to ask with.
 
     Uses the full ChatAgent (with tools) instead of plain AgentSDK
     so non-streaming mode also has agentic capabilities.
@@ -6032,7 +6192,11 @@ async def _get_chat_response(
 
         worker = asyncio.get_running_loop().run_in_executor(
             None,
-            _as_interactive_turn(_do_chat, cancel_event, on_wait_event=_queue_update),
+            _as_interactive_turn(
+                _asking_about_images(_do_chat, away, request, cancel_event.is_set),
+                cancel_event,
+                on_wait_event=_queue_update,
+            ),
         )
         idle_message = None
         try:
@@ -6095,8 +6259,16 @@ async def _get_chat_response(
 # ── Streaming Chat ───────────────────────────────────────────────────────────
 
 
-async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatRequest):
+async def _stream_chat_impl(
+    run,
+    db: ChatDatabase,
+    session: dict,
+    request: ChatRequest,
+    away: bool = False,
+):
     """Produce chat-response SSE events for a single run.
+
+    *away* says the turn was started away from the PC.
 
     Uses ChatAgent with SSEOutputHandler to emit agent activity events
     (steps, tool calls, thinking) alongside text chunks, giving the
@@ -6442,6 +6614,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                         ),
                         recording=recording,
                         turns=relay_turns,
+                        away=away,
                     )
                     result_holder["model_messages"] = getattr(
                         sse_handler, "relayed_model_messages", None
@@ -6692,7 +6865,16 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         _idle = _TurnIdleClock(_turn_clock())
         idle_message = None
         producer = threading.Thread(
-            target=_as_interactive_turn(_run_agent, cancel_event, sse_handler),
+            target=_as_interactive_turn(
+                _asking_about_images(
+                    _run_agent,
+                    away,
+                    request,
+                    lambda: sse_handler.cancelled.is_set() or cancel_event.is_set(),
+                ),
+                cancel_event,
+                sse_handler,
+            ),
             daemon=True,
         )
         producer.start()
@@ -7846,7 +8028,7 @@ def _record_run_outcome(db: ChatDatabase, session_id: str, status: str) -> None:
 
 
 async def _run_chat_lifecycle(
-    run, db: ChatDatabase, session: dict, request: ChatRequest
+    run, db: ChatDatabase, session: dict, request: ChatRequest, away: bool = False
 ):
     """Drive a single chat run to completion, independent of any client.
 
@@ -7928,7 +8110,7 @@ async def _run_chat_lifecycle(
                 keep_alive.cancel()
                 heartbeat.cancel()
         try:
-            async for data in _stream_chat_impl(run, db, session, request):
+            async for data in _stream_chat_impl(run, db, session, request, away):
                 _emit(data)
         finally:
             if run.slot is not None:
@@ -8032,7 +8214,8 @@ async def _stream_chat_response(
 ):
     """Stream a chat turn as SSE for the ``/api/chat/send`` client.
 
-    *away* is a caller away from the PC: documents' paths are shown home-relative.
+    *away* is a caller away from the PC: documents' paths are shown home-relative,
+    and a turn it starts asks before an image leaves the PC.
 
     Starts the run's detached lifecycle (the chat router guarantees no run
     is already active for this session — it returns 409 otherwise) and
@@ -8049,7 +8232,7 @@ async def _stream_chat_response(
     if run is None:
         run = run_manager.start(
             session_id,
-            lambda r: _run_chat_lifecycle(r, db, session, request),
+            lambda r: _run_chat_lifecycle(r, db, session, request, away),
         )
     q = run.subscribe()
     stream_opened()

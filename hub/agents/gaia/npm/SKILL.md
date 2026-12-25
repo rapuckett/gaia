@@ -276,7 +276,7 @@ curl http://127.0.0.1:8141/health
 ## 7. Call `POST /v1/gaia/query`
 
 This is the whole agent surface. There is **no typed query client** in this
-package: call it with plain `fetch`. Contract version **2.35**; the stream is
+package: call it with plain `fetch`. Contract version **2.36**; the stream is
 `text/event-stream` terminated by **exactly one** `final` or `error`.
 
 Request body (`extra: "forbid"` — an unknown field is a **422**, not ignored):
@@ -295,6 +295,7 @@ Request body (`extra: "forbid"` — an unknown field is a **422**, not ignored):
 | `workspace_folders` | no | Contract ≥ 2.35. Needs `session_id`. The chat's folders, absolute, turn workspace access on for them before the turn runs: file edits there, and shell commands that start there, run unasked, the commands inside an OS sandbox (bubblewrap, Linux) that can write only the folders. Everything else still asks, deletes stay refused, and without bubblewrap (or on Windows and macOS) the commands ask. `[]` turns it off; a retained session keeps the last value. Turning it on needs a caller token (**403** without one); a relative path, a home folder or a drive root is a **422**. To reach a turn already running, `POST /v1/gaia/sessions/{session_id}/workspace` (§8). |
 | `changes_turn_id` | no | Contract ≥ 2.19. Needs `session_id`. The agent copies each file before changing it, under `<GAIA home>/snapshots/<session_id>/<changes_turn_id>/`, so the turn can be reviewed and undone; the copies are complete before the terminal event. Format: 14 digits of local time, `-`, 8 hex digits (`YYYYmmddHHMMSS-xxxxxxxx`); anything else is a **422**. Omit it to copy nothing. |
 | `reply_style` | no | Contract ≥ 2.34. `"voice"` for a turn you will speak: the agent writes a short status line before each tool call and opens its answer with `<spoken>…</spoken>` (at most 40 words, plain words only), then the detail. Strip the tags before showing the answer. Applies to that turn only; omit it for `"text"`. |
+| `image_consent` | no | Contract ≥ 2.36. `{ "required": true, "allowed_model": "<id>" or null }` for a turn the user started away from this PC. An image tool then sends `needs_confirmation` with `action: "send_image_to_cloud"` before an image goes to a model not proven to run on this PC; `allowed_model` is not asked about. Allow covers that model for the rest of the turn, a no holds for the turn, and there is no "always". Images in documents never ask: without a yes to that model they are left unread, and the result says so. After the reply ends, a yes covers only the first-started document still being indexed, until a cancel, the session's end or a change of model. Never carried into the next turn; omit it and nothing is asked. Null or malformed is a 422. |
 | `surface` | no | Contract ≥ 2.20. `"agent_ui"`, `"tui"` or `"cli"` — the front-end the turn comes from. With `"agent_ui"` the agent points recurring requests at the Agent UI's **Scheduled tasks** page. It also picks where a model-provider error tells the user to fix it; omitted (a headless caller), that is the model server the GAIA host uses (`LEMONADE_BASE_URL`). Read when a session is built. |
 | `turns` | no | Contract ≥ 2.25. Earlier turns as the model saw them, oldest first: each is that turn's `final.model_messages`, or a `{user, assistant}` text pair for a turn without one. Send it instead of `context` (then `[]`, or the request is a **422**) so the agent sees its own earlier tool calls and their results; send `[]` on the first turn. It keeps the newest whole turns that fit its window. Sent, even as `[]`, it makes `final` carry `model_messages`; `[]` also clears a retained session's history. |
 | `turns_complete` | no | Contract ≥ 2.34. `true` says `turns` is the whole chat, first turn first. With chat summaries on (the default; `history_compaction` in `~/.gaia/config.json`, overridden by `GAIA_HISTORY_COMPACTION`) and a `session_id`, the agent folds older turns that no longer fit into a stored summary instead of dropping them. Needs `turns` and `session_id`, else **422**. |
@@ -898,7 +899,7 @@ Then, in another terminal, with `TOKEN` read from the file `serve` printed:
 ```bash
 TOKEN=$(cat /path/printed/by/serve/launch-secret)
 curl -s http://127.0.0.1:8141/health          # {"status":"ok","service":"gaia-agent-gaia","active_runs":0}
-curl -s http://127.0.0.1:8141/version         # {"apiVersion":"2.35","agentVersion":"0.3.10"}
+curl -s http://127.0.0.1:8141/version         # {"apiVersion":"2.36","agentVersion":"0.3.10"}
 curl -s -H "authorization: Bearer $TOKEN"   http://127.0.0.1:8141/v1/gaia/init          # 200 + "ready":true, or 503 + a "hint"
 curl -N -X POST http://127.0.0.1:8141/v1/gaia/query \
   -H "authorization: Bearer $TOKEN" \

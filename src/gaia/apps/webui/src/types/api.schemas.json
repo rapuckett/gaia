@@ -2462,6 +2462,22 @@
         ],
         "title": "Document Ids"
       },
+      "images_allowed": {
+        "anyOf": [
+          {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Allowed"
+      },
       "message": {
         "maxLength": 100000,
         "title": "Message",

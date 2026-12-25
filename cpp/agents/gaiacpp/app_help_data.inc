@@ -1332,6 +1332,8 @@ constexpr SectionEntry kSections[] = {
          "  second of real speech stops it and she listens. Typing, a cough or a door\n"
          "  never becomes a turn. While she is working, \"stop\", \"wait\" or \"actually\342\200\246\"\n"
          "  cancels the work; anything else you say waits until she is done.\n"
+         "  If the speech connection drops while you are talking, she says so and asks you to\n"
+         "  say it again.\n"
          "- **Yes or no.** When GAIA needs your OK for a tool she asks out loud, and\n"
          "  \"yes\" or \"no\" answers the prompt. The card is on screen too, and until you\n"
          "  answer, the screen reads **Waiting for you**. A \"yes\" counts only if you\n"
@@ -1347,13 +1349,13 @@ constexpr SectionEntry kSections[] = {
          "  captions, the \"heard you\" tone and the wake word herself. For any other\n"
          "  setting she tells you\n"
          "  where it is. With the Fast and light agent (`gaiacpp`) she can't change\n"
-         "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.\n"
-         "- **Pictures** a tool makes appear under that step in **What GAIA did**.",
+         "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.",
      "",
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "- **The first time**, voice mode offers to download the speech models it needs,\n"
+     "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
+         "- **The first time**, voice mode offers to download the speech models it needs,\n"
          "  with their size. Nothing downloads until you click **Download**.\n"
          "- **Spoken replies are English-only for now.** In another language, dictation\n"
          "  works and voice mode shows GAIA's short answer as a caption instead.\n"
@@ -2868,7 +2870,8 @@ constexpr SectionEntry kSections[] = {
          "  toward running something risky.\n"
          "- **Always asked in Auto:** widening the chat's folders, trusting a project\n"
          "  folder's instructions, installing or signing in to a tool's CLI, saving a\n"
-         "  skill, sharing with a coding app, erasing memory, anything GAIA's own checks\n"
+         "  skill, sharing with a coding app, erasing memory, sending an image to a\n"
+         "  cloud model in a chat turn started from your phone, anything GAIA's own checks\n"
          "  would otherwise refuse, and an action too long for the check to read whole.\n"
          "- **When it can't check.** If the model isn't loaded, the check fails or the\n"
          "  answer can't be read, GAIA asks and says why. A failed check is never a yes.\n"

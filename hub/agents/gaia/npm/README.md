@@ -282,6 +282,11 @@ them nothing that runs code on its own; everything else still asks. `[]` turns i
 reaches a turn already running, and says in `commands_ask` when the sandbox
 can't run on this PC. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
+**Did the turn start away from this PC, such as on a phone? Send
+`image_consent`** (contract ≥ 2.36) as `{"required": true}`: the agent asks
+before an image it opens goes to a model not proven to run on this PC. See
+[`SPEC.md` §5.1](./SPEC.md#51-endpoints).
+
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`
 and `full_access`, on a request with no `session_id`. They apply to that run
