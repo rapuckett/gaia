@@ -47,6 +47,18 @@ describe('maths in an answer', () => {
         expect(container.textContent).toContain('It costs $5 and $10, or $3.50 each.');
     });
 
+    it('keeps an amount beside Arabic as written, in a left-to-right island', () => {
+        const { container } = renderAnswer('السعر $5 و 10$ لا يتغير، حيث $n$ هو الطول.');
+        expect(Array.from(container.querySelectorAll('bdi[dir="ltr"]')).map((b) => b.textContent)).toEqual(['$5', '10$']);
+        expect(formulas(container)).toHaveLength(1);
+        expect(container.textContent).toContain('السعر $5 و 10$ لا يتغير');
+    });
+
+    it('adds no island to an English price', () => {
+        const { container } = renderAnswer('It costs $5 and 10$.');
+        expect(container.querySelector('bdi')).toBeNull();
+    });
+
     it('draws a one-letter variable but not the price beside it', () => {
         const { container } = renderAnswer('It costs $5, where $n$ is the sequence length.');
         expect(formulas(container)).toHaveLength(1);
@@ -122,6 +134,9 @@ describe('normalizeMathDelimiters', () => {
         ['costs $a', 'costs $a'],
         ['$A$ and $B$', '$$A$$ and $$B$$'],
         ['$5$ stays', '$5$ stays'],
+        ['السعر 5$ لا يتغير', 'السعر 5$ لا يتغير'],
+        ['السعر $5 و $10', 'السعر $5 و $10'],
+        ['costs 5$ or 10$', 'costs 5$ or 10$'],
         ['$ab$ stays', '$ab$ stays'],
         ['so $a_1 + b$ holds', 'so $$a_1 + b$$ holds'],
         ['escaped \\$x^2$ stays', 'escaped \\$x^2$ stays'],
