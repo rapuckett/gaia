@@ -1047,3 +1047,38 @@
         min-height: 44px;
     }
 }
+
+/* Message actions are 44 px targets on a phone-width window; the icons keep their size. */
+@media (max-width: 480px) {
+    .msg-actions { gap: 0; }
+    .msg-actions .msg-action-btn,
+    .msg-actions .msg-copy {
+        min-block-size: 44px;
+        min-inline-size: 44px;
+    }
+    .msg-assistant .msg-actions {
+        margin-block-start: 0;
+        margin-inline-start: -14px;
+    }
+    .msg-actions .msg-delete { margin-inline-start: 0; }
+    .msg-actions .msg-delete::before {
+        inset-inline-start: -0.5px;
+        inset-block: 14px;
+    }
+    /* Room for the 44 px row under the bubble, so it covers nothing of the next message. */
+    .msg-user .msg-inner { margin-block-end: 44px; }
+    .msg-user .msg-actions { bottom: -44px; }
+    .msg-user .msg-busy-hint-slot { margin-block-start: 0; }
+    .file-path-link { position: relative; }
+    .file-path-link::after {
+        content: '';
+        position: absolute;
+        inset-block: -11px;
+        inset-inline: 0;
+    }
+}
+
+/* With no hover to reveal them, every message shows its actions. */
+@media (max-width: 480px) and (hover: none) {
+    .msg-actions { opacity: 1; }
+}
