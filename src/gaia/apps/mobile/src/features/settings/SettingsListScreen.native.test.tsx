@@ -77,7 +77,7 @@ async function show(initialSection: SectionId = first) {
             await fireEvent.changeText(screen.getByTestId('settings-search'), query);
             const hits = await screen.findAllByTestId(/^settings-hit-/);
             expect(hits.length).toBeGreaterThan(0);
-            for (const hit of hits) expect(String(hit.props.accessibilityLabel), query).not.toContain('\u00AD');
+            for (const hit of hits) expect(String(hit.props.accessibilityLabel)).not.toContain('\u00AD');
         }
         const language = screen.getByTestId('settings-hit-settings.language');
         expect(String(language.props.accessibilityLabel)).toContain(', ');
