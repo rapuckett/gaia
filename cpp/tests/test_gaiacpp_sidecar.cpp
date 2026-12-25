@@ -5512,6 +5512,7 @@ protected:
         fs::copy_file(fs::path(GAIA_TEST_FIXTURES_DIR) / "tiny.png", pic_);
         mock().setModelsList(R"({"data":[
             {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
+            {"id":"unnamed-reader","recipe":"cloud","labels":["vision"]},
             {"id":"Gemma-4-E4B-it-GGUF","recipe":"llamacpp","labels":["vision"]}]})");
     }
     std::string look(const std::string& question = "What word is it?") const {
@@ -5581,7 +5582,8 @@ TEST_F(ImageConsentTurn, TheCardIsWordedAsTheAppsReadIt) {
         mock().pushResponse(look());
         mock().pushResponse(answerReply("I couldn't see it."));
         const std::string id = "run-worded-" + std::to_string(++run);
-        json body = turnBody();
+        // With no name sent, gaiacpp takes the provider the model list gives, so that reader has none there either.
+        json body = turnBody(agreed["provider"].is_null() ? "unnamed-reader" : "venice.reader");
         body["session_id"] = "chat-worded-" + std::to_string(run);
         body["image_consent"]["provider_name"] = agreed["provider"];
         cantTell = cantTell || agreed["provider"].is_null();
