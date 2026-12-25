@@ -1046,12 +1046,14 @@ class SSEOutputHandler(OutputHandler):
         self._tool_count = 0
         self.delivered_answer = ""
         self._superseded_answer = None
-        model_label = model_id or "LLM"
+        from gaia.ui.local_models import friendly_name
+
+        model_label = friendly_name(model_id) if model_id else "the model"
         self._emit(
             {
                 "type": "status",
                 "status": "working",
-                "message": f"Processing with {model_label}...",
+                "message": f"Processing with {model_label}\u2026",
                 "channel": DEBUG_CHANNEL,
             }
         )

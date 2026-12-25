@@ -489,6 +489,13 @@ a:hover { text-decoration: underline; }
     z-index: 120;
 }
 
+/* The phone sheet is the window's full width, so it starts at the edge. */
+@media (max-width: 480px) {
+    .notification-center-popover {
+        inset-inline-start: 0;
+    }
+}
+
 /* Focus indicators for keyboard accessibility — the accent marks focus. */
 :focus-visible {
     outline: 2px solid var(--accent);
@@ -1251,4 +1258,17 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     text-align: start;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/* The startup failure screen's buttons and Details are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .startup-failed-actions :is(.btn-primary, .btn-secondary) {
+        height: auto;
+        min-height: 44px;
+    }
+    .startup-failed-details summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
 }

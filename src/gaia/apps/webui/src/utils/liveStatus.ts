@@ -157,6 +157,8 @@ const EXACT: Record<string, Parameters<Translate>[0]> = {
     'Waiting for GAIA to start this answer…': 'live.waitingStart',
     'The model server stopped. GAIA is restarting it…': 'live.serverRestarting',
     'Starting the model server…': 'live.serverStarting',
+    'Connecting to the model…': 'live.connectingModel',
+    'Sending to the model…': 'live.sendingModel',
 };
 
 const SKILL_RELOAD_REASONS = new Map<string, Parameters<Translate>[0]>([
@@ -213,6 +215,8 @@ export function localizeLiveStatus(t: Translate, label: string): string {
     // A model id has no spaces, so "Downloading the embedding model …" is not one of these.
     m = /^Loading (\S+) into memory$/.exec(label);
     if (m) return t('live.loadingModel', { model: m[1] });
+    m = /^Processing with (.+)…$/.exec(label);
+    if (m) return t('live.processingWith', { model: m[1] });
     m = /^Reading page (\d+) of (\d+)…$/.exec(label);
     if (m) return t('live.readingPage', { page: m[1], total: m[2] });
     // `_queued_status_event` in _chat_helpers.py.

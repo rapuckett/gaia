@@ -170,3 +170,14 @@
         font-size: 11px;
     }
 }
+
+/* Check again and Dismiss are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .connection-banner__retry {
+        min-height: 44px;
+    }
+    .connection-banner__dismiss {
+        width: 44px;
+        height: 44px;
+    }
+}

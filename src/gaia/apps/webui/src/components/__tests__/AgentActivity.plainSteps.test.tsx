@@ -489,10 +489,10 @@ describe('reasoning', () => {
 
 describe('expanded view order', () => {
     it('drops progress notes from a finished turn', () => {
-        const status: AgentStep = { id: 1, type: 'status', label: 'Sending to model...', active: false, timestamp: 1 };
+        const status: AgentStep = { id: 1, type: 'status', label: 'Sending to the model…', active: false, timestamp: 1 };
         render(<AgentActivity steps={[status, call(2, 'Reading file: a.txt')]} isActive={false} />);
 
-        expect(screen.queryByText('Sending to model...')).toBeNull();
+        expect(screen.queryByText('Sending to the model…')).toBeNull();
     });
 
     it('leads with the steps and puts the filter after them, only for busy turns', () => {
