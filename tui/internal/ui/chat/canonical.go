@@ -90,6 +90,7 @@ func (m ChatModel) handleCanonicalEvent(evt interface{}) (ChatModel, tea.Cmd, bo
 			m.modelDisplay = e.ModelDisplay
 			m.modelBackend = e.ModelBackend
 			m.modelRemote = e.ModelRemote
+			m.modelPlace = e.ModelPlace
 			// Replaced, not merged: a respawned agent may be another build.
 			m.agentVersion = reportedVersion(e.AgentVersion)
 			m.gaiaVersion = reportedVersion(e.GaiaVersion)

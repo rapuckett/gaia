@@ -244,7 +244,8 @@ func TestHeaderNamesTheGateModelBeforeTheFirstPing(t *testing.T) {
 	m := NewChatModelForFlagship(&queryCapturingClient{}, "gaia", "GAIA", true).
 		WithExpectedModel("Gemma-4-E4B-it-GGUF")
 	m.width, m.height = 120, 30
-	if !strings.Contains(ansi.Strip(m.renderHeader()), "│ Local · Gemma-4-E4B-it-GGUF") {
+	// Named, but not called Local until the agent proves it.
+	if h := ansi.Strip(m.renderHeader()); !strings.Contains(h, "│ Gemma-4-E4B-it-GGUF") || strings.Contains(h, "Local") {
 		t.Fatalf("header = %q", ansi.Strip(m.renderHeader()))
 	}
 	before := len(m.messages)

@@ -31,6 +31,7 @@ func (m ChatModel) applyLaunchClaude() ChatModel {
 	if c, ok := m.client.(interface{ ModelAtLaunch() string }); ok && c.ModelAtLaunch() != "" {
 		m.modelID = c.ModelAtLaunch()
 		m.modelDisplay = m.modelID
+		m.modelPlace = ""
 		m.modelBackend = "lemonade"
 		if lemonade.IsCloudID(m.modelID) {
 			m.modelBackend = strings.SplitN(m.modelID, ".", 2)[0]
@@ -115,11 +116,16 @@ func (m ChatModel) renderModelChip() string {
 		return m.renderClaudeChip()
 	}
 	// The run mode leads, as the Agent UI's chip says it (runmode.go).
-	if m.modelRemote && m.modelBackend != "claude" {
-		return claudeChipStyle.Render(" │ Cloud · " + lemonade.Label(m.modelBackend) + " · " + strings.TrimPrefix(m.modelDisplay, m.modelBackend+"."))
-	}
-	if m.modelRemote {
+	switch {
+	case m.modelPlace == "local":
+		return modelChipStyle.Render(" │ Local · " + m.modelDisplay)
+	case m.modelPlace != "cloud" && (m.modelPlace != "" || !m.modelRemote):
+		// Unproven: name the model and claim no place.
+		return modelChipStyle.Render(" │ " + m.modelDisplay)
+	case m.modelBackend == "claude":
 		return claudeChipStyle.Render(" │ Cloud · " + claudeChipLabel(m.modelID))
+	case m.modelBackend == "" || m.modelBackend == "lemonade":
+		return claudeChipStyle.Render(" │ Cloud · " + m.modelDisplay)
 	}
-	return modelChipStyle.Render(" │ Local · " + m.modelDisplay)
+	return claudeChipStyle.Render(" │ Cloud · " + lemonade.Label(m.modelBackend) + " · " + strings.TrimPrefix(m.modelDisplay, m.modelBackend+"."))
 }

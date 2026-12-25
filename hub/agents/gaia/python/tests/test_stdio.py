@@ -1696,23 +1696,37 @@ def test_model_status_tracks_cloud_and_local_switches(lemonade_http):
 
 
 @pytest.mark.parametrize(
-    "model, metadata, backend, remote",
+    "model, metadata, backend, remote, place",
     [
         (
             "custom.gemma",
             {"recipe": "cloud", "cloud_provider": "fireworks"},
             "fireworks",
             True,
+            "cloud",
         ),
-        ("custom.gemma", {"recipe": "cloud", "cloud_provider": "amd"}, "amd", True),
-        ("custom.gemma", {"recipe": "llamacpp", "downloaded": True}, "lemonade", False),
-        ("Gemma-4-E4B-it-GGUF", {"downloaded": True}, "lemonade", False),
-        ("fireworks.gemma", {}, "fireworks", True),
-        ("amd.gemma", {}, "amd", True),
+        (
+            "custom.gemma",
+            {"recipe": "cloud", "cloud_provider": "amd"},
+            "amd",
+            True,
+            "cloud",
+        ),
+        # No catalog read has placed it yet, and a ping never reads one.
+        (
+            "custom.gemma",
+            {"recipe": "llamacpp", "downloaded": True},
+            "lemonade",
+            False,
+            "unknown",
+        ),
+        ("Gemma-4-E4B-it-GGUF", {"downloaded": True}, "lemonade", False, "local"),
+        ("fireworks.gemma", {}, "fireworks", True, "cloud"),
+        ("amd.gemma", {}, "amd", True, "cloud"),
     ],
 )
 def test_model_status_uses_live_catalog(
-    model, metadata, backend, remote, lemonade_http
+    model, metadata, backend, remote, place, lemonade_http
 ):
     from gaia.llm.providers.lemonade import LemonadeProvider
 
@@ -1724,7 +1738,64 @@ def test_model_status_uses_live_catalog(
     event = stdio._model_state_event(agent)
     assert event["model_backend"] == backend
     assert event["model_remote"] is remote
+    assert event["model_place"] == place
     assert lemonade_http == []
+
+
+def test_model_status_reads_the_place_settled_once_per_model(
+    monkeypatch, stub_lemonade
+):
+    """The catalog is read once per model; every later ping reads that answer."""
+    reads = []
+
+    def runs_here(model_id):
+        reads.append(model_id)
+        return True
+
+    monkeypatch.setattr(stdio, "runs_on_this_pc", runs_here)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+
+    assert stdio._model_state_event(agent)["model_place"] == "unknown"
+    assert reads == [], "a ping must not read the catalog"
+    stdio._settle_model_place(agent)
+    stdio._settle_model_place(agent)
+    assert reads == ["someones-model"]
+    assert stdio._model_state_event(agent)["model_place"] == "local"
+    assert reads == ["someones-model"]
+
+
+def test_an_unreadable_catalog_is_asked_again(monkeypatch, stub_lemonade):
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    calls = []
+
+    def unreadable(model_id):
+        calls.append(model_id)
+        raise LemonadeClientError("catalog down")
+
+    monkeypatch.setattr(stdio, "runs_on_this_pc", unreadable)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+    stdio._settle_model_place(agent)
+    stdio._settle_model_place(agent)
+    assert len(calls) == 2
+    assert stdio._model_state_event(agent)["model_place"] == "unknown"
+
+
+def test_model_status_says_unknown_when_nothing_proves_the_place(
+    monkeypatch, stub_lemonade
+):
+    """A model neither cloud nor proven local is never reported as local."""
+    monkeypatch.setattr(stdio, "runs_on_this_pc", lambda model: False)
+    agent = _ModelSwitchAgent()
+    agent.chat.config.model = "someones-model"
+    stdio._settle_model_place(agent)
+
+    event = stdio._model_state_event(agent)
+
+    assert event["model_place"] == "unknown"
+    assert event["model_remote"] is False
 
 
 def test_a_client_that_cannot_classify_still_completes_the_switch(

@@ -1547,7 +1547,7 @@ def _as_installed_gaia(monkeypatch, tmp_path, gaia_dir: Path, exe: str) -> None:
     monkeypatch.setattr(
         plat, "default_lock_path", lambda agent_id="email": tmp_path / "no.lock"
     )
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(gaia_dir / "bin" / exe))
 
 

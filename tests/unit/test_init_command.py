@@ -1680,7 +1680,7 @@ class TestCheckSetupStatus(unittest.TestCase):
     def _frozen_at(self, directory):
         """Run the check as the frozen gaia in *directory*."""
         name = "gaia.exe" if sys.platform == "win32" else "gaia"
-        frozen = patch("gaia.frozen.is_frozen", return_value=True)
+        frozen = patch.object(sys, "frozen", True, create=True)
         exe = patch.object(sys, "executable", str(directory / name))
         frozen.start()
         exe.start()
