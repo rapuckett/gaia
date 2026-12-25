@@ -151,6 +151,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'state/unsentMessages.ts': ['queue', 'saves by PC, in order'],
     'ui/controls/locked.tsx': ['tapped dismissers touch', 'the reasons on screen, gone with their controls'],
     'ui/controls/NumberPadDoneBar.tsx': ['focused listeners', 'the focused field'],
+    'ui/overlays/covers.ts': ['windows listeners', 'the native windows open now, gone as each closes'],
     'ui/overlays/sheetDrafts.ts': ['drafts', 'reset, both ways'],
     'ui/overlays/sheetStore.ts': ['state listeners', 'reset, both ways'],
 };
