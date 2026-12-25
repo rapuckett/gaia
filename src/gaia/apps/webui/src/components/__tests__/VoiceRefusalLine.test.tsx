@@ -35,6 +35,14 @@ describe('VoiceRefusalLine', () => {
         expect(screen.getByRole('note').textContent).not.toMatch(/^Voice mode didn't start/);
     });
 
+    it('brackets the English once for the whole Arabic line', () => {
+        act(() => useChatStore.setState({ locale: 'ar' }));
+        render(<VoiceRefusalLine code="mic_busy" />);
+        const text = screen.getByRole('note').textContent ?? '';
+        expect(text.match(/\(/g)).toHaveLength(1);
+        expect(text).toContain("Voice mode didn't start: Your microphone is in use by another app.");
+    });
+
     it('has a reason for every refusal code', () => {
         for (const code of VOICE_ERROR_CODES) expect(VOICE_ERROR_TEXT[code].title).toBeTruthy();
     });

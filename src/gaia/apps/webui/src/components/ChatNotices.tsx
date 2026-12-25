@@ -22,7 +22,7 @@ export function VoiceRefusalLine({ code, onAction }: { code: VoiceErrorCode; onA
     const { title, action } = VOICE_ERROR_TEXT[code];
     return (
         <div className="voice-refusal-note" role="note" dir="auto">
-            <span>{t('voice.refusal.leadIn')} {t(title)}</span>
+            <span>{t.compose((say) => `${say('voice.refusal.leadIn')} ${say(title)}`)}</span>
             {action !== 'none' && onAction && (
                 <button type="button" className="voice-refusal-action" onClick={onAction}>
                     {t(action === 'download' ? 'voice.download' : 'voice.retry')}

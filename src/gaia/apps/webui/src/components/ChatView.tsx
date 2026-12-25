@@ -1596,6 +1596,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
     useEffect(() => {
         setVoiceRefusal((note) => (note && note.messages !== messages.length ? null : note));
     }, [messages.length, sessionId]);
+    useEffect(() => {
+        if (voiceRefusal && !voiceOpen) messagesEndRef.current?.scrollIntoView?.({ behavior: scrollBehavior() });
+    }, [voiceRefusal, voiceOpen]);
     // The new-chat box's voice button made this chat: open voice mode once, here.
     const voiceRequested = useChatStore((s) => s.pendingVoice === sessionId);
     useEffect(() => {
