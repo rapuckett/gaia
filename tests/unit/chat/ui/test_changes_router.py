@@ -74,6 +74,22 @@ def test_conflict_is_409_with_the_files_named(client, session_id, tmp_path):
     assert target.read_bytes() == b"old"
 
 
+def test_an_unsafe_record_is_409_with_its_own_status(
+    client, session_id, tmp_path, monkeypatch
+):
+    target = tmp_path / "doc.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+
+    def refuse(*args, **kwargs):
+        raise fs.UnsafeRecord("Undo won't touch it. Nothing was changed.")
+
+    monkeypatch.setattr(fs, "restore_turn", refuse)
+    resp = client.post(f"/api/sessions/{session_id}/changes/{turn}/undo", json={})
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["status"] == "undo_unsafe_record"
+    assert target.read_bytes() == b"new"
+
+
 def test_unknown_session_and_turn(client, session_id):
     assert client.get("/api/sessions/missing/changes").status_code == 404
     resp = client.get(f"/api/sessions/{session_id}/changes/nope/diff")

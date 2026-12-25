@@ -47,6 +47,7 @@ router = APIRouter(tags=["changes"])
 #: Why a paired device's undo was refused; the apps translate these.
 UNDO_OUTSIDE_FOLDERS = "undo_outside_folders"
 UNDO_FORCE_ON_PC = "undo_force_on_pc"
+UNDO_UNSAFE_RECORD = "undo_unsafe_record"
 
 _OUTSIDE_FOLDERS_MESSAGE = (
     "Some of these files are outside this chat's folders. Finish this on your PC."
@@ -258,6 +259,11 @@ def _snapshot_http_error(
         error = HTTPException(
             status_code=409,
             detail={"status": "conflict", "message": str(e), "conflicts": e.conflicts},
+        )
+    elif isinstance(e, file_snapshots.UnsafeRecord):
+        error = HTTPException(
+            status_code=409,
+            detail={"status": UNDO_UNSAFE_RECORD, "message": str(e)},
         )
     elif isinstance(e, file_snapshots.SnapshotNotFound):
         error = HTTPException(status_code=404, detail=str(e))
