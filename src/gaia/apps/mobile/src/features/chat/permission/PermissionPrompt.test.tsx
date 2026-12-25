@@ -370,7 +370,7 @@ describe('PermissionPrompt', () => {
         expect(write.shown()).toContain('What will be saved');
         expect(write.shown()).toContain('hello');
 
-        const edit = await mount(prompt({ toolArgs: { file_path: 'a.txt', old_content: 'one\n', new_content: 'two\n' } }));
+        const edit = await mount(prompt({ tool: 'edit_file', toolArgs: { file_path: 'a.txt', old_content: 'one\n', new_content: 'two\n' } }));
         expect(edit.shown()).toContain('What will change');
         expect(edit.shown()).toContain('-one');
         expect(edit.shown()).toContain('+two');
@@ -393,7 +393,7 @@ describe('PermissionPrompt', () => {
 
     it('adds no pad under the body (the scroll box keeps the chevron off the text) and sets no cutting height', async () => {
         const { shown } = await mount(
-            prompt({ toolArgs: { file_path: 'a.txt', old_content: 'one\n', new_content: 'two\nan added line\n' } }),
+            prompt({ tool: 'edit_file', toolArgs: { file_path: 'a.txt', old_content: 'one\n', new_content: 'two\nan added line\n' } }),
         );
         const tree = shown();
         expect(tree).toContain('"testID":"perm-details-body"');

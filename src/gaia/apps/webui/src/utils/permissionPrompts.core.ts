@@ -156,9 +156,13 @@ export const PLAIN_TITLES: Record<string, MessageKey> = {
   browser_wait_for_login: 'prompt.title.browser_wait_for_login',
 };
 
+/** A tool's own entry in a table, never one every object has (`constructor`). */
+const entryOf = <T>(table: Partial<Record<string, T>>, tool: string | undefined): T | undefined =>
+  tool !== undefined && Object.prototype.hasOwnProperty.call(table, tool) ? table[tool] : undefined;
+
 /** A tool's whole-sentence title key; a connector's tool has its own (`mcpCall`), and an unlisted tool gets `prompt.title.unknownTool`. */
 export function plainTitleKey(tool: string | undefined): MessageKey {
-  return PLAIN_TITLES[tool ?? ''] ?? 'prompt.title.unknownTool';
+  return entryOf(PLAIN_TITLES, tool) ?? 'prompt.title.unknownTool';
 }
 
 /** The catalog key of a request's allow button: one wording on the chat card and in the panel. */
@@ -429,8 +433,8 @@ export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: 
   if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(visibleStrict(site)) });
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
-  const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? '']
-    : scope.ref === 'prompt.always.folder' ? SENTENCE_FOLDER_TOOLS[n.tool ?? '']
+  const pair = scope.ref === 'prompt.always.file' ? entryOf(SENTENCE_FILE_TOOLS, n.tool)
+    : scope.ref === 'prompt.always.folder' ? entryOf(SENTENCE_FOLDER_TOOLS, n.tool)
     : SENTENCE_SCOPES[scope.ref];
   if (!pair) return null;
   const { action: _action, ...given } = (scope.params ?? {}) as Params;
@@ -592,19 +596,76 @@ export function repeatedAllowCount(notifications: GaiaNotification[], prompt: Ga
   ).length;
 }
 
-/** One-line description of a tool call, e.g. `run_shell_command · git status`. */
-export function summarize(n: GaiaNotification): string {
-  return summarizeField(n).text;
+/**
+ * The argument a card leads with, and its text. Empty for a connector, and for a tool GAIA doesn't
+ * know that takes more than one: it can't tell which says what the call does, so the card lists them all.
+ */
+export function summarizeField(n: GaiaNotification): { key: string; text: string } {
+  const none = { key: '', text: '' };
+  if (mcpCall(n)) return none;
+  const args = n.toolArgs ?? {};
+  const any = takesAnyArgs(n);
+  const key = (any ? ANY_MAIN_ARGS : mainArgs(n.tool)).find((k) => textArg(args[k]));
+  if (!key || (any && Object.keys(args).some((k) => k !== key && args[k] !== undefined && !SHOWN_APART.has(k)))) return none;
+  return { key, text: args[key] as string };
 }
 
-/** `summarize` with the argument it came from, so the card can pick that field's marking rule. */
-export function summarizeField(n: GaiaNotification): { key: string; text: string } {
-  if (mcpCall(n)) return { key: '', text: mcpCallLine(n) };
-  const args = n.toolArgs ?? {};
-  // _site: the site a browser-pane read would show the model (SITE_ARG in tool_grants.py).
-  const key = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name']
-    .find((k) => typeof args[k] === 'string' && (args[k] as string).trim());
-  return key ? { key, text: args[key] as string } : { key: '', text: '' };
+/**
+ * The argument that says what each of GAIA's own tools does: the card's main line. Its first name present is used.
+ * A tool left out has every argument listed instead (`dev_server`, whose command only some calls carry).
+ */
+const MAIN_ARGS: ReadonlyMap<string, readonly string[]> = new Map(
+  ([
+    [['command'], ['run_shell_command', 'bash_execute', 'wait_for_condition', 'install_cli', 'sign_in_cli']],
+    [['file_path', 'path'], [
+      'write_file', 'edit_file', 'write_python_file', 'write_markdown_file', 'edit_python_file', 'replace_function',
+      'execute_python_file', 'read_file', 'generate_diff', 'get_file_info', 'analyze_data_file', 'index_document',
+      'query_specific_file', 'summarize_document', 'dictate_document', 'transcribe_media',
+    ]],
+    [['path', 'file_path'], [
+      PATH_ACCESS_TOOL, 'file_write', 'file_edit', 'file_read', 'run_python', 'git_diff', 'git_log',
+      'transcribe_audio', 'tree', 'file_info', 'list_files', 'bookmark', 'send_image_to_cloud',
+    ]],
+    [['url'], ['open_url', 'web_fetch', 'fetch_page', 'fetch_webpage', 'download_file', 'browser_login', 'browser_wait_for_login']],
+    // _site: the site a browser-pane call would show the model (SITE_ARG in tool_grants.py).
+    [['url', '_site'], ['browser_open']],
+    [['start_url', '_site'], ['browser_browse']],
+    [['_site'], [
+      'browser_snapshot', 'browser_find', 'browser_back', 'browser_screenshot', 'browser_logs', 'browser_click',
+      'browser_type', 'browser_upload', 'browser_press', 'browser_dialog', 'browser_eval', 'browser_batch',
+    ]],
+    [['query'], [
+      'search_web', 'web_search', 'search_documentation', 'query_documents', 'search_email', 'search_code_index',
+      'recall', 'search_past_conversations', 'search_tools', 'search_skill_hub',
+    ]],
+    [['name'], ['install_skill', 'load_skill', 'unload_skill', 'remove_skill', 'capture_skill']],
+  ] as Array<[string[], string[]]>).flatMap(([args, tools]) => tools.map((tool) => [tool, args] as const)),
+);
+
+/** The browser-pane skill's tools are the browser tools under its own prefix (`pane_tool_name` in tool_grants.py). */
+const mainArgs = (tool: string | undefined): readonly string[] =>
+  MAIN_ARGS.get((tool ?? '').replace(/^browser-pane\//, '')) ?? [];
+
+const ANY_MAIN_ARGS = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name'];
+
+/** GAIA's own additions with a place of their own on the card. */
+const SHOWN_APART: ReadonlySet<string> = new Set(['_risk_note', '_exact_text']);
+
+/** Whether GAIA can't say which arguments a call's tool takes: a connector's, or one with no entry here. */
+export function takesAnyArgs(n: Pick<GaiaNotification, 'tool'>): boolean {
+  return !mainArgs(n.tool).length && entryOf(PLAIN_TITLES, n.tool) === undefined && n.tool !== PROJECT_TRUST_TOOL;
+}
+
+const textArg = (value: unknown): string => (typeof value === 'string' && value.trim() ? value : '');
+
+/** The command a call runs, '' for a tool that takes none. */
+export function callCommand(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>): string {
+  return takesAnyArgs(n) || mainArgs(n.tool).includes('command') ? textArg(n.toolArgs?.command) : '';
+}
+
+/** The code a call hands over, '' for a tool that takes none. */
+export function callCode(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>): string {
+  return takesAnyArgs(n) || n.tool === 'run_python' ? textArg(n.toolArgs?.code) : '';
 }
 
 /** Keys naming who a call reaches: approving it sends to them, so they show before Allow. */
@@ -645,7 +706,7 @@ const NAME_LIKE_ARG = new RegExp(
 );
 
 /** Whether a key, snake_case or camelCase (`baseURI`, `HTTPUrl`, `path2`), names a thing rather than holding prose. */
-function nameLikeArg(key: string): boolean {
+export function nameLikeArg(key: string): boolean {
   const snake = key
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
@@ -664,9 +725,14 @@ const ARGS_INDENT_DEPTH = 64;
  * prose pass. Built with a stack, not recursion: no nesting depth can overflow it.
  */
 export function argsText(args: Record<string, unknown>): string {
+  return jsonText('', args);
+}
+
+/** One value as `argsText` prints it under its key. */
+function jsonText(name: string, root: unknown): string {
   type Step = { text: string } | { key: string; value: unknown; indent: string; depth: number };
   const out: string[] = [];
-  const steps: Step[] = [{ key: '', value: args, indent: '', depth: 0 }];
+  const steps: Step[] = [{ key: name, value: root, indent: '', depth: 0 }];
   while (steps.length) {
     const step = steps.pop()!;
     if ('text' in step) {
@@ -701,6 +767,68 @@ export function argsText(args: Record<string, unknown>): string {
     for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
   }
   return out.join('');
+}
+
+/** The keys GAIA adds to a prompt's arguments for its own use: PROMPT_ONLY_ARGS in agents/base/tool_grants.py, held to it by the phone app's test. */
+export const PROMPT_ONLY_ARGS: ReadonlySet<string> = new Set([
+  '_risk_note',
+  '_scratch_dir',
+  '_exact_text',
+  '_image_reader',
+  '_resolved_file_path',
+  '_needs_person',
+  '_rerun_question',
+  '_script',
+  '_site',
+]);
+
+/**
+ * What the PC says it added to a call: the keys, where the file really goes when that isn't the path given, and the site.
+ * The same key without the PC's word may be the model's, so it is listed like any argument.
+ */
+export function addedByGaia(n: Pick<GaiaNotification, 'toolArgs' | 'addedArgs'>): { keys: ReadonlySet<string>; realPath: string; site: string } {
+  const args = n.toolArgs ?? {};
+  const keys = new Set(n.addedArgs?.filter((key) => PROMPT_ONLY_ARGS.has(key)));
+  const text = (key: string) => (keys.has(key) ? textArg(args[key]) : '');
+  const realPath = text('_resolved_file_path');
+  return { keys, realPath: realPath === args.file_path ? '' : realPath, site: text('_site') };
+}
+
+/** The arguments a card shows nowhere else, given the keys it does, so none is left behind Details. */
+export function unshownArgs(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>, shown: ReadonlySet<string>): Record<string, unknown> | null {
+  // One of GAIA's own tools reads null as not given; to any other tool it may mean something.
+  const nulls = takesAnyArgs(n);
+  const left = Object.entries(n.toolArgs ?? {}).filter(([key, value]) => !shown.has(key) && value !== undefined && (value !== null || nulls));
+  return left.length ? Object.fromEntries(left) : null;
+}
+
+/** One listed argument. `coded`: something in it that doesn't show is shown as a code. */
+export interface ArgRow { key: string; text: string; coded: boolean }
+
+const PLAIN_KEY = /^[\w.$-]+$/;
+const SHOWN_CODE = /\[U\+[0-9A-F]{4,6}\]/;
+
+/** Each argument as a card lists it: text keeps its line breaks, anything else is JSON. */
+export function argRows(args: Record<string, unknown>): ArgRow[] {
+  return Object.entries(args).map(([key, value]) => {
+    // A name the caller made up can hold anything, a line break included.
+    const name = PLAIN_KEY.test(key) ? key : visibleStrict(JSON.stringify(key));
+    const oddName = !PLAIN_KEY.test(key) && SHOWN_CODE.test(name);
+    if (typeof value !== 'string' || !value.trim()) {
+      const json = jsonText(key, value);
+      return { key: name, text: visibleCode(json, true), coded: oddName || unseenCode(json) || SHOWN_CODE.test(json) };
+    }
+    return nameLikeArg(key)
+      ? { key: name, text: visibleCommand(value), coded: oddName || unseenCommand(value) }
+      : { key: name, text: visibleCode(value, true), coded: oddName || unseenCode(value) };
+  });
+}
+
+/** The rows as plain text. A value of several lines is barred on every one, so none of them reads as the next argument. */
+export function argLines(rows: ReadonlyArray<Pick<ArgRow, 'key' | 'text'>>): string {
+  return rows
+    .map(({ key, text }) => (text.includes('\n') ? `${key}:\n${text.split('\n').map((line) => `\u2502 ${line}`).join('\n')}` : `${key}: ${text}`))
+    .join('\n');
 }
 
 /** Tools that run code GAIA hands over whole (`CODE_SUMMARY_TOOLS` in sse_translation.py). */
@@ -770,7 +898,7 @@ export function mcpCall(
 
 /** The name to show for a tool with no title of its own that isn't a connector's either, or null. */
 export function unlistedToolName(n: GaiaNotification): string | null {
-  if (!n.tool || n.tool === PATH_ACCESS_TOOL || n.tool === PROJECT_TRUST_TOOL || PLAIN_TITLES[n.tool]) return null;
+  if (!n.tool || n.tool === PATH_ACCESS_TOOL || n.tool === PROJECT_TRUST_TOOL || entryOf(PLAIN_TITLES, n.tool)) return null;
   return mcpCall(n) || askedFiles(n) ? null : n.toolLabel || n.tool;
 }
 
@@ -792,69 +920,6 @@ export function mcpAlwaysLabel(
 /** An MCP tool's name for a sentence: `tide_height` -> "tide height". */
 function mcpToolWords(tool: string): string {
   return tool.replace(/[_-]+/g, " ").trim();
-}
-
-/** Nesting past this depth prints as an ellipsis, the cap `argsText` uses too. */
-const MAX_ARG_DEPTH = 64;
-
-/**
- * *value* as one line of JSON, built with a stack and a depth cap, never recursion:
- * an argument nested deeply enough to overflow `JSON.stringify` still renders.
- */
-function inlineArg(value: unknown): string {
-  type Step = { text: string } | { value: unknown; depth: number };
-  const out: string[] = [];
-  const steps: Step[] = [{ value, depth: 0 }];
-  while (steps.length) {
-    const step = steps.pop()!;
-    if ("text" in step) {
-      out.push(step.text);
-      continue;
-    }
-    const { value: v, depth } = step;
-    if (v === null || typeof v !== "object") {
-      out.push(JSON.stringify(v) ?? String(v));
-      continue;
-    }
-    if (depth >= MAX_ARG_DEPTH) {
-      out.push(Array.isArray(v) ? "[…]" : "{…}");
-      continue;
-    }
-    const list = Array.isArray(v);
-    const entries: Array<[string, unknown]> = list
-      ? (v as unknown[]).map((item, i) => [String(i), item])
-      : Object.entries(v as Record<string, unknown>).filter(
-          ([, x]) => x !== undefined && typeof x !== "function",
-        );
-    // Reading order, then pushed last-to-first below so the stack pops it in
-    // that same order: open, each key and value, close.
-    const next: Step[] = [{ text: list ? "[" : "{" }];
-    entries.forEach(([k, x], i) => {
-      next.push({
-        text: `${i ? "," : ""}${list ? "" : `${JSON.stringify(k)}:`}`,
-      });
-      next.push({ value: x, depth: depth + 1 });
-    });
-    next.push({ text: list ? "]" : "}" });
-    for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
-  }
-  return out.join("");
-}
-
-/** A connector call's arguments on one line, e.g. `harbour: Whitby`. */
-function mcpArgsLine(args: Record<string, unknown>): string {
-  return Object.entries(args)
-    .filter(([, value]) => value !== undefined)
-    .map(
-      ([key, value]) =>
-        `${key}: ${typeof value === "string" ? value : inlineArg(value)}`,
-    )
-    .join(" · ");
-}
-
-/** A connector call's arguments on one line, e.g. `harbour: Whitby`: the tool is on the card's rows already. */
-export function mcpCallLine(n: GaiaNotification): string {
-  return mcpArgsLine(n.toolArgs ?? {});
 }
 
 /** A connector call's relayed summary without the tool's name before its arguments (`tide height · harbour: Whitby` -> `harbour: Whitby`). */

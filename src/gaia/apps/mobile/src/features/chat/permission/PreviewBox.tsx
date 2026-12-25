@@ -84,16 +84,22 @@ export type LeadView = 'measuring' | 'scroll' | 'seen';
 /** Where the first unseen line is: further along inside the box, or above or below what its page shows. */
 export type Toward = 'box' | 'up' | 'down';
 
+/** Where a part to see is, and in it the text its label is for. */
+interface LeadSpan extends Span {
+    text?: Span & { code: boolean };
+}
 /** Where what runs starts: its part of the preview, and the rows inside that part that must each be seen, by id. Null until laid out; absent when there is none. */
 interface LeadSpans {
-    part?: Span | null;
-    rows: Readonly<Record<string, Span | null>>;
+    part?: LeadSpan | null;
+    rows: Readonly<Record<string, LeadSpan | null>>;
 }
 const PART = 'part';
 const OWN = 'own-';
 const WHOLE = 'whole-';
 const sameSpan = (a: Span | null | undefined, b: Span | null | undefined) => a === b || (!!a && !!b && a.y === b.y && a.height === b.height);
-const LeadContext = createContext<((which: string, at: Span | null | undefined) => void) | null>(null);
+const sameLead = (a: LeadSpan | null | undefined, b: LeadSpan | null | undefined) => sameSpan(a, b) && sameSpan(a?.text, b?.text);
+const LeadContext = createContext<((which: string, at: LeadSpan | null | undefined) => void) | null>(null);
+const LeadTextContext = createContext<((at: LeadSpan['text'] | null) => void) | null>(null);
 const InPartContext = createContext(false);
 
 /**
@@ -109,19 +115,47 @@ export function Lead({ row, own, whole, name, children }: { row?: boolean; own?:
     const which = row || own ? `${own ? OWN : ''}${whole ? WHOLE : ''}${id}` : PART;
     // Kept here, so reporting again after being hidden needs no new layout event.
     const at = useRef<Span | null>(null);
+    // Null until its label's text is laid out; absent when it has none.
+    const text = useRef<LeadSpan['text'] | null>(undefined);
+    const tell = useCallback(() => report?.(which, at.current && text.current !== null ? { ...at.current, text: text.current } : null), [report, which]);
+    const onText = useCallback((now: LeadSpan['text'] | null) => {
+        text.current = now;
+        tell();
+    }, [tell]);
     useLayoutEffect(() => {
-        report?.(which, at.current);
+        tell();
         return () => report?.(which, undefined);
-    }, [report, which]);
+    }, [tell, report, which]);
     return (
         <Measured
             onMeasured={(now) => {
                 at.current = now;
-                report?.(which, now);
+                tell();
             }}
-            testID={report ? `perm-lead-${name ?? (row ? 'row' : 'part')}` : undefined}
+            testID={report ? `perm-lead-${name ?? (own ? 'own' : row ? 'row' : 'part')}` : undefined}
         >
-            {row || own ? children : <InPartContext.Provider value>{children}</InPartContext.Provider>}
+            <LeadTextContext.Provider value={row || own ? onText : null}>{row || own ? children : <InPartContext.Provider value>{children}</InPartContext.Provider>}</LeadTextContext.Provider>
+        </Measured>
+    );
+}
+
+/** The text under a label in a `Lead`, straight in its stack: its own first lines are waited for, however tall the label is. `code`: set as code. */
+export function LeadText({ code = false, children }: { code?: boolean; children: ReactNode }) {
+    const report = useContext(LeadTextContext);
+    const at = useRef<LeadSpan['text'] | null>(null);
+    useLayoutEffect(() => {
+        report?.(at.current);
+        return () => report?.(undefined);
+    }, [report]);
+    return (
+        <Measured
+            onMeasured={(now) => {
+                at.current = { ...now, code };
+                report?.(at.current);
+            }}
+            testID={report ? 'perm-lead-text' : undefined}
+        >
+            {children}
         </Measured>
     );
 }
@@ -183,9 +217,9 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     );
     const leadAt = useRef<LeadSpans>({ rows: {} });
     const [lead, setLead] = useState<LeadSpans>({ rows: {} });
-    const onLead = useCallback((which: string, at: Span | null | undefined) => {
+    const onLead = useCallback((which: string, at: LeadSpan | null | undefined) => {
         const { part: was, rows } = leadAt.current;
-        if (sameSpan(which === PART ? was : rows[which], at)) return;
+        if (sameLead(which === PART ? was : rows[which], at)) return;
         if (which === PART) leadAt.current = { rows, part: at };
         else {
             const { [which]: _, ...others } = rows;
@@ -233,14 +267,22 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         const top = space.sm + (lead.part?.y ?? 0);
         const span = (id: string, start: number, height: number, room: number) => ({ id, start, end: start + Math.min(height, room) });
         const code = LEAD_LINES * codeRow;
-        const own = rows.filter(([id]) => id.startsWith(OWN));
+        // An argument's name may wrap above its first lines.
+        const listed = Math.max(leadRow, (2 + LEAD_LINES) * codeRow);
+        const rowSpan = ([id, at]: [string, LeadSpan | null], from: number) => {
+            const text = at?.text;
+            const room = id.includes(WHOLE) ? Infinity : text ? text.y + Math.min(text.height, text.code ? code : leadRow - line) : listed;
+            return span(id, from + (at?.y ?? 0), at?.height ?? 0, room);
+        };
         const inPart = rows.filter(([id]) => !id.startsWith(OWN));
-        const runs = inPart.length
-            ? inPart.map(([id, at]) => span(id, top + (at?.y ?? 0), at?.height ?? 0, id.startsWith(WHOLE) ? Infinity : leadRow))
-            : lead.part
-              ? [span(PART, top, lead.part.height, code)]
-              : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }];
-        const needed = [...own.map(([id, at]) => span(id, space.sm + (at?.y ?? 0), at?.height ?? 0, id.includes(WHOLE) ? Infinity : code)), ...runs].sort((a, b) => a.start - b.start);
+        const needed = [
+            ...rows.filter(([id]) => id.startsWith(OWN)).map((it) => rowSpan(it, space.sm)),
+            ...(inPart.length
+                ? inPart.map((it) => rowSpan(it, top))
+                : lead.part
+                  ? [span(PART, top, lead.part.height, code)]
+                  : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }]),
+        ].sort((a, b) => a.start - b.start);
         if (win.content > 0) needs = Math.min(win.content, Math.ceil(Math.max(...needed.map(({ end }) => end)) + SCROLL_FADE_WIDTH + strip)) + 2;
         const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
         const unread = needed.filter(({ id }) => !read.includes(id));

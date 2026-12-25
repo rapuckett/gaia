@@ -41,7 +41,7 @@ protected:
             [](const json& args) -> json {
                 return json{{"echoed", args.value("message", "")}};
             },
-            {});
+            {{"message", ToolParamType::STRING, false, "Text to echo"}});
     }
 
     std::string getSystemPrompt() const override {

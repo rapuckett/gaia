@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AppState, Dimensions, Platform } from 'react-native';
+import { AppState, Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -18,13 +18,17 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { ImagePreview } from '../cards/ImagePreview';
 import { ImageViewer } from '../messages/ImageViewer';
-import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
+import { drawablePrompt, FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
+const mockModal = { backdropColor: undefined as unknown };
 jest.mock('react-native/Libraries/Modal/Modal', () => ({
     __esModule: true,
-    default: ({ children }: { children?: ReactNode }) => children ?? null,
+    default: ({ children, backdropColor }: { children?: ReactNode; backdropColor?: unknown }) => {
+        mockModal.backdropColor = backdropColor;
+        return children ?? null;
+    },
 }));
 let mockFocused = true;
 jest.mock('@/platform/useScreenFocused', () => ({ useScreenFocused: () => mockFocused }));
@@ -181,7 +185,7 @@ const FOLDER = '/Users/Shared/reports';
 
 describeNative('Allow waits until these have been in view', () => {
     const image = prompt({ tool: 'send_image_to_cloud', summary: 'Send this image to Fireworks AI?', toolArgs: { path: '/Users/Shared/a.png', question: 'What does it say?' } });
-    const unknown = prompt({ tool: 'frob_widget', toolArgs: { path: '/Users/Shared/a', to: 'ana@example.com', note: 'x', url: 'https://example.com' } });
+    const unknown = prompt({ tool: 'frob_widget', toolArgs: { to: 'ana@example.com' } });
     it.each<[string, GaiaNotification, string]>([
         ['the folder a command runs in', shell('ls', { working_directory: FOLDER }), 'perm-lead-folder'],
         ['the folder of a command the PC only sums up', prompt({ tool: 'run_shell_command', summary: `ls\n(in ${FOLDER})` }), 'perm-lead-part'],
@@ -192,8 +196,8 @@ describeNative('Allow waits until these have been in view', () => {
         ['the path of a script', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 'perm-lead-detail'],
         ['the image a model reads', image, 'perm-lead-detail'],
         ['what GAIA asks about it', image, 'perm-lead-row'],
-        ['what an unknown tool is given', unknown, 'perm-lead-row'],
-        ['the path an unknown tool is given', unknown, 'perm-lead-detail'],
+        ['who an unknown tool reaches', unknown, 'perm-lead-row'],
+        ['the path an unknown tool is given', prompt({ tool: 'frob_widget', toolArgs: { start_in: '/Users/Shared/a' } }), 'perm-lead-row'],
     ])('%s', async (_, p, id) => {
         await render(app(card(p)));
         await at('perm-preview-scroll', 0, 120);
@@ -215,6 +219,10 @@ describeNative('Allow waits until these have been in view', () => {
         await at('perm-preview-scroll', 0, 120);
         await holds(400);
         await at('perm-lead-part', 300, 60);
+        if (screen.queryByTestId('perm-lead-row')) {
+            await at('perm-lead-row', 0, 60);
+            await at('perm-lead-text', 10, 30);
+        }
         // Its first line only just shows.
         await drag(215);
         await still();
@@ -224,7 +232,7 @@ describeNative('Allow waits until these have been in view', () => {
         expect(await tap()).toBe(true);
     });
 
-    it('every argument of an unknown tool, to the last', async () => {
+    it('who an unknown tool reaches, to the last', async () => {
         await render(app(card(unknown)));
         await at('perm-preview-scroll', 0, 120);
         await holds(400);
@@ -246,6 +254,46 @@ describeNative('Allow waits until these have been in view', () => {
             expect(shown.indexOf(line)).toBeGreaterThan(-1);
             expect(shown.indexOf(line)).toBeLessThan(shown.indexOf('powershell -EncodedCommand'));
         }
+    });
+});
+
+describeNative('a call with a great many arguments', () => {
+    const many = (count: number) => prompt({ tool: 'frob_widget', toolArgs: Object.fromEntries(Array.from({ length: count }, (_, i) => [`berth_${i + 1}`, `Vessel ${i + 1}`])) });
+    const rows = () => screen.getAllByTestId('perm-lead-row').length;
+
+    it('draws them a part at a time, and is allowed only once all are laid out', async () => {
+        const ref: Allowable = { current: null };
+        await render(app(card(many(450), 560, ref)));
+        const drawn = [rows()];
+        while (screen.queryByTestId('perm-args-end')) {
+            await still();
+            expect(ref.current?.()).toBeFalsy();
+            await at('perm-args-end', 0, 0);
+            drawn.push(rows());
+        }
+        expect(drawn).toEqual([80, 160, 240, 320, 400, 450, 450]);
+        await still();
+        expect(ref.current?.()).toBeTruthy();
+    });
+
+    it.each([450, 3000])('can be denied before the rest is drawn: %i arguments', async (count) => {
+        await render(app(card(many(count))));
+        await still();
+        expect(rows()).toBe(80);
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(answered.mock.calls).toEqual([['deny']]);
+    });
+
+    it('shows only the start of 3,000, and can only be denied', async () => {
+        const t = ((key: string) => key) as unknown as Parameters<typeof drawablePrompt>[1];
+        const ref: Allowable = { current: null };
+        await render(app(card(drawablePrompt(many(3000), Object.assign(t, { bare: t, plural: t }), false), 560, ref)));
+        await still();
+        expect(rows()).toBeLessThan(80);
+        expect(screen.getByTestId('perm-cut-short')).toBeTruthy();
+        expect(ref.current?.()).toBeFalsy();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(answered.mock.calls).toEqual([['deny']]);
     });
 });
 
@@ -311,6 +359,13 @@ describeNative('the box on the full-screen page', () => {
         await wait(1000);
         expect(hint()).toBeNull();
         expect(await tap()).toBe(true);
+    });
+
+    it('has its own color behind it as it leaves', async () => {
+        await open(400);
+        const { backgroundColor } = StyleSheet.flatten(screen.getByTestId('perm-modal').props.style);
+        expect(backgroundColor).toBeTruthy();
+        expect(mockModal.backdropColor).toBe(backgroundColor);
     });
 
     it('covers no button with the pinned box', async () => {
@@ -447,6 +502,19 @@ describeNative('Always allow names a tool', () => {
         await act(async () => useLocaleStore.getState().setLocale('ar'));
         expect(always().shown).toContain('tide_height \u0645\u0646 south');
         expect(always().shown).toContain('Always allow tide_height from south in this chat');
+    });
+
+    it.each<[string, Partial<GaiaNotification>, string]>([
+        ['a connector two servers share', { tool: 'mcp_north_tide_height', mcpServer: 'north', mcpServerLabel: 'North', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' }, alwaysScope: 'tide_height from North', alwaysLabel: 'tide_height' }, 'Always allow tide_height from North in this chat'],
+        ['a connector', { tool: 'mcp_north_tide_height', mcpServer: 'north', mcpServerLabel: 'North', mcpTool: 'tide_height', toolArgs: { harbour: 'Whitby' }, alwaysScope: 'mcp_north_tide_height', alwaysLabel: 'Tide height' }, 'Always allow tide_height in this chat'],
+        ['a file', { tool: 'edit_file', toolLabel: 'editing file', toolArgs: { file_path: 'a.md', old_content: 'a', new_content: 'b' }, alwaysScope: 'edit_file on a.md' }, 'Always allow editing a.md in this chat'],
+        ['a command', { tool: 'run_shell_command', toolArgs: { command: 'ls -la' }, alwaysScope: 'bash_execute:cmd:ls' }, 'Always allow running ls commands in this chat'],
+    ])('in the same words aloud as on the button: %s', async (_, fields, words) => {
+        await render(app(card(prompt(fields))));
+        const button = screen.getByTestId('perm-always');
+        const shown = plain(within(button).getByText(/Always/).props.children as string).replace(/\u200b/g, '');
+        expect(shown).toBe(words);
+        expect(plain(String(button.props.accessibilityLabel ?? shown))).toBe(words);
     });
 
     it('and does not repeat the tool before what a summed-up call is given', async () => {

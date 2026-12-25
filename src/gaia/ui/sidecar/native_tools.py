@@ -62,8 +62,7 @@ _TWINS: Dict[str, Tuple[str, Dict[str, str]]] = {
         },
     ),
     "web_fetch": ("fetch_page", {}),
-    # Fallback rename in case a model emits max_results instead of num_results.
-    "web_search": ("search_web", {"max_results": "num_results"}),
+    "web_search": ("search_web", {}),
     "transcribe_audio": ("transcribe_media", {"path": "file_path"}),
     "search_code": ("search_code_index", {}),
 }
@@ -110,6 +109,11 @@ NATIVE_MUTATING_TOOLS = frozenset(
     }
 )
 
+#: A name gaiacpp also reads, used when the argument's own is missing or null.
+_ARG_ALIASES: Dict[str, Dict[str, str]] = {
+    "web_search": {"max_results": "num_results"},
+}
+
 #: Tools both agents name the same way, whose gaiacpp argument names differ.
 _SAME_NAME_ARG_RENAMES: Dict[str, Dict[str, str]] = {
     "index_document": {"path": "file_path"},
@@ -128,6 +132,7 @@ def as_flagship_call(tool: str, args: Any) -> Tuple[str, Any]:
         renames = _SAME_NAME_ARG_RENAMES.get(tool)
         if not renames or not isinstance(args, dict):
             return tool, args
+        # With both names it is the Python agent's call: gaiacpp refuses it unasked.
         return tool, {
             renames[key] if key in renames and renames[key] not in args else key: value
             for key, value in args.items()
@@ -136,9 +141,33 @@ def as_flagship_call(tool: str, args: Any) -> Tuple[str, Any]:
     if tool == "search_code" and isinstance(args, dict) and "pattern" in args:
         return tool, args
     name, renames = twin
-    if not isinstance(args, dict) or not renames:
-        return name, args
-    return name, {renames.get(key, key): value for key, value in args.items()}
+    return name, _renamed(_without_aliases(tool, args), renames)
+
+
+def _without_aliases(tool: str, args: Any) -> Any:
+    """*args* with the other names gaiacpp reads turned into the declared ones."""
+    aliases = _ARG_ALIASES.get(tool)
+    if not aliases or not isinstance(args, dict):
+        return args
+    out = {k: v for k, v in args.items() if k not in aliases}
+    for alias, name in aliases.items():
+        if alias in args and out.get(name) is None:
+            out[name] = args[alias]
+    return out
+
+
+def _renamed(args: Any, renames: Dict[str, str]) -> Any:
+    """*args* under the flagship's names.
+
+    An argument already under one of those swaps names with the one gaiacpp
+    reads, so the value it uses is the one shown as such and neither is lost.
+    """
+    if not isinstance(args, dict):
+        return args
+    swapped = {new: old for old, new in renames.items() if old in args}
+    return {
+        renames.get(key) or swapped.get(key, key): value for key, value in args.items()
+    }
 
 
 def _file_search(args: Any) -> Tuple[str, Any]:
