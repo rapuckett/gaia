@@ -8,9 +8,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ts from 'typescript';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
+import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, wipeCloudConsent } from '@/state/cloudConsent';
+import { forgetCloudProvider, allowCloud, forgetPcConsent, isCloudAllowed, loadCloudConsent, resetCloudConsentForTest, useCloudConsentStore, wipeCloudConsent } from '@/state/cloudConsent';
 import { answerConsent, cancelConsentAsks, isHeldForConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 
@@ -379,7 +380,532 @@ describe('withCloudConsent', () => {
     });
 });
 
+const PICTURE = 'What is this?\n\n![IMG 1.jpg](/api/files/uploads/a1.jpg)';
+const images = (fields: object, active: object = ACTIVE.local) => ({ ...active, ...fields });
+const IMAGES_FIREWORKS = images({ images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI' });
+const IMAGES_CLAUDE = images({ images_remote: true, images_provider: 'claude', images_provider_name: 'Anthropic Claude' }, ACTIVE.cloud);
+const say = async (client: GaiaClient, text: string) => {
+    for await (const event of client.sendMessage('c', text)) void event;
+};
+
+describe('the model that reads images', () => {
+    const TURNS: [string, (c: GaiaClient) => Promise<unknown>][] = [
+        ['a message without an image', (c) => say(c, 'hi')],
+        ['a message with an image', (c) => say(c, PICTURE)],
+        ['an edited question', (c) => c.sendMessage('c', 'hi', { replaceFrom: 3 })[Symbol.asyncIterator]().next()],
+        ['a spoken message', (c) => c.sendMessage('c', 'hi', { replyStyle: 'voice' })[Symbol.asyncIterator]().next()],
+        ['a queued message sent into a running reply', (c) => c.sendFollowUp('c', 'hi')],
+        ['an answer to a question GAIA asked', (c) => c.sendUserInput({ session_id: 'c', request_id: 'r', value: 'v' })],
+    ];
+
+    it.each(TURNS)('a chat on the PC asks about the provider that reads its images: %s', async (_what, call) => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const done = call(client);
+        await settle();
+        expect(out).toEqual([]);
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]).toMatchObject({ about: 'chat', chat: { id: 'c' }, forImages: { answeredHere: true }, place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI' } });
+        await answer(true);
+        await done;
+        expect(out).toHaveLength(1);
+        expect(useCloudConsentStore.getState().allowed).toEqual({});
+    });
+
+    it.each(TURNS)('Cancel sends nothing and remembers nothing: %s', async (_what, call) => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const done = expect(call(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        await answer(false);
+        await done;
+        expect(out).toEqual([]);
+        expect(isCloudAllowed('pc-1', 'fireworks')).toBe(false);
+    });
+
+    const yesInChat = async (client: GaiaClient, chat = 'c') => {
+        const sent = send(client, chat);
+        await settle();
+        expect(asks()[0]).toMatchObject({ chat: { id: chat }, forImages: { answeredHere: true } });
+        await answer(true);
+        await sent;
+    };
+    const asksAgain = async (client: GaiaClient, chat = 'c') => {
+        const sent = expect(send(client, chat)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()).toHaveLength(1);
+        const [ask] = asks();
+        await answer(false);
+        await sent;
+        return ask!;
+    };
+
+    it('a yes in one chat still asks in another, and holds when the client is made again', async () => {
+        const { client } = pc(LOCAL, IMAGES_FIREWORKS);
+        await yesInChat(client);
+        const again = pc(LOCAL, IMAGES_FIREWORKS);
+        await send(again.client);
+        expect(again.out).toEqual(['sendMessage']);
+        expect((await asksAgain(again.client, 'other')).chat).toMatchObject({ id: 'other' });
+        await yesInChat(again.client, 'other');
+    });
+
+    it('two chats asked at once each need their own yes', async () => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const both = Promise.all([send(client, 'a'), send(client, 'b')]);
+        await settle();
+        await answer(true);
+        expect(out).toHaveLength(1);
+        expect(asks()[0]).toMatchObject({ chat: { id: 'b' } });
+        await answer(true);
+        await both;
+        expect(out).toHaveLength(2);
+    });
+
+    it('a yes for images is no yes to that provider answering the chat, or running a job or reading a file', async () => {
+        const { client, out, state } = pc(LOCAL, IMAGES_FIREWORKS);
+        await yesInChat(client);
+        state.session = FIREWORKS;
+        expect((await asksAgain(client)).forImages).toBeUndefined();
+        for (const call of [() => client.createGoal({} as never), () => client.uploadDocument({} as never)]) {
+            const refused = expect(call()).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+            await settle();
+            expect(asks()).toHaveLength(1);
+            await answer(false);
+            await refused;
+        }
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('a provider already allowed for whole chats is not asked about for images', async () => {
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        await say(client, PICTURE);
+        await client.createGoal({} as never);
+        expect(asks()).toEqual([]);
+        expect(out).toEqual(['sendMessage', 'createGoal']);
+    });
+
+    it('another provider reading the images is asked about in the same chat', async () => {
+        const { client, state } = pc(LOCAL, IMAGES_FIREWORKS);
+        await yesInChat(client);
+        state.active = { ...IMAGES_CLAUDE, ...ACTIVE.local };
+        expect((await asksAgain(client)).place).toMatchObject({ provider: 'claude' });
+    });
+
+    it.each([
+        ['the PC is forgotten', () => forgetPcConsent('pc-1')],
+        ['a provider is set to ask again', () => forgetCloudProvider('pc-1', 'fireworks')],
+        ['every answer is wiped', () => wipeCloudConsent()],
+        ['the app restarts', async () => resetCloudConsentForTest()],
+    ])('a yes in a chat is gone once %s', async (_when, forget) => {
+        const { client } = pc(LOCAL, IMAGES_FIREWORKS);
+        await yesInChat(client);
+        await forget();
+        await asksAgain(client);
+    });
+
+    it("forgetting one PC keeps another PC's yes", async () => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        await yesInChat(client);
+        await forgetPcConsent('pc-2');
+        await send(client);
+        expect(out).toHaveLength(2);
+    });
+
+    it('several providers with no single name are asked about at every message', async () => {
+        const { client } = pc(LOCAL, images({ images_remote: true, images_provider: null }));
+        await yesInChat(client);
+        await asksAgain(client);
+    });
+
+    it('one yes covers every later message of the chat, with an image or without', async () => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const first = say(client, 'hi');
+        await settle();
+        await answer(true);
+        await first;
+        await say(client, PICTURE);
+        await client.sendFollowUp('c', 'and this');
+        expect(asks()).toEqual([]);
+        expect(out).toHaveLength(3);
+    });
+
+    it('two clouds need a yes each, and one yes never covers the other', async () => {
+        const { client, out } = pc(FIREWORKS, IMAGES_CLAUDE);
+        const sent = say(client, 'hi');
+        await settle();
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]).toMatchObject({ place: { provider: 'fireworks' } });
+        expect(asks()[0]!.forImages).toBeUndefined();
+        await answer(true);
+        expect(out).toEqual([]);
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]).toMatchObject({ forImages: { answeredHere: false }, place: { provider: 'claude' } });
+        await answer(true);
+        await sent;
+        expect(out).toEqual(['sendMessage']);
+        expect([isCloudAllowed('pc-1', 'fireworks'), isCloudAllowed('pc-1', 'claude')]).toEqual([true, false]);
+    });
+
+    it('a no to the second cloud sends nothing', async () => {
+        const { client, out } = pc(FIREWORKS, IMAGES_CLAUDE);
+        const sent = expect(say(client, 'hi')).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        await answer(true);
+        await answer(false);
+        await sent;
+        expect(out).toEqual([]);
+        expect([isCloudAllowed('pc-1', 'fireworks'), isCloudAllowed('pc-1', 'claude')]).toEqual([true, false]);
+    });
+
+    it("a yes that can't be remembered still holds while the second question is asked", async () => {
+        const { client, out } = pc(UNKNOWN, IMAGES_CLAUDE);
+        const sent = say(client, 'hi');
+        await settle();
+        await answer(true);
+        expect(asks()[0]).toMatchObject({ place: { provider: 'claude' } });
+        await answer(true);
+        await sent;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('one provider for both is one question, about the chat', async () => {
+        const { client, out } = pc(FIREWORKS, IMAGES_FIREWORKS);
+        const sent = say(client, PICTURE);
+        await settle();
+        expect(asks()[0]!.forImages).toBeUndefined();
+        await answer(true);
+        await sent;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    const CANT_TELL: [string, Partial<GaiaClient>, object][] = [
+        ["the PC can't tell", {}, images({ images_remote: null })],
+        ['an older PC says nothing', {}, ACTIVE.local],
+        ['the active model is another cloud model', {}, images({ images_remote: null }, ACTIVE.cloud)],
+        ['the active model cannot be read', { getActiveModel: () => Promise.reject(new GaiaApiError(503, 'busy')) }, ACTIVE.local],
+    ];
+
+    it.each(CANT_TELL)('without an image, a chat on the PC goes straight out when %s', async (_why, extra, active) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, out } = pc(LOCAL, active, 'pc-1', extra);
+        await say(client, 'hi');
+        await client.sendFollowUp('c', 'hi');
+        expect(asks()).toEqual([]);
+        expect(out).toEqual(['sendMessage', 'sendFollowUp']);
+    });
+
+    it.each(CANT_TELL)('with an image, it asks each time when %s', async (_why, extra, active) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, out } = pc(LOCAL, active, 'pc-1', extra);
+        for (const call of [() => say(client, PICTURE), () => client.sendFollowUp('c', PICTURE)]) {
+            const before = out.length;
+            const sent = call();
+            await settle();
+            expect(out).toHaveLength(before);
+            expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { where: 'unknown' } });
+            await answer(true);
+            await sent;
+            expect(out).toHaveLength(before + 1);
+        }
+    });
+
+    it.each([
+        ['a photo the phone could not type', '[IMG.HEIC](/api/files/uploads/a1.heic)', 'images'],
+        ['an image above more words', '![a](/api/files/uploads/a1)\nand then', 'images'],
+        ['a document and an image', '[report.pdf](/api/files/uploads/a1.pdf)\n![a](/api/files/uploads/a2.png)', 'images'],
+        ['a PDF', '[report.pdf](/api/files/uploads/a1.pdf)', 'files'],
+        ['a PowerPoint file', '[a](/api/files/uploads/a1.PPTX)', 'files'],
+        ['a Word file', '[a](/api/files/uploads/a1.docx)', null],
+        ['an Excel file', '[a](/api/files/uploads/a1.xlsx)', null],
+        ['plain text', '[a](/api/files/uploads/a1.txt)', null],
+        ['code', '[a](/api/files/uploads/a1.py)', null],
+        ['a CSV', '[a](/api/files/uploads/a1.csv)', null],
+        ['a link the person typed', '![a](https://example.com/a.png)', null],
+    ])("when the PC can't tell, asks only for what an image could be in: %s", async (_what, text, carried) => {
+        const { client, out } = pc(LOCAL, ACTIVE.local);
+        const sent = say(client, text);
+        await settle();
+        expect(asks()).toHaveLength(carried ? 1 : 0);
+        if (carried) {
+            expect(out).toEqual([]);
+            expect(asks()[0]!.forImages).toEqual({ answeredHere: true, onlyFiles: carried === 'files' });
+            await answer(true);
+        }
+        await sent;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    const NPU = { ...IMAGES_LOCAL, model: 'gemma4-it-e4b-FLM' };
+
+    it.each([
+        ['another model', NPU, 'Qwen4', true],
+        ['another model, with the NPU id in lowercase', { ...NPU, model: 'gemma4-it-e4b-flm' }, 'Qwen4', true],
+        ['a model the PC did not name', NPU, null, true],
+        ['that same NPU model', NPU, NPU.model, false],
+        ['another model, when the active one is not on the NPU', IMAGES_LOCAL, 'Gemma-4-E4B-it-GGUF', false],
+    ])('"images are read on this PC" from the active model, for a chat on %s', async (_what, active, effective_model, asked) => {
+        const { client, out } = pc({ ...LOCAL, effective_model }, active);
+        await say(client, 'hi');
+        await client.createGoal({} as never);
+        expect(asks()).toEqual([]);
+        for (const text of [PICTURE, '[report.pdf](/api/files/uploads/a1.pdf)']) {
+            const before = out.length;
+            const sent = say(client, text);
+            await settle();
+            expect(asks()).toHaveLength(asked ? 1 : 0);
+            if (asked) {
+                expect(out).toHaveLength(before);
+                expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { where: 'unknown' } });
+                await answer(true);
+            }
+            await sent;
+            expect(out).toHaveLength(before + 1);
+        }
+    });
+
+    it.each([
+        ["the PC can't tell", images({ images_remote: null })],
+        ['several providers share the images', images({ images_remote: true, images_provider: null })],
+    ])('two image messages at once get a question each, and a no to one keeps only that one, when %s', async (_why, active) => {
+        const { client, out } = pc(LOCAL, active);
+        const first = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        const second = say(client, PICTURE);
+        await settle();
+        expect(asks()).toHaveLength(1);
+        const { key } = asks()[0]!;
+        await answer(false);
+        await first;
+        expect(out).toEqual([]);
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]!.key).not.toBe(key);
+        await answer(true);
+        await second;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('a yes to one of two image messages never sends the other', async () => {
+        const { client, out } = pc(LOCAL, images({ images_remote: null }));
+        const first = say(client, PICTURE);
+        const second = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        await answer(true);
+        await first;
+        expect(out).toEqual(['sendMessage']);
+        expect(asks()).toHaveLength(1);
+        await answer(false);
+        await second;
+        expect(out).toEqual(['sendMessage']);
+    });
+
+    it('asks again when another provider reads the images by the time of the yes', async () => {
+        const { client, out, state } = pc(LOCAL, IMAGES_FIREWORKS);
+        const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        state.active = { ...IMAGES_CLAUDE, ...ACTIVE.local };
+        await answer(true);
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'claude' } });
+        await answer(false);
+        await sent;
+        expect(out).toEqual([]);
+    });
+
+    it('a yes given after the app moved to another PC sends nothing', async () => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://other', pcId: 'pc-2' } });
+        await answer(true);
+        await sent;
+        expect(out).toEqual([]);
+        expect(asks()).toEqual([]);
+        expect(useCloudConsentStore.getState().imageReaders['pc-2']).toBeUndefined();
+    });
+
+    describe('when the active model stops answering', () => {
+        /** The PC's answer, or null to leave the read hanging until it is given up. */
+        const stalling = (first: object | null) => {
+            const now: { active: object | null } = { active: first };
+            const reads = jest.fn((o?: { signal?: AbortSignal }) =>
+                now.active ? Promise.resolve(now.active) : new Promise((_, reject) => o?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+            );
+            return { ...pc(LOCAL, ACTIVE.local, 'pc-1', { getActiveModel: reads } as never), now, reads };
+        };
+        const pass = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+        const reply = (go: boolean) => {
+            answerConsent(asks()[0]!.key, go);
+            return pass(0);
+        };
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        });
+        afterEach(() => jest.useRealTimers());
+
+        it.each([
+            ['nothing was read before', null],
+            ['the last answer was on the PC', IMAGES_LOCAL],
+            ["the last answer was that it can't tell", images({ images_remote: null })],
+        ])('a text message goes out after 5 seconds when %s', async (_when, before) => {
+            const { client, out, now } = stalling(before);
+            if (before) await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS - 1);
+            expect(out).toEqual([]);
+            await pass(1);
+            await sent;
+            expect(IMAGE_READER_TIMEOUT_MS).toBe(5000);
+            expect(asks()).toEqual([]);
+            expect(out).toEqual(['sendMessage']);
+        });
+
+        it('a text message is asked about when the PC last named a cloud, and a yes covers the chat', async () => {
+            const { client, out, now } = stalling(IMAGES_FIREWORKS);
+            await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            expect(out).toEqual([]);
+            expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'fireworks' } });
+            await reply(true);
+            await pass(IMAGE_READER_RETRY_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+        });
+
+        it('an image is asked about even when the last answer was on the PC, and a yes waits no second 5 seconds', async () => {
+            const { client, out, now, reads } = stalling(IMAGES_LOCAL);
+            await client.getActiveModel();
+            now.active = null;
+            const sent = say(client, PICTURE);
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            expect(asks()[0]).toMatchObject({ place: { where: 'unknown' } });
+            await reply(true);
+            expect(IMAGE_READER_RETRY_MS).toBeLessThanOrEqual(1000);
+            await pass(IMAGE_READER_RETRY_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+            expect(reads).toHaveBeenCalledTimes(3);
+        });
+
+        it('a cloud named by the time of the yes is still asked about', async () => {
+            const { client, out, now } = stalling(null);
+            const sent = expect(say(client, PICTURE)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            now.active = IMAGES_FIREWORKS;
+            await reply(true);
+            expect(asks()[0]).toMatchObject({ place: { provider: 'fireworks' } });
+            await reply(false);
+            await sent;
+            expect(out).toEqual([]);
+        });
+
+        it.each([
+            ['forgotten', () => forgetPcConsent('pc-1')],
+            ['wiped with every answer', () => wipeCloudConsent()],
+        ])('what the PC last named is %s', async (_how, forget) => {
+            const { client, out, now } = stalling(IMAGES_FIREWORKS);
+            await client.getActiveModel();
+            await forget();
+            now.active = null;
+            const sent = say(client, 'hi');
+            await pass(IMAGE_READER_TIMEOUT_MS);
+            await sent;
+            expect(out).toEqual(['sendMessage']);
+        });
+    });
+
+    it.each(JOB_CALLS)('%s on the PC asks about the provider that reads its images', async (name, call) => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        const done = call(client);
+        await settle();
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ about: 'job', forImages: { answeredHere: true }, place: { provider: 'fireworks' } });
+        await answer(true);
+        await done;
+        expect(out).toEqual([name]);
+        expect(useCloudConsentStore.getState().allowed).toEqual({});
+        const next = expect(call(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()).toHaveLength(1);
+        await answer(false);
+        await next;
+        expect(out).toEqual([name]);
+    });
+
+    it('a job goes straight out when only who reads images is unknown', async () => {
+        const { client, out } = pc(LOCAL, images({ images_remote: null }));
+        await client.createGoal({} as never);
+        expect(asks()).toEqual([]);
+        expect(out).toEqual(['createGoal']);
+    });
+
+    it('reads the chat and the active model at the same time', async () => {
+        const started: string[] = [];
+        const never = (name: string) => () => {
+            started.push(name);
+            return new Promise<never>(() => undefined);
+        };
+        const { client } = pc(LOCAL, ACTIVE.local, 'pc-1', { getSession: never('chat'), getActiveModel: never('active') });
+        void say(client, 'hi').catch(() => undefined);
+        await settle();
+        expect(started.sort()).toEqual(['active', 'chat']);
+    });
+
+    it('a send abandoned while the active model is read never goes', async () => {
+        const getActiveModel = (o?: { signal?: AbortSignal }) => new Promise<never>((_, reject) => o?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+        const { client, out } = pc(LOCAL, ACTIVE.local, 'pc-1', { getActiveModel });
+        const view = new AbortController();
+        const sent = expect(send(client, 'c', view.signal)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        view.abort();
+        await sent;
+        expect(out).toEqual([]);
+    });
+
+    it.each(CHAT_CALLS.filter(([name]) => name === 'compactChat' || name === 'retryWith'))('%s opens no images, so it asks nothing about them', async (name) => {
+        const { client, out } = pc(LOCAL, IMAGES_FIREWORKS);
+        await (name === 'retryWith' ? client.retryWith('c', 1, 'Qwen4') : client.compactChat('c', 8192));
+        expect(asks()).toEqual([]);
+        expect(out).toEqual([name]);
+    });
+});
+
 describe('adding files', () => {
+    const NPU = { ...IMAGES_LOCAL, model: 'gemma4-it-e4b-FLM' };
+    const ADDS: [string, (c: GaiaClient, forChat?: string) => Promise<unknown>][] = [
+        ['uploadDocument', (c, forChat) => c.uploadDocument({} as never, { forChat })],
+        ['uploadDocumentByPath', (c, forChat) => c.uploadDocumentByPath('/a.pdf', 'c', { forChat })],
+        ['indexFolder', (c, forChat) => c.indexFolder('/a', false, 'c', { forChat })],
+    ];
+
+    it.each(ADDS)('%s for a chat on another model than the active NPU model asks', async (name, add) => {
+        const { client, out } = pc(LOCAL, NPU);
+        const adding = add(client, 'c');
+        await settle();
+        expect(out).toEqual([]);
+        expect(asks()[0]).toMatchObject({ about: 'file', place: { where: 'unknown' } });
+        await answer(true);
+        await adding;
+        expect(out).toEqual([name]);
+    });
+
+    it.each(ADDS)('%s goes straight out beside an active NPU model from the Documents page, for a chat on that model, or when its model is not known', async (_name, add) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, out, state } = pc(LOCAL, NPU);
+        await add(client);
+        state.session = { ...LOCAL, effective_model: NPU.model };
+        await add(client, 'c');
+        state.session = { ...LOCAL, effective_model: null };
+        await add(client, 'c');
+        const unread = pc(LOCAL, NPU, 'pc-1', { getSession: () => Promise.reject(new GaiaApiError(503, 'busy')) });
+        await add(unread.client, 'c');
+        expect(asks()).toEqual([]);
+        expect([...out, ...unread.out]).toHaveLength(4);
+    });
+
     it.each([
         ['an older PC says nothing about images', ACTIVE.local],
         ["the PC can't tell", { ...ACTIVE.local, images_remote: null }],

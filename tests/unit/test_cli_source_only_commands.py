@@ -12,7 +12,7 @@ from installer.core.smoke_test import BROKEN_START
 
 @pytest.fixture
 def frozen(monkeypatch):
-    monkeypatch.setattr("gaia.frozen.is_frozen", lambda: True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
 
 
 @pytest.mark.parametrize(

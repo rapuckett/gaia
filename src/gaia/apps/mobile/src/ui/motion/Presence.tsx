@@ -8,7 +8,7 @@ import type { PresenceKind } from './spec';
 
 export interface PresenceProps {
     show: boolean;
-    /** `fade` by default; `slideUp` and `slideDown` also move 8 pt; `height` grows and collapses the line so what is below slides. */
+    /** `fade` by default; `quickFade` for an edge that follows a scroll; `slideUp` and `slideDown` also move 8 pt; `height` grows and collapses the line so what is below slides. */
     kind?: PresenceKind;
     style?: StyleProp<ViewStyle>;
     children?: ReactNode;
