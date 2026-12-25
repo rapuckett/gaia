@@ -20,6 +20,7 @@ import {
     alwaysSentence,
     argLines,
     argRows,
+    type ArgRow,
     argsText,
     chatOnlyScope,
     isChatOnlyGrant,
@@ -724,6 +725,24 @@ type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; p
 const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
     forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
 
+/** Arguments that run something, in the order the card lists them: before the rest, as on the PC. */
+const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
+const runOrder = (key: string): number => (RUN_ARGS.includes(key) ? RUN_ARGS.indexOf(key) : RUN_ARGS.length);
+
+/** The listed arguments, what runs first. A list that runs shows an item to a line, without its brackets. */
+function listedRows(others: Record<string, unknown>): ArgRow[] {
+    return argRows(others)
+        .map((row) => (RUN_ARGS.includes(row.key) && Array.isArray(others[row.key]) ? { ...row, text: row.text.split('\n').slice(1, -1).map((line) => line.replace(/^ {2}|,$/g, '')).join('\n') || row.text } : row))
+        .sort((a, b) => runOrder(a.key) - runOrder(b.key));
+}
+
+/** Whether a listed argument may be what runs or is saved, so it is seen before Allow though the tool shouldn't take it. */
+function mayAct(key: string, args: Record<string, unknown>): boolean {
+    const text = (name: string) => typeof args[name] === 'string';
+    if (key === 'old_content' || key === 'new_content') return text('old_content') && text('new_content');
+    return RUN_ARGS.includes(key) || (key === 'content' && text(key) && (text('file_path') || text('path')));
+}
+
 /** What a call is, worked out once: the body shows it and the card pins its warnings above the buttons. */
 function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean) {
     const tool = prompt.tool ?? '';
@@ -794,11 +813,11 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
     const others = asked || exactText || calendar ? null : unshownArgs(prompt, known);
-    const otherRows = others ? argRows(others) : [];
+    const otherRows = others ? listedRows(others).map((row) => ({ ...row, text: countBlanks(row.text) })) : [];
     // What GAIA asks about an image goes with it, so it reads as the words it is, not as raw arguments. With anything beside it, all of it is listed.
     const imageQuestion = imageReader(prompt) && otherRows.length === 1 && typeof others?.question === 'string' && others.question.trim() ? others.question : '';
-    // Blanks are counted before the lines are barred: a bar would hide a blank line from the count.
-    const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows.map(({ key, text }) => ({ key, text: countBlanks(text) })));
+    // Blanks were counted before the lines are barred: a bar would hide a blank line from the count.
+    const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows);
     const mail = exactText ? splitMailHeader(exactText) : null;
     // The summary, when it is all there is to show.
     const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
@@ -851,7 +870,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, imageQuestion,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
         shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -990,7 +1009,7 @@ function leadPart(facts: CallFacts): LeadPart {
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText } = facts;
+    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText, otherRows } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
@@ -1026,6 +1045,26 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
         ) : (
             node
         );
+    const detailText = !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />;
+    const codeText = !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />;
+    const listed = (rows: ArgRow[], testID?: string) => <Exact text={argLines(rows)} boxed={sheet} code testID={testID} />;
+    // Beside what the tool is known to do, only what may act is waited for; with nothing known, the first lines of every argument.
+    const eachSeen = lead === 'others' && !facts.imageQuestion && !sheet;
+    const acting = lead === 'others' || sheet ? [] : otherRows.filter(({ key }) => mayAct(key, args));
+    const rest = otherRows.filter((row) => !acting.includes(row));
+    const othersNode = !othersText ? null : facts.imageQuestion ? (
+        <Exact text={othersText} boxed={sheet} prose testID="perm-other-args" />
+    ) : eachSeen ? (
+        <View testID="perm-other-args">
+            {rest.map((row) => (
+                <Lead key={row.key} row>
+                    {listed([row])}
+                </Lead>
+            ))}
+        </View>
+    ) : rest.length ? (
+        listed(rest, 'perm-other-args')
+    ) : null;
     return (
         <Stack gap="sm">
             {rerunQuestion ? (
@@ -1043,7 +1082,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     <ToolRows names={names} />
                 ),
             )}
-            {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
+            {lead === 'others' && detailText ? <Lead own>{detailText}</Lead> : part('detail', detailText)}
             {realPath ? (
                 <Stack gap="xs">
                     {caption(t('mobileApp.approval.realPath'))}
@@ -1058,7 +1097,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     {pathLine(place, 'perm-grant-folder')}
                 </Stack>
             ))}
-            {part('code', !code ? null : sheet ? <CodeBox lines={linesOf(shownCode(tool, code)).map((text) => ({ text }))} /> : <Exact text={shownCode(tool, code)} code />)}
+            {lead !== 'code' && codeText ? <Lead own>{codeText}</Lead> : part('code', codeText)}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
@@ -1083,9 +1122,10 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     </Lead>
                 ) : null,
             )}
-            {part('change', asked ? <FilesDetails tool={tool} asked={asked} args={args} whole={sheet} /> : fileChange(tool, args) ? <ChangePreview tool={tool} args={args} whole={sheet} /> : null)}
+            {part('change', asked ? <FilesDetails tool={tool} asked={asked} args={args} whole={sheet} /> : fileChange(tool, args) ? <Lead row><ChangePreview tool={tool} args={args} whole={sheet} /></Lead> : null)}
             {facts.imageQuestion ? caption(t('prompt.image.asks')) : null}
-            {part('others', othersText ? <Exact text={othersText} boxed={sheet} code={!facts.imageQuestion} prose={!!facts.imageQuestion} testID="perm-other-args" /> : null)}
+            {acting.map((row) => <Lead key={row.key} own>{listed([row])}</Lead>)}
+            {part('others', othersNode)}
         </Stack>
     );
 });

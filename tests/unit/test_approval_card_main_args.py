@@ -173,7 +173,8 @@ def test_every_tool_that_can_ask_has_an_entry():
 
 
 def test_a_tool_whose_card_lists_everything_has_no_entry():
-    assert not LISTS_EVERY_ARGUMENT & _known_tools()
+    bare = {tool.removeprefix("browser-pane/") for tool in LISTS_EVERY_ARGUMENT}
+    assert not (LISTS_EVERY_ARGUMENT | bare) & _known_tools()
 
 
 def test_the_main_argument_is_a_parameter_of_the_gaiacpp_tool():

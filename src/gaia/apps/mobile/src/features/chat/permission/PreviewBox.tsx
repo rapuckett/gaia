@@ -88,15 +88,19 @@ interface LeadSpans {
     rows: Readonly<Record<string, Span | null>>;
 }
 const PART = 'part';
-const WHOLE = 'whole';
+const OWN = 'own-';
+const WHOLE = 'whole-';
 const sameSpan = (a: Span | null | undefined, b: Span | null | undefined) => a === b || (!!a && !!b && a.y === b.y && a.height === b.height);
 const LeadContext = createContext<((which: string, at: Span | null | undefined) => void) | null>(null);
 
-/** Marks what runs, or is sent or saved, among the preview's notes. `row` marks one thing to see inside a part that is itself marked: its first lines, or `whole`. */
-export function Lead({ row, whole, children }: { row?: boolean; whole?: boolean; children: ReactNode }) {
+/**
+ * Marks what runs, or is sent or saved, among the preview's notes. `row` marks one thing to see inside a part that is itself marked, and
+ * `own` one beside that part, straight in the preview's own stack: its first lines, or `whole`.
+ */
+export function Lead({ row, own, whole, children }: { row?: boolean; own?: boolean; whole?: boolean; children: ReactNode }) {
     const report = useContext(LeadContext);
     const id = useId();
-    const which = row ? `${whole ? WHOLE : ''}${id}` : PART;
+    const which = row || own ? `${own ? OWN : ''}${whole ? WHOLE : ''}${id}` : PART;
     // Kept here, so reporting again after being hidden needs no new layout event.
     const at = useRef<Span | null>(null);
     useLayoutEffect(() => {
@@ -109,7 +113,7 @@ export function Lead({ row, whole, children }: { row?: boolean; whole?: boolean;
                 at.current = now;
                 report?.(which, now);
             }}
-            testID={report ? `perm-lead-${row ? 'row' : 'part'}` : undefined}
+            testID={report ? `perm-lead-${own ? 'own' : row ? 'row' : 'part'}` : undefined}
         >
             {children}
         </Measured>
@@ -213,11 +217,16 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         const top = space.sm + (lead.part?.y ?? 0);
         const span = (id: string, start: number, height: number, room: number) => ({ id, start, end: start + Math.min(height, room) });
         const code = LEAD_LINES * codeRow;
-        const needed = rows.length
-            ? rows.map(([id, at]) => span(id, top + (at?.y ?? 0), at?.height ?? 0, id.startsWith(WHOLE) ? Infinity : leadRow))
-            : lead.part
-              ? [span(PART, top, lead.part.height, code)]
-              : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }];
+        const rowSpan = ([id, at]: [string, Span | null], from: number) => span(id, from + (at?.y ?? 0), at?.height ?? 0, id.includes(WHOLE) ? Infinity : leadRow);
+        const inPart = rows.filter(([id]) => !id.startsWith(OWN));
+        const needed = [
+            ...rows.filter(([id]) => id.startsWith(OWN)).map((it) => rowSpan(it, space.sm)),
+            ...(inPart.length
+                ? inPart.map((it) => rowSpan(it, top))
+                : lead.part
+                  ? [span(PART, top, lead.part.height, code)]
+                  : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }]),
+        ];
         const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
         const unread = needed.filter(({ id }) => !read.includes(id));
         const nowRead = sizedFor === sizes ? unread.filter((it) => holds(covered, it)) : [];
