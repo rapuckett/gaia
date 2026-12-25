@@ -199,7 +199,7 @@ export function MessagingSettings() {
                         type="password"
                         className="settings-input"
                         aria-label={t('settings.messaging.tokenLabel')}
-                        placeholder={t('settings.messaging.tokenPlaceholder')}
+                        placeholder={t.bare('settings.messaging.tokenPlaceholder')}
                         autoComplete="off"
                         spellCheck={false}
                         value={token}
