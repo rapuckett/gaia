@@ -4,6 +4,7 @@
 // A document the agent indexes on request joins the library and this chat:
 // the turn's `done` event carries it, and the document bar shows it at once.
 
+import { nameOf } from '../../test/names';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ChatView } from '../ChatView';
@@ -95,7 +96,7 @@ it('shows a document the agent indexed in the chat and the library', async () =>
     expect(state.documents.map((d) => d.id)).toEqual(['doc-1']);
     expect(state.sessions[0].document_ids).toEqual(['doc-1']);
     const bar = screen.getByLabelText('1 document added to this chat');
-    expect(within(bar).getByText('plant_manual.md')).toBeInTheDocument();
+    expect(within(bar).getByText(nameOf('plant_manual.md'))).toBeInTheDocument();
 });
 
 it('does not list a document the chat already has twice', async () => {
@@ -162,7 +163,7 @@ it('lists a composer attachment for the chat and removes it from there', async (
     await answerWith({ documents_added: [BRIEF] });
 
     const bar = screen.getByLabelText('1 document added to this chat');
-    expect(within(bar).getByText('private-brief.md')).toBeInTheDocument();
+    expect(within(bar).getByText(nameOf('private-brief.md'))).toBeInTheDocument();
 
     await act(async () => {
         fireEvent.click(within(bar).getByLabelText('Remove private-brief.md from this chat'));

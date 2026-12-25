@@ -172,9 +172,7 @@
 
 .dp-tab-name > span {
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -392,16 +390,13 @@
     max-width: 100%;
     font-size: 13px;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 /* A long name is cut in its middle, so the extension at its end stays in view. */
 .doc-card-name.is-split {
     display: flex;
     min-inline-size: 0;
-    animation: none;
     --cut-head: none;
 }
 .doc-card-name-head {
@@ -502,6 +497,10 @@
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
+    text-overflow: ellipsis;
+}
+/* A sentence, not a list of names: it fades. */
+.doc-group-names.doc-group-text {
     text-overflow: clip;
     animation: fade-cut-inline both;
     animation-timeline: scroll(self inline);

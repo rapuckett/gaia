@@ -7,7 +7,7 @@ import { useChatStore } from '../stores/chatStore';
 import * as api from '../services/api';
 import { log } from '../utils/logger';
 import { visibleName } from './CalendarApproval';
-import { middleTruncate } from '../utils/format';
+import { SplitName } from './SplitName';
 import { useT } from '../i18n/useT';
 import { pluralKey } from '../i18n/registry';
 import { needsRetry, waitsForServerReturn } from '../utils/documentFailure';
@@ -125,7 +125,7 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
                         {failed
                             ? <AlertCircle size={9} className="doc-pill-icon" aria-hidden="true" />
                             : <FileText size={9} className="doc-pill-icon" aria-hidden="true" />}
-                        <span className="doc-pill-name" dir="ltr">{middleTruncate(visibleName(d.filename), 24)}</span>
+                        <SplitName className="doc-pill-name" name={visibleName(d.filename)} />
                         <button
                             className="doc-pill-remove"
                             onClick={(e) => handleRemoveDocument(e, d.id)}

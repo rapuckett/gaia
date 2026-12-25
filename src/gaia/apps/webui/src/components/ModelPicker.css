@@ -110,9 +110,7 @@ html[dir='rtl'] .popover-item-body.is-inline {
 
 .composer-chip-next-model {
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 
 .model-state {
@@ -289,9 +287,7 @@ html[dir='rtl'] .popover-item-body.is-inline {
     margin: 0;
     text-align: end;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
 }
 
 .model-status-actions {
@@ -333,7 +329,7 @@ html[dir='rtl'] .popover-item-body.is-inline {
 
 /* The run-mode menu: Local and Cloud, each opening its own list of chat models. */
 .run-mode-group + .run-mode-group { margin-block-start: 2px; }
-.run-mode-name { display: inline-flex; align-items: center; gap: 6px; }
+.run-mode-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .run-mode-state { color: var(--text-primary); }
 .run-mode-expand {
     display: inline-flex;

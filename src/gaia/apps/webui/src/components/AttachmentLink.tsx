@@ -9,7 +9,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
 import { UI_HEADER } from '../services/api';
-import { middleTruncate } from '../utils/format';
+import { SplitName } from './SplitName';
 import { markStrayDirection } from './CalendarApproval';
 import './AttachmentLink.css';
 
@@ -100,11 +100,11 @@ export function AttachmentLink({ href, children }: { href: string; children: Rea
     const parts = Children.toArray(children);
     const label = parts.filter((c) => typeof c === 'string').join('').trim();
     const name = label || fileName(href);
-    // A long name shows shortened, as the composer chip showed it; the whole name stays in the title and the preview.
-    const shown = parts.every((c) => typeof c === 'string') ? middleTruncate(name) : children;
+    // A long name is cut in the middle with "…"; the whole name stays in the title and the preview.
+    const plain = parts.every((c) => typeof c === 'string');
     return (
         <>
-            <button type="button" className="md-link attachment-link" title={name} aria-label={shown !== children ? name : undefined} onClick={() => setOpen(true)}>{shown}</button>
+            <button type="button" className="md-link attachment-link" title={name} onClick={() => setOpen(true)}>{plain ? <SplitName className="attachment-link-name" name={name} /> : children}</button>
             {open && <AttachmentPreview href={href} name={name} onClose={() => setOpen(false)} />}
         </>
     );

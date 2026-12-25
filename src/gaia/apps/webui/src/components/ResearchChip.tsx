@@ -75,7 +75,7 @@ export function ResearchChip({ sessionId, disabled }: {
             title={t('composer.researchOnTitle')}
         >
             <Telescope size={13} aria-hidden="true" />
-            <span className="composer-chip-label" dir="auto">{t('composer.research')}</span>
+            <span className="composer-chip-label" dir="auto" data-cut="name">{t('composer.research')}</span>
             <X size={12} aria-hidden="true" />
         </button>
     );

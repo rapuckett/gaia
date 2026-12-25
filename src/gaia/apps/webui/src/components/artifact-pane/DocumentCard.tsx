@@ -135,7 +135,7 @@ export function CardName({ name }: { name: string }) {
     useCutNamePull(root, '.doc-card-name-head', name);
     // Code points, so an emoji at the cut isn't split into two broken halves.
     const chars = Array.from(name);
-    if (chars.length <= NAME_TAIL_CHARS + 4) return <span className="doc-card-name" dir="ltr">{name}</span>;
+    if (chars.length <= NAME_TAIL_CHARS + 4) return <span className="doc-card-name" dir="ltr" data-cut="name">{name}</span>;
     // Left to right in any language, so the extension stays last.
     return (
         <span ref={root} className="doc-card-name is-split" dir="ltr">

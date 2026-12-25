@@ -329,9 +329,7 @@
 .fb-entry-name {
     flex: 1;
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-primary);
 }
@@ -427,9 +425,7 @@
     font-weight: var(--fw-text);
     color: var(--text-primary);
     overflow: hidden;
-    text-overflow: clip;
-    animation: fade-cut-inline both;
-    animation-timeline: scroll(self inline);
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -644,4 +640,9 @@
     .fb-action-btns {
         flex: 1 1 100%;
     }
+}
+
+/* A phone row gives the name the room the columns only reserve. */
+@media (max-width: 480px) {
+    .fb-entry-size, .fb-entry-date { min-width: 0; }
 }

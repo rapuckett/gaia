@@ -280,8 +280,9 @@ const audit = async (page: Page): Promise<string[]> => {
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
-            if (cut && box.width < 40) {
-                problems.push(`text squeezed to ${Math.round(box.width)}px: ${label(el)}`);
+            const seenWidth = el.classList.contains('split-name-head') ? el.parentElement!.getBoundingClientRect().width : box.width;
+            if (cut && seenWidth < 40) {
+                problems.push(`text squeezed to ${Math.round(seenWidth)}px: ${label(el)}`);
             }
 
             // An English name cut off in rtl keeps its end and loses its start.
@@ -513,7 +514,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (node.parentElement?.closest('.md-p, .md-li') !== block || node.parentElement.closest('math')) continue;
-                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error');
+                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error, .attachment-link');
                 for (let i = 0; i < (node.textContent ?? '').length; i++) {
                     const range = document.createRange();
                     range.setStart(node, i);
@@ -1896,8 +1897,8 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withSentLongAttachment);
         const link = page.locator('.msg-user .attachment-link');
         await expect(link).toBeVisible();
-        // Shortened as the composer chip shortens it, never the whole name.
-        expect((await link.textContent())!.length).toBeLessThanOrEqual(33);
+        // Cut in the middle with "…" by width, so the extension is a part of its own that is never cut.
+        await expect(link.locator('.split-name-tail')).toHaveText(/\.\w+$/);
         await link.scrollIntoViewIfNeeded();
         const oneLine = async () => {
             const boxes = await page.evaluate(() => {
@@ -2162,7 +2163,7 @@ for (const locale of ['ar', 'en']) {
             // The closed sidebar drawer waits off screen at phone width; judge the menu.
             const menuProblems = (await audit(page)).filter((p) => !p.startsWith('popover opens scrolled') && (width > 500 || /popover|model|composer|scrolls sideways/.test(p)));
             expect(menuProblems).toEqual([]);
-            // A long Latin name keeps its first letter; the fade takes its right end, in either UI direction.
+            // A menu label wraps rather than being cut, and a long Latin name keeps its first letter in either UI direction.
             const name = menu.locator('.popover-item-title.is-model').filter({ hasText: 'Qwen3-4B-Instruct-2507' });
             const cut = await name.evaluate((el) => {
                 const box = el.getBoundingClientRect();
@@ -2171,11 +2172,12 @@ for (const locale of ['ar', 'en']) {
                 range.setEnd(el.firstChild as Node, 1);
                 const first = range.getBoundingClientRect();
                 const mask = getComputedStyle(el).maskImage;
-                return { overflows: el.scrollWidth > el.clientWidth, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
+                return { overflows: el.scrollWidth > el.clientWidth + 1, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
             });
             expect(cut.direction).toBe('ltr');
             expect(cut.firstLeft).toBeGreaterThanOrEqual(0);
-            expect(cut.mask).toContain('to right');
+            expect(cut.overflows, 'a menu label is cut instead of wrapping').toBe(false);
+            expect(cut.mask).toBe('none');
         });
     }
 }
@@ -2970,6 +2972,40 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
             expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         });
     }
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`an answer written in Arabic keeps one reading measure for text and table (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => R.withAnswer(p, R.ARABIC_LONG, 'قارن عروض مضخات التدفئة'), 'dark');
+        const content = page.locator('.msg-assistant .md-content');
+        await expect(content.locator('.md-table-wrap')).toBeVisible();
+        const m = await content.evaluate((el) => {
+            const p = el.querySelector<HTMLElement>('.md-p')!;
+            const lines = new Map<number, number>();
+            const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                const text = n as Text;
+                for (let i = 0; i < text.length; i++) {
+                    const r = document.createRange();
+                    r.setStart(text, i);
+                    r.setEnd(text, i + 1);
+                    const box = r.getClientRects()[0];
+                    if (box) lines.set(Math.round(box.top), (lines.get(Math.round(box.top)) ?? 0) + 1);
+                }
+            }
+            return {
+                paragraph: p.getBoundingClientRect().width,
+                table: el.querySelector('.md-table-wrap')!.getBoundingClientRect().width,
+                lines: [...lines.values()],
+            };
+        });
+        expect(m.lines.length, 'the paragraph should wrap over several lines').toBeGreaterThanOrEqual(3);
+        // Slack of 5: the Mac's Arabic face sets a few more characters per line than nzxt's.
+        expect(Math.max(...m.lines), `a line runs past about 80 characters: ${m.lines}`).toBeLessThanOrEqual(85);
+        expect(Math.abs(m.table - m.paragraph), 'the table does not start as wide as the paragraph').toBeLessThanOrEqual(1);
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `arabic-answer-${locale}`);
+    });
 }
 
 /** Every hit area, the empty absolutely positioned ::after of a control, that overlaps another one. */
@@ -5584,17 +5620,23 @@ test('a long folder path stays on its row and gives way to the folder name', asy
     const el = page.locator('.sp-item-path', { hasText: 'h-r6' });
     await expect(el).toBeVisible();
     const layout = await el.evaluate((node) => {
-        const text = document.createRange();
-        text.selectNodeContents(node);
+        const rects: DOMRect[] = [];
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            rects.push(...range.getClientRects());
+        }
         const name = node.parentElement!.querySelector('.sp-item-name')!;
         return {
-            lines: new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size,
-            clipped: node.scrollWidth > node.clientWidth,
+            lines: new Set(rects.map((r) => Math.round(r.top))).size,
+            tops: rects.map((r) => [Math.round(r.top), Math.round(r.left), Math.round(r.width)].join(':')).join(' '),
+            clipped: (node.querySelector('.split-name-head') ?? node).scrollWidth > (node.querySelector('.split-name-head') ?? node).clientWidth,
             nameCut: name.scrollWidth > name.clientWidth + 1,
             sameRow: Math.abs(name.getBoundingClientRect().top - node.getBoundingClientRect().top) < 6,
         };
     });
-    expect(layout.lines, 'the path wraps onto a second line').toBe(1);
+    expect(layout.lines, `the path wraps onto a second line: ${layout.tops}`).toBe(1);
     expect(layout.clipped, 'the path should be long enough to be cut short').toBe(true);
     expect(layout.nameCut, 'the folder name is cut instead of the path').toBe(false);
     expect(layout.sameRow, 'the path dropped below its name').toBe(true);
@@ -13824,8 +13866,8 @@ const INDEXED_MANUAL = {
     indexing_status: 'complete',
 };
 
-const COPY_NOTICE = 'plant_manual.md is outside the folders your documents are read from, so your documents hold a copy '
-    + 'of it. Changes to D:\\gtest\\plant_manual.md won\'t reach the copy.';
+// The backend sends the notice as a key and params (agent_documents.py); the app words it in the chosen language.
+const COPY_NOTICE_PARAMS = { name: 'plant_manual.md', path: 'D:\\gtest\\plant_manual.md' };
 const INDEX_REQUEST = 'Add D:\\gtest\\plant_manual.md to my documents';
 const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 
@@ -13833,7 +13875,7 @@ const INDEX_ANSWER = 'Added plant_manual.md to your documents.';
 const INDEXED_OUTSIDE = [
     { type: 'tool_start', tool: 'index_document', detail: '', narration: '' },
     { type: 'tool_result', summary: 'Indexed plant_manual.md (3 chunks)', success: true },
-    { type: 'status', status: 'warning', message: COPY_NOTICE },
+    { type: 'status', status: 'warning', key: 'library.copied', params: COPY_NOTICE_PARAMS },
     { type: 'chunk', content: INDEX_ANSWER },
     { type: 'done', message_id: 4, content: INDEX_ANSWER, documents_added: [INDEXED_MANUAL] },
 ];
@@ -13847,6 +13889,7 @@ const SAVED_AFTER_INDEXING = {
             id: 4, session_id: ANSWER_SESSION, role: 'assistant', content: INDEX_ANSWER, created_at: NOW.toISOString(), rag_sources: null,
             agent_steps: [
                 { id: 1, type: 'tool', label: 'Using tool', tool: 'index_document', result: 'Indexed plant_manual.md (3 chunks)', active: false, success: true, latencyMs: 900 },
+                { id: 2, type: 'status', label: 'copied', key: 'library.copied', params: COPY_NOTICE_PARAMS, active: false, success: false },
             ],
         },
     ],
@@ -13862,6 +13905,21 @@ for (const locale of ['ar', 'en']) {
         await page.keyboard.press('Enter');
         await expect(page.locator('.doc-pill-name')).toHaveText('plant_manual.md');
         await expect(page.getByText(INDEX_ANSWER)).toBeVisible();
+        const notice = page.locator('.flow-warning', { hasText: 'plant_manual.md' });
+        await expect(notice).toBeVisible();
+        if (locale === 'en') await expect(notice).toContainText('is outside the folders your documents are read from');
+        else await expect(notice, 'the notice is not led by the Arabic sentence').toContainText('خارج المجلدات التي تُقرأ منها مستنداتك');
+        // The icon sits at the start of the first line, not alone above the text.
+        const place = await notice.evaluate((el) => {
+            const icon = el.querySelector('svg')!.getBoundingClientRect();
+            const text = el.querySelector(':scope > span')!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const first = range.getClientRects()[0];
+            return { iconTop: icon.top, iconBottom: icon.bottom, lineTop: first.top, lineBottom: first.bottom, rows: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size };
+        });
+        expect(place.iconTop, 'the icon starts above the first line').toBeGreaterThanOrEqual(place.lineTop - 3);
+        expect(place.iconBottom, 'the icon sits below the first line').toBeLessThanOrEqual(place.lineBottom + 3);
         expect(await audit(page)).toEqual([]);
         await shot(page, `agent-indexed-document-${locale}`);
     });
@@ -15302,7 +15360,7 @@ const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread rec
 
 for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
     for (const width of [320, 390]) {
-        test(`a long chat title fades out at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
+        test(`a long chat title ends in "…" at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
             await page.setViewportSize({ width, height: 700 });
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await p.route('**/api/sessions?*', async (route) => {
@@ -15320,17 +15378,14 @@ for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as 
                 return {
                     cut: el.scrollWidth > el.clientWidth + 1,
                     mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
-                    dir: style.direction,
+                    ellipsis: style.textOverflow,
                     insideHeader: box.left >= header.left - 1 && box.right <= header.right + 1,
                 };
             });
             expect(seen.cut, 'the fixture title must overflow').toBe(true);
             expect(seen.insideHeader, 'the title runs past the header').toBe(true);
-            expect(seen.mask, 'a cut title fades').not.toBe('none');
-            expect(seen.mask, 'the fade is at the end the text is cut').toMatch(seen.dir === 'rtl' ? /to left|270deg/ : /to right|90deg/);
-            // As long as the drawer rows' fade (2.5em), so the last visible letters are clearly dimmed.
-            const fade = Number(/calc\(100% - ([\d.]+)px\)/.exec(seen.mask)?.[1] ?? 0);
-            expect(fade, `the fade is ${fade}px, a hard-looking cut`).toBeGreaterThanOrEqual(32);
+            expect(seen.ellipsis, 'a cut title ends in "…"').toBe('ellipsis');
+            expect(seen.mask, 'a cut name has no fade').toBe('none');
             await shot(page, `chat-title-${locale}-${script}-${width}`);
         });
     }
@@ -19240,3 +19295,121 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
     }
 });
+
+/** The cut names matching `selector`: whether the box is cut, what ends the cut, and whether a fade is left on it. */
+const cutNames = (page: Page, selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el);
+    return {
+        mark: el.getAttribute('data-cut'),
+        cut: el.scrollWidth > el.clientWidth + 1,
+        ellipsis: style.textOverflow,
+        fade: style.animationName,
+        tail: el.nextElementSibling?.classList.contains('split-name-tail') ? el.nextElementSibling.textContent : null,
+    };
+}));
+
+const LONG_NAME = 'quarterly-business-review-recording-with-the-whole-planning-team-and-all-guests';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: a long chat title ends in "…" in the drawer and the header, and an attachment keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const title = `${LONG_NAME} notes`;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withThread(p);
+            await p.route((url) => url.pathname === '/api/sessions', (route) => (route.request().method() === 'GET'
+                ? route.fulfill({ json: { sessions: SESSIONS.map((s) => (s.id === ANSWER_SESSION ? { ...s, title } : s)), total: SESSIONS.length } })
+                : route.fallback()));
+            await p.route((url) => url.pathname === '/api/files/upload-media', (route) => route.fulfill({
+                json: { filename: 'r.mp4', original_name: `${LONG_NAME}.mp4`, url: '/api/files/uploads/r.mp4', size: 5, content_type: 'video/mp4', is_image: false },
+            }));
+        }, 'dark');
+        const header = page.locator('.task-title span');
+        await expect(header).toBeVisible();
+        expect(await cutNames(page, '.task-title span')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await page.locator('input[type="file"]').first().setInputFiles({ name: `${LONG_NAME}.mp4`, mimeType: 'video/mp4', buffer: Buffer.from('media') });
+        await expect(page.locator('.composer-attachment-state:not([role="alert"])')).toBeVisible();
+        const [attachment] = await cutNames(page, '.composer-attachment-name .split-name-head');
+        expect([attachment.mark, attachment.cut, attachment.ellipsis, attachment.fade]).toEqual(['name', true, 'ellipsis', 'none']);
+        expect(attachment.tail).toMatch(/\.mp4$/);
+        await expect(page.locator('.composer-attachment-name .split-name-tail')).toBeInViewport({ ratio: 0.99 });
+        await shot(page, `names-ellipsis/chat-title-attachment-${locale}`);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect.poll(async () => (await page.locator('.sb-row-title').first().boundingBox())?.width ?? 0).toBeGreaterThan(100);
+        expect(await cutNames(page, '.sb-row-title')).toContainEqual({ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null });
+        await shot(page, `names-ellipsis/drawer-long-title-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a file browser entry keeps its extension and a long folder name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [
+                        { name: `${LONG_NAME}.pdf`, path: `C:\\Users\\me\\Documents\\${LONG_NAME}.pdf`, type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
+                        { name: LONG_NAME, path: `C:\\Users\\me\\Documents\\${LONG_NAME}`, type: 'folder', size: 0, extension: '', modified: OLD_FILE.at },
+                        { name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
+                    ],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        await expect(page.locator('.fb-entry-name').first()).toBeVisible();
+        const names = await cutNames(page, '.fb-entry-name .split-name-head');
+        expect(names.slice(0, 2).map((n) => [n.mark, n.cut, n.ellipsis, n.fade])).toEqual([['name', true, 'ellipsis', 'none'], ['name', true, 'ellipsis', 'none']]);
+        expect(names[0].tail).toMatch(/\.pdf$/);
+        // A short name is split too, so its extension stays.
+        expect(names[2].tail).toMatch(/\.pdf$/);
+        await expect(page.locator('.fb-entry-name .split-name-tail').first()).toBeInViewport({ ratio: 0.99 });
+        // The cut is the single "…" (text-overflow: ellipsis), never three dots typed into the name.
+        expect(await page.locator('.fb-entry-name').evaluateAll((els) => els.map((el) => el.textContent?.includes('...')))).not.toContain(true);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await shot(page, `names-ellipsis/file-browser-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a long schedule name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, name: `${LONG_NAME} morning brief` }]), 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        await expect(page.locator('.schedule-card-name').first()).toBeVisible();
+        expect(await cutNames(page, '.schedule-card-name')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await shot(page, `names-ellipsis/schedule-card-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`320 px: a short file name still keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        const tail = page.locator('.fb-entry-name .split-name-tail').first();
+        await expect(tail).toHaveText(/\.pdf$/);
+        await expect(tail).toBeInViewport({ ratio: 0.99 });
+        // The row's own box doesn't clip the tail, and the head keeps room for its "…".
+        expect(await page.locator('.fb-entry-name').first().evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const t = el.querySelector('.split-name-tail')!.getBoundingClientRect();
+            return { clipped: t.left < box.left - 1 || t.right > box.right + 1, head: el.querySelector('.split-name-head')!.getBoundingClientRect().width };
+        })).toMatchObject({ clipped: false });
+        expect((await page.locator('.fb-entry-name .split-name-head').first().boundingBox())!.width).toBeGreaterThanOrEqual(10);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+        await shot(page, `names-ellipsis/short-name-320-${locale}`);
+    });
+}

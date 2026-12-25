@@ -90,7 +90,7 @@ export function AgentChip() {
                 ].filter(Boolean).join('\n')}
             >
                 <Icon size={13} aria-hidden="true" />
-                <span className="composer-chip-label" dir="auto">{t(agent.label)}</span>
+                <span className="composer-chip-label" dir="auto" data-cut="name">{t(agent.label)}</span>
                 {/* The title carries it for a screen reader. */}
                 {modeName && <span className="composer-chip-detail" aria-hidden="true">{modeName}</span>}
                 <ChevronDown size={12} aria-hidden="true" />

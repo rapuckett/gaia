@@ -2748,7 +2748,7 @@ export function MemoryDashboard() {
                                             >
                                                 <div className="mem-goal-header-left">
                                                     <span className={`mem-goal-status-dot status-${goal.status.replace('_','-')}`} />
-                                                    <bdi className="mem-goal-title">{goal.title}</bdi>
+                                                    <bdi className="mem-goal-title" data-cut="name">{goal.title}</bdi>
                                                     <span className={`mem-goal-priority mem-priority-${goal.priority}`}><Code value={goal.priority} keys={PRIORITY_KEYS} /></span>
                                                     {(goal.status === 'cancelled' || goal.status === 'failed') && (
                                                         <span className={`mem-goal-priority mem-goal-${goal.status}-label`}>{t(STATUS_KEYS[goal.status])}</span>

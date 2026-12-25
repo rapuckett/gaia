@@ -3,6 +3,7 @@
 
 /** Outputs (#5277): everything this chat produced, newest first, each tied to its turn. */
 
+import { SplitName } from '../SplitName';
 import { useCallback, useEffect, useState } from 'react';
 import {
     Brain, CalendarClock, CornerDownRight, FileOutput, FileText, FolderOpen, Image as ImageIcon, Library, Music, PanelRight,
@@ -135,7 +136,7 @@ function OutputsList({ sessionId, items, onJumpToMessage }: { sessionId: string;
                         <li key={item.id} className={`sp-output${item.state !== 'present' ? ' is-inactive' : ''}`}>
                             <Icon size={13} className="sp-item-icon" aria-hidden="true" />
                             <div className="sp-item-text">
-                                <span className="sp-item-name" dir="ltr" title={visibleName(item.path ?? item.name)}>{visibleName(item.name)}</span>
+                                <SplitName className="sp-item-name" name={visibleName(item.name)} title={visibleName(item.path ?? item.name)} />
                                 {madeFrom && <span className="sp-item-detail" dir="auto" title={madeFrom}>{madeFrom}</span>}
                                 <span className="sp-meta">
                                     {meta}

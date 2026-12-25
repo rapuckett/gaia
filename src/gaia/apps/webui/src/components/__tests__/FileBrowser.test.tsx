@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { nameOf } from '../../test/names';
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileBrowser } from '../FileBrowser';
@@ -53,7 +54,7 @@ beforeEach(() => {
 
 it('closes on Escape', async () => {
     render(<FileBrowser onStartChat={vi.fn()} />);
-    await screen.findByText('report.pdf');
+    await screen.findByText(nameOf('report.pdf'));
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
@@ -72,7 +73,7 @@ function focusTrigger(): HTMLButtonElement {
 it('takes focus when it opens and gives it back when it closes', async () => {
     const trigger = focusTrigger();
     const { unmount } = render(<FileBrowser onStartChat={vi.fn()} />);
-    await screen.findByText('report.pdf');
+    await screen.findByText(nameOf('report.pdf'));
 
     expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
     unmount();
@@ -85,7 +86,7 @@ describe('FileBrowser row selection', () => {
         render(<FileBrowser onStartChat={vi.fn()} />);
 
         // Wait for the directory listing to load
-        const fileName = await screen.findByText('report.pdf');
+        const fileName = await screen.findByText(nameOf('report.pdf'));
         const row = fileName.closest('.fb-entry') as HTMLElement;
         expect(row).toBeTruthy();
 
@@ -113,7 +114,7 @@ describe('FileBrowser row selection', () => {
     it('clicking the preview icon previews without selecting the file', async () => {
         render(<FileBrowser onStartChat={vi.fn()} />);
 
-        const fileName = await screen.findByText('report.pdf');
+        const fileName = await screen.findByText(nameOf('report.pdf'));
         const row = fileName.closest('.fb-entry') as HTMLElement;
         expect(row).toBeTruthy();
 
@@ -187,7 +188,7 @@ describe('FileBrowser search truncation', () => {
             truncated,
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
-        await screen.findByText('report.pdf');
+        await screen.findByText(nameOf('report.pdf'));
         const input = screen.getByPlaceholderText('Search files on your PC…');
         fireEvent.change(input, { target: { value: 'report' } });
         fireEvent.keyDown(input, { key: 'Enter' });
@@ -324,7 +325,7 @@ describe('FileBrowser Ask Agent', () => {
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
         for (const name of ['notes.txt', 'report.pdf']) {
-            const row = (await screen.findByText(name)).closest('.fb-entry') as HTMLElement;
+            const row = (await screen.findByText(nameOf(name))).closest('.fb-entry') as HTMLElement;
             fireEvent.click(within(row).getByRole('checkbox'));
         }
         fireEvent.click(screen.getByRole('button', { name: /Ask GAIA about these/i }));
@@ -476,7 +477,7 @@ describe('FileBrowser dates follow the interface language', () => {
             entries: [{ ...BROWSE_RESPONSE.entries[0], modified: '2025-03-14T10:00:00Z' }],
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
-        const name = await screen.findByText('report.pdf');
+        const name = await screen.findByText(nameOf('report.pdf'));
         const date = stripIsolates(name.closest('.fb-entry')!.querySelector('.fb-entry-date')!.textContent ?? '');
         expect(date).toMatch(ARABIC_MONTH);
         expect(date).not.toMatch(ENGLISH_MONTH);
@@ -494,7 +495,7 @@ it('marks a right-to-left override in entry names, paths, buttons, quick links, 
     });
     mockedApi.previewFile.mockResolvedValue({ ...FILE_PREVIEW, name, path: `/home/u/${name}`, preview_lines: [`a ${rlo}b`] });
     render(<FileBrowser onStartChat={vi.fn()} />);
-    const shown = await screen.findByText('report[U+202E]txt.md');
+    const shown = await screen.findByText(nameOf('report[U+202E]txt.md'));
     expect(shown).toHaveAttribute('title', '/home/u/report[U+202E]txt.md');
     expect(screen.getByRole('checkbox', { name: 'Select report[U+202E]txt.md' })).toBeInTheDocument();
     expect(screen.getByText('Docs[U+202E]x').closest('button')).toHaveAttribute('title', '/home/docs[U+202E]x');
@@ -510,20 +511,20 @@ describe('unreadable folder', () => {
 
     it('clears the previous folder and names the folder that could not be opened', async () => {
         render(<FileBrowser onStartChat={vi.fn()} />);
-        await screen.findByText('report.pdf');
+        await screen.findByText(nameOf('report.pdf'));
 
         mockedApi.browseFiles.mockRejectedValueOnce(osDenied());
         fireEvent.click(screen.getByRole('button', { name: 'docs' }));
 
         expect(await screen.findByText(/cannot open the folder "docs"/)).toBeTruthy();
-        expect(screen.queryByText('report.pdf')).toBeNull();
+        expect(screen.queryByText(nameOf('report.pdf'))).toBeNull();
         expect(screen.queryByText('This folder is empty')).toBeNull();
         expect(screen.getByRole('button', { name: 'docs' })).toBeTruthy();
     });
 
     it('keeps the backend text for the outside-home 403', async () => {
         render(<FileBrowser onStartChat={vi.fn()} />);
-        await screen.findByText('report.pdf');
+        await screen.findByText(nameOf('report.pdf'));
 
         mockedApi.browseFiles.mockRejectedValueOnce(
             Object.assign(new Error('Access restricted to files under: /home/user'), { httpStatus: 403, reason: null }),
@@ -532,7 +533,7 @@ describe('unreadable folder', () => {
 
         expect(await screen.findByText('Access restricted to files under: /home/user')).toBeTruthy();
         expect(screen.queryByText(/cannot open the folder/)).toBeNull();
-        expect(screen.getByText('report.pdf')).toBeTruthy();
+        expect(screen.getByText(nameOf('report.pdf'))).toBeTruthy();
     });
 });
 
@@ -543,7 +544,7 @@ describe('FileBrowser relative dates', () => {
             entries: [{ ...BROWSE_RESPONSE.entries[0], modified: new Date(Date.now() - msAgo).toISOString() }],
         });
         const { unmount } = render(<FileBrowser onStartChat={vi.fn()} />);
-        const name = await screen.findByText('report.pdf');
+        const name = await screen.findByText(nameOf('report.pdf'));
         const text = stripIsolates(name.closest('.fb-entry')!.querySelector('.fb-entry-date')!.textContent ?? '');
         unmount();
         return text;

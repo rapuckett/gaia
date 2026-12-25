@@ -37,10 +37,10 @@ describe('sidebar title direction', () => {
         }
     });
 
-    it('fills the row and fades a long title at its own end, never at a side fixed for every title', () => {
+    it('fills the row and ends a long title in "…" at its own end, never at a side fixed for every title', () => {
         const base = rule(sidebarCss, '.sb-row-title');
-        expect(base).not.toMatch(/text-overflow:\s*ellipsis/);
-        expect(base).toMatch(/animation:\s*fade-cut-inline/);
+        expect(base).toMatch(/text-overflow:\s*ellipsis/);
+        expect(base).not.toMatch(/fade-cut-inline/);
         expect(base).toMatch(/flex:\s*1/);
         // A mask written on the title itself would sit on one side whatever the title's direction.
         expect(base).not.toMatch(/mask-image/);

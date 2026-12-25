@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { SplitName } from './SplitName';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
@@ -734,17 +735,19 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                     />
                                     <span className="fb-entry-icon">{getFileIcon(entry)}</span>
                                     {entry.type === 'folder' ? (
-                                        <button
+                                        <SplitName
+                                            as="button"
                                             type="button"
                                             className="fb-entry-name fb-entry-open"
+                                            dir="auto"
+                                            name={visibleName(entry.name)}
                                             onClick={(e) => { e.stopPropagation(); handleEntryClick(entry); }}
                                             onDoubleClick={(e) => e.stopPropagation()}
                                             aria-label={t('fileBrowser.openAria', { name: visibleName(entry.name) })}
                                             title={visibleName(entry.path)}
-                                            dir="auto"
-                                        >{visibleName(entry.name)}</button>
+                                        />
                                     ) : (
-                                        <span className="fb-entry-name" title={visibleName(entry.path)} dir="auto">{visibleName(entry.name)}</span>
+                                        <SplitName className="fb-entry-name" dir="auto" name={visibleName(entry.name)} title={visibleName(entry.path)} />
                                     )}
                                     {fileUnsupported && (
                                         <span className="fb-unsupported-badge">
@@ -773,7 +776,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                         {previewFile && (
                             <div className="fb-preview">
                                 <div className="fb-preview-header">
-                                    <span className="fb-preview-name" dir="auto">{visibleName(previewFile.name)}</span>
+                                    <SplitName className="fb-preview-name" dir="auto" name={visibleName(previewFile.name)} title={visibleName(previewFile.name)} />
                                     <button className="btn-icon-sm" onClick={() => setPreviewFile(null)} aria-label={t('fileBrowser.closePreview')}>
                                         <X size={14} />
                                     </button>

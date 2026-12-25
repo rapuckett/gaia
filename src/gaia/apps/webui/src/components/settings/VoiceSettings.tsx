@@ -186,7 +186,7 @@ export function VoiceSettings() {
                                         <li key={m.id}>
                                             <span className="voice-settings-model">
                                                 <span>{t(m.purpose === 'tts' ? 'voice.model.tts' : 'voice.model.transcription')}</span>
-                                                <bdi dir="ltr" className="voice-settings-model-id">{m.id}</bdi>
+                                                <bdi dir="ltr" className="voice-settings-model-id" data-cut="name">{m.id}</bdi>
                                             </span>
                                             {m.downloaded ? (
                                                 <span className="voice-settings-ok"><Check size={13} aria-hidden="true" /> {t('voice.settings.downloaded')}</span>

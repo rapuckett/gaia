@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { SplitName } from './SplitName';
 import type { ReactNode } from 'react';
 import { Folder, X } from 'lucide-react';
 import type { AddItem } from './AddMenu';
@@ -39,18 +40,18 @@ export function useDraftFolder(folder: WorkingFolder | undefined, disabled?: boo
     const working = !folder.gaia_folder ? (
         <span className="new-chat-folder" title={where}>
             <Folder size={13} aria-hidden="true" />
-            <span className="new-chat-folder-name" dir="auto">{folder.name}</span>
+            <SplitName className="new-chat-folder-name" dir="auto" name={folder.name} />
         </span>
     ) : !folder.choosable ? (
         <span className="new-chat-folder" title={`${where} ${t('folderChip.ownFixedHint')}`}>
             <Folder size={13} aria-hidden="true" />
-            <span className="new-chat-folder-name">{t('folderChip.gaiaFolder')}</span>
+            <span className="new-chat-folder-name" data-cut="name">{t('folderChip.gaiaFolder')}</span>
         </span>
     ) : null;
     const given = folder.choosable && picked && (
         <span className="new-chat-folder is-on" title={t('folderChip.picked', { path: picked })}>
             <Folder size={13} aria-hidden="true" />
-            <span className="new-chat-folder-name" dir="auto">{baseName(picked)}</span>
+            <SplitName className="new-chat-folder-name" dir="auto" name={baseName(picked)} />
             <button
                 type="button"
                 className="new-chat-folder-clear"
@@ -90,7 +91,7 @@ export function SessionFolderChip({ sessionId, onOpen }: { sessionId: string; on
             onClick={onOpen}
         >
             <Folder size={13} aria-hidden="true" />
-            <span className="composer-chip-label" dir="auto">{name}</span>
+            <SplitName className="composer-chip-label" dir="auto" name={name} />
         </button>
     );
 }
