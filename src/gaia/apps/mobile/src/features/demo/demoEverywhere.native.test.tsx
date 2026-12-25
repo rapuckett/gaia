@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Dimensions, Linking, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -13,7 +13,7 @@ import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { PRIVACY_POLICY_URL } from '@/features/about/privacyPolicy';
 import { AttachButton } from '@/features/composer/AttachButton';
-import { LIBRARY_ROUTE, PAIRING_ROUTES, ROUTES } from '@/features/nav/routes';
+import { PAIRING_ROUTES, ROUTES } from '@/features/nav/routes';
 import { SECTION_ORDER } from '@/features/settings/sections';
 import { GaiaNetworkError } from '@/api/errors';
 import { useWaitsForPc, usePcReach, usePcReachStore } from '@/state/pcReach';
@@ -25,6 +25,7 @@ import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useConnectionStore } from '@/state/connection';
 import { useDemoStore } from '@/state/demo';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
+import { AWAY, PAGES } from '@/test-support/demoPages';
 import { Button, CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
 import { space } from '@/ui/tokens/space';
 import { themeColors, withDerivedColors } from '@/ui/theme/appearance';
@@ -97,36 +98,6 @@ jest.mock('expo/fetch', () => ({
     },
 }));
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
-
-/* eslint-disable @typescript-eslint/no-require-imports */
-const PAGES: Record<string, { load: () => { default: ComponentType }; params?: Record<string, string> }[]> = {
-    index: [{ load: () => require('@/app/index') }],
-    new: [{ load: () => require('@/app/new') }],
-    connectors: [{ load: () => require('@/app/connectors') }],
-    schedules: [{ load: () => require('@/app/schedules') }],
-    settings: [
-        { load: () => require('@/app/settings/index') },
-        ...SECTION_ORDER.map((section) => ({ load: () => require('@/app/settings/[section]'), params: { section } })),
-        { load: () => require('@/app/settings/licenses/index') },
-    ],
-    [LIBRARY_ROUTE]: [
-        { load: () => require('@/app/(library)/documents') },
-        { load: () => require('@/app/(library)/files'), params: { chat: 'demo-notes' } },
-        { load: () => require('@/app/(library)/file-preview'), params: { chat: 'demo-notes', path: 'demo-none.md' } },
-    ],
-    logs: [{ load: () => require('@/app/logs') }],
-    notifications: [{ load: () => require('@/app/notifications') }],
-    memory: [{ load: () => require('@/app/memory') }],
-    usage: [{ load: () => require('@/app/usage') }],
-    'chat/[id]': [{ load: () => require('@/app/chat/[id]'), params: { id: 'demo-garden' } }],
-};
-
-/** On-device chat is hidden in the demo, so these send the person back to the start screen. */
-const AWAY: Record<string, () => { default: ComponentType }> = {
-    offline: () => require('@/app/offline'),
-    'offline-eval': () => require('@/app/offline-eval'),
-};
-/* eslint-enable @typescript-eslint/no-require-imports */
 
 const t = translator('en');
 const { router, openDrawer } = jest.requireMock<{ router: Record<string, jest.Mock>; openDrawer: jest.Mock }>('expo-router');

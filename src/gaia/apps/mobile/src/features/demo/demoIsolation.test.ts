@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { readdirSync, readFileSync, statSync } from 'fs';
-import { join, relative, resolve, sep } from 'path';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 import type { GaiaClient } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -17,21 +17,11 @@ import { removeRetiredKeys } from '@/state/retiredKeys';
 import { useNotificationStore } from '@/state/notifications';
 import { saveSetting, useSaveFailedStore } from '@/state/saveFailed';
 import { createScheduleAnnouncer } from '@/state/scheduleAlerts';
+import { ROOT, sources, stores } from '@/test-support/appSources';
 
 import { CLEARED_STORES, CLEARING, enterDemoState, leaveDemoState, RESTORED_STORES } from './appState';
 import { createDemoClient, STREAM_METHODS } from './demoClient';
 import { DemoRefusal } from './refusal';
-
-const ROOT = resolve(__dirname, '../..');
-
-function sources(dir = ROOT): { file: string; code: string }[] {
-    return readdirSync(dir).flatMap((name) => {
-        const path = join(dir, name);
-        const file = relative(ROOT, path).split(sep).join('/');
-        if (statSync(path).isDirectory()) return ['app/dev', 'test-support'].includes(file) || name.startsWith('__') ? [] : sources(path);
-        return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !/scenes\.tsx?$/i.test(name) ? [{ file, code: readFileSync(path, 'utf8') }] : [];
-    });
-}
 
 const filesWith = (pattern: RegExp) => sources().filter(({ code }) => pattern.test(code)).map(({ file }) => file).sort();
 
@@ -195,11 +185,6 @@ const SAVED_KEYS: Record<string, string> = {
 };
 
 const OTHER_STORAGE = /\b(localStorage|sessionStorage|indexedDB)\b|(?:from |require\(|import\()'[^']*(?:sqlite|mmkv|secure-store|keychain|realm)[^']*'/;
-
-/** A store however it is declared, so one that isn't exported or is named otherwise is seen too. */
-const STORE = /\bconst (\w+) = create(?:Store)?(?:<|\()/g;
-
-const stores = () => sources().flatMap(({ file, code }) => (/from 'zustand/.test(code) ? [...code.matchAll(STORE)].map((m) => ({ file, name: m[1]! })) : []));
 
 const NETWORK = /import [^;]*\b(platformFetch|pinnedFetch|GaiaTransport|createHttpClient)\b[^;]*;|from 'expo\/fetch'|require\('expo\/fetch'\)|(?<![\w.'"`/])fetch\(|\b(globalThis|window|global)\.fetch\b|new (WebSocket|XMLHttpRequest|EventSource)\b/;
 
