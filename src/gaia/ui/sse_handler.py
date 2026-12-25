@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, Iterator, List, Optional, Tuple
 
 from gaia.agents.base.call_risk import (
+    IMAGE_READER_ARG,
     NEEDS_PERSON_ARG,
     RERUN_QUESTION_ARG,
     call_risk,
@@ -37,7 +38,11 @@ from gaia.agents.base.console import (
     user_denial_message,
 )
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
-from gaia.agents.base.tool_grants import PATH_ACCESS_PROMPT_TOOL, grant_scope
+from gaia.agents.base.tool_grants import (
+    PATH_ACCESS_PROMPT_TOOL,
+    SEND_IMAGE_PROMPT_TOOL,
+    grant_scope,
+)
 from gaia.agents.base.tool_outcome import FAILED_STATUSES, tool_result_dict
 from gaia.agents.base.tool_outcome import tool_result_failed as _tool_result_failed
 from gaia.agents.base.tools import (
@@ -2518,12 +2523,14 @@ class SSEOutputHandler(OutputHandler):
         noted, self._noted_call = self._noted_call, None
         call_args = noted[1] if noted is not None and noted[0] == tool_name else None
 
+        reader = ""
         # A call only a person may approve: pre-approval never answers it.
         needs_person = (
             isinstance(tool_args, dict) and tool_args.get(NEEDS_PERSON_ARG) is True
         )
         if needs_person:
             tool_args = {k: v for k, v in tool_args.items() if k != NEEDS_PERSON_ARG}
+            reader = str(tool_args.pop(IMAGE_READER_ARG, "") or "")
             if not self.answers_confirmations:
                 return self.deny_tool_execution(
                     tool_name,
@@ -2690,6 +2697,11 @@ class SSEOutputHandler(OutputHandler):
             # The card says what was declined and what is stopped, and that the
             # answer is a person's: a grant or Full access cannot give it.
             request["rerun_question"] = rerun_question
+            request["needs_person"] = True
+        if tool_name == SEND_IMAGE_PROMPT_TOOL:
+            request["summary"] = (
+                f"Send this image to {reader or 'a model outside GAIA'}?"
+            )
             request["needs_person"] = True
         # Present only when an "always" answer would create a grant, and it
         # names exactly what that grant covers. A front-end must not offer the

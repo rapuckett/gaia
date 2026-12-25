@@ -1056,6 +1056,7 @@ export interface ChatModelRequest {
 export interface ChatRequest {
   agent_type?: string | null;
   document_ids?: string[] | null;
+  images_allowed?: string[] | null;
   message: string;
   page_elements?:
     | []

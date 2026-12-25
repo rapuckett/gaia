@@ -280,7 +280,6 @@ def runs_on_this_pc(model_id: Optional[str]) -> bool:
     Raises:
         LemonadeClientError: the catalog couldn't be read, or wasn't a model list.
     """
-    from gaia.llm.lemonade_client import LemonadeClient, LemonadeClientError
     from gaia.llm.local_only import recipes_confirm_local, recipes_in_catalog
 
     model_id = (model_id or "").strip()
@@ -291,18 +290,71 @@ def runs_on_this_pc(model_id: Optional[str]) -> bool:
     if declared_on_this_pc(model_id):
         return True
 
-    def fetch_catalog() -> dict:
-        catalog = LemonadeClient(verbose=False).list_models(show_all=True)
-        data = catalog.get("data") if isinstance(catalog, dict) else None
-        if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
-            raise LemonadeClientError(
-                "Lemonade's model list came back in an unexpected shape, so GAIA "
-                f"can't confirm '{model_id}' runs on this PC. Restart Lemonade in "
-                "Settings > Models > Setup and try again."
-            )
-        return catalog
-
-    if not recipes_confirm_local(recipes_in_catalog(model_id, {}, fetch_catalog)):
+    recipes = recipes_in_catalog(model_id, {}, lambda: _read_catalog(model_id))
+    if not recipes_confirm_local(recipes):
         return False
     # Reading the catalog records the cloud ids it lists.
     return not known_cloud_provider(model_id)
+
+
+def _read_catalog(model_id: str, base_url: Optional[str] = None) -> dict:
+    """The model list of the server at *base_url* (None: the configured one).
+
+    Raises:
+        LemonadeClientError: it couldn't be read, or wasn't a model list.
+    """
+    from gaia.llm.lemonade_client import LemonadeClient, LemonadeClientError
+
+    server = {"base_url": base_url} if base_url else {}
+    catalog = LemonadeClient(verbose=False, **server).list_models(show_all=True)
+    data = catalog.get("data") if isinstance(catalog, dict) else None
+    if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
+        raise LemonadeClientError(
+            "Lemonade's model list came back in an unexpected shape, so GAIA "
+            f"can't confirm '{model_id}' runs on this PC. Restart Lemonade in "
+            "Settings > Models > Setup and try again."
+        )
+    return catalog
+
+
+def listed_as_local(model_id: Optional[str], base_url: Optional[str] = None) -> bool:
+    """:func:`check_listed_as_local`, with False when the list can't be read."""
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    try:
+        return check_listed_as_local(model_id, base_url)
+    except (LemonadeClientError, HybridConfigError) as exc:
+        logger.warning("Can't tell where %s runs: %s", model_id, exc)
+        return False
+
+
+def check_listed_as_local(
+    model_id: Optional[str], base_url: Optional[str] = None
+) -> bool:
+    """True only when the server's model list says *model_id* runs on its machine.
+
+    Stricter than :func:`runs_on_this_pc`, for a question that must not be
+    skipped on a guess: an id GAIA declares, or a server on this PC, proves
+    nothing, since a proxy can listen here and answer to any name.
+
+    Raises:
+        LemonadeClientError: the list couldn't be read, or wasn't a model list.
+        HybridConfigError: *model_id* is ``hybrid`` and its settings are unusable.
+    """
+    from gaia.llm.lemonade_client import _model_ids_match
+    from gaia.llm.local_only import is_local_recipe
+
+    model_id = (model_id or "").strip()
+    if not model_id or known_cloud_provider(model_id):
+        return False
+    entries = _read_catalog(model_id, base_url)["data"]
+    # Reading the list records the cloud ids in it.
+    if known_cloud_provider(model_id):
+        return False
+    named = [e for e in entries if e.get("id") == model_id] or [
+        e for e in entries if _model_ids_match(str(e.get("id") or ""), model_id)
+    ]
+    return bool(named) and all(
+        is_local_recipe(e.get("recipe")) and not e.get("cloud_provider") for e in named
+    )

@@ -54,6 +54,7 @@ These reach you whatever the check would say, as they do in Ask:
 - a call carrying GAIA's own risk note (a path its checks would otherwise refuse)
 - widening the chat's file scope (the path-access prompt) and trusting a project
   folder's instructions
+- sending an image to a cloud model in a turn started from a phone (`send_image_to_cloud`)
 - fresh consent on every call: `install_cli`, `sign_in_cli`, `capture_skill` and the
   engineering-context tools (the same set the relay never offers "always" for)
 - `forget_everything`, which nothing undoes

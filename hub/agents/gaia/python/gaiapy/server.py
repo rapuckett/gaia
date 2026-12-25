@@ -47,8 +47,9 @@ import sys
 import threading
 import time
 import uuid
+import weakref
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from gaiapy import caller_auth
@@ -65,7 +66,14 @@ from gaiapy.session_registry import (
     pop_skill_reload_warning,
 )
 from gaiapy.session_registry import registry as session_registry
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 from starlette.responses import StreamingResponse
 
 from gaia.agents.base import file_snapshots
@@ -80,6 +88,7 @@ from gaia.agents.tools.rag_tools import (
 )
 from gaia.daemon.broker_client import interactive_turn, queue_status_event
 from gaia.listener_guard import keep_listening_after_client_resets
+from gaia.llm.image_gate import ImageGate, image_gate, reader_choice
 from gaia.llm.surface_hints import surface_wording
 from gaia.logger import get_logger
 from gaia.print_mode import (
@@ -133,7 +142,9 @@ AGENT_ID = "gaia"
 #: 2.35 added ``/sessions/{id}/workspace`` and ``/query``'s
 #: ``workspace_folders``: a chat's folders without asking, shell commands in
 #: the OS sandbox.
-API_VERSION = "2.35"
+#: 2.36 added ``/query``'s ``image_consent``: a turn started away from the PC
+#: asks before an image goes to a model not proven to run on it.
+API_VERSION = "2.36"
 
 #: ``/query`` fields that apply to one run only, so a request with a
 #: ``session_id`` may not carry them: they must never outlive that run.
@@ -191,6 +202,25 @@ class QueryContextItem(_Strict):
         if v not in {"user", "assistant", "system", "tool"}:
             raise ValueError(f"unknown role {v!r}")
         return v
+
+
+class ImageConsent(_Strict):
+    """``/query``'s ``image_consent`` (contract >= 2.36)."""
+
+    required: StrictBool = Field(
+        description="Ask before an image goes to a model not proven to run on this PC."
+    )
+    allowed_model: Optional[str] = Field(
+        default=None,
+        description="The one model the user already agreed to; it is not asked about.",
+    )
+    provider_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Who runs the reader the caller expects. Accepted for gaiacpp's sake: "
+            "this agent picks its own reader and names that one."
+        ),
+    )
 
 
 class QueryRequest(_Strict):
@@ -382,6 +412,21 @@ class QueryRequest(_Strict):
             "with a <spoken>...</spoken> summary of at most 40 words, then the "
             "detail. The caller strips the tags. Send it every turn: a retained "
             "session keeps the last value. Omit it for 'text'."
+        ),
+    )
+
+    # Not Optional: a null is a 422, never read as "don't ask".
+    image_consent: ImageConsent = Field(
+        default=None,
+        description=(
+            "For a turn started away from the PC (contract >= 2.36). With "
+            "required true, an image tool asks (needs_confirmation, action "
+            "send_image_to_cloud) before it sends an image to a model not proven "
+            "to run on this PC. Allow covers that model for the rest of the turn; "
+            "a no holds for the turn. Only a person's answer counts. Images in "
+            "documents are left unread instead, and the result says so. Never "
+            "carried into the next turn; omit it to ask about nothing. Null or "
+            "malformed is a 422."
         ),
     )
 
@@ -842,6 +887,9 @@ class _QueryRun:
         self.received_turns: Optional[List[List[Dict[str, Any]]]] = None
         #: The turn's attached documents, while and after they load.
         self.document_load: Optional[_DocumentLoad] = None
+        #: What images may leave this PC, for this turn and for indexing that an
+        #: earlier one in the chat left in the background. A cancel ends them all.
+        self.image_gates: Iterable[ImageGate] = ()
 
     def documents_left(self) -> Optional[int]:
         """Attached documents a cancel left unloaded, or None when there are none."""
@@ -910,6 +958,11 @@ class _RunRegistry:
             self._runs[run.run_id] = run
             return self._precancelled.pop(run.run_id, _MISSING) is not _MISSING
 
+    def cancel_awaits(self, run_id: str) -> bool:
+        """Whether a cancel arrived for a run still being set up."""
+        with self._lock:
+            return run_id in self._precancelled
+
     def get(self, run_id: str) -> Optional[_QueryRun]:
         with self._lock:
             return self._runs.get(run_id)
@@ -940,6 +993,8 @@ class _RunRegistry:
             if run is not None:
                 run.cancel_event.set()
                 run.handler.cancelled.set()
+                for gate in list(run.image_gates):
+                    gate.end()
                 return True
             if run_id not in self._finished:
                 _remember_bounded(self._precancelled, run_id, _MAX_PRECANCELLED)
@@ -1404,6 +1459,26 @@ def _index_attached_documents(
             },
         }
     )
+
+
+def _image_gate_for(request: "QueryRequest") -> Optional[ImageGate]:
+    """The gate this turn's images pass; None when the caller asks for none."""
+    consent = request.image_consent
+    if consent is None or not consent.required:
+        return None
+    return ImageGate(
+        consent.allowed_model, ended=lambda: _registry.cancel_awaits(request.run_id)
+    )
+
+
+def _image_gates_of(agent: Any, gate: Optional[ImageGate]) -> "weakref.WeakSet":
+    """*agent*'s gates still in use, *gate* among them."""
+    gates = vars(agent).get("_image_gates")
+    if gates is None:
+        gates = agent._image_gates = weakref.WeakSet()
+    if gate is not None:
+        gates.add(gate)
+    return gates
 
 
 def _declare_who_answers(handler: Any, session: Any, request: "QueryRequest") -> None:
@@ -2184,6 +2259,20 @@ _QUERY_SSE_RESPONSES = {
 @router.post("/query", response_class=StreamingResponse, responses=_QUERY_SSE_RESPONSES)
 async def query(request: QueryRequest):
     """Run the flagship agent loop for one request, streaming canonical SSE."""
+    gate = _image_gate_for(request)
+    try:
+        # Building the agent reads the chat's saved documents again.
+        with image_gate(gate):
+            return await _start_turn(request, gate)
+    except BaseException:
+        if gate is not None:
+            gate.end()  # the setup thread may run on
+        raise
+
+
+async def _start_turn(
+    request: QueryRequest, gate: Optional[ImageGate]
+) -> StreamingResponse:
     from gaia.ui.sse_handler import SSEOutputHandler
 
     if request.provider is not None and request.provider not in _ALLOWED_PROVIDERS:
@@ -2433,6 +2522,7 @@ async def query(request: QueryRequest):
 
         run = _QueryRun(request.run_id, agent, handler)
         run.withheld = withheld
+        run.image_gates = _image_gates_of(agent, gate)
         precancelled = _registry.add(run)
         registered = True
         if session is not None:
@@ -2445,6 +2535,13 @@ async def query(request: QueryRequest):
             # ever calling the model.
             run.cancel_event.set()
             handler.cancelled.set()
+            for allowed in list(run.image_gates):
+                allowed.end()
+        if gate is not None:
+            gate.follow(
+                choice=lambda: reader_choice(getattr(agent, "model_id", None)),
+                ended=lambda: getattr(agent, "_closing", False),
+            )
     except DuplicateRunError as exc:
         _unwind_setup()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -2611,11 +2708,18 @@ async def query(request: QueryRequest):
     def _run_turn() -> None:
         # The user's turn: it leases ahead of background work, a wait for the
         # model reaches this stream, and /cancel ends that wait.
-        with interactive_turn(
-            on_wait_event=lambda event: handler._emit(queue_status_event(event)),
-            cancel=run.cancel_event,
+        with (
+            interactive_turn(
+                on_wait_event=lambda event: handler._emit(queue_status_event(event)),
+                cancel=run.cancel_event,
+            ),
+            image_gate(gate),
         ):
-            _run_agent()
+            try:
+                _run_agent()
+            finally:
+                if gate is not None:
+                    gate.reply_over()
 
     thread = threading.Thread(target=_run_turn, daemon=True)
     try:
@@ -2677,6 +2781,7 @@ async def query(request: QueryRequest):
             reasoning=request.reasoning,
         )
         terminated = False
+        replied = False
         last_write = time.monotonic()
         try:
             # A rebuild can finish before a cancelled request has a stream.
@@ -2718,6 +2823,7 @@ async def query(request: QueryRequest):
                         # reply flushed at teardown, is not answer text.
                         continue
                     if ctype in TERMINAL_TYPES:
+                        replied = True
                         for warning in await _finish_changes(run):
                             yield _emit(warning)
                         canonical = await _with_context(
@@ -2768,6 +2874,7 @@ async def query(request: QueryRequest):
                         terminated = True
                         return
 
+            replied = True
             # Queue closed. Flush any buffered tool_call, then guarantee the one
             # terminal event the contract mandates.
             for canonical in translator.flush():
@@ -2794,6 +2901,10 @@ async def query(request: QueryRequest):
                     )
                 )
         finally:
+            # Hanging up before the answer is a stop; after it, the document
+            # being indexed may finish.
+            if gate is not None:
+                gate.reply_over() if replied else gate.end()
             # A client that disconnected mid-run should not leave the loop running.
             handler.cancelled.set()
             run.cancel_event.set()
