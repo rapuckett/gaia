@@ -26,6 +26,7 @@ export function SplitName({ name, className, as: Tag = 'span', ...rest }: HTMLAt
     name: string;
     className: string;
     as?: ElementType;
+    type?: string;
 }) {
     const root = useRef<HTMLElement>(null);
     useCutNamePull(root, '.split-name-head', name);

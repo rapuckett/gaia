@@ -693,7 +693,7 @@ export function RunModeChip() {
                 title={title}
             >
                 <Icon size={13} aria-hidden="true" />
-                <span className="composer-chip-label" dir="auto">{label}</span>
+                <span className="composer-chip-label" dir="auto" data-cut="name">{label}</span>
                 {/* The title names it for a screen reader. */}
                 {chipModel && !queued && <bdi dir="ltr" className="composer-chip-detail is-model" aria-hidden="true">{displayModelName(chipModel)}</bdi>}
                 {queued && (

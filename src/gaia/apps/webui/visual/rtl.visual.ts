@@ -19187,3 +19187,85 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         expect(gap, 'an answer leaves a band of empty space under it').toBe(ANSWER_GAP);
     }
 });
+
+/** The cut names matching `selector`: whether the box is cut, what ends the cut, and whether a fade is left on it. */
+const cutNames = (page: Page, selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el);
+    return {
+        mark: el.getAttribute('data-cut'),
+        cut: el.scrollWidth > el.clientWidth + 1,
+        ellipsis: style.textOverflow,
+        fade: style.animationName,
+        tail: el.nextElementSibling?.classList.contains('split-name-tail') ? el.nextElementSibling.textContent : null,
+    };
+}));
+
+const LONG_NAME = 'quarterly-business-review-recording-with-the-whole-planning-team-and-all-guests';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: a long chat title ends in "…" in the drawer and the header, and an attachment keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const title = `${LONG_NAME} notes`;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withThread(p);
+            await p.route((url) => url.pathname === '/api/sessions', (route) => (route.request().method() === 'GET'
+                ? route.fulfill({ json: { sessions: SESSIONS.map((s) => (s.id === ANSWER_SESSION ? { ...s, title } : s)), total: SESSIONS.length } })
+                : route.fallback()));
+            await p.route((url) => url.pathname === '/api/files/upload-media', (route) => route.fulfill({
+                json: { filename: 'r.mp4', original_name: `${LONG_NAME}.mp4`, url: '/api/files/uploads/r.mp4', size: 5, content_type: 'video/mp4', is_image: false },
+            }));
+        }, 'dark');
+        const header = page.locator('.task-title span');
+        await expect(header).toBeVisible();
+        expect(await cutNames(page, '.task-title span')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await page.locator('input[type="file"]').first().setInputFiles({ name: `${LONG_NAME}.mp4`, mimeType: 'video/mp4', buffer: Buffer.from('media') });
+        await expect(page.locator('.composer-attachment-state:not([role="alert"])')).toBeVisible();
+        const [attachment] = await cutNames(page, '.composer-attachment-name .split-name-head');
+        expect([attachment.mark, attachment.cut, attachment.ellipsis, attachment.fade]).toEqual(['name', true, 'ellipsis', 'none']);
+        expect(attachment.tail).toMatch(/\.mp4$/);
+        await expect(page.locator('.composer-attachment-name .split-name-tail')).toBeInViewport({ ratio: 0.99 });
+        await shot(page, `names-ellipsis/chat-title-attachment-${locale}`);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect.poll(async () => (await page.locator('.sb-row-title').first().boundingBox())?.width ?? 0).toBeGreaterThan(100);
+        expect(await cutNames(page, '.sb-row-title')).toContainEqual({ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null });
+        await shot(page, `names-ellipsis/drawer-long-title-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a file browser entry keeps its extension and a long folder name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [
+                        { name: `${LONG_NAME}.pdf`, path: `C:\\Users\\me\\Documents\\${LONG_NAME}.pdf`, type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
+                        { name: LONG_NAME, path: `C:\\Users\\me\\Documents\\${LONG_NAME}`, type: 'folder', size: 0, extension: '', modified: OLD_FILE.at },
+                    ],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        await expect(page.locator('.fb-entry-name').first()).toBeVisible();
+        const names = await cutNames(page, '.fb-entry-name .split-name-head');
+        expect(names.map((n) => [n.mark, n.cut, n.ellipsis, n.fade])).toEqual([['name', true, 'ellipsis', 'none'], ['name', true, 'ellipsis', 'none']]);
+        expect(names[0].tail).toMatch(/\.pdf$/);
+        await expect(page.locator('.fb-entry-name .split-name-tail').first()).toBeInViewport({ ratio: 0.99 });
+        await shot(page, `names-ellipsis/file-browser-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+
+    test(`390 px: a long schedule name ends in "…" (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withSchedules(p, [{ ...SCHEDULE_ROW, name: `${LONG_NAME} morning brief` }]), 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        await expect(page.locator('.schedule-card-name').first()).toBeVisible();
+        expect(await cutNames(page, '.schedule-card-name')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
+        await shot(page, `names-ellipsis/schedule-card-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
