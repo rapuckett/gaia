@@ -21,6 +21,8 @@ import {
     chatOnlyScope,
     isChatOnlyGrant,
     CODE_TOOLS,
+    callCode,
+    callCommand,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
@@ -47,6 +49,7 @@ import {
     splitCommandSummary,
     splitMailHeader,
     summarizeField,
+    takesAnyArgs,
     unlistedToolName,
 } from '@webui/utils/permissionPrompts.core';
 import {
@@ -383,9 +386,9 @@ function Written({ lines, whole, testID }: { lines: CodeLine[]; whole?: boolean;
 const writtenLines = (text: string): CodeLine[] => linesOf(countBlanks(fileText(text, true))).map((line) => ({ text: line }));
 
 /** The lines an edit changes, or the text a write saves, as they will land. */
-function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?: boolean }) {
+function ChangePreview({ tool, args, whole }: { tool: string; args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
-    const change = fileChange(args);
+    const change = fileChange(tool, args);
     if (!change) return null;
     return (
         <Stack gap="xs" testID="perm-change">
@@ -667,7 +670,7 @@ function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
 }
 
 /** Where the files go and what they hold. */
-function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
+function FilesDetails({ tool, asked, args, whole }: { tool: string; asked: AskedFiles; args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
@@ -685,7 +688,7 @@ function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<
                 asked.files.map((file, i) => <FileRow key={i} file={file} whole={whole} />)
             ) : (
                 <Lead row>
-                    <ChangePreview args={args} whole={whole} />
+                    <ChangePreview tool={tool} args={args} whole={whole} />
                 </Lead>
             )}
         </Stack>
@@ -727,11 +730,12 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const tool = prompt.tool ?? '';
     const args = prompt.toolArgs ?? {};
     const asked = askedFiles(prompt);
-    const paths = askedPaths(args);
+    const paths = tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
     const chatOnly = chatOnlyScope(offeredScope(prompt));
     // Also a connector's tool: its lasting answer is this chat's only.
     const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
+    const names = toolNames(prompt);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
     // A file list says where the files go itself, so the outside-the-folders note doesn't repeat it.
@@ -747,7 +751,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
-    const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
+    const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
     const codeNote = (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
@@ -763,13 +767,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(tool) ? splitCommandSummary(prompt.summary ?? '') : null;
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
     const { shown, coded: detailCoded } = field.key === 'query' ? { shown: visibleWith(EXACT_KEPT, detail, true), coded: unseenExact(detail) } : shownField(field.key, detail);
-    const shownDetail = countBlanks(shown);
+    // Every argument of an unknown tool is listed below, one to a line.
+    const shownDetail = names?.from === undefined && names && !field.key ? '' : countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
-    const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
+    const command = callCommand(prompt) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
-    const change = fileChange(args);
+    const change = fileChange(tool, args);
     // A request that isn't all here can only be denied.
     const cut = !!prompt.argsTruncated;
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
@@ -779,8 +784,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),
-        ...(command ? ['command'] : []),
-        ...(typeof args.code === 'string' ? ['code'] : []),
+        ...(callCode(prompt) ? ['code'] : []),
         ...(folder || tool === 'fetch_page' ? ['working_directory'] : []),
         ...(change ? (change.kind === 'edit' ? ['old_content', 'new_content'] : ['content', 'append']) : []),
         ...(automationFacts ? [...AUTOMATION_FACT_KEYS, 'alert'] : []),
@@ -789,7 +793,6 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const others = asked || exactText || calendar ? null : unshownArgs(args, known);
     const othersText = others ? shownExact(argsText(others)) : '';
     const mail = exactText ? splitMailHeader(exactText) : null;
-    const names = toolNames(prompt);
     // The summary, when it is all there is to show.
     const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
@@ -961,14 +964,15 @@ type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation
 
 /** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
 function leadPart(facts: CallFacts): LeadPart {
-    const { args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
-    if (code) return 'code';
+    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
+    // Which argument is the code is the tool's to say, so one GAIA doesn't know leads with all of them.
+    if (code && !(othersText && takesAnyArgs({ tool }))) return 'code';
     if (exactText) return mail ? 'mail' : 'exact';
     if (relayed) return 'relayed';
     if (calendar) return 'calendar';
     if (automationFacts) return 'automation';
-    if (asked || fileChange(args)) return 'change';
-    if (command) return 'detail';
+    if (asked || fileChange(tool, args)) return 'change';
+    if (command && shownDetail) return 'detail';
     if (othersText) return 'others';
     if (paths.length) return 'paths';
     if (shownDetail) return 'detail';
@@ -1064,7 +1068,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     </Lead>
                 ) : null,
             )}
-            {part('change', asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : fileChange(args) ? <ChangePreview args={args} whole={sheet} /> : null)}
+            {part('change', asked ? <FilesDetails tool={tool} asked={asked} args={args} whole={sheet} /> : fileChange(tool, args) ? <ChangePreview tool={tool} args={args} whole={sheet} /> : null)}
             {part('others', othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null)}
         </Stack>
     );
@@ -1099,7 +1103,7 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
             {asked ? <FilesCover asked={asked} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} /> : null}
             {hasArgs && !exactText ? (
                 <Disclosure
-                    title={t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                    title={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     open={showArgs}
                     maxScale={CARD_MAX_SCALE}
                     onToggle={() => setShowArgs((v) => !v)}

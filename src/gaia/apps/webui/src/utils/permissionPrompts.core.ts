@@ -564,10 +564,64 @@ export function summarize(n: GaiaNotification): string {
 export function summarizeField(n: GaiaNotification): { key: string; text: string } {
   if (mcpCall(n)) return { key: '', text: mcpCallLine(n) };
   const args = n.toolArgs ?? {};
-  // _site: the site a browser-pane read would show the model (SITE_ARG in tool_grants.py).
-  const key = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name']
-    .find((k) => typeof args[k] === 'string' && (args[k] as string).trim());
-  return key ? { key, text: args[key] as string } : { key: '', text: '' };
+  const given = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
+  const keys = MAIN_ARGS.get(n.tool ?? '') ?? (takesAnyArgs(n) ? ANY_MAIN_ARGS : []);
+  const key = keys.find(given);
+  if (!key) return { key: '', text: '' };
+  // GAIA can't tell which argument of a tool it doesn't know is what the call does.
+  const others = takesAnyArgs(n) ? Object.entries(args).filter(([k, v]) => v !== undefined && !SHOWN_APART.has(k)) : [];
+  return others.length > 1 ? { key: '', text: mcpArgsLine(Object.fromEntries(others)) } : { key, text: args[key] as string };
+}
+
+/** The argument that says what each of GAIA's own tools does: the card's main line. Its first name present is used. */
+const MAIN_ARGS: ReadonlyMap<string, readonly string[]> = new Map(
+  ([
+    [['command'], ['run_shell_command', 'bash_execute', 'wait_for_condition', 'install_cli', 'sign_in_cli']],
+    [['file_path', 'path'], [
+      'write_file', 'edit_file', 'write_python_file', 'write_markdown_file', 'edit_python_file', 'replace_function',
+      'execute_python_file', 'read_file', 'generate_diff', 'get_file_info', 'analyze_data_file', 'index_document',
+      'query_specific_file', 'summarize_document', 'dictate_document', 'transcribe_media',
+    ]],
+    [['path', 'file_path'], [
+      PATH_ACCESS_TOOL, 'file_write', 'file_edit', 'file_read', 'run_python', 'git_diff', 'git_log',
+      'transcribe_audio', 'tree', 'file_info', 'list_files', 'bookmark',
+    ]],
+    [['url'], ['open_url', 'web_fetch', 'fetch_page', 'fetch_webpage', 'download_file', 'browser_login', 'browser_wait_for_login']],
+    // _site: the site a browser-pane call would show the model (SITE_ARG in tool_grants.py).
+    [['url', '_site'], ['browser_open', 'browser_browse']],
+    [['_site'], [
+      'browser_snapshot', 'browser_find', 'browser_back', 'browser_screenshot', 'browser_logs', 'browser_click',
+      'browser_type', 'browser_upload', 'browser_press', 'browser_dialog', 'browser_eval', 'browser_batch',
+    ]],
+    [['query'], [
+      'search_web', 'web_search', 'search_documentation', 'query_documents', 'search_email', 'search_code_index',
+      'recall', 'search_past_conversations', 'search_tools', 'search_skill_hub',
+    ]],
+    [['name'], ['install_skill', 'load_skill', 'unload_skill', 'remove_skill', 'capture_skill', 'dev_server']],
+  ] as Array<[string[], string[]]>).flatMap(([args, tools]) => tools.map((tool) => [tool, args] as const)),
+);
+
+const ANY_MAIN_ARGS = ['command', 'file_path', 'path', 'url', '_site', 'query', 'name'];
+
+/** GAIA's own additions with a place of their own on the card. */
+const SHOWN_APART: ReadonlySet<string> = new Set(['_risk_note', '_exact_text']);
+
+/** Whether GAIA can't say which arguments a call's tool takes: a connector's, or one with no entry here. */
+export function takesAnyArgs(n: Pick<GaiaNotification, 'tool'>): boolean {
+  const tool = n.tool ?? '';
+  return !MAIN_ARGS.has(tool) && PLAIN_TITLES[tool] === undefined && tool !== PROJECT_TRUST_TOOL;
+}
+
+const textArg = (value: unknown): string => (typeof value === 'string' && value.trim() ? value : '');
+
+/** The command a call runs, '' for a tool that takes none. */
+export function callCommand(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>): string {
+  return takesAnyArgs(n) || MAIN_ARGS.get(n.tool ?? '')?.includes('command') ? textArg(n.toolArgs?.command) : '';
+}
+
+/** The code a call hands over, '' for a tool that takes none. */
+export function callCode(n: Pick<GaiaNotification, 'tool' | 'toolArgs'>): string {
+  return takesAnyArgs(n) || n.tool === 'run_python' ? textArg(n.toolArgs?.code) : '';
 }
 
 /** Keys naming who a call reaches: approving it sends to them, so they show before Allow. */

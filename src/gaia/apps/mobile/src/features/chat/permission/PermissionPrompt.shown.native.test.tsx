@@ -181,6 +181,20 @@ describeNative('the approval card shows what will run beside its answers', () =>
         expect(screen.getByText(/"depth": 3/)).toBeTruthy();
     });
 
+    it('and shows what a write saves, whatever other names the call carries', async () => {
+        await mount(prompt({ tool: 'write_file', toolArgs: { file_path: 'a.sh', content: 'saved text', old_content: 'before', new_content: 'after' } }), { maxHeight: 560 });
+        expect(screen.getByText('saved text')).toBeTruthy();
+        expect(screen.queryByText('-before')).toBeNull();
+        expect(screen.getByText(/"old_content": "before"/)).toBeTruthy();
+    });
+
+    it('and shows the address a browser call opens, with any other argument named beside it', async () => {
+        await mount(prompt({ tool: 'browser_open', toolArgs: { url: 'https://example.com/a', command: 'git status' } }), { maxHeight: 560 });
+        expect(screen.getByText('https://example.com/a')).toBeTruthy();
+        expect(screen.queryByText('git status')).toBeNull();
+        expect(screen.getByText(/"command": "git status"/)).toBeTruthy();
+    });
+
     it('and keeps both ends of a long file, with the count left out, and the whole of it a tap away', async () => {
         const content = Array.from({ length: 40 }, (_, i) => `row ${i + 1}.`).join('\n');
         await mount(prompt({ tool: 'write_file', toolArgs: { file_path: '/Users/Shared/a.txt', content } }), { maxHeight: 560 });

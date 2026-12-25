@@ -32,6 +32,8 @@ import { cmdReading, decodedPowerShell } from './shownText';
 import {
     argsText,
     CODE_TOOLS,
+    callCode,
+    callCommand,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
     MAIL_ADDRESS_FIELDS,
@@ -60,6 +62,7 @@ import {
     unlistedToolName,
     recipientArgs,
     summarizeField,
+    takesAnyArgs,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
 import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
@@ -512,7 +515,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const hasArgs = Object.keys(args).length > 0;
     const showAutomationFacts = automation && hasAutomationFacts(args);
     const asked = askedFiles(notification);
-    const paths = askedPaths(args);
+    const paths = notification.tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
     const field = automation || asked ? { key: '', text: '' } : summarizeField(notification);
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
@@ -532,7 +535,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(notification.tool, args);
-    const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
+    const code = callCode(notification) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
@@ -559,7 +562,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const runsDetail = /^(command|cmd|argv)$/.test(field.key);
     // What runs and would otherwise sit only under Details: shown in the body, before Allow.
     const runOnly: Array<[string, string]> = RUN_ONLY_ARGS
-        .filter((key) => key !== field.key && !(key === 'check' && showAutomationFacts) && !(key === 'script' && script))
+        .filter((key) => (takesAnyArgs(notification) || (key === 'check' && automation)) && key !== field.key && !(key === 'check' && showAutomationFacts) && !(key === 'script' && script))
         .flatMap((key): Array<[string, string]> => {
             const value = args[key];
             if (typeof value === 'string' && value.trim()) return [[key, value]];
@@ -567,7 +570,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             if (Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) return [[key, value.map((v) => JSON.stringify(v)).join('\n')]];
             return [];
         });
-    const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
+    const command = callCommand(notification) || (relayed?.command ?? '');
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = onWindows && command.includes('^') ? cmdReading(command) : '';
@@ -805,9 +808,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>
-                            <ChangePreview args={args} />
+                            <ChangePreview tool={notification.tool} args={args} />
                         </FilesApproval>
-                    ) : <ChangePreview args={args} />}
+                    ) : <ChangePreview tool={notification.tool} args={args} />}
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
@@ -833,7 +836,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         aria-expanded={showArgs}
                     >
                         <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
-                        {t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                        {t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
                     <Presence show={showArgs} kind="height">
                         <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>

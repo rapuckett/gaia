@@ -58,6 +58,22 @@ describe('write and edit prompts', () => {
         expect(diff.querySelector('.render-diff__line--removed')).toBeNull();
     });
 
+    it('shows what a write saves, whatever other names the call carries', () => {
+        show('write_file', { file_path: 'a.sh', content: 'saved text', old_content: 'before', new_content: 'after' });
+
+        expect(screen.getByText('What will be saved')).toBeInTheDocument();
+        expect(screen.getByTestId('perm-write-preview').textContent).toBe('saved text');
+        expect(screen.queryByTestId('perm-edit-diff')).toBeNull();
+    });
+
+    it("shows a connector call's arguments, never a file preview", () => {
+        show('mcp_files_save', { path: 'a.sh', old_content: 'before', new_content: 'after', content: 'saved text' });
+
+        expect(screen.queryByTestId('perm-edit-diff')).toBeNull();
+        expect(screen.queryByTestId('perm-write-preview')).toBeNull();
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('path: a.sh · old_content: before · new_content: after · content: saved text');
+    });
+
     it('keeps the raw arguments behind a secondary toggle', () => {
         show('write_file', { file_path: 'a.md', content: 'hi\nthere' });
 
