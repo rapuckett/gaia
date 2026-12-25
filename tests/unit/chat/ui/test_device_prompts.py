@@ -229,7 +229,7 @@ def _stub_admin_steps(monkeypatch, step):
     """Make every elevated step run ``step(before_prompt)``; nothing real runs."""
     from gaia.llm import gpu_memory, npu_linux
     from gaia.ui.routers import setup as setup_router
-    from tests.unit.test_npu_linux import _full_plan
+    from tests.unit.setup_plan_helpers import full_setup_plan
 
     def gpu(*args):
         step(args[-1])
@@ -238,7 +238,7 @@ def _stub_admin_steps(monkeypatch, step):
     monkeypatch.setattr(gpu_memory, "apply", gpu)
     monkeypatch.setattr(gpu_memory, "revert", gpu)
     monkeypatch.setattr(npu_linux, "apply_memlock_fix", lambda before: step(before))
-    monkeypatch.setattr(setup_router, "build_plan", _full_plan)
+    monkeypatch.setattr(setup_router, "build_plan", full_setup_plan)
 
 
 @pytest.mark.parametrize("url,body,action,kind", ADMIN_STEPS)

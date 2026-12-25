@@ -23,6 +23,7 @@ import { UpdateIndicator } from './components/UpdateIndicator';
 import { DownloadChip } from './components/setup/DownloadChip';
 import { UndoBar } from './components/UndoBar';
 import { NotificationCenter } from './components/NotificationCenter';
+import { NotificationPopover } from './components/NotificationPopover';
 import { FlagshipAgentNotice } from './components/FlagshipAgentNotice';
 import { FeaturesChangedNotice, HarnessNotice } from './components/HarnessNotice';
 import { WhatsNew } from './components/WhatsNew';
@@ -32,8 +33,11 @@ import { browserPaneApi, useBrowserPaneStore } from './stores/browserPaneStore';
 import { useChatStore } from './stores/chatStore';
 import { useUiAuthStore } from './stores/uiAuthStore';
 import { useModelStore } from './stores/modelStore';
+import { isolate } from './i18n/registry';
 import { restoreFailedText } from './utils/restoreNotice';
 import { InToastDock } from './components/ToastDock';
+import { lostModelText } from './utils/lostModel';
+import { LostModelActions } from './components/LostModelActions';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
 import { useScheduleStore } from './stores/scheduleStore';
@@ -180,6 +184,8 @@ function App() {
     const settingsSection = useChatStore((s) => s.settingsSection);
     const syncSystemTheme = useChatStore((s) => s.syncSystemTheme);
     const restoreNotice = useModelStore((s) => s.restoreNotice);
+    const retiredMove = useModelStore((s) => s.retiredMove);
+    const dismissRetiredMove = useModelStore((s) => s.dismissRetiredMove);
     const dismissRestoreNotice = useModelStore((s) => s.dismissRestoreNotice);
     useAnnounce(restoreNotice?.ok ? t('model.restore.done') : null);
     const showNotificationPanel = useNotificationStore((s) => s.showPanel);
@@ -477,6 +483,8 @@ function App() {
     refreshStatus.current = checkSystemStatus;
 
     useEffect(() => runWhileVisible(statusPoller.start), [statusPoller]);
+    // A window loaded hidden still has to learn GAIA is up, or its queued messages wait until someone looks.
+    useEffect(() => { void checkSystemStatus(); }, [checkSystemStatus]);
     // The desktop app restarts a crashed backend on a new port; re-check once it's back.
     useEffect(() => followBackendLifecycle(() => {
         void checkSystemStatus();
@@ -1121,13 +1129,34 @@ function App() {
                 {restoreNotice?.ok && (
                     <InToastDock><div className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
                 )}
-                <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
-                {restoreNotice && !restoreNotice.ok ? (
-                    <div className="app-notice is-warning" role="status">
-                        <span>{restoreFailedText(t, restoreNotice)}</span>
-                        <button type="button" className="link-btn" onClick={() => { dismissRestoreNotice(); openSettings('model'); }}>
+                <Presence show={!!retiredMove} kind="height">
+                {retiredMove ? (
+                    <div className="app-notice" role="status">
+                        <span>{t('model.retired.moved', { from: isolate(retiredMove.from, 'ltr'), to: isolate(retiredMove.to, 'ltr') })}</span>
+                        <button type="button" className="link-btn" onClick={() => { dismissRetiredMove(); openSettings('model'); }}>
                             {t('model.restore.pick')}
                         </button>
+                        <button type="button" className="app-notice-close" onClick={dismissRetiredMove} aria-label={t('banner.dismiss')}>
+                            <X size={14} />
+                        </button>
+                    </div>
+                ) : null}
+                </Presence>
+                <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
+                {restoreNotice && !restoreNotice.ok ? (
+                    <div className="app-notice is-warning is-dismissible" role="status">
+                        <div className="app-notice-body">
+                            <span>{restoreNotice.lost ? lostModelText(t, restoreNotice.lost) : restoreFailedText(t, restoreNotice)}</span>
+                            <div className="app-notice-actions">
+                                {restoreNotice.lost ? (
+                                    <LostModelActions lost={restoreNotice.lost} className="link-btn" onUse={dismissRestoreNotice} onPick={() => openSettings('model')} />
+                                ) : (
+                                    <button type="button" className="link-btn" onClick={() => { dismissRestoreNotice(); openSettings('model'); }}>
+                                        {t('model.restore.pick')}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                         <button type="button" className="app-notice-close" onClick={dismissRestoreNotice} aria-label={t('banner.dismiss')}>
                             <X size={14} />
                         </button>
@@ -1149,9 +1178,11 @@ function App() {
             <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
             <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
             <Presence show={showFileBrowser} className="presence--exit-only" z={100}><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
-            <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
-                <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
-            </Presence>
+            <NotificationPopover open={showNotificationPanel}>
+                <Presence show={showNotificationPanel} kind="slideUp">
+                    <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
+                </Presence>
+            </NotificationPopover>
             <Presence show={showMobileAccess} className="presence--exit-only">
                 <Suspense fallback={null}>
                     <MobileAccessModal
