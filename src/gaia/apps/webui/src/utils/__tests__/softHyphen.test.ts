@@ -1,9 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fold, searchSettings } from '../../components/settings/settingsSearch';
 import { de } from '../../i18n/locales/de';
+import { copyText } from '../clipboard';
+import { showBanner } from '../alertUser';
 import { copyWithoutSoftHyphens, stripSoftHyphens } from '../softHyphen';
 
 const SHY = '\u00AD';
@@ -47,5 +49,28 @@ describe('soft hyphens in German labels', () => {
             for (const placeholder of value.matchAll(/\{[^}]*\}/g)) expect(placeholder[0], key).not.toContain(SHY);
             expect(value, key).not.toMatch(/\u00AD(?![A-Za-zÄÖÜäöüß])|(?<![A-Za-zÄÖÜäöüß])\u00AD/);
         }
+    });
+});
+
+describe('exits that leave the app carry no soft hyphens', () => {
+    it('copyText puts the plain word on the clipboard', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        await copyText(`Be${SHY}rech${SHY}ti${SHY}gun${SHY}gen`);
+        expect(writeText).toHaveBeenCalledWith('Berechtigungen');
+    });
+
+    it('a browser notification shows the plain title and body', () => {
+        const shown = vi.fn();
+        class FakeNotification {
+            static permission = 'granted';
+            onclick: (() => void) | null = null;
+            constructor(title: string, options: { body: string }) { shown(title, options.body); }
+        }
+        vi.stubGlobal('Notification', FakeNotification);
+        (window as { gaiaAPI?: unknown }).gaiaAPI = undefined;
+        showBanner(null, `Be${SHY}nach${SHY}rich${SHY}ti${SHY}gun${SHY}gen`, `Au${SHY}to${SHY}ma${SHY}ti${SHY}sie${SHY}run${SHY}gen`);
+        expect(shown).toHaveBeenCalledWith('Benachrichtigungen', 'Automatisierungen');
+        vi.unstubAllGlobals();
     });
 });

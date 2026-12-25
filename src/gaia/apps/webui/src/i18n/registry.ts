@@ -130,6 +130,21 @@ export function setVariantPrefix(prefix: string | null): void {
     variantPrefix = prefix;
 }
 
+let softHyphens = true;
+let drawing = false;
+
+/** German labels carry soft hyphens for line breaks; the phone turns them off so spoken, copied and shared text stays plain. */
+export function setSoftHyphens(on: boolean): void {
+    softHyphens = on;
+}
+
+/** `read` with soft hyphens kept even where they are off: for text that is only drawn. */
+export function withSoftHyphens<T>(read: () => T): T {
+    const was = drawing;
+    drawing = true;
+    try { return read(); } finally { drawing = was; }
+}
+
 /**
  * A key built at run time (often from backend data) can name no message. Tests fail on it;
  * a running app logs it and shows the English, else the key, so one bad key can't take a page down.
@@ -147,7 +162,8 @@ function messageText(locale: Locale, key: MessageKey): string {
     const own = locale.messages as Readonly<Record<string, string | undefined>>;
     const variant = variantPrefix === null ? undefined : own[variantPrefix + key];
     // A key a locale hasn't translated yet reads in English, for that key only.
-    return variant ?? own[key] ?? en.messages[key] ?? missingMessage(locale, key);
+    const text = variant ?? own[key] ?? en.messages[key] ?? missingMessage(locale, key);
+    return softHyphens || drawing ? text : text.replace(/\u00AD/g, '');
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
@@ -183,6 +199,11 @@ function fill(locale: Locale, key: MessageKey, params: Params | undefined, isola
  * Each half is a bidi isolate: unwrapped, an RTL paragraph pulls the English's
  * brackets and final punctuation to the wrong end ("Good) (?evening").
  */
+/** `translate` with its soft hyphens, for drawing only; never for speech, search, copy or sharing. */
+export function translateDraw(code: string, key: MessageKey, params?: Params): string {
+    return withSoftHyphens(() => translate(code, key, params));
+}
+
 export function translate(code: string, key: MessageKey, params?: Params): string {
     return compose(code, (say) => say(key, params));
 }

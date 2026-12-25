@@ -5,8 +5,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, View, type ScrollView } from 'react-native';
 
-import type { MessageKey } from '@webui/i18n/registry';
-import { stripSoftHyphens } from '@webui/utils/softHyphen';
+import { translateDraw, type MessageKey } from '@webui/i18n/registry';
 
 import { LeaveDemoRow } from '@/features/demo/LeaveDemoRow';
 import { leaveSettings } from '@/features/nav/settingsReturn';
@@ -152,8 +151,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                         <ListRow
                             key={`${hit.section}:${hit.label}`}
                             testID={`settings-hit-${hit.label}`}
-                            title={t(hit.label, hit.params)}
-                            accessibilityLabel={hit.setting ? undefined : stripSoftHyphens(t(hit.label, hit.params))}
+                            title={translateDraw(t.locale, hit.label, hit.params)}
+                            accessibilityLabel={hit.setting ? undefined : t(hit.label, hit.params)}
                             titleMaxScale={TITLE_MAX_FONT_SCALE}
                             subtitle={hit.setting ? hitPath(hit, t.bare) : undefined}
                             trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
@@ -180,8 +179,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                             >
                                 <ListRow
                                     testID={`settings-section-${id}`}
-                                    title={t(titleKey)}
-                                    accessibilityLabel={stripSoftHyphens(t(titleKey))}
+                                    title={translateDraw(t.locale, titleKey)}
+                                    accessibilityLabel={t(titleKey)}
                                     titleMaxScale={TITLE_MAX_FONT_SCALE}
                                     leading={<Icon icon={icon} tone="secondary" />}
                                     trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}

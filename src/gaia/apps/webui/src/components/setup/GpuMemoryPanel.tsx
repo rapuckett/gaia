@@ -13,6 +13,7 @@ import { SetupFooter } from './SetupFooter';
 import { formatBinarySize, formatMemorySize } from './format';
 import { copyableCommand, gpuGbAtSetting, osName, restartLine, splitFigures } from './gpuMemory';
 import { Presence } from '../motion';
+import { stripSoftHyphens } from '../../utils/softHyphen';
 
 export { copyableCommand, gpuGbAtSetting, restartLine };
 
@@ -254,7 +255,7 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
 
     const copy = async (text: string) => {
         try {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(stripSoftHyphens(text));
             setCopied(text);
         } catch (err) {
             setOutcome({ kind: 'error', message: t('gpu.copyFailed', { reason: errorMessage(err) }) });

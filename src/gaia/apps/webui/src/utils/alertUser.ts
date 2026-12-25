@@ -7,9 +7,12 @@ import { useChatStore } from '../stores/chatStore';
 import { useNotificationStore, type AlertSettings } from '../stores/notificationStore';
 import { playChime } from './chatAlerts';
 import { log } from './logger';
+import { stripSoftHyphens } from './softHyphen';
 
 /** `sessionId` null: a click opens the notifications. */
-export function showBanner(sessionId: string | null, title: string, body: string): void {
+export function showBanner(sessionId: string | null, shownTitle: string, shownBody: string): void {
+    const title = stripSoftHyphens(shownTitle);
+    const body = stripSoftHyphens(shownBody);
     const electron = window.gaiaAPI;
     if (electron) {
         electron.notification.show({ title, body, ...(sessionId ? { sessionId } : {}) })

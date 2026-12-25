@@ -9,6 +9,7 @@ import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/registry';
 import type { StartCard } from '../types';
 import { TRY_EXAMPLE_KEYS, pickStarters } from './tryChips.core';
+import { stripSoftHyphens } from '../utils/softHyphen';
 
 export { CARDS_SHOWN, STARTERS_SHOWN } from './tryChips.core';
 
@@ -66,7 +67,7 @@ export function TryChips({ cards = [], onPick, disabled, pending = false }: TryC
                         className="try-chip"
                         title={`${note}\n${prompt}`}
                         aria-label={`${title}: ${prompt}`}
-                        onClick={() => onPick(rawPrompt)}
+                        onClick={() => onPick(stripSoftHyphens(rawPrompt))}
                         disabled={disabled}
                     >
                         <Icon size={14} aria-hidden="true" />
@@ -85,7 +86,7 @@ export function TryChips({ cards = [], onPick, disabled, pending = false }: TryC
                         className="try-chip"
                         title={prompt}
                         aria-label={`${label}: ${prompt}`}
-                        onClick={() => onPick(prompt)}
+                        onClick={() => onPick(stripSoftHyphens(prompt))}
                         disabled={disabled}
                     >
                         <Icon size={14} aria-hidden="true" />
