@@ -124,6 +124,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/chat/sendToOpenChat.ts': ['open', 'the mounted chat, let go with it'],
     'features/cloud-consent/guard.ts': ['batches batchCount callCount', "the PC client's own; the demo client has no guard"],
     'features/composer/composerQueue.ts': ['checking restoring unsettledSince', 'end with their call, which writes nothing on the other side; forgetUnsettled, both ways'],
+    'features/composer/keepKeyboard.ts': ['typingIn', 'the id of the chat the cursor moves to, used once and only by that chat'],
     'features/connectors/browserSignIn.ts': ['slots', 'a sign-in ends with its screen; the demo starts none'],
     'features/demo/appState.ts': ['putBack', 'the demo itself'],
     'features/devices/changeText.ts': ['warned', 'which console warnings were given'],

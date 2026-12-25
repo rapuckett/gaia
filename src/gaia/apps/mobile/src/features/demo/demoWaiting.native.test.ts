@@ -71,7 +71,7 @@ describe('messages that wait for a PC', () => {
         const inDemo = () => {
             useComposerQueueStore.setState({ byChat: { 'demo-garden': [queued(2, 'demo question')], [NEW_CHAT]: [queued(3, 'demo first')] }, drafts: { [NEW_CHAT]: 'demo draft' } });
             useNewChatSwitches.setState({ private: true, internet: false, mode: 'full_access' });
-            noteUndecided('demo-garden', 'demo undecided', null);
+            noteUndecided('demo-garden', { text: 'demo undecided', known: null, at: new Date().toISOString() });
         };
         inDemo();
         await settle();
@@ -228,18 +228,25 @@ describe('a message on its way to the PC when the demo starts', () => {
         return again;
     }
 
+    // When the PC saved the copy, against when this phone sent it.
+    const copy = (savedAfterMs: number) => ({ ...SAVED, created_at: new Date(Date.now() + savedAfterMs).toISOString() });
+    const HOUR = 3_600_000;
+
     it.each([
-        ['is recognized as sent when the chat holds it', [HELLO], [HELLO, SAVED], []],
-        ['is shown once as Not sent when the chat does not hold it', [HELLO], [HELLO], [[TEXT, 'failed', undefined]]],
-        ['is shown once as Not sent, with why, when that cannot be told', null, [HELLO, SAVED], [[TEXT, 'failed', 'queue.errorSameText']]],
-    ])('%s, and never goes out again', async (_name, read, afterwards, shown) => {
+        ['is recognized as sent when the chat, read just before, holds it', [HELLO], 0, () => [HELLO, SAVED], []],
+        ['is recognized by when the PC saved it when the chat was last read long before', [HELLO], HOUR, () => [HELLO, copy(0)], []],
+        ['is shown once as Not sent, with why, when the same text was saved at another time', [HELLO], HOUR, () => [HELLO, copy(-HOUR / 2)], [[TEXT, 'failed', 'queue.errorSameText']]],
+        ['is shown once as Not sent when the chat does not hold it', [HELLO], 0, () => [HELLO], [[TEXT, 'failed', undefined]]],
+        ['is shown once as Not sent, with why, when the chat was never read', null, 0, () => [HELLO, SAVED], [[TEXT, 'failed', 'queue.errorSameText']]],
+    ])('%s, and never goes out again', async (_name, read, readAgo, savedNow, shown) => {
         useConnectionStore.setState({ connection: PC });
         const stop = keepUnsent();
         await settle();
         const client = createFakeClient();
         const deps = { client, queryClient: new QueryClient() };
         const key = queryKeys.messages('chat');
-        if (read) deps.queryClient.setQueryData(key, { messages: read, total: read.length });
+        if (read) deps.queryClient.setQueryData(key, { messages: read, total: read.length }, { updatedAt: Date.now() - readAgo });
+        const sentAt = Date.now();
         let accept!: () => void;
         const accepted = new Promise<void>((resolve) => (accept = resolve));
         const send = jest.spyOn(client, 'sendMessage').mockImplementation(async function* () {
@@ -261,8 +268,11 @@ describe('a message on its way to the PC when the demo starts', () => {
         const stopAgain = await throughTheDemo(stop, accept);
 
         expect(texts()).toEqual([]);
-        expect(useUndecidedStore.getState().byChat.chat).toHaveLength(1);
+        const kept = useUndecidedStore.getState().byChat.chat!;
+        expect(kept).toEqual([{ id: expect.any(Number), text: TEXT, known: read && [HELLO.id], fresh: !!read && !readAgo, at: expect.any(String) }]);
+        expect(Math.abs(Date.parse(kept[0]!.at) - sentAt)).toBeLessThan(5_000);
         await flush();
+        const afterwards = savedNow();
         const later = new QueryClient();
         resumeUndecided({ client, queryClient: later }, 'chat', (t, e, from) => queueUnsent('chat', t, e, from));
         await later.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: afterwards, total: afterwards.length }) });

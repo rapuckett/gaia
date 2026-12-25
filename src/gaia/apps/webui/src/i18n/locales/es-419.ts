@@ -7066,6 +7066,7 @@ const messages: Messages = {
     'mobileApp.skills.shareLink': 'Compartir el enlace',
     'mobileApp.skills.trustBody': 'Las habilidades de un enlace las escribió otra persona. Las instrucciones de una habilidad guían lo que GAIA hace con tus archivos, shell y cuentas, y una habilidad que incluye código lo ejecuta en tu PC. GAIA audita cada habilidad y rechaza lo que la auditoría bloquea, pero una auditoría no es una garantía. Lee primero lo que hacen.',
     'mobileApp.spend.limitInvalid': 'Escribe un monto mayor que cero, como 20.',
+    'mobileApp.banner.notSentIn': 'No se envió un mensaje en \u2068{chat}\u2069.',
     'mobileApp.banner.openChat': 'Abrir chat',
     'mobileApp.settings.languageSwitch.androidBody': 'Toca Cerrar y abre GAIA de nuevo. Se inicia en {language}.',
     'mobileApp.settings.languageSwitch.androidTitle': 'Cierra GAIA para terminar el cambio a {language}',

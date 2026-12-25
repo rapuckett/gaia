@@ -6885,6 +6885,7 @@ const messages: Messages = {
     'mobileApp.skills.shareLink': 'مشاركة الرابط',
     'mobileApp.skills.trustBody': 'المهارات القادمة من رابط كتبها شخص آخر. تحدد تعليمات المهارة ما يفعله GAIA بملفاتك وطرفيتك وحساباتك، والمهارة التي تأتي مع شيفرة برمجية تعمل على الكمبيوتر لديك. يفحص GAIA كل مهارة ويرفض ما يحظره الفحص، لكن الفحص ليس ضمانًا. اقرأ ما تفعله أولًا.',
     'mobileApp.spend.limitInvalid': 'أدخل مبلغًا أكبر من صفر، مثل 20.',
+    'mobileApp.banner.notSentIn': 'لم تُرسل رسالة في \u2068{chat}\u2069.',
     'mobileApp.banner.openChat': 'افتح المحادثة',
     'mobileApp.settings.languageSwitch.androidBody': 'اضغط «إغلاق»، ثم افتح GAIA مرة أخرى. سيبدأ باللغة {language}.',
     'mobileApp.settings.languageSwitch.androidTitle': 'أغلق GAIA لإكمال التبديل إلى {language}',

@@ -14,7 +14,7 @@ export interface ChatAlertBanner {
     event: ChatAlertEvent | 'notSent';
     tone: NoticeTone;
     title: string;
-    message: string;
+    message?: string;
 }
 
 interface ChatAlertBannerState {

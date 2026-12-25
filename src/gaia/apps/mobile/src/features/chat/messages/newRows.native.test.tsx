@@ -68,6 +68,31 @@ describeNative('empty chat', () => {
     });
 });
 
+describeNative('a transcript longer than its room', () => {
+    it('fades out under the header while older messages are above, and not at the first one', async () => {
+        const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <MessageListView messages={[row]} idle />
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        const list = screen.getByTestId('transcript');
+        const fade = () => screen.queryByTestId('transcript-fade');
+        await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 500 } } });
+        await fireEvent(list, 'contentSizeChange', 390, 400);
+        expect(fade()).toBeNull();
+        await fireEvent(list, 'contentSizeChange', 390, 900);
+        expect(fade()).toBeTruthy();
+        const scrollTo = (y: number) => fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 500 } } });
+        await scrollTo(400);
+        expect(fade()).toBeNull();
+        await scrollTo(200);
+        expect(fade()).toBeTruthy();
+    });
+});
+
 describeNative('skill mention', () => {
     it('reads as a button with a hint naming what it opens', async () => {
         const message: Message = { id: 3, session_id: 's', role: 'user', content: 'Please run /summarize now', created_at: '2026-12-02T10:00:00Z', rag_sources: null };

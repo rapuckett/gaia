@@ -106,6 +106,10 @@ interface UnsureSend {
     readonly before: ChatTurn;
     /** The saved messages from before this send; null when none had been read. */
     readonly known: Set<number> | null;
+    /** `known` was read just before this send. */
+    readonly fresh?: boolean;
+    /** When it was sent; the same as its record's. */
+    readonly at: string;
     shownId?: number;
     /** The question it asks again; see `SendTurnOptions`. */
     readonly replaceFrom?: number;
@@ -161,6 +165,13 @@ const awaitingReply = new Map<string, () => void>();
 /** Sends whose run ended unacknowledged, waiting for a transcript read. */
 const watches = new Map<string, Set<Watch>>();
 
+/** Past this age the last read may miss a message sent from the PC since. */
+const FRESH_READ_MS = 5_000;
+/** The PC's clock may run behind the phone's, so its copy can seem older than the send. */
+const SAVED_BEFORE_SEND_MS = 60_000;
+/** A slow line, or a PC clock that runs ahead, makes its copy seem this much newer. */
+const SAVED_AFTER_SEND_MS = 120_000;
+
 /** Re-reads for a saved reply missing from the transcript, after each of these waits. */
 const REPLY_REREAD_DELAYS_MS = [250, 500, 1000, 2000];
 
@@ -185,10 +196,22 @@ function finishRun(sessionId: string): void {
     if (run.unsure) watchUnsure(sessionId, run.unsure);
 }
 
-/** GAIA's copy of the message. `certain` is false when the chat had never been read, so the same text may be an older message. */
-export function findSaved({ known, text }: { known: ReadonlySet<number> | null; text: string }, messages: readonly Message[]): { id: number; certain: boolean } | null {
+/** Whether the PC saved the message around the time this phone sent it. A time that can't be read says no. */
+function savedAroundSend(savedAt: string, sentAt: string): boolean {
+    const after = Date.parse(savedAt) - Date.parse(sentAt);
+    return after >= -SAVED_BEFORE_SEND_MS && after <= SAVED_AFTER_SEND_MS;
+}
+
+/** GAIA's copy of the message. `certain` is false when neither a fresh read nor its saved time tells it from the same text sent from the PC. */
+export function findSaved({ known, fresh = false, at, text }: { known: ReadonlySet<number> | null; fresh?: boolean; at: string; text: string }, messages: readonly Message[]): { id: number; certain: boolean } | null {
     const copy = messages.find((m) => m.id > 0 && !m.automation && m.role === 'user' && m.content.trim() === text && !known?.has(m.id));
-    return copy ? { id: copy.id, certain: known !== null } : null;
+    return copy ? { id: copy.id, certain: known !== null && (fresh || savedAroundSend(copy.created_at, at)) } : null;
+}
+
+/** Changes this phone's copy of the chat. It is no read of it, so the time of the last one stays. */
+function editShown(queryClient: QueryClient, sessionId: string, change: (list: MessageList) => MessageList): void {
+    const key = queryKeys.messages(sessionId);
+    queryClient.setQueryData<MessageList>(key, (list) => list && change(list), { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt });
 }
 
 /** GAIA doesn't have the message, or can't be shown to: its on-screen copy gives way to the kept one, with `reason` when given. */
@@ -196,9 +219,7 @@ function giveBack(sessionId: string, sent: UnsureSend, reason?: GaiaError): void
     const { deps, error, shownId } = sent;
     const key = queryKeys.messages(sessionId);
     if (deps.queryClient.getQueryData<MessageList>(key)?.messages.some((m) => m.id === shownId)) {
-        deps.queryClient.setQueryData<MessageList>(key, (list) =>
-            list && { messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 },
-        );
+        editShown(deps.queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 }));
     }
     const turn = readTurn(sessionId);
     // The kept row says why, so the chat drops this send's own error.
@@ -377,22 +398,20 @@ async function showSentMessage(queryClient: QueryClient, sessionId: string, cont
     if (!queryClient.getQueryData<MessageList>(key)) return undefined;
     // A read already in flight would land on top of it.
     await queryClient.cancelQueries({ queryKey: key });
-    queryClient.setQueryData<MessageList>(key, (list) =>
-        list && {
-            messages: [
-                ...list.messages,
-                {
-                    id,
-                    session_id: sessionId,
-                    role: 'user',
-                    content,
-                    created_at: new Date().toISOString(),
-                    rag_sources: null,
-                },
-            ],
-            total: list.total + 1,
-        },
-    );
+    editShown(queryClient, sessionId, (list) => ({
+        messages: [
+            ...list.messages,
+            {
+                id,
+                session_id: sessionId,
+                role: 'user',
+                content,
+                created_at: new Date().toISOString(),
+                rag_sources: null,
+            },
+        ],
+        total: list.total + 1,
+    }));
     return id;
 }
 
@@ -405,9 +424,7 @@ async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId
     if (!queryClient.getQueryData<MessageList>(key)) return [];
     await queryClient.cancelQueries({ queryKey: key });
     const aside = (queryClient.getQueryData<MessageList>(key)?.messages ?? []).filter((m) => m.id >= fromId);
-    queryClient.setQueryData<MessageList>(key, (list) =>
-        list && { messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length },
-    );
+    editShown(queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length }));
     return aside;
 }
 
@@ -451,9 +468,7 @@ function putBackUnlessRead(sessionId: string, { queryClient, rows, text }: Aside
 function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: Pick<QueuedSend, 'before' | 'shownId'>): void {
     const { shownId } = queued;
     if (shownId !== undefined) {
-        deps.queryClient.setQueryData<MessageList>(queryKeys.messages(sessionId), (list) =>
-            list && { messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 },
-        );
+        editShown(deps.queryClient, sessionId, (list) => ({ messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 }));
     }
     writeTurn(sessionId, queued.before);
 }
@@ -650,19 +665,22 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     const keep = options.keep && onThisSide(options.keep);
     const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
     const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : options.newChat ? [] : null;
-    const recordId = keep && noteUndecided(sessionId, message, known, options.replaceFrom);
+    const readAt = deps.queryClient.getQueryState(queryKeys.messages(sessionId))?.dataUpdatedAt ?? 0;
+    const fresh = list ? Date.now() - readAt <= FRESH_READ_MS : !!options.newChat;
+    const at = new Date().toISOString();
+    const recordId = keep && noteUndecided(sessionId, { text: message, known, fresh, at, ...(options.replaceFrom !== undefined && { replaceFrom: options.replaceFrom }) });
     const run: Run = {
         ...newRun('send'),
         preparing: true,
         declined: onDeclined ? { before: readTurn(sessionId), tell: () => onDeclined(message) } : undefined,
         tap: options.tap,
         queued: onQueuedOutcome ? { before: readTurn(sessionId), settle: onQueuedOutcome, waitWhenUndecided: options.waitWhenUndecided } : undefined,
-        unsure: keep && recordId ? { deps, text: message, keep, before: readTurn(sessionId), known: known && new Set(known), recordId, replaceFrom: options.replaceFrom } : undefined,
+        unsure: keep && recordId ? { deps, text: message, keep, before: readTurn(sessionId), known: known && new Set(known), fresh, at, recordId, replaceFrom: options.replaceFrom } : undefined,
     };
     const { unsure } = run;
     runs.set(sessionId, run);
     stopAwaitingReply(sessionId);
-    writeTurn(sessionId, beginTurn());
+    writeTurn(sessionId, beginTurn(known ? { text: message, after: Math.max(0, ...known) } : undefined));
     void (async () => {
         const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
         if (aside.length) {
@@ -835,8 +853,8 @@ export function resumeUndecided(deps: ChatStreamDeps, sessionId: string, keep: K
     const followed = new Set([runs.get(sessionId)?.unsure, ...[...(watches.get(sessionId) ?? [])].map((w) => w.sent)].map((s) => s?.recordId));
     const left = undecidedOf(sessionId).filter((s) => !followed.has(s.id));
     if (!left.length) return;
-    for (const { id, text, known, replaceFrom } of left) {
-        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), shownId: id, recordId: id, replaceFrom });
+    for (const { id, text, known, fresh, at, replaceFrom } of left) {
+        watchUnsure(sessionId, { deps, text, keep, before: IDLE_TURN, known: known && new Set(known), fresh, at, shownId: id, recordId: id, replaceFrom });
     }
     void deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false });
 }
