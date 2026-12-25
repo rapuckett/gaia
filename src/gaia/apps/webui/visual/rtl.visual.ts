@@ -19700,7 +19700,7 @@ for (const locale of ['en', 'ar']) {
                 label: 'DeepSeek-V4.1-Flash · AMD LLM Gateway', remote: true, is_default: false, restore: { status: 'none', message: null },
             } })));
         const name = page.locator('.sb-location-name');
-        await expect(name).toHaveText('DeepSeek-\u2060V4.1-Flash');
+        await expect(name).toHaveText('DeepSeek-V4.1-Flash'.replace(/-/g, '-\u2060'));
         const cut = await name.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
         expect(cut, 'the model name is cut off').toBe(false);
         await expect(page.locator('.sb-location')).toHaveAttribute('title', /amd\.DeepSeek-V4\.1-Flash/);
@@ -19748,6 +19748,7 @@ for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const
             const box = el.getBoundingClientRect();
             // Each visible line's text, read character by character.
             const lines: string[] = [];
+            const widths: number[] = [];
             let top = -1;
             const node = el.firstChild as Text;
             for (let i = 0; i < node.length; i++) {
@@ -19755,12 +19756,14 @@ for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const
                 range.setEnd(node, i + 1);
                 const r = range.getClientRects()[0];
                 if (!r || r.width === 0) continue;
-                if (Math.abs(r.top - top) > 4) { lines.push(''); top = r.top; }
+                if (Math.abs(r.top - top) > 4) { lines.push(''); widths.push(0); top = r.top; }
                 lines[lines.length - 1] += node.data[i];
+                widths[widths.length - 1] += r.width;
             }
             range.selectNodeContents(el);
             return {
-                hyphenBreaks: lines.slice(0, -1).filter((l) => l.endsWith('-')),
+                // A line that ends at a hyphen but stops well short of the edge broke there by choice.
+                hyphenBreaks: lines.slice(0, -1).filter((l, i) => l.endsWith('-') && widths[i] < box.width - 16),
                 clamp: s.getPropertyValue('-webkit-line-clamp'), dir: s.direction, cutOff: el.scrollHeight > el.clientHeight + 1,
                 startGap: document.documentElement.dir === 'rtl' ? box.right - text.right : text.left - box.left,
                 endGap: document.documentElement.dir === 'rtl' ? text.left - box.left : box.right - text.right,
