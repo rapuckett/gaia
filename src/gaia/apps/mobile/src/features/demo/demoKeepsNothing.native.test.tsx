@@ -397,6 +397,20 @@ describe('said in the demo', () => {
     });
 });
 
+it('drops a half-filled form left open on leaving', async () => {
+    const left = await afterDemo(pageOf('schedules'), {
+        during: async () => {
+            await settle();
+            await fireEvent.press(screen.getAllByRole('button', { name: translator('en')('schedules.new') })[0]!);
+            await settle();
+            await fireEvent.changeText(screen.getByTestId('schedule-form-name'), TYPED);
+            await fireEvent.changeText(screen.getByTestId('schedule-form-prompt'), TYPED);
+            expect(sheetDrafts.get('schedule:new:prompt')).toBe(TYPED);
+        },
+    });
+    expect(left).toEqual(NOTHING);
+});
+
 it('can be left with a sheet still open over its data', async () => {
     const left = await afterDemo(pageOf('chat/[id]', GARDEN), {
         during: async () => {
