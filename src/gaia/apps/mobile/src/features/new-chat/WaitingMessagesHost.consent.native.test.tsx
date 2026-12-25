@@ -6,7 +6,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 
-import type { Session } from '@/api/client.types';
+import type { ActiveModel, Session } from '@/api/client.types';
 import type { FakeGaiaClient } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
 import { ChatScreen } from '@/features/chat/ChatScreen';
@@ -80,7 +80,7 @@ function App() {
 }
 
 /** A PC whose chat turns go over the phone's real HTTP client; `net` is every one of them that left the phone. */
-async function start({ up = false, places = {} as Record<string, object>, pcId = 'pc-a' } = {}) {
+async function start({ up = false, places = {} as Record<string, object>, active = undefined as object | undefined, pcId = 'pc-a' } = {}) {
     const pc = Object.assign(fakePc(), { up, made: 0 });
     const { fetch, calls: net } = createRecordingFetch((call) =>
         call.url.endsWith('/api/chat/send') ? streamResponse(['data: {"type":"done","message_id":900,"content":"Yes."}\n\n']) : jsonResponse({ detail: 'not found' }, 404),
@@ -89,6 +89,7 @@ async function start({ up = false, places = {} as Record<string, object>, pcId =
     pc.client.createSession = async () => ({ id: `new-${(pc.made += 1)}`, title: '', document_ids: [] }) as unknown as Session;
     pc.client.getSession = async (id) => ({ id, title: `Chat ${id}`, document_ids: [], ...(places[id] ?? CLOUD) }) as unknown as Session;
     pc.client.getMessages = async () => ({ messages: [], total: 0 });
+    if (active) pc.client.getActiveModel = async () => active as ActiveModel;
     pc.client.sendMessage = http.sendMessage;
     await mountChat(withCloudConsent(pc.client, pcId) as FakeGaiaClient, <App />);
     await advance(5_000);
@@ -141,6 +142,29 @@ describeNative('the cloud question for messages the phone sends', () => {
         await proceed();
         await advance(POLLED_MS);
         expect(pc.sent()).toEqual(['A1', 'A2']);
+    });
+
+    it.each([
+        ['messages that waited in a chat', '/chat/a', 'a'],
+        ["a new chat's first message", '/', ''],
+    ])('%s on the PC leave only after a yes to the provider that reads images', async (_what, path, chat) => {
+        const active = { inference_remote: false, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI' };
+        const pc = await start({ up: !chat, places: { a: LOCAL, 'new-1': LOCAL }, active });
+        if (chat) {
+            await wrote({ [chat]: ['A1', 'A2'] });
+            pc.up = true;
+            await advance(POLLED_MS);
+        } else {
+            await go(path);
+            await type('A1');
+            await advance(2_000);
+        }
+        expect(pc.net).toEqual([]);
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0]).toMatchObject({ forImages: { answeredHere: true }, place: { provider: 'fireworks' } });
+        await proceed();
+        await advance(POLLED_MS);
+        expect(pc.sent()).toEqual(chat ? ['A1', 'A2'] : ['A1']);
     });
 
     it('Cancel from another screen keeps the message in its chat, says so there, and asks once', async () => {

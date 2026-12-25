@@ -42,6 +42,8 @@ export interface ConsentAsk {
     adding?: Adding;
     /** For a chat's message: the chat, and the only one the answer covers. */
     chat?: AskingChat;
+    /** Set when `place` only reads the images; says whether everything else is answered on the PC. */
+    forImages?: { answeredHere: boolean };
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 

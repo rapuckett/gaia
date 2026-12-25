@@ -6,8 +6,8 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session } from '@/api/client.types';
 import { SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
-import { allowCloud, isCloudAllowed, loadCloudConsent } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
+import { allowCloud, allowImagesInChat, isCloudAllowed, isImagesYesInChat, loadCloudConsent } from '@/state/cloudConsent';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -64,9 +64,42 @@ export function rememberedAs(place: ModelPlace): string | null {
 const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>
     place.where === 'unknown' ? 'unknown' : place.provider ? `provider:${rememberedAs(place)}` : `unnamed:${place.name ?? ''}`;
 
+/**
+ * Where the images of a turn are read, for a chat answered at `answered`. `active` is null when the PC couldn't be asked.
+ * The PC works this out for its active model, so its answer can be wrong for a chat that runs on another one.
+ */
+function placeOfTurnImages(active: ActiveModel | null, answered: ModelPlace): ModelPlace {
+    if (!active) return { where: 'unknown' };
+    const place = placeOfImages(active);
+    if (place.where !== 'cloud' || active.images_remote === true) return place;
+    // Only a likely reader, and only for a chat that same provider answers.
+    return answered.where === 'cloud' && identity(answered) === identity(place) ? place : { where: 'unknown' };
+}
+
+/** A place that gets something, and what for. */
+interface Need {
+    place: ModelPlace;
+    forImages?: ConsentAsk['forImages'];
+}
+
+/** What a turn needs a yes for. GAIA can open an image by itself in any turn, but not knowing who reads images only counts when the message carries one. */
+function needsOf(answered: ModelPlace, active: ActiveModel | null, carriesImage: boolean): Need[] {
+    const images = placeOfTurnImages(active, answered);
+    const asks = images.where === 'cloud' || (images.where === 'unknown' && carriesImage);
+    if (!asks || (answered.where !== 'local' && identity(answered) === identity(images))) return [{ place: answered }];
+    return [{ place: answered }, { place: images, forImages: { answeredHere: answered.where === 'local' } }];
+}
+
+const UPLOAD_LINK = /(!?)\[[^\]]*\]\(\/api\/files\/uploads\/([^)\s]+)\)/g;
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|tiff?|avif)$/i;
+
+/** Whether a message links an uploaded image, as `composeWithLinks` writes it. */
+const carriesImage = (text: string): boolean => [...text.matchAll(UPLOAD_LINK)].some(([, mark, file]) => mark === '!' || IMAGE_FILE.test(file!));
+
 interface BatchAnswer {
     key: string;
-    agreed: string | null;
+    /** What was agreed to for this call or batch alone, for the model that answers and for the one that reads images. */
+    agreed: { answers?: string; images?: string };
     /** What the question named when it was agreed to. */
     adding?: Adding;
     declined: boolean;
@@ -81,7 +114,7 @@ const ownScope = (what: string) => `${what}${++callCount}`;
 function batchAnswer(batch: object = {}): BatchAnswer {
     const known = batches.get(batch);
     if (known) return known;
-    const fresh = { key: `file${++batchCount}`, agreed: null, declined: false };
+    const fresh = { key: `file${++batchCount}`, agreed: {}, declined: false };
     batches.set(batch, fresh);
     return fresh;
 }
@@ -116,9 +149,9 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
     async function clear(
         about: ConsentSubject,
         scope: string,
-        read: (options: RequestOptions) => Promise<ModelPlace>,
+        read: (options: RequestOptions) => Promise<Need[]>,
         signal?: AbortSignal,
-        batch: Omit<BatchAnswer, 'key'> = { agreed: null, declined: false },
+        batch: Omit<BatchAnswer, 'key'> = { agreed: {}, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
         chatAsking?: () => AskingChat,
     ): Promise<void> {
@@ -127,16 +160,24 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         await loadCloudConsent();
         // Read again after every yes: the model may have changed on the PC while the sheet was open.
         for (;;) {
-            const place = await inTime(read, signal);
-            const adding = place.where === 'unknown' ? await whatIsAdded?.() : undefined;
+            const needs = await inTime(read, signal);
+            const adding = needs.some((n) => n.place.where === 'unknown') ? await whatIsAdded?.() : undefined;
             if (signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw declined();
-            if (place.where === 'local') return;
+            const chat = chatAsking?.();
+            const open = needs.find(({ place, forImages }) => {
+                if (place.where === 'local') return false;
+                const saved = rememberedAs(place);
+                if (saved && isCloudAllowed(pc, saved)) return false;
+                if (saved && forImages && chat) return !isImagesYesInChat(pc, chat.id, saved);
+                if (saved && !forImages) return true;
+                return batch.agreed[forImages ? 'images' : 'answers'] !== identity(place) || (batch.adding === 'file' && adding === 'folder');
+            });
+            if (!open || open.place.where === 'local') return;
+            const { place, forImages } = open;
             const id = identity(place);
             const remembered = rememberedAs(place);
-            if (remembered ? isCloudAllowed(pc, remembered) : batch.agreed === id && !(batch.adding === 'file' && adding === 'folder')) return;
             // Each chat, job or batch of files has its own question: an answer covers only what the sheet names.
-            const key = `${id}:${about}:${scope}:${adding ?? ''}`;
-            const chat = chatAsking?.();
+            const key = `${id}:${about}:${scope}:${adding ?? ''}${forImages ? ':images' : ''}`;
             const endTurn = takeTurn(key);
             if (!endTurn) {
                 if (!(await waitTurn(chat?.id, signal))) throw declined();
@@ -144,32 +185,58 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 continue;
             }
             try {
-                if (!(await askConsent({ key, about, place, adding, chat }, signal))) {
+                if (!(await askConsent({ key, about, place, adding, chat, forImages }, signal))) {
                     batch.declined = true;
                     throw declined();
                 }
-                batch.agreed = id;
+                batch.agreed[forImages ? 'images' : 'answers'] = id;
                 batch.adding = adding;
-                if (remembered && place.where === 'cloud') await allowCloud(pc, remembered, place.name ?? remembered);
+                if (!remembered || place.where !== 'cloud') continue;
+                // A yes to reading images is no yes to answering: it counts for this chat, or this one job, and is never saved.
+                if (!forImages) await allowCloud(pc, remembered, place.name ?? remembered);
+                else if (chat) allowImagesInChat(pc, chat.id, remembered);
             } finally {
                 endTurn();
             }
         }
     }
 
-    const forChat = (sessionId: string, options?: RequestOptions, placeOf?: (session: Session, o: RequestOptions) => Promise<ModelPlace>, scope = sessionId) => {
+    /** Null when it can't be read, which must not hold up a message to a model on the PC. */
+    const activeOrNull = async (options: RequestOptions): Promise<ActiveModel | null> => {
+        try {
+            return await client.getActiveModel(options);
+        } catch (err) {
+            if (!options.signal?.aborted) console.warn('Could not ask the PC where images are read', err);
+            return null;
+        }
+    };
+
+    const askForChat = (sessionId: string, scope: string, needsFor: (chat: Promise<Session>, o: RequestOptions) => Promise<Need[]>, options?: RequestOptions) => {
         let title = '';
-        const read = async (o: RequestOptions) => {
-            const session = await client.getSession(sessionId, o);
-            title = session.title ?? '';
-            return placeOf ? placeOf(session, o) : placeOfChat(session);
+        const read = (o: RequestOptions) => {
+            const chat = client.getSession(sessionId, o).then((s) => {
+                title = s.title ?? '';
+                return s;
+            });
+            return needsFor(chat, o);
         };
         return clear('chat', scope, read, options?.signal, undefined, undefined, () => ({ id: sessionId, title }));
     };
-    const forJob = (options?: RequestOptions) => clear('job', ownScope('job'), async (o) => placeOfActive(await client.getActiveModel(o)), options?.signal);
+    /** For anything that starts or continues a turn, in which GAIA can open images. */
+    const forTurn = (sessionId: string, text: string, options?: RequestOptions) =>
+        askForChat(sessionId, sessionId, async (chat, o) => {
+            const [session, active] = await Promise.all([chat, activeOrNull(o)]);
+            return needsOf(placeOfChat(session), active, carriesImage(text));
+        }, options);
+    /** A schedule or goal runs the same agent as a chat, so it can open images too. */
+    const forJob = (options?: RequestOptions) =>
+        clear('job', ownScope('job'), async (o) => {
+            const active = await client.getActiveModel(o);
+            return needsOf(placeOfActive(active), active, false);
+        }, options?.signal);
     const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
         const batch = batchAnswer(options?.batch);
-        return clear('file', batch.key, async (o) => placeOfImages(await client.getActiveModel(o)), options?.signal, batch, adding);
+        return clear('file', batch.key, async (o) => [{ place: placeOfImages(await client.getActiveModel(o)) }], options?.signal, batch, adding);
     };
     const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
         const files = options?.batch?.files;
@@ -207,26 +274,28 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         async *sendMessage(sessionId, message, options) {
             const release = holdForConsent(sessionId);
             try {
-                await forChat(sessionId, options);
+                await forTurn(sessionId, message, options);
             } finally {
                 release();
             }
             yield* client.sendMessage(sessionId, message, options);
         },
         async sendFollowUp(sessionId, text, options) {
-            await forChat(sessionId, options);
+            await forTurn(sessionId, text, options);
             return client.sendFollowUp(sessionId, text, options);
         },
         async sendUserInput(request, options) {
-            await forChat(request.session_id, options);
+            await forTurn(request.session_id, '', options);
             return client.sendUserInput(request, options);
         },
         async compactChat(sessionId, ctxSize, options) {
-            await forChat(sessionId, options, undefined, ownScope('compact'));
+            // Works on the chat's text alone, so no image is opened.
+            await askForChat(sessionId, ownScope('compact'), async (chat) => [{ place: placeOfChat(await chat) }], options);
             return client.compactChat(sessionId, ctxSize, options);
         },
         async retryWith(sessionId, messageId, model, options) {
-            await forChat(sessionId, options, placeOfRetry(model), ownScope('retry'));
+            // The PC answers again from what the turn gathered and runs no tools, so no image is opened.
+            await askForChat(sessionId, ownScope('retry'), async (chat, o) => [{ place: await placeOfRetry(model)(await chat, o) }], options);
             return client.retryWith(sessionId, messageId, model, options);
         },
         async uploadDocument(file, options) {

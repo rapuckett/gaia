@@ -72,11 +72,20 @@ describeNative('the cloud question', () => {
         expect(all()).toContain('Chat: Costs');
     });
 
+    it("an Arabic line gives the chat's name once, after the label and its English", async () => {
+        useLocaleStore.setState({ locale: 'ar' });
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: 'Costs' } }));
+        expect(all()).toMatch(/المحادثة\s\(Chat\): Costs(\n|$)/);
+        expect(all().match(/Costs/g)).toHaveLength(1);
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
     it('an untitled chat reads in English inside the English half of an Arabic line', async () => {
         useLocaleStore.setState({ locale: 'ar' });
         await mount();
         await act(async () => void askConsent({ ...FIREWORKS, chat: { id: 'a', title: '' } }));
-        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/\(Chat: Untitled chat\)/);
+        expect(screen.getByTestId('cloud-consent-chat', HIDDEN)).toHaveTextContent(/\(Chat\).*: .*\(Untitled chat\)/);
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
 
@@ -90,6 +99,39 @@ describeNative('the cloud question', () => {
         expect(all()).not.toContain('privacy policy');
         await fireEvent.press(screen.getByTestId('cloud-consent-cancel', HIDDEN));
         expect(go).toBe(false);
+    });
+
+    it('says that the chat runs on the PC and who reads its images, and what a yes covers', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, forImages: { answeredHere: true } }));
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain('This chat runs on your PC, but Fireworks AI reads the images.');
+        expect(all()).toContain('GAIA asks again in other chats and after the app restarts.');
+        expect(all()).toMatch(/privacy policy/);
+        expect(all()).not.toMatch(/servers|saved memories|You can switch this chat|won't ask again/);
+    });
+
+    it("never says a chat runs on the PC when it doesn't, or when that isn't known", async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, forImages: { answeredHere: false } }));
+        expect(all()).toContain('Fireworks AI reads the images in this chat.');
+        expect(all()).not.toContain('runs on your PC');
+    });
+
+    it('says that a schedule or goal runs on the PC and who reads its images', async () => {
+        await mount();
+        await act(async () => void askConsent({ ...FIREWORKS, about: 'job', forImages: { answeredHere: true } }));
+        expect(all()).toContain('This runs on your PC, but Fireworks AI reads the images.');
+        expect(all()).toContain('GAIA asks again each time you start or change a schedule or goal.');
+        expect(all()).not.toMatch(/This chat|saved memories|other chats|won't ask again/);
+    });
+
+    it("says so when the PC can't tell who reads the images in a message", async () => {
+        await mount();
+        await act(async () => void askConsent({ key: 'unknown:images', about: 'chat', forImages: { answeredHere: true }, place: { where: 'unknown' } }));
+        expect(all()).toContain('Send these images anyway?');
+        expect(all()).toContain("the images in this message go to that model's provider.");
+        expect(all()).not.toMatch(/asks again|won't ask again|saved memories|You can switch this chat/);
     });
 
     it('gives a file the full list for a named provider, without the line about a chat', async () => {
