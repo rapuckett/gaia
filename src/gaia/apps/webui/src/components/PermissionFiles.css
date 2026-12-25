@@ -47,7 +47,8 @@
 
 /* The list scrolls; what an answer covers stays in view under it. */
 .perm-card:has(.perm-files) {
-    max-height: var(--perm-room, 60vh);
+    --perm-room: 60vh;
+    max-height: var(--perm-room);
 }
 
 .perm-card-more {
