@@ -19950,7 +19950,7 @@ const inkSide = (page: Page, shot: Buffer): Promise<'left' | 'right' | null> => 
     for (let x = inset; x < c.width - inset; x++) {
         for (let y = inset; y < c.height - inset; y++) {
             const i = (y * c.width + x) * 4;
-            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 90) { if (left < 0) left = x; right = x; break; }
+            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 40) { if (left < 0) left = x; right = x; break; }
         }
     }
     if (left < 0) return null;
