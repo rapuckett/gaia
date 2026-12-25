@@ -4,11 +4,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { useLocalModelStatus, useQueryFailure, useRestartLocalModel } from '@/data';
+import { lostModelText } from '@webui/utils/lostModel';
+
+import { useActiveModel, useLocalModelStatus, useQueryFailure, useRestartLocalModel } from '@/data';
 import { PcLoading } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ChipButton } from '@/features/schedules/ChipButton';
-import { Button, Notice, Row, Sheet, Stack, StatusDot, Text, type StatusTone, FirstLine } from '@/ui';
+import { Button, Notice, Row, Sheet, Stack, StatusDot, Text, type StatusTone, FirstLine, Presence } from '@/ui';
 import { RotateCw, ScrollText, Settings } from '@/ui/icons';
 
 import { memoryText, restartControl, STATE_TEXT, type ModelDot } from './modelStatusText';
@@ -47,6 +49,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: ModelStatusSheetProps) {
     const t = useT();
     const query = useLocalModelStatus(open);
+    const lost = useActiveModel({ enabled: open }).data?.lost;
     const failure = useQueryFailure(query);
     const restart = useRestartLocalModel();
     const [confirming, setConfirming] = useState(initial?.confirming ?? false);
@@ -67,6 +70,7 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
     return (
         <Sheet open={open} onClose={close} title={t('modelStatus.label')}>
             <Stack gap="md">
+                <Presence show={!!lost}>{lost ? <Notice tone="warning" role="status" message={lostModelText(t, lost)} testID="model-status-lost" /> : null}</Presence>
                 {!s && !failure.failed ? (
                     <PcLoading tone="primary" label={t('modelStatus.checking')} />
                 ) : null}

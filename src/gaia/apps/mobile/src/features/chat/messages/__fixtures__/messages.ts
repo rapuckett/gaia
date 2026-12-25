@@ -174,6 +174,7 @@ const MEDIA = [
 ];
 
 export type MessagesFixture =
+    | 'not-saved'
     | 'activity'
     | 'cutoff-ran-commands'
     | 'cutoff-schedule-deleted'
@@ -321,6 +322,12 @@ const LIBRARY_NOTICES = [
 
 export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Message; events?: StreamEvent[] }> = {
     activity: { messages: ACTIVITY },
+    'not-saved': {
+        messages: [
+            msg('user', 'Summarize the three quotes and tell me which to take.', 0),
+            { ...msg('assistant', 'Take the second quote. It costs a little more than the first, but it includes installation and a two-year warranty.\n\nThe third is missing delivery, so its total is not comparable.', 1), id: -5, notSaved: "The disk is full (C:), so GAIA couldn't save this answer; copy it if you need it, then free some space and you can carry on." },
+        ],
+    },
     badCards: { messages: BAD_CARDS },
     cards: { messages: CARDS },
     'cutoff-ran-commands': { messages: CUT_OFF_RAN_COMMANDS },

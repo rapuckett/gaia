@@ -4,6 +4,7 @@
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { isolate } from '@webui/i18n/registry';
 import { tEn } from '@webui/i18n/translator';
+import { lostModelShort } from '@webui/utils/lostModel';
 import { groupModels, sameModelId } from '@webui/utils/modelList.core';
 import { restoreFailedText } from '@webui/utils/restoreNotice';
 import { isServerDown } from '@webui/utils/serverDown';
@@ -55,7 +56,8 @@ export default function Setup() {
           })()
         : null;
 
-    const chatName = chatModelName(active.data, plan.data);
+    const lost = active.data?.lost;
+    const chatName = lost ? `${isolate(lost.name, 'ltr')} · ${lostModelShort(t, lost)}` : chatModelName(active.data, plan.data);
     const catalog = plan.data?.catalog;
     // The Models panel's Downloaded group, counted from the same list so the two can't disagree.
     const localModels = useLocalModels(true).data?.models;
@@ -68,7 +70,7 @@ export default function Setup() {
     const hardwareError = useReadError(hardware.error);
     const error = planError ?? hardwareError;
     const away = useWaitsForPc();
-    const local = !!active.data?.model && !active.data.remote && active.data.downloaded !== false;
+    const local = !!active.data?.model && !lost && !active.data.remote && active.data.downloaded !== false;
 
     // As on the web: where the split can change, or where reading it failed for a reason Model explains.
     const gpuRead = useGpuMemory();

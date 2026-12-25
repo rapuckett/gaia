@@ -44,6 +44,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
     const { colors, radius } = useTheme();
     const [open, setOpen] = useState(initialOpen);
     const barless = useChipCollapsed('meter');
+    const wordless = useChipCollapsed('meterWord');
     if (!usage) return null;
 
     const pct = contextPct(usage);
@@ -66,11 +67,13 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
         ? t('ctx.meter.titleCapped', { gaia: formatTokens(usage.window), model: formatTokens(usage.model_window!) })
         : t('ctx.meter.title');
 
-    const reading = (noBar: boolean) => (
+    const reading = (noBar: boolean, noWord = false) => (
         <Row gap="sm">
-            <Text role="caption" tone={warn ? 'warning' : 'secondary'} compact>
-                {t('ctx.meter.word')}
-            </Text>
+            {noWord ? null : (
+                <Text role="caption" tone={warn ? 'warning' : 'secondary'} compact>
+                    {t('ctx.meter.word')}
+                </Text>
+            )}
             {noBar ? null : (
                 <View
                     style={{
@@ -99,7 +102,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
     return (
         <>
             <ChipMeasure id="meter">{reading(false)}</ChipMeasure>
-            <ChipMeasure id="meterWord">{reading(true)}</ChipMeasure>
+            <ChipMeasure id="meterWord">{reading(true, true)}</ChipMeasure>
             <Presence show>
             <Pressable
                 onPress={() => setOpen(true)}
@@ -110,7 +113,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
                 inline
                 testID="context-meter"
             >
-                {reading(barless)}
+                {reading(barless, wordless)}
             </Pressable>
             </Presence>
             <Sheet open={open} onClose={() => setOpen(false)} title={t('ctx.meter.window')}>

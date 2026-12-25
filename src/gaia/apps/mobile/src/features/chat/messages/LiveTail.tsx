@@ -20,6 +20,7 @@ import { liveStatusLine } from '../liveStatus';
 import { ownsTryAgain, TailIssues } from '../ReplyErrors';
 import { buildTail, serverDownReplyId, type TurnTail as Tail } from '../tailState';
 import { TurnTail } from '../TurnTail';
+import { useTranscript } from './useTranscript';
 
 const NO_MESSAGES: never[] = [];
 
@@ -43,7 +44,7 @@ export const LiveTail = memo(function LiveTail({ sessionId, retiredAgent, local,
     const t = useT();
     const turn = useChatTurn(sessionId);
     const messages = useMessages(sessionId);
-    const saved = messages.data?.messages ?? NO_MESSAGES;
+    const saved = useTranscript(sessionId, messages.data?.messages ?? NO_MESSAGES);
     const undecided = useUndecidedSends(sessionId).length > 0;
     const { comparing } = useAnswerComparison(sessionId);
     const busy = turn.status !== 'idle';

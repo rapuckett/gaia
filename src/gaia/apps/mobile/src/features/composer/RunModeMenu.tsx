@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { isDownloading, modelState, PLACE_HUES, sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
+import { lostModelShort } from '@webui/utils/lostModel';
 import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
@@ -13,11 +14,12 @@ import type { ProviderModel, RunModeId } from '@/api/client.types';
 import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import type { OfflineModelKey } from '@/features/offline/modelFiles';
+import { isLost, LostModelNotice } from '@/features/model/LostModelNotice';
 import { PhoneModelGroup } from '@/features/offline/PhoneModelGroup';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
+import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine, Presence } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 
@@ -260,7 +262,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
 
     /** Switch to *mode* on its chat model; whatever stands in the way shows in its open list. */
     const pickMode = (mode: RunModeId) => {
-        if (mode === currentMode) {
+        if (mode === currentMode && !active?.lost) {
             finish();
             return;
         }
@@ -471,6 +473,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const modeState = (mode: RunModeId): { text: string; warning: boolean; percent?: number } | null => {
         const chat = chatOf(mode);
         const name = chat?.display_name ?? null;
+        if (active?.lost && !queued && mode === currentMode) return { text: `${lostModelShort(t, active.lost)} · ${isolate(active.lost.name, 'ltr')}`, warning: true };
         if (mode !== 'local') {
             const own = providersIn(mode);
             if (own.some((p) => p.blocked)) return { text: t('settings.privacy.localOnlyBlocked'), warning: true };
@@ -621,6 +624,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     </Text>
                 ) : null}
                 {switchError ? <Notice tone="danger" message={switchError.message} detail={switchError.detail} onDismiss={() => onSwitchError(null)} dismissLabel={t('modelChip.switchFailed')} testID="run-mode-switch-error" /> : null}
+                <Presence show={isLost(active) && !queued && !onPhone}>{isLost(active) && !queued && !onPhone ? <LostModelNotice active={active} onUse={onClose} testID="run-mode-lost" /> : null}</Presence>
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
                 {modes.isLoading ? (
                     <Row align="start" gap="sm">
