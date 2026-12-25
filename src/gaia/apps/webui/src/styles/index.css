@@ -574,7 +574,9 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 .btn-primary:disabled,
 .btn-secondary:disabled,
-.btn-danger:disabled {
+.btn-danger:disabled,
+.btn-primary[aria-disabled="true"],
+.btn-secondary[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
     transform: none;
@@ -978,6 +980,16 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 .form-need .i18n-gloss.i18n-gloss {
     color: inherit;
+}
+.tap-reason {
+    margin: 4px 0 0;
+    color: var(--accent-yellow);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+/* The field a failed tap points at, in the same amber as its line. */
+.sp-field input[aria-invalid="true"] {
+    border-color: var(--accent-yellow);
 }
 .app-notice.is-warning::before {
     content: '';

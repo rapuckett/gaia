@@ -123,7 +123,7 @@ describe('RunModeSettings', () => {
         mockedApi.resetRunMode.mockResolvedValue(runModesView('local', { local: GEMMA, cloud: DEEPSEEK }));
         render(<RunModeSettings />);
         const localReset = within(await card('Local')).getByRole('button', { name: 'Reset to defaults' });
-        expect(localReset).toBeDisabled();
+        expect(localReset).toHaveAttribute('aria-disabled', 'true');
         expect(localReset).toHaveAttribute('title', 'Already on its defaults');
         const cloudReset = within(await card('Cloud')).getByRole('button', { name: 'Reset to defaults' });
         expect(cloudReset).toBeEnabled();
@@ -131,7 +131,20 @@ describe('RunModeSettings', () => {
 
         fireEvent.click(cloudReset);
         await waitFor(() => expect(mockedApi.resetRunMode).toHaveBeenCalledWith('cloud'));
-        await waitFor(() => expect(within(screen.getByRole('region', { name: /^Cloud/ })).getByRole('button', { name: 'Reset to defaults' })).toBeDisabled());
+        await waitFor(() => expect(within(screen.getByRole('region', { name: /^Cloud/ })).getByRole('button', { name: 'Reset to defaults' })).toHaveAttribute('aria-disabled', 'true'));
+    });
+
+    it('answers Reset on an uncustomized mode with a reason that is announced, and does not reset', async () => {
+        render(<RunModeSettings />);
+        const local = await card('Local');
+        const reset = within(local).getByRole('button', { name: 'Reset to defaults' });
+        expect(within(local).queryByText("You're already using the default model.")).toBeNull();
+
+        fireEvent.click(reset);
+
+        expect(within(local).getByText("You're already using the default model.").closest('[aria-live="polite"]')).not.toBeNull();
+        expect(mockedApi.resetRunMode).not.toHaveBeenCalled();
+        expect(within(await card('Cloud')).queryByText("You're already using the default model.")).toBeNull();
     });
 
     it('asks for a key before Cloud can be used, and opens the key field', async () => {

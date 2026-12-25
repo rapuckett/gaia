@@ -102,8 +102,11 @@ describe('ModelSettings provider keys', () => {
         render(<ModelSettings />);
 
         const tab = await screen.findByRole('radio', { name: /Fireworks AI/ });
-        expect(tab).toBeDisabled();
+        expect(tab).toBeEnabled();
         expect(tab).toHaveAttribute('title', 'Blocked by Local only. Turn it off in Settings to use cloud models.');
+        fireEvent.click(tab);
+        expect(tab).toHaveAttribute('aria-checked', 'true');
+        await waitFor(() => expect(screen.getAllByRole('alert').map((n) => n.textContent)).toContain('Blocked by Local only. Turn it off in Settings to use cloud models.'));
         expect(mockedApi.listProviderModels).toHaveBeenCalledWith('local');
         expect(mockedApi.listProviderModels).not.toHaveBeenCalledWith('fireworks');
     });
