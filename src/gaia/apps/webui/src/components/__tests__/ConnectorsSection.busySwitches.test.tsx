@@ -70,7 +70,7 @@ const spinners = (el: Element) => el.parentElement!.querySelectorAll('.toggle-sp
 describe('busy switches', () => {
     it('the connector switch shows a spinner and aria-busy while the save runs', async () => {
         const pending = deferred();
-        mocked.disableConnector.mockReturnValue(pending.promise);
+        mocked.disableConnector.mockReturnValue(pending.promise as never);
         await open();
         const sw = await screen.findByRole('checkbox', { name: 'Disable this MCP server' });
         expect(sw).not.toHaveAttribute('aria-busy');
@@ -115,7 +115,7 @@ describe('busy switches', () => {
 
     it('the per-agent activation switch spins while its save runs', async () => {
         const pending = deferred();
-        mocked.activateConnectorAgent.mockReturnValue(pending.promise);
+        mocked.activateConnectorAgent.mockReturnValue(pending.promise as never);
         await open();
         await screen.findAllByText('Helper');
         const activation = Array.from(document.querySelectorAll<HTMLInputElement>('.grant-agent-card')).find((c) => /in chat/.test(c.textContent ?? '') && c.textContent!.includes('Helper'))!.querySelector('input')!;
