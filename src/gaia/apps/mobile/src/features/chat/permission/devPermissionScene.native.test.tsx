@@ -60,7 +60,7 @@ jest.mock('@/ui', () => {
         UIProvider: Pass,
         VScrollFade: Pass,
         useHeaderTag: () => null,
-        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
+        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, radius: { md: 8 }, type: { caption: 13 } }),
     };
     return new Proxy({ __esModule: true, ...known }, { get: (target, key) => (key in target ? (target as Record<string | symbol, unknown>)[key] : Pass) });
 });
