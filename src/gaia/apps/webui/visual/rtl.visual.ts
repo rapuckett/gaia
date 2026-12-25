@@ -3546,6 +3546,28 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const locale of ['ar', 'en']) {
+    test(`an amount beside Arabic keeps its dollar sign where it was written (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Explain the cost', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null,
+                            content: 'في هذه المسألة، إذا كان $n$ هو الطول، فإن التكلفة تقريبًا $n \\log n$. السعر $5 لا يتغير، وكان 10$ سابقًا.' },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await expect(answer.locator('.md-math')).toHaveCount(2);
+        await expect(answer.locator('bdi[dir="ltr"]')).toHaveText(['$5', '10$']);
+        await shot(page, `m19-math-currency-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
 const LONG_SUM = `$$${Array.from({ length: 30 }, (_, i) => `a_{${i + 1}}`).join(' + ')} = S$$`;
 const LONG_FORMULA_TEXT = `The quadratic formula is $$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$ inline, and a very long one ${LONG_SUM} in the same paragraph.\n\n$$A = P\\left(1 + \\frac{r}{n}\\right)^{nt}$$`;
 
