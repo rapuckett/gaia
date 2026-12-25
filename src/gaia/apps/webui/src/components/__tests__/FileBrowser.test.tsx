@@ -325,7 +325,7 @@ describe('FileBrowser Ask Agent', () => {
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
         for (const name of ['notes.txt', 'report.pdf']) {
-            const row = (await screen.findByText(name)).closest('.fb-entry') as HTMLElement;
+            const row = (await screen.findByText(nameOf(name))).closest('.fb-entry') as HTMLElement;
             fireEvent.click(within(row).getByRole('checkbox'));
         }
         fireEvent.click(screen.getByRole('button', { name: /Ask GAIA about these/i }));
