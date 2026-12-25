@@ -30,7 +30,7 @@ const project = (preset) => ({
     moduleNameMapper: preset === 'web' ? { ...moduleNameMapper, '^react-native-svg$': '<rootDir>/src/test-support/svgStub.js' } : moduleNameMapper,
     // Web UI files imported through @webui resolve their packages here, as Metro does; webui may have no node_modules of its own.
     modulePaths: ['<rootDir>/node_modules'],
-    setupFiles: ['<rootDir>/jest.setup.js'],
+    setupFiles: ['<rootDir>/jest.setup.js', ...(preset === 'ios' ? ['<rootDir>/jest.setup.ios.js'] : [])],
     transformIgnorePatterns,
     testMatch: ['<rootDir>/src/**/*.test.{ts,tsx}'],
     // Sheets are native-only (no BackHandler or native gesture module on web), and the component test renderer can't mount react-native-web's DOM.

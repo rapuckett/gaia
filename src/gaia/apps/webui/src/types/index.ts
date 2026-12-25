@@ -1049,7 +1049,7 @@ export interface ActiveModel {
     /** Where a provider the user added is; null for any other. */
     inference_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     inference_description?: string | null;
-    /** Where images and scanned pages are read when a document is indexed; null when it can't tell. */
+    /** Where images and scanned pages are read; null when it can't tell. A chat on a cloud model may have that model read them even when false. */
     images_remote?: boolean | null;
     images_provider?: string | null;
     images_provider_name?: string | null;
