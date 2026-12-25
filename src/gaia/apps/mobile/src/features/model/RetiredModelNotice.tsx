@@ -69,7 +69,7 @@ export function RetiredModelNotice() {
     const plain = (id: string) => {
         const name = full(id);
         const head = Math.ceil((fits - 1) / 2);
-        const cut = name.length > fits ? `${name.slice(0, head)}\u2026${name.slice(head + 1 - fits)}` : name;
+        const cut = name.length > fits ? `${name.slice(0, head)}\u2060\u2026\u2060${name.slice(head + 1 - fits)}` : name;
         return isolate(cut.replace(/-/g, '\u2011').replace(/ /g, '\u00A0'), 'ltr');
     };
     const mono = (id: string, key: string) =>

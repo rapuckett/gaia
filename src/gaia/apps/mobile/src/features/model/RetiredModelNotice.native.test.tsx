@@ -59,7 +59,7 @@ describeNative('the moved model notice', () => {
     it('cuts a name too long for one line in the middle', async () => {
         const long = `kimi-${'x'.repeat(200)}-end`;
         await mount(`accounts/fireworks/models/${long}`);
-        expect(await screen.findByText(/kimi\u2011x*\u2026x*\u2011end/)).toBeTruthy();
+        expect(await screen.findByText(/kimi\u2011x*\u2060\u2026\u2060x*\u2011end/)).toBeTruthy();
         expect(screen.getByLabelText(new RegExp(long))).toBeTruthy();
     });
 
