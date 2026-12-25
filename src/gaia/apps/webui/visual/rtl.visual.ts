@@ -6545,9 +6545,9 @@ const leftoverEnglish = (root: Page) =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            // A <bdi> or ltr island is for names and paths; a whole English sentence in one is a backend line the UI never translated.
+            // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && /^(?:\S+\s+){3,}\S+\.$/.test(text);
+            const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error')) continue;
             if (island && !sentence) continue;
             if (parent.checkVisibility()) left.push(text);
@@ -8062,6 +8062,32 @@ const MULTI_ACCOUNT_GOOGLE = (accounts: Array<{ account_id: string; email: strin
     scopes: ['openid'], default_scopes: [], available_scopes: [], mcp_env_keys: [], oauth_setup_fields: [], supports_device_code: false,
     oauth_client: { source: 'env', client_id: 'example-client', has_secret: false },
 });
+
+for (const locale of ['de', 'en']) {
+    test(`an open connector's header highlight runs to the card's edge (${locale}, dark, 390 px)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withConnectors(p), 'dark');
+        const sidebar = page.getByRole('button', { name: /Open sidebar|Seitenleiste/ }).first();
+        if (await sidebar.isVisible()) await sidebar.click();
+        await page.getByRole('button', { name: /Settings|Einstellungen/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'connectors');
+        await expect(page.locator('.connectors-loading')).toHaveCount(0);
+        await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+        const header = page.locator('.connector-tile-header', { hasText: 'Google' });
+        await header.click();
+        const tile = page.locator('.connector-tile--open');
+        await tile.scrollIntoViewIfNeeded();
+        await header.hover();
+        const row = tile.locator('.connector-tile-row');
+        const [tileBox, rowBox] = [await tile.boundingBox(), await row.boundingBox()];
+        expect(rowBox!.x + rowBox!.width).toBeCloseTo(tileBox!.x + tileBox!.width, 0);
+        expect(rowBox!.x).toBeCloseTo(tileBox!.x, 0);
+        // The fill sits on the full row, not on the header that stops at the menu's slot.
+        expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+        expect(await header.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+        await shot(page, `connectors-${locale}-open-header-390`);
+    });
+}
 
 for (const locale of ['ar', 'en']) {
     test.describe(`settings connectors (${locale})`, () => {
@@ -10270,17 +10296,27 @@ test.describe('first-run setup leaves no English in Arabic', () => {
     }
 });
 
-for (const width of [1440, 390]) {
-    test(`key-failed: the provider's refusal reads in Arabic (dark, ${width}px)`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
-        const s = scene('key-failed');
-        await open(page, '', 'ar', (p) => withSetup(p, s.answers), 'dark');
-        await s.reach(page);
-        await expect(page.locator('.setup-error')).toContainText('تحقق من المفتاح');
-        await page.locator('.setup-error').scrollIntoViewIfNeeded();
-        expect(await leftoverEnglish(page)).toEqual([]);
-        await shot(page, `setup-dark-ar-key-failed-${width}`);
-    });
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [1440, 390]) {
+        test(`key-failed: the provider's refusal is amber and reads in ${locale} (dark, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const s = scene('key-failed');
+            await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
+            await s.reach(page);
+            const refusal = page.locator('.setup-error');
+            await expect(refusal).toContainText(locale === 'ar' ? 'تحقق من المفتاح' : 'Check the key');
+            await expect(refusal).toHaveClass(/is-fixable/);
+            const [amber, red] = await page.evaluate(() => {
+                const probe = (v: string) => { const el = document.createElement('i'); el.style.color = `var(${v})`; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
+                return [probe('--accent-yellow'), probe('--danger')];
+            });
+            expect(await refusal.evaluate((el) => getComputedStyle(el).color)).toBe(amber);
+            expect(amber).not.toBe(red);
+            await refusal.scrollIntoViewIfNeeded();
+            if (locale === 'ar') expect(await leftoverEnglish(page)).toEqual([]);
+            await shot(page, `setup-dark-${locale}-key-failed-${width}`);
+        });
+    }
 }
 
 /** The desktop app's install bridge, stuck on one status. */

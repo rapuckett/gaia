@@ -8,8 +8,9 @@ import * as providersApi from '../../services/providersApi';
 import { forgetProviders } from '../../services/modelReads';
 import { shortModelName, useModelStore } from '../../stores/modelStore';
 import { useT } from '../../i18n/useT';
-import { requestErrorText } from '../../utils/requestErrors';
+import { isKeyRefusal, requestErrorText } from '../../utils/requestErrors';
 import { isolate, type MessageKey } from '../../i18n/registry';
+import type { Translate } from '../../i18n/translator';
 import { RadioGroup } from '../RadioGroup';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { TapReason, useTapReason } from '../TapReason';
@@ -59,6 +60,14 @@ function cloudEntries(providers: ProviderInfo[]): Entry[] {
 export function serverHasProvider(usersServer: boolean, info: ProviderInfo | undefined): boolean {
     return usersServer && !!info?.registered && !!info.models_discovered
         && (info.key_source === 'lemonade' || info.key_source === 'environment');
+}
+
+/** A key the person can fix is amber; a network or server failure stays red. */
+function failureOf(err: unknown, t: Translate): { text: string; fixable: boolean } {
+    return {
+        text: err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err),
+        fixable: isKeyRefusal(err),
+    };
 }
 
 function isAbort(err: unknown): boolean {
@@ -129,7 +138,7 @@ export function ProviderConnect({
     const [listDefault, setListDefault] = useState<string | null>(null);
     const [stage, setStage] = useState<Stage>('idle');
     const [waiting, setWaiting] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [failure, setFailure] = useState<{ text: string; fixable: boolean } | null>(null);
     const [switching, setSwitching] = useState(false);
     const abort = useRef<AbortController | null>(null);
     const needs = useFormNeeds();
@@ -143,7 +152,7 @@ export function ProviderConnect({
         if (busy || id === sel) return;
         setSel(id);
         setAsk(null);
-        setError(null);
+        setFailure(null);
         setKey('');
         setPick(inUse?.provider === id ? inUse.model : null);
         setListDefault(null);
@@ -155,7 +164,7 @@ export function ProviderConnect({
         const ctrl = new AbortController();
         abort.current = ctrl;
         const live = () => !ctrl.signal.aborted;
-        setError(null);
+        setFailure(null);
         setWaiting(null);
         setStage('key');
         try {
@@ -200,7 +209,7 @@ export function ProviderConnect({
             setStage('idle');
             setWaiting(null);
             if (err instanceof api.ApiError && err.reason === 'users_server_ask' && ask === null) setAsk(err.detail);
-            else setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
+            else setFailure(failureOf(err, t));
         } finally {
             if (abort.current === ctrl) abort.current = null;
         }
@@ -212,7 +221,7 @@ export function ProviderConnect({
         ctrl?.abort();
         setStage('idle');
         setWaiting(null);
-        setError(null);
+        setFailure(null);
         // An add the server finished anyway shows up as a row, not as a name already taken.
         if (adding) onProvidersChanged();
     };
@@ -220,12 +229,12 @@ export function ProviderConnect({
     const changeModel = async (model: string) => {
         if (!shown) return;
         setSwitching(true);
-        setError(null);
+        setFailure(null);
         try {
             await selectModel(model);
             onConnected({ ...shown, model });
         } catch (err) {
-            setError(err instanceof api.ApiError ? requestErrorText(err, t) : err instanceof Error ? err.message : String(err));
+            setFailure(failureOf(err, t));
         } finally {
             setSwitching(false);
         }
@@ -305,7 +314,7 @@ export function ProviderConnect({
                     <Loader2 size={13} className="spin" aria-hidden="true" /> {waiting ?? t(stage === 'key' && !asksKey ? 'setup.key.connecting' : STAGE_TEXT[stage as Exclude<Stage, 'idle'>])}
                 </p>
             )}
-            {error && <p className="setup-error" role="alert"><bdi>{error}</bdi></p>}
+            {failure && <p className={`setup-error${failure.fixable ? ' is-fixable' : ''}`} role="alert"><bdi>{failure.text}</bdi></p>}
             <SetupFooter>
                 {busy
                     ? <button type="button" className="btn-secondary" onClick={cancel}>{t('setup.progress.cancel')}</button>
@@ -332,7 +341,7 @@ export function ProviderConnect({
                 </>
             )}
             {extra}
-            {error && <p className="setup-error" role="alert"><bdi>{error}</bdi></p>}
+            {failure && <p className={`setup-error${failure.fixable ? ' is-fixable' : ''}`} role="alert"><bdi>{failure.text}</bdi></p>}
             <SetupFooter>
                 <button type="button" className="btn-secondary" onClick={onBack} disabled={switching}>{t('setup.back')}</button>
                 <button type="submit" form="setup-key-form" className="btn-primary" disabled={switching} aria-disabled={runGoing || undefined}>{t('setup.continue')}</button>

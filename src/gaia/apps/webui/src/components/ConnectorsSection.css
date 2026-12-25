@@ -75,6 +75,17 @@
 [data-theme="dark"] .connector-tile-header:hover {
     background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
+/* An open tile has no menu, so its empty slot is part of the row: the highlight runs to the card's edge. */
+.connector-tile--open .connector-tile-header:hover,
+[data-theme="dark"] .connector-tile--open .connector-tile-header:hover {
+    background: none;
+}
+.connector-tile--open .connector-tile-row:has(.connector-tile-header:hover) {
+    background: var(--bg-hover);
+}
+[data-theme="dark"] .connector-tile--open .connector-tile-row:has(.connector-tile-header:hover) {
+    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
 .connector-tile-header--static,
 .connector-tile-header--static:hover,
 [data-theme="dark"] .connector-tile-header--static:hover {
