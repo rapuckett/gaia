@@ -28,11 +28,11 @@ func modeChat(t *testing.T, model string, remote bool, state preflight.RunModeSt
 	c := &queryCapturingClient{}
 	m := NewChatModel(c, "gaia", "").WithRunModes(func() (preflight.RunModeState, error) { return state, nil })
 	m.width, m.height = 120, 30
-	backend := "lemonade"
+	backend, place := "lemonade", "local"
 	if remote {
-		backend = "fireworks"
+		backend, place = "fireworks", "cloud"
 	}
-	m = feed(t, m, event.CanonicalStatusEvent{Type: "status", ModelID: model, ModelDisplay: model, ModelBackend: backend, ModelRemote: remote})
+	m = feed(t, m, event.CanonicalStatusEvent{Type: "status", ModelID: model, ModelDisplay: model, ModelBackend: backend, ModelRemote: remote, ModelPlace: place})
 	return m, c
 }
 

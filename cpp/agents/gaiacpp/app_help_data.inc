@@ -5088,26 +5088,28 @@ constexpr SectionEntry kSections[] = {
          "On a narrow terminal this segment is the first thing to give way, never the model\n"
          "chip next to it.\n"
          "\n"
-         "The model chip says where chat runs, **Local** or **Cloud**, then names the chat\n"
-         "model (a cloud model with its provider, `Cloud \302\267 Fireworks AI \302\267 glm-5p3-flash`). It\n"
-         "does so from the moment the chat opens, local included: the one the startup check loaded, until the agent reports the model it\n"
-         "actually runs. The model you last picked is restored on the next launch, and the\n"
+         "The model chip names the chat model and says where it runs: **Cloud** with its\n"
+         "provider (`Cloud \302\267 Fireworks AI \302\267 glm-5p3-flash`), or **Local** only once the agent\n"
+         "has proven the model runs on this PC or on your own Lemonade server. When the agent\n"
+         "can't tell, or is too old to say, the chip shows the model name alone. It names a\n"
+         "model from the moment the chat opens: the one the startup check loaded, until the\n"
+         "agent reports the model it actually runs. The model you last picked is restored on the next launch, and the\n"
          "status bar says `restoring <model>\342\200\246` until it is; if it can't be, the chat says\n"
          "so in one line and opens the provider picker. See\n"
-         "Your model is remembered.\n"
-         "\n"
-         "Once setup has installed the flagship as a hub package, the TUI reaches it through\n"
+         "Your model is remembered.",
+     "",
+     ""},
+    {"tui",
+     "Terminal UI \342\200\272 The boot sequence \342\200\272 3. Chat",
+     "Once setup has installed the flagship as a hub package, the TUI reaches it through\n"
          "the background service. `/model` and `/provider` work the same there: the switch\n"
          "is checked against the models Lemonade serves, the header names the new model, and\n"
          "your next message runs on it. It is remembered once that message completes; if the\n"
          "agent refuses the model, the previous one comes back. Neither command is ever sent\n"
          "to the agent as a question. An agent too old to switch models mid-chat says so and\n"
-         "names the update command.",
-     "",
-     ""},
-    {"tui",
-     "Terminal UI \342\200\272 The boot sequence \342\200\272 3. Chat",
-     "The first start after an update to a final release opens with a short note in the\n"
+         "names the update command.\n"
+         "\n"
+         "The first start after an update to a final release opens with a short note in the\n"
          "chat:\n"
          "\n"
          "```\n"
