@@ -75,7 +75,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -86,7 +86,9 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
     const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
-    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below - space.undo - queueRoom) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    // What the footer leaves with no card in it: the demo's note, the transcript and a card share it.
+    const free = space.room > 0 ? space.room - space.above - space.below - space.undo - queueRoom : undefined;
+    const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -284,12 +286,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             keyboard="avoid"
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
-            header={
-                <>
-                    <ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />
-                    <DemoIntro />
-                </>
-            }
+            header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View
@@ -415,6 +412,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 </View>
             }
         >
+            {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
+            <DemoIntro room={free} onHeight={(height) => spaceIs('intro', height)} />
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {

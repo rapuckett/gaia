@@ -337,6 +337,26 @@ describe('what the demo says', () => {
         expect(screen.getByText(t(`mobileApp.demo.${key}`))).toBeTruthy();
     });
 
+    it('gives the note at most half of what the chat has above its message box, and its text scrolls in that', async () => {
+        windowIs(667, 3.1);
+        mockParams = { id: 'demo-garden' };
+        const Page = PAGES['chat/[id]']![0]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        const laidOut = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height } } });
+        await laidOut('screen-room', 560);
+        await laidOut('chat-footer-above', 60);
+        await laidOut('chat-footer-below', 180);
+        const cap = StyleSheet.flatten(screen.getByTestId('demo-intro-text').props.style).maxHeight as number;
+        expect(cap).toBeGreaterThan(0);
+        expect(cap).toBeLessThanOrEqual((560 - 60 - 180) / 2);
+        const scroller = within(screen.getByTestId('demo-intro-text-scroll'));
+        expect(scroller.getByTestId('demo-intro-pair')).toBeTruthy();
+        // Always in reach, however far the text is scrolled.
+        expect(scroller.queryByTestId('demo-intro-close')).toBeNull();
+        expect(screen.getByTestId('demo-intro-close')).toBeTruthy();
+    });
+
     it.each([
         ['no title', undefined, space.sm],
         ['a title', 'Title', 0],
