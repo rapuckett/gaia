@@ -39,7 +39,7 @@ describe('Connect to another server with no address', () => {
 describe('Continue on your own server when it wants a key', () => {
     it('focuses the key field and says to enter it', async () => {
         mockedApi.getLemonadeTarget.mockResolvedValue({ mode: 'gaia', offer: true } as never);
-        mockedApi.detectLemonade.mockResolvedValue({ status: 'needs_key', url: 'http://localhost:13305', version: '10.8.0' } as never);
+        mockedApi.detectLemonade.mockResolvedValue({ found: { status: 'needs_key', url: 'http://localhost:13305', version: '10.8.0' }, unchecked: [] } as never);
         render(<ExistingLemonadeOffer onChosen={vi.fn()} />);
         fireEvent.click(await screen.findByRole('radio', { name: /Use the one I have/ }));
         const key = await screen.findByLabelText('Model server API key');
