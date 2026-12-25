@@ -4,7 +4,7 @@
 /**
  * A hidden sensitive memory in the Advanced knowledge table must not leak its
  * text: not in the row, a tooltip, the expanded detail, or the edit form. The
- * edit pencil stays disabled until the entry is revealed, as on About you.
+ * edit pencil stays tappable: it reveals the memory and opens the editor in one step.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -67,32 +67,28 @@ async function renderHiddenRow() {
 }
 
 const editButton = (row: HTMLElement) =>
-    within(row).getByRole('button', { name: /Show it first to edit|^Edit$/ });
+    within(row).getByRole('button', { name: 'Edit' });
 
 describe('Advanced knowledge table — hidden sensitive entries', () => {
-    it('keeps the text out of the DOM and disables edit while hidden', async () => {
+    it('keeps the text out of the DOM while hidden, with Edit still tappable', async () => {
         const row = await renderHiddenRow();
 
         const pencil = editButton(row);
-        expect(pencil).toBeDisabled();
-        expect(pencil).toHaveAttribute('title', 'Show it first to edit');
+        expect(pencil).toBeEnabled();
+        expect(pencil).toHaveAttribute('title', 'Edit');
         expect(secretLeaks()).toBe(false);
     });
 
-    it('does not open the editor when the disabled pencil is clicked', async () => {
+    it('reveals the memory and opens the editor in one tap on a hidden row', async () => {
         const user = userEvent.setup();
         const row = await renderHiddenRow();
 
-        const pencil = editButton(row);
-        await user.click(pencil);
-        fireEvent.click(pencil);
-        pencil.focus();
-        await user.keyboard('{Enter}');
-        await user.keyboard(' ');
+        await user.click(editButton(row));
 
-        expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
-        expect(document.querySelector('.mem-inline-form')).toBeNull();
-        expect(secretLeaks()).toBe(false);
+        expect(within(row).getByText(SECRET)).toBeInTheDocument();
+        expect(document.querySelector<HTMLTextAreaElement>('.mem-inline-form textarea')!.value).toBe(SECRET);
+        await user.click(screen.getByRole('button', { name: 'Update' }));
+        expect(mockedApi.editKnowledge).toHaveBeenCalledWith('k1', expect.objectContaining({ content: SECRET }));
     });
 
     it('does not show the text when the row is expanded while hidden', async () => {
@@ -123,7 +119,7 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         expect(mockedApi.editKnowledge).toHaveBeenCalledWith('k1', expect.objectContaining({ content: SECRET }));
     });
 
-    it('re-hiding disables edit again and closes an open editor', async () => {
+    it('re-hiding closes an open editor and Edit stays tappable', async () => {
         const user = userEvent.setup();
         const row = await renderHiddenRow();
 
@@ -135,7 +131,7 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         await user.click(within(row).getByText(SECRET));
 
         expect(within(row).getByRole('button', { name: 'Show sensitive memory' })).toBeInTheDocument();
-        expect(editButton(row)).toBeDisabled();
+        expect(editButton(row)).toBeEnabled();
         expect(document.querySelector('.mem-inline-form')).toBeNull();
         expect(secretLeaks()).toBe(false);
     });

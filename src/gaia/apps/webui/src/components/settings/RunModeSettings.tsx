@@ -12,6 +12,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { cloudProviderName, displayModelName, syncModelAfterSettingChange, useModelStore } from '../../stores/modelStore';
 import { MODE_ICONS, PLACE_HUES, sameListedModel } from '../modelMeta';
 import { useT } from '../../i18n/useT';
+import { TapReason, useTapReason } from '../TapReason';
 import { GATEWAY_PROVIDER, LOCAL_PROVIDER, providerName, runModeOfProvider, shownInModelMenus } from '../../utils/providerText';
 import type { ProviderInfo, ProviderModel, RunMode, RunModeId, RunModesView } from '../../types';
 import './RunModeSettings.css';
@@ -72,6 +73,7 @@ export function RunModeSettings() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [error, setError] = useState<{ mode: RunModeId; text: string } | null>(null);
     const [busy, setBusy] = useState<RunModeId | null>(null);
+    const resetReason = useTapReason();
     const [connectedBefore] = useState(lastConnectedModes);
     const loads = useRef(0);
     const viewReads = useRef(0);
@@ -212,16 +214,21 @@ export function RunModeSettings() {
                         <button
                             type="button"
                             className="btn-secondary"
-                            disabled={!mode.chat.customized || busy !== null || (mode.active && turnRunning)}
+                            disabled={busy !== null || (mode.active && turnRunning)}
+                            aria-disabled={!mode.chat.customized || undefined}
                             title={mode.chat.customized
                                 ? t('runMode.settings.resetTitle', { name: mode.chat.default_display_name })
                                 : t('runMode.settings.resetNothing')}
-                            onClick={() => void change(mode.id, () => api.resetRunMode(mode.id))}
+                            onClick={() => {
+                                if (!mode.chat.customized) resetReason.show(t('tapReason.resetDefault'), mode.id);
+                                else void change(mode.id, () => api.resetRunMode(mode.id));
+                            }}
                         >
                             <RotateCcw size={13} aria-hidden="true" /> {t('runMode.settings.reset')}
                         </button>
                     </div>
                 </div>
+                <TapReason message={resetReason.reason?.key === mode.id ? resetReason.reason.message : null} />
                 <p className="settings-hint">
                     {t(`runMode.${mode.id}Note`)}
                 </p>

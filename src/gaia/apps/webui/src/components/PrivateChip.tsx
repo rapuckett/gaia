@@ -66,8 +66,8 @@ export function PrivateChip({ on, onOff, disabled }: { on: boolean; onOff: () =>
         <button
             type="button"
             className="composer-chip composer-chip-memory is-on"
-            onClick={onOff}
-            disabled={disabled}
+            onClick={() => { if (!disabled) onOff(); }}
+            aria-disabled={disabled || undefined}
             aria-pressed={true}
             aria-label={t('composer.memoryChipAria', { state: t('composer.private') })}
             title={t('chat.privateOffTitle')}
@@ -104,8 +104,8 @@ export function DraftMemoryChip({ memory, disabled }: { memory: MemoryState; dis
                 ref={anchor}
                 type="button"
                 className="composer-chip composer-chip-memory"
-                onClick={() => (off ? openSettings('memory') : setOpen((v) => !v))}
-                disabled={disabled}
+                onClick={() => { if (!disabled) (off ? openSettings('memory') : setOpen((v) => !v)); }}
+                aria-disabled={disabled || undefined}
                 aria-haspopup={off ? undefined : 'dialog'}
                 aria-expanded={off ? undefined : open}
                 title={why}

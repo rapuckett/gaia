@@ -76,7 +76,7 @@ describe('editing a sent message', () => {
 
         expect(editor().value).toBe('How long is the Panama canl?');
         expect(document.activeElement).toBe(editor());
-        expect((within(editor().parentElement!).getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(within(editor().parentElement!).getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true');
 
         fireEvent.change(editor(), { target: { value: 'How long is the Panama canal?' } });
         await act(async () => {

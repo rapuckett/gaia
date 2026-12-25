@@ -1372,6 +1372,7 @@ function MCPServerConfigureBody({
                             checked={connector.enabled !== false}
                             onChange={() => void handleToggleEnabled()}
                             disabled={busy}
+                            aria-busy={busy || undefined}
                             aria-label={
                                 connector.enabled
                                     ? t('settings.connectors.disableServer')
@@ -1379,6 +1380,7 @@ function MCPServerConfigureBody({
                             }
                         />
                         <span className="toggle-track" />
+                        {busy && <Loader2 size={9} className="spin toggle-spinner" aria-hidden="true" />}
                     </span>
                 </div>
             )}
@@ -1592,54 +1594,80 @@ function AgentGrantCard({
     if (!req || !agentId) return null;
 
     const [localScopes, setLocalScopes] = useState<Set<string>>(() => new Set(grantedScopes));
-    const [busyScope, setBusyScope] = useState<string | null>(null);
+    const [savedScopes, setSavedScopes] = useState<Set<string>>(() => new Set(grantedScopes));
     const [err, setErr] = useState<string | null>(null);
+    const desired = useRef<Set<string>>(new Set(grantedScopes));
+    const saved = useRef<Set<string>>(new Set(grantedScopes));
+    const saving = useRef(false);
 
     // Sync when the parent reloads grants after a successful API call.
     useEffect(() => {
-        setLocalScopes(new Set(grantedScopes));
+        if (saving.current) return;
+        const fresh = new Set(grantedScopes);
+        desired.current = fresh;
+        saved.current = fresh;
+        setLocalScopes(fresh);
+        setSavedScopes(fresh);
     }, [grantedScopes.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const toggleScope = async (scope: string) => {
-        if (busyScope !== null) return; // one request at a time
-        const next = new Set(localScopes);
-        next.has(scope) ? next.delete(scope) : next.add(scope);
-        setLocalScopes(next); // optimistic
-        setBusyScope(scope);
-        setErr(null);
+    const sameScopes = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((s) => b.has(s));
+
+    // Each save sends the whole set, so a tap during a save just updates the wanted set and the next save carries it.
+    const flush = async () => {
+        if (saving.current) return;
+        saving.current = true;
         try {
-            if (next.size === 0) {
-                await api.revokeConnectorAgentGrant(connectorId, agentId);
-            } else {
-                await api.grantConnectorAgent(connectorId, agentId, [...next]);
+            while (!sameScopes(desired.current, saved.current)) {
+                const next = new Set(desired.current);
+                if (next.size === 0) {
+                    await api.revokeConnectorAgentGrant(connectorId, agentId);
+                } else {
+                    await api.grantConnectorAgent(connectorId, agentId, [...next]);
+                }
+                saved.current = next;
+                setSavedScopes(next);
             }
             onChanged();
         } catch (e) {
-            setLocalScopes(new Set(grantedScopes)); // revert
+            desired.current = new Set(saved.current);
+            setLocalScopes(new Set(saved.current)); // revert
             setErr(e instanceof Error ? e.message : String(e));
         } finally {
-            setBusyScope(null);
+            saving.current = false;
         }
+    };
+
+    const toggleScope = (scope: string) => {
+        const next = new Set(desired.current);
+        next.has(scope) ? next.delete(scope) : next.add(scope);
+        desired.current = next;
+        setLocalScopes(next); // optimistic
+        setErr(null);
+        void flush();
     };
 
     return (
         <div className="grant-agent-card">
             <bdi className="grant-agent-card-name">{agent.name}</bdi>
             <div className="grant-scope-list">
-                {req.scopes.map((scope) => (
-                    <label key={scope} className="grant-scope-item">
-                        <span className="grant-scope-label">{scopeLabel(scope, t)}</span>
-                        <span className="toggle-switch">
-                            <input
-                                type="checkbox"
-                                checked={localScopes.has(scope)}
-                                onChange={() => void toggleScope(scope)}
-                                disabled={busyScope !== null}
-                            />
-                            <span className="toggle-track" />
-                        </span>
-                    </label>
-                ))}
+                {req.scopes.map((scope) => {
+                    const pending = localScopes.has(scope) !== savedScopes.has(scope);
+                    return (
+                        <label key={scope} className="grant-scope-item">
+                            <span className="grant-scope-label">{scopeLabel(scope, t)}</span>
+                            <span className="toggle-switch">
+                                <input
+                                    type="checkbox"
+                                    checked={localScopes.has(scope)}
+                                    onChange={() => toggleScope(scope)}
+                                    aria-busy={pending || undefined}
+                                />
+                                <span className="toggle-track" />
+                                {pending && <Loader2 size={9} className="spin toggle-spinner" aria-hidden="true" />}
+                            </span>
+                        </label>
+                    );
+                })}
             </div>
             {err && (
                 <div className="grant-scope-warning grant-scope-warning--error">
@@ -1964,8 +1992,9 @@ function SoleAgentSwitch({
                     {t('settings.connectors.agentCanUse', { agent: agent.name, name: connectorName })}
                 </span>
                 <span className="toggle-switch">
-                    <input type="checkbox" checked={on} onChange={() => void toggle()} disabled={busy} />
+                    <input type="checkbox" checked={on} onChange={() => void toggle()} disabled={busy} aria-busy={busy || undefined} />
                     <span className="toggle-track" />
+                    {busy && <Loader2 size={9} className="spin toggle-spinner" aria-hidden="true" />}
                 </span>
             </label>
             {err && (
@@ -2072,8 +2101,10 @@ function AgentActivationCard({
                             checked={localActive}
                             onChange={() => void toggle()}
                             disabled={busy}
+                            aria-busy={busy || undefined}
                         />
                         <span className="toggle-track" />
+                        {busy && <Loader2 size={9} className="spin toggle-spinner" aria-hidden="true" />}
                     </span>
                 </label>
             </div>

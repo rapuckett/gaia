@@ -539,7 +539,7 @@
     flex-shrink: 0;
 }
 
-.composer-chip:hover:not(:disabled) {
+.composer-chip:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
 }
@@ -583,6 +583,10 @@
 .composer-chip:disabled {
     opacity: 0.5;
     cursor: default;
+}
+
+.composer-chip[aria-disabled="true"] {
+    cursor: progress;
 }
 
 /* A message on its way from the box to its place in the chat (utils/sendFlight). */
