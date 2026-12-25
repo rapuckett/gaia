@@ -4,8 +4,6 @@
 import { useRef, type ElementType, type HTMLAttributes } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
 
-const SHORT_NAME = 24;
-
 /** Where a name splits so its last part (extension, or last folder or file of a path) never gets cut. */
 export function splitName(name: string): { head: string; tail: string } | null {
     // Code points, so an emoji at the cut isn't split into two broken halves.
@@ -19,8 +17,7 @@ export function splitName(name: string): { head: string; tail: string } | null {
         const ext = Array.from(/\.[^.\s]{1,10}$/.exec(name)?.[0] ?? '').length;
         tail = Math.max(ext + 4, 8);
     }
-    // A short name ends in "…" like any other; only a long one is worth a tail.
-    if (chars.length <= SHORT_NAME) return null;
+    if (chars.length <= tail + 1) return null;
     return { head: chars.slice(0, -tail).join(''), tail: chars.slice(-tail).join('') };
 }
 

@@ -19271,6 +19271,7 @@ for (const locale of ['en', 'ar'] as const) {
                     entries: [
                         { name: `${LONG_NAME}.pdf`, path: `C:\\Users\\me\\Documents\\${LONG_NAME}.pdf`, type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
                         { name: LONG_NAME, path: `C:\\Users\\me\\Documents\\${LONG_NAME}`, type: 'folder', size: 0, extension: '', modified: OLD_FILE.at },
+                        { name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at },
                     ],
                 },
             }));
@@ -19280,9 +19281,14 @@ for (const locale of ['en', 'ar'] as const) {
         await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
         await expect(page.locator('.fb-entry-name').first()).toBeVisible();
         const names = await cutNames(page, '.fb-entry-name .split-name-head');
-        expect(names.map((n) => [n.mark, n.cut, n.ellipsis, n.fade])).toEqual([['name', true, 'ellipsis', 'none'], ['name', true, 'ellipsis', 'none']]);
+        expect(names.slice(0, 2).map((n) => [n.mark, n.cut, n.ellipsis, n.fade])).toEqual([['name', true, 'ellipsis', 'none'], ['name', true, 'ellipsis', 'none']]);
         expect(names[0].tail).toMatch(/\.pdf$/);
+        // A short name is split too, so its extension stays.
+        expect(names[2].tail).toMatch(/\.pdf$/);
         await expect(page.locator('.fb-entry-name .split-name-tail').first()).toBeInViewport({ ratio: 0.99 });
+        // The cut is the single "…" (text-overflow: ellipsis), never three dots typed into the name.
+        expect(await page.locator('.fb-entry-name').evaluateAll((els) => els.map((el) => el.textContent?.includes('...')))).not.toContain(true);
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
         await shot(page, `names-ellipsis/file-browser-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
@@ -19296,5 +19302,27 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await cutNames(page, '.schedule-card-name')).toEqual([{ mark: 'name', cut: true, ellipsis: 'ellipsis', fade: 'none', tail: null }]);
         await shot(page, `names-ellipsis/schedule-card-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`320 px: a short file name still keeps its extension (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await open(page, '', locale, async (p) => {
+            await withOldFile(p);
+            await p.route('**/api/files/browse**', (route) => route.fulfill({
+                json: {
+                    current_path: 'C:\\Users\\me\\Documents', parent_path: 'C:\\Users\\me', quick_links: [],
+                    entries: [{ name: 'budget-2026-final.pdf', path: 'C:\\Users\\me\\Documents\\budget-2026-final.pdf', type: 'file', size: 1024, extension: '.pdf', modified: OLD_FILE.at }],
+                },
+            }));
+        }, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
+        await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
+        const tail = page.locator('.fb-entry-name .split-name-tail').first();
+        await expect(tail).toHaveText(/\.pdf$/);
+        await expect(tail).toBeInViewport({ ratio: 0.99 });
+        await shot(page, `names-ellipsis/short-name-320-${locale}`);
     });
 }
