@@ -1286,6 +1286,8 @@ Deleting a chat deletes its copies.
     Settings › Connectors › Phones and tablets; **403** from mobile access or a pending device.
     **422** for a value out of range; **500** when the setting was saved but
     something could not be deleted.
+    TUI's and messaging adapters' transcripts and the sessions `gaiacpp` saves
+    follow. **422** for a value out of range; **500** when the setting was saved but something could not be deleted.
   </Accordion>
 
   <Accordion title="GET /api/settings/undo">
@@ -4677,6 +4679,10 @@ release.
     outside 8,192 to 16,777,216 (nothing is saved then). The PC or a paired
     device the PC allowed, never mobile access (**403**); a device's change is
     listed in its changes (`contextCapSet` or `contextCapRemoved`).
+    is the same as the GET for `model`. A local model loads at it the next time
+    it loads; until then `gaiacpp` keeps its chats within the cap from the next
+    message. A size chosen for one model still wins over it. **422** for a value
+    outside 8,192 to 16,777,216 (nothing is saved then).
   </Accordion>
 
   <Accordion title="GET /api/providers/local/thinking">

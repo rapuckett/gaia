@@ -364,15 +364,17 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Testing everything",
-            "where": [],
-            "text_bytes": 1522
+            "title": "Terminal UI › The boot sequence › Saying something while the agent is still working",
+            "where": [
+              "Settings › Abilities › Skills"
+            ],
+            "text_bytes": 1576
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › Next steps",
+            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Testing everything",
             "where": [],
-            "text_bytes": 212
+            "text_bytes": 1522
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -402,9 +404,12 @@
           },
           {
             "app": "GAIA desktop app",
-            "title": "Getting started › Setup in detail › Connect a cloud model › The connect screens, in full",
-            "where": [],
-            "text_bytes": 1101
+            "title": "Models, control and privacy › Choose a model › Cloud providers and keys › Cloud providers and keys, in full",
+            "where": [
+              "Settings › Safety and privacy › Privacy",
+              "Settings › Models › Model provider"
+            ],
+            "text_bytes": 1546
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -660,7 +665,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › When GAIA asks permission",
             "where": [],
-            "text_bytes": 1497
+            "text_bytes": 1505
           },
           {
             "app": "GAIA terminal app",
@@ -1150,7 +1155,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › When GAIA asks permission",
             "where": [],
-            "text_bytes": 1497
+            "text_bytes": 1505
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1358,9 +1363,9 @@
           },
           {
             "app": "GAIA desktop app",
-            "title": "The desktop app › Text size and zoom › How far it zooms, and what it leaves alone",
+            "title": "Documents, files and history › The document pane › When an answer makes three or more files",
             "where": [],
-            "text_bytes": 614
+            "text_bytes": 828
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
