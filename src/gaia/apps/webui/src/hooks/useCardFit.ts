@@ -22,7 +22,7 @@ const NOTES = '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-ques
 /** What leads a small card, above what it lists. */
 const LEADS = ['[data-testid="perm-row-tool"]', NOTES, '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
-/** A larger window than this keeps every answer pinned, whatever it holds. */
+/** A larger window than this keeps every answer pinned, whatever it holds. A smaller one does while they share a row. */
 const NARROW_OR_SHORT = '(max-width: 600px), (max-height: 700px)';
 /** A window so small that only Allow and Deny are pinned, whatever the card holds. */
 const SMALL_WINDOW = '(max-width: 360px) and (max-height: 600px)';
@@ -104,6 +104,12 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     const whole = body.scrollHeight + (line ? line.offsetHeight + gap : 0);
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
     return pinned + Math.min(whole, read + FADE_PX + caption + gap);
+}
+
+/** Whether the pinned answers are drawn on more than one row. */
+function answersWrap(card: HTMLElement): boolean {
+    const answers = [...card.querySelectorAll<HTMLElement>('.perm-card-actions .perm-btn')];
+    return answers.length > 1 && answers[answers.length - 1].offsetTop >= answers[0].offsetTop + answers[0].offsetHeight;
 }
 
 /** Shrinks a long file list, so that what an answer covers stays in view under it. */
@@ -208,7 +214,7 @@ function arrange(card: HTMLElement): Layout {
     fitAnswers(card);
     // What the full layout needs can only be measured while it is drawn, so it is remembered for the width.
     if (!small) {
-        card.dataset.needs = String(neededRoom(card, body));
+        card.dataset.needs = String(answersWrap(card) ? Infinity : neededRoom(card, body));
         card.dataset.needsAt = String(card.offsetWidth);
     }
     const line = px(getComputedStyle(title).lineHeight);

@@ -11132,10 +11132,15 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 // A very short card keeps Allow after what runs, so it can't be pressed without scrolling to there.
                 if (await card.getAttribute('data-short') === null) expect.soft(unread, 'first lines of what runs, out of view at first sight').toEqual([]);
                 // The hint is there exactly when something under the heading is out of view.
-                await expect.soft(hint, `something is out of view: ${first.below}`).toHaveCount(first.below ? 1 : 0);
+                // One caption at a time: a command's own count, while it is in view, says it instead.
+                const told = first.below && !(await card.evaluate((el) => {
+                    const [box, count] = [el.querySelector('.perm-card-head')!, el.querySelector('.perm-card-below')].map((part) => part?.getBoundingClientRect());
+                    return !!box && !!count && count.top >= box.top && count.bottom <= box.bottom + 1;
+                }));
+                await expect.soft(hint, `something is out of view: ${told}`).toHaveCount(told ? 1 : 0);
                 // The hint at the foot of a card that scrolls as a whole lets presses through, so it is never what a point hits.
-                if (first.below && whole) await expect.soft(hint, 'the hint itself is in view').toBeInViewport({ ratio: 0.99 });
-                else if (first.below) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
+                if (told && whole) await expect.soft(hint, 'the hint itself is in view').toBeInViewport({ ratio: 0.99 });
+                else if (told) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
                 else if (first.counted) await expect.soft(card.getByTestId('perm-lines-below'), 'the command says how much more it has').toBeVisible();
                 await expect.soft(card.getByTestId('perm-everywhere')).toHaveCount(keep ? 1 : 0);
                 const answers = card.locator('.perm-card-actions button');
@@ -12703,6 +12708,41 @@ for (const [name, request] of Object.entries(SPOKEN_CARDS)) {
         expect(await leftoverEnglish(page, '.perm-card')).toEqual([]);
     });
 }
+
+// A narrow window pins Allow and Deny in one row, Allow first; what lasts scrolls with the body, as a pair.
+for (const [name, locale, width, height] of [
+    ['long-command', 'en', 390, 844], ['long-command', 'de', 390, 844], ['long-command', 'ar', 390, 844],
+    ['long-command', 'en', 320, 568], ['long-command', 'ar', 320, 568],
+    ['file-save', 'en', 390, 844], ['file-save', 'ar', 390, 844],
+] as const) {
+    test(`a narrow window pins Allow and Deny in one row, and what lasts scrolls, ${name} (${locale} ${width}, dark)`, async ({ page }) => {
+        const card = await openSmallCard(page, SMALL_CARDS[name].request, locale, width, height);
+        const drawn = await card.evaluate((el) => {
+            const box = (b: Element) => { const r = b.getBoundingClientRect(); return { top: Math.round(r.top), height: Math.round(r.height), start: Math.round(getComputedStyle(b).direction === 'rtl' ? innerWidth - r.right : r.left) }; };
+            const pinned = [...el.querySelectorAll('.perm-card-actions .perm-btn')];
+            const cut = pinned.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).length;
+            const lasting = [...el.querySelectorAll('[data-testid="perm-always"], [data-testid="perm-everywhere"]')];
+            return { pinned: pinned.map(box), first: pinned[0].classList.contains('is-primary'), cut, lasting: lasting.length, inBody: lasting.filter((b) => b.closest('.perm-card-head')).length };
+        });
+        expect(drawn.pinned).toHaveLength(2);
+        const [allow, deny] = drawn.pinned;
+        expect(drawn.first, 'Allow is first').toBe(true);
+        expect(allow.start).toBeLessThan(deny.start);
+        expect({ top: deny.top, height: deny.height }, 'one row, one height').toEqual({ top: allow.top, height: allow.height });
+        expect(drawn.cut).toBe(0);
+        expect(drawn.lasting).toBe(2);
+        expect(drawn.inBody).toBe(2);
+    });
+}
+
+test('two answers that would each need a third line take the whole width, Allow on top (ar, dark)', async ({ page }) => {
+    const card = await openSmallCard(page, { ...FILE_CARDS.read }, 'ar', 320, 844);
+    await expect(card.locator('.perm-card-actions[data-stack]')).toBeAttached();
+    const [allow, deny, row] = await card.evaluate((el) => [...el.querySelectorAll('.perm-card-actions .perm-btn'), el.querySelector('.perm-card-actions')!].map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: Math.round(r.width) }; }));
+    expect(allow.bottom).toBeLessThanOrEqual(deny.top);
+    expect([allow.width, deny.width]).toEqual([row.width, row.width]);
+    await shot(page, 'permission-stacked-answers-ar-320');
+});
 
 test('a card that changes its layout makes its answers wait again, and Tab follows what is seen (en, dark)', async ({ page }) => {
     const card = await openSmallCard(page, SMALL_CARDS['file-save'].request, 'en', 1440, 900);
