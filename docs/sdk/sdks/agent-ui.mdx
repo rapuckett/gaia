@@ -4434,9 +4434,14 @@ release.
     classifier counts, because it reads the request. `inference_provider` and
     `inference_provider_name` say who answers, and are `null` when more than one
     cloud provider may. `images_remote`, `images_provider` and
-    `images_provider_name` say the same for reading images and scanned pages when
-    a document is indexed: `true` when they may go to a cloud, `false` when they
-    stay on the PC or aren't read at all. `inference_provider_network` and
+    `images_provider_name` say the same for reading images and scanned pages, in
+    chats and when a document is indexed: `true` when they may go to a cloud,
+    `false` when they stay on the PC or aren't read at all, and `null` when GAIA
+    can't tell. It can't tell when no model is picked, the active model runs on
+    the NPU, and the chosen vision model isn't known to run on the PC: chats on
+    another model read images with that one. A chat kept on a cloud model may
+    have that model read its images even when this is `false`; the session's own
+    `inference_remote` covers it. `inference_provider_network` and
     `images_provider_network` place a provider the user added: `this_pc`,
     `local_network` or `internet`. Only `localhost` and an IP address settle it:
     loopback, a private range, or a public address. They are `null` for a host
