@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Button, Sheet, ThemeProvider, useSheetScroll, type SheetScrollHandle } from '@/ui';
+import { Button, HeaderTagProvider, Sheet, ThemeProvider, useSheetScroll, type SheetScrollHandle } from '@/ui';
 
 import { SheetHost } from './SheetHost';
 import { sheetStore } from './sheetStore';
@@ -107,6 +107,13 @@ describeNative('a sheet with little room for its body', () => {
         expect(drawn.indexOf('sheet-title-box')).toBeLessThan(drawn.indexOf('sheet-content'));
         expect(drawn.indexOf('sheet-content')).toBeLessThan(drawn.indexOf('sheet-footer'));
         expect(within(body()).getByRole('header', { name: 'Send?' })).toBeTruthy();
+    });
+
+    it('takes the app’s header tag along with the title', async () => {
+        await render(<HeaderTagProvider tag={<RNText testID="tag">Demo</RNText>}>{tree()}</HeaderTagProvider>);
+        await measured(200, 190, 600);
+        expect(within(get('sheet-title-box')).getByTestId('tag', HIDDEN)).toBeTruthy();
+        expect(inBody('tag')).toBe(true);
     });
 
     it('keeps the title and buttons pinned with a third of the height left', async () => {
