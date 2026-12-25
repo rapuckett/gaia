@@ -10390,7 +10390,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
     }
 }
 
-for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568]] as const) {
+for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar', 320, 568], ['en', 320, 568]] as const) {
     test(`approval card stays under the page header and keeps Deny on screen (${locale} ${width}, dark)`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
         await open(page, `#${ANSWER_SESSION}`, locale, (p) => replyWithApproval(p, APPROVAL_TITLES['file-changes'].request), 'dark');
@@ -10403,7 +10403,8 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
             const card = document.querySelector('.perm-card')!.getBoundingClientRect();
             const header = document.querySelector('.task-header')!.getBoundingClientRect();
             const deny = [...document.querySelectorAll('.perm-card button')].find((b) => /Deny|رفض/.test(b.textContent ?? ''))!.getBoundingClientRect();
-            return { cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
+            const whole = document.querySelector('.perm-card')!.getBoundingClientRect();
+            return { denyInsideCard: deny.top >= whole.top - 1 && deny.bottom <= whole.bottom + 1 && deny.left >= whole.left - 1 && deny.right <= whole.right + 1, cardTop: card.top, headerTop: header.top, headerBottom: header.bottom, denyTop: deny.top, denyBottom: deny.bottom, cardBottom: card.bottom, innerHeight };
         });
         const shots = process.env.GAIA_VISUAL_SHOTS;
         await page.screenshot({ path: shots ? `${shots}/room-${locale}-${width}-page.png` : info.outputPath(`room-${locale}-${width}-page.png`) });
@@ -10431,6 +10432,7 @@ for (const [locale, width, height] of [['en', 390, 844], ['ar', 390, 844], ['ar'
         });
         expect(body.headH, JSON.stringify(body)).toBeGreaterThan(0);
         expect(body.bleeding, 'body text below the button row').toEqual([]);
+        expect(room.denyInsideCard, `Deny is whole inside the card: ${JSON.stringify(room)}`).toBe(true);
         expect(room.denyTop, JSON.stringify(room)).toBeGreaterThanOrEqual(0);
         expect(room.denyBottom, JSON.stringify(room)).toBeLessThanOrEqual(room.innerHeight);
     });
