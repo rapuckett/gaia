@@ -10738,7 +10738,7 @@ const SMALL_CARDS: Record<string, { request: Record<string, unknown>; keep: bool
             args: { [LONG_ARG]: 'all of them, newest first', ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1} from the northern harbour office`])) },
         },
     },
-    'image-question': { keep: false, runs: '[data-testid="perm-image-question"] p:last-child', request: LONG_IMAGE_CARD.request },
+    'image-question': { keep: false, runs: '[data-testid="perm-image-asked"]', request: LONG_IMAGE_CARD.request },
     'real-path': {
         keep: true, runs: '.perm-card-text > .perm-card-detail',
         request: {
@@ -10884,6 +10884,13 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                         for (const box of range.getClientRects()) if (box.width > 1 && rows.every((r) => Math.abs(r.top - box.top) > 4)) rows.push(box);
                     }
                     if (!rows.length) return ['nothing to read'];
+                    // A small card's warning may push them below the fold: a warning in view matters more.
+                    const warning = el.closest('.perm-card[data-compact] .perm-card-text')?.querySelector('.perm-card-risk');
+                    if (warning && warning.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) {
+                        const range = document.createRange();
+                        range.selectNodeContents(warning);
+                        if (range.getClientRects()[0].bottom <= warning.closest('.perm-card-head')!.getBoundingClientRect().bottom) return [];
+                    }
                     return rows.slice(0, lines).filter((r) => {
                         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                         let shown = r.top >= 0 && r.bottom <= innerHeight && !!hit && el.contains(hit);
@@ -12385,7 +12392,22 @@ function unasked(card: Element, subject: string): string[] {
     while (node && !node.textContent!.trim()) node = walker.nextNode();
     const range = document.createRange();
     range.selectNodeContents(node!);
-    if (!shown(node!.parentElement!, range.getClientRects()[0])) missing.push('the first line of what it allows');
+    // A small card's warning may push it below the fold: a warning in view, above it, matters more.
+    const warning = card.querySelector('.perm-card-text > .perm-card-risk');
+    const warned = () => {
+        if (!card.hasAttribute('data-compact') || !warning || !(warning.compareDocumentPosition(node!) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+        const first = document.createRange();
+        first.selectNodeContents(warning);
+        return shown(warning, first.getClientRects()[0]);
+    };
+    if (!shown(node!.parentElement!, range.getClientRects()[0]) && !warned()) missing.push('the first line of what it allows');
+    // Where a command runs is read before it.
+    const folder = card.querySelector('.perm-card-place');
+    if (folder) {
+        const first = document.createRange();
+        first.selectNodeContents(folder);
+        if (!shown(folder, first.getClientRects()[0])) missing.push('where it runs');
+    }
     return missing;
 }
 
@@ -12409,12 +12431,14 @@ for (const [name, { request, subject }] of Object.entries(ASKED_CARDS)) {
                     const pinned = [...el.querySelectorAll('.perm-card-actions button')].map((b) => Math.round(b.getBoundingClientRect().top));
                     const always = el.querySelector('[data-testid="perm-always"]');
                     const reach = el.querySelector('[data-testid="perm-everywhere"]');
-                    return { small: el.hasAttribute('data-compact'), pinned, apart: !!always && !!reach && !!always.closest('.perm-card-head') !== !!reach.closest('.perm-card-head') };
+                    const stacked = !!el.querySelector('.perm-card-actions[data-stack]');
+                    return { small: el.hasAttribute('data-compact'), stacked, pinned, apart: !!always && !!reach && !!always.closest('.perm-card-head') !== !!reach.closest('.perm-card-head') };
                 });
                 if (width === 320 && height <= 600) expect.soft(seen.small, `a small window at ${where}`).toBe(true);
                 if (seen.small) {
                     expect.soft(seen.pinned.length, `only Allow and Deny are pinned at ${where}`).toBe(2);
-                    expect.soft(seen.pinned[1], `they share a row at ${where}`).toBe(seen.pinned[0]);
+                    // Stacked only where a label would take three lines, which its own rule covers.
+                    if (!seen.stacked) expect.soft(seen.pinned[1], `they share a row at ${where}`).toBe(seen.pinned[0]);
                 }
                 expect.soft(seen.apart, `the lasting choice and its reach stay together at ${where}`).toBe(false);
             }
@@ -12453,6 +12477,50 @@ test('a card that changes its layout makes its answers wait again, and Tab follo
     expect(order.map((o) => o.what).filter((w) => /perm-always|perm-everywhere|Allow once|Deny/.test(w))).toEqual(['perm-always', 'perm-everywhere', 'Allow once', 'Deny']);
 });
 
+// A small card reads heading, tool, warnings, recipients, then what it lists.
+const EIGHT_ARGS = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1} from the northern harbour office`]));
+const LEAD_CARDS: Record<string, Record<string, unknown>> = {
+    'connector-sends': {
+        tool: 'mcp_tide_send_tables', mcp_server: 'tide', mcp_server_label: 'Harbour Authority', mcp_tool: 'send_tables', always_scope: 'send_tables',
+        args: { to: 'harbour-master@example.org, pilots@example.org', note: 'north\u200Bberth', ...EIGHT_ARGS },
+    },
+    unlisted: { tool: 'sync_harbour_ledger', always_scope: 'sync_harbour_ledger', args: { to: 'harbour-master@example.org', note: 'north\u200Bberth', ...EIGHT_ARGS } },
+    'file-list-warned': { ...FILE_CARDS.list, args: { ...FILE_CARDS.list.args, files: NEW_FILES.map((f, i) => (i ? f : { ...f, content: 'north\u200Bberth\n' })) } },
+    'file-existing': { ...FILE_CARDS.replace },
+    'command-folder': SMALL_CARDS['long-command'].request,
+};
+
+/** The card's leading blocks in the order they are drawn, each with whether its first line is in view. */
+function leads(card: Element): Array<{ what: string; top: number; seen: boolean }> {
+    const body = card.querySelector('.perm-card-head')!;
+    const found: Array<{ what: string; top: number; seen: boolean }> = [];
+    for (const [what, selector] of [
+        ['heading', '.perm-card-title'], ['tool', '[data-testid="perm-row-tool"]'], ['warning', '.perm-card-risk'],
+        ['recipient', '[data-testid="perm-recipients"] dd'], ['folder', '.perm-card-place'],
+        ['subject', '[data-testid="perm-command"], [data-testid="perm-other-args"] dd, .perm-files li, .perm-card-change'],
+    ]) {
+        const el = card.querySelector(selector);
+        if (!el) continue;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node && !node.textContent!.trim()) node = walker.nextNode();
+        const range = document.createRange();
+        range.selectNodeContents(node!);
+        const box = range.getClientRects()[0];
+        const view = body.getBoundingClientRect();
+        found.push({ what, top: Math.round(box.top - view.top + body.scrollTop), seen: box.top >= view.top - 2 && box.bottom <= view.bottom + 2 });
+    }
+    return found;
+}
+
+const EXPECTED_LEADS: Record<string, string[]> = {
+    'connector-sends': ['heading', 'tool', 'warning', 'recipient', 'subject'],
+    unlisted: ['heading', 'tool', 'warning', 'recipient', 'subject'],
+    'file-list-warned': ['heading', 'warning', 'subject'],
+    'file-existing': ['heading', 'warning', 'subject'],
+    'command-folder': ['heading', 'folder', 'subject'],
+};
+
 test.describe('by touch', () => {
     test.use({ hasTouch: true, isMobile: true });
     for (const locale of ['en', 'de', 'ar']) {
@@ -12463,7 +12531,89 @@ test.describe('by touch', () => {
             expect(await card.evaluate(unasked, SMALL_CARDS['file-save'].runs)).toEqual([]);
         });
     }
+    test('a small connector card by touch (en, dark)', async ({ page }, info) => {
+        const card = await openSmallCard(page, LEAD_CARDS['connector-sends'], 'en', 320, 568);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/touch-connector-sends-en.png` : info.outputPath('touch-connector-sends-en.png') });
+        const heights = await card.locator('button.perm-btn').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().height)));
+        expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    });
 });
+
+for (const [name, request] of Object.entries(LEAD_CARDS)) {
+    for (const locale of ['en', 'de', 'ar']) {
+        test(`a small card leads with what it warns of and who it sends to, ${name} (${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, request, locale, 320, 568);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            const at = (to: string) => (shots ? `${shots}/lead-${name}-${locale}${to}.png` : info.outputPath(`lead-${name}-${locale}${to}.png`));
+            await page.screenshot({ path: at('') });
+            const drawn = await card.evaluate(leads);
+            expect.soft([...drawn].sort((a, b) => a.top - b.top).map((d) => d.what), JSON.stringify(drawn)).toEqual(EXPECTED_LEADS[name]);
+            expect.soft(drawn.find((d) => d.what === 'heading')!.seen, 'the heading is in view').toBe(true);
+            await scrollCard(page, 1);
+            await page.screenshot({ path: at('-end') });
+        });
+    }
+}
+
+// Where a command runs is above it at every size.
+for (const [width, height] of [[320, 568], [1440, 900]]) {
+    test(`a command's folder comes before the command (en ${width}, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, SMALL_CARDS['long-command'].request, 'en', width, height);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/command-folder-en-${width}.png` : info.outputPath(`command-folder-en-${width}.png`) });
+        const drawn = await card.evaluate(leads);
+        expect(drawn.map((d) => [d.what, d.seen])).toEqual([['heading', true], ['folder', true], ['subject', true]]);
+        expect([...drawn].sort((a, b) => a.top - b.top).map((d) => d.what)).toEqual(['heading', 'folder', 'subject']);
+    });
+}
+
+// Every label an Allow button can carry: two equal lines at most side by side, else one button above the other.
+const ALLOW_CARDS: Record<string, Record<string, unknown>> = {
+    once: SMALL_CARDS['file-save'].request,
+    chat: { ...FILE_CARDS.read },
+    reply: SMALL_CARDS['image-question'].request,
+    trust: { tool: 'trust_project_folder', tool_label: 'trusting a folder', args: { folder: TABS } },
+    'save-many': { ...FILE_CARDS.list },
+    'save-one': { ...FILE_CARDS.new },
+    replace: { ...FILE_CARDS.replace },
+    add: { ...FILE_CARDS.replace, args: { ...FILE_CARDS.replace.args, append: true } },
+};
+for (const locale of ['en', 'de', 'es-419', 'pt-BR', 'ar']) {
+    for (const [label, request] of Object.entries(ALLOW_CARDS)) {
+        test(`a small card's two answers are never cut or uneven, ${label} (${locale}, dark)`, async ({ page }) => {
+            const card = await openSmallCard(page, request, locale, 320, 568);
+            const seen = await card.locator('.perm-card-actions').evaluate((actions) => {
+                const read = (b: Element) => {
+                    const box = b.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(b);
+                    const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+                    const tops: number[] = [];
+                    for (const r of rects) if (!tops.some((top) => Math.abs(top - r.top) < 6)) tops.push(r.top);
+                    const [left, right] = [Math.min(...rects.map((r) => r.left)), Math.max(...rects.map((r) => r.right))];
+                    return {
+                        text: b.textContent!.trim(), lines: tops.length, top: Math.round(box.top), height: Math.round(box.height), width: Math.round(box.width),
+                        off: Math.abs((left + right) / 2 - (box.left + box.right) / 2), cut: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
+                    };
+                };
+                const [allow, deny] = [...actions.querySelectorAll('button')].map(read);
+                return { allow, deny, room: actions.clientWidth };
+            });
+            const { allow, deny, room } = seen;
+            const said = JSON.stringify(seen);
+            expect([allow.cut, deny.cut], said).toEqual([false, false]);
+            expect(Math.max(allow.off, deny.off), said).toBeLessThanOrEqual(3);
+            if (allow.top === deny.top) {
+                expect(deny.height, said).toBe(allow.height);
+                expect(Math.max(allow.lines, deny.lines), said).toBeLessThanOrEqual(2);
+            } else {
+                expect(allow.top, said).toBeLessThan(deny.top);
+                expect([allow.width, deny.width], said).toEqual([room, room]);
+            }
+        });
+    }
+}
 
 for (const theme of ['light', 'dark'] as const) {
     for (const [kind, event] of Object.entries(FILE_CARDS)) {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
 const SUBJECTS: Array<[string, string]> = [
-    ['[data-testid="perm-image-question"]', ':scope [data-testid="perm-image-question"] > p:last-child'],
+    ['[data-testid="perm-image-question"]', ':scope [data-testid="perm-image-asked"]'],
     ['.perm-card-run', ':scope .perm-card-run'],
     // A saved file's path says where it goes, so it is read before the text.
     ['.perm-card-change', ':scope > .perm-card-detail'],
@@ -15,6 +15,9 @@ const SUBJECTS: Array<[string, string]> = [
     ['.perm-card-exact', ':scope .perm-card-exact'],
     ['.perm-card-command', ':scope .perm-card-command'],
 ];
+
+/** What leads a small card, above what it lists. */
+const LEADS = ['[data-testid="perm-row-tool"]', '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]', '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
 /** A larger window than this keeps every answer pinned, whatever it holds. */
 const NARROW_OR_SHORT = '(max-width: 600px), (max-height: 700px)';
@@ -50,6 +53,8 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     const found = SUBJECTS.find(([block]) => text?.querySelector(block));
     const subject = found && text?.querySelector(found[1]);
     if (!subject) return 0;
+    const first = [subject, ...LEADS.map((selector) => text!.querySelector(selector))];
+    const read = Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
     const style = getComputedStyle(card);
     const gap = px(style.rowGap);
     let pinned = px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
@@ -65,7 +70,7 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     const line = card.querySelector<HTMLElement>(':scope > .perm-card-line');
     const whole = body.scrollHeight + (line ? line.offsetHeight + gap : 0);
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
-    return pinned + Math.min(whole, firstLineBottom(subject, body) + FADE_PX + caption + gap);
+    return pinned + Math.min(whole, read + FADE_PX + caption + gap);
 }
 
 /** Shrinks a long file list, so that what an answer covers stays in view under it. */
@@ -83,6 +88,29 @@ function fitFiles(body: HTMLElement, small: boolean): void {
     list.scrollTop = scrolled;
 }
 
+/** How many lines a button's words are drawn on. */
+function labelLines(button: Element): number {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const tops: number[] = [];
+    for (const { top, height } of range.getClientRects?.() ?? []) {
+        if (height > 1 && !tops.some((seen) => Math.abs(seen - top) < 6)) tops.push(top);
+    }
+    return tops.length;
+}
+
+/** Stacks a small card's two answers where side by side either label would need a third line. */
+function fitAnswers(card: HTMLElement): void {
+    const row = card.querySelector<HTMLElement>('.perm-card-actions');
+    if (!row) return;
+    // Measured only when the width or the words change: unstacking to look would move a scrolled body.
+    const drawn = `${card.hasAttribute('data-compact')} ${row.clientWidth} ${row.textContent}`;
+    if (row.dataset.drawn === drawn) return;
+    row.dataset.drawn = drawn;
+    row.removeAttribute('data-stack');
+    if (card.hasAttribute('data-compact')) row.toggleAttribute('data-stack', [...row.children].some((button) => labelLines(button) > 2));
+}
+
 /** Whether the card pins only Allow and Deny, and fits what scrolls to how it is drawn now. */
 function arrange(card: HTMLElement): boolean {
     const body = card.querySelector<HTMLElement>('.perm-card-head');
@@ -93,6 +121,7 @@ function arrange(card: HTMLElement): boolean {
         if (running instanceof CSSTransition) running.finish();
     }
     const small = card.hasAttribute('data-compact');
+    fitAnswers(card);
     // What the full layout needs can only be measured while it is drawn, so it is remembered for the width.
     if (!small) {
         card.dataset.needs = String(neededRoom(card, body));

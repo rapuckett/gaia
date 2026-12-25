@@ -486,6 +486,16 @@
 .perm-card[data-compact] .perm-card-actions .perm-btn {
     flex: 1 1 8rem;
     justify-content: center;
+    text-align: center;
+}
+
+/* A label that would take three lines gets the card's whole width instead, Allow on top. */
+.perm-card[data-compact] .perm-card-actions[data-stack] {
+    flex-direction: column;
+}
+
+.perm-card[data-compact] .perm-card-actions[data-stack] .perm-btn {
+    flex: none;
 }
 
 .perm-card[data-compact] .perm-btn {
@@ -506,8 +516,7 @@
     font-size: 12px;
 }
 
-/* There the heading has the card's width, and what is approved comes right under it: a question, a connector's
-   arguments or a file list goes ahead of the lines that lead up to it. None of those lines takes focus. */
+/* There the heading has the card's width. */
 .perm-card[data-compact] .perm-card-icon {
     display: none;
 }
@@ -515,17 +524,23 @@
 .perm-card[data-compact] .perm-card-title {
     font-size: 13px;
     line-height: 1.25;
-    order: -2;
 }
 
-/* The question itself comes before the line that introduces it. */
-.perm-card[data-compact] [data-testid="perm-image-question"] {
+.perm-card[data-compact] .perm-card-text {
     display: flex;
     flex-direction: column;
 }
 
-.perm-card[data-compact] [data-testid="perm-image-question"] > p:last-child {
-    order: -1;
+/* A tool's exact name takes one row where it fits. */
+.perm-card[data-compact] .perm-card-tool {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+}
+
+.perm-card[data-compact] .perm-card-tool dd {
+    margin-block-end: 0;
 }
 
 .perm-card[data-compact] .perm-card-facts {
@@ -538,11 +553,6 @@
 .perm-card[data-compact] .perm-card-text {
     display: flex;
     flex-direction: column;
-}
-
-.perm-card[data-compact] .perm-card-text > :is([data-testid="perm-image-question"], [data-testid="perm-other-args"], .perm-files),
-.perm-card[data-compact] .perm-card-text:has(> :is([data-testid="perm-other-args"], .perm-files)) > .perm-card-pair {
-    order: -1;
 }
 
 .perm-card[data-compact] .perm-card-rest,

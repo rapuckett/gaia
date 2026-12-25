@@ -27,10 +27,17 @@ function Name({ value }: { value: string }) {
     return <bdi dir="auto"><IsolatedRuns text={value} style="prose" /></bdi>;
 }
 
-/** The title, time, account and people a calendar approval turns on, with no click needed. */
-export function CalendarApproval({ tool, args }: { tool: string; args: Record<string, unknown> }) {
+/** Says that the event holds characters that don't show. */
+export function CalendarUnseen({ tool, args }: { tool: string; args: Record<string, unknown> }) {
     const t = useT();
-    const { rows, peopleLabel, people, unseenNote } = calendarFacts(tool, args, t);
+    const { unseenNote } = calendarFacts(tool, args, t);
+    return unseenNote ? <p className="perm-card-risk" role="note" data-testid="perm-calendar-unseen">{unseenNote}</p> : null;
+}
+
+/** The title, time, account and people a calendar approval turns on, with no click needed. */
+export function CalendarApproval({ tool, args, warned = true }: { tool: string; args: Record<string, unknown>; warned?: boolean }) {
+    const t = useT();
+    const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     return (
         <>
         <dl className="perm-card-facts" data-testid="perm-calendar">
@@ -51,7 +58,7 @@ export function CalendarApproval({ tool, args }: { tool: string; args: Record<st
                 )}
             </dd>
         </dl>
-        {unseenNote && <p className="perm-card-risk" role="note" data-testid="perm-calendar-unseen">{unseenNote}</p>}
+        {warned && <CalendarUnseen tool={tool} args={args} />}
         </>
     );
 }

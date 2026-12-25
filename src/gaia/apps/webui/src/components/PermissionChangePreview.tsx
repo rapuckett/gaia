@@ -33,14 +33,22 @@ function EditDiff({ lines, style }: { lines: string[]; style: RunStyle }) {
 }
 
 /** The file content a write will save, or the lines an edit will change, as they will land. */
-export function ChangePreview({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
+/** Says that a previewed change holds characters that don't show. */
+export function ChangeUnseen({ tool, args }: { tool: string | undefined; args: Record<string, unknown> }) {
+    const t = useT();
+    const change = fileChange(tool, args);
+    if (!change) return null;
+    const hidden = change.kind === 'edit' ? fileUnseen(args.old_content) || fileUnseen(args.new_content) : fileUnseen(change.text);
+    return hidden ? <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p> : null;
+}
+
+export function ChangePreview({ tool, args, warned = true }: { tool: string | undefined; args: Record<string, unknown>; warned?: boolean }) {
     const t = useT();
     const change = fileChange(tool, args);
     if (!change) return null;
     // A character that hides or reorders text would make the preview read unlike the file.
     const path = typeof args.file_path === 'string' ? args.file_path : typeof args.path === 'string' ? args.path : '';
     const style = fileRunStyle(path, change.kind === 'edit' ? (typeof args.new_content === 'string' ? args.new_content : '') : change.text);
-    const hidden = change.kind === 'edit' ? fileUnseen(args.old_content) || fileUnseen(args.new_content) : fileUnseen(change.text);
     return (
         <div className="perm-card-change">
             <p className="perm-card-change-label">
@@ -51,7 +59,7 @@ export function ChangePreview({ tool, args }: { tool: string | undefined; args: 
                 : change.text
                 ? <CodeBlock code={fileText(change.text, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-write-preview" exact isolateRuns lineStyle={style} />
                 : <p className="perm-card-detail">{t('prompt.emptyFile')}</p>}
-            {hidden && <p className="perm-card-risk" role="note" data-testid="perm-change-unseen">{t('prompt.unseenChars')}</p>}
+            {warned && <ChangeUnseen tool={tool} args={args} />}
         </div>
     );
 }

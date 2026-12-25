@@ -26,7 +26,7 @@ import { useApprovalArming } from '../hooks/useApprovalArming';
 import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CalendarUnseen, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -75,9 +75,9 @@ import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
 import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
-import { ChangePreview, fileChange } from './PermissionChangePreview';
+import { ChangePreview, ChangeUnseen, fileChange } from './PermissionChangePreview';
 import { changeArgs } from '../utils/permissionChange.core';
-import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
+import { FilesApproval, FilesCover, FilesExists, FilesUnseen, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
 import { Presence, Swap } from './motion';
@@ -171,19 +171,45 @@ function MailFacts({ header }: { header: MailHeader }) {
     );
 }
 
+type Part =
+    | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'runBlock' | 'recipientList' | 'argsBlock' | 'realLine'
+    | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
+    | 'consentLine' | 'fileBlock' | 'argsAfter' | 'previewNotes' | 'fromRow' | 'lastingPair';
+
+const FULL_ORDER: Part[] = [
+    'cutLine', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock', 'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'realLine',
+    'riskLine', 'codeBlock', 'codeRisk', 'bodyBlock', 'hiddenLine', 'relayedLines', 'relayedRisk', 'factBlock', 'consentLine', 'fileBlock',
+    'argsAfter',
+];
+
+/** A small card: warnings, then who it sends to, then what is approved, then the rest. */
+function smallOrder(listed: boolean): Part[] {
+    const warnings: Part[] = ['cutLine', 'rerunLine', 'autoLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'previewNotes'];
+    const approved: Part[] = ['imageBlock', 'commandBlock', 'runBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBlock', 'argsAfter'];
+    const rest: Part[] = ['fromRow', 'relayedLines', 'consentLine'];
+    // The lasting choice and its reach stay together: right under a list, else after what else the call says.
+    return [...warnings, 'recipientList', 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
+}
+
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
-function ConnectorRows({ call }: { call: { server: string; tool: string } }) {
+function ConnectorRows({ call, part }: { call: { server: string; tool: string }; part?: 'tool' | 'from' }) {
     const t = useT();
+    const tool = part !== 'from' && call.tool;
+    if (part === 'tool' && !tool) return null;
     return (
-        <dl className="perm-card-facts" data-testid="perm-tool-rows">
-            {call.tool && (
+        <dl className={`perm-card-facts${part === 'tool' ? ' perm-card-tool' : ''}`} data-testid={part === 'from' ? 'perm-from-rows' : 'perm-tool-rows'}>
+            {tool && (
                 <>
                     <dt>{t('prompt.row.tool')}</dt>
-                    <dd><code dir="ltr" data-testid="perm-row-tool"><IsolatedRuns text={visibleStrict(call.tool)} /></code></dd>
+                    <dd><code dir="ltr" data-testid="perm-row-tool"><IsolatedRuns text={visibleStrict(tool)} /></code></dd>
                 </>
             )}
-            <dt>{t('prompt.row.from')}</dt>
-            <dd><bdi dir="auto" data-testid="perm-row-from">{visibleStrict(call.server)}</bdi></dd>
+            {part !== 'tool' && (
+                <>
+                    <dt>{t('prompt.row.from')}</dt>
+                    <dd><bdi dir="auto" data-testid="perm-row-from">{visibleStrict(call.server)}</bdi></dd>
+                </>
+            )}
         </dl>
     );
 }
@@ -192,7 +218,7 @@ function ConnectorRows({ call }: { call: { server: string; tool: string } }) {
 function UnknownToolRow({ name }: { name: string }) {
     const t = useT();
     return (
-        <dl className="perm-card-facts" data-testid="perm-tool-rows">
+        <dl className="perm-card-facts perm-card-tool" data-testid="perm-tool-rows">
             <dt>{t('prompt.row.tool')}</dt>
             <dd><code dir="ltr" data-testid="perm-row-tool"><IsolatedRuns text={visibleStrict(name)} /></code></dd>
         </dl>
@@ -777,6 +803,176 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             /></span>
         </button>
     );
+    // Deny-only: why, before the part of the call it can't show.
+    const cutLine = cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>;
+    // Said first: why this call is unusual, before what it would run.
+    // Its blank lines are kept: the backend sets the call off that
+    // way, and run together it reads as the tail of the sentence
+    // before it.
+    const rerunLine = (
+        <>
+            {rerunQuestion && (
+                <p className="perm-card-detail perm-card-question" data-testid="perm-rerun-question">
+                    <bdi><MarkedText text={visibleCode(rerunQuestion, true)} code /></bdi>
+                </p>
+            )}
+        </>
+    );
+    const autoLine = (
+        <>
+            {autoReason && (
+                <p className="perm-card-detail perm-card-auto" data-testid="perm-auto-reason" role="note">
+                    {autoKey ? (
+                        <bdi>{visibleText(autoReason, false)}</bdi>
+                    ) : (
+                        <>{t('prompt.autoReason')} <bdi>{visibleText(autoReason, false)}</bdi></>
+                    )}
+                </p>
+            )}
+        </>
+    );
+    const commandBlock = (
+        <>
+            {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
+            {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
+            {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
+        </>
+    );
+    const imageBlock = (
+        <>
+            {imageQuestion && (
+                <div data-testid="perm-image-question">
+                    {/* A small card says the question before the line that introduces it. */}
+                    {(small ? [1, 0] : [0, 1]).map((i) => (
+                        <p key={i} className="perm-card-detail" data-testid={i ? 'perm-image-asked' : undefined}>
+                            {i === 0 ? <MarkedText text={t('prompt.image.asks')} /> : <bdi><IsolatedRuns text={visibleCode(imageQuestion, true)} /></bdi>}
+                        </p>
+                    ))}
+                </div>
+            )}
+        </>
+    );
+    const runBlock = (
+        <>
+            {runOnly.map(([key, value]) => (
+                <Fragment key={key}>
+                    <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
+                    <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
+                </Fragment>
+            ))}
+        </>
+    );
+    const recipientList = (
+        <>
+            {recipients.length > 0 && (
+                <dl className="perm-card-facts perm-card-listed" data-testid="perm-recipients">
+                    {recipients.map(([key, value]) => (
+                        <Fragment key={key}>
+                            <dt className={longName(key)}><LtrValue text={key} /></dt>
+                            <dd className={longName(key)}><LtrValue text={visibleStrict(value)} /></dd>
+                        </Fragment>
+                    ))}
+                </dl>
+            )}
+        </>
+    );
+    const argsBlock = anyArgs && <ArgRows rows={otherRows} cut={cut} />;
+    const realLine = (
+        <>
+            {added.realPath && (
+                <p className="perm-card-detail" data-testid="perm-real-path">
+                    <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                </p>
+            )}
+        </>
+    );
+    const placeLines = (
+        <>
+            {addedSite && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
+            {folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
+            {relayed?.folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
+        </>
+    );
+    const riskLine = (
+        <>
+            {riskNote && (
+                <p className="perm-card-risk" role="note">
+                    {imageNote
+                        ? <MarkedText text={imageNote} />
+                        : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
+                </p>
+            )}
+        </>
+    );
+    const codeBlock = (
+        <>
+            {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
+            {script?.text != null && !script.text.trim() && (
+                <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
+            )}
+        </>
+    );
+    const codeRisk = codeNote && <p className="perm-card-risk" role="note" data-testid="perm-code-risk"><bdi>{codeNote}</bdi></p>;
+    const bodyBlock = (
+        <>
+            {mail?.before && <pre dir="ltr" className="perm-card-pre perm-card-exact">{mail.before}</pre>}
+            {mail && <MailFacts header={mail} />}
+            {exactText && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-text">{mail ? mail.body : exactText}</pre>}
+            {relayed && <RunnableText text={visibleCommand(relayed.command)} testId="perm-relayed-command" className="perm-card-exact" cut={cut} />}
+            {decoded && <p className="perm-card-detail">{t('prompt.decodedCommand')}</p>}
+            {decoded && <RunnableText text={visibleCommand(decoded)} testId="perm-decoded" className="perm-card-exact" />}
+            {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
+            {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
+        </>
+    );
+    const hiddenLine = hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>;
+    const relayedLines = (
+        <>
+            {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
+        </>
+    );
+    const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>;
+    const factBlock = (
+        <>
+            {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} warned={!small} />}
+            {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
+            {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
+            {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
+        </>
+    );
+    const consentLine = freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>;
+    const fileBlock = (
+        <>
+            {paths.length > 0 && <PathList paths={paths} />}
+            {asked ? (
+                <FilesApproval asked={asked} warned={!small}>
+                    <ChangePreview tool={notification.tool} args={args} warned={!small} />
+                </FilesApproval>
+            ) : <ChangePreview tool={notification.tool} args={args} warned={!small} />}
+        </>
+    );
+    const argsAfter = !anyArgs && <ArgRows rows={otherRows} cut={cut} />;
+    const lastingPair = scope && !expired && (
+        <div className="perm-card-pair">
+            {lastingButton}
+            {everywhereOption}
+        </div>
+    );
+    const listed = otherRows.length > 0 || paths.length > 0 || (asked?.files.length ?? 0) > 1;
+    // The notes a small card lifts out of the previews and lists that otherwise hold them.
+    const previewNotes = small && (
+        <>
+            {calendar && hasArgs && <CalendarUnseen tool={notification.tool!} args={args} />}
+            {asked && <><FilesExists asked={asked} /><FilesUnseen asked={asked} /></>}
+            {(!asked || asked.files.length === 1) && <ChangeUnseen tool={notification.tool} args={args} />}
+        </>
+    );
+    const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
+    const parts = {
+        cutLine, rerunLine, autoLine, commandBlock, imageBlock, runBlock, recipientList, argsBlock, realLine, placeLines,
+        riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
+        argsAfter, previewNotes, fromRow, lastingPair: small && lastingPair,
+    };
     return (
         <section
             ref={cardRef}
@@ -795,104 +991,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
                         <MarkedText text={heading} />
                     </h2>
-                    {connector && <ConnectorRows call={connector} />}
+                    {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
                     {unlisted && <UnknownToolRow name={unlisted} />}
-                    {/* Deny-only: why, before the part of the call it can't show. */}
-                    {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
-                    {/* Said first: why this call is unusual, before what it would run.
-                        Its blank lines are kept: the backend sets the call off that
-                        way, and run together it reads as the tail of the sentence
-                        before it. */}
-                    {rerunQuestion && (
-                        <p className="perm-card-detail perm-card-question" data-testid="perm-rerun-question">
-                            <bdi><MarkedText text={visibleCode(rerunQuestion, true)} code /></bdi>
-                        </p>
-                    )}
-                    {autoReason && (
-                        <p className="perm-card-detail perm-card-auto" data-testid="perm-auto-reason" role="note">
-                            {autoKey ? (
-                                <bdi>{visibleText(autoReason, false)}</bdi>
-                            ) : (
-                                <>{t('prompt.autoReason')} <bdi>{visibleText(autoReason, false)}</bdi></>
-                            )}
-                        </p>
-                    )}
-                    {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
-                    {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
-                    {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
-                    {imageQuestion && (
-                        <div data-testid="perm-image-question">
-                            <p className="perm-card-detail"><MarkedText text={t('prompt.image.asks')} /></p>
-                            <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(imageQuestion, true)} /></bdi></p>
-                        </div>
-                    )}
-                    {runOnly.map(([key, value]) => (
-                        <Fragment key={key}>
-                            <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
-                            <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
-                        </Fragment>
-                    ))}
-                    {recipients.length > 0 && (
-                        <dl className="perm-card-facts perm-card-listed" data-testid="perm-recipients">
-                            {recipients.map(([key, value]) => (
-                                <Fragment key={key}>
-                                    <dt className={longName(key)}><LtrValue text={key} /></dt>
-                                    <dd className={longName(key)}><LtrValue text={visibleStrict(value)} /></dd>
-                                </Fragment>
-                            ))}
-                        </dl>
-                    )}
-                    {anyArgs && <ArgRows rows={otherRows} cut={cut} />}
-                    {added.realPath && (
-                        <p className="perm-card-detail" data-testid="perm-real-path">
-                            <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
-                        </p>
-                    )}
-                    {addedSite && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
-                    {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
-                    {riskNote && (
-                        <p className="perm-card-risk" role="note">
-                            {imageNote
-                                ? <MarkedText text={imageNote} />
-                                : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
-                        </p>
-                    )}
-                    {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
-                    {script?.text != null && !script.text.trim() && (
-                        <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
-                    )}
-                    {codeNote && <p className="perm-card-risk" role="note" data-testid="perm-code-risk"><bdi>{codeNote}</bdi></p>}
-                    {mail?.before && <pre dir="ltr" className="perm-card-pre perm-card-exact">{mail.before}</pre>}
-                    {mail && <MailFacts header={mail} />}
-                    {exactText && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-text">{mail ? mail.body : exactText}</pre>}
-                    {relayed && <RunnableText text={visibleCommand(relayed.command)} testId="perm-relayed-command" className="perm-card-exact" cut={cut} />}
-                    {decoded && <p className="perm-card-detail">{t('prompt.decodedCommand')}</p>}
-                    {decoded && <RunnableText text={visibleCommand(decoded)} testId="perm-decoded" className="perm-card-exact" />}
-                    {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
-                    {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
-                    {hidden && <p className="perm-card-risk" role="note" data-testid="perm-hidden-note"><bdi>{t('prompt.hiddenChars')}</bdi></p>}
-                    {relayed?.folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
-                    {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
-                    {relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>}
-                    {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
-                    {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
-                    {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-                    {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
-                    {freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
-                    {paths.length > 0 && <PathList paths={paths} />}
-                    {asked ? (
-                        <FilesApproval asked={asked}>
-                            <ChangePreview tool={notification.tool} args={args} />
-                        </FilesApproval>
-                    ) : <ChangePreview tool={notification.tool} args={args} />}
-                    {!anyArgs && <ArgRows rows={otherRows} cut={cut} />}
-                    {/* A small window pins only Allow and Deny: the lasting choice and its reach scroll, as a pair. */}
-                    {small && scope && !expired && (
-                        <div className="perm-card-pair">
-                            {lastingButton}
-                            {everywhereOption}
-                        </div>
-                    )}
+                    {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
+                    {(small ? smallOrder(listed) : FULL_ORDER).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
                     <div className="perm-card-rest">
                     {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
                     {hasArgs && !exactText && (
