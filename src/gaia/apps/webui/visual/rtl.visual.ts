@@ -18668,7 +18668,7 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /اكتب شيئًا للبحث/ : 'Type something to search');
         await expect(search).toHaveAttribute('title', /.+/);
         // Empty, it still takes the tap (it focuses the box) but reads as unavailable.
-        await expect(search).toBeEnabled();
+        expect(await search.evaluate((el) => (el as HTMLButtonElement).disabled), 'the button itself is not disabled').toBe(false);
         await expect(search).toHaveAttribute('aria-disabled', 'true');
         const [btn, box, input] = await Promise.all([search.boundingBox(), page.locator('.fb-search-input-wrap').boundingBox(), page.locator('.fb-search-input').boundingBox()]);
         expect(btn!.width, 'the Search icon is not 44 px wide').toBeGreaterThanOrEqual(43.5);
@@ -19581,7 +19581,8 @@ for (const width of [1440, 390]) {
                 await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
                 await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
                 await expect(page.locator('.fb-entry-name').first()).toBeVisible();
-                await page.locator('.fb-entry-preview-btn').first().click({ force: true });
+                await page.locator('.fb-entry').first().hover();
+                await page.locator('.fb-entry-preview-btn').first().click();
                 const pane = page.locator('.fb-preview.is-failed');
                 const line = pane.locator('.fb-preview-failed p');
                 await expect(line).toContainText(locale === 'ar' ? 'تعذّر على GAIA عرض هذا الملف.' : "GAIA couldn't show this file.");
