@@ -81,6 +81,7 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
+import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
@@ -774,8 +775,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const cut = !!prompt.argsTruncated;
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
+    // Only what the PC says it added: the same key without its word may be the model's, so it shows raw.
+    const added = new Set(prompt.addedArgs?.filter((key) => PROMPT_ONLY_ARGS.has(key)));
+    const addedText = (key: string) => (added.has(key) && typeof args[key] === 'string' ? args[key] : '');
+    const realPath = addedText('_resolved_file_path') === args.file_path ? '' : addedText('_resolved_file_path');
+    const site = field.key === '_site' ? '' : addedText('_site');
     const known = new Set([
         field.key,
+        ...added,
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
         ...(script ? ['_script'] : []),
@@ -811,7 +818,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenSourceCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
-        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, names?.tool, names?.from, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
+        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, realPath, site, relayed?.folder, names?.tool, names?.from, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
     const changeUnseen = change
         ? change.kind === 'edit'
             ? fileUnseen(args.old_content) || fileUnseen(args.new_content)
@@ -842,7 +849,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
         shownDetail, detailIsPath, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -863,7 +870,7 @@ const valuesIn = (value: unknown): string[] =>
 
 /** The texts the card draws whole, as it draws them. Saved text shows both its ends instead. */
 function drawnWhole(facts: CallFacts): string[] {
-    const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, names, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
+    const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, names, othersText, paths, reading, realPath, relayed, rerunQuestion, shownDetail, site, summary, warnings } = facts;
     return [
         shownExact(rerunQuestion ?? ''),
         shownPath(names?.tool ?? ''),
@@ -878,6 +885,8 @@ function drawnWhole(facts: CallFacts): string[] {
         ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
         exactText || relayed ? '' : shownExact(summary ?? ''),
         paths.join('\n'),
+        realPath,
+        site,
         asked && asked.files.length > 1 ? asked.files.map((file) => shownPath(file.path)).join('\n') : '',
         grants.join('\n'),
         othersText,
@@ -978,7 +987,7 @@ function leadPart(facts: CallFacts): LeadPart {
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText } = facts;
+    const { tool, args, asked, paths, detail, realPath, site, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, names, summary, summaryAlone, grants, othersText } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
@@ -1032,6 +1041,13 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                 ),
             )}
             {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
+            {realPath ? (
+                <Stack gap="xs">
+                    {caption(t('mobileApp.approval.realPath'))}
+                    {pathLine(realPath, 'perm-real-path')}
+                </Stack>
+            ) : null}
+            {site ? inFolder(site) : null}
             {folder ? inFolder(folder) : null}
             {grants.map((place) => (
                 <Stack key={place} gap="xs">

@@ -7171,6 +7171,7 @@ const messages: Messages = {
     'mobileApp.approval.keptEverywhere': 'Se mantiene para todos los chats, incluso después de que GAIA se reinicie. Muestra los detalles para cambiarlo.',
     'mobileApp.approval.linesLeftOut': '{n} líneas sin mostrar',
     'mobileApp.approval.grantFolder': 'La respuesta permanente abarca esta carpeta:',
+    'mobileApp.approval.realPath': 'Esta ruta lleva en realidad a:',
     'mobileApp.approval.blanksCounted': '[␣ ×N] representa N espacios seguidos y [↵ ×N], N líneas en blanco.',
     'mobileApp.approval.hideKeyboard': 'Oculta el teclado para responder',
     'mobileApp.approval.loadingCommand': 'Cargando el comando completo…',

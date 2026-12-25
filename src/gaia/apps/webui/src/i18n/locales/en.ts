@@ -7009,6 +7009,7 @@ export const enMessages = {
     'mobileApp.approval.keptEverywhere': 'Kept for every chat, even after GAIA restarts. Show details to change it.',
     'mobileApp.approval.linesLeftOut': '{n} lines not shown',
     'mobileApp.approval.grantFolder': 'The lasting answer covers this folder:',
+    'mobileApp.approval.realPath': 'This path really leads to:',
     'mobileApp.approval.blanksCounted': '[␣ ×N] stands for N blanks in a row, and [↵ ×N] for N blank lines.',
     'mobileApp.approval.hideKeyboard': 'Hide the keyboard to answer',
     'mobileApp.approval.loadingCommand': 'Loading the full command…',

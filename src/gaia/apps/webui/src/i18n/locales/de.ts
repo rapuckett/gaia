@@ -6608,6 +6608,7 @@ const messages: Messages = {
     'mobileApp.approval.keptEverywhere': 'Für jeden Chat beibehalten, auch nach einem Neustart von GAIA. Zeige die Details an, um das zu ändern.',
     'mobileApp.approval.linesLeftOut': '{n} Zeilen nicht angezeigt',
     'mobileApp.approval.grantFolder': 'Die dauerhafte Antwort gilt für diesen Ordner:',
+    'mobileApp.approval.realPath': 'Dieser Pfad führt tatsächlich zu:',
     'mobileApp.approval.blanksCounted': '[␣ ×N] steht für N Leerzeichen hintereinander, [↵ ×N] für N Leerzeilen.',
     'mobileApp.approval.hideKeyboard': 'Zum Antworten die Tastatur ausblenden',
     'mobileApp.approval.loadingCommand': 'Ganzer Befehl wird geladen…',

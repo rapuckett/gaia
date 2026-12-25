@@ -7003,6 +7003,7 @@ const messages: Messages = {
     'mobileApp.approval.keptEverywhere': 'تم الإبقاء عليه لكل المحادثات، حتى بعد إعادة تشغيل GAIA. اعرض التفاصيل لتغييره.',
     'mobileApp.approval.linesLeftOut': 'أسطر غير معروضة: {n}',
     'mobileApp.approval.grantFolder': 'الإجابة الدائمة تشمل هذا المجلد:',
+    'mobileApp.approval.realPath': 'يؤدي هذا المسار فعليًا إلى:',
     'mobileApp.approval.blanksCounted': 'الرمز \u2066[␣ ×N]\u2069 يعني N من الفراغات المتتالية، و\u2066[↵ ×N]\u2069 يعني N من الأسطر الفارغة.',
     'mobileApp.approval.hideKeyboard': 'أخفِ لوحة المفاتيح للإجابة',
     'mobileApp.approval.loadingCommand': 'جارٍ تحميل الأمر كاملًا…',
