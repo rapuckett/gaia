@@ -19806,7 +19806,6 @@ for (const width of [1440, 390]) {
             test.use({ viewport: { width, height: 844 } });
 
             test('Download and start and Customize while a run is going', async ({ page }) => {
-                await holdTapReason(page);
                 const s = scene('download-running');
                 await open(page, '', locale, (p) => withSetup(p, s.answers), 'dark');
                 await s.reach(page);
@@ -19818,15 +19817,13 @@ for (const width of [1440, 390]) {
                 await expect(line).toContainText(translateBare(locale, 'tapReason.availableAfterStep'));
                 await expectFooterNote(page, line, width);
                 await shot(page, `silent-taps-b3/footer-run-going-${locale}-${width}`);
-                await fireTapReason(page);
-                await expect(line).toBeHidden({ timeout: 5000 });
+                await expect(line).toBeHidden({ timeout: 9000 });
                 await page.locator('.setup-footer .btn-secondary').first().click();
                 await expect(line).toContainText(translateBare(locale, 'tapReason.waitForStep'));
                 await expectFooterNote(page, line, width);
             });
 
             test('Keep as it is picked in Settings, then Show me how', async ({ page }) => {
-                await holdTapReason(page);
                 await open(page, '', locale, async (p) => {
                     await withModelPage(p, MODEL_LIST, SETUP_PLAN);
                     await p.route('**/api/gpu-memory', (route) => route.fulfill({ json: SETUP_GPU }));
@@ -19847,8 +19844,7 @@ for (const width of [1440, 390]) {
                 await expect(line).toContainText(translateBare(locale, 'tapReason.pickSizeFirst'));
                 await expectReasonLine(line, dialog.locator('.gpu'), width);
                 await shot(page, `silent-taps-b3/gpu-keep-picked-${locale}-${width}`);
-                await fireTapReason(page);
-                await expect(line).toBeHidden({ timeout: 5000 });
+                await expect(line).toBeHidden({ timeout: 9000 });
             });
 
             test('Contact with GAIA is lost during a download', async ({ page }) => {
