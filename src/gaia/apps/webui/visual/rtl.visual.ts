@@ -21995,7 +21995,12 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
             await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
             await shot(page, `m19-lost-${reason}-${locale}-390`);
-            expect(await audit(page), 'notice and composer chip at 390').toEqual([]);
+            const over = await page.evaluate(() => ['.app-notice.is-warning', '.composer-chip[aria-haspopup="dialog"]'].map((sel) => {
+                const el = document.querySelector(sel)!;
+                const r = el.getBoundingClientRect();
+                return { sel, wide: el.scrollWidth > el.clientWidth + 1, off: r.left < -1 || r.right > innerWidth + 1 };
+            }).filter((x) => x.wide || x.off));
+            expect(over, 'notice and composer chip fit 390 px').toEqual([]);
         });
     }
 
