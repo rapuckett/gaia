@@ -19,9 +19,9 @@ jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPu
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const SENTENCE = /Fireworks is retiring .*kimi-old.*kimi-new/;
 
-async function mount(to = 'kimi-new') {
+async function mount(to = 'kimi-new', display_name?: string) {
     const client = createFakeClient({
-        activeModel: { provider: 'fireworks', model: to, label: null, remote: true, is_default: true, restore: { status: 'none', message: null, moved_from: 'kimi-old', moved_to: to } },
+        activeModel: { provider: 'fireworks', model: to, display_name, label: null, remote: true, is_default: true, restore: { status: 'none', message: null, moved_from: 'kimi-old', moved_to: to } },
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
@@ -38,13 +38,14 @@ async function mount(to = 'kimi-new') {
 }
 
 describeNative('the moved model notice', () => {
-    it('shows the short names, and the full ids only when the short ones match', async () => {
-        await mount('accounts/fireworks/models/kimi-k2p6');
-        expect(await screen.findByText(/kimi-k2p6/)).toBeTruthy();
-        expect(screen.queryByText(/accounts\/fireworks/)).toBeNull();
+    it('uses the display names the phone has, and the last part of an id without one', async () => {
+        await mount('accounts/fireworks/models/kimi-k2p6', 'Kimi K2.6');
+        expect(await screen.findByText(/Kimi K2\.6/)).toBeTruthy();
+        expect(screen.queryByText(/accounts\/fireworks|kimi-k2p6/)).toBeNull();
         await screen.unmount();
-        await mount('accounts/other/models/kimi-old');
-        expect(await screen.findByText(/accounts\/other\/models\/kimi-old/)).toBeTruthy();
+        await mount('accounts/fireworks/models/kimi-k2p7');
+        expect(await screen.findByText(/kimi-k2p7/)).toBeTruthy();
+        expect(screen.queryByText(/accounts\/fireworks/)).toBeNull();
     });
 
     it('names both models, and closing it is remembered for that move only', async () => {

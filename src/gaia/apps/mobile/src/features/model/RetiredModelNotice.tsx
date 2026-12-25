@@ -4,14 +4,14 @@
 import { useEffect, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
-import { shortModelName } from '@webui/utils/modelList.core';
+import { sameModelId, shortModelName } from '@webui/utils/modelList.core';
 
-import { useActiveModel } from '@/data';
+import { useActiveModel, useProviderModels } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
 import { appStorage } from '@/state/appStorage';
 import { pcOf, useConnectionStore } from '@/state/connection';
-import { Notice, Presence } from '@/ui';
+import { Notice, Presence, Text } from '@/ui';
 
 const SEEN_KEY = 'gaia:retired-model-seen';
 
@@ -21,7 +21,10 @@ const SEEN_KEY = 'gaia:retired-model-seen';
  */
 export function RetiredModelNotice() {
     const t = useT();
-    const restore = useActiveModel().data?.restore;
+    const active = useActiveModel().data;
+    const restore = active?.restore;
+    // Read from what the phone already has; `false` asks the PC for nothing.
+    const listed = useProviderModels(active?.provider, false).data?.models;
     const pc = useConnectionStore((s) => pcOf(s.connection));
     const from = restore?.moved_from;
     const to = restore?.moved_to;
@@ -51,16 +54,27 @@ export function RetiredModelNotice() {
         if (move) appStorage.setItem(key, move).catch((err: unknown) => console.warn('Could not remember that the retired model notice was closed', err));
     };
 
-    // The full ids only where the short names can't tell the two apart.
-    const short = !!from && !!to && shortModelName(from) !== shortModelName(to);
-    const nameOf = (id: string) => isolate(short ? shortModelName(id) : id, 'ltr');
+    const displayName = (id: string) =>
+        (active?.model && sameModelId(active.model, id) ? active.display_name : null) ?? listed?.find((m) => sameModelId(m.id, id))?.display_name ?? null;
+    // The sentence in pieces, so an id with no name can be set in mono inside it.
+    const pieces = from && to ? t('model.retired.moved', { from: '\u0001', to: '\u0002' }).split(/([\u0001\u0002])/) : [];
+    const model = (id: string, key: number) => {
+        const name = displayName(id);
+        if (name) return isolate(name, 'ltr');
+        const last = shortModelName(id);
+        const cut = last.length > 32 ? `${last.slice(0, 16)}\u2026${last.slice(-12)}` : last;
+        return (
+            <Text key={key} role="label" tone="secondary" mono>
+                {isolate(cut, 'ltr')}
+            </Text>
+        );
+    };
 
     return (
         <Presence show={show}>
             {show && from && to ? (
                 <Notice
                     tone="info"
-                    message={t('model.retired.moved', { from: nameOf(from), to: nameOf(to) })}
                     action={{
                         label: t('model.restore.pick'),
                         onPress: () => {
@@ -71,7 +85,11 @@ export function RetiredModelNotice() {
                     onDismiss={dismiss}
                     dismissLabel={t('banner.dismiss')}
                     testID="retired-model-notice"
-                />
+                >
+                    <Text role="label" tone="secondary">
+                        {pieces.map((piece, i) => (piece === '\u0001' ? model(from, i) : piece === '\u0002' ? model(to, i) : piece))}
+                    </Text>
+                </Notice>
             ) : null}
         </Presence>
     );
