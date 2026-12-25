@@ -309,7 +309,7 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
                     {links.map((l, i) => (
                         <li key={i} className="msg-edit-attachment">
                             <FileText size={14} aria-hidden="true" />
-                            <SplitName className="msg-edit-attachment-name" name={l.name} title={l.name} />
+                            <SplitName className="msg-edit-attachment-name" dir="auto" name={l.name} title={l.name} />
                         </li>
                     ))}
                 </ul>

@@ -739,6 +739,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                             as="button"
                                             type="button"
                                             className="fb-entry-name fb-entry-open"
+                                            dir="auto"
                                             name={visibleName(entry.name)}
                                             onClick={(e) => { e.stopPropagation(); handleEntryClick(entry); }}
                                             onDoubleClick={(e) => e.stopPropagation()}
@@ -746,7 +747,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                             title={visibleName(entry.path)}
                                         />
                                     ) : (
-                                        <SplitName className="fb-entry-name" name={visibleName(entry.name)} title={visibleName(entry.path)} />
+                                        <SplitName className="fb-entry-name" dir="auto" name={visibleName(entry.name)} title={visibleName(entry.path)} />
                                     )}
                                     {fileUnsupported && (
                                         <span className="fb-unsupported-badge">
@@ -775,7 +776,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                         {previewFile && (
                             <div className="fb-preview">
                                 <div className="fb-preview-header">
-                                    <SplitName className="fb-preview-name" name={visibleName(previewFile.name)} title={visibleName(previewFile.name)} />
+                                    <SplitName className="fb-preview-name" dir="auto" name={visibleName(previewFile.name)} title={visibleName(previewFile.name)} />
                                     <button className="btn-icon-sm" onClick={() => setPreviewFile(null)} aria-label={t('fileBrowser.closePreview')}>
                                         <X size={14} />
                                     </button>

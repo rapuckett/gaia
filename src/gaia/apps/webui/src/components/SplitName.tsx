@@ -4,6 +4,8 @@
 import { useRef, type ElementType, type HTMLAttributes } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
 
+const SHORT_NAME = 24;
+
 /** Where a name splits so its last part (extension, or last folder or file of a path) never gets cut. */
 export function splitName(name: string): { head: string; tail: string } | null {
     // Code points, so an emoji at the cut isn't split into two broken halves.
@@ -17,12 +19,13 @@ export function splitName(name: string): { head: string; tail: string } | null {
         const ext = Array.from(/\.[^.\s]{1,10}$/.exec(name)?.[0] ?? '').length;
         tail = Math.max(ext + 4, 8);
     }
-    if (chars.length <= tail + 2) return null;
+    // A short name ends in "…" like any other; only a long one is worth a tail.
+    if (chars.length <= SHORT_NAME) return null;
     return { head: chars.slice(0, -tail).join(''), tail: chars.slice(-tail).join('') };
 }
 
 /** A name cut in the middle with "…", so its extension or last segment stays in view. Latin text stays left to right. */
-export function SplitName({ name, className, as: Tag = 'span', ...rest }: HTMLAttributes<HTMLElement> & {
+export function SplitName({ name, className, as: Tag = 'span', dir = 'ltr', ...rest }: HTMLAttributes<HTMLElement> & {
     name: string;
     className: string;
     as?: ElementType;
@@ -31,7 +34,7 @@ export function SplitName({ name, className, as: Tag = 'span', ...rest }: HTMLAt
     const root = useRef<HTMLElement>(null);
     useCutNamePull(root, '.split-name-head', name);
     const parts = splitName(name);
-    if (!parts) return <Tag {...rest} className={className} dir="auto" data-cut="name">{name}</Tag>;
+    if (!parts) return <Tag {...rest} className={className} dir={dir} data-cut="name">{name}</Tag>;
     return (
         <Tag {...rest} ref={root} className={`${className} split-name`} dir="ltr">
             <span className="split-name-head" data-cut="name">{parts.head}</span>

@@ -158,12 +158,12 @@ export function ModelStatusPill() {
                             )}
                             <dl className="model-status-grid">
                                 <dt>{t('modelStatus.model')}</dt>
-                                <dd title={s.model ?? s.active_model ?? undefined}>
+                                <dd data-cut="name" title={s.model ?? s.active_model ?? undefined}>
                                     <bdi>{s.display_name ?? (s.active_remote ? '—' : s.active_display_name) ?? '—'}</bdi>
                                 </dd>
-                                {s.placement && (<><dt>{t('modelStatus.runsOn')}</dt><dd><bdi>{placementLabel(s.placement, t)}</bdi></dd></>)}
-                                {s.state !== 'stopped' && (<><dt>{t('modelStatus.memory')}</dt><dd>{memoryText(s, t) ?? t('modelStatus.unknown')}</dd></>)}
-                                {s.ctx_size != null && (<><dt>{t('modelStatus.context')}</dt><dd>{t('settings.ctx.tokens', { size: ctxLabel(s.ctx_size) })}</dd></>)}
+                                {s.placement && (<><dt>{t('modelStatus.runsOn')}</dt><dd data-cut="name"><bdi>{placementLabel(s.placement, t)}</bdi></dd></>)}
+                                {s.state !== 'stopped' && (<><dt>{t('modelStatus.memory')}</dt><dd data-cut="name">{memoryText(s, t) ?? t('modelStatus.unknown')}</dd></>)}
+                                {s.ctx_size != null && (<><dt>{t('modelStatus.context')}</dt><dd data-cut="name">{t('settings.ctx.tokens', { size: ctxLabel(s.ctx_size) })}</dd></>)}
                             </dl>
                             {s.placement?.warning && <span className="model-status-warning" role="alert">{s.placement.warning}</span>}
                             {s.error && (

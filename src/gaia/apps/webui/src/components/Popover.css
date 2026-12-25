@@ -78,7 +78,7 @@
 /* Keep Latin model names readable in the RTL picker. */
 html[dir='rtl'] .popover-item-title.is-model {
     direction: ltr;
-    text-align: left;
+    text-align: right;
 }
 
 .popover-item-note {

@@ -40,7 +40,7 @@ export function useDraftFolder(folder: WorkingFolder | undefined, disabled?: boo
     const working = !folder.gaia_folder ? (
         <span className="new-chat-folder" title={where}>
             <Folder size={13} aria-hidden="true" />
-            <SplitName className="new-chat-folder-name" name={folder.name} />
+            <SplitName className="new-chat-folder-name" dir="auto" name={folder.name} />
         </span>
     ) : !folder.choosable ? (
         <span className="new-chat-folder" title={`${where} ${t('folderChip.ownFixedHint')}`}>
@@ -51,7 +51,7 @@ export function useDraftFolder(folder: WorkingFolder | undefined, disabled?: boo
     const given = folder.choosable && picked && (
         <span className="new-chat-folder is-on" title={t('folderChip.picked', { path: picked })}>
             <Folder size={13} aria-hidden="true" />
-            <SplitName className="new-chat-folder-name" name={baseName(picked)} />
+            <SplitName className="new-chat-folder-name" dir="auto" name={baseName(picked)} />
             <button
                 type="button"
                 className="new-chat-folder-clear"
@@ -91,7 +91,7 @@ export function SessionFolderChip({ sessionId, onOpen }: { sessionId: string; on
             onClick={onOpen}
         >
             <Folder size={13} aria-hidden="true" />
-            <SplitName className="composer-chip-label" name={name} />
+            <SplitName className="composer-chip-label" dir="auto" name={name} />
         </button>
     );
 }
