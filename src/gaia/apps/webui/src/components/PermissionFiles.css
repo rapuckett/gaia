@@ -97,3 +97,8 @@
 .perm-file svg {
     margin-block-start: 8px;
 }
+
+/* The English gloss starts on its own line under the whole Arabic paragraph. */
+.perm-files-covers .i18n-gloss.i18n-gloss {
+    display: block;
+}

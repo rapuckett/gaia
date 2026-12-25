@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { compose, type MessageRef, type Say } from '../../i18n/registry';
 import type { GaiaNotification } from '../../types/agent';
 import { glossParts } from '../../i18n/registry';
-import { alwaysSentence, capCommandPrefix, capName, exactCommandRef, mcpAlwaysLabel } from '../permissionPrompts.core';
+import { translator } from '../../i18n/translator';
+import { alwaysSentence, capCommandPrefix, capName, exactCommandRef, mcpAlwaysLabel, mcpSummaryArgs } from '../permissionPrompts.core';
 
 const card = (tool: string, alwaysScope: string, toolArgs: Record<string, unknown> = {}) => ({ id: '1', type: 'permission_request', tool, toolLabel: 'using a tool', alwaysScope, toolArgs }) as unknown as GaiaNotification;
 
@@ -159,19 +160,36 @@ describe('the English gloss stays a gloss when it starts its own line', () => {
 });
 
 describe('a connector grant on the Always button', () => {
-    const mcp = (tool: string, server: string) => ({ tool: `mcp_${server}_${tool}`, mcpServer: server, mcpTool: tool }) as unknown as GaiaNotification;
+    const mcp = (tool: string, server: string, alwaysScope?: string) => ({ tool: `mcp_${server}_${tool}`, mcpServer: server, mcpTool: tool, alwaysScope }) as unknown as GaiaNotification;
 
-    it('keeps a short name whole', () => {
-        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour'))).toBe('tide_height (harbour)');
+    it('names the tool alone, with no server suffix', () => {
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour', 'tide_height'))).toBe('tide_height');
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour'))).not.toContain('(');
+    });
+
+    it('adds "from {server}" only when the backend scope says a second server offers the tool', () => {
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour', 'tide_height from harbour'))).toBe('tide_height from harbour');
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour', 'tide_height from harbour'), undefined, translator('ar'))).toContain('من');
+        expect(mcpAlwaysLabel(mcp('tide_height', 'harbour', 'tide_height from harbour'), undefined, translator('de'))).toContain('von');
     });
 
     it('caps a long tool and server at the same length as any other name', () => {
-        const label = mcpAlwaysLabel(mcp('get_the_height_of_every_tide_today', 'the_harbour_master_service_of_whitby'))!;
+        const label = mcpAlwaysLabel(mcp('get_the_height_of_every_tide_today', 'the_harbour_master_service_of_whitby', 'get_the_height_of_every_tide_today from the_harbour_master_service_of_whitby'))!;
         expect(label).toContain('…');
-        expect(label.split(' (').every((part) => part.replace(')', '').length <= 24)).toBe(true);
+        expect(label.split(' from ').every((part) => part.length <= 24)).toBe(true);
     });
 
     it('is null for a call that is not a connector tool', () => {
         expect(mcpAlwaysLabel(card('write_file', 'write_file on a.txt'))).toBeNull();
+    });
+});
+
+describe('a connector call relayed as a summary', () => {
+    const call = (summary: string) => ({ tool: 'mcp_tide_tide_height', mcpServer: 'tide', mcpTool: 'tide_height', summary }) as unknown as GaiaNotification;
+
+    it('shows only the arguments, not the humanized tool name before them', () => {
+        expect(mcpSummaryArgs(call('tide height · harbour: Whitby'))).toBe('harbour: Whitby');
+        expect(mcpSummaryArgs(call('tide_height · harbour: Whitby'))).toBe('harbour: Whitby');
+        expect(mcpSummaryArgs(call('harbour: Whitby'))).toBe('harbour: Whitby');
     });
 });

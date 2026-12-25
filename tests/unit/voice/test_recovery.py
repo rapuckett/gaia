@@ -219,3 +219,63 @@ async def test_the_chime_can_be_turned_off():
     await _until(lambda: "final" in kinds(events))
     assert pcm.earcon() not in session._sink.frames
     await session.close()
+
+
+class MidSpeechListener(FakeListener):
+    """First connection hears speech start, then drops; the next one only
+    delivers a final, as a recognizer reopened mid-sentence does."""
+
+    async def send_pcm16(self, pcm_bytes):
+        self.sent += 1
+        if self.script == "starts" and self.sent == 5:
+            self.queue.put_nowait({"type": "speech_started"})
+        if self.script == "starts" and self.sent == 15:
+            self.queue.put_nowait(None)
+        if self.script == "final_only" and self.sent == 5:
+            self.queue.put_nowait({"type": "final", "text": "What is on my calendar?"})
+
+
+async def _mid_speech(final_after_reopen=True):
+    made = []
+
+    def factory(*_a, **_k):
+        listener = MidSpeechListener(("starts", "final_only")[min(len(made), 1)])
+        made.append(listener)
+        return listener
+
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    session = VoiceSession(
+        TARGET,
+        VoiceOptions(),
+        emit=emit,
+        sink=Sink(),
+        synthesizer=FakeSynth(),
+        catalog=lambda: CATALOG,
+        listener_factory=factory,
+    )
+    await session.start()
+    return session, events
+
+
+async def test_a_reconnect_mid_sentence_tells_the_app_and_sends_no_fragment_turn():
+    session, events = await _mid_speech()
+    await talk(session, 2000)
+    await _until(lambda: "recovered" in kinds(events))
+    recovered = next(e for e in events if e["type"] == "recovered")
+    assert recovered.get("lost_speech") is True
+    await talk(session, 600)
+    await _until(lambda: "ignored" in kinds(events))
+    assert {"type": "ignored", "reason": "not_voiced"} in events
+    assert not any(e["type"] == "final" for e in events)
+    await session.close()
+
+
+async def test_a_reconnect_between_sentences_loses_nothing():
+    session, events, _ = await start(["drop", "works"])
+    await _until(lambda: "recovered" in kinds(events))
+    assert {"type": "recovered"} in events
+    await session.close()

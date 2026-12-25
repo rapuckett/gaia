@@ -840,19 +840,35 @@ export function unlistedToolName(n: GaiaNotification): string | null {
   return mcpCall(n) || askedFiles(n) ? null : n.toolLabel || n.tool;
 }
 
-/** A connector grant's name on an Always button, `tool (server)`, each part capped like any other name; null for a call that isn't one. */
+/** A connector grant's name on an Always button: the tool, with "from {server}" only when the backend says a second server offers a tool of that name (its scope reads `tool from server`). Null for a call that isn't a connector's. */
 export function mcpAlwaysLabel(
-  n: Pick<GaiaNotification, "tool" | "mcpServer" | "mcpServerLabel" | "mcpTool">,
+  n: Pick<GaiaNotification, "tool" | "alwaysScope" | "mcpServer" | "mcpServerLabel" | "mcpTool">,
   max = BUTTON_NAME_CHARS,
+  t: Translate = tEn,
+  mark: (name: string) => string = (name) => name,
 ): string | null {
   const call = mcpCall(n);
   if (!call) return null;
-  return call.tool ? `${capName(call.tool, max)} (${capName(call.server, max)})` : capName(call.server, max);
+  if (!call.tool) return mark(capName(call.server, max));
+  const tool = mark(capName(call.tool, max));
+  if (!n.alwaysScope?.startsWith(`${call.tool} from `)) return tool;
+  return t.bare("prompt.mcp.alwaysFrom", { tool, server: mark(capName(call.server, max)) });
 }
 
 /** An MCP tool's name for a sentence: `tide_height` -> "tide height". */
 function mcpToolWords(tool: string): string {
   return tool.replace(/[_-]+/g, " ").trim();
+}
+
+/** A connector call's relayed summary without the tool's name before its arguments (`tide height · harbour: Whitby` -> `harbour: Whitby`). */
+export function mcpSummaryArgs(n: GaiaNotification): string {
+  const summary = n.summary ?? "";
+  const call = mcpCall(n);
+  if (!call?.tool) return summary;
+  for (const name of [mcpToolWords(call.tool), call.tool, n.toolLabel ?? ""]) {
+    if (name && summary.toLowerCase().startsWith(`${name.toLowerCase()} · `)) return summary.slice(name.length + 3);
+  }
+  return summary;
 }
 
 /** Tools whose relayed summary is a command and its risk note (`COMMAND_SUMMARY_TOOLS` in sse_translation.py). */

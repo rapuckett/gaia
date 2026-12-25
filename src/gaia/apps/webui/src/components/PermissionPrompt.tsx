@@ -47,6 +47,7 @@ import {
     mailBccOnly,
     mailFieldEmpty,
     mcpCall,
+    mcpSummaryArgs,
     mcpAlwaysLabel,
     PLAIN_TITLES,
     alwaysSentence,
@@ -496,7 +497,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
         ?? alwaysScopeRef(markedNotice, (v) => markLtr(shortPath(v)))
         // A command grant is the command: no path in it is shortened.
-        ?? (mcpAlwaysLabel(notification) ? markLtr(mcpAlwaysLabel(notification)!) : null)
+        ?? mcpAlwaysLabel(notification, undefined, t, markLtr)
         ?? markLtr(COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
     const alwaysHintScope = thisCommand
         ?? alwaysCommandScopeRef(markedScope, markLtr)
@@ -575,6 +576,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : null;
     const mail = exactText ? splitMailHeader(exactText) : null;
     const connector = mcpCall(notification);
+    const summaryText = connector ? mcpSummaryArgs(notification) : notification.summary ?? '';
     // Neither a title of its own nor a connector's: the card says so and names the tool.
     const unlisted = unlistedToolName(notification);
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
@@ -624,9 +626,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const others = asked || exactText || calendar ? null : unshownArgs(notification, shownKeys);
     const otherRows = others ? argRows(others) : [];
     // The summary is what the card shows when it has nothing more of the call.
-    const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!notification.summary && !relayed;
+    const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
     const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [command, decoded].some(unseenCommand)
-        || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && notification.summary].some(unseenCode)
+        || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
         || [args.path, folder, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
@@ -846,7 +848,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
                     {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-                    {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(notification.summary!, true)} /></bdi></p>}
+                    {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
                     {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
