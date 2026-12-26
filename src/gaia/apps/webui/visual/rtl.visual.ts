@@ -7427,6 +7427,29 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Advanced › Custom model ID: each example ID in the help line is one unit at phone width.
+for (const locale of ['ar', 'de', 'en'] as const) {
+    test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, withSettingsPanes);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        const dialog = page.getByRole('dialog');
+        await openSection(dialog, 'advanced');
+        const section = dialog.locator('details.settings-disclosure', { has: page.locator('#custom-model-input, input.model-input') }).first();
+        await section.locator('summary').first().scrollIntoViewIfNeeded();
+        await section.locator('summary').first().click();
+        const ids = section.locator('.model-status-hint .id-unit');
+        await expect(ids).toHaveCount(2);
+        for (const [i, text] of ['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF'].entries()) {
+            await expect(ids.nth(i)).toHaveText(text);
+            expect(await ids.nth(i).evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await ids.nth(i).evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        }
+        await ids.first().scrollIntoViewIfNeeded();
+        await shot(page, `custom-model-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {

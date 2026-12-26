@@ -4,6 +4,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
+import { IdRuns } from './components/IdRuns';
 import { Presence, Swap } from './components/motion';
 import { ChatView } from './components/ChatView';
 import { NewChat } from './components/NewChat';
@@ -1133,7 +1134,7 @@ function App() {
                 <Presence show={!!retiredMove} kind="height">
                 {retiredMove ? (
                     <div className="app-notice" role="status">
-                        <span>{t('model.retired.moved', { from: isolate(retiredMove.from, 'ltr'), to: isolate(retiredMove.to, 'ltr') })}</span>
+                        <span><IdRuns text={t('model.retired.moved', { from: isolate(retiredMove.from, 'ltr'), to: isolate(retiredMove.to, 'ltr') })} /></span>
                         <button type="button" className="link-btn" onClick={() => { dismissRetiredMove(); openSettings('model'); }}>
                             {t('model.restore.pick')}
                         </button>
