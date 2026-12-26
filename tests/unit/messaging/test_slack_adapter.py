@@ -460,6 +460,17 @@ def test_a_library_file_kept_here_is_named_in_a_message_of_its_own(adapter):
     assert web.posted[-1]["thread_ts"] == turn.context.thread_ts
 
 
+def test_a_note_about_the_agent_is_a_message_of_its_own(adapter):
+    a, web, channel = adapter
+    turn = _target_for(adapter)
+    turn.note = "Update GAIA."
+    channel.on_event({"type": "final", "answer": "A cat."}, turn)
+
+    assert web.updated[-1]["text"] == "A cat."
+    assert web.posted[-1]["text"] == "Update GAIA."
+    assert web.posted[-1]["thread_ts"] == turn.context.thread_ts
+
+
 def test_a_failed_final_update_posts_a_warning_in_the_original_thread(adapter, caplog):
     """The user sees a failure without the answer or the Slack error being repeated."""
     a, web, channel = adapter

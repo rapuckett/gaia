@@ -168,6 +168,10 @@ SHUTTING_DOWN = "GAIA is shutting down here and cannot take new messages."
 #: treated as wedged and shut down.
 DEFAULT_CANCEL_GRACE_SECONDS = 30.0
 
+#: How often a stop sent before the agent took up its turn is sent again, once per
+#: event: the agent may write a line or two before a stop can reach the turn.
+_MAX_STOP_REPEATS = 3
+
 #: How often the writer checks a running turn for progress.
 _IDLE_POLL_SECONDS = 0.5
 
@@ -298,6 +302,8 @@ class Turn:
     unattended: bool = False
     #: Set by :meth:`AgentChannel.cancel`; its question is not sent any more.
     stopped: bool = False
+    #: Something to say under its answer, set before the ``final`` is rendered.
+    note: str = ""
 
 
 @dataclass
@@ -313,6 +319,10 @@ class _TurnState:
     awaiting_decision: bool = False
     #: When the idle watchdog stopped this turn, if it did.
     stopped_at: Optional[float] = None
+    #: The agent has said something of this turn, so a stop reaches it.
+    heard: bool = False
+    #: How often a stop that came before that has been sent again.
+    stops_repeated: int = 0
 
 
 class _Greeting:
@@ -498,6 +508,8 @@ class AgentChannel:
         #: a restart wiped and who have not been told yet.
         self._senders: Set[str] = set()
         self._reset_unannounced: Set[str] = set()
+        #: Senders who heard that the agent is too old for the library's rules.
+        self._told_to_update: Set[str] = set()
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -1014,6 +1026,8 @@ class AgentChannel:
         if not isinstance(event, dict):
             log.warning("Ignored a non-object event from the agent: %.200s", line)
             return
+        #: What the agent says while starting is not about the turn.
+        of_the_turn = greeting.arrived.is_set() and "model_id" not in event
         greeting.read(event)
 
         if state is None:
@@ -1027,6 +1041,8 @@ class AgentChannel:
             return
 
         etype = event.get("type")
+        if of_the_turn and etype not in TERMINAL_EVENTS:
+            self._repeat_early_stop(state)
         with self._active_lock:
             if state.saw_terminal:
                 # Already ended for the user; only the child's own end of the
@@ -1071,6 +1087,8 @@ class AgentChannel:
             if confirm_id:
                 state.pending_confirm_ids.append(str(confirm_id))
 
+        if event.get("type") == "final":
+            self._note_old_agent(state.turn, greeting)
         try:
             self._on_event(event, state.turn)
         except Exception:
@@ -1080,6 +1098,37 @@ class AgentChannel:
 
         if etype in TERMINAL_EVENTS:
             self._turn_done.set()
+
+    def _repeat_early_stop(self, state: _TurnState) -> None:
+        """Send a stop again that the agent read before it took up the turn."""
+        with self._active_lock:
+            if not state.turn.stopped:
+                state.heard = True
+                return
+            if state.heard or state.stops_repeated >= _MAX_STOP_REPEATS:
+                return
+            state.stops_repeated += 1
+        try:
+            self._write_line(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+        except AgentChannelError as e:
+            log.warning("Could not send the stop to the agent again: %s", e)
+
+    def _note_old_agent(self, turn: Turn, greeting: _Greeting) -> None:
+        """Say once per sender that the agent can't follow the library's rules."""
+        from gaia.messaging import unattended
+
+        if greeting.takes_unattended or turn.unattended or turn.stopped:
+            return
+        if turn.sender in self._told_to_update:
+            return
+        try:
+            note = unattended.why_update(greeting.model, self._argv)
+        except Exception:  # noqa: BLE001 - the answer is still shown
+            log.exception("Could not check whether the agent is too old")
+            return
+        if note:
+            self._told_to_update.add(turn.sender)
+            turn.note = note
 
     def _claim_terminal(self, state: _TurnState) -> bool:
         """Take the right to end ``state`` for the user. False if already ended."""

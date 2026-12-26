@@ -13,6 +13,8 @@ import pytest
 from gaia.config import GaiaConfig
 from gaia.messaging import unattended
 from gaia.messaging.bridge import (
+    CONTROL_CANCEL,
+    CONTROL_KEY,
     LIBRARY_FILES_KEY,
     QUERY_KEY,
     RULE_NOT_CHECKED,
@@ -159,6 +161,45 @@ def test_a_stop_while_the_rule_is_looked_up_counts_too(started, monkeypatch):
     assert _questions(proc) == []
 
 
+def _stops(proc):
+    lines = map(json.loads, proc.stdin.lines)
+    return sum(line.get(CONTROL_KEY) == CONTROL_CANCEL for line in lines)
+
+
+def test_a_stop_the_starting_agent_missed_is_sent_again(started):
+    channel, proc, seen = started
+    channel.submit(Turn(text="hi"))
+    assert _wait_for(lambda: _questions(proc))
+    channel.cancel()
+    assert _stops(proc) == 1
+
+    proc.stdout.emit({"type": "status", "message": "Developer mode enabled."})
+    proc.stdout.emit(_ping())
+    assert _wait_for(lambda: len(seen) == 2)
+    assert _stops(proc) == 1, "it has not taken up the question yet"
+
+    for number in range(5):
+        proc.stdout.emit({"type": "status", "message": str(number)})
+    assert _wait_for(lambda: len(seen) == 7)
+    assert _stops(proc) == 4, "a few times, not for every event"
+
+
+def test_a_stop_the_agent_got_is_not_sent_again(started):
+    channel, proc, seen = started
+    proc.stdout.emit(_ping())
+    channel.submit(Turn(text="hi"))
+    assert _wait_for(lambda: _questions(proc))
+    proc.stdout.emit({"type": "token", "delta": "a"})
+    assert _wait_for(lambda: any(e["type"] == "token" for e in seen))
+
+    channel.cancel()
+    proc.stdout.emit({"type": "token", "delta": "b"})
+    proc.stdout.emit({"type": "final", "answer": ""})
+
+    assert _wait_for(lambda: seen[-1]["type"] == "final")
+    assert _stops(proc) == 1
+
+
 def test_an_agent_too_old_for_the_rule_ends_the_turn_with_the_reason(
     started, monkeypatch
 ):
@@ -274,3 +315,82 @@ def test_it_is_refused_when_each_question_picks_its_own_model(reader):
     assert unattended.why_not_run("local-model", [])
     reader("local-vision", local=True)
     assert unattended.why_not_run("local-model", ["gaia-agent", "--model", "hybrid"])
+
+
+# ----------------------------------------------------------------------
+# A person's message to that agent
+# ----------------------------------------------------------------------
+
+KEPT_HERE = {
+    "complete": True,
+    "files": [{"path": "/a.pdf", "image_reader": "this_pc", "sha256": "0" * 64}],
+}
+
+
+@pytest.fixture
+def kept_here(monkeypatch):
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files", lambda: dict(KEPT_HERE)
+    )
+
+
+def test_the_person_hears_of_it_when_a_file_may_not_go_to_the_reader(
+    reader, kept_here
+):
+    reader(CLOUD)
+    assert unattended.why_update("local-model", []) == (
+        "The GAIA agent on your PC is too old to follow the image choices you made "
+        "in Documents. Update GAIA on your PC in Settings › General › Updates."
+    )
+    reader(CLOUD, picked=True)
+    assert unattended.why_update("local-model", [])
+
+
+def test_the_person_hears_nothing_while_images_stay_here(reader, kept_here):
+    reader("local-vision", local=True)
+    assert unattended.why_update("local-model", []) is None
+    reader(None, off="no image model")
+    assert unattended.why_update("local-model", []) is None
+
+
+def test_the_person_hears_nothing_when_every_file_may_go(reader, monkeypatch):
+    reader(CLOUD)
+    assert unattended.why_update("local-model", []) is None
+    files = [{**KEPT_HERE["files"][0], "image_reader": None}]
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files",
+        lambda: {"complete": True, "files": files},
+    )
+    assert unattended.why_update("local-model", []) is None
+
+
+def _answered(channel, proc, seen, sender, **ping):
+    """The note under the answer to one message from *sender*."""
+    turn, before = Turn(text="hi", sender=sender), len(_questions(proc))
+    channel.submit(turn)
+    assert _wait_for(lambda: len(_questions(proc)) > before)
+    ends = sum(e["type"] == "final" for e in seen)
+    proc.stdout.emit(_ping(**ping))
+    proc.stdout.emit({"type": "final", "answer": "ok"})
+    assert _wait_for(lambda: sum(e["type"] == "final" for e in seen) > ends)
+    assert _wait_for(lambda: not channel.busy)
+    return turn.note
+
+
+def test_each_chat_hears_it_once_and_its_message_is_still_asked(
+    started, reader, kept_here
+):
+    reader(CLOUD)
+    assert _answered(*started, "ann") == unattended.UPDATE_AGENT
+    assert _answered(*started, "ann") == ""
+    assert _answered(*started, "bob") == unattended.UPDATE_AGENT
+
+
+def test_an_agent_that_takes_the_rules_is_not_called_old(started, reader, kept_here):
+    reader(CLOUD)
+    assert _answered(*started, "ann", unattended=True) == ""
+
+
+def test_the_answer_is_shown_when_the_check_fails(started, monkeypatch):
+    monkeypatch.setattr(unattended, "why_update", _broken)
+    assert _answered(*started, "ann") == ""

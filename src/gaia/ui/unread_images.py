@@ -16,6 +16,8 @@ text, and as a field (:func:`notice_of`) the apps draw their notice from.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -104,6 +106,16 @@ class RunText(str):
     unread_images: Optional[Dict[str, Any]] = None
     #: The result alone, without the sentences about images.
     answer: Optional[str] = None
+    #: The same for the same reasons, providers and files, in any order.
+    unread_key: str = ""
+
+    def notice_alone(self) -> "RunText":
+        """The sentences about images, without the result."""
+        said = RunText(self.unread_images["text"] if self.unread_images else "")
+        said.unread_images = self.unread_images
+        said.answer = ""
+        said.unread_key = self.unread_key
+        return said
 
 
 class RunFailedError(RuntimeError):
@@ -246,10 +258,20 @@ class UnreadImages:
         items = self._items()
         return {"text": self._in_words(items), "items": items} if items else None
 
-    def _items(self) -> List[Dict[str, Any]]:
+    def _left_out(self) -> Dict[Tuple[str, Optional[str]], List[str]]:
         groups = {key: list(names) for key, names in list(self._groups.items())}
         if self._in_doubt():
             groups.setdefault((MAYBE, None), [])
+        return groups
+
+    def _key(self) -> str:
+        groups = sorted(
+            [kind, provider or "", sorted(names)]
+            for (kind, provider), names in self._left_out().items()
+        )
+        return hashlib.sha256(json.dumps(groups).encode("utf-8")).hexdigest()
+
+    def _items(self) -> List[Dict[str, Any]]:
         return [
             {
                 "kind": kind,
@@ -257,7 +279,7 @@ class UnreadImages:
                 "more": len(names) > _MAX_NAMED,
                 "provider": provider,
             }
-            for (kind, provider), names in groups.items()
+            for (kind, provider), names in self._left_out().items()
         ]
 
     def _in_words(
@@ -290,6 +312,7 @@ class UnreadImages:
         said = RunText(text if silent else f"{result.rstrip()}\n\n{text}")
         said.unread_images = notice
         said.answer = result
+        said.unread_key = self._key()
         return said
 
     def added_to_error(self, error: Exception) -> Exception:

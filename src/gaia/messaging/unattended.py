@@ -10,11 +10,17 @@ PC or the image model picked in Settings.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
+
+#: Under a reply from an agent that can't hold a library file's own rule.
+UPDATE_AGENT = (
+    "The GAIA agent on your PC is too old to follow the image choices you made in "
+    "Documents. Update GAIA on your PC in Settings › General › Updates."
+)
 
 
 def library_field() -> Dict[str, Any]:
@@ -48,40 +54,70 @@ def why_not_run(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     to be one every image may go to. *model* is the agent's chat model and
     *argv* how it was started.
     """
-    import requests
-
-    from gaia.config import GaiaConfig, GaiaConfigError
-    from gaia.llm.hybrid import HybridConfigError, is_hybrid_model
     from gaia.llm.image_gate import picked_in_settings
     from gaia.llm.inference_location import listed_as_local
-    from gaia.llm.lemonade_client import (
-        LemonadeClient,
-        LemonadeClientError,
-        vision_reader,
-    )
     from gaia.llm.library_files import kept_from
     from gaia.ui.library_reading import saved_library_files
 
-    try:
-        config = GaiaConfig.load()
-        chats = (model, config.default_model, config.last_model, *argv)
-        if not config.vision_model and any(map(is_hybrid_model, chats)):
-            return _too_old(None)  # each question picks its reader anew
-        reader, off = vision_reader(model, LemonadeClient(verbose=False))
-    except (
-        GaiaConfigError,
-        HybridConfigError,
-        LemonadeClientError,
-        requests.exceptions.RequestException,
-    ) as exc:
-        log.warning("Can't tell who reads images in an automation: %s", exc)
+    found = _image_reader(model, argv)
+    if found is None:
         return _too_old(None)
+    reader, off = found
     if off or (reader and listed_as_local(reader)):
         return None
     if reader and picked_in_settings(reader):
         if kept_from(saved_library_files(), reader) == []:
             return None
     return _too_old(reader)
+
+
+def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
+    """What a person hears once from an agent too old for ``library_files``.
+
+    None unless images leave this PC for a reader some library file may not go to.
+    *model* and *argv* are as for :func:`why_not_run`.
+    """
+    from gaia.llm.inference_location import listed_as_local
+    from gaia.llm.library_files import kept_from
+    from gaia.ui.library_reading import saved_library_files
+
+    library = saved_library_files()
+    if not library.get("files"):
+        return None
+    reader, _off = _image_reader(model, argv) or (None, None)
+    if reader is None or listed_as_local(reader):
+        return None
+    return UPDATE_AGENT if kept_from(library, reader) else None
+
+
+def _image_reader(
+    model: Optional[str], argv: Sequence[str]
+) -> Optional[Tuple[Optional[str], Optional[str]]]:
+    """Who reads images for an agent, as ``vision_reader`` says; None if unknown."""
+    import requests
+
+    from gaia.config import GaiaConfig, GaiaConfigError
+    from gaia.llm.hybrid import HybridConfigError, is_hybrid_model
+    from gaia.llm.lemonade_client import (
+        LemonadeClient,
+        LemonadeClientError,
+        vision_reader,
+    )
+
+    try:
+        config = GaiaConfig.load()
+        chats = (model, config.default_model, config.last_model, *argv)
+        if not config.vision_model and any(map(is_hybrid_model, chats)):
+            return None  # each question picks its reader anew
+        return vision_reader(model, LemonadeClient(verbose=False))
+    except (
+        GaiaConfigError,
+        HybridConfigError,
+        LemonadeClientError,
+        requests.exceptions.RequestException,
+    ) as exc:
+        log.warning("Can't tell who reads images for the agent: %s", exc)
+        return None
 
 
 def _too_old(reader: Optional[str]) -> str:

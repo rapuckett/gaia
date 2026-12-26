@@ -754,7 +754,7 @@ class SlackAdapter:
             # Only sent to a client that asks for it; Slack posts the answer, not the thinking.
             pass
         elif etype == "final":
-            self._finish(target, str(event.get("answer") or ""))
+            self._finish(target, str(event.get("answer") or ""), note=turn.note)
         elif etype == "error":
             self._finish(
                 target,
@@ -912,7 +912,7 @@ class SlackAdapter:
         )
         log.info("Uploaded %s to Slack channel %s", path.name, target.channel)
 
-    def _finish(self, target: ReplyTarget, answer: str) -> None:
+    def _finish(self, target: ReplyTarget, answer: str, note: str = "") -> None:
         """Write the final answer, replacing whatever was streaming."""
         if target.throttle is not None and answer:
             # The final answer is authoritative — the streamed text can be a
@@ -937,6 +937,8 @@ class SlackAdapter:
         unread = target.unread_images.added_to("", name_as_text)
         if unread:
             self._post(target.channel, unread, thread_ts=target.thread_ts)
+        if note:
+            self._post(target.channel, note, thread_ts=target.thread_ts)
         trail = ", ".join(f"`{t}`" for t in target.tools)
         if trail:
             self._post(

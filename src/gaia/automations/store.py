@@ -89,6 +89,8 @@ class Automation:
     failures: int = 0
     #: An alert's last message headline, so the same news is not sent twice.
     last_alert: str = ""
+    #: Which images an alert last said it left out, and why, as a hash.
+    last_unread: str = ""
     #: The app chat it was asked for in; "" when there is none.
     session_id: str = ""
 
@@ -459,6 +461,24 @@ def record_news(item_id: str, news: str) -> Optional[bool]:
         if item.last_alert != news:
             item.last_alert = news
             save(items)
+        return True
+
+
+def record_unread(item_id: str, key: str) -> Optional[bool]:
+    """Keep *key* for the images an alert says it left out, in one locked step.
+
+    Returns None when the automation is gone, False when it last said the same,
+    and True when it was stored.
+    """
+    with _locked():
+        items = load()
+        item = next((a for a in items if a.id == item_id), None)
+        if item is None:
+            return None
+        if key == item.last_unread:
+            return False
+        item.last_unread = key
+        save(items)
         return True
 
 

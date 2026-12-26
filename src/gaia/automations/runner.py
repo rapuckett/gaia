@@ -11,7 +11,8 @@ each app behaves the same:
 * a reminder speaks once; a summary always;
 * a trigger speaks only when its check's output changes;
 * an alert speaks only when the agent finds something worth the user's
-  attention, and never twice about the same thing.
+  attention, and never twice about the same thing. Images it left out are said
+  once more when they or the reason change.
 """
 
 from __future__ import annotations
@@ -197,8 +198,11 @@ def headline(answer: str) -> str:
 class AlertFilter:
     """Post an alert's answer only when it is news, and remember it.
 
+    An alert without news that left images out says so by itself, once for the same
+    images and reasons: it can't know what they would have shown.
+
     Holds only the automation's id, so a delivery queued for later can name
-    it, and compares against the headline stored when the answer arrives.
+    it, and compares against what was stored when the answer arrives.
     """
 
     def __init__(self, automation_id: str) -> None:
@@ -208,21 +212,27 @@ class AlertFilter:
         # GAIA's own sentences about images it left out are no news.
         own = getattr(answer, "answer", None)
         said = answer if own is None else own
-        # All clear (""): the same news, should it come back, is news again.
+        unread = getattr(answer, "unread_key", "")
         news = "" if is_silent(said) else headline(said)
-        recorded = store.record_news(self.automation_id, news)
-        if recorded is None:
+        recorded: Optional[bool] = False
+        untold = store.record_unread(self.automation_id, unread) if unread else False
+        if untold is not None and (news or not unread):
+            # All clear (""): the same news, should it come back, is news again.
+            # With images left out it is not known to be all clear.
+            recorded = store.record_news(self.automation_id, news)
+        if untold is None or recorded is None:
             log.info("Alert %s was removed before it answered", self.automation_id)
             return None
-        if not news:
-            log.info("Alert %s: nothing to report", self.automation_id)
-            return None
-        if not recorded:
-            log.info(
-                "Alert %s: same news as last time, not sent again", self.automation_id
-            )
-            return None
-        return answer
+        if news and recorded:
+            return answer
+        if untold:
+            return answer.notice_alone()
+        log.info(
+            "Alert %s: %s",
+            self.automation_id,
+            "same news as last time, not sent again" if news else "nothing to report",
+        )
+        return None
 
 
 def alert_filter(item: store.Automation) -> AlertFilter:

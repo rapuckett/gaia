@@ -167,6 +167,60 @@ def test_an_alert_is_silent_unless_there_is_news_and_never_repeats_it():
     assert "Sat 14 + Sun 15" in _next_prompt(item)
 
 
+def _left_out(answer, *files, provider="Fireworks AI"):
+    from gaia.llm.image_gate import NOT_PICKED, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    images = UnreadImages()
+    for file in files:
+        images.add(UnreadImage(NOT_PICKED, file, provider))
+    return images.added_to(answer)
+
+
+def test_a_quiet_alert_says_once_which_images_it_left_out():
+    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+
+    def keep(answer):
+        return runner.alert_filter(store.load()[0])(answer)
+
+    assert keep("A parcel is there.") == "A parcel is there."
+
+    first = _left_out(runner.NOTHING, "a.png", "b.png")
+    said = keep(first)
+    assert said == first.unread_images["text"]
+    assert said.unread_images == first.unread_images
+    assert store.load()[0].last_alert == "A parcel is there.", "it is no news"
+
+    assert keep(_left_out(runner.NOTHING, "b.png", "a.png")) is None
+    assert keep(_left_out(runner.NOTHING, "a.png", "c.png")) is not None
+    other = _left_out(runner.NOTHING, "a.png", "c.png", provider="AMD")
+    assert keep(other) is not None
+    assert keep(other) is None
+    assert store.load()[0].last_alert == "A parcel is there."
+
+
+def test_an_alerts_news_comes_with_the_images_it_left_out():
+    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+    keep = runner.alert_filter(store.load()[0])
+
+    news = _left_out("A parcel is there.", "a.png")
+    assert keep(news) == news and "a.png" in news
+    assert store.load()[0].last_alert == "A parcel is there."
+    assert keep(_left_out(runner.NOTHING, "a.png")) is None, "said with the news"
+    assert keep(news) is None
+
+    changed = keep(_left_out("A parcel is there.", "b.png"))
+    assert changed.startswith("Images GAIA didn't read: b.png.")
+    assert keep(_left_out("Two parcels.", "b.png")).startswith("Two parcels.")
+
+
+def test_nothing_is_said_of_images_when_the_alert_is_gone():
+    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+    keep = runner.alert_filter(store.load()[0])
+    store.save([])
+    assert keep(_left_out(runner.NOTHING, "a.png")) is None
+
+
 def _next_prompt(item):
     sink = Sink()
     runner.run_one(item, sink)

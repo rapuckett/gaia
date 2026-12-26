@@ -153,19 +153,30 @@ def _alert(clock):
     )
 
 
-def test_images_left_out_are_no_news_of_an_alert():
+def test_a_quiet_alert_says_once_which_images_it_left_out():
     ad, clock = make()
     ad.on_ready()
     alert = _alert(clock)
-    ad.tick()
-    (turn,) = ad._agent().turns
-    sent = len(ad.transport.sent)
-    ad._on_agent_event(_unread(), turn)
-    ad._on_agent_event({"type": "final", "answer": "NOTHING_TO_REPORT"}, turn)
 
-    assert len(ad.transport.sent) == sent
-    assert [d for d in outbox.pending() if d.to == outbox.TO_APP] == []
+    def run(**image):
+        clock.now = max(clock.now, store.load()[0].next_at)
+        ad.tick()
+        turn = ad._agent().turns[-1]
+        before = len(ad.transport.sent)
+        ad._on_agent_event(_unread(**image), turn)
+        ad._on_agent_event({"type": "final", "answer": "NOTHING_TO_REPORT"}, turn)
+        return [sent["text"] for sent in ad.transport.sent[before:]]
+
+    (said,) = run()
+    assert said.startswith("🔔 **Door camera**\nImages GAIA didn't read: `a.png`.")
+    assert said.count("a.png") == 1 and "NOTHING_TO_REPORT" not in said
+    (copy,) = [d for d in outbox.pending() if d.to == outbox.TO_APP]
+    assert copy.text == copy.unread_images["text"]
     assert not store.find(store.load(), alert.id).last_alert
+
+    assert run() == []
+    (changed,) = run(file="/pics/b.png")
+    assert "`b.png`" in changed
 
 
 def test_an_alert_with_news_names_the_images_under_it():
@@ -220,6 +231,17 @@ def test_what_the_app_ran_is_written_for_discord_too():
     said = [sent["text"] for sent in ad.transport.sent if "3 merged." in sent["text"]]
     assert len(said) == 1
     assert "Images GAIA didn't read: `a_b_c.png`. When GAIA works" in said[0]
+
+
+def test_a_note_about_the_agent_ends_the_reply():
+    ad, clock = make()
+    ad.on_ready()
+    ad.handle_message(message(clock, "what's in a.png?"))
+    turn = ad._agent().turns[-1]
+    turn.note = "Update GAIA."
+    ad._on_agent_event({"type": "final", "answer": "A cat."}, turn)
+
+    assert ad.transport.sent[-1]["text"] == "A cat.\n\nUpdate GAIA."
 
 
 def test_the_reply_to_a_person_names_a_library_file_it_kept_here():

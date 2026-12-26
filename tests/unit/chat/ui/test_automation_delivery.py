@@ -4,6 +4,7 @@
 
 import asyncio
 import time
+import uuid
 
 import pytest
 
@@ -296,6 +297,45 @@ def test_a_summarys_unread_images_are_kept_beside_its_text(db):
     rows = _automation_rows(db, chat)
     assert [row["unread_images"] for row in rows] == [left_out.notice] * 2
     assert all(row["content"].endswith(left_out.notice["text"]) for row in rows)
+
+
+def test_a_quiet_alert_shows_the_images_it_left_out_once(db):
+    from gaia.llm.image_gate import NOT_PICKED, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    left_out = UnreadImages()
+    left_out.add(UnreadImage(NOT_PICKED, "a.png", "Fireworks AI"))
+    chat = db.create_session(title="Work")["id"]
+    alert = store.add(
+        store.Automation(
+            "",
+            "Door camera",
+            store.KIND_ALERT,
+            prompt="Who is there?",
+            every_seconds=3600,
+            next_at=time.time() + 3600,
+            session_id=chat,
+        )
+    )
+    for _ in range(2):
+        outbox.enqueue(
+            outbox.Delivery(
+                uuid.uuid4().hex[:8],
+                alert.id,
+                alert.name,
+                outbox.KIND_TURN,
+                "Who is there?",
+                alert=True,
+                due_at=time.time() - 1,
+                to=outbox.TO_EITHER,
+                automation_kind=alert.kind,
+                session_id=chat,
+            )
+        )
+        _run(_delivery(db, answer=left_out.added_to("NOTHING_TO_REPORT")))
+    (row,) = _automation_rows(db, chat)
+    assert row["content"] == left_out.notice["text"]
+    assert row["unread_images"] == left_out.notice
 
 
 def test_a_notification_keeps_the_sentence_as_text(db):

@@ -1582,7 +1582,7 @@ class DiscordAdapter:
         elif etype == "needs_input":
             self._refuse_question(target, event)
         elif etype == "final":
-            self._finish(target, str(event.get("answer") or ""))
+            self._finish(target, str(event.get("answer") or ""), note=turn.note)
         elif etype == "error":
             self._finish(
                 target,
@@ -1775,7 +1775,9 @@ class DiscordAdapter:
         target.uploaded.add(key)
         return bool(self._send(target.channel_id, f"Here's {name}.", file_path=path))
 
-    def _finish(self, target: ReplyTarget, answer: str, failed: bool = False) -> None:
+    def _finish(
+        self, target: ReplyTarget, answer: str, failed: bool = False, note: str = ""
+    ) -> None:
         """Post the answer as new messages below everything else, then drop the
         progress placeholder. A new message notifies the phone; an edit does not."""
         with self._lock:
@@ -1806,11 +1808,11 @@ class DiscordAdapter:
                 names = ", ".join(
                     f"`{neutralize(PureWindowsPath(raw).name or raw)}`" for raw in asked
                 )
-                note = (
+                refusal = (
                     f"-# Not sent: {names}. You didn't ask for a file, so it "
                     'stays on your PC. Say "send me <file>" to get it.'
                 )
-                answer = f"{answer}\n\n{note}" if answer else note
+                answer = f"{answer}\n\n{refusal}" if answer else refusal
                 asked = []
         unread = target.unread_images
         if unread is not None and unread.notice is None:
@@ -1827,9 +1829,17 @@ class DiscordAdapter:
                     self._delete(target.channel_id, target.reply_id)
                     target.reply_id = ""
                 return
-            answer = answer if kept is said else kept
-        if unread is not None:
+            answer = (
+                kept
+                if unread is None
+                else written_for_chat(kept, unread.notice, name_as_text)
+            )
+        elif unread is not None:
             answer = unread.added_to(answer, name_as_text)
+        if unread is not None:
+            only_files = False
+        if note:
+            answer = f"{answer}\n\n{note}"
             only_files = False
         if target.heading:
             answer = f"{target.heading}\n{answer}"
