@@ -508,7 +508,9 @@ describe('ChatScreen', () => {
                 const client = permissionClient(REQUEST);
                 await mount(client);
                 await sendText('Save it');
-                await fireEvent.press(await screen.findByTestId('perm-everywhere'));
+                await screen.findByTestId('perm-everywhere');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-everywhere'));
                 expect(screen.getByRole('checkbox', { name: t('prompt.everywhere'), checked: true })).toBeTruthy();
                 expect(screen.getByTestId('perm-always')).toHaveTextContent(/in every chat/);
                 expect(useAlwaysEverywhere.getState().on).toBe(true);
@@ -540,7 +542,9 @@ describe('ChatScreen', () => {
                 await screen.findByTestId('perm-always');
                 expect(screen.queryByTestId('perm-everywhere')).toBeNull();
                 await fireEvent.press(screen.getByText(t('prompt.files.more')));
-                await fireEvent.press(await screen.findByTestId('perm-everywhere'));
+                await screen.findByTestId('perm-everywhere');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-everywhere'));
                 expect(screen.getByTestId('perm-always-changes')).toHaveTextContent(/in every chat/);
                 expect(screen.getByTestId('perm-always')).not.toHaveTextContent(/in every chat/);
                 await still();

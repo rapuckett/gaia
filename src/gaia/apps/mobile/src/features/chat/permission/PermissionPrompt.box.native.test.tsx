@@ -373,7 +373,8 @@ describeNative('a finger held down while the wait runs out', () => {
     it('waits again once Keep under More choices is ticked', async () => {
         function Ticked() {
             const [everywhere, setEverywhere] = useState(false);
-            return <PermissionPrompt prompt={p} maxHeight={560} onAnswer={answered} everywhere={everywhere} onEverywhere={setEverywhere} />;
+            // Keep sits under More choices where Always allow covers this chat only.
+            return <PermissionPrompt prompt={{ ...p, alwaysScope: 'new files in /Users/Shared' }} maxHeight={560} onAnswer={answered} everywhere={everywhere} onEverywhere={setEverywhere} />;
         }
         await render(app(<Ticked />));
         await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('button', HIDDEN));
