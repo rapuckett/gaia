@@ -4991,7 +4991,7 @@ const messages: Messages = {
     'settings.advanced.customSave': 'حفظ النموذج المخصص',
     'settings.advanced.customNotListed': 'تم الحفظ، لكن خادم النماذج لا يُدرج «{id}». تحقق من المعرّف: ستفشل الرسائل إذا لم يكن النموذج موجودًا.',
     'settings.advanced.customNotChecked': 'تم الحفظ، لكن تعذّر على GAIA التحقق من هذا المعرّف لأن خادم النماذج لا يستجيب.',
-    'settings.advanced.customIds': 'يقبل معرّف نموذج Lemonade (مثل Qwen3-4B-Instruct-2507-GGUF) أو معرّف HuggingFace (مثل unsloth/Qwen3-4B-GGUF).',
+    'settings.advanced.customIds': 'يقبل معرّف نموذج Lemonade (مثل {lemonadeId}) أو معرّف HuggingFace (مثل {hfId}).',
     'settings.advanced.save': 'حفظ',
     'settings.advanced.saved': 'تم الحفظ',
     'settings.advanced.saveFailed': 'تعذّر الحفظ',

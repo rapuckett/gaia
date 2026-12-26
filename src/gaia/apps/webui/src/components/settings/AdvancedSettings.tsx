@@ -11,6 +11,8 @@ import { displayModelName, syncModelAfterSettingChange, useLocalModelNames, useM
 import { formatGb, gpuNames } from '../../utils/modelLabels';
 import { useT, type Translate } from '../../i18n/useT';
 import { isolate, type MessageKey } from '../../i18n/registry';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { SaveAllLogs } from '../LogsDialog';
 import { useLogsStore } from '../../stores/logsStore';
 import type { SystemStatus } from '../../types';
@@ -336,7 +338,7 @@ export function AdvancedSettings() {
                         </button>
                     </div>
                 </div>
-                <p className="model-status-hint">{t('settings.advanced.customIds')}</p>
+                <p className="model-status-hint"><IdRuns text={t('settings.advanced.customIds', { lemonadeId: markLtr('Qwen3-4B-Instruct-2507-GGUF'), hfId: markLtr('unsloth/Qwen3-4B-GGUF') })} /></p>
                 {saveError && <SaveError message={saveError} />}
                 {saveNote && (
                     <div className="model-warning" role="status">

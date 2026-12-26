@@ -83,7 +83,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
                     />
                 </Stack>
             </LockGroup>
-            <Text role="caption" tone="muted">{t('settings.advanced.customIds')}</Text>
+            <Text role="caption" tone="muted">{t('settings.advanced.customIds', { lemonadeId: isolate('Qwen3-4B-Instruct-2507-GGUF', 'ltr'), hfId: isolate('unsloth/Qwen3-4B-GGUF', 'ltr') })}</Text>
             {invalid || refusedByPc ? <Presence show kind="height"><Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /></Presence> : null}
             {save.isError && !refusedByPc ? <ActionError error={save.error} title={t('settings.advanced.saveFailed')} /> : null}
             {note ? (

@@ -7427,6 +7427,34 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Advanced › Custom model ID: each example ID in the help line is one unit at phone width.
+for (const locale of ['ar', 'de', 'en'] as const) {
+    test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first().click();
+        const dialog = page.getByRole('dialog');
+        await openSection(dialog, 'advanced');
+        const section = dialog.locator('details[data-settings-target="custom-model"]');
+        await section.locator('summary').first().scrollIntoViewIfNeeded();
+        if (!(await section.evaluate((el) => (el as HTMLDetailsElement).open))) await section.locator('summary').first().click();
+        const ids = section.locator('.model-status-hint .id-unit');
+        // Arabic also shows the English gloss, so each ID appears twice there.
+        await expect(ids).toHaveCount(locale === 'ar' ? 4 : 2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await expect(id).toBeVisible();
+            const text = (await id.textContent()) ?? '';
+            expect(['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF']).toContain(text);
+            expect(await id.evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        }
+        await ids.first().scrollIntoViewIfNeeded();
+        await shot(page, `custom-model-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {
