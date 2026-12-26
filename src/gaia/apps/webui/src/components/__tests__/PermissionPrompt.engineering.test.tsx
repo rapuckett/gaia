@@ -32,9 +32,13 @@ it.each(['share_engineering_context', 'append_engineering_context', 'approve_eng
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
         const allow = screen.getByRole('button', { name: tool === 'allow_path_access' ? 'Allow for this chat' : tool === 'trust_project_folder' ? 'Trust this folder' : 'Allow once' });
         // The card counts a click again only a moment after the details stop covering it.
-        await waitFor(() => {
-            fireEvent.click(allow);
-            expect(respond).toHaveBeenCalledWith('decision', 'allow');
-        });
+        fireEvent.click(allow);
+        await waitFor(() => expect(screen.queryByTestId('perm-details')).toBeNull());
+        fireEvent.click(allow);
+        expect(respond).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.getByRole('alertdialog')).toHaveAttribute('data-armed'), { timeout: 3000 });
+        fireEvent.click(allow);
+        expect(respond).toHaveBeenCalledTimes(1);
+        expect(respond).toHaveBeenCalledWith('decision', 'allow');
     }
 );

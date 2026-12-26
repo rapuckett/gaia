@@ -19,7 +19,7 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { answerInView, approvalCardHidden } from '../utils/approvalCover';
+import { answerInView, approvalCardHidden, coverOf, watchCovers } from '../utils/approvalCover';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
@@ -477,6 +477,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return [card, above?.classList.contains('presence') ? above.parentElement : above, card?.querySelector('.perm-card-head'), card?.querySelector('.perm-card-actions')];
         },
     );
+    // Something over the card went away, and the press meant for it may not be over: Allow waits for a key as for a click.
+    const justUncovered = useRef(false);
+    useEffect(() => { if (armed) justUncovered.current = false; }, [armed]);
     const early = earlyMoved ?? scrollWait.early;
     const waitShown = waitMoved || scrollWait.waitShown;
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
@@ -681,6 +684,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         if (cardRef.current) sized?.observe(cardRef.current);
         return () => { window.removeEventListener('resize', again); sized?.disconnect(); cancelAnimationFrame(frame); };
     }, [covered]);
+    useEffect(() => {
+        const card = cardRef.current;
+        if (!card) return;
+        return watchCovers(card, () => {
+            justUncovered.current = true;
+            rearm(true);
+            rescrolled(true);
+            setCovered((was) => was && approvalCardHidden(card));
+        });
+    }, [rearm, rescrolled]);
 
     // The backend denies on its own when the wait runs out; this only shows it.
     useEffect(() => {
@@ -723,8 +736,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const clicked = (decision: PermissionDecision) => (e: ReactMouseEvent) => {
         // An allow counts only on a card the person can see, by mouse or by keyboard.
         const hiddenBy = decision !== 'deny' && cardRef.current ? approvalCardHidden(cardRef.current) : null;
-        setCovered(hiddenBy);
-        if (hiddenBy) return;
+        const leaving = !!hiddenBy && coverOf(cardRef.current!) === 'leaving';
+        setCovered(leaving ? null : hiddenBy);
+        if (hiddenBy && !leaving) return;
+        if (leaving) {
+            rearm(true);
+            rescrolled(true);
+        }
+        const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1 } : e;
         // An answer scrolled out of view is brought back first, and a later press counts.
         if (decision !== 'deny' && cardRef.current && !answerInView(cardRef.current, e.currentTarget)) {
             e.currentTarget.scrollIntoView?.({ block: 'nearest' });
@@ -732,8 +751,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             return;
         }
         const scrolling = decision !== 'deny' && !!e.currentTarget.closest('.perm-card-head, .perm-card[data-scrolls]');
-        if (scrolling && !scrollWait.accepts(e, decision)) return;
-        if (!accepts(e, decision)) return;
+        if (scrolling && !scrollWait.accepts(press, decision)) return;
+        if (!accepts(press, decision)) return;
         void answer(decision);
     };
 
@@ -1107,6 +1126,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 data-short={short || undefined}
                 data-scrolls={scrolls || undefined}
                 onFocus={showFocused}
+                // A key held down since before the button had focus isn't a press on it.
+                onKeyDown={(e) => { if (e.repeat && e.key === 'Enter' && (e.target as Element).closest('button')) e.preventDefault(); }}
             >
                 {/* The body: all of it scrolls, above buttons that stay put. */}
                 <div className="perm-card-head" data-testid="perm-card-head">

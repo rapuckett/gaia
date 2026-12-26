@@ -22907,3 +22907,55 @@ for (const [name, request] of Object.entries({ command: LONG_COMMAND_CARD, file:
     }
 }
 
+for (const [width, height] of [[1280, 800], [500, 800]]) {
+    test(`a second press after the details close is not an answer (${width}x${height}, dark)`, async ({ page }) => {
+        const card = await openSmallCard(page, SHORT_CARD, 'en', width, height);
+        const sent = await answersSent(page);
+        const allow = card.locator('.perm-btn.is-primary');
+        await page.waitForTimeout(1200);
+        const [x, y] = await middleOf(allow);
+        const show = card.locator('.perm-card-args button');
+        const details = page.getByTestId('perm-details');
+        for (const close of ['beside', 'X', 'Escape']) {
+            await show.click();
+            await page.waitForTimeout(500);
+            if (close === 'beside') {
+                expect(await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('.modal-panel'), [x, y]), 'the panel is not over Allow').toBe(false);
+                await page.mouse.click(x, y);
+            } else if (close === 'X') await details.locator('.modal-header button').click();
+            else await page.keyboard.press('Escape');
+            await page.mouse.click(x, y);
+            await expect(details).toHaveCount(0);
+            await page.mouse.click(x, y);
+            await page.waitForTimeout(100);
+            expect(sent, `closed with ${close}`).toEqual([]);
+            await page.waitForTimeout(900);
+        }
+        await page.mouse.click(x, y);
+        await expect.poll(() => sent.length).toBe(1);
+    });
+}
+
+test('a press or a key right after Settings close is not an answer (1280x800, dark)', async ({ page }) => {
+    const card = await openSmallCard(page, SHORT_CARD, 'en', 1280, 800);
+    const sent = await answersSent(page);
+    const allow = card.locator('.perm-btn.is-primary');
+    await page.waitForTimeout(1200);
+    const [x, y] = await middleOf(allow);
+    await page.getByRole('button', { name: /Settings/ }).first().click();
+    const settings = page.locator('[aria-modal="true"]').first();
+    await expect(settings).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(x, y);
+    await expect(settings).toHaveCount(0);
+    await allow.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+    expect(sent).toEqual([]);
+    await page.waitForTimeout(900);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sent.length).toBe(1);
+});
+

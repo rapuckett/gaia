@@ -12,6 +12,21 @@ function hiddenByAncestor(el: Element): boolean {
     return !!el.closest('[aria-hidden="true"], [inert], [hidden]');
 }
 
+/**
+ * What takes the screen from the card: something `open`, or something `leaving`, still drawn as it fades
+ * out though clicks already pass through it.
+ */
+export function coverOf(card: Element): 'open' | 'leaving' | null {
+    let leaving = false;
+    for (const cover of document.querySelectorAll(MODAL_COVERS)) {
+        if (cover === card || cover.contains(card)) continue;
+        if (cover.closest('.presence.is-exiting')) leaving = true;
+        else if (!hiddenByAncestor(cover)) return 'open';
+    }
+    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return 'open';
+    return leaving ? 'leaving' : null;
+}
+
 /** How far inside an edge a corner is sampled, so a border or rounding never decides it. */
 const CORNER_INSET = 3;
 
@@ -101,12 +116,7 @@ function squeezed(card: Element): boolean {
  * window has no room for it. Null while it can.
  */
 export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
-    if (!card.isConnected || hiddenByAncestor(card)) return 'covered';
-    for (const cover of document.querySelectorAll(MODAL_COVERS)) {
-        if (cover === card || cover.contains(card) || hiddenByAncestor(cover)) continue;
-        return 'covered';
-    }
-    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return 'covered';
+    if (!card.isConnected || hiddenByAncestor(card) || coverOf(card)) return 'covered';
     if (squeezed(card)) return 'small';
     if (typeof document.elementFromPoint !== 'function') return null;
     const own = card.getBoundingClientRect();
@@ -124,6 +134,44 @@ export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
 
 /** True when the card is hidden, squeezed, off screen, or something sits over it. */
 export const approvalCardCovered = (card: Element): boolean => approvalCardHidden(card) !== null;
+
+/**
+ * Calls `uncovered` whenever something over the card starts to go away or has gone, and on a press that lands on
+ * something over it. Returns what stops the watch.
+ */
+export function watchCovers(card: Element, uncovered: () => void): () => void {
+    const look = (): 'open' | 'leaving' | 'over' | null => coverOf(card)
+        // A card still growing in is cut off by its own entrance.
+        ?? (!card.closest('.presence.is-entering') && approvalCardHidden(card) === 'covered' ? 'over' : null);
+    let was = look();
+    let frame = 0;
+    const check = () => {
+        const now = look();
+        const gone = was !== null && now !== was && now !== 'open';
+        was = now;
+        if (gone) uncovered();
+    };
+    const changed = new MutationObserver(() => {
+        check();
+        // Once more when the change has been laid out.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(check);
+    });
+    changed.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'inert', 'aria-hidden', 'aria-modal'] });
+    const pressed = (e: MouseEvent) => {
+        if (!(e.target instanceof Node) || card.contains(e.target)) return;
+        const { left, right, top, bottom } = card.getBoundingClientRect();
+        if (e.clientX > left && e.clientX < right && e.clientY > top && e.clientY < bottom) uncovered();
+    };
+    document.addEventListener('pointerdown', pressed, true);
+    document.addEventListener('click', pressed, true);
+    return () => {
+        changed.disconnect();
+        cancelAnimationFrame(frame);
+        document.removeEventListener('pointerdown', pressed, true);
+        document.removeEventListener('click', pressed, true);
+    };
+}
 
 /** The approval card for `promptId` that is on screen and uncovered, else null. */
 export function uncoveredApprovalCard(promptId: string): HTMLElement | null {

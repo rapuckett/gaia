@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -172,5 +172,82 @@ describe('an Allow that scrolls with its card', () => {
         expect(spokenAllowCounts('s1')).toBe(false);
         at(allow, 60, 90);
         expect(spokenAllowCounts('s1')).toBe(true);
+    });
+});
+
+describe('something over the card that goes away', () => {
+    const settled = () => new Promise((done) => { setTimeout(done, 40); });
+    function dialog(): { wrap: HTMLElement; panel: HTMLElement } {
+        const wrap = document.createElement('div');
+        wrap.className = 'presence';
+        const panel = document.createElement('div');
+        panel.setAttribute('aria-modal', 'true');
+        wrap.appendChild(panel);
+        document.body.appendChild(wrap);
+        return { wrap, panel };
+    }
+
+    it('still covers the card while it fades out', () => {
+        const el = card('c1');
+        const { wrap } = dialog();
+        wrap.className = 'presence is-exiting';
+        wrap.setAttribute('aria-hidden', 'true');
+        wrap.setAttribute('inert', '');
+        expect(approvalCardHidden(el)).toBe('covered');
+        expect(spokenAllowCounts('c1')).toBe(false);
+        wrap.remove();
+        expect(approvalCardHidden(el)).toBeNull();
+    });
+
+    it('is told as it starts to leave and once it has left, and not as it comes', async () => {
+        const el = card('c1');
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const { wrap } = dialog();
+        await settled();
+        expect(gone).not.toHaveBeenCalled();
+        wrap.className = 'presence is-exiting';
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(1);
+        wrap.remove();
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(2);
+        stop();
+        dialog().wrap.remove();
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ['a sheet', 'vs-sheet is-open', 'vs-sheet', false],
+        ['the sidebar', 'sb is-open', 'sb', true],
+    ])('is told for %s, which stays on the page', async (_, open, closed, narrow) => {
+        vi.stubGlobal('matchMedia', () => ({ matches: narrow }));
+        const el = card('c1');
+        const panel = document.createElement('aside');
+        panel.className = open;
+        document.body.appendChild(panel);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        panel.className = closed;
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(1);
+        stop();
+    });
+
+    it('is told of a press on something small over the card, and not of one on the card or beside it', () => {
+        const el = card('c1');
+        el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100 }) as DOMRect;
+        const menu = document.createElement('div');
+        document.body.appendChild(menu);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const press = (on: Element, clientX: number) => on.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 50 }));
+        press(el, 50);
+        press(menu, 150);
+        expect(gone).not.toHaveBeenCalled();
+        press(menu, 50);
+        expect(gone).toHaveBeenCalledTimes(1);
+        stop();
     });
 });

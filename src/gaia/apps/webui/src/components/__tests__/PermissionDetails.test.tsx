@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { GaiaNotification } from '../../types/agent';
+import { Presence } from '../motion/Presence';
 import { PermissionPrompt } from '../PermissionPrompt';
 
 const originalRespond = useNotificationStore.getState().respondToPermission;
@@ -39,6 +40,7 @@ describe('the details of a call', () => {
     it.each([
         ['Close', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
         ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+        ['a press beside them', () => fireEvent.click(screen.getByTestId('perm-details'))],
     ])('close with %s, back on the button, with nothing answered', async (_, close) => {
         open();
         close();
@@ -58,5 +60,64 @@ describe('the details of a call', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('an answer right after something over the card closes', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    /** Lets the page's own observers run, then the time. */
+    const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    const allow = () => screen.getByRole('button', { name: 'Allow once' });
+
+    const closings: Array<[string, () => void]> = [
+        ['a press beside them', () => fireEvent.click(screen.getByTestId('perm-details'), { detail: 1 })],
+        ['the X', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }), { detail: 1 })],
+        ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+    ];
+    for (const [name, close] of closings) {
+        for (const [how, detail] of [['click', 2], ['key', 0]] as const) {
+            it(`waits: the details closed with ${name}, then a ${how} on Allow`, async () => {
+                await wait(2000);
+                open();
+                await wait(500);
+                close();
+                await wait(0);
+                fireEvent.click(allow(), { detail });
+                expect(respond).not.toHaveBeenCalled();
+                expect(screen.getByRole('alertdialog')).not.toHaveAttribute('data-armed');
+                // Once more with the dialog off the page.
+                for (let i = 0; i < 40 && screen.queryByTestId('perm-details'); i++) await wait(25);
+                expect(screen.queryByTestId('perm-details')).toBeNull();
+                fireEvent.click(allow(), { detail });
+                expect(respond).not.toHaveBeenCalled();
+                await wait(1000);
+                fireEvent.click(allow(), { detail });
+                expect(respond).toHaveBeenCalledTimes(1);
+            });
+        }
+    }
+
+    it.each([['click', 2], ['key', 0]])('waits after any other dialog too, for a %s', async (_, detail) => {
+        await wait(2000);
+        const settings = (show: boolean) => <Presence show={show}><div role="dialog" aria-modal="true" data-testid="other" /></Presence>;
+        const { rerender } = render(settings(true));
+        await wait(500);
+        rerender(settings(false));
+        await wait(0);
+        fireEvent.click(allow(), { detail });
+        for (let i = 0; i < 40 && screen.queryByTestId('other'); i++) await wait(25);
+        fireEvent.click(allow(), { detail });
+        expect(respond).not.toHaveBeenCalled();
+        await wait(1000);
+        fireEvent.click(allow(), { detail });
+        expect(respond).toHaveBeenCalledTimes(1);
+    });
+
+    it('never takes a key still held down as a press', async () => {
+        await wait(2000);
+        act(() => allow().focus());
+        expect(fireEvent.keyDown(allow(), { key: 'Enter', repeat: true })).toBe(false);
+        expect(fireEvent.keyDown(allow(), { key: 'Enter' })).toBe(true);
     });
 });
