@@ -444,7 +444,7 @@ describeNative('Allow waits until every line is drawn', () => {
 
     it('keeps room for the tallest of its captions from the start, whichever shows', async () => {
         await mount(shell('ls'), { maxHeight: 560 });
-        const room = screen.getByTestId('perm-arming-spacer', { includeHiddenElements: true });
+        const room = screen.getByTestId('perm-arming-slot-spacer', { includeHiddenElements: true });
         for (const line of ['Read it first.', 'Scroll inside the gray box.', 'Loading the full command\u2026']) {
             expect(queriesWithin(room).getByText(line, { includeHiddenElements: true })).toBeTruthy();
             expect(screen.queryByText(line)).toBeNull();
@@ -1077,8 +1077,10 @@ describeNative('what the full-screen page has shown', () => {
         const ALLOW = 48;
         const ALWAYS = 112;
         const END = 16;
+        // The hint over Allow, with the 4 points between them.
+        const HINT = 18;
         // Both at once, with the 8 points above each.
-        const ANSWERS = 8 + ALLOW + 8 + ALWAYS;
+        const ANSWERS = 8 + HINT + 4 + ALLOW + 8 + ALWAYS;
         const limit = PINNED + ANSWERS + END;
 
         it.each([limit - 60, limit - 2, limit, limit + 2, limit + 200])('on a page %i points tall', async (region) => {
@@ -1088,7 +1090,7 @@ describeNative('what the full-screen page has shown', () => {
             await previewHolds(600);
             await still();
             await at('perm-modal-scroll', region);
-            const answers = { 'perm-page-answer-once': ALLOW, 'perm-page-answer-always': ALWAYS };
+            const answers = { 'perm-page-hint': HINT, 'perm-page-answer-once': ALLOW, 'perm-page-answer-always': ALWAYS };
             const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices ? PINNED : 0);
             const switches = new Set<number>();
             for (let i = 0; i < 4; i++) {
