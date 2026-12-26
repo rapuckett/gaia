@@ -691,8 +691,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
     // Escape stops the reply. Ctrl+K is App's.
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
-            // Dialogs, menus, the rename field and the permission prompt claim Escape first.
-            if (e.key === 'Escape' && isStreaming && !isEscapeClaimed(e)) {
+            // Dialogs, menus, the rename field and the permission prompt claim Escape first, and a held key was one of theirs.
+            if (e.key === 'Escape' && !e.repeat && isStreaming && !isEscapeClaimed(e)) {
                 e.preventDefault();
                 handleStop();
             }
