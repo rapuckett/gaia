@@ -9,6 +9,12 @@ import { APPROVAL_ARM_MS, armDelay, buttonsMoved, type ButtonsBox } from '@webui
 
 const KEYBOARD_MOVES = ['keyboardWillShow', 'keyboardDidShow', 'keyboardWillHide', 'keyboardDidHide'] as const;
 
+/** Once Deny is taken back, how long before it can be again: a card that moves now and then stays mostly deniable. */
+export const DENY_RETAKE_MS = 1000;
+
+/** How long an allow waits after the request itself is replaced: it has to be read again. */
+export const CONTENT_ARM_MS = 1000;
+
 export interface Measurable {
     measureInWindow?(cb: (x: number, y: number, width: number, height: number) => void): void;
 }
@@ -22,6 +28,10 @@ export interface ApprovalArm {
     denyArmed(): boolean;
     /** The buttons just moved: start the wait again. */
     rearm(): void;
+    /** Deny moved too, so it waits again even when it was already let through. */
+    rearmDeny(): void;
+    /** New content under the same id: allows wait CONTENT_ARM_MS, Deny as after any move. */
+    rearmContent(): void;
     /** The same as `armed()`, as state: the buttons render disabled until it is true. */
     ready: boolean;
     /** The same as `denyArmed()`, as state. */
@@ -58,11 +68,20 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     const denyDue = useRef(Infinity);
     const denyOn = useCallback(() => denyReady.current || Date.now() >= denyDue.current, []);
     const turns = useRef(0);
-    const start = useCallback(() => {
+    const startedAt = useRef(0);
+    // The length of Deny's present wait: under APPROVAL_ARM_MS, the cap is what opens it.
+    const denyWait = useRef(APPROVAL_ARM_MS);
+    const allowNotBefore = useRef(0);
+    const denyTakenAt = useRef(-Infinity);
+    const start = useCallback((denyMoved?: boolean) => {
         turns.current += 1;
-        // Live while Allow still waits means the cap let Deny through a card that keeps moving: it then stays live until the card settles.
+        const now = Date.now();
+        // A card that sat still this long has settled, whatever its last wait was.
+        if (now - startedAt.current >= APPROVAL_ARM_MS) denyWait.current = APPROVAL_ARM_MS;
+        startedAt.current = now;
         const denyWasOn = denyOn();
-        const denyKept = denyWasOn && !ready.current;
+        // The cap let it through a card that keeps moving: no move takes it back until the card settles.
+        const denyKept = denyWasOn && (now - denyTakenAt.current < DENY_RETAKE_MS || denyWait.current < APPROVAL_ARM_MS || (!ready.current && !denyMoved));
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
@@ -70,14 +89,18 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             timer.current = setTimeout(() => {
                 ready.current = true;
                 setShown(true);
-            }, APPROVAL_ARM_MS);
+            }, Math.max(APPROVAL_ARM_MS, allowNotBefore.current - now));
         }
         if (denyKept) return;
         setDenyShown(false);
-        if (denyWasOn) denyHeldSince.current = Date.now();
+        if (denyWasOn) {
+            denyTakenAt.current = now;
+            denyHeldSince.current = now;
+        }
         denyReady.current = false;
         clearTimeout(denyTimer.current);
         const wait = armDelay(Date.now() - denyHeldSince.current);
+        denyWait.current = wait;
         denyDue.current = Date.now() + wait;
         denyTimer.current = setTimeout(() => {
             denyReady.current = true;
@@ -88,6 +111,14 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         setShown(false);
         start();
     }, [start]);
+    const rearmDeny = useCallback(() => {
+        setShown(false);
+        start(true);
+    }, [start]);
+    const rearmContent = useCallback(() => {
+        allowNotBefore.current = Date.now() + CONTENT_ARM_MS;
+        rearm();
+    }, [rearm]);
     // Before paint, so no tap lands between the hold and its effect.
     useLayoutEffect(() => {
         if (holding.current === hold) return;
@@ -110,10 +141,11 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
                 const now = { left, top, width, height };
                 seen.current.set(key, now);
                 // The first box is where the buttons mounted, which the wait already covers.
-                if (was && buttonsMoved(was, now)) rearm();
+                // 'bar' holds Deny, and 'card' all the answers.
+                if (was && buttonsMoved(was, now)) (key === 'bar' || key === 'card' ? rearmDeny : rearm)();
             });
         },
-        [rearm],
+        [rearm, rearmDeny],
     );
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     // At the commit, so the wait never starts later than the buttons show.
@@ -121,6 +153,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         denyReady.current = false;
         denyDue.current = Infinity;
         denyHeldSince.current = Date.now();
+        denyTakenAt.current = -Infinity;
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {
@@ -132,5 +165,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
 }

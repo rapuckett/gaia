@@ -21,6 +21,10 @@ export interface ButtonProps {
     label: string;
     onPress?: () => void;
     onPressIn?: () => void;
+    /** At least this tall, its label centered: room for a wording it may change to. */
+    minHeight?: number;
+    /** For a button that opens something in place: whether it is open. */
+    expanded?: boolean;
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     size?: 'md' | 'sm';
     icon?: LucideIcon;
@@ -59,6 +63,8 @@ export function Button({
     label,
     onPress,
     onPressIn,
+    expanded,
+    minHeight,
     variant = 'secondary',
     size = 'md',
     icon,
@@ -136,13 +142,14 @@ export function Button({
                 onAccessibilityAction={onAccessibilityAction}
                 onAccessibilityTap={onAccessibilityTap}
                 aria-busy={!!busy}
+                aria-expanded={expanded}
                 ref={ref}
                 testID={testID}
             >
                 {({ highlight }) => (
                 <View
                     style={{
-                        minHeight: size === 'sm' ? 28 : 48,
+                        minHeight: Math.max(minHeight ?? 0, size === 'sm' ? 28 : 48),
                         paddingHorizontal: size === 'sm' ? 10 : 16,
                         borderRadius: size === 'sm' ? radius.sm : radius.md,
                         borderWidth: 1,

@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,13 +87,14 @@ import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, type AskedFil
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
-import { COMPACT_HEIGHT } from '@/platform/layout';
 import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, PRESSABLE_MIN_SIZE, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { EasedFade } from '@/ui/layout/VScrollFade';
 import { ExactText } from '@/ui/text/exactText';
-import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
+import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
+import { motion } from '@/ui/tokens/generated';
 import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
@@ -158,8 +159,14 @@ const BODY_HEIGHT_SHARE = 0.35;
 const PREVIEW_HEIGHT_SHARE = 0.4;
 /** The Show details row, until it is measured. */
 const DETAILS_ROW_HEIGHT = 48;
-/** How long the line about an early tap stays once taps count. */
-const EARLY_LINE_MS = 1000;
+/** How long a scroll goes untold before it counts as stopped. */
+const SCROLL_SETTLE_MS = 120;
+/** The longest quiet a move still on its way is given. */
+const SCROLL_STALL_MS = 1000;
+/** How long "Read it first" stays readable after the first early tap, even once taps count. */
+const EARLY_LINE_MS = 1500;
+/** With less time than this the countdown matters more than the line. */
+const EARLY_LINE_URGENT_S = 15;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
 
@@ -1324,7 +1331,7 @@ const hasNotes = (facts: CallFacts, question: string, autoReason?: string): bool
     !!autoReason || (requiresFreshConsent(facts.tool) && !!question) || facts.chatOnly?.kind === 'reading' || !!facts.asked || (facts.hasArgs && !facts.exactText);
 
 /** What there is to know about the call beyond what it does: why it asks, what an answer covers, the raw arguments. */
-function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question: string; autoReason?: string }) {
+function CallNotes({ facts, question, autoReason, inCard }: { facts: CallFacts; question: string; autoReason?: string; inCard?: boolean }) {
     const t = useT();
     const { tool, args, asked, chatOnly, detailArgs, exactText, hasArgs } = facts;
     const [showArgs, setShowArgs] = useState(false);
@@ -1346,7 +1353,21 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
                 </Text>
             ) : null}
             {asked ? <FilesCover asked={asked} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} /> : null}
-            {hasArgs && !exactText ? (
+            {hasArgs && !exactText && inCard ? (
+                // The card's one look for "there is more", whether it opens here or in a sheet.
+                <Stack gap="sm" testID="perm-details">
+                    <Button
+                        label={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'mobileApp.permission.showDetails')}
+                        iconEnd={showArgs ? ChevronDown : ChevronRight}
+                        expanded={showArgs}
+                        full
+                        maxScale={CARD_MAX_SCALE}
+                        onPress={() => setShowArgs((v) => !v)}
+                        testID="perm-details-toggle"
+                    />
+                    {showArgs ? <Collapsible text={shownExact(argsText(detailArgs))} /> : null}
+                </Stack>
+            ) : hasArgs && !exactText ? (
                 <Disclosure
                     title={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     open={showArgs}
@@ -1377,12 +1398,19 @@ function ApprovalPage({
     children,
     answers,
     bar,
+    one,
+    onFits,
+    whole,
     onRelayout,
     onPreviewShows,
     onAllowShows,
-    onShort,
     onMore,
     onEscape,
+    failed,
+    failedHeight,
+    onShownFailure,
+    onSelfScrolled,
+    reduced,
 }: {
     head: ReactNode;
     /** Given the most height it can take and still leave an answer in view under it. */
@@ -1396,58 +1424,172 @@ function ApprovalPage({
     children: ReactNode;
     answers: ReactNode;
     bar: ReactNode;
+    /** What `answers` takes with Deny and the deadline under Allow, and the height of the bar's countdown; null while unmeasured. */
+    one: { answers: number; line: number; isOne: boolean } | null;
+    /** Told whether the whole request fits without scrolling, with both answers on the page. */
+    onFits(fits: boolean): void;
+    /** How tall `pinned` is with nothing left to scroll inside it. */
+    whole: number;
     onRelayout(): void;
     /** Told whether the whole preview is in the part of the page that shows. */
     onPreviewShows(shows: boolean): void;
     /** Told whether all of Allow is in view, and whether the hint over it is too. */
     onAllowShows(allow: boolean, hint: boolean): void;
-    /** The answers don't fit the page's height together. */
-    onShort(): void;
     /** Told whether anything on the page is out of view below. */
     onMore(more: boolean): void;
     onEscape(): void;
+    /** A new failed answer, at the end of the page, and its height; empty while there is none. */
+    failed: string;
+    failedHeight: number;
+    /** The page is about to move to the failure, or has stopped. */
+    onShownFailure(): void;
+    /** Whether what is on screen got there by the page's own scroll, not the person's. */
+    onSelfScrolled(on: boolean): void;
+    reduced: boolean;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
+    const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const [height, setHeight] = useState(0);
+    const [below, setBelow] = useState(false);
+    // Once a finger has moved the page, nothing on it moves to where Deny was.
+    const touched = useRef(false);
     const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
+    const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    const held = useRef({ finger: false, drag: false });
+    // The page scrolled itself: what that brought into view hasn't been seen by anyone.
+    const selfScrolled = useRef(false);
+    // Where that scroll was sent: a late event from it reports the same place.
+    const selfTo = useRef(0);
+    const seen = useRef({ shows: false, from: 0, to: 0 });
+    const due = useRef(false);
+    const moving = useRef(false);
+    const showTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; notes?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    const short = answersHeight - (hint ? hint.allow - hint.top : 0) + space.lg > region;
-    useLayoutEffect(() => {
-        if (short) onShort();
-    }, [short, onShort]);
     // All that is under the pinned box fits below it, so the box never covers a button.
     const under = childrenHeight + answersHeight + space.lg;
     const room = region - under - 2 * space.md;
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
     const pins = room >= least || pinnedHeight + under <= region + 1;
     const covers = pins && !!pinned;
+    const hasPinned = !!pinned;
+    const { answers: oneAnswers, line: oneLine, isOne } = one ?? {};
+    const ownScroll = useCallback(
+        (on: boolean) => {
+            selfScrolled.current = on;
+            onSelfScrolled(on);
+        },
+        [onSelfScrolled],
+    );
     const place = useCallback(() => {
         const { scrolled, region: shown, head: headHeight, pinned: tall, notes, content } = at.current;
-        if (shown !== undefined && content !== undefined) onMore(content - space.lg > scrolled + shown + 1);
+        // With the whole page on screen, nothing is left that only the page's own scroll brought there.
+        if (selfScrolled.current && !moving.current && shown !== undefined && content !== undefined && content <= shown + 1) ownScroll(false);
+        const more = shown !== undefined && content !== undefined && content - space.lg > scrolled + shown + 1;
+        if (shown !== undefined && content !== undefined) onMore(more);
+        setBelow(more);
+        // What Allow waits to see doesn't count while under the bottom fade.
+        const clear = shown === undefined ? undefined : shown - (more ? Math.min(SCROLL_FADE_WIDTH * Math.max(1, fontScale), shown / 4) : 0);
         // Added up from the heights above it: a browser reports a view's new height, never its new place.
         const answersAt = headHeight === undefined || tall === undefined || notes === undefined ? undefined : space.lg + headHeight + tall + notes;
         const from = scrolled + (covers ? (tall ?? 0) : 0) - 1;
         const shows = (top: number, end: number) => shown !== undefined && answersAt !== undefined && answersAt + top >= from && answersAt + end <= scrolled + shown + 1;
         const allowShows = !!hint && hint.end > hint.allow && shows(hint.allow, hint.end);
         onAllowShows(allowShows, allowShows && shows(hint.top, hint.end));
-        if (shown === undefined || headHeight === undefined || tall === undefined) return;
+        if (shown === undefined || clear === undefined || headHeight === undefined || tall === undefined) return;
+        if (oneAnswers !== undefined && oneLine !== undefined && notes !== undefined && height > 0) {
+            const need = space.lg + headHeight + Math.max(tall, hasPinned ? whole + 2 * space.md : 0) + notes + oneAnswers + space.lg;
+            const bar = space.xs + oneLine + insets.bottom + space.md;
+            // Room to spare before it takes this layout, none needed to keep it, so it can't flip back and forth.
+            const fits = need + (isOne ? 0 : space.lg) <= height - insets.top - bar;
+            // A screen reader or a keyboard scrolls without a finger.
+            onFits(fits && (isOne || (!touched.current && scrolled <= 1)));
+        } else onFits(false);
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
         // The gap under the box may be cut.
-        onPreviewShows(top >= scrolled - 1 && top + tall - space.md <= scrolled + shown + 1);
+        const inView = top >= scrolled - 1 && top + tall - space.md <= scrolled + clear + 1;
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
-        boxPart.set({ from: within(scrolled), to: within(scrolled + shown) });
-    }, [pins, covers, hint, space.lg, space.md, onPreviewShows, onAllowShows, onMore, boxPart]);
+        const self = selfScrolled.current;
+        const from0 = self ? Math.max(seen.current.from, within(scrolled)) : within(scrolled);
+        const to = Math.max(from0, self ? Math.min(seen.current.to, within(scrolled + clear)) : within(scrolled + clear));
+        seen.current = { shows: inView && (!self || seen.current.shows), from: from0, to };
+        onPreviewShows(seen.current.shows);
+        boxPart.set({ from: from0, to });
+    }, [pins, covers, hint, oneAnswers, oneLine, isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart, ownScroll]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
         place();
     };
-    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => laidOut({ scrolled: e.nativeEvent.contentOffset.y });
+    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        const y = contentOffset.y;
+        // A page that got shorter pulls its scroll back to the new end: nobody moved it.
+        if (selfScrolled.current && !moving.current && y < selfTo.current && y >= contentSize?.height - layoutMeasurement?.height - 1) selfTo.current = y;
+        if (moving.current) settle(Math.abs(y - selfTo.current) <= 1);
+        // A mouse wheel, a keyboard or a screen reader scrolls with no drag.
+        else if (selfScrolled.current && Math.abs(y - selfTo.current) > 1) ownScroll(false);
+        laidOut({ scrolled: y });
+    };
+    // The move ends once no scroll has been told for a moment.
+    // Short of where it was sent, a quiet spell may only be a busy phone.
+    const settle = (there: boolean) => {
+        clearTimeout(settleTimer.current);
+        settleTimer.current = setTimeout(
+            () => {
+                moving.current = false;
+                onShownFailure();
+            },
+            there ? SCROLL_SETTLE_MS : SCROLL_STALL_MS,
+        );
+    };
+    const showFailure = () => {
+        const { scrolled, region: shown, pinned: tall, content } = at.current;
+        // Never under a finger: its lifting asks again.
+        if (!due.current || held.current.finger || held.current.drag || shown === undefined || content === undefined || failedHeight <= 0) return;
+        due.current = false;
+        const cover = covers ? (tall ?? 0) : 0;
+        const first = content - space.lg - failedHeight;
+        if (first >= scrolled + cover - 1 && first + failedHeight <= scrolled + shown + 1) return;
+        const end = Math.max(0, content - shown);
+        // Whole when it fits, else from its first line.
+        const y = Math.min(end, Math.max(0, failedHeight + space.lg <= shown - cover ? end : first - cover));
+        ownScroll(true);
+        selfTo.current = y;
+        moving.current = true;
+        onShownFailure();
+        scroller.current?.scrollTo({ y, animated: !reduced });
+        // An instant move tells at once, or not at all where the page was already there.
+        settle(reduced);
+    };
+    const show = useRef(showFailure);
+    useLayoutEffect(() => {
+        show.current = showFailure;
+    });
+    // The failure grows into place, so the page is moved once its height has stopped changing.
+    const showSoon = useCallback(() => {
+        clearTimeout(showTimer.current);
+        showTimer.current = setTimeout(() => show.current(), motion.duration.standard + SCROLL_SETTLE_MS);
+    }, []);
+    useEffect(() => {
+        due.current = !!failed;
+    }, [failed]);
+    useEffect(() => {
+        if (due.current) showSoon();
+    }, [failed, failedHeight, showSoon]);
+    useEffect(
+        () => () => {
+            clearTimeout(showTimer.current);
+            clearTimeout(settleTimer.current);
+        },
+        [],
+    );
     // Android focuses the first text a person can select as the page opens, and would scroll the question away to reach it.
     const [opened, setOpened] = useState(false);
     useEffect(() => {
@@ -1462,24 +1604,54 @@ function ApprovalPage({
             aria-modal
             importantForAccessibility="yes"
             onAccessibilityEscape={onEscape}
-            onLayout={onRelayout}
+            onLayout={(e) => {
+                setHeight(e.nativeEvent.layout.height);
+                onRelayout();
+            }}
             onTouchStart={appTouched}
             testID="perm-modal"
         >
+            {/* Inset the scroll itself, so text scrolls behind the page's background, not under the clock. */}
+            <View style={{ flex: 1, marginTop: insets.top }}>
             <ScrollView
-                // Inset the scroll itself, so text scrolls behind the page's background, not under the clock.
-                style={{ flex: 1, marginTop: insets.top }}
+                ref={scroller}
+                style={{ flex: 1 }}
+                onTouchStart={() => {
+                    held.current.finger = true;
+                }}
+                onTouchEnd={() => {
+                    held.current.finger = false;
+                    if (due.current) showSoon();
+                }}
+                onTouchCancel={() => {
+                    held.current.finger = false;
+                }}
+                onScrollBeginDrag={() => {
+                    touched.current = true;
+                    held.current.drag = true;
+                    // The person has the page now.
+                    due.current = false;
+                    moving.current = false;
+                    ownScroll(false);
+                    place();
+                }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned && pins ? [1] : undefined}
-                onContentSizeChange={(_, height) => laidOut({ content: height })}
+                onContentSizeChange={(_, height) => {
+                    laidOut({ content: height });
+                    if (due.current) showSoon();
+                }}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
                     laidOut({ region: e.nativeEvent.layout.height });
                 }}
                 scrollEventThrottle={16}
                 onScroll={onScrolled}
-                onScrollEndDrag={onScrolled}
+                onScrollEndDrag={(e) => {
+                    held.current.drag = false;
+                    onScrolled(e);
+                }}
                 onMomentumScrollEnd={onScrolled}
                 testID="perm-modal-scroll"
             >
@@ -1520,9 +1692,11 @@ function ApprovalPage({
                     {answers}
                 </View>
             </ScrollView>
+            <EasedFade show={below} side="bottom" color={colors.bgPrimary} testID="perm-modal-fade" />
+            </View>
             <View
                 onLayout={onRelayout}
-                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.xs, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
+                style={{ paddingTop: space.xs, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
                 testID="perm-modal-bar"
             >
                 {bar}
@@ -1614,11 +1788,14 @@ function ApprovalCard({
     // A screen reader reads the box without scrolling it.
     const screenReader = useScreenReader(false);
     const mustScroll = lead === 'scroll' && !screenReader;
+    // With no box to have been seen, a page that moved itself may have passed warnings nobody reached.
+    const [selfScrolled, setSelfScrolled] = useState(false);
+    const unreached = selfScrolled && fullScreen && !showMain && !screenReader;
     // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
     const cardId = useId();
     const pageScope = useId();
     const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
-    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll });
+    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached });
     // One that came and went at once restarts the wait too.
     const timesSeen = useRef(times);
     useLayoutEffect(() => {
@@ -1629,21 +1806,10 @@ function ApprovalCard({
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
-    // Early taps: a line says why until the card arms, and Deny's long enough to be read. The taps are never kept.
-    const [tapped, setEarly] = useState<{ deny: boolean; taps: number } | null>(null);
-    // Once Allow can answer, nothing says to wait.
-    const early = arm.ready && !facts.cut ? null : tapped;
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageOnceRef = useRef<ComponentRef<typeof View>>(null);
     const pageLastingRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
-    const earlyOver = !!early?.deny && arm.denyReady;
-    if (tapped && !early) setEarly(null);
-    useEffect(() => {
-        if (!earlyOver) return undefined;
-        const timer = setTimeout(() => setEarly(null), EARLY_LINE_MS);
-        return () => clearTimeout(timer);
-    }, [earlyOver]);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -1658,13 +1824,27 @@ function ApprovalCard({
     useLayoutEffect(() => {
         if (waitedFor.current === content) return;
         waitedFor.current = content;
-        arm.rearm();
+        arm.rearmContent();
     }, [content, arm]);
     // The height that holds everything Allow waits for; kept while the page draws its box anew.
     const [needs, setNeeds] = useState({ content, height: 0 });
     const onNeeds = useCallback((h: number) => setNeeds((was) => (was.content === content && was.height === h ? was : { content, height: h })), [content]);
     const needed = needs.content === content ? needs.height : 0;
     const allowable = !facts.cut && !expired && !busy;
+    // Early taps: a line says why until the tapped button counts, and "Read it first" long enough to be read. The taps are never kept.
+    const asking = `${prompt.id}\n${content}`;
+    const [tapped, setEarly] = useState<{ deny: boolean; taps: number; hold: 'none' | 'running' | 'over'; asking: string } | null>(null);
+    const counts = !!tapped && ((tapped.deny && arm.denyReady) || (arm.ready && !facts.cut));
+    const held = tapped?.hold === 'running' && !(left !== null && left < EARLY_LINE_URGENT_S);
+    const early = !tapped || tapped.asking !== asking || busy || expired || (counts && !held) ? null : tapped;
+    if (tapped && !early) setEarly(null);
+    const holding = early?.hold === 'running';
+    useEffect(() => {
+        if (!holding) return undefined;
+        // The line's own fade in comes on top.
+        const timer = setTimeout(() => setEarly((was) => was && { ...was, hold: 'over' }), EARLY_LINE_MS + motion.duration.standard);
+        return () => clearTimeout(timer);
+    }, [holding]);
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1710,28 +1890,29 @@ function ApprovalCard({
     const site = alwaysBrowserSite(prompt);
     const allowLabel = asked ? askedFilesText(asked, t, markName).save : t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
-    // Keeps the every-chat choice inside the details on an SE.
-    const shortWindow = height < COMPACT_HEIGHT;
 
     // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
     // An activation is aimed by focus, so Deny takes one at once: VoiceOver (and Full Keyboard Access, which sighted people use)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action. Allow waits as for a tap.
     const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
-    const scrollHint = t(toward === 'up' ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
+    const scrollHint = t(toward === 'up' || unreached ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
     const pressBegan = useRef<Partial<Record<PermissionChoice, number>>>({});
     const guarded = (answer: () => void, choice?: PermissionChoice) => {
         const allows = !!choice && choice !== 'deny';
         const press = (began?: number) => {
             if (allows ? arm.armed() && (began === undefined || began === arm.turn()) : arm.denyArmed()) {
+                setEarly(null);
                 answer();
                 return;
             }
-            setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1 }));
+            // Only a tap the card answers with "Read it first" holds that line.
+            const read = !allows || (!loading && !mustScroll && !unreached && !(wasLoading && !facts.cut));
+            setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1, hold: was && was.hold !== 'none' ? was.hold : read ? 'running' : 'none', asking }));
             if (allows && loading) {
                 AccessibilityInfo.announceForAccessibility(loadingText);
                 return;
             }
-            if (allows && mustScroll) {
+            if (allows && (mustScroll || unreached)) {
                 AccessibilityInfo.announceForAccessibility(scrollHint);
                 return;
             }
@@ -1778,7 +1959,7 @@ function ApprovalCard({
     const canAllow = !facts.cut;
     const choices: PermissionChoice[] = facts.cut ? ['deny'] : scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
     // A button names a folder by its last part; `whole` words the same answer with the full path, for a screen reader.
-    const lastingLabel = (whole: boolean): string => {
+    const lastingLabel = (whole: boolean, kept = keeps): string => {
         if (!scope) return '';
         if (chatOnly) {
             const folder = visibleStrict(chatOnly.folder);
@@ -1788,8 +1969,8 @@ function ApprovalCard({
             // Its "from" in the language of the half it goes into.
             const connector = mcpAlwaysLabel(prompt, whole ? Infinity : undefined, { bare: say } as typeof t, (name) => mark(whole ? shownPath(name) : breakName(shownPath(name))));
             return (
-                alwaysSentence(buttonScope, keeps, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
-                say(keeps ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : connector ?? (whole ? scopeIn(say, false, true) : scopeIn(say, false, false, (text) => breakName(shortScope(text)))) })
+                alwaysSentence(buttonScope, kept, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say, !whole, unbroken) ??
+                say(kept ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : connector ?? (whole ? scopeIn(say, false, true) : scopeIn(say, false, false, (text) => breakName(shortScope(text)))) })
             );
         });
     };
@@ -1813,7 +1994,7 @@ function ApprovalCard({
         always: spoken(lastingLabel(true), labels.always),
         always_changes: spoken(changesLabel(true), labels.always_changes),
     };
-    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
+    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref' | 'minHeight'>) => (
         <Button
             key={choice}
             label={labels[choice]}
@@ -1827,8 +2008,29 @@ function ApprovalCard({
         />
     );
 
+    const showKeep = choices.includes('always') && !chatOnlyAnswer && !!onEverywhere && !expired;
+    // Always allow is as tall as its longer wording, the label centered, so ticking Keep moves nothing.
+    const reserved = (choice: PermissionChoice, button: (minHeight?: number) => ReactNode) =>
+        choice === 'always' && showKeep ? (
+            <View key={choice}>
+                <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ opacity: 0, position: 'absolute', top: 0, start: 0, end: 0, flexDirection: 'row', alignItems: 'flex-start', overflow: 'hidden' }} testID="perm-always-room">
+                    {[false, true].map((kept) => (
+                        <View key={String(kept)} onLayout={(e) => wordingHeight(kept, e.nativeEvent.layout.height)} style={{ width: '100%', flexShrink: 0, minHeight: 48, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent', justifyContent: 'center' }}>
+                            <View style={{ paddingVertical: 10 }}>
+                                <Text role="ui" weight="medium" align="center" glossInline maxScale={CARD_MAX_SCALE}>
+                                    {glossOnOwnLine(lastingLabel(false, kept))}
+                                </Text>
+                            </View>
+                        </View>
+                    ))}
+                </View>
+                {button(Math.max(alwaysH.this, alwaysH.every))}
+            </View>
+        ) : (
+            button()
+        );
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
-    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnlyAnswer) || (shortWindow && !!scope && !chatOnlyAnswer && !!onEverywhere);
+    const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnlyAnswer);
     const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const roomBeside = (answersH: number) =>
         maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - (showMain ? 3 : 2) * space.md - fixedH.head - answersH - errorRoom;
@@ -1869,6 +2071,19 @@ function ApprovalCard({
     const [allowShows, setAllowShows] = useState({ allow: false, hint: false });
     const onAllowShows = useCallback((allow: boolean, hint: boolean) => setAllowShows((was) => (was.allow === allow && was.hint === hint ? was : { allow, hint })), []);
     const [pageHintH, setPageHintH] = useState(0);
+    // The request fits one screen, so both answers are on the page.
+    const [fits, setFits] = useState(false);
+    const [pageWhole, setPageWhole] = useState(0);
+    const [noteH, setNoteH] = useState(0);
+    const [keepH, setKeepH] = useState(0);
+    // Both wordings of Always allow, as drawn.
+    const [alwaysH, setAlwaysH] = useState({ this: 0, every: 0 });
+    const wordingHeight = (kept: boolean, height: number) => {
+        const key = kept ? 'every' : 'this';
+        setAlwaysH((was) => (was[key] === Math.ceil(height) ? was : { ...was, [key]: Math.ceil(height) }));
+    };
+    const denyFocused = useRef(false);
+    const [lineH, setLineH] = useState(0);
     const onceH = pageAnswers.once ?? 0;
     const hintSpan = useMemo(() => {
         const allow = pageHintH + space.xs;
@@ -1877,11 +2092,11 @@ function ApprovalCard({
     // A card whose request scrolls as it opens keeps a line over Allow for its hints. It grows upward, so no button moves.
     const [hintOverAllow, setHintOverAllow] = useState(false);
     if (!hintOverAllow && canAllow && !typing && !page && (loading || (showMain && previewH > previewMax + 1))) setHintOverAllow(true);
-    // Kept for this window: the room it frees would otherwise bring the note straight back.
-    const windowKey = `${width}x${height}@${fontScale}`;
-    const [shortFor, setShortFor] = useState<string | null>(null);
-    const onShort = useCallback(() => setShortFor(windowKey), [windowKey]);
-    const noteInPage = shortFor === windowKey;
+    const denyH = pageAnswers.deny ?? 0;
+    // Once the answers are measured, the sentence about the deadline is on the page and the bar is shorter.
+    const noteInPage = page && left !== null && denyH > 0 && (!canAllow || onceH > 0);
+    // With a screen reader Deny stays in the bar, one element that keeps its focus.
+    const onePage = page && canAllow && fits && !screenReader;
     const detailsUp = sheetOpen && (page || inSheet);
     // Whether the page has shown the preview for as long as an answer waits.
     const previewShows = useRef(false);
@@ -1942,7 +2157,8 @@ function ApprovalCard({
         if (page && Platform.OS === 'web') startOnHeading();
     }, [page]);
     const focusDeny = () => {
-        if (denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
+        // react-native-web has no sendAccessibilityEvent; the node's own focus() covers the browser.
+        if (Platform.OS !== 'web' && denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
     };
 
     // Above the keyboard the buttons share one row when their own widths fit the card, measured, never guessed from the labels.
@@ -1992,7 +2208,7 @@ function ApprovalCard({
                 </Presence>
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 {whole ? <CallMain key={content} facts={facts} sheet /> : null}
-                <CallNotes facts={facts} question={question} autoReason={autoReason} />
+                <CallNotes facts={facts} question={question} autoReason={autoReason} inCard={!whole} />
                 <Presence show={suggestAlways && !chatOnlyAnswer && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
@@ -2005,12 +2221,11 @@ function ApprovalCard({
                         )}
                     </Text>
                 </Presence>
-                {shortWindow ? everywhereChoice : null}
             </Stack>
         </View>
     );
     // One line at a time: a Deny tapped too soon only waits for the card, whatever Allow waits for.
-    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore && !allowShows.allow ? 'more' : null;
+    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : (mustScroll || unreached) && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore && !allowShows.allow ? 'more' : null;
     const captions = [
         // Announced in full on the early tap, so the short line isn't read out as well.
         { key: 'read', id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
@@ -2068,7 +2283,7 @@ function ApprovalCard({
     const timerText = `${timeText} \u00b7 ${t('prompt.timer')}`;
     const timer = (maxScale?: number, timeOnly?: boolean) =>
         left === null ? null : timeOnly ? (
-            <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
+            <Text role="caption" tone="muted" tabular maxScale={maxScale} numberOfLines={1} largeLines={1} testID="perm-timer">
                 {timeText}
             </Text>
         ) : (
@@ -2077,16 +2292,19 @@ function ApprovalCard({
             </Text>
         );
     // Where a lasting answer reaches, as the desktop's checkbox. An answer for this chat only has none; the one for changes to files, behind More choices, still does.
-    const everywhereBox = (show: boolean) => (
-        <Presence show={show && !!onEverywhere && !expired} kind="height">
+    // `tight` sits it under the button it changes, its target reaching down.
+    const everywhereBox = (show: boolean, tight?: boolean) => (
+        <Presence show={show && !!onEverywhere && !expired} kind="height" style={tight ? { marginTop: -space.xs } : undefined}>
             <Pressable
-                onPress={() => onEverywhere?.(!everywhere)}
+                // It changes what an allow does, so it waits as Deny does and an early tap gets Deny's answer.
+                {...guarded(() => onEverywhere?.(!everywhere))}
                 disabled={busy}
                 accessibilityRole="checkbox"
                 aria-checked={everywhere}
                 accessibilityLabel={t('prompt.everywhere')}
                 testID="perm-everywhere"
             >
+                <View style={tight ? { minHeight: PRESSABLE_MIN_SIZE, paddingTop: space.xs } : undefined}>
                 <Row align="start" gap="sm">
                     <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                         <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
@@ -2097,23 +2315,8 @@ function ApprovalCard({
                         </Text>
                     </Stack>
                 </Row>
+                </View>
             </Pressable>
-        </Presence>
-    );
-    const everywhereChoice = everywhereBox(!!scope && !chatOnlyAnswer);
-    // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
-    const keptCue = (
-        <Presence show={shortWindow && keeps && !!scope && !!onEverywhere && !expired} kind="height">
-            <Row gap="sm" align="start" testID="perm-kept-cue">
-                <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
-                    <Icon icon={ShieldAlert} size="sm" tone="warning" />
-                </FirstLine>
-                <Stack flex={1}>
-                    <Text role="caption" tone="warning" maxScale={CARD_MAX_SCALE}>
-                        {t('mobileApp.approval.keptEverywhere')}
-                    </Text>
-                </Stack>
-            </Row>
         </Presence>
     );
     const failureNode = errorPcOnly ? (
@@ -2127,6 +2330,13 @@ function ApprovalCard({
         </Presence>
     );
 
+    // What a failed answer says, empty while there is none: a retry clears it before the next one.
+    const failed = errorPcOnly ? t('mobileApp.settings.pcOnly') : [error, errorDetail].filter(Boolean).join(' ');
+    useEffect(() => {
+        // Android and the browser read the notice's live region.
+        if (failed && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(failed);
+    }, [failed]);
+
     // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
     const answers = (
         <Swap keyed={expired}>
@@ -2137,19 +2347,25 @@ function ApprovalCard({
             ) : (
                 <Stack gap="sm">
                     <CallWarnings warnings={facts.warnings} />
-                    {typing || shortWindow ? null : everywhereChoice}
-                    {typing ? null : keptCue}
                     <Stack gap="xs" testID="perm-allow-block">
                         {hintOverAllow && hintLine('perm-allow-hint', true)}
                         <View ref={cardButtonsRef} onLayout={() => arm.buttonsLaidOut('card', cardButtonsRef)} testID="perm-answer-buttons">
                             {typing ? (
                                 compactButtons
-                            ) : wide ? (
+                            ) : wide && !showKeep ? (
                                 <Row gap="sm" wrap>
                                     {choices.map((choice) => answerButton(choice, { wrap: true }))}
                                 </Row>
                             ) : (
-                                <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                                // Keep sits directly under Always allow, which it changes.
+                                <Stack gap="sm">
+                                    {choices.map((choice) => (
+                                        <Fragment key={choice}>
+                                            {reserved(choice, (minHeight) => answerButton(choice, { full: true, wrap: true, minHeight }))}
+                                            {choice === 'always' ? everywhereBox(!!scope && !chatOnlyAnswer, true) : null}
+                                        </Fragment>
+                                    ))}
+                                </Stack>
                             )}
                         </View>
                     </Stack>
@@ -2170,10 +2386,23 @@ function ApprovalCard({
     );
 
     // Buttons that move inside a card of the same size are a relayout too: their taps wait again.
-    const rearm = arm.rearm;
+    // Before paint, so the old wait never counts at a new place.
+    const { rearm, rearmDeny } = arm;
+    const denyPlace = `${page} ${onePage} ${noteInPage}`;
+    const placed = useRef(denyPlace);
+    useLayoutEffect(() => {
+        const denyMoved = placed.current !== denyPlace;
+        placed.current = denyPlace;
+        if (denyMoved) rearmDeny();
+        else rearm();
+    }, [rearm, rearmDeny, typing, oneRow, inSheet, answersHidden, detailsUp, everywhere, denyPlace]);
+    // Deny is drawn anew where it goes, so a keyboard's focus follows it.
     useEffect(() => {
-        rearm();
-    }, [rearm, typing, oneRow, inSheet, answersHidden, page, detailsUp]);
+        if (!denyFocused.current) return;
+        const node = denyRef.current as unknown as { focus?(): void } | null;
+        node?.focus?.();
+        focusDeny();
+    }, [onePage]);
 
     // The sheet needs the keyboard's room; a draft in the box stays there.
     const openDetails = () => {
@@ -2210,18 +2439,28 @@ function ApprovalCard({
         </Row>
     );
 
+    const measureAnswer = (choice: PermissionChoice) => (e: LayoutChangeEvent) => {
+        const h = Math.ceil(e.nativeEvent.layout.height);
+        setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
+    };
     const pageAnswer = (choice: PermissionChoice, ref: Ref<ComponentRef<typeof View>>) => (
-        <View
-            ref={ref}
-            onLayout={(e) => {
-                const h = Math.ceil(e.nativeEvent.layout.height);
-                setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
-            }}
-            testID={`perm-page-answer-${choice}`}
-        >
-            {answerButton(choice, { full: true, wrap: true })}
+        <View ref={ref} onLayout={measureAnswer(choice)} testID={`perm-page-answer-${choice}`}>
+            {reserved(choice, (minHeight) => answerButton(choice, { full: true, wrap: true, minHeight }))}
         </View>
     );
+    const pageDeny = (
+        <View ref={pageBarRef} onFocus={() => (denyFocused.current = true)} onBlur={() => (denyFocused.current = false)} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
+            <View onLayout={measureAnswer('deny')} testID="perm-page-answer-deny">
+                {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+            </View>
+        </View>
+    );
+    const keepRoom = showKeep ? space.sm + keepH : 0;
+    const beforeNote = choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + keepRoom + (hintSpan ? hintSpan.allow - space.sm : 0));
+    const noteRoom = noteInPage ? space.sm + noteH : 0;
+    // With no deadline there is no sentence or countdown to measure.
+    const timeMeasured = left === null ? denyH > 0 && onceH > 0 : noteInPage && noteH > 0 && lineH > 0;
+    const measuredOne = canAllow && !loading && timeMeasured && (!showKeep || keepH > 0) && (!showMain || (pageWhole > 0 && pageWhole <= previewCap + 1));
     // The page's box holds everything Allow waits for, so scrolling the page alone reaches it.
     const least = Math.max(previewSizes.min, needed);
     if (page) {
@@ -2251,22 +2490,34 @@ function ApprovalCard({
                                 }}
                                 onPreviewShows={onPreviewShows}
                                 onEscape={focusDeny}
+                                failed={failed}
+                                failedHeight={fixedH.error}
+                                onShownFailure={rearmDeny}
+                                onSelfScrolled={setSelfScrolled}
+                                reduced={reduced}
                                 bar={
                                     <Stack gap="xs">
-                                        {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
-                                        <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
-                                        {hintLine('perm-arming-slot', !allowShows.hint)}
-                                        <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
-                                            {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+                                        {onePage ? null : (
+                                            <>
+                                                {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
+                                                <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
+                                                {hintLine('perm-arming-slot', !allowShows.hint)}
+                                                {pageDeny}
+                                            </>
+                                        )}
+                                        {/* Drawn anew as its words change, so its height is told again. */}
+                                        <View key={noteInPage ? 'time' : 'all'} onLayout={(e) => noteInPage && setLineH(Math.ceil(e.nativeEvent.layout.height))}>
+                                            {timer(NOTE_MAX_SCALE, noteInPage)}
                                         </View>
-                                        {timer(NOTE_MAX_SCALE, noteInPage)}
                                     </Stack>
                                 }
+                                one={measuredOne ? { answers: beforeNote + space.sm + denyH + noteRoom, line: left === null ? 0 : lineH, isOne: onePage } : null}
+                                onFits={setFits}
+                                whole={pageWhole}
                                 least={least}
-                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + (hintSpan ? hintSpan.allow - space.sm : 0))}
+                                answersHeight={beforeNote + noteRoom + (onePage ? space.sm + denyH : 0)}
                                 hint={hintSpan}
                                 onAllowShows={onAllowShows}
-                                onShort={onShort}
                                 onMore={setPageMore}
                                 answers={
                                     <>
@@ -2274,18 +2525,27 @@ function ApprovalCard({
                                             {canAllow ? (
                                                 <Stack gap="xs" testID="perm-allow-block">
                                                     <View onLayout={(e) => setPageHintH(Math.ceil(e.nativeEvent.layout.height))} testID="perm-page-hint">
-                                                        {hintLine('perm-allow-hint', allowShows.hint)}
+                                                        {hintLine('perm-allow-hint', onePage || allowShows.hint)}
                                                     </View>
                                                     {pageAnswer('once', pageOnceRef)}
                                                 </Stack>
                                             ) : null}
                                             {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
+                                            {showKeep ? <View onLayout={(e) => setKeepH(Math.ceil(e.nativeEvent.layout.height))}>{everywhereBox(!!scope && !chatOnlyAnswer, true)}</View> : null}
+                                            {onePage ? pageDeny : null}
+                                            {noteInPage ? (
+                                                <View onLayout={(e) => setNoteH(Math.ceil(e.nativeEvent.layout.height))}>
+                                                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
+                                                        {t('prompt.timer')}
+                                                    </Text>
+                                                </View>
+                                            ) : null}
                                         </View>
                                         {failureNode !== null ? <View style={{ height: space.md }} /> : null}
                                         {failure(true)}
                                     </>
                                 }
-                                pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room))) : null}
+                                pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room)), setPageWhole) : null}
                                 head={
                                     <Stack gap="md">
                                         {tag ? (
@@ -2309,13 +2569,6 @@ function ApprovalCard({
                             >
                                 <Stack gap="md">
                                     <DetailsButton {...guarded(() => setSheetOpen(true))} />
-                                    {shortWindow ? null : everywhereChoice}
-                                    {keptCue}
-                                    {noteInPage && left !== null ? (
-                                        <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
-                                            {t('prompt.timer')}
-                                        </Text>
-                                    ) : null}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}

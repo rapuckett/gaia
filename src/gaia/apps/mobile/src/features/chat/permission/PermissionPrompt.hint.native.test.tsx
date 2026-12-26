@@ -6,6 +6,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -15,6 +16,7 @@ import { useLocaleStore } from '@/state/locale';
 import { prompt } from '@/test-support/approvalPhone';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { motion } from '@/ui/tokens/generated';
 
 import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
 
@@ -127,7 +129,7 @@ describeNative('the hint on a card in the chat', () => {
         expect(readFirst('perm-arming-slot')).toHaveTextContent('Read it first.');
         expect(screen.queryByTestId('perm-timer')).toBeNull();
         expect(ids().filter((id) => /-(slot|spacer|allow|deny)$/.test(id))).toEqual(before);
-        await still();
+        await wait(1500 + motion.duration.standard + 5);
         expect(screen.getByTestId('perm-timer')).toBeTruthy();
     });
 
@@ -150,7 +152,7 @@ describeNative('the hint on a card in the chat', () => {
         await press('perm-allow');
         expect(layer('perm-arming-wait')).toEqual(countdown);
         expect(spacer()).toBe(room);
-        await still();
+        await wait(1500 + motion.duration.standard + 5);
         expect(layer('perm-timer')).toEqual(countdown);
         expect(screen.queryByTestId('perm-arming-wait', HIDDEN)).toBeNull();
         expect(spacer()).toBe(room);
@@ -194,7 +196,7 @@ describeNative('the hint on a card in the chat', () => {
         expect(announce.mock.calls.filter(([said]) => said.startsWith('Read it first'))).toHaveLength(3);
         expect(color('perm-arming-wait')).toBe(amber);
         expect(answered).not.toHaveBeenCalled();
-        await wait(APPROVAL_ARM_MS + 5);
+        await wait(1500 + motion.duration.standard + 5);
         expect(hints()).toEqual([]);
         await press('perm-allow');
         expect(answered.mock.calls).toEqual([['once']]);
@@ -298,5 +300,115 @@ describeNative('the hint on the full-screen page', () => {
         await open({ ...shell(LONG), argsTruncated: true });
         expect(screen.queryByTestId('perm-allow-hint', HIDDEN)).toBeNull();
         expect(screen.getByTestId('perm-arming-slot', HIDDEN)).toBeTruthy();
+    });
+});
+
+/** The line's 1.5 seconds, and its fade in on top. */
+const HELD = 1500 + motion.duration.standard;
+
+describeNative('how long "Read it first" stays after an early tap', () => {
+    let saved: ReturnType<typeof Dimensions.get>;
+    beforeAll(() => {
+        saved = Dimensions.get('window');
+        Dimensions.set({ window: { ...saved, width: 390, height: 844, fontScale: 1 } });
+    });
+    afterAll(() => Dimensions.set({ window: saved }));
+    afterEach(() => jest.restoreAllMocks());
+
+    const line = () => screen.queryByTestId('perm-arming-wait', HIDDEN);
+    const short = (more?: Partial<GaiaNotification>) => card({ ...shell('git status'), ...more }, 40);
+    const layout = () => ids().filter((id) => /^perm-(allow|deny|always|arming-slot|answers)/.test(id));
+
+    it.each(['perm-allow', 'perm-deny'])('is at least 1.5 seconds from the tap on %s, and sends nothing', async (button) => {
+        await short();
+        await press(button);
+        const where = layout();
+        await wait(HELD - 1);
+        expect(line()).toHaveTextContent('Read it first.');
+        expect(answered).not.toHaveBeenCalled();
+        await wait(2);
+        expect(line()).toBeNull();
+        expect(layout()).toEqual(where);
+    });
+
+    it('lets Allow answer as soon as it opens, while the line still shows', async () => {
+        await short();
+        await press('perm-allow');
+        await still();
+        expect(line()).not.toBeNull();
+        await press('perm-allow');
+        expect(answered.mock.calls).toEqual([['once']]);
+        expect(line()).toBeNull();
+    });
+
+    it('is not started over by another early tap', async () => {
+        await short();
+        await press('perm-allow');
+        await wait(APPROVAL_ARM_MS / 2);
+        await press('perm-allow');
+        await wait(HELD - APPROVAL_ARM_MS / 2 + 1);
+        expect(line()).toBeNull();
+        expect(answered).not.toHaveBeenCalled();
+    });
+
+    it('gives the countdown back as soon as Allow opens with under 15 seconds left', async () => {
+        await short({ timeoutSeconds: 12 });
+        await press('perm-allow');
+        expect(line()).not.toBeNull();
+        await still();
+        expect(line()).toBeNull();
+        expect(screen.getByTestId('perm-timer', HIDDEN)).toBeTruthy();
+    });
+
+    it('gives way to the countdown when the time drops under 15 seconds while it shows', async () => {
+        await short({ timeoutSeconds: 15 });
+        await press('perm-allow');
+        await wait(900);
+        expect(line()).not.toBeNull();
+        await wait(150);
+        expect(line()).toBeNull();
+    });
+
+    it('keeps the same time under Reduce Motion', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+        await short();
+        await press('perm-allow');
+        await wait(HELD - 1);
+        expect(line()).not.toBeNull();
+        await wait(2);
+        expect(line()).toBeNull();
+    });
+
+    it.each([['is answered elsewhere', { busy: true }], ['is replaced by another request', { prompt: { ...shell('git log'), id: 'next' } }], ['changes what it asks', { prompt: shell('git push') }]])('goes with the card when it %s', async (_, change) => {
+        const before = shell('git status');
+        const view = (more: object) => (
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <ThemeProvider>
+                    <SheetHost>
+                        <PermissionPrompt prompt={before} maxHeight={560} onAnswer={answered} {...more} />
+                    </SheetHost>
+                </ThemeProvider>
+            </SafeAreaProvider>
+        );
+        await render(view({}));
+        await press('perm-deny');
+        expect(line()).not.toBeNull();
+        await screen.rerender(view(change));
+        await wait(1);
+        expect(line()).toBeNull();
+    });
+
+    it('does not turn up once a scroll or a load it was not about is done', async () => {
+        await mount(prompt('write_files', { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }] }, { timeoutSeconds: 600 }));
+        await at('perm-lead-part', 30, 200);
+        await at('perm-lead-row', 60, 100);
+        if (screen.queryByTestId('perm-lead-text')) await at('perm-lead-text', 10, 80);
+        await at('perm-preview-scroll', 0, 80);
+        await holds(400);
+        await press('perm-allow');
+        expect(hints()).toEqual(['perm-scroll-first']);
+        await at('perm-preview-scroll', 0, 400);
+        await still();
+        expect(line()).toBeNull();
     });
 });

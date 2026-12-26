@@ -4,9 +4,11 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useWindowDimensions, View, type ViewProps } from 'react-native';
 
+import { isMessageKey } from '@webui/i18n/registry';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import { useDirection, useT } from '@/i18n/useT';
+import { pluralCategory } from '@/i18n/plural';
+import { useDirection, useT, type Translate } from '@/i18n/useT';
 import { SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 
@@ -204,6 +206,12 @@ export function usePreviewSizes(maxScale: number): { line: number; min: number; 
     return { line, row, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
 }
 
+/** How many lines are still below, in the language's own plural form. */
+export function moreLines(t: Translate, n: number): string {
+    const form = `msg.moreLines.${pluralCategory(t.locale, n)}`;
+    return t.bare(isMessageKey(form) ? form : 'msg.moreLines.other', { n });
+}
+
 /**
  * What the call does, wrapped, scrolling inside `maxHeight` with a count of the lines still below. The count has its own
  * strip under the text, kept while the text overflows, so reaching the end moves nothing. While a text is still being drawn, `drawing` is all its lines.
@@ -373,7 +381,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
                 <View style={{ height: strip, paddingHorizontal: space.sm }} testID="perm-preview-more">
                     {lines > 0 ? (
                         <Text role="caption" tone="secondary" weight="medium" maxScale={maxScale} numberOfLines={1}>
-                            {t.bare(lines === 1 ? 'msg.moreLines.one' : 'msg.moreLines.other', { n: lines })}
+                            {moreLines(t, lines)}
                         </Text>
                     ) : null}
                 </View>
