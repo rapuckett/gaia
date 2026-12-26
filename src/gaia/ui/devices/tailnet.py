@@ -112,5 +112,10 @@ class TailnetRoute(AwayRoute):
             )
         self._wanted, self._refused = True, False
 
+    async def resume(self) -> None:
+        """Keep a saved "on" across a restart before Tailscale has an address;
+        :attr:`on` follows the interface once it appears."""
+        self._wanted, self._refused = True, False
+
     async def stop(self) -> None:
         self._wanted = self._refused = False
