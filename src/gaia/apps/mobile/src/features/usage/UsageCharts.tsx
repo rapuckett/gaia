@@ -11,7 +11,7 @@ import { formatTokens, niceMax, runs } from '@webui/utils/usage.core';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useT } from '@/i18n/useT';
-import { Row, Stack, Text, useTheme } from '@/ui';
+import { FirstLine, Row, Stack, Text, useTheme } from '@/ui';
 import { a11yVisibility } from '@/ui/theme/a11y';
 
 import { dayLabel, dayTotals, indexAt, TIME_PARTS, timeTotal, tokenTickFractions, tokensSummary } from './usageView';
@@ -33,10 +33,17 @@ function Dot({ color }: { color: string }) {
 
 export function LegendItem({ color, label }: { color: string; label: string }) {
     return (
-        <Row gap="xs">
-            <Dot color={color} />
-            <Text role="caption" tone="secondary">{label}</Text>
-        </Row>
+        // Shrinks inside its wrapping line, so a long label wraps in the card instead of running out of it.
+        <View style={{ flexShrink: 1 }}>
+            <Row gap="xs" align="start">
+                <FirstLine role="caption">
+                    <Dot color={color} />
+                </FirstLine>
+                <View style={{ flexShrink: 1 }}>
+                    <Text role="caption" tone="secondary">{label}</Text>
+                </View>
+            </Row>
+        </View>
     );
 }
 
@@ -78,7 +85,7 @@ function YTicks({ top, height, bottom }: { top: number; height: number; bottom: 
         <>
             {tokenTickFractions(top).map((f) => (
                 <View key={f} pointerEvents="none" style={{ position: 'absolute', left: 0, width: LEFT - 6, top: y(top * f) - 8 }}>
-                    <Text role="caption" tone="muted" align="end" numberOfLines={1}>{formatTokens(top * f)}</Text>
+                    <Text role="caption" tone="muted" align="end" compact numberOfLines={1}>{formatTokens(top * f)}</Text>
                 </View>
             ))}
         </>
@@ -247,7 +254,7 @@ export function SpeedChart({ report, series, summary }: { report: UsageReport; s
                             </Svg>
                             {[0, 0.5, 1].map((f) => (
                                 <View key={f} pointerEvents="none" style={{ position: 'absolute', left: 0, width: LEFT - 6, top: y(top * f) - 8 }}>
-                                    <Text role="caption" tone="muted" align="end" numberOfLines={1}>{Math.round(top * f)}</Text>
+                                    <Text role="caption" tone="muted" align="end" compact numberOfLines={1}>{Math.round(top * f)}</Text>
                                 </View>
                             ))}
                             {bands.map((b) => (
