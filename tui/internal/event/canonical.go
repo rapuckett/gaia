@@ -283,6 +283,8 @@ type CanonicalNeedsConfirmationEvent struct {
 	// tool, so the card can show them instead of the prefixed tool name.
 	MCPServer string `json:"mcp_server,omitempty"`
 	MCPTool   string `json:"mcp_tool,omitempty"`
+	// MCPServerLabel is the connector's display name, which wins over MCPServer.
+	MCPServerLabel string `json:"mcp_server_label,omitempty"`
 }
 
 // CanonicalNeedsInputEvent — the run pauses on a QUESTION and resumes on this

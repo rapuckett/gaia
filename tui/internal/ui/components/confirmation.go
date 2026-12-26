@@ -524,6 +524,9 @@ type ConfirmationModel struct {
 	// rerunQuestion says this call repeats an effect the user declined earlier
 	// in the turn (#9855). Empty on an ordinary prompt.
 	rerunQuestion string
+	// connectorFrom and connectorTool are the cleaned names a connector call shows.
+	connectorFrom string
+	connectorTool string
 	// modeHint is the line naming the permission mode and the key that changes
 	// it. The chat view owns the mode, so it supplies the words.
 	modeHint string
@@ -622,6 +625,48 @@ func (m ConfirmationModel) body() string {
 	return textutil.SanitizeTerminal(strings.TrimSpace(text))
 }
 
+// WithConnector gives a connector call's card its From and Tool lines. The names
+// come from the server, so they are cleaned and cut here; the label wins over
+// the server id. It does nothing for a call that isn't a connector's.
+func (m ConfirmationModel) WithConnector(label, server, tool string) ConfirmationModel {
+	if !strings.HasPrefix(m.action, "mcp_") {
+		return m
+	}
+	m.connectorFrom = connectorName(label)
+	if m.connectorFrom == "" {
+		m.connectorFrom = connectorName(server)
+	}
+	m.connectorTool = connectorName(strings.NewReplacer("_", " ", "-", " ").Replace(tool))
+	return m
+}
+
+const connectorNameMax = 60
+
+// connectorName strips control and bidi characters from a server-supplied name,
+// folds its whitespace to single spaces and cuts it to fit one line.
+func connectorName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == 0x061c || (r >= 0x200b && r <= 0x200f) || r == 0x2028 || r == 0x2029 || r == 0xfeff:
+			return -1
+		}
+		return r
+	}, textutil.SanitizeTerminal(s))
+	return ansi.Truncate(strings.Join(strings.Fields(s), " "), connectorNameMax, "…")
+}
+
+// connectorLines is the From and Tool rows of a connector call, or none.
+func (m ConfirmationModel) connectorLines() string {
+	var rows []string
+	if m.connectorFrom != "" {
+		rows = append(rows, "From: "+m.connectorFrom)
+	}
+	if m.connectorTool != "" {
+		rows = append(rows, "Tool: "+m.connectorTool)
+	}
+	return strings.Join(rows, "\n")
+}
+
 // SetModeHint sets the line that names the permission mode on this prompt.
 func (m *ConfirmationModel) SetModeHint(hint string) { m.modeHint = hint }
 
@@ -692,6 +737,9 @@ func (m ConfirmationModel) leadIn() []string {
 	var lead []string
 	if m.calendarAccount != "" {
 		lead = append(lead, "Calendar: "+m.calendarAccount)
+	}
+	if c := m.connectorLines(); c != "" {
+		lead = append(lead, c)
 	}
 	if said := m.rerunSaid(); said != "" {
 		lead = append(lead, said)
@@ -1062,6 +1110,9 @@ func (m ConfirmationModel) fullView() string {
 	lines = append(lines, m.titleLine())
 	if m.calendarAccount != "" {
 		lines = append(lines, confirmationBodyStyle.Render(WrapText("Calendar: "+m.calendarAccount, inner)))
+	}
+	if c := m.connectorLines(); c != "" {
+		lines = append(lines, confirmationBodyStyle.Render(WrapText(c, inner)))
 	}
 	if n := m.denyNote(inner); n != "" {
 		lines = append(lines, "", n)

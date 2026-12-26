@@ -253,7 +253,8 @@ func (m ChatModel) handleCanonicalEvent(evt interface{}) (ChatModel, tea.Cmd, bo
 			WithRisk(e.Risk).
 			WithRerunQuestion(e.RerunQuestion).
 			WithFullSummary(e.FullSummary).
-			WithArgsTruncated(e.ArgsTruncated)
+			WithArgsTruncated(e.ArgsTruncated).
+			WithConnector(e.MCPServerLabel, e.MCPServer, e.MCPTool)
 		if m.canRespondToPermission() {
 			cm = cm.WithLiveChannel(e.ConfirmID, grantShown(e.AlwaysLabel, e.AlwaysScope))
 		}
