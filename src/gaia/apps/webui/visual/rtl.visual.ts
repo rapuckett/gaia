@@ -22990,6 +22990,36 @@ for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
     }
 }
 
+const DEEP_FOLDER = `/Users/ada/${Array.from({ length: 110 }, (_, i) => `quarterly-reports-berth-${i + 1}`).join('/')}`;
+const MARKED_FOLDER = `/Users/ada/${Array.from({ length: 12 }, (_, i) => `berth\u200B${'\u200B\u200C'.repeat(15)}${i + 1}`).join('/')}`;
+for (const [name, folder] of [['long', DEEP_FOLDER], ['marked', MARKED_FOLDER]]) {
+    for (const locale of ['en', 'ar']) {
+        for (const [width, height] of [[1280, 800], [500, 800], [320, 700], [1280, 1400]]) {
+            test(`the answers stay in the window however long the folder is, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, { tool: 'write_file', tool_label: 'writing file', args: { file_path: `${folder}/a.md`, content: 'High water 06:12' }, always_scope: `changes to files in ${folder}` }, locale, width, height);
+                const sent = await answersSent(page);
+                await page.waitForTimeout(1200);
+                await shotAt(page, info, `deep-${name}-${locale}-${width}x${height}`);
+                for (const answer of await card.locator('.perm-card-actions .perm-btn').all()) {
+                    const seen = await answer.evaluate((b) => {
+                        const r = b.getBoundingClientRect();
+                        const own = b.closest('.perm-card')!.getBoundingClientRect();
+                        return {
+                            whole: r.top >= own.top && r.bottom <= Math.min(own.bottom, innerHeight),
+                            hit: [[r.left + 4, r.top + 4], [r.right - 4, r.bottom - 4]].every(([x, y]) => b.contains(document.elementFromPoint(x, y))),
+                        };
+                    });
+                    expect(seen).toEqual({ whole: true, hit: true });
+                }
+                expect(await card.evaluate((c) => c.querySelector('.perm-card-head')!.clientHeight), 'room for the request').toBeGreaterThan(90);
+                await page.mouse.click(...await middleOf(card.locator('.perm-card-actions .perm-btn').last()));
+                await expect.poll(() => sent.length).toBe(1);
+                expect(sent[0]).toContain('"approved":false');
+            });
+        }
+    }
+}
+
 for (const locale of ['en', 'ar']) {
     for (const [name, folder] of [['short', '/Users/x/אב/גד'], ['long', '/Users/ada/Documents/tides/אב/גד']]) {
         test(`right-to-left folder names are drawn in the order of the path, ${name} (${locale}, dark)`, async ({ page }, info) => {

@@ -24,7 +24,7 @@ const NOTES = '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-ques
 /** What leads a small card, above what it lists. */
 const LEADS = ['[data-testid="perm-row-tool"]', NOTES, '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
-/** A larger window than this keeps every answer pinned, whatever it holds. A smaller one does while they share a row. */
+/** A larger window than this keeps every answer pinned while the card fits, on however many rows. A smaller one does while they share a row. */
 const NARROW_OR_SHORT = '(max-width: 600px), (max-height: 700px)';
 /** A window so small that only Allow and Deny are pinned, whatever the card holds. */
 const SMALL_WINDOW = '(max-width: 360px) and (max-height: 600px)';
@@ -238,7 +238,8 @@ function arrange(card: HTMLElement): Layout {
     fitAnswers(card);
     // What the full layout needs can only be measured while it is drawn, so it is remembered for the width.
     if (!small) {
-        card.dataset.needs = String(answersWrap(card) ? Infinity : neededRoom(card, body));
+        card.dataset.needs = String(neededRoom(card, body));
+        card.toggleAttribute('data-wraps', answersWrap(card));
         card.dataset.needsAt = String(card.offsetWidth);
     }
     const line = px(getComputedStyle(title).lineHeight);
@@ -263,7 +264,8 @@ function arrange(card: HTMLElement): Layout {
     // At a new width the full layout is drawn again, to be measured.
     if (small && card.dataset.needsAt !== String(card.offsetWidth)) return FULL;
     const room = parseFloat(getComputedStyle(card).maxHeight);
-    return !!window.matchMedia?.(NARROW_OR_SHORT)?.matches && room < Number(card.dataset.needs) ? compact : FULL;
+    const tight = card.hasAttribute('data-wraps') && !!window.matchMedia?.(NARROW_OR_SHORT)?.matches;
+    return tight || room < Number(card.dataset.needs) ? compact : FULL;
 }
 
 /** Whether an element shows whole between a box's top and `bottom`. */
