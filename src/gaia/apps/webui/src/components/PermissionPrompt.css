@@ -759,6 +759,18 @@
     font-size: 13px;
 }
 
+div.perm-card-scroll {
+    display: grid;
+}
+
+div.perm-card-scroll > * {
+    grid-area: 1 / 1;
+}
+
+.perm-card-scroll-room {
+    visibility: hidden;
+}
+
 /* Measured for the layout, never drawn. */
 .perm-card-scroll-size {
     position: absolute;

@@ -4,7 +4,8 @@
 import type { Locale, Messages } from '../types';
 
 // Counts are phrased "<noun>: {n}" because Arabic agreement with a number
-// (dual, 3-10, 11+) can't be expressed with a one/other pair.
+// (dual, 3-10, 11+) can't be expressed with a one/other pair. Where a text has
+// every form (.one, .two, .few, .many, .other), the noun follows the number.
 const messages: Messages = {
     // Sidebar
     'mobileApp.agentNotice.failed': 'تعذّر تثبيت وكيل GAIA.',
@@ -831,7 +832,15 @@ const messages: Messages = {
     'msg.showAll': 'عرض الكل',
     'msg.showLess': 'عرض أقل',
     'msg.moreLines.one': '… سطر آخر',
-    'msg.moreLines.other': '… أسطر أخرى: {n}',
+    'msg.moreLines.two': '… سطران آخران',
+    'msg.moreLines.few': '… {n} أسطر أخرى',
+    'msg.moreLines.many': '… {n} سطرًا آخر',
+    'msg.moreLines.other': '… {n} سطر آخر',
+    'msg.moreFiles.one': '… ملف آخر',
+    'msg.moreFiles.two': '… ملفان آخران',
+    'msg.moreFiles.few': '… {n} ملفات أخرى',
+    'msg.moreFiles.many': '… {n} ملفًا آخر',
+    'msg.moreFiles.other': '… {n} ملف آخر',
     'msg.stopped': 'تم الإيقاف',
     'msg.stoppedUnconfirmed': 'تم الإيقاف. لم يؤكد GAIA الإيقاف، لذا قد تنقص بعض الخطوات هنا. أعد تحميل المحادثة لترى ما حفظه.',
     'msg.stoppedError': 'تم الإيقاف. أبلغ GAIA عن خطأ أثناء الإيقاف: {error}',

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { answerInView } from '../utils/approvalCover';
+import { cardLeft, type CardLeft } from '../utils/cardLeft';
 
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
 const SUBJECTS: Array<[string, string]> = [
@@ -81,11 +82,17 @@ function chrome(card: HTMLElement, body: HTMLElement): number {
     return taken;
 }
 
+/** The part of what is approved that is read first. */
+function subjectOf(body: HTMLElement): Element | null {
+    const text = body.querySelector('.perm-card-text');
+    const found = SUBJECTS.find(([block]) => text?.querySelector(block));
+    return (found && text?.querySelector(found[1])) ?? null;
+}
+
 /** The bottom of the first line of what is approved, or of what leads it, from the top of the body's content. */
 function firstRead(body: HTMLElement): number {
     const text = body.querySelector('.perm-card-text');
-    const found = SUBJECTS.find(([block]) => text?.querySelector(block));
-    const subject = found && text?.querySelector(found[1]);
+    const subject = subjectOf(body);
     if (!subject) return 0;
     const first = [subject, ...LEADS.map((selector) => text!.querySelector(selector))];
     return Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
@@ -179,7 +186,14 @@ function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { sh
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
     const at = `${card.offsetWidth} ${caption}`;
     const squeezed = card.hasAttribute('data-short') || card.hasAttribute('data-scrolls');
-    const read = firstRead(body);
+    let read = firstRead(body);
+    if (card.hasAttribute('data-compact') && !squeezed) {
+        // A box read to its end closes the count under it, which must not change the layout under the reader.
+        const readAt = `${at} ${room}`;
+        if (card.dataset.readAt === readAt) read = Math.max(read, Number(card.dataset.read));
+        card.dataset.read = String(read);
+        card.dataset.readAt = readAt;
+    }
     // The short card's own frame, as PermissionPrompt.css draws it.
     const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
     // A tighter layout is worth it for that line only where it shows it.
@@ -261,13 +275,18 @@ function countUnder(box: Element): HTMLElement | null {
     return count && count.offsetHeight > 0 && getComputedStyle(count).visibility !== 'hidden' ? count : null;
 }
 
+interface Edges { more: boolean; left: CardLeft | null; allowSeen: boolean }
+
+const NOTHING_LEFT: Edges = { more: false, left: null, allowSeen: true };
+
 /**
- * Marks each scroll edge with more past it. `more` says the card's own caption is wanted, and `allowSeen` that
- * an Allow which scrolls with the card is in view.
+ * Marks each scroll edge with more past it. `more` says the card's own caption is wanted, `left` how much it
+ * counts once the first line of what is approved has shown whole, and `allowSeen` that an Allow which scrolls
+ * with the card is in view.
  */
-function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
+function edges(card: HTMLElement): Edges {
     const body = card.querySelector<HTMLElement>('.perm-card-head');
-    if (!body) return { more: false, allowSeen: true };
+    if (!body) return NOTHING_LEFT;
     const scrolls = card.hasAttribute('data-scrolls');
     const view = scrolls ? card : body;
     // The caption's own room counts as the body's, so showing or closing it can't change the answer.
@@ -295,24 +314,43 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     const more = uncounted || below || (!ended && countAway);
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
-    return { more, allowSeen: !allow || answerInView(card, allow) };
+    return { more, left: more && !scrolls ? counted(card, body, box.bottom + spare) : null, allowSeen: !allow || answerInView(card, allow) };
+}
+
+/** What the caption counts, as the card stands with it open; null until the first line of what is approved shows whole. */
+function counted(card: HTMLElement, body: HTMLElement, open: number): CardLeft | null {
+    const title = body.querySelector<HTMLElement>('.perm-card-title');
+    if (!title?.offsetHeight) return null;
+    const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
+    const bottom = open - caption - px(getComputedStyle(card).rowGap);
+    const subject = subjectOf(body);
+    // Deep in the edge's fade a line isn't read yet, however whole it is.
+    const view = body.getBoundingClientRect();
+    const readable = bottom - view.top - FADE_PX / 2;
+    if (subject && firstLineBottom(subject, body) - body.scrollTop > readable) return null;
+    const spoken = (box: Element) => {
+        const count = box.matches('.perm-card-run') && countUnder(box);
+        return !!count && shows(count, view, bottom);
+    };
+    const { files, n } = cardLeft(body, bottom, spoken);
+    // The last of a box's padding still asks for the caption, which never says "0 more".
+    return { files, n: Math.max(1, n) };
 }
 
 /**
  * Keeps an approval card readable in the room it has. Its answers stay put and the body above them scrolls.
  * `small` is true where pinning every answer would push what is approved out of view: the card then pins only
  * Allow and Deny. `short` pins only Deny, and `scrolls` nothing. `more` is true while the card needs its own
- * "scroll" caption, and `allowSeen` is false while an Allow that scrolls is out of view.
+ * caption, `left` is what that caption counts (null while it only says to scroll), and `allowSeen` is false
+ * while an Allow that scrolls is out of view.
  */
-export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & { more: boolean; allowSeen: boolean; refit: () => boolean } {
-    const [more, setMore] = useState(false);
-    const [allowSeen, setAllowSeen] = useState(true);
+export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & Edges & { refit: () => boolean } {
+    const [seen, setSeen] = useState(NOTHING_LEFT);
     const [layout, setLayout] = useState(FULL);
     const frame = useRef(0);
     const scrolled = useCallback(() => {
-        const next = ref.current ? edges(ref.current) : { more: false, allowSeen: true };
-        setMore(next.more);
-        setAllowSeen(next.allowSeen);
+        const next = ref.current ? edges(ref.current) : NOTHING_LEFT;
+        setSeen((was) => (was.more === next.more && was.allowSeen === next.allowSeen && was.left?.n === next.left?.n && was.left?.files === next.left?.files ? was : next));
         return next.more;
     }, [ref]);
     const refit = useCallback(() => {
@@ -349,5 +387,5 @@ export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & { more:
             window.removeEventListener('resize', refit);
         };
     }, [ref, refit, scrolled]);
-    return { ...layout, more, allowSeen, refit };
+    return { ...layout, ...seen, refit };
 }

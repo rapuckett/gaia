@@ -444,7 +444,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
-    const { more, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
+    const { more, left, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
     // Allow then scrolls: with the body, above the pinned Deny, or beside Deny with the whole card.
     const squeezed = short || scrolls;
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
@@ -1153,7 +1153,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             </div>
             {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
             <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
-                <p className="perm-card-scroll is-shown" data-testid="perm-more-below">{t('prompt.scrollFirst')}</p>
+                <div className="perm-card-scroll is-shown" data-testid="perm-more-below">
+                    {/* As tall as the direction, so a change of words moves nothing. */}
+                    <span className="perm-card-scroll-room" aria-hidden="true">{t('prompt.scrollFirst')}</span>
+                    <Swap keyed={!!left}>
+                        {left ? t.plural(left.files ? 'msg.moreFiles' : 'msg.moreLines', left.n) : t('prompt.scrollFirst')}
+                    </Swap>
+                </div>
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
             {!small && everywhereOption}

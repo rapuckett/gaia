@@ -21266,6 +21266,104 @@ for (const [name, { request, open: opens }] of Object.entries({ ...EVERY_CARD, .
     }
 }
 
+/** What the hint says, and the lines and file names under the card's view, read off the page itself. */
+function hintAndUnread(card: Element) {
+    const body = card.querySelector('.perm-card-head')!;
+    const view = body.getBoundingClientRect();
+    const hint = card.querySelector('[data-testid="perm-more-below"]');
+    const shown = !!hint && !hint.closest('.is-exiting');
+    const words = shown ? hint.querySelector('.swap > .presence:not(.is-exiting)')!.textContent!.replace(/[\u2066-\u2069]/g, '') : '';
+    const counted = [...card.querySelectorAll('.perm-card-run')].filter((box) => {
+        const count = box.nextElementSibling?.querySelector('.perm-card-below')?.getBoundingClientRect();
+        return !!count && count.bottom <= view.bottom + 1 && count.top >= view.top - 1;
+    });
+    const under = (el: Element, rect: DOMRect) => {
+        for (let p: Element | null = el; p && p !== card; p = p.parentElement) {
+            if (getComputedStyle(p).overflowY !== 'visible' && rect.bottom > p.getBoundingClientRect().bottom + 2) return true;
+        }
+        return false;
+    };
+    const files = [...card.querySelectorAll('.perm-files .perm-path')].filter((path) => under(path, path.getBoundingClientRect())).length;
+    // Rows of a box that scrolls lie, unseen, over what follows it: each box is counted on its own.
+    const rows = new Map<Element, DOMRect[]>();
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement!;
+        if (!node.textContent!.trim() || el.closest('.perm-files, .is-exiting, .visually-hidden, .perm-card-below') || counted.some((box) => box.contains(el))) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const box = el.closest('pre') ?? body;
+        rows.set(box, [...(rows.get(box) ?? []), ...[...range.getClientRects()].filter((r) => r.width > 0 && under(el, r))]);
+    }
+    let lines = 0;
+    for (const drawn of rows.values()) {
+        let middle = -Infinity;
+        for (const r of drawn.sort((a, b) => a.top - b.top)) if (r.top >= middle) { lines++; middle = (r.top + r.bottom) / 2; }
+    }
+    const answers = [...card.querySelectorAll('.perm-card-actions button')].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); });
+    return { words, files, lines, answers, layout: card.hasAttribute('data-short') || card.hasAttribute('data-scrolls') ? 'squeezed' : 'pinned' };
+}
+
+const COUNTED_CARDS: Record<string, { request: Record<string, unknown>; open?: string; unit: 'files' | 'lines' }> = {
+    'file list': { ...BOXED_CARDS['file list'], unit: 'files' },
+    diff: { ...BOXED_CARDS.diff, unit: 'lines' },
+    text: { ...BOXED_CARDS.text, unit: 'lines' },
+    arguments: { request: { ...SMALL_CARDS['connector-args'].request, args: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1}`])) }, unit: 'lines' },
+    'command and who': { ...MIXED_CARDS['command and who'], unit: 'lines' },
+};
+for (const [name, { request, open: opens, unit }] of Object.entries(COUNTED_CARDS)) {
+    for (const locale of ['en', 'ar']) {
+        for (const [width, height] of [[1280, 800], [800, 560], [500, 800], [390, 640]]) {
+            test(`the hint counts what is still out of view, down to the end, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }) => {
+                const card = await openSmallCard(page, request, locale, width, height);
+                if (opens) await card.locator(opens).first().click();
+                await page.waitForTimeout(800);
+                const at = await card.evaluate(hintAndUnread);
+                test.skip(at.layout === 'squeezed', 'a very short window keeps the direction');
+                test.skip(!at.words, 'the whole card fits');
+                const forms = (n: number, files: boolean) => {
+                    const base = files ? 'msg.moreFiles' : 'msg.moreLines';
+                    return stripIsolates(translateBare(locale, n === 1 ? `${base}.one` : `${base}.other`, { n }));
+                };
+                let last = Infinity;
+                const steps = 10;
+                for (let i = 0; i <= steps; i++) {
+                    // Only ever on: the body grows as the hint closes, so a share of its way can lie further back.
+                    await card.evaluate((c, to) => {
+                        for (const el of c.querySelectorAll('.perm-card-head, .perm-files, pre')) el.scrollTop = Math.max(el.scrollTop, Math.ceil((el.scrollHeight - el.clientHeight) * to));
+                    }, i / steps);
+                    await page.waitForTimeout(500);
+                    const now = await card.evaluate(hintAndUnread);
+                    expect.soft(now.answers, `the answers at step ${i}`).toEqual(at.answers);
+                    if (i === steps) { expect.soft(now.words, 'the hint at the end').toBe(''); break; }
+                    if (!now.words) { expect.soft(now.files + now.lines, `out of view with no hint at step ${i}`).toBeLessThanOrEqual(1); continue; }
+                    const files = now.files > 0;
+                    if (i === 0) expect.soft(files, 'counts files').toBe(unit === 'files');
+                    const n = files ? now.files : now.lines;
+                    const said = [n - 1, n, n + 1, 1].filter((m) => m > 0).filter((m) => now.words.startsWith(forms(m, files)));
+                    expect.soft(said.length, `step ${i} says "${now.words}" with ${n} ${files ? 'files' : 'lines'} left`).toBeGreaterThan(0);
+                    if (files === (unit === 'files')) {
+                        expect.soft(said[0], `the count at step ${i}`).toBeLessThanOrEqual(last);
+                        last = said[0] ?? last;
+                    }
+                }
+            });
+        }
+    }
+}
+
+for (const [width, height, locale] of [[900, 300, 'en'], [320, 370, 'ar'], [533, 270, 'en']] as const) {
+    test(`a very short window keeps saying which way to scroll (${width}x${height}, ${locale}, dark)`, async ({ page }) => {
+        const card = await openSmallCard(page, BOXED_CARDS.diff.request, locale, 1000, 800);
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(900);
+        expect((await card.evaluate(hintAndUnread)).layout).toBe('squeezed');
+        const said = stripIsolates((await card.getByTestId('perm-scroll-down').textContent()) ?? '');
+        expect(said).toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
+        expect(said).not.toMatch(/\d/);
+    });
+}
+
 for (const locale of ['en', 'ar']) {
     test(`the count stays under its box and the hint above the answers, which never move (800x500, ${locale}, dark)`, async ({ page }, info) => {
         const card = await openSmallCard(page, SHIP_CODE, locale, 800, 500);
