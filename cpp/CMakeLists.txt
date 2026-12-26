@@ -570,6 +570,7 @@ if(GAIA_BUILD_GAIA_AGENT)
         agents/gaiacpp/main.cpp
         agents/gaiacpp/gaia_agent.cpp
         agents/gaiacpp/file_answers.cpp
+        agents/gaiacpp/library_files.cpp
         agents/gaiacpp/project_context.cpp
         agents/gaiacpp/project_index.cpp
         agents/gaiacpp/task_checks.cpp
@@ -773,6 +774,7 @@ if(GAIA_BUILD_TESTS)
         tests/test_narrowed_catches.cpp
         agents/gaiacpp/gaia_agent.cpp
         agents/gaiacpp/file_answers.cpp
+        agents/gaiacpp/library_files.cpp
         agents/gaiacpp/project_context.cpp
         agents/gaiacpp/project_index.cpp
         agents/gaiacpp/task_checks.cpp

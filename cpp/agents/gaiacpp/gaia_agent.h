@@ -44,6 +44,7 @@ class TurnMarker;
 class SkillSuggester;
 class ProjectContext;
 class ProjectIndex;
+class LibraryFiles;
 
 class GaiaAgent : public Agent {
 public:
@@ -229,12 +230,26 @@ public:
         turnVisionUnavailable_ = std::move(unavailable);
     }
 
-    /// The user's say over images for a turn started away from this computer.
+    /// A library file whose images may go to a model on this computer only.
+    struct KeptImage {
+        std::string path;
+        std::string sha256;  // the content it holds for; "" = whatever is at `path`
+    };
+    /// The user's say over images for a turn started away from this computer, or one nobody is asked in.
     struct ImageConsent {
         bool required = false;     // false: images are read as launched, with no question
         std::string allowedModel;  // the one model the user already said yes to; "" = none
         std::string providerName;  // who runs the turn's reader, as the user knows it; "" = not known
+        bool unattended = false;   // nobody can be asked: anything not allowed is a no
+        std::vector<KeptImage> kept;
+        bool pickedAllowed = false;  // the image model picked in Settings is allowed too, looked up at every image
+        std::shared_ptr<const LibraryFiles> library;  // each library file's own rule, held beside the turn's
     };
+    /// Told of every image analyze_image left out: why (`images_unread`), its path and who would have
+    /// got it ("" when GAIA can't tell).
+    using ImageUnreadReport =
+        std::function<void(const std::string& why, const std::string& path, const std::string& provider)>;
+    void setImageUnreadReport(ImageUnreadReport report) { imageUnreadReport_ = std::move(report); }
     /// Set before every turn, which also forgets the last turn's answer. While required, analyze_image
     /// sends an image to a model not proven to run here (listedLocal) only after a yes.
     void setImageConsent(ImageConsent consent) {
@@ -895,9 +910,14 @@ private:
     ImagePrompt askToSendImage_;
     std::string imagesAllowedFor_;       // the model a yes this turn covers
     std::string imagesRefused_;          // why no image goes out for the rest of this turn
-    /// Why the image at `path` may not go to cfg's model, or "" when it may; may ask the user.
-    std::string imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
-                                    const std::string& path, const std::string& question);
+    /// analyze_image's result when the image at `path` may not go to cfg's model, or null when it may;
+    /// may ask the user.
+    json imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider, const std::string& path,
+                             const std::string& sha256, const std::string& question);
+    /// `error` as analyze_image's result. In a turn held to a rule it also carries `why`, for the host's report.
+    json imageUnread(const std::string& error, const std::string& path, const std::string& why,
+                     const std::string& provider) const;
+    ImageUnreadReport imageUnreadReport_;
     std::atomic<bool> voiceTurn_{false};  // see setVoiceTurn
     // Why MCP servers the user set up have no tools, and the copy the user was last shown.
     std::string mcpNotice_;

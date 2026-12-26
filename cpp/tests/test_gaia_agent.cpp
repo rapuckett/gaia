@@ -3948,6 +3948,183 @@ TEST(GaiaAgentImageConsent, WithNoWayToAskNothingIsSentAndWithoutTheRuleNothingI
     EXPECT_EQ(t.imagesSent(), 1);
 }
 
+// ---- ImageConsent.library and pickedAllowed: the rules a stdio host sends beside a query ----
+
+namespace {
+struct LibraryTurn : ImageTurn {
+    testsupport::EnvGuard config{"GAIA_CONFIG_FILE"};
+    std::vector<json> unread;  // [why, file name, provider]
+    std::string sha;           // of dot.png
+
+    LibraryTurn() {
+        config.set((w.path / "config.json").string());
+        std::ifstream in(w.path / "dot.png", std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        Sha256 digest;
+        digest.update(bytes.data(), bytes.size());
+        sha = digest.hex();
+        agent->setImageUnreadReport([this](const std::string& why, const std::string& path, const std::string& provider) {
+            unread.push_back(json::array({why, fs::path(path).filename().string(), provider}));
+        });
+    }
+    void settings(const json& saved) { std::ofstream(w.path / "config.json") << saved.dump(); }
+    json entry(const std::string& name, const json& reader, const std::string& sha256) const {
+        return {{"path", (w.path / name).string()}, {"image_reader", reader}, {"sha256", sha256}};
+    }
+    json dot(const json& reader) const { return entry("dot.png", reader, sha); }
+    static json complete(const json& files) { return {{"complete", true}, {"files", files}}; }
+    // One turn held to `library` (null: none sent) that looks at dot.png once; true when the image went out.
+    bool sends(const std::string& reader, const json& library, bool unattended = false) {
+        agent->setVisionReader(reader, "");
+        GaiaAgent::ImageConsent rule;
+        rule.unattended = unattended;
+        rule.pickedAllowed = unattended;
+        if (!library.is_null()) rule.library = std::make_shared<const LibraryFiles>(LibraryFiles::fromJson(library));
+        agent->setImageConsent(rule);
+        unread.clear();
+        const int before = imagesSent();
+        const json result = look();
+        EXPECT_EQ(result.value("status", "") == "success", imagesSent() > before) << result.dump();
+        EXPECT_EQ(unread.empty(), imagesSent() > before) << result.dump();
+        EXPECT_TRUE(asked.empty());
+        return imagesSent() > before;
+    }
+    std::string why() const { return unread.empty() ? "" : unread.back()[0].get<std::string>(); }
+};
+}  // namespace
+
+TEST(GaiaAgentLibraryImages, ARunNobodyWatchesSendsImagesOnlyToThePickedModel) {
+    LibraryTurn t;
+    const json none = LibraryTurn::complete(json::array());
+    EXPECT_FALSE(t.sends("venice.reader", none, true));
+    EXPECT_EQ(t.unread, (std::vector<json>{{"not_picked", "dot.png", "Venice"}}));
+    EXPECT_FALSE(t.sends("not-listed-vlm", none, true)) << "a model GAIA can't place counts as hosted";
+    EXPECT_EQ(t.unread, (std::vector<json>{{"not_picked", "dot.png", ""}}));
+    EXPECT_TRUE(t.sends("my-own-vlm", none, true));
+
+    t.settings({{"vision_model", "venice.other"}});
+    EXPECT_FALSE(t.sends("venice.reader", none, true)) << "another model of the same provider is another choice";
+    t.settings({{"vision_model", "venice.reader"}});
+    EXPECT_TRUE(t.sends("venice.reader", none, true));
+    // The choice is read at each image, so taking it back holds from the next one.
+    t.settings(json::object());
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    std::ofstream(t.w.path / "config.json") << "{not json";
+    EXPECT_FALSE(t.sends("venice.reader", none, true));
+}
+
+TEST(GaiaAgentLibraryImages, AFileGoesOnlyToTheReaderItWasAddedFor) {
+    LibraryTurn t;
+    t.settings({{"vision_model", "venice.reader"},
+                {"cloud_providers", json::array({{{"id", "venice"}, {"name", "Venice AI"}, {"base_url", "https://api.venice.ai/v1"}}})}});
+    const json here = LibraryTurn::complete({t.dot("this_pc")});
+    const json named = LibraryTurn::complete({t.dot("venice@unplaced")});
+    for (const bool unattended : {false, true}) {
+        EXPECT_FALSE(t.sends("venice.reader", here, unattended)) << "picked in Settings, but the file's rule is stricter";
+        EXPECT_EQ(t.unread, (std::vector<json>{{"file_rule", "dot.png", "Venice AI"}}));
+        EXPECT_TRUE(t.sends("my-own-vlm", here, unattended));
+        EXPECT_TRUE(t.sends("venice.reader", named, unattended));
+        EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({t.dot("fireworks")}), unattended));
+    }
+    EXPECT_TRUE(t.sends("venice.other", named)) << "a yes covers the provider";
+    EXPECT_FALSE(t.sends("venice.other", named, true)) << "the run's own rule still needs the picked model";
+    EXPECT_EQ(t.why(), "not_picked");
+}
+
+TEST(GaiaAgentLibraryImages, AReaderIsKeptUnderWhereItsServerIs) {
+    LibraryTurn t;
+    const std::vector<std::pair<std::string, std::string>> places = {
+        {"http://localhost:9000/v1", "venice@this_pc"},     {"http://127.0.0.1:9000/v1", "venice@this_pc"},
+        {"http://[::1]:9000/v1", "venice@this_pc"},         {"http://192.168.1.4/v1", "venice@local_network"},
+        {"http://10.0.0.4:1/v1", "venice@local_network"},   {"http://[fd00::4]:1/v1", "venice@local_network"},
+        {"https://api.venice.ai/v1", "venice@unplaced"},    {"https://10.venice.ai/v1", "venice@unplaced"},
+    };
+    for (const auto& [url, key] : places) {
+        t.settings({{"cloud_providers", json::array({{{"id", "venice"}, {"base_url", url}}})}});
+        for (const char* place : {"venice@this_pc", "venice@local_network", "venice@unplaced", "venice"}) {
+            EXPECT_EQ(t.sends("venice.reader", LibraryTurn::complete({t.dot(place)})), key == place) << url << " " << place;
+        }
+    }
+    for (const char* url : {"http://8.8.8.8/v1", "http://169.254.1.1/v1", "http://100.64.0.1/v1", "http://10.0.0.4.5/v1", "venice"}) {
+        t.settings({{"cloud_providers", json::array({{{"id", "venice"}, {"base_url", url}}})}});
+        for (const char* place : {"venice@this_pc", "venice@local_network", "venice@unplaced", "venice"}) {
+            EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({t.dot(place)}))) << url << " " << place;
+        }
+    }
+}
+
+TEST(GaiaAgentLibraryImages, AFileIsMatchedByPathAndByContent) {
+    LibraryTurn t;
+    t.settings({{"vision_model", "venice.reader"}});
+    const std::string other(64, 'a');
+    // A copy elsewhere keeps the rule of what it was copied from.
+    EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({t.entry("gone.png", "this_pc", t.sha)})));
+    EXPECT_EQ(t.why(), "file_rule");
+    // Another way to write its path.
+    json indirect = t.dot("this_pc");
+    indirect["path"] = (t.w.path / "." / "dot.png").string();
+    EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({indirect})));
+    // Changed since it was added: the yes was for other content, so only the picked model may read it.
+    EXPECT_TRUE(t.sends("venice.reader", LibraryTurn::complete({t.entry("dot.png", "this_pc", other)})));
+    EXPECT_FALSE(t.sends("venice.other", LibraryTurn::complete({t.entry("dot.png", "venice@unplaced", other)})));
+    EXPECT_EQ(t.why(), "not_picked");
+    // Nobody was asked about it.
+    EXPECT_TRUE(t.sends("venice.reader", LibraryTurn::complete({t.dot(nullptr)})));
+    EXPECT_FALSE(t.sends("venice.other", LibraryTurn::complete({t.dot(nullptr)})));
+    // Two entries match: both have to agree, in either order.
+    EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({t.dot(nullptr), t.entry("b.png", "this_pc", t.sha)})));
+    EXPECT_FALSE(t.sends("venice.reader", LibraryTurn::complete({t.entry("b.png", "this_pc", t.sha), t.dot(nullptr)})));
+    // A file outside the library has no rule of its own.
+    EXPECT_TRUE(t.sends("venice.other", LibraryTurn::complete({t.entry("b.png", "this_pc", other)})));
+}
+
+TEST(GaiaAgentLibraryImages, AListThatIsNotWholeKeepsEveryImageHere) {
+    LibraryTurn t;
+    t.settings({{"vision_model", "venice.reader"}});
+    const json fine = t.dot("venice@unplaced");
+    ASSERT_TRUE(t.sends("venice.reader", LibraryTurn::complete({fine})));
+    json noReader = fine, badSha = fine, noPath = fine;
+    noReader.erase("image_reader");
+    badSha["sha256"] = "abc";
+    noPath.erase("path");
+    const std::vector<json> lists = {
+        json::object(), json::array(), "all", 7,
+        {{"files", json::array({fine})}},
+        {{"complete", false}, {"files", json::array({fine})}},
+        {{"complete", "true"}, {"files", json::array({fine})}},
+        {{"complete", 1}, {"files", json::array()}},
+        {{"complete", true}}, {{"complete", true}, {"files", "none"}},
+        LibraryTurn::complete({noReader}), LibraryTurn::complete({badSha}),
+        LibraryTurn::complete({fine, noPath}), LibraryTurn::complete({fine, "dot.png"}),
+        LibraryTurn::complete({t.dot("")}), LibraryTurn::complete({t.dot(7)}),
+    };
+    for (const json& list : lists) {
+        for (const bool unattended : {false, true}) {
+            EXPECT_FALSE(t.sends("venice.reader", list, unattended)) << list.dump();
+            EXPECT_EQ(t.why(), "maybe") << list.dump();
+        }
+        EXPECT_TRUE(t.sends("my-own-vlm", list, true)) << list.dump();
+    }
+    // The run's own rule says no too, and that one is certain.
+    EXPECT_FALSE(t.sends("venice.other", json::object(), true));
+    EXPECT_EQ(t.why(), "not_picked");
+}
+
+TEST(GaiaAgentLibraryImages, AYesInAnEarlierTurnOrThisOneDoesNotLiftAFilesRule) {
+    LibraryTurn t;
+    t.agent->setVisionReader("venice.reader", "");
+    GaiaAgent::ImageConsent rule;
+    rule.required = true;
+    rule.allowedModel = "venice.reader";
+    rule.library = std::make_shared<const LibraryFiles>(LibraryFiles::fromJson(LibraryTurn::complete({t.dot("this_pc")})));
+    t.agent->setImageConsent(rule);
+    EXPECT_EQ(t.look().value("status", ""), "error");
+    EXPECT_EQ(t.imagesSent(), 0);
+    EXPECT_TRUE(t.asked.empty()) << "no answer could change it, so nothing is asked";
+    // The next turn carries no rule, and is held to none.
+    EXPECT_TRUE([&] { t.agent->setImageConsent({}); return t.look().value("status", "") == "success"; }());
+}
+
 TEST(GaiaAgentTest, ClaimingTestsRanWithoutRunningThemIsSentBack) {
     Workdir w;
     bench::MockLlmServer mock;

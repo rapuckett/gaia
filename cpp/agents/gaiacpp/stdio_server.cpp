@@ -38,6 +38,7 @@
 #include "delegation.h"
 #include "gaia_agent.h"
 #include "gaia_setup.h"
+#include "library_files.h"
 #include "path_utils.h"
 #include "text_util.h"
 #include "question.h"
@@ -53,6 +54,8 @@ using wire::dumps;
 
 const char* const kQueryKey = "gaia_query";
 const char* const kControlKey = "gaia_control";
+const char* const kUnattendedKey = "unattended";
+const char* const kLibraryFilesKey = "library_files";
 const std::string kClearQuery("\0gaia:clear_conversation\0", 25);
 const std::string kMemoryDumpQuery("\0gaia:memory_dump\0", 18);
 const std::string kWarmUpQuery("\0gaia:warm_up\0", 14);
@@ -428,6 +431,8 @@ json StdioServer::statusEvent() {
                   {"permission_modes", json::array({"ask", "accept_edits", "workspace", "full_access"})},
                   // The reply_style values a gaia_query may carry; "voice" is what the TUI's voice mode needs.
                   {"reply_styles", json::array({"text", "voice"})},
+                  // A gaia_query may carry `unattended` and `library_files`.
+                  {kUnattendedKey, !options_.apiRequest},
                   {"commands_ask", workspaceCommandsAsk()}};
     std::string resolved = provider;
     if (provider == "claude") {  // No Lemonade health endpoint.
@@ -681,6 +686,7 @@ void StdioServer::pumpStdin() {
         if (first == std::string::npos) continue;
         line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
         bool voice = false;
+        ImageRule images;
         if (line.front() == '{') {
             const json msg = parseBoundedJsonOrDiscarded(line);
             if (msg.is_discarded()) {
@@ -708,6 +714,7 @@ void StdioServer::pumpStdin() {
             }
             if (!options_.apiRequest && msg.is_object() && msg.contains(kQueryKey) && msg[kQueryKey].is_string()) {
                 line = msg[kQueryKey].get<std::string>();
+                images = ImageRule::fromQuery(msg);
                 const json style = msg.contains("reply_style") ? msg["reply_style"] : json();
                 if (!style.is_null() && style != "text" && style != "voice") {
                     std::lock_guard<std::mutex> lock(mutex_);
@@ -721,7 +728,7 @@ void StdioServer::pumpStdin() {
             }
         }
         std::lock_guard<std::mutex> lock(mutex_);
-        queue_.push_back({Item::Query, line, false, voice});
+        queue_.push_back({Item::Query, line, false, voice, std::move(images)});
         queueCv_.notify_all();
     }
     // Queries already read still run while stdout has a reader (a one-line
@@ -1111,9 +1118,57 @@ json StdioServer::runApiRequest(const std::string& line) {
     return agent_.processQuery(query);
 }
 
-void StdioServer::runQuery(const std::string& query, bool events, bool voice) {
+StdioServer::ImageRule StdioServer::ImageRule::fromQuery(const json& message) {
+    ImageRule rule;
+    const auto unattended = message.find(kUnattendedKey);
+    rule.unattended = unattended != message.end() && *unattended != json(false);
+    const auto library = message.find(kLibraryFilesKey);
+    if (rule.unattended || library != message.end()) {
+        rule.library = std::make_shared<const LibraryFiles>(
+            LibraryFiles::fromJson(library != message.end() ? *library : json()));
+    }
+    return rule;
+}
+
+StdioServer::ImageRule StdioServer::ImageRule::withoutQuery() {
+    ImageRule rule;
+    rule.unattended = true;
+    rule.library = std::make_shared<const LibraryFiles>();
+    return rule;
+}
+
+void StdioServer::holdImages(const ImageRule& rule) {
+    unreadSaid_.clear();
+    GaiaAgent::ImageConsent consent;
+    consent.unattended = rule.unattended;
+    consent.library = rule.library;
+    consent.pickedAllowed = rule.unattended;
+    std::string reader;
+    if (rule.library) {
+        try {
+            reader = savedImageModel();
+        } catch (const std::exception& e) {
+            std::lock_guard<std::mutex> lock(logMutex_);
+            log() << "[gaiacpp] can't tell which image model is chosen: " << e.what() << std::endl;
+        }
+    }
+    agent_.setImageConsent(std::move(consent));
+    agent_.setVisionReader(reader, "");
+}
+
+void StdioServer::reportUnread(const std::string& why, const std::string& path, const std::string& provider) {
+    const bool named = why != kMaybe;
+    const json item = {{"kind", why},
+                       {"file", named ? json(path) : json()},
+                       {"provider", named && !provider.empty() ? json(provider) : json()}};
+    if (!unreadSaid_.insert(dumps(item)).second) return;
+    write({{"type", "status"}, {"message", ""}, {"images_unread", json::array({item})}});
+}
+
+void StdioServer::runQuery(const std::string& query, bool events, bool voice, const ImageRule& images) {
     // Every query says, so a voice turn never carries into the next.
     agent_.setVoiceTurn(voice && !events);
+    holdImages(events ? ImageRule::withoutQuery() : images);
     json terminal;
     std::optional<json> turn;  // an agent turn's result: the library writes its terminal event
     try {
@@ -1233,6 +1288,8 @@ int StdioServer::run() {
         });
         agent_.setAllowedToolsStore(grants_);
         agent_.setPathAccessPrompt([this](const std::string& path) { return askForPath(path); });
+        agent_.setImageUnreadReport([this](const std::string& why, const std::string& path,
+                                           const std::string& provider) { reportUnread(why, path, provider); });
         GaiaAgent::FileCards cards;
         cards.shown = [this] {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -1369,7 +1426,7 @@ int StdioServer::run() {
                 write({{"type", "error"}, {"detail", item.text}});
                 continue;
             }
-            runQuery(item.text, item.kind == Item::Events, item.voice);
+            runQuery(item.text, item.kind == Item::Events, item.voice, item.images);
         }
     } catch (const std::exception& e) {
         failure = e.what();

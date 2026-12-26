@@ -39,6 +39,7 @@ struct GAIA_API Automation {
     bool checked = false;
     std::int64_t failures = 0;
     std::string lastAlert;
+    std::string lastUnread;  // written by the Python side; kept as it is
     std::string sessionId;  // the GAIA app chat it was asked for in; its messages land there
 
     bool repeats() const { return everySeconds > 0; }

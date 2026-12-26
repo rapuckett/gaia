@@ -493,6 +493,8 @@ fs::path gaiaLemonadeDir() {
 
 fs::path gaiaConfigFile() { return paths::configFile(); }
 
+json savedSettings() { return readJsonObject(gaiaConfigFile()); }
+
 bool historyCompactionEnabled() {
     if (const std::optional<bool> forced = history_summary::envOverride()) return *forced;
     const fs::path path = gaiaConfigFile();

@@ -6,8 +6,8 @@
 // tests/fixtures/stdio/gaia_stdio_wire.json.
 //
 // stdin, one line each: a plain query, {"gaia_query": "..."} (with an optional
-// "reply_style": "text" | "voice"), or {"gaia_control": verb, ...}. Controls are read on their own thread so an
-// approval answer or a cancel lands while a turn is running.
+// "reply_style": "text" | "voice", "unattended": true and "library_files"), or {"gaia_control": verb, ...}.
+// Controls are read on their own thread so an approval answer or a cancel lands while a turn is running.
 //
 // stdout, JSON Lines of canonical events, with exactly one terminal event
 // (final or error) per query. Nothing else is written there.
@@ -38,6 +38,7 @@
 namespace gaia {
 
 class GaiaAgent;
+class LibraryFiles;
 
 struct StdioOptions {
     bool apiRequest = false;  // one isolated structured request, no terminal commands
@@ -129,12 +130,23 @@ public:
     static const std::vector<std::string>& decisions();
 
 private:
+    /// Who may read images during one query; as made here, nothing is held back.
+    struct ImageRule {
+        bool unattended = false;  // nobody can be asked
+        std::shared_ptr<const LibraryFiles> library;
+        /// The rule in the fields beside gaia_query. A garbled one holds images back.
+        static ImageRule fromQuery(const json& message);
+        /// The rule for a turn no query started.
+        static ImageRule withoutQuery();
+    };
+
     struct Item {
         enum Kind { Query, Clear, Stop, Reject, Events, LoadSkill, UnloadSkill, ListTools,
                     ReindexFile, StopWatching } kind;
         std::string text;
         bool cancelled = false;
         bool voice = false;  // reply_style "voice" beside gaia_query: a spoken turn
+        ImageRule images = {};
     };
 
     /// Write one event line (thread-safe). The library's events come through here too.
@@ -150,7 +162,10 @@ private:
     void clearConversation();
     /// Exactly one terminal event per query, whatever fails. `events`: a turn on
     /// the waiting events instead, or one status when none wait. `voice`: a spoken turn.
-    void runQuery(const std::string& query, bool events = false, bool voice = false);
+    void runQuery(const std::string& query, bool events, bool voice, const ImageRule& images);
+    /// Holds the agent to `rule` until the next query, and to nothing of the last one's.
+    void holdImages(const ImageRule& rule);
+    void reportUnread(const std::string& why, const std::string& path, const std::string& provider);
     json runApiRequest(const std::string& line);
     bool documentControls() const;
     bool apiRequestSeen_ = false;
@@ -228,6 +243,7 @@ private:
     std::string answered_;  // the last decision a card took, for the log
     std::string readGrant_;  // what "always" covers on the read card being asked
     std::set<std::string> declinedPaths_;  // folder prompts answered no in this turn
+    std::set<std::string> unreadSaid_;  // the images_unread items already written for this query
 };
 
 }  // namespace gaia

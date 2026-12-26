@@ -30,6 +30,7 @@
 #include <thread>
 #include <vector>
 
+#include "sha256.h"
 #include "../agents/gaiacpp/bash_tools.h"
 #include "../agents/gaiacpp/gaia_agent.h"
 #include "../agents/gaiacpp/gaia_voice.h"
@@ -278,7 +279,8 @@ std::set<std::string> allowedKeys(const json& spec) {
     std::set<std::string> keys = {"type"};
     for (const char* list : {"fields", "native_extension", "stdio_extension", "phase_extension", "history_cut_extension",
                              "retracts_answer_extension", "event_inbox_extension", "reply_styles_extension",
-                             "command_output_extension", "warning_extension", "keyed_warning_extension"}) {
+                             "command_output_extension", "warning_extension", "keyed_warning_extension",
+                             "unattended_extension", "images_unread_extension"}) {
         if (!spec.contains(list)) continue;
         for (const auto& k : spec[list]) keys.insert(k.get<std::string>());
     }
@@ -406,6 +408,7 @@ struct Start {
     std::string historyFile;
     std::string sessionKind;
     bool documents = false;
+    bool vision = false;
     bool asLaunched = false;  // the model settings main.cpp gives --stdio
 };
 
@@ -450,7 +453,7 @@ protected:
         o.skills = false;
         o.webTools = s.webTools;
         o.documents = s.documents;
-        o.vision = false;
+        o.vision = s.vision;
         o.workspaceRoots = {work_.string()};
         o.memory = s.memory;
         o.memoryPath = (work_ / "memory.db").string();
@@ -629,6 +632,7 @@ TEST_F(GaiacppStdio, StartupStatusCarriesTheModelPing) {
         EXPECT_TRUE(status.contains(f.get<std::string>())) << f;
     }
     EXPECT_EQ(status["reply_styles"], wire["stdin"]["query_fields"]["reply_style"]);
+    EXPECT_EQ(status["unattended"], true);
     EXPECT_EQ(status["model_id"], "mock-model");
     EXPECT_EQ(status["model_display"], "mock-model");
     EXPECT_EQ(status["model_backend"], "lemonade");
@@ -6113,3 +6117,194 @@ TEST_F(GaiacppPipedText, AStopSignalEndsTheReadOfAnUnfinishedPipe) {
     EXPECT_EQ(mock.requestCount(), 0);
 }
 #endif
+
+// ---- who may read images: `unattended` and `library_files` beside a query ----
+
+namespace {
+class GaiacppStdioImages : public GaiacppStdio {
+protected:
+    std::string dot_, sha_;
+    std::atomic<int> looks_{0};  // how often the model still looks at the picture before it answers
+
+    void SetUp() override {
+        GaiacppStdio::SetUp();
+        dot_ = (work_ / "dot.png").string();
+        fs::copy_file(fs::path(GAIA_TEST_FIXTURES_DIR) / "tiny.png", dot_);
+        std::ifstream in(dot_, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        gaia::Sha256 digest;
+        digest.update(bytes.data(), bytes.size());
+        sha_ = digest.hex();
+        mock_.setModelsList(R"({"data":[
+            {"id":"mock-model","recipe":"cloud","cloud_provider":"venice","labels":["vision","tool-calling"]},
+            {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
+            {"id":"my-own-vlm","recipe":"llamacpp","labels":["vision"]}]})");
+        settings(json::object());
+        mock_.setResponder([this](const std::string& body) {
+            if (body.find("data:image/") != std::string::npos) return answer("A pixel.");
+            if (looks_ <= 0) return answer("Done.");
+            --looks_;
+            return toolCall("analyze_image", {{"path", dot_}, {"question", "What?"}});
+        });
+    }
+    void TearDown() override {
+        finish();
+        mock_.setResponder(nullptr);
+        GaiacppStdio::TearDown();
+    }
+    void settings(const json& saved) {
+        std::ofstream(work_ / "gaia-config.json") << saved.dump();
+        configGuard_.set((work_ / "gaia-config.json").string());
+    }
+    void begin(bool fullAccess = false) {
+        Start s;
+        s.vision = true;
+        s.fullAccess = fullAccess;
+        start(s);
+    }
+    static json whole(const json& files = json::array()) { return {{"complete", true}, {"files", files}}; }
+    json query(const json& fields) {
+        json q = {{"gaia_query", "What is in dot.png?"}};
+        q.update(fields);
+        return q;
+    }
+    int imagesSent() {
+        int n = 0;
+        for (const auto& body : mock_.receivedBodies()) n += body.find("data:image/") != std::string::npos ? 1 : 0;
+        return n;
+    }
+    std::vector<json> unread() {
+        std::vector<json> items;
+        for (const auto& e : events()) {
+            if (e.contains("images_unread")) items.insert(items.end(), e["images_unread"].begin(), e["images_unread"].end());
+        }
+        return items;
+    }
+    // One whole query; returns whether its image went out. `nth` counts queries.
+    bool sends(const json& fields, size_t nth) {
+        const int before = imagesSent();
+        looks_ = 1;
+        askRaw(query(fields).dump());
+        const json terminal = waitTerminal(nth);
+        EXPECT_EQ(terminal.value("type", ""), "final") << terminal.dump();
+        EXPECT_EQ(looks_, 0) << "the model never looked";
+        return imagesSent() > before;
+    }
+};
+}  // namespace
+
+TEST_F(GaiacppStdioImages, ARunNobodyWatchesGoesOnAndSaysWhatItLeftOut) {
+    begin(true);
+    looks_ = 2;
+    askRaw(query({{"unattended", true}, {"library_files", whole()}}).dump());
+    const json terminal = waitTerminal(1);
+    EXPECT_EQ(terminal.value("type", ""), "final") << terminal.dump();
+    EXPECT_EQ(imagesSent(), 0);
+    EXPECT_EQ(unread(), (std::vector<json>{{{"kind", "not_picked"}, {"file", dot_}, {"provider", "Venice"}}}))
+        << "said once, however often the model tries";
+    EXPECT_EQ(count("tool_confirm"), 0u);
+    const auto all = events();
+    const auto said = std::find_if(all.begin(), all.end(), [](const json& e) { return e.contains("images_unread"); });
+    const auto end = std::find_if(all.begin(), all.end(), isTerminal);
+    EXPECT_LT(said - all.begin(), end - all.begin());
+    EXPECT_EQ((*said)["type"], "status");
+}
+
+TEST_F(GaiacppStdioImages, ThePickedModelReadsForARunNobodyWatches) {
+    settings({{"vision_model", "venice.reader"}});
+    begin();
+    EXPECT_TRUE(sends({{"unattended", true}, {"library_files", whole()}}, 1));
+    settings({{"vision_model", "my-own-vlm"}});
+    EXPECT_TRUE(sends({{"unattended", true}, {"library_files", whole()}}, 2)) << "a model on this computer";
+    settings(json::object());
+    EXPECT_FALSE(sends({{"unattended", true}, {"library_files", whole()}}, 3));
+}
+
+TEST_F(GaiacppStdioImages, NothingOfOneMessageReachesTheNext) {
+    begin(true);
+    const json strict = {{"unattended", true}, {"library_files", whole()}};
+    const json kept = {{"library_files", whole({{{"path", dot_}, {"image_reader", "this_pc"}, {"sha256", sha_}}})}};
+    EXPECT_FALSE(sends(strict, 1));
+    EXPECT_TRUE(sends({{"library_files", whole()}}, 2)) << "a person's message about a file outside the library";
+    EXPECT_FALSE(sends(kept, 3));
+    EXPECT_TRUE(sends(json::object(), 4)) << "a host that sends no rule";
+    EXPECT_FALSE(sends(strict, 5)) << "a read allowed a moment ago allows nothing now";
+    EXPECT_FALSE(sends(kept, 6));
+    EXPECT_EQ(unread().size(), 4u) << "each query says it anew";
+}
+
+TEST_F(GaiacppStdioImages, AMessageWaitingInTheQueueKeepsItsOwnRule) {
+    begin();
+    // First a person's message, held at its model call while a run nobody watches queues behind it.
+    Release release;
+    mock_.holdNextResponse(release.promise.get_future().share(),
+                           toolCall("analyze_image", {{"path", dot_}, {"question", "What?"}}));
+    askRaw(query({{"library_files", whole()}}).dump());
+    ASSERT_TRUE(waitRequests(mock_, 1));
+    askRaw(query({{"unattended", true}, {"library_files", whole()}}).dump());
+    control(postEvent("ci", "noted"));  // answered once read, so the second query is in the queue
+    ASSERT_TRUE(waitEvent([](const json& e) { return e.contains("event_inbox"); }, 1).is_object());
+    release.now();
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    looks_ = 1;
+    EXPECT_EQ(waitTerminal(2).value("type", ""), "final");
+    EXPECT_EQ(imagesSent(), 1);
+    EXPECT_EQ(unread().size(), 1u);
+}
+
+TEST_F(GaiacppStdioImages, StopOrAFailureLeavesNoRuleBehind) {
+    begin();
+    const json strict = {{"unattended", true}, {"library_files", whole()}};
+    Release release;
+    mock_.holdNextResponse(release.promise.get_future().share(), answer("never shown"));
+    askRaw(query({{"library_files", whole()}}).dump());
+    ASSERT_TRUE(waitRequests(mock_, 1));
+    control({{"gaia_control", "cancel"}});
+    release.now();
+    waitTerminal(1);
+    EXPECT_FALSE(sends(strict, 2)) << "after Stop";
+    mock_.pushResponse(R"({"error":{"message":"broken"}})", 400);
+    askRaw(query({{"library_files", whole()}}).dump());
+    waitTerminal(3);
+    EXPECT_FALSE(sends(strict, 4)) << "after an error";
+    EXPECT_TRUE(sends(json::object(), 5));
+}
+
+TEST_F(GaiacppStdioImages, AGarbledFieldHoldsImagesBack) {
+    begin();
+    size_t n = 0;
+    for (const json& odd : std::vector<json>{"true", "false", 0, 1, nullptr, json::object()}) {
+        EXPECT_FALSE(sends({{"unattended", odd}}, ++n)) << odd.dump();
+    }
+    for (const json& odd : std::vector<json>{nullptr, "all", json::array(), json::object(), {{"complete", false}, {"files", json::array()}}}) {
+        EXPECT_FALSE(sends({{"library_files", odd}}, ++n)) << odd.dump();
+        EXPECT_EQ(unread().back(), (json{{"kind", "maybe"}, {"file", nullptr}, {"provider", nullptr}})) << odd.dump();
+    }
+    EXPECT_TRUE(sends({{"unattended", false}}, ++n));
+}
+
+TEST_F(GaiacppStdioImages, ALibraryFileKeepsItsRuleInAPersonsMessage) {
+    settings({{"vision_model", "venice.reader"}});
+    begin(true);
+    const auto kept = [&](const json& reader) {
+        return json{{"library_files", whole({{{"path", dot_}, {"image_reader", reader}, {"sha256", sha_}}})}};
+    };
+    EXPECT_FALSE(sends(kept("this_pc"), 1));
+    EXPECT_EQ(unread().back(), (json{{"kind", "file_rule"}, {"file", dot_}, {"provider", "Venice"}}));
+    EXPECT_TRUE(sends(kept("venice@unplaced"), 2));
+    EXPECT_TRUE(sends(kept(nullptr), 3)) << "the model picked in Settings";
+}
+
+TEST_F(GaiacppStdioImages, ATurnTheHostsEventsStartSendsNoImage) {
+    settings({{"vision_model", "venice.reader"}});
+    begin(true);
+    EXPECT_TRUE(sends({{"library_files", whole()}}, 1));
+    control(postEvent("ci", "a new picture"));
+    looks_ = 1;
+    ++queries_;
+    control(kProcessEvents);
+    EXPECT_EQ(waitTerminal(2).value("type", ""), "final");
+    EXPECT_EQ(looks_, 0);
+    EXPECT_EQ(imagesSent(), 1);
+    EXPECT_EQ(unread().back()["kind"], "maybe");
+}
