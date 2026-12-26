@@ -12,7 +12,7 @@ import { ScrollView } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { useEnsureModel } from '@/data';
-import { Disclosure, Icon, Notice, Presence, Row, ScrollBox, Stack, Surface, Text } from '@/ui';
+import { Disclosure, Icon, Notice, PathText, Presence, Row, ScrollBox, Stack, Surface, Text } from '@/ui';
 import { Ban, CircleAlert } from '@/ui/icons';
 
 import { LiveEyes } from '../eyes/Eyes';
@@ -77,7 +77,7 @@ function StepDetails({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> 
                 ) : null}
                 {cmd && (cmd.cwd || cmd.durationSeconds != null || cmd.returnCode !== 0) ? (
                     <Row gap="sm" wrap>
-                        {cmd.cwd ? <Text role="caption" tone="muted" mono dir="ltr" path>{cmd.cwd}</Text> : null}
+                        {cmd.cwd ? <PathText role="caption" tone="muted" mono>{cmd.cwd}</PathText> : null}
                         {cmd.durationSeconds != null ? <Text role="caption" tone="muted" mono dir="ltr">{`${cmd.durationSeconds.toFixed(1)}s`}</Text> : null}
                         {cmd.returnCode !== 0 ? (
                             <Text role="caption" tone={cmd.expectedExit ? 'muted' : 'danger'} testID="step-exit">

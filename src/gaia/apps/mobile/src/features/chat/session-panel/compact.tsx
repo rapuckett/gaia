@@ -4,7 +4,8 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { Icon, Pressable, Row, Stack, Text, useTheme } from '@/ui';
+import { FirstLine, Icon, Pressable, Row, Stack, Text, useTheme } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 import type { LucideIcon } from '@/ui/icons';
 
 /** The panel's one-line rows are this tall. */
@@ -19,18 +20,26 @@ interface CompactRowProps {
     children: ReactNode;
     /** Sits at the end of the line: a quiet value or a control. */
     end?: ReactNode;
+    /** At large text sizes `end` goes under the text, which would otherwise be squeezed to a letter a line. */
+    stackEnd?: boolean;
     /** Anything that needs the full width: a warning, a confirmation, an error. */
     below?: ReactNode;
     testID?: string;
 }
 
 /** One line in the desktop panel's style: icon, text, and a value or control at the end. */
-export function CompactRow({ icon, accessibilityLabel, interactive, children, end, below, testID }: CompactRowProps) {
+export function CompactRow({ icon, accessibilityLabel, interactive, children, end, stackEnd, below, testID }: CompactRowProps) {
+    const largeText = useLargeText();
+    const under = stackEnd && largeText;
+    const mark = <Icon icon={icon} size="sm" tone="muted" />;
     const line = (
-        <Row gap="md">
-            <Icon icon={icon} size="sm" tone="muted" />
-            <Stack flex={1}>{children}</Stack>
-            {end}
+        <Row gap="md" align={largeText ? 'start' : 'center'}>
+            {largeText ? <FirstLine role="label">{mark}</FirstLine> : mark}
+            <Stack flex={1}>
+                {children}
+                {under ? end : null}
+            </Stack>
+            {under ? null : end}
         </Row>
     );
     return (

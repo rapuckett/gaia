@@ -12,7 +12,8 @@ import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Disclosure, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
+import { Button, Disclosure, IconButton, Notice, PathText, Pressable, Row, Stack, Text } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 import { CircleHelp, Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
@@ -194,6 +195,7 @@ interface FolderRowProps {
 
 function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onConfirm }: FolderRowProps) {
     const pc = useNeedsPc();
+    const largeText = useLargeText();
     const name = entry.name || baseName(entry.path);
     const source = t(SOURCE_LABEL[entry.source]);
     // A folder's path says which one it is; a file's row shows where it came from.
@@ -229,14 +231,18 @@ function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onC
             }
         >
             <Stack accessible accessibilityLabel={`${name}. ${source} · ${entry.path}`}>
-                <Row gap="sm">
+                <Row gap="sm" stack>
                     <Text role="label" weight="medium" numberOfLines={1}>
                         {isolate(name, 'ltr')}
                     </Text>
                     <Stack flex={1}>
-                        <Text role="caption" tone="muted" dir="ltr" align="ltr" numberOfLines={1} ellipsize="middle">
-                            {isolate(detail, 'ltr')}
-                        </Text>
+                        {largeText && entry.kind === 'folder' ? (
+                            <PathText role="caption" tone="muted">{detail}</PathText>
+                        ) : (
+                            <Text role="caption" tone="muted" dir="ltr" align="ltr" numberOfLines={1} ellipsize="middle">
+                                {isolate(detail, 'ltr')}
+                            </Text>
+                        )}
                     </Stack>
                 </Row>
             </Stack>
@@ -261,9 +267,10 @@ function Project({ sessionId, live }: { sessionId: string; live: boolean }) {
                         icon={GitBranch}
                         accessibilityLabel={[`${name} ${repo.branch}`, uncommitted].filter(Boolean).join(', ')}
                         end={uncommitted ? <RowText tone="muted">{uncommitted}</RowText> : null}
+                        stackEnd
                         testID={`environment-repo-${repo.root}`}
                     >
-                        <Row gap="sm">
+                        <Row gap="sm" stack>
                             <Text role="label" tone="secondary" numberOfLines={1}>
                                 {isolate(name, 'ltr')}
                             </Text>
@@ -292,6 +299,7 @@ function Internet({ sessionId, env }: { sessionId: string; env: SessionEnvironme
             icon={Globe}
             interactive={!plain}
             accessibilityLabel={`${t('env.internet')}: ${state}`}
+            stackEnd
             end={
                 plain ? (
                     <RowText tone="muted">{state}</RowText>
@@ -327,7 +335,7 @@ function PhoneAccess() {
     const status = usePhoneAccess();
     const state = status.data ? (status.data.active ? t('env.on') : t('env.off')) : status.isPending ? t('sp.checking') : t('env.notKnownYet');
     return (
-        <CompactRow icon={Smartphone} accessibilityLabel={`${t('env.phone')}: ${state}`} end={<RowText tone="muted">{state}</RowText>} testID="environment-phone-access">
+        <CompactRow icon={Smartphone} stackEnd accessibilityLabel={`${t('env.phone')}: ${state}`} end={<RowText tone="muted">{state}</RowText>} testID="environment-phone-access">
             <RowText>{t('env.phone')}</RowText>
         </CompactRow>
     );
@@ -520,6 +528,7 @@ function LocalPlace({ status, error, chatModel, t }: { status: LocalModelStatus 
                     icon={Cpu}
                     accessibilityLabel={[modelName, window, memoryText].filter(Boolean).join(', ')}
                     end={window ? <RowText tone="muted">{isolate(window, 'ltr')}</RowText> : null}
+                    stackEnd
                 >
                     <RowText>{isolate(modelName, 'ltr')}</RowText>
                 </CompactRow>
