@@ -4654,7 +4654,7 @@ const messages: Messages = {
     'settings.advanced.customSave': 'Eigenes Modell speichern',
     'settings.advanced.customNotListed': 'Gespeichert, aber der Modellserver führt „{id}“ nicht auf. Prüfe die ID: Nachrichten schlagen fehl, wenn das Modell nicht existiert.',
     'settings.advanced.customNotChecked': 'Gespeichert, aber GAIA konnte diese ID nicht prüfen, weil der Modellserver nicht antwortet.',
-    'settings.advanced.customIds': 'Akzeptiert eine Lemonade-Modell-ID (z. B. Qwen3-4B-Instruct-2507-GGUF) oder eine HuggingFace-ID (z. B. unsloth/Qwen3-4B-GGUF).',
+    'settings.advanced.customIds': 'Akzeptiert eine Lemonade-Modell-ID (z. B. {lemonadeId}) oder eine HuggingFace-ID (z. B. {hfId}).',
     'settings.advanced.save': 'Speichern',
     'settings.advanced.saved': 'Gespeichert',
     'settings.advanced.saveFailed': 'Konnte nicht gespeichert werden',

@@ -4547,7 +4547,7 @@ const messages: Messages = {
     'settings.advanced.customSave': 'Guardar el modelo personalizado',
     'settings.advanced.customNotListed': 'Guardado, pero el servidor de modelos no lista “{id}”. Revisa el ID: los mensajes fallarán si el modelo no existe.',
     'settings.advanced.customNotChecked': 'Guardado, pero GAIA no pudo comprobar este ID porque el servidor de modelos no responde.',
-    'settings.advanced.customIds': 'Acepta un ID de modelo de Lemonade (p. ej., Qwen3-4B-Instruct-2507-GGUF) o un ID de HuggingFace (p. ej., unsloth/Qwen3-4B-GGUF).',
+    'settings.advanced.customIds': 'Acepta un ID de modelo de Lemonade (p. ej., {lemonadeId}) o un ID de HuggingFace (p. ej., {hfId}).',
     'settings.advanced.save': 'Guardar',
     'settings.advanced.saved': 'Guardado',
     'settings.advanced.saveFailed': 'No se pudo guardar',

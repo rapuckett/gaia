@@ -17,7 +17,7 @@ import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, nextRunLine } from '@webui/utils/scheduleText.core';
 import { heldImagesOf, heldImagesText, onlyWaits } from '@webui/utils/heldImages';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { FileName, Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
 import { joinLines } from '@/ui/text/catalogForms';
 
@@ -303,9 +303,9 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                             <Row gap="md">
                                 {indexing ? <Spinner size="sm" /> : <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? 'danger' : 'muted'} />}
                                 <Stack flex={1}>
-                                    <Text role="label" tone="secondary" numberOfLines={1} ellipsize="middle">
-                                        {isolate(name, 'ltr')}
-                                    </Text>
+                                    <FileName role="label" tone="secondary">
+                                        {name}
+                                    </FileName>
                                 </Stack>
                                 {trailing ? (
                                     <Text role="caption" tone={failed ? 'danger' : used > 0 ? 'accent' : 'muted'}>
