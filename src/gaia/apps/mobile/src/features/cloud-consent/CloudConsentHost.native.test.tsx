@@ -47,7 +47,10 @@ describeNative('the cloud question', () => {
         setAppActivity({ voiceOpen: false });
         mockOpen.mockClear();
     });
-    afterEach(() => act(async () => cancelConsentAsks()));
+    afterEach(async () => {
+        await act(async () => cancelConsentAsks());
+        jest.useRealTimers();
+    });
 
     it('speaks of the document, not of adding files, when one is read again', async () => {
         await mount();
@@ -402,6 +405,7 @@ describeNative('the cloud question', () => {
     });
 
     it('two quick taps answer only the first of two questions; Cancel counts at once', async () => {
+        jest.useFakeTimers();
         await mount();
         const answers: Record<string, boolean> = {};
         await act(async () => {
@@ -411,7 +415,7 @@ describeNative('the cloud question', () => {
         const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
         await tap();
         expect(answers).toEqual({});
-        await armed();
+        await act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS); });
         await tap();
         expect(answers).toEqual({ first: true });
         await waitFor(() => expect(all()).toContain('Send this chat anyway?'), { interval: 5 });
