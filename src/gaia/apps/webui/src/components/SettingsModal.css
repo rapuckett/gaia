@@ -121,6 +121,7 @@
 
 .model-input {
     flex: 1;
+    min-width: 0;
     padding: 8px 12px;
     font-size: 13px;
     font-family: var(--font-mono);
@@ -139,6 +140,10 @@
 .model-input::placeholder {
     color: var(--text-muted);
     font-size: 12px;
+    font-family: var(--font-sans);
+}
+.model-input#server-url::placeholder {
+    font-family: var(--font-mono);
 }
 .model-input.has-override {
     border-color: var(--accent-green);
