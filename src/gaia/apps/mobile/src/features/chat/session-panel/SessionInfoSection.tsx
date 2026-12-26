@@ -63,7 +63,7 @@ export function SessionInfoSection({ sessionId }: { sessionId: string }) {
                                 {sessionId}
                             </Text>
                         </Stack>
-                        <IconButton icon={copied ? Check : Copy} size="sm" variant="ghost" label={t('session.copyId')} onPress={copy} testID="session-copy-id" />
+                        <IconButton icon={copied ? Check : Copy} scaled size="sm" variant="ghost" label={t('session.copyId')} onPress={copy} testID="session-copy-id" />
                     </Row>
                 </Fact>
                 {copyFailure ? <Notice tone="danger" message={copyFailure.text} detail={copyFailure.detail} testID="session-copy-failed" /> : null}

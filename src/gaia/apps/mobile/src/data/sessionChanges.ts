@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { SessionChanges, SessionGit, UndoAllResult } from '@/api/client.types';
+import { isPartialUndo } from '@/api/errors';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { requireClient } from './queries';
@@ -65,6 +66,8 @@ export function useChangesActions(sessionId: string) {
     const undoAll = useMutation<UndoAllResult, Error, void>({
         mutationFn: () => requireClient(client).undoAllChanges(sessionId),
         onSuccess: refresh,
+        // A part-way undo changed some files, so re-read as after a success.
+        onError: (error) => (isPartialUndo(error) ? refresh() : undefined),
     });
     const commit = useMutation<{ files: string[]; commit: string }, Error, { root: string; message: string }>({
         mutationFn: ({ root, message }) => requireClient(client).commitChanges(sessionId, root, message),

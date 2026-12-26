@@ -353,6 +353,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                         <TitleName name={name} />
                         <IconButton
                             icon={copyState === 'copied' ? Check : Copy}
+                            scaled
                             label={copyLabel}
                             onPress={() => (shown !== null && shown.trim() !== '' ? copy(shown) : setAskedEmptyCopy(true))}
                             testID="document-copy"

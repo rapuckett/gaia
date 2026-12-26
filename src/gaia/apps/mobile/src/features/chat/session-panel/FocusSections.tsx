@@ -15,6 +15,7 @@ import type { Message, Schedule } from '@webui/types';
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, nextRunLine } from '@webui/utils/scheduleText.core';
+import { heldImagesOf, heldImagesText, readHere } from '@webui/utils/heldImages';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
@@ -291,7 +292,9 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                     const name = entry.name || doc?.filename || entry.path.split(/[\\/]/).pop() || entry.path;
                     const status = doc?.indexing_status;
                     const indexing = status === 'indexing' || status === 'pending';
-                    const failed = status === 'failed' || status === 'missing';
+                    const waitsFor = heldImagesOf(doc);
+                    const held = waitsFor && heldImagesText(waitsFor, t);
+                    const failed = (status === 'failed' && !held) || status === 'missing';
                     const used = passagesUsed(messages, entry.path);
                     const trailing = used > 0 ? t.plural('docsp.used', used, { n: used }) : indexing ? t('docs.indexingLabel') : failed ? t('docs.failed') : doc && doc.chunk_count > 0 ? t.plural('docsp.passages', doc.chunk_count, { n: doc.chunk_count }) : null;
                     return (
@@ -309,6 +312,7 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                                     </Text>
                                 ) : null}
                             </Row>
+                            {waitsFor && held ? <Text role="caption" tone={readHere(waitsFor) ? 'muted' : 'warning'}>{held}</Text> : null}
                             {failed && doc?.last_error ? (
                                 <Text role="caption" tone="danger" dir="ltr">
                                     {doc.last_error}

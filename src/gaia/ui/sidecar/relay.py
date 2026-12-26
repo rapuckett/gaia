@@ -86,6 +86,7 @@ from gaia.ui.sse_handler import (
     _format_tool_args,
     _strip_balanced_json_blobs,
     _summarize_tool_result,
+    catalog_connector_name,
     tool_result_failed,
 )
 from gaia.ui.sse_translation import MCP_TOOL_FIELDS, SUMMARY_VIEW_KEYS
@@ -454,6 +455,15 @@ def _still_parked(handler: Any, event: Dict[str, Any], waiting_id: str) -> bool:
     return waiting_id in pending and not _ends_wait(event, waiting_id)
 
 
+def _with_connector_label(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Name the connector on an approval card from the native agent, if the catalog knows it."""
+    server = event.get("mcp_server")
+    if not server or event.get("mcp_server_label"):
+        return event
+    label = catalog_connector_name(str(server))
+    return {**event, "mcp_server_label": label} if label else event
+
+
 def _dispatch_one(
     handler: Any,
     event: Dict[str, Any],
@@ -486,6 +496,8 @@ def _dispatch_one(
 
         session_environment.forget_approved_before(session_id, approved_before or [])
     etype = event.get("type")
+    if etype == "needs_confirmation":
+        event = _with_connector_label(event)
     if answers_confirmations:
         older = getattr(handler, "_relay_confirm_id", None)
         if older and _ends_wait(event, older):
@@ -1201,6 +1213,7 @@ def relay_query(
     answers_confirmations: bool = False,
     offers_always: bool = False,
     documents: Optional[List[str]] = None,
+    library_files: Optional[Dict[str, Any]] = None,
     allowed_paths: Optional[List[str]] = None,
     working_directory: Optional[str] = None,
     memory: Optional[str] = None,
@@ -1270,6 +1283,10 @@ def relay_query(
 
     *documents* — absolute paths of the chat's attached files, for a sidecar
     the caller has established takes them (``profiles.documents_supported``).
+
+    *library_files* — who may read the images of each library file
+    (``library_reading.library_files``), for a sidecar the caller has
+    established takes it (``profiles.library_files_supported``).
 
     *answers_confirmations* — the caller has established that this sidecar
     takes ``tool_decision`` answers (``profiles.confirmations_supported``), so
@@ -1355,6 +1372,8 @@ def relay_query(
         body["session_id"] = session_id
     if documents is not None:
         body["documents"] = list(documents)
+    if library_files is not None:
+        body["library_files"] = library_files
     if allowed_paths is not None:
         body["allowed_paths"] = list(allowed_paths)
     if working_directory is not None:

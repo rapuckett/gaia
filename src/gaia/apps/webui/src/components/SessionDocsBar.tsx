@@ -12,6 +12,7 @@ import { useT } from '../i18n/useT';
 import { pluralKey } from '../i18n/registry';
 import { needsRetry, waitsForServerReturn } from '../utils/documentFailure';
 import { Presence } from './motion';
+import { heldImagesOf, heldImagesText } from '../utils/heldImages';
 
 /** What one chat searches at once: ``RAGConfig.max_indexed_files`` and ``max_total_chunks`` in ``gaia/rag/sdk.py``. */
 export const SEARCHED_AT_ONCE = 100;
@@ -129,6 +130,7 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
             <div className={`doc-context-pills${docsExpanded ? ' doc-context-pills-expanded' : ''}`}>
                 {visibleDocs.map((d) => {
                     const failed = d.indexing_status === 'failed';
+                    const held = heldImagesOf(d);
                     const failedTitle = waitsForServerReturn(d.error_kind)
                         ? 'docsBar.serverTitle'
                         : needsRetry(d.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle';
@@ -137,7 +139,7 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
                     <Presence key={d.id} as="span" show={!leaving.has(d.id)} appear={false} onExited={() => finishDetach(d.id)}>
                     <span
                         className={`doc-pill${failed ? ' doc-pill-failed' : ''}${removing ? ' doc-pill-detaching' : ''}`}
-                        title={failed ? t(failedTitle, { name: visibleName(d.filename) }) : visibleName(d.filepath || d.filename)}
+                        title={held ? heldImagesText(held, t) : failed ? t(failedTitle, { name: visibleName(d.filename) }) : visibleName(d.filepath || d.filename)}
                     >
                         {failed
                             ? <AlertCircle size={9} className="doc-pill-icon" aria-hidden="true" />

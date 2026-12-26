@@ -8,6 +8,7 @@ import { Pressable } from '../controls/Pressable';
 import { ChevronDown, ChevronRight } from '../icons';
 import { Row, Stack } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
+import { TITLE_MAX_FONT_SCALE } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -38,16 +39,18 @@ export interface DisclosureProps {
 
 export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, hintDanger, accessibilityLabel, count, boxed, testID, headerTestID, maxScale }: DisclosureProps) {
     const { colors, radius, space } = useTheme();
+    // A boxed section's title caps as titles do, so a long word in it is not split.
+    const titleCap = maxScale ?? (boxed ? TITLE_MAX_FONT_SCALE : undefined);
     const header = (
         <Pressable onPress={onToggle} accessibilityLabel={accessibilityLabel ?? title} aria-expanded={open} testID={headerTestID}>
             <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : undefined}>
                 <Row gap="sm" align="start">
-                    <FirstLine role="ui" maxScale={maxScale}>
+                    <FirstLine role="ui" maxScale={titleCap}>
                         <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />
                     </FirstLine>
-                    {leading ? <FirstLine role="ui" maxScale={maxScale}>{leading}</FirstLine> : null}
+                    {leading ? <FirstLine role="ui" maxScale={titleCap}>{leading}</FirstLine> : null}
                     <Stack flex={1} gap="xs">
-                        <Text role="ui" weight="semibold" dir="auto" maxScale={maxScale}>
+                        <Text role="ui" weight="semibold" dir="auto" maxScale={titleCap}>
                             {title}
                         </Text>
                         {hint ? (
@@ -56,9 +59,9 @@ export function Disclosure({ title, open, onToggle, children, leading, trailing,
                             </Text>
                         ) : null}
                     </Stack>
-                    {trailing ? <FirstLine role="ui" maxScale={maxScale}>{trailing}</FirstLine> : null}
+                    {trailing ? <FirstLine role="ui" maxScale={titleCap}>{trailing}</FirstLine> : null}
                     {count !== undefined ? (
-                        <FirstLine role="ui" maxScale={maxScale}>
+                        <FirstLine role="ui" maxScale={titleCap}>
                         <View style={{ backgroundColor: colors.bgHover, borderRadius: radius.full, paddingHorizontal: 7, minWidth: 22 }}>
                             <Text role="caption" tone="secondary" align="center">
                                 {String(count)}

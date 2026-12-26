@@ -118,7 +118,7 @@ export function ListRow({
                 style={{ flex: 1, minWidth: 0 }}
                 {...(!pressable && accessibilityLabel ? { accessible: true, accessibilityLabel } : null)}
             >
-                <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
+                <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
                     {title}
                 </Text>
                 {statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null}

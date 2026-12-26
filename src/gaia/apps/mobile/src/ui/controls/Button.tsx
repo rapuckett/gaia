@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, type ComponentRef, type Ref } from 'react';
+import { useEffect, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
@@ -11,8 +11,9 @@ import { AWAY_OPACITY, LockMark, LockReason, useLockable, type Locked } from './
 import { Pressable, RIPPLE } from './Pressable';
 import { Spinner } from './Spinner';
 import { Row } from '../layout/layout';
+import { FirstLine } from '../text/FirstLine';
 import { useMotion } from '../motion/useMotion';
-import { useLargeText } from '../theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Tone } from '../theme/tone';
 
@@ -44,7 +45,7 @@ export interface ButtonProps {
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
     /** iOS: VoiceOver's double tap and Full Keyboard Access's Space, instead of `onPress`. */
     onAccessibilityTap?: () => void;
-    /** Where the label stops growing with the person's text size. */
+    /** Where the label stops growing with the person's text size; 2x unless set. */
     maxScale?: number;
     /** The pressable's native view, to move a screen reader's focus to it. */
     ref?: Ref<ComponentRef<typeof View>>;
@@ -74,7 +75,7 @@ export function Button({
     accessibilityActions,
     onAccessibilityAction,
     onAccessibilityTap,
-    maxScale,
+    maxScale = TITLE_MAX_FONT_SCALE,
     ref,
     testID,
 }: ButtonProps) {
@@ -102,6 +103,15 @@ export function Button({
     };
     const pressedBg = { primary: colors.actionFillHover, secondary: colors.bgActive, ghost: colors.bgTertiary, danger: colors.dangerDim };
     const v = look[variant];
+    const labelRole = size === 'sm' ? 'caption' : 'ui';
+    const labelInset = wrap || largeText ? 10 : size === 'sm' ? 2 : 4;
+    // Marks sit on the label's first line, so a label that wraps never leaves one beside its middle.
+    const onFirstLine = (mark: ReactNode) => (
+        <FirstLine role={labelRole} inset={labelInset} maxScale={maxScale}>
+            {mark}
+        </FirstLine>
+    );
+    const glyph = (mark: LucideIcon) => <Icon icon={mark} size="sm" tone={v.tone} scaled maxScale={maxScale} />;
     const button = (
         <Animated.View
             style={[
@@ -142,19 +152,15 @@ export function Button({
                         justifyContent: 'center',
                     }}
                 >
-                    <Row gap="sm" justify="center">
-                        {lock.mark ? <LockMark /> : null}
-                        {busy ? (
-                            <Spinner size="sm" tone={v.tone} />
-                        ) : icon ? (
-                            <Icon icon={icon} size="sm" tone={v.tone} />
-                        ) : null}
-                        <View style={{ flexShrink: 1, minWidth: 0, paddingVertical: wrap || largeText ? 10 : size === 'sm' ? 2 : 4 }}>
-                            <Text role={size === 'sm' ? 'caption' : 'ui'} weight="medium" tone={v.tone} align="center" glossInline maxScale={maxScale}>
+                    <Row gap="sm" justify="center" align="start">
+                        {lock.mark ? onFirstLine(<LockMark />) : null}
+                        {busy ? onFirstLine(<Spinner size="sm" tone={v.tone} />) : icon ? onFirstLine(glyph(icon)) : null}
+                        <View style={{ flexShrink: 1, minWidth: 0, paddingVertical: labelInset }}>
+                            <Text role={labelRole} weight="medium" tone={v.tone} align="center" glossInline maxScale={maxScale}>
                                 {label}
                             </Text>
                         </View>
-                        {iconEnd && !busy ? <Icon icon={iconEnd} size="sm" tone={v.tone} /> : null}
+                        {iconEnd && !busy ? onFirstLine(glyph(iconEnd)) : null}
                     </Row>
                 </View>
                 )}

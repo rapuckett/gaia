@@ -137,7 +137,7 @@ describe('ChangesSection', () => {
 
     it('undoes everything only after confirmation', async () => {
         mocked.undoAllChanges.mockResolvedValue({
-            turn_ids: ['t1', 't2'], restored: ['a', 'b'], removed: ['c'], kept_folders: [], untracked: [], incomplete: false,
+            turn_ids: ['t1', 't2'], restored: ['a', 'b'], removed: ['c'], brought_back: [], kept_folders: [], untracked: [], incomplete: false,
         });
         mocked.listTurnChanges.mockResolvedValue({ turns: [] });
         const undone: string[] = [];
@@ -150,7 +150,7 @@ describe('ChangesSection', () => {
         expect(confirm).toHaveTextContent(tEn('chg.confirm.other', { files: tEn('chg.files.other', { n: 3 }) }));
         fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
         await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenCalledWith(SID, false));
-        expect(await screen.findByRole('status')).toHaveTextContent(undoneText({ restored: ['a', 'b'], removed: ['c'], kept_folders: [] }, tEn));
+        expect(await screen.findByRole('status')).toHaveTextContent(undoneText({ restored: ['a', 'b'], removed: ['c'], brought_back: [], kept_folders: [] }, tEn));
         expect(undone).toEqual([SID]);
         expect(mocked.listTurnChanges).toHaveBeenCalledWith(SID);
         window.removeEventListener('gaia:changes-undone', onUndo);
@@ -158,7 +158,25 @@ describe('ChangesSection', () => {
         mocked.getSessionChanges.mockResolvedValue(NO_CHANGES);
         act(() => { window.dispatchEvent(new CustomEvent('gaia:changes-undone', { detail: SID })); });
         await waitFor(() => expect(screen.queryByText('app.py')).not.toBeInTheDocument());
-        expect(announce).toHaveBeenCalledWith(expect.stringContaining(tEn('mobileApp.changes.done.restored.other', { n: 2 })));
+        expect(announce).toHaveBeenCalledWith(expect.stringContaining(tEn('turnUndo.done.restored', { n: 2 })));
+    });
+
+    it('Undo all that stops part-way says how many it put back and lists the rest', async () => {
+        mocked.undoAllChanges.mockRejectedValue(Object.assign(new Error('Putting the files back also failed'), {
+            reason: 'undo_partial',
+            httpStatus: 409,
+            body: { status: 'undo_partial', put_back: 1, total: 3, not_changed: ['C:\\repo\\util.py', 'C:\\repo\\old.txt'] },
+        }));
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));
+        const confirm = screen.getByRole('group', { name: tEn('chg.confirmLabel') });
+        fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(tEn('turnUndo.partial.other', { a: 1, n: 3 }));
+        expect(alert).not.toHaveTextContent('Nothing changed');
+        const names = alert.querySelectorAll('.undo-confirm-name');
+        expect(names).toHaveLength(2);
+        expect(names[0]).toHaveAttribute('aria-label', 'C:\\repo\\util.py');
     });
 
     it('cancelling Undo all runs nothing', async () => {

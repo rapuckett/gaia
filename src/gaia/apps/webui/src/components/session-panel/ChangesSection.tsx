@@ -24,6 +24,7 @@ import { announceUndo, useUndoEvents } from '../../utils/undoEvents';
 import { undoneText } from '../../utils/undoneText';
 import { untrackedWarning } from '../../utils/untrackedWork';
 import { DiffCard } from '../render/DiffCard';
+import { UndoFileList } from '../UndoConfirmDialog';
 import { PanelSection } from './PanelSection';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
@@ -134,12 +135,14 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
     const [phase, setPhase] = useState<UndoPhase>('idle');
     const [message, setMessage] = useState<string | null>(null);
     const [fixable, setFixable] = useState(false);
+    const [notChanged, setNotChanged] = useState<string[]>([]);
     const count = changes.files.length;
 
     const undoAll = async (force: boolean) => {
         setPhase('working');
         setMessage(null);
         setFixable(false);
+        setNotChanged([]);
         try {
             const result = await api.undoAllChanges(sessionId, force);
             const text = undoneText(result, t);
@@ -149,7 +152,16 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
             announceUndo(sessionId);
             await refreshTurnChanges(sessionId);
         } catch (err) {
-            const conflict = (err as { reason?: unknown } | null)?.reason === 'conflict';
+            const failure = err as { reason?: unknown; body?: Record<string, unknown> } | null;
+            if (failure?.reason === 'undo_partial') {
+                const left = Array.isArray(failure.body?.not_changed) ? failure.body.not_changed.filter((v): v is string => typeof v === 'string') : [];
+                const putBack = Number(failure.body?.put_back ?? 0);
+                setMessage(t.plural('turnUndo.partial', Number(failure.body?.total ?? putBack + left.length), { a: putBack }));
+                setNotChanged(left);
+                setPhase('idle');
+                return;
+            }
+            const conflict = failure?.reason === 'conflict';
             setMessage(requestErrorText(err));
             setFixable(isUndoFixable(err));
             setPhase(conflict ? 'conflict' : 'idle');
@@ -229,6 +241,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
             {message && (
                 <div className={phase === 'done' ? 'sp-ok' : fixable ? 'sp-error is-fixable' : 'sp-error'} role={phase === 'done' ? 'status' : 'alert'}>
                     {message}
+                    {notChanged.length > 0 && <UndoFileList paths={notChanged} among={changes.files.map((f) => f.path)} onMore={() => setReviewing(true)} />}
                     {phase === 'conflict' && (
                         <span className="sp-actions-row">
                             <button type="button" className="sp-action is-danger" onClick={() => void undoAll(true)}>

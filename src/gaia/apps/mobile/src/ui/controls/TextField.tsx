@@ -170,6 +170,10 @@ export function TextField({
     }
     const typedLines = multiline ? Math.min(maxLines, (value ?? '').split('\n').length) : 1;
     const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
+    const restHeight = bare ? 40 : 46;
+    const insetY = paddingV - (bare ? 0 : 1);
+    // Stated, not left to the input: a native input keeps the height it measured at the old text size.
+    const lineBox = Math.max(restHeight, Math.ceil(lineHeight * Math.min(fontScale, maxFontSizeMultiplier ?? fontScale)) + insetY * 2);
     const borderColor = error ? colors.danger : focused ? colors.accent : readOnly && lock.away ? colors.borderLight : colors.borderControl;
     return (
         <View style={{ gap: 6 }}>
@@ -248,13 +252,12 @@ export function TextField({
                     style={{
                         flex: 1,
                         minWidth: 0,
-                        minHeight: (multiline ? Math.max(bare ? 40 : 48, wantHeight) : bare ? 40 : 48) - (bare ? 0 : 2),
                         ...(multiline
-                            ? { maxHeight, textAlignVertical: 'top' as const }
-                            : null),
+                            ? { minHeight: Math.max(bare ? 40 : 48, wantHeight) - (bare ? 0 : 2), maxHeight, textAlignVertical: 'top' as const }
+                            : { minHeight: restHeight, height: lineBox }),
                         // Inside the input, which clips a letter that overhangs its edge.
                         paddingHorizontal: bare ? 4 : 0,
-                        paddingVertical: paddingV - (bare ? 0 : 1),
+                        paddingVertical: insetY,
                         color: colors.textPrimary,
                         fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),
                         fontSize: size,

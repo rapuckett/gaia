@@ -112,7 +112,7 @@ function Guide({ wire, startGuided }: { wire: GuideWire; startGuided: boolean })
                     ) : null}
                     <Spacer />
                     <IconButton icon={Share2} label={t('cards.share')} size="sm" onPress={onShare} testID="guide-share" />
-                    <IconButton icon={notice === copiedNotice ? Check : Copy} label={t('cards.copy')} size="sm" onPress={onCopy} testID="guide-copy" />
+                    <IconButton icon={notice === copiedNotice ? Check : Copy} scaled label={t('cards.copy')} size="sm" onPress={onCopy} testID="guide-copy" />
                 </Row>
 
                 {showUnits ? (

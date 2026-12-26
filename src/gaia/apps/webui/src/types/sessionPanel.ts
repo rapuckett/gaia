@@ -109,6 +109,10 @@ export interface UndoAllResult {
     turn_ids: string[];
     restored: string[];
     removed: string[];
+    /** The files in `restored` that the turn had deleted. */
+    brought_back?: string[];
+    /** How many files were already as they were before. */
+    unchanged?: number;
     kept_folders: string[];
     untracked: UntrackedWork[];
     incomplete: boolean;

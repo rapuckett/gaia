@@ -17,11 +17,12 @@ import {
 } from '@webui/utils/documentLibrary.core';
 import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { formatSize, middleTruncate } from '@webui/utils/format';
+import { heldImagesOf, heldImagesText, readHere, readsSoon } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
 import { useLargeText } from '@/ui/theme/a11y';
-import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Text, LockGroup } from '@/ui';
+import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Swap, Text, LockGroup } from '@/ui';
 import { Eye, FileText, Link2, RotateCcw, Square, Trash2 } from '@/ui/icons';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
@@ -58,6 +59,10 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const full = doc.indexed_at ? formatFullTimestamp(doc.indexed_at, t) : '';
     const size = isolate(formatSize(doc.file_size), 'ltr');
     const running = isIndexing(status);
+    // The sentence says it all, so a file that waits for a yes shows no badge and no error.
+    const waitsFor = running ? null : heldImagesOf(doc);
+    const held = waitsFor && heldImagesText(waitsFor, t);
+    const failed = status === 'failed' && !held;
     const hint = failureHint(t, doc.error_kind);
     const serverReason = serverFailureText(doc.error_kind, t);
     const waiting = waitsForServerReturn(doc.error_kind);
@@ -71,7 +76,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const meta = documentMeta(t, doc, { inThisChat: inChat, inNextChat, hasChat });
 
     const badge =
-        status === 'failed' ? (
+        failed ? (
             <Badge
                 tone={waiting ? 'warning' : 'danger'}
                 label={hint ? t('docs.cantRead') : waiting ? t('docs.waiting') : t('docs.failed')}
@@ -85,7 +90,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             <Badge tone="warning" label={t('docs.missing')} />
         ) : null;
 
-    const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(meta ? [meta] : [])].join(', ');
+    const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(meta ? [meta] : []), ...(held ? [held] : [])].join(', ');
 
     const retryButton = (
         <Button locked={pc}
@@ -103,7 +108,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
         <Button locked={pc} size="sm" variant="secondary" icon={Square} label={t('docs.cancel')} accessibilityLabel={t('docs.cancelIndexingAria', { name: doc.filename })} onPress={() => onCancel(doc.id)} />
     ) : (
         <Row gap="xs" wrap={largeText} testID="doc-actions">
-            {status === 'failed' && largeText ? retryButton : null}
+            {failed && largeText ? retryButton : null}
             {attach && status === 'complete' ? (
                 <IconButton locked={pc}
                     icon={Link2}
@@ -142,7 +147,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                         <Row gap="sm" align="center" wrap>
                             <Stack>{badge}</Stack>
                             {/* Not beside the name, where it leaves too little room for a file name to stay on one line. */}
-                            {status === 'failed' && !largeText ? retryButton : null}
+                            {failed && !largeText ? retryButton : null}
                         </Row>
                     </Stack>
                 ) : null}
@@ -159,7 +164,25 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                         />
                     </Stack>
                 ) : null}
-                {status === 'failed' ? (
+                {waitsFor && held ? (
+                    <Swap keyed={held}>
+                        <Stack gap="xs" paddingX="lg" paddingY="xs" align="start" testID="doc-held">
+                            <Text role="caption" tone={readHere(waitsFor) ? 'muted' : 'warning'}>{held}</Text>
+                            {readsSoon(waitsFor) ? null : (
+                                <Button locked={pc}
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={RotateCcw}
+                                    label={retrying ? t('docs.held.reading') : t('docs.held.readAgain')}
+                                    accessibilityLabel={t('docs.held.aria', { action: t('docs.held.readAgain'), name: doc.filename })}
+                                    disabled={retrying}
+                                    onPress={() => onRetry(doc.id)}
+                                />
+                            )}
+                        </Stack>
+                    </Swap>
+                ) : null}
+                {failed ? (
                     <Stack gap="xs" paddingX="lg" paddingY="xs">
                         {hint ? <Text role="caption" tone="secondary">{hint}</Text> : null}
                         {serverReason ? <Text role="caption" tone="secondary">{serverReason}</Text> : null}

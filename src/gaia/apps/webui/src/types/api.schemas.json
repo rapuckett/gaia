@@ -112,6 +112,17 @@
           }
         ]
       },
+      "image_reader": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Image Reader"
+      },
       "images_provider": {
         "anyOf": [
           {
@@ -2186,6 +2197,12 @@
       "file": {
         "contentMediaType": "application/octet-stream",
         "title": "File",
+        "type": "string"
+      },
+      "image_reader": {
+        "description": "Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.",
+        "maxLength": 512,
+        "title": "Image Reader",
         "type": "string"
       }
     },
@@ -5776,6 +5793,16 @@
         "title": "Id",
         "type": "string"
       },
+      "images_held": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ImagesHeld"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "indexed_at": {
         "title": "Indexed At",
         "type": "string"
@@ -5870,6 +5897,13 @@
     "properties": {
       "filepath": {
         "title": "Filepath",
+        "type": "string"
+      },
+      "image_reader": {
+        "description": "Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.",
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Image Reader",
         "type": "string"
       }
     },
@@ -7992,6 +8026,47 @@
     "title": "ImageSettingsUpdate",
     "type": "object"
   },
+  "ImagesHeld": {
+    "description": "Images and scanned pages of a document GAIA didn't send to a cloud.",
+    "properties": {
+      "provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Provider"
+      },
+      "reader": {
+        "title": "Reader",
+        "type": "string"
+      },
+      "reads_soon": {
+        "default": false,
+        "title": "Reads Soon",
+        "type": "boolean"
+      },
+      "state": {
+        "enum": [
+          "added",
+          "added_unread",
+          "changed",
+          "changed_unread"
+        ],
+        "title": "State",
+        "type": "string"
+      }
+    },
+    "required": [
+      "state",
+      "reader"
+    ],
+    "title": "ImagesHeld",
+    "type": "object"
+  },
   "IndexFailure": {
     "description": "An attached document the turn could not index.",
     "properties": {
@@ -8144,6 +8219,13 @@
     "properties": {
       "folder_path": {
         "title": "Folder Path",
+        "type": "string"
+      },
+      "image_reader": {
+        "description": "Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.",
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Image Reader",
         "type": "string"
       },
       "recursive": {
@@ -13148,6 +13230,17 @@
           }
         ]
       },
+      "image_reader": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Image Reader"
+      },
       "images_provider": {
         "anyOf": [
           {
@@ -14701,6 +14794,20 @@
       "output"
     ],
     "title": "RateCard",
+    "type": "object"
+  },
+  "ReindexDocumentRequest": {
+    "description": "How to read a library document again.",
+    "properties": {
+      "image_reader": {
+        "description": "Who the person agreed may read its images and scanned pages now: the reader in the document's images_held. If another reader is in use by then, nothing is sent to it and images_held names the new one. Leave it out and the document keeps the reader it was added with; a file changed since then sends its images only to a reader on this PC or the image model picked in Settings.",
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Image Reader",
+        "type": "string"
+      }
+    },
+    "title": "ReindexDocumentRequest",
     "type": "object"
   },
   "RemoveModelRequest": {
@@ -21204,6 +21311,13 @@
     "additionalProperties": true,
     "description": "What undoing every turn of the chat put back, removed, and could not account for.",
     "properties": {
+      "brought_back": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Brought Back",
+        "type": "array"
+      },
       "incomplete": {
         "title": "Incomplete",
         "type": "boolean"
@@ -21236,6 +21350,11 @@
         "title": "Turn Ids",
         "type": "array"
       },
+      "unchanged": {
+        "default": 0,
+        "title": "Unchanged",
+        "type": "integer"
+      },
       "untracked": {
         "items": {
           "$ref": "#/components/schemas/UntrackedWork"
@@ -21248,6 +21367,7 @@
       "turn_ids",
       "restored",
       "removed",
+      "brought_back",
       "kept_folders",
       "untracked",
       "incomplete"
@@ -21271,6 +21391,13 @@
     "additionalProperties": true,
     "description": "What undoing the turn put back, removed, and could not account for.",
     "properties": {
+      "brought_back": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Brought Back",
+        "type": "array"
+      },
       "incomplete": {
         "title": "Incomplete",
         "type": "boolean"
@@ -21300,6 +21427,11 @@
         "title": "Turn Id",
         "type": "string"
       },
+      "unchanged": {
+        "default": 0,
+        "title": "Unchanged",
+        "type": "integer"
+      },
       "untracked": {
         "items": {
           "$ref": "#/components/schemas/UntrackedWork"
@@ -21312,6 +21444,7 @@
       "turn_id",
       "restored",
       "removed",
+      "brought_back",
       "kept_folders",
       "untracked",
       "incomplete"

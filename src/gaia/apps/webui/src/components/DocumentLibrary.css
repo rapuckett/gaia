@@ -386,6 +386,32 @@
 /* Retrying a damaged file fails again, so it steps back; 11px keeps its English gloss no larger than the label. */
 .btn-retry-quiet { font-size: 11px; opacity: 0.8; }
 
+/* Images and scanned pages waiting for a yes to their reader */
+.doc-held { min-width: 0; margin-block-start: 4px; }
+.doc-held > .presence { min-width: 0; }
+.doc-held-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.doc-held-text { margin: 0; font-size: 12px; line-height: 1.4; color: var(--accent-yellow); overflow-wrap: anywhere; }
+/* Nothing leaves the PC, so nothing to warn about. */
+.doc-held-note { color: var(--text-muted); }
+/* Grows with its label: a provider's name and an English gloss can take two lines. */
+.doc-held-action {
+    max-width: 100%;
+    height: auto;
+    min-height: 32px;
+    padding-block: 5px;
+    border: 1px solid var(--border-control);
+    font-size: 12px;
+    white-space: normal;
+    text-align: start;
+}
+.doc-held-action span { min-width: 0; overflow-wrap: anywhere; }
+.doc-held-action svg { flex-shrink: 0; }
+.doc-held-setting { max-width: 100%; min-height: 32px; font-size: 12px; text-align: start; overflow-wrap: anywhere; }
+@media (hover: none) {
+    .doc-held-action,
+    .doc-held-setting { min-height: 44px; }
+}
+
 /* Result of indexing a folder typed into the path box */
 .doc-folder-notice {
     display: flex;

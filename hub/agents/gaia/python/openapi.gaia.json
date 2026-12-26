@@ -166,6 +166,65 @@
         "title": "InternetResponse",
         "type": "object"
       },
+      "LibraryFile": {
+        "additionalProperties": false,
+        "description": "One file of ``/query``'s ``library_files``.",
+        "properties": {
+          "image_reader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who may read its images and scanned pages: the provider key stored when it was added, 'model:<id>' for a model without one, or 'this_pc'. Holds while the file's content is `sha256`. null means a model on this PC or the image model picked in Settings, as for a file whose content changed. Left out means this PC only.",
+            "title": "Image Reader"
+          },
+          "path": {
+            "description": "Absolute path of the file.",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the content `image_reader` was stored for, 64 lowercase hex digits. Without it a named `image_reader` means this PC only.",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LibraryFile",
+        "type": "object"
+      },
+      "LibraryFiles": {
+        "additionalProperties": false,
+        "description": "``/query``'s ``library_files`` (contract >= 2.37).",
+        "properties": {
+          "complete": {
+            "description": "Whether `files` lists every library file. When false, a file that is not listed, and not in `documents`, keeps its images on this PC.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "The library's files. A file in `documents` that is not listed is one the user has only just attached.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFile"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "complete",
+          "files"
+        ],
+        "title": "LibraryFiles",
+        "type": "object"
+      },
       "QueryCancelResponse": {
         "additionalProperties": false,
         "properties": {
@@ -355,6 +414,10 @@
             ],
             "description": "Whether this turn may reach the internet (contract >= 2.23). True refuses web search, page fetches, the browser, connector, mailbox and Agent Hub tools and commands that contact another host, with a plain message the model relays; false allows them. Send it every turn: a retained session keeps the last value. Omit it to leave the agent as it is.",
             "title": "Internet Off"
+          },
+          "library_files": {
+            "$ref": "#/components/schemas/LibraryFiles",
+            "description": "Who may read the images and scanned pages of each file in the user's document library, attached to this chat or not (contract >= 2.37). Applies whenever the agent opens one, unless this turn's `image_consent` is required: then that question decides. Text is always read; images that may go nowhere are left unread and the result says so. Send it on every turn. Omit it when the caller keeps no library."
           },
           "max_steps": {
             "anyOf": [
@@ -863,7 +926,7 @@
   "info": {
     "description": "REST surface for the GAIA flagship agent sidecar (/v1/gaia/*). Cross-implementation contract for embedders and typed clients.",
     "title": "GAIA Agent API",
-    "version": "2.36"
+    "version": "2.37"
   },
   "openapi": "3.1.0",
   "paths": {

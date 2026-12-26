@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include "gaia/export.h"
+#include "gaia/types.h"
 #include "gaia/visible_text.h"  // visible(), Shown
 
 namespace gaia {
@@ -52,6 +53,10 @@ GAIA_API std::string toolRisk(const std::string& tool);
 
 /// What an "always" answer covers, as a card's `always_scope` says it, from its grant key.
 GAIA_API std::string grantLabel(const std::string& key);
+
+/// A card's `mcp_server` and `mcp_tool` for a connector's tool, as the Python agent sends them;
+/// {} for any other tool. The server picks both names, so they are coded and cut as names.
+GAIA_API json connectorCardFields(const ToolInfo& tool);
 
 /// The one-line `narration` of a tool_call event, "" for a tool with none.
 GAIA_API std::string toolNarration(const std::string& tool, const json& args);

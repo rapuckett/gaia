@@ -279,6 +279,10 @@ type CanonicalNeedsConfirmationEvent struct {
 	// ArgsTruncated is set when even FullSummary had to be cut: the request
 	// can't be shown whole, so the agent refuses any answer but deny.
 	ArgsTruncated bool `json:"args_truncated,omitempty"`
+	// MCPServer and MCPTool name a connector tool's server and the server's own
+	// tool, so the card can show them instead of the prefixed tool name.
+	MCPServer string `json:"mcp_server,omitempty"`
+	MCPTool   string `json:"mcp_tool,omitempty"`
 }
 
 // CanonicalNeedsInputEvent — the run pauses on a QUESTION and resumes on this

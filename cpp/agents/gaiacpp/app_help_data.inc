@@ -1704,6 +1704,65 @@ constexpr SectionEntry kSections[] = {
      "",
      ""},
     {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "GAIA reads a document's text on your PC. Its images and scanned pages are read\n"
+         "by the model that reads images, which may run at a cloud provider. When you add\n"
+         "a document on the PC, that model reads them.\n"
+         "\n"
+         "When a document changes later and GAIA reads it again on its own, its images go\n"
+         "only to a model on your PC or to the image model you picked in Settings. That\n"
+         "also holds for a document you added from your phone for another provider: once\n"
+         "you edit it, its images may go to the model picked in Settings. Otherwise GAIA\n"
+         "reads the new text and the document's row in the library names the provider the\n"
+         "images would go to:\n"
+         "\n"
+         "- **Read again** under a changed document sends its images to the provider that\n"
+         "  line names, and to no other.\n"
+         "- **Send to** and the provider's name does the same for a document added from\n"
+         "  your phone, when the images would now go to a provider you weren't asked\n"
+         "  about there.\n"
+         "\n"
+         "When a model on your PC reads images, GAIA soon reads the waiting ones there by\n"
+         "itself, and the line says so. If that didn't work, **Read again** tries once\n"
+         "more on your PC and sends nothing to a provider.\n"
+         "\n"
+         "If the provider changed since the line was shown, nothing is sent: the line and\n"
+         "the button show the new name, and you decide again. A changed picture or a scan\n"
+         "without any typed text stays as it was until GAIA may read it by itself or you\n"
+         "press the button.",
+     "",
+     ""},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
+         "to read the waiting images of documents that changed on your PC, without asking\n"
+         "again. Waiting images of a document you just added are read on their own only by\n"
+         "a model on your PC; for a cloud model, press **Send to**.\n"
+         "\n"
+         "Chats follow the same rules for every document in the library, attached to the\n"
+         "chat or not: an unchanged document's images go only to the provider it was added\n"
+         "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
+         "your PC. GAIA says which files have images it didn't read.\n"
+         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
+         "left out of answers rather than quoted from its old version.\n"
+         "\n"
+         "An agent program older than this version of the app doesn't know these rules. In\n"
+         "its chats, attaching or opening a document sends its images to the model that\n"
+         "reads images, even when they are waiting for your answer in the library.\n"
+         "\n"
+         "Some documents aren't covered by these rules yet:\n"
+         "\n"
+         "- A file you both renamed and edited counts as a new one.\n"
+         "- A copy, under another name, of a document GAIA hasn't read yet counts as a new\n"
+         "  file.\n"
+         "- A document you add from your phone while GAIA is replying is covered from the\n"
+         "  next reply on.\n"
+         "- The terminal app and the command line don't know these rules. With the\n"
+         "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
+         "  images to the model that reads images.",
+     "",
+     "settings.agent"},
+    {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"
          "books), at once. Attach more and the bar above the chat says so, naming the\n"
@@ -1802,7 +1861,7 @@ constexpr SectionEntry kSections[] = {
          "  folder or a protected folder in `GAIA_WORKING_DIR` stops GAIA at startup with\n"
          "  a message saying what to change.\n"
          "\n"
-         "In a chat, the folder chip beside **+** names the folder GAIA works in; click it to see and manage the chat's folders in the session panel.",
+         "In a chat, the folder chip in the message box names the first folder you gave the chat, else the folder GAIA works in, with **+N** when there are more; click it to see and manage the chat's folders in the session panel.",
      "",
      ""},
     {"agent_ui",
@@ -2106,14 +2165,35 @@ constexpr SectionEntry kSections[] = {
     {"agent_ui",
      "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
      "- **Review changes** shows what the turn did to each file, as a diff.\n"
-         "- **Undo this turn** puts the files GAIA edited back as they were before the\n"
-         "  turn, after you confirm: edited and deleted files get their old contents,\n"
-         "  new files are removed. It works after GAIA restarts too.\n"
+         "- **Undo this turn** opens a box that lists the files in three groups, in\n"
+         "  this order: **Restore earlier version** (edited files), **Delete files GAIA\n"
+         "  created** and **Bring back deleted files**. Each group shows up to five\n"
+         "  names, with long names cut in the middle so the extension stays visible. A\n"
+         "  name two files share is followed by the folder that tells them apart.\n"
+         "  **+N more** opens **Review changes**. **Cancel** is selected, so Enter and Esc\n"
+         "  leave everything as it was; press **Put back N files** to go ahead. It works\n"
+         "  after GAIA restarts too.\n"
+         "- The line after an undo counts the files it put back, for example \"Put back\n"
+         "  4 files: 2 restored, 1 deleted, 1 brought back.\" When it put back one file, it\n"
+         "  names it (\"Put back notes.txt.\"). Files that were already as they were before\n"
+         "  are counted apart (\"1 already matched.\").\n"
          "\n"
          "Undo is all or nothing. If you, or a later turn, changed one of those files\n"
-         "since, GAIA names it and changes nothing; you can then undo anyway and lose\n"
-         "that later change. Undo the later turn first to keep it. To undo every turn at once, use\n"
-         "**Undo all** in the session panel's Changes section.\n"
+         "since, the box lists just those files under \"These files changed after this\n"
+         "turn\" and changes nothing yet; **Put back anyway** puts them back and loses that\n"
+         "later change, and **Cancel** stays selected. Undo the later turn first to keep\n"
+         "it. To undo every turn at once, use **Undo all** in the session panel's Changes\n"
+         "section.",
+     "",
+     ""},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
+     "When an undo fails, the answer says \"GAIA couldn't undo this turn. Nothing\n"
+         "changed.\" with the reason when it is known, such as a file open in another app.\n"
+         "**Details** (closed until you open it) shows the full error and paths, with a\n"
+         "**Copy** button. If an undo stopped part-way, the line says \"GAIA put back 1 of\n"
+         "3 files\" and lists the files that were not changed; it never says nothing\n"
+         "changed.\n"
          "\n"
          "Undo works with both agents, Fast and light and Full-featured.\n"
          "\n"
@@ -2128,12 +2208,9 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "On Fast and light, **Context & performance** says that the agent doesn't report\n"
          "what fills its context, unless its requests were counted, by Lemonade for a\n"
-         "local model or by the provider for an online one: then it shows that count.",
-     "",
-     ""},
-    {"agent_ui",
-     "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
-     "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
+         "local model or by the provider for an online one: then it shows that count.\n"
+         "\n"
+         "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
          "permission, separate from the one the agent got for making the change. If macOS\n"
          "is asking, Undo says so: answer the dialog, then undo again. If access was\n"
          "denied, allow GAIA in **System Settings \342\200\272 Privacy & Security \342\200\272 Files and\n"

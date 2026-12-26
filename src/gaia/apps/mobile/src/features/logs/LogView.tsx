@@ -140,7 +140,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         <LockGroup locked={pc}>
         <Row gap="xs">
             <IconButton locked={pc} icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
-            <IconButton icon={notice?.ok ? Check : Copy} variant="outlined" label={t('logs.copy')} onPress={copy} testID="log-copy" />
+            <IconButton icon={notice?.ok ? Check : Copy} scaled variant="outlined" label={t('logs.copy')} onPress={copy} testID="log-copy" />
             <IconButton icon={Share2} variant="outlined" label={t('mobileApp.logs.share')} onPress={share} testID="log-share" />
         </Row>
         </LockGroup>

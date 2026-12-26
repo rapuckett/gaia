@@ -37,7 +37,7 @@ function CopyReply({ text }: { text: string }) {
     const copy = () => Clipboard.setStringAsync(text).then(() => setCopied('ok'), () => setCopied('failed'));
     return (
         <Row gap="xs">
-            <IconButton icon={copied === 'ok' ? Check : Copy} label={copied === 'ok' ? t('msg.copiedAria') : t('msg.copy')} size="sm" onPress={() => void copy()} testID="offline-copy" />
+            <IconButton icon={copied === 'ok' ? Check : Copy} scaled label={copied === 'ok' ? t('msg.copiedAria') : t('msg.copy')} size="sm" onPress={() => void copy()} testID="offline-copy" />
             {copied === 'failed' ? <Text role="caption" tone="danger">{t('msg.copyFailed')}</Text> : null}
         </Row>
     );

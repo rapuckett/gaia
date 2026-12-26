@@ -597,6 +597,7 @@ function Page({
             banner={null}
             keyboard="avoid"
             scroll
+            fades
             header={up ? <Stack paddingX="lg" paddingY="sm"><HeaderRow role={false}>{up}</HeaderRow></Stack> : undefined}
             footer={
                 footer ? (
