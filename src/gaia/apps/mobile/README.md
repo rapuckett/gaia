@@ -141,6 +141,9 @@ PC. The simulator must reach the PC's home-network address, so run both on the s
 - **An iPad's window controls.** iPadOS draws its window controls over the top corner of the app, an iPhone-only
   build included. `modules/gaia-window-controls` (iOS 27.1 and up) reports where, and a full-height page's top
   bar starts past them: use `HeaderRow` for its row, or `ClearOfControls` around anything else in that corner.
+  iPadOS 26.0 to 27.0 doesn't report them, so there their place comes from the window's corner insets, else from where
+  27.2 draws them, which leaves a gap when the app fills the screen without them. To try that on a newer simulator,
+  launch a Debug build with `-GaiaOlderWindowControls corners`, or `fixed` for no corner insets either.
   Sheets don't need it. In the web gallery, `&controls=21,11,41,22` stands in for them.
 - **Google sign-in from the phone.** Google's sign-in returns to a loopback address, so a paired
   phone catches it itself: `modules/gaia-oauth-loopback` (Swift `NWListener`, Kotlin
