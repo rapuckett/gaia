@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useT } from '../i18n/useT';
 import { CodeBlock } from './PermissionPrompt';
 import { CHANGE_PREVIEW_LINES, editLines, fileChange, fileText, fileUnseen } from '../utils/permissionChange.core';
+import { linesLeftOut } from '../utils/cardLeft';
 import { FileLine } from './IsolatedRuns';
 import { fileRunStyle, type RunStyle } from '../utils/bidiRuns.core';
 import { lineClass } from './render/primitiveShared';
@@ -20,7 +21,7 @@ function EditDiff({ lines, style }: { lines: string[]; style: RunStyle }) {
     const shown = long && !expanded ? lines.slice(0, CHANGE_PREVIEW_LINES) : lines;
     return (
         <>
-            <pre dir="ltr" className="render-diff__body perm-card-diff" data-testid="perm-edit-diff">
+            <pre dir="ltr" className="render-diff__body perm-card-diff" data-testid="perm-edit-diff" {...(shown === lines ? {} : linesLeftOut(lines.map((line) => fileText(line, true)), shown.length))}>
                 {shown.map((line, i) => <div key={i} className={lineClass(line)}><FileLine text={fileText(line, true)} style={style} /></div>)}
             </pre>
             {long && (

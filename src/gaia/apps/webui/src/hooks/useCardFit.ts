@@ -341,7 +341,7 @@ function counted(card: HTMLElement, body: HTMLElement, open: number): Pick<Edges
         return !!count && shows(count, view, bottom);
     });
     const left = cardLeft(body, bottom);
-    return { begun: true, left: spoken || !left.n ? null : left };
+    return { begun: true, left: spoken || !left?.n ? null : left };
 }
 
 /**

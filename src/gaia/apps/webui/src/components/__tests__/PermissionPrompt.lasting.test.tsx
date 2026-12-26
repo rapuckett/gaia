@@ -107,3 +107,16 @@ describe('"Keep for every chat"', () => {
         expect(respond).not.toHaveBeenCalled();
     });
 });
+
+describe('a collapsed preview', () => {
+    const text = Array.from({ length: 400 }, (_, i) => `row ${i}`).join('\n');
+    it.each([
+        ['a file', { tool: 'write_file', toolArgs: { file_path: '/tmp/a.md', content: text } }, 'perm-write-preview', '380'],
+        ['an edit', { tool: 'edit_file', toolArgs: { file_path: '/tmp/a.md', old_content: text, new_content: 'one' } }, 'perm-edit-diff', '381'],
+    ])('says how many lines it leaves out until it is opened, %s', (_, over, box, rest) => {
+        raise(over);
+        expect(screen.getByTestId(box)).toHaveAttribute('data-rest', rest);
+        fireEvent.click(screen.getByRole('button', { name: /^Show all/ }));
+        expect(screen.getByTestId(box)).not.toHaveAttribute('data-rest');
+    });
+});

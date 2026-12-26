@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { cardLeft } from '../cardLeft';
+import { cardLeft, linesLeftOut } from '../cardLeft';
 
 const rect = (el: Element): DOMRect => {
     const [top, bottom] = (el.closest('[data-at]')?.getAttribute('data-at') ?? '0 0').split(' ').map(Number);
@@ -46,23 +46,23 @@ describe('what a card still holds under its view', () => {
 
     it('counts the lines a box hides, under its own edge and the view\'s', () => {
         const el = body('<pre data-at="0 100" data-size="400 100">x</pre>');
-        expect(cardLeft(el, 200).n).toBe(15);
-        expect(cardLeft(el, 60).n).toBe(17);
+        expect(cardLeft(el, 200)!.n).toBe(15);
+        expect(cardLeft(el, 60)!.n).toBe(17);
         el.querySelector('pre')!.scrollTop = 300;
-        expect(cardLeft(el, 200).n).toBe(0);
+        expect(cardLeft(el, 200)!.n).toBe(0);
     });
 
     it("never counts a box's padding as a line", () => {
         const el = body('<pre data-at="100 140" data-size="40 40" style="padding: 10px">x</pre>');
-        expect(cardLeft(el, 60).n).toBe(1);
-        expect(cardLeft(el, 135).n).toBe(0);
+        expect(cardLeft(el, 60)!.n).toBe(1);
+        expect(cardLeft(el, 135)!.n).toBe(0);
     });
 
     it("leaves out GAIA's own rows, labels, notes and buttons, and what is not drawn", () => {
         const own = ['perm-card-below', 'visually-hidden', 'perm-card-rest', 'perm-card-pair', 'perm-card-box-title', 'perm-card-change-label', 'perm-card-risk'];
         const el = body(`${own.map((name, i) => `<div class="${name}"><p data-at="${210 + 30 * i} ${230 + 30 * i}">x</p></div>`).join('')}<button data-at="500 520">Show less</button><p data-at="540 560">b</p>`);
         expect(cardLeft(el, 200)).toEqual({ files: false, n: 1 });
-        expect(cardLeft(el, 560).n).toBe(0);
+        expect(cardLeft(el, 560)!.n).toBe(0);
     });
 
     it('counts files until their names have all shown, then lines', () => {
@@ -72,6 +72,26 @@ describe('what a card still holds under its view', () => {
         el.querySelector('ul')!.setAttribute('data-at', '0 100');
         expect(cardLeft(el, 200)).toEqual({ files: false, n: 1 });
     });
+
+    it('counts the lines a collapsed preview leaves out with those under the view', () => {
+        const el = body('<pre data-at="0 100" data-size="100 100" data-rest="380" data-rest-long="20">x</pre>');
+        Object.defineProperty(el.querySelector('pre')!, 'clientWidth', { value: 400 });
+        expect(cardLeft(el, 60)).toEqual({ files: false, n: 382 });
+        expect(cardLeft(el, 200)).toEqual({ files: false, n: 380 });
+        el.querySelector('pre')!.dataset.restLong = '900';
+        expect(cardLeft(el, 60)).toBeNull();
+    });
+
+    it("counts an opened file's text under the list's own edge", () => {
+        const el = body('<ul class="perm-files" data-at="0 100"><li><bdi class="perm-path" data-at="0 20">a</bdi><pre data-at="40 240" data-size="200 200" data-rest="30" data-rest-long="20">x</pre></li></ul>');
+        Object.defineProperty(el.querySelector('pre')!, 'clientWidth', { value: 400 });
+        expect(cardLeft(el, 400)).toEqual({ files: false, n: 37 });
+    });
+});
+
+it('says how many lines a preview leaves out, and how long the longest may be drawn', () => {
+    expect(linesLeftOut(['a', 'b'], 2)).toEqual({});
+    expect(linesLeftOut(['a very long first line', 'bb', '\tc', 'مد'], 1)).toEqual({ 'data-rest': 3, 'data-rest-long': 9 });
 });
 
 it.each([

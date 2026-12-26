@@ -21389,7 +21389,7 @@ function hintAndUnread(card: Element) {
 
 const COUNTED_CARDS: Record<string, { request: Record<string, unknown>; open?: string; unit: 'files' | 'lines' }> = {
     'file list': { ...BOXED_CARDS['file list'], unit: 'files' },
-    diff: { ...BOXED_CARDS.diff, unit: 'lines' },
+    diff: { ...BOXED_CARDS.diff, open: '.perm-card-change .perm-card-args-toggle', unit: 'lines' },
     text: { ...BOXED_CARDS.text, unit: 'lines' },
     arguments: { request: { ...SMALL_CARDS['connector-args'].request, args: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1}`])) }, unit: 'lines' },
     'command and who': { ...MIXED_CARDS['command and who'], unit: 'lines' },
@@ -23051,3 +23051,52 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
+const TIDE_FILE = Array.from({ length: 400 }, (_, i) => `High water at berth ${i + 1}`);
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[1280, 800], [1000, 560], [500, 800]]) {
+        for (const [name, request] of Object.entries({
+            file: { tool: 'write_file', tool_label: 'writing file', args: { file_path: '/Users/ada/tides.md', content: TIDE_FILE.join('\n') } },
+            edit: { tool: 'edit_file', tool_label: 'editing file', args: { file_path: '/Users/ada/tides.md', old_content: TIDE_FILE.join('\n'), new_content: 'one line' } },
+        })) {
+            test(`the hint counts the lines a preview leaves out, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, request, locale, width, height);
+                await page.waitForTimeout(900);
+                await shotAt(page, info, `rows-${name}-${locale}-${width}x${height}`);
+                const said = async () => {
+                    const now = await card.evaluate(hintAndUnread);
+                    return { ...now, n: Number(/\d+/.exec(now.words)?.[0] ?? 0) };
+                };
+                const shut = await said();
+                const rest = name === 'file' ? 380 : 381;
+                if (shut.words) {
+                    expect(Math.abs(shut.n - rest - shut.lines), `"${shut.words}" with ${shut.lines} drawn lines left and ${rest} not drawn`).toBeLessThanOrEqual(1);
+                }
+                // Where the whole card fits, "Show all" alone says there is more.
+                await expect(card.locator('.perm-card-change .perm-card-args-toggle')).toContainText('40');
+                await card.locator('.perm-card-change .perm-card-args-toggle').click();
+                await page.waitForTimeout(900);
+                await shotAt(page, info, `rows-${name}-${locale}-${width}x${height}-open`);
+                const open = await said();
+                expect(open.n, `"${open.words}" with ${open.lines} lines left`).toBeGreaterThan(300);
+                expect(Math.abs(open.n - open.lines)).toBeLessThanOrEqual(1);
+            });
+        }
+    }
+}
+
+test('the hint counts what an opened file in a list leaves out (500x800, dark)', async ({ page }, info) => {
+    const files = [{ path: '/Users/ada/tides/north.md', content: 'x' }, { path: '/Users/ada/tides/south.md', content: TIDE_FILE.join('\n') }];
+    const card = await openSmallCard(page, { tool: 'write_files', args: { folder: '/Users/ada/tides', files } }, 'en', 500, 640);
+    await card.locator('.perm-file').last().click();
+    await page.waitForTimeout(900);
+    await shotAt(page, info, 'rows-in-list');
+    const words = (await card.evaluate(hintAndUnread)).words;
+    expect(Number(/\d+/.exec(words)?.[0] ?? 0), words).toBeGreaterThanOrEqual(380);
+});
+
+test('a preview whose other lines could wrap only says which way to scroll (500x640, dark)', async ({ page }) => {
+    const card = await openSmallCard(page, { tool: 'write_file', tool_label: 'writing file', args: { file_path: '/Users/ada/tides.md', content: [...TIDE_FILE, 'High water '.repeat(60)].join('\n') } }, 'en', 500, 640);
+    await page.waitForTimeout(900);
+    const { words } = await card.evaluate(hintAndUnread);
+    expect(words).toBe(stripIsolates(translateBare('en', 'mobileApp.approval.scrollDown')));
+});

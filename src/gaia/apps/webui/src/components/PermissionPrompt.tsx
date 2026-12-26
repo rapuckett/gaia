@@ -20,6 +20,7 @@ import {
     type PermissionDecision,
 } from '../stores/notificationStore';
 import { answerInView, approvalCardHidden, coverOf, watchCovers } from '../utils/approvalCover';
+import { linesLeftOut } from '../utils/cardLeft';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
@@ -318,7 +319,7 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
     const shown = (long && !expanded ? lines.slice(0, previewLines) : lines).join('\n');
     return (
         <>
-            <pre dir="ltr" className={`perm-card-pre perm-card-code${expanded ? ' is-expanded' : ''}`} data-testid={testId}>{isolateRuns ? shown.split('\n').map((line, i) => (
+            <pre dir="ltr" className={`perm-card-pre perm-card-code${expanded ? ' is-expanded' : ''}`} data-testid={testId} {...(long && !expanded ? linesLeftOut(lines, previewLines) : {})}>{isolateRuns ? shown.split('\n').map((line, i) => (
                 <Fragment key={i}>{i > 0 && '\n'}<FileLine text={line} style={lineStyle} /></Fragment>
             )) : shown}</pre>
             {long && (
