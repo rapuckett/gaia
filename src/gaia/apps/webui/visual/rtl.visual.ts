@@ -22419,7 +22419,10 @@ for (const locale of ['en', 'de', 'ar']) {
                 expect(el, `a field shows "${hint}"`).not.toBeNull();
                 await el!.scrollIntoViewIfNeeded();
                 const dir = process.env.GAIA_VISUAL_SHOTS;
-                if (dir) await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+                if (dir) {
+                    await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+                    await page.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390-page.png` });
+                }
             });
         }
 
