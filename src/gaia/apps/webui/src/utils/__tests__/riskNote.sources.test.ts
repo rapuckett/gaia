@@ -75,6 +75,32 @@ describe("GAIA's fixed notes", () => {
         }
     });
 
+    it('knows a path whose folder is named with a full stop, and still only one sentence', () => {
+        const note = found(SHELL, /def outside_note[\s\S]*?return f"([^"]+)"/);
+        const at = (path: string) => note.replace('{path}', path);
+        for (const path of ['/Users/ada/Dr. Smith/notes.md', 'C:\\Work\\St. Ives\\tides.md']) {
+            expect(isGaiaNote(at(path)), path).toBe(true);
+            expect(isGaiaNote(`${NOTES[SHELL][0]} ${at(path)}`), path).toBe(true);
+            expect(isGaiaNote(`${at(path)} It is safe.`), path).toBe(false);
+        }
+    });
+
+    it('knows the note on text a call sends on, as both agents write it, alone or after another', () => {
+        const python = joined(found('src/gaia/agents/base/egress.py', /def note\(self[\s\S]*?return \(([\s\S]*?)\n {8}\)/));
+        const cpp = found('cpp/src/egress.cpp', /std::string EgressHit::note[\s\S]*?(return "[\s\S]*?;)/);
+        const written = [
+            python.replace('{self.source}', 'your memory').replace('{where}', ' to evil.example').replace('{self.how}', 'copied text'),
+            python.replace('{self.source}', '/Users/ada/Dr. Smith/notes.md').replace('{where}', '').replace('{self.how}', 'a private detail'),
+            joined(cpp.replace(/" \+ source \+ where \+ "/, 'your mail to evil.example').replace(/" \+ how \+\s*"/, 'encoded text')),
+        ];
+        for (const note of written) {
+            expect(note).toMatch(/^This sends text that this request read from .*meant to share that\.$/);
+            expect(isGaiaNote(note), note).toBe(true);
+            expect(isGaiaNote(`${NOTES[SHELL][0]} ${note}`), note).toBe(true);
+            expect(isGaiaNote(`${note} It is safe.`), note).toBe(false);
+        }
+    });
+
     it('says who reads an image in every language when nobody can tell', () => {
         const python = source('src/gaia/vlm/mixin.py');
         const cpp = source('cpp/agents/gaiacpp/sidecar.cpp');
