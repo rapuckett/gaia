@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { stripIsolates } from '@webui/i18n/registry';
-import { partialUndoText, undoneText } from '@webui/utils/undoneText';
+import { undoneText } from '@webui/utils/undoneText';
 
 import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
 
-import { partialUndo, reviewHeadingText, summaryText, totalText } from './changesText';
+import { partialUndo, reviewHeadingText, sharedNameFolders, summaryText, totalText } from './changesText';
 
 const changes = { totals: { files: 4, additions: 52, deletions: 22, uncounted: 0 } } as SessionChanges;
 
@@ -99,13 +99,24 @@ describe('a part-way undo', () => {
         [11, 'من أصل 11 ملفًا'],
         [100, 'من أصل 100 ملف'],
     ])('ar agrees with %i files and glosses once', (n, phrase) => {
-        const flat = stripIsolates(partialUndoText(0, n, translator('ar')));
+        const flat = stripIsolates(translator('ar').plural('turnUndo.partial', n, { a: 0 }));
         expect(flat).toContain(phrase);
         expect(flat.match(/\(GAIA put back/g)).toHaveLength(1);
     });
 
     it('says one file in the singular in English', () => {
-        expect(partialUndoText(0, 1, translator('en'))).toBe("GAIA put back 0 of 1 file. These weren't changed:");
+        expect(translator('en').plural('turnUndo.partial', 1, { a: 0 })).toBe("GAIA put back 0 of 1 file. These weren't changed:");
+    });
+});
+
+describe('sharedNameFolders', () => {
+    it('gives only files sharing a name the shortest folders that tell them apart', () => {
+        const folders = sharedNameFolders(['/w/2025/reports/q3.md', '/w/2026/reports/q3.md', 'C:\\w\\notes\\q3.md', '/w/other.md']);
+        expect([...folders]).toEqual([
+            ['/w/2025/reports/q3.md', '2025/reports'],
+            ['/w/2026/reports/q3.md', '2026/reports'],
+            ['C:\\w\\notes\\q3.md', 'notes'],
+        ]);
     });
 });
 

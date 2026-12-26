@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 
-import { partialUndoText, undoneText } from '@webui/utils/undoneText';
+import { undoneText } from '@webui/utils/undoneText';
 import { groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
 import { isolate } from '@webui/i18n/registry';
 
@@ -177,7 +177,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
             ) : null}
             {message && phase !== 'conflict' ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
             <Presence show={!!partial} kind="height">
-                {partial ? <PartialNotice message={partialUndoText(partial.putBack, partial.total, t)} files={partial.notChanged} detail={partial.detail} testID="changes-undo" /> : null}
+                {partial ? <PartialNotice message={t.plural('turnUndo.partial', partial.total, { a: partial.putBack })} files={partial.notChanged} detail={partial.detail} testID="changes-undo" /> : null}
             </Presence>
             {reviewing ? <ChatChangesReview changes={changes} onClose={() => setReviewing(false)} /> : null}
         </Stack>

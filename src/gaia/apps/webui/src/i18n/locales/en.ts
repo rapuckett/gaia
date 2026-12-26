@@ -7347,7 +7347,6 @@ export const enMessages = {
     'mobileApp.changes.undo': 'Undo this turn',
     'mobileApp.changes.confirm.one': 'Put {n} file back the way it was before this turn?',
     'mobileApp.changes.confirm.other': 'Put {n} files back the way they were before this turn?',
-    'mobileApp.changes.confirmYes': 'Undo',
     'mobileApp.changes.cancel': 'Cancel',
     'mobileApp.changes.done': 'Undone: {parts}.',
     'mobileApp.changes.done.none': 'no files needed changing',

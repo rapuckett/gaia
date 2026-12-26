@@ -13,11 +13,14 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
-import { ThemeProvider, breakPath, useTheme } from '@/ui';
+import { ThemeProvider, UIProvider, breakPath, useTheme } from '@/ui';
 
 import { TurnChanges } from './TurnChanges';
 
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const t = translator('en');
 const turn: Turn = {
@@ -188,6 +191,65 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         expect(screen.queryByTestId('turn-changes-partial')).toBeNull();
         expect(screen.queryByText(/put back/i)).toBeNull();
         expect(listTurnChanges).toHaveBeenCalledTimes(2);
+    });
+});
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo this turn, asking first', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    const file = (path: string, change: 'edited' | 'created' | 'deleted') => ({ path, change, tool: null });
+    async function ask(files: Turn['files']) {
+        const client = createFakeClient({ turnChanges: { s1: [{ ...turn, files }] } });
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <UIProvider>
+                        <TurnChanges sessionId="s1" messageId={7} />
+                    </UIProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('turn-changes-undo'));
+        return client;
+    }
+
+    it('lists the files by what happens to them, five a group, and counts them on the button', async () => {
+        const edited = Array.from({ length: 7 }, (_, i) => file(`/w/e${i}.txt`, 'edited'));
+        const client = await ask([...edited, file('/w/gone.txt', 'deleted')]);
+        const group = within(screen.getByTestId('turn-changes-group-edited'));
+        group.getByText(t('turnUndo.group.edited'));
+        group.getByText(isolate('e4.txt', 'ltr'));
+        expect(group.queryByText(isolate('e5.txt', 'ltr'))).toBeNull();
+        group.getByText('+2 more');
+        within(screen.getByTestId('turn-changes-group-deleted')).getByText(isolate('gone.txt', 'ltr'));
+        expect(screen.queryByTestId('turn-changes-group-created')).toBeNull();
+        screen.getByRole('button', { name: 'Put back 8 files' });
+        expect(client.undone).toEqual([]);
+    });
+
+    it('opens the review from "+N more" and undoes nothing', async () => {
+        const client = await ask(Array.from({ length: 6 }, (_, i) => file(`/w/n${i}.txt`, 'created')));
+        await fireEvent.press(screen.getByTestId('turn-changes-more-created'));
+        await screen.findByText(t('mobileApp.changes.reviewTitle'));
+        expect(screen.queryByTestId('turn-changes-ask')).toBeNull();
+        expect(client.undone).toEqual([]);
+    });
+
+    it('tells two files of one name apart', async () => {
+        await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
+        screen.getByLabelText('2025/q3.md');
+        screen.getByLabelText('2026/q3.md');
+    });
+
+    it.each([
+        [1, 'إعادة ملف واحد'],
+        [2, 'إعادة ملفين'],
+        [3, 'إعادة 3 ملفات'],
+        [11, 'إعادة 11 ملفًا'],
+    ])('words the button for %i files in Arabic', async (n, phrase) => {
+        useLocaleStore.getState().setLocale('ar');
+        await ask(Array.from({ length: n }, (_, i) => file(`/w/a${i}.txt`, 'edited')));
+        expect(screen.getByTestId('turn-changes-confirm')).toHaveTextContent(new RegExp(phrase));
     });
 });
 

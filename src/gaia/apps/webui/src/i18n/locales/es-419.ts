@@ -7448,7 +7448,6 @@ const messages: Messages = {
     'mobileApp.changes.undo': 'Deshacer este turno',
     'mobileApp.changes.confirm.one': '¿Devolver {n} archivo a como estaba antes de este turno?',
     'mobileApp.changes.confirm.other': '¿Devolver {n} archivos a como estaban antes de este turno?',
-    'mobileApp.changes.confirmYes': 'Deshacer',
     'mobileApp.changes.cancel': 'Cancelar',
     'mobileApp.changes.done': 'Deshecho: {parts}.',
     'mobileApp.changes.done.none': 'ningún archivo necesitó cambios',

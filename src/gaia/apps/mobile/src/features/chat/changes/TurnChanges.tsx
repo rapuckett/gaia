@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 
-import { partialUndoText, undoneText } from '@webui/utils/undoneText';
+import { undoGroups, undoListHead } from '@webui/utils/undoGroups.core';
+import { undoneText } from '@webui/utils/undoneText';
 import { groupUntracked, untrackedChip, untrackedWarning } from '@webui/utils/untrackedWork';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
@@ -18,6 +19,7 @@ import { QuietNote } from '../QuietNote';
 
 import { ChangesReview } from './ChangesReview';
 import { ConflictNotice, PartialNotice } from './ConflictNotice';
+import { FileNames } from './FileNames';
 import { conflictFiles, conflictText, loadFailure, partialUndo, undoRefusalText, untrackedNotice, type PartialUndo } from './changesText';
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
@@ -64,6 +66,28 @@ function UntrackedList({ groups }: { groups: ReturnType<typeof groupUntracked> }
             ) : null}
         </Stack>
     );
+}
+
+/** What undoing does, file by file; "+N more" opens the review, which has them all. */
+function UndoGroups({ files, onMore }: { files: Turn['files']; onMore: () => void }) {
+    const t = useT();
+    const among = files.map((file) => file.path);
+    return undoGroups(files).map(({ change, heading, paths }) => {
+        const { shown, more } = undoListHead(paths);
+        return (
+            <Stack key={change} gap="xs" testID={`turn-changes-group-${change}`}>
+                <Text role="caption" weight="semibold" tone="secondary" dir="auto" accessibilityRole="header">
+                    {t(heading)}
+                </Text>
+                <FileNames paths={shown} among={among} />
+                {more > 0 ? (
+                    <Row>
+                        <Button size="sm" variant="ghost" label={t('turnUndo.more', { n: more })} onPress={onMore} testID={`turn-changes-more-${change}`} />
+                    </Row>
+                ) : null}
+            </Stack>
+        );
+    });
 }
 
 function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) {
@@ -142,17 +166,20 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                             />
                         ) : null}
                     </Row>
-                    {phase === 'confirm' ? (
-                        <Stack gap="sm">
-                            <Text role="caption" dir="auto">
-                                {t.plural('mobileApp.changes.confirm', count)}
-                            </Text>
-                            <Row gap="sm" wrap stack>
-                                <Button locked={pc} size="sm" variant="primary" label={t('mobileApp.changes.confirmYes')} onPress={() => void undo()} testID="turn-changes-confirm" />
-                                <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="turn-changes-cancel" />
-                            </Row>
-                        </Stack>
-                    ) : null}
+                    <Presence show={phase === 'confirm'} kind="height">
+                        {phase === 'confirm' ? (
+                            <Stack gap="sm" testID="turn-changes-ask">
+                                <Text role="caption" dir="auto">
+                                    {t.plural('mobileApp.changes.confirm', count)}
+                                </Text>
+                                <UndoGroups files={turn.files} onMore={() => { setPhase('idle'); setReviewing(true); }} />
+                                <Row gap="sm" wrap stack>
+                                    <Button locked={pc} size="sm" variant="danger" label={t.plural('turnUndo.putBack', count)} onPress={() => void undo()} testID="turn-changes-confirm" />
+                                    <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="turn-changes-cancel" />
+                                </Row>
+                            </Stack>
+                        ) : null}
+                    </Presence>
                 </Stack>
             ) : null}
             {turn.incomplete ? (
@@ -170,7 +197,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                 <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="turn-changes-message" />
             ) : null}
             <Presence show={!!partial} kind="height">
-                {partial ? <PartialNotice message={partialUndoText(partial.putBack, partial.total, t)} files={partial.notChanged} detail={partial.detail} testID="turn-changes" /> : null}
+                {partial ? <PartialNotice message={t.plural('turnUndo.partial', partial.total, { a: partial.putBack })} files={partial.notChanged} detail={partial.detail} testID="turn-changes" /> : null}
             </Presence>
             {reviewing ? <ChangesReview sessionId={sessionId} turn={turn} onClose={() => setReviewing(false)} /> : null}
         </Stack>

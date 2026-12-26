@@ -7341,7 +7341,6 @@ const messages: Messages = {
     'mobileApp.changes.undo': 'التراجع عن هذا الدور',
     'mobileApp.changes.confirm.one': 'إعادة الملف إلى ما كان عليه قبل هذا الدور؟',
     'mobileApp.changes.confirm.other': 'إعادة الملفات ({n}) إلى ما كانت عليه قبل هذا الدور؟',
-    'mobileApp.changes.confirmYes': 'تراجع',
     'mobileApp.changes.cancel': 'إلغاء',
     'mobileApp.changes.done': 'تم التراجع: {parts}.',
     'mobileApp.changes.done.none': 'لا توجد ملفات تحتاج إلى تغيير',

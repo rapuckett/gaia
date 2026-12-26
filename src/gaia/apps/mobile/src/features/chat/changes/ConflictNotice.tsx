@@ -3,13 +3,11 @@
 
 import { useState } from 'react';
 
-import { isolate } from '@webui/i18n/registry';
-import { visibleName } from '@webui/utils/calendarApproval.core';
-import { documentName } from '@webui/utils/documentPath.core';
-import { middleTruncate } from '@webui/utils/format';
 
 import { useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
+
+import { FileNames } from './FileNames';
 
 interface ConflictNoticeProps {
     message: string;
@@ -19,21 +17,6 @@ interface ConflictNoticeProps {
     onKeep: () => void;
     /** Prefixes the testIDs: `-message`, `-keep`, `-details-toggle`, `-details-text`. */
     testID: string;
-}
-
-function FileNames({ paths, testID }: { paths: string[]; testID: string }) {
-    return (
-        <Stack gap="xs" testID={testID}>
-            {paths.map((path) => {
-                const name = visibleName(documentName(path));
-                return (
-                    <Text key={path} role="caption" tone="muted" dir="ltr" numberOfLines={1} ellipsize="middle" accessibilityLabel={name}>
-                        {isolate(middleTruncate(name), 'ltr')}
-                    </Text>
-                );
-            })}
-        </Stack>
-    );
 }
 
 function PcText({ text, testID }: { text: string; testID: string }) {

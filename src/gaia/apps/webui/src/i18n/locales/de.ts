@@ -6946,7 +6946,6 @@ const messages: Messages = {
     'mobileApp.changes.undo': 'Diese Antwort rückgängig machen',
     'mobileApp.changes.confirm.one': '{n} Datei so zurücksetzen, wie sie vor dieser Antwort war?',
     'mobileApp.changes.confirm.other': '{n} Dateien so zurücksetzen, wie sie vor dieser Antwort waren?',
-    'mobileApp.changes.confirmYes': 'Rückgängig',
     'mobileApp.changes.cancel': 'Abbrechen',
     'mobileApp.changes.done': 'Rückgängig gemacht: {parts}.',
     'mobileApp.changes.done.none': 'keine Datei musste geändert werden',

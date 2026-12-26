@@ -7,25 +7,15 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
-import type { MessageKey } from '../i18n/registry';
 import type { TurnFileChange } from '../types/changes';
 import { baseName } from '../utils/undoneText';
+import { undoGroups, undoListHead } from '../utils/undoGroups.core';
 import { SplitName } from './SplitName';
-
-/** Files shown per group before "+N more". */
-export const UNDO_LIST_MAX = 5;
-
-const GROUPS: ReadonlyArray<{ change: TurnFileChange['change']; heading: MessageKey }> = [
-    { change: 'edited', heading: 'turnUndo.group.edited' },
-    { change: 'created', heading: 'turnUndo.group.created' },
-    { change: 'deleted', heading: 'turnUndo.group.deleted' },
-];
 
 /** File names, middle-cut with the extension kept; the full path is the tooltip and the accessible name. */
 export function UndoFileList({ paths, onMore }: { paths: readonly string[]; onMore: () => void }) {
     const t = useT();
-    const shown = paths.slice(0, UNDO_LIST_MAX);
-    const more = paths.length - shown.length;
+    const { shown, more } = undoListHead(paths);
     return (
         <ul className="undo-confirm-list">
             {shown.map((path) => (
@@ -81,15 +71,12 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
                     ) : (
                         <>
                             <p className="undo-confirm-question">{t.plural('mobileApp.changes.confirm', files.length)}</p>
-                            {GROUPS.map(({ change, heading }) => {
-                                const paths = files.filter((f) => f.change === change).map((f) => f.path);
-                                return paths.length === 0 ? null : (
-                                    <section key={change} className="undo-confirm-group">
-                                        <h4 className="undo-confirm-heading">{t(heading)}</h4>
-                                        <UndoFileList paths={paths} onMore={onReview} />
-                                    </section>
-                                );
-                            })}
+                            {undoGroups(files).map(({ change, heading, paths }) => (
+                                <section key={change} className="undo-confirm-group">
+                                    <h4 className="undo-confirm-heading">{t(heading)}</h4>
+                                    <UndoFileList paths={paths} onMore={onReview} />
+                                </section>
+                            ))}
                         </>
                     )}
                 </div>
