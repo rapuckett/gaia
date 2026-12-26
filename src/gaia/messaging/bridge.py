@@ -665,9 +665,10 @@ class AgentChannel:
         One whose question has not been sent yet is never asked.
         """
         with self._active_lock:
-            if self._current is not None:
-                self._current.stopped = True
-        self._write_line(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+            turn = self._current
+            if turn is not None:
+                turn.stopped = True
+        self._write_stop(turn)
 
     # ------------------------------------------------------------------
     # Internals
@@ -679,22 +680,33 @@ class AgentChannel:
             # Under the lock, so a stop either comes first or follows the question.
             if turn is not None and turn.stopped:
                 return False
-            proc = self._proc
-            if proc is None or proc.stdin is None:
-                raise AgentChannelError(
-                    "The agent is not running right now. Send a message and "
-                    "GAIA starts it again."
-                )
-            try:
-                proc.stdin.write(line + "\n")
-                proc.stdin.flush()
-            except (OSError, ValueError) as e:
-                log.warning("Could not write to the agent child: %s", e)
-                raise AgentChannelError(
-                    "The agent has stopped, so this did not reach it. Send your "
-                    "message again and GAIA starts it again."
-                ) from e
+            self._write_locked(line)
             return True
+
+    def _write_stop(self, turn: Optional[Turn]) -> None:
+        """Write a stop for *turn*, unless another one has taken its place."""
+        with self._write_lock:
+            # The next question needs this lock too, so it can't be what is stopped.
+            if self._current is turn:
+                self._write_locked(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+
+    def _write_locked(self, line: str) -> None:
+        """Write *line* to the child. The caller holds ``_write_lock``."""
+        proc = self._proc
+        if proc is None or proc.stdin is None:
+            raise AgentChannelError(
+                "The agent is not running right now. Send a message and "
+                "GAIA starts it again."
+            )
+        try:
+            proc.stdin.write(line + "\n")
+            proc.stdin.flush()
+        except (OSError, ValueError) as e:
+            log.warning("Could not write to the agent child: %s", e)
+            raise AgentChannelError(
+                "The agent has stopped, so this did not reach it. Send your "
+                "message again and GAIA starts it again."
+            ) from e
 
     def _write_loop(self) -> None:
         while not self._closing.is_set():
@@ -1109,7 +1121,7 @@ class AgentChannel:
                 return
             state.stops_repeated += 1
         try:
-            self._write_line(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+            self._write_stop(state.turn)
         except AgentChannelError as e:
             log.warning("Could not send the stop to the agent again: %s", e)
 

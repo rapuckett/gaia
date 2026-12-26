@@ -11,8 +11,8 @@ each app behaves the same:
 * a reminder speaks once; a summary always;
 * a trigger speaks only when its check's output changes;
 * an alert speaks only when the agent finds something worth the user's
-  attention, and never twice about the same thing. Images it left out are said
-  once more when they or the reason change.
+  attention, and never twice about the same thing. That it left images out it
+  says when the reason is new, else at most once a day.
 """
 
 from __future__ import annotations
@@ -198,8 +198,8 @@ def headline(answer: str) -> str:
 class AlertFilter:
     """Post an alert's answer only when it is news, and remember it.
 
-    An alert without news that left images out says so by itself, once for the same
-    images and reasons: it can't know what they would have shown.
+    An alert without news that left images out says so by itself: it can't know what
+    they would have shown. :func:`store.record_unread` decides how often.
 
     Holds only the automation's id, so a delivery queued for later can name
     it, and compares against what was stored when the answer arrives.
@@ -212,15 +212,17 @@ class AlertFilter:
         # GAIA's own sentences about images it left out are no news.
         own = getattr(answer, "answer", None)
         said = answer if own is None else own
-        unread = getattr(answer, "unread_key", "")
+        # All clear (""): the same news, should it come back, is news again.
         news = "" if is_silent(said) else headline(said)
-        recorded: Optional[bool] = False
-        untold = store.record_unread(self.automation_id, unread) if unread else False
-        if untold is not None and (news or not unread):
-            # All clear (""): the same news, should it come back, is news again.
-            # With images left out it is not known to be all clear.
-            recorded = store.record_news(self.automation_id, news)
-        if untold is None or recorded is None:
+        recorded = store.record_news(self.automation_id, news)
+        untold = recorded is not None and store.record_unread(
+            self.automation_id,
+            getattr(answer, "unread_key", ""),
+            getattr(answer, "unread_reasons", ()),
+            now=time.time(),
+            told=bool(news and recorded),
+        )
+        if recorded is None or untold is None:
             log.info("Alert %s was removed before it answered", self.automation_id)
             return None
         if news and recorded:

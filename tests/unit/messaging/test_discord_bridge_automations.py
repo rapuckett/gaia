@@ -175,8 +175,9 @@ def test_a_quiet_alert_says_once_which_images_it_left_out():
     assert not store.find(store.load(), alert.id).last_alert
 
     assert run() == []
-    (changed,) = run(file="/pics/b.png")
-    assert "`b.png`" in changed
+    assert run(file="/pics/b.png") == [], "once a day, whatever the names"
+    (changed,) = run(provider="AMD")
+    assert "to AMD only if" in changed
 
 
 def test_an_alert_with_news_names_the_images_under_it():

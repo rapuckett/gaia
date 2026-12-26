@@ -446,11 +446,6 @@ def in_gated_run() -> bool:
     return run is not None and run.in_force
 
 
-def in_persons_run() -> bool:
-    """Whether a person's message from a chat app is being answered here."""
-    return isinstance(_RUN_GATE.get(), PersonGate)
-
-
 def file_gate_open() -> bool:
     """Whether a gate narrower than the run's already covers this context."""
     return _GATE.get() is not None
@@ -497,6 +492,24 @@ def own_reading_gate() -> ImageGate:
     picked in Settings.
     """
     return ImageGate(standing=picked_in_settings, text_stays=True, rule=NOT_PICKED)
+
+
+def both_gates(
+    first: Optional[ImageGate], second: Optional[ImageGate]
+) -> Optional[ImageGate]:
+    """One gate that lets through what *first* and *second* both do; None is open.
+
+    An image it holds back is put down to *second*'s rule.
+    """
+    if first is None or second is None:
+        return first or second
+    gates = (first, second)
+    return ImageGate(
+        standing=lambda model: not any(g.withheld_from(model) for g in gates),
+        # pylint: disable-next=protected-access
+        text_stays=any(g._text_stays for g in gates),
+        rule=second.rule,
+    )
 
 
 def images_withheld_from(

@@ -76,7 +76,9 @@ class FileToolsMixin:
                         try:
                             note_read_before(self, [str(pdf_file)])
                             with (
-                                own_reading(self, self.rag, str(pdf_file)),
+                                own_reading(
+                                    self, self.rag, str(pdf_file), watching=True
+                                ),
                                 fast_thread_switching(),
                             ):
                                 result = self.rag.index_document(str(pdf_file))

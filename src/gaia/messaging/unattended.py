@@ -74,20 +74,24 @@ def why_not_run(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
 def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     """What a person hears once from an agent too old for ``library_files``.
 
-    None unless images leave this PC for a reader some library file may not go to.
-    *model* and *argv* are as for :func:`why_not_run`.
+    None while images stay on this PC, or when every library file may go to their
+    reader. What GAIA can't tell counts against that. *model* and *argv* are as for
+    :func:`why_not_run`.
     """
     from gaia.llm.inference_location import listed_as_local
     from gaia.llm.library_files import kept_from
     from gaia.ui.library_reading import saved_library_files
 
     library = saved_library_files()
-    if not library.get("files"):
+    if library.get("complete") is True and not library.get("files"):
         return None
-    reader, _off = _image_reader(model, argv) or (None, None)
+    found = _image_reader(model, argv)
+    if found is None:
+        return UPDATE_AGENT
+    reader, _off = found
     if reader is None or listed_as_local(reader):
         return None
-    return UPDATE_AGENT if kept_from(library, reader) else None
+    return None if kept_from(library, reader) == [] else UPDATE_AGENT
 
 
 def _image_reader(

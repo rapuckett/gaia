@@ -177,41 +177,77 @@ def _left_out(answer, *files, provider="Fireworks AI"):
     return images.added_to(answer)
 
 
-def test_a_quiet_alert_says_once_which_images_it_left_out():
+@pytest.fixture
+def door(monkeypatch):
+    """An alert's answer, *hours* after the first: what is posted of it."""
     _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+    start = time.time()
 
-    def keep(answer):
-        return runner.alert_filter(store.load()[0])(answer)
+    def answer(text, hours=0.0):
+        monkeypatch.setattr(runner.time, "time", lambda: start + hours * 3600)
+        return runner.alert_filter(store.load()[0])(text)
 
-    assert keep("A parcel is there.") == "A parcel is there."
+    return answer
 
+
+def test_a_quiet_alert_says_which_images_it_left_out(door):
     first = _left_out(runner.NOTHING, "a.png", "b.png")
-    said = keep(first)
+    said = door(first)
     assert said == first.unread_images["text"]
     assert said.unread_images == first.unread_images
-    assert store.load()[0].last_alert == "A parcel is there.", "it is no news"
+    assert store.load()[0].last_alert == "", "it is no news"
 
-    assert keep(_left_out(runner.NOTHING, "b.png", "a.png")) is None
-    assert keep(_left_out(runner.NOTHING, "a.png", "c.png")) is not None
-    other = _left_out(runner.NOTHING, "a.png", "c.png", provider="AMD")
-    assert keep(other) is not None
-    assert keep(other) is None
-    assert store.load()[0].last_alert == "A parcel is there."
+    assert door(_left_out(runner.NOTHING, "b.png", "a.png"), 6) is None
+    assert door(_left_out(runner.NOTHING, "b.png", "a.png"), 48) is None
 
 
-def test_an_alerts_news_comes_with_the_images_it_left_out():
-    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
-    keep = runner.alert_filter(store.load()[0])
+def test_other_file_names_are_told_once_a_day(door):
+    told = [
+        hour
+        for hour in range(0, 72, 6)
+        if door(_left_out(runner.NOTHING, f"img{hour}.png"), hour)
+    ]
+    assert told == [0, 24, 48]
 
+
+def test_a_new_provider_is_told_at_once_and_only_then(door):
+    fireworks = _left_out(runner.NOTHING, "a.png")
+    other = _left_out(runner.NOTHING, "a.png", provider="AMD")
+    assert door(fireworks)
+    assert door(other, 1)
+    assert door(fireworks, 2) is None and door(other, 3) is None
+
+
+def test_the_same_images_are_told_again_after_a_run_that_read_them(door):
+    left_out = _left_out(runner.NOTHING, "a.png")
+    assert door(left_out)
+    assert door(runner.NOTHING, 1) is None
+    assert door(left_out, 2) is None, "the daily limit holds"
+    assert door(left_out, 30)
+    assert door(left_out, 60) is None
+
+
+def test_news_that_comes_back_is_posted_after_a_quiet_run_without_images(door):
+    assert door("Server down") == "Server down"
+    assert door(_left_out(runner.NOTHING, "x.png"), 1)
+    assert door("Server down", 2) == "Server down"
+
+
+def test_an_alerts_news_comes_with_the_images_it_left_out(door):
     news = _left_out("A parcel is there.", "a.png")
-    assert keep(news) == news and "a.png" in news
+    assert door(news) == news and "a.png" in news
     assert store.load()[0].last_alert == "A parcel is there."
-    assert keep(_left_out(runner.NOTHING, "a.png")) is None, "said with the news"
-    assert keep(news) is None
+    assert door(news, 1) is None
+    assert door(_left_out(runner.NOTHING, "a.png"), 2) is None, "said with the news"
+    assert door(_left_out("Two parcels.", "b.png"), 3).startswith("Two parcels.")
 
-    changed = keep(_left_out("A parcel is there.", "b.png"))
-    assert changed.startswith("Images GAIA didn't read: b.png.")
-    assert keep(_left_out("Two parcels.", "b.png")).startswith("Two parcels.")
+
+def test_a_damaged_note_of_the_images_is_started_over(door, caplog):
+    item = store.load()[0]
+    item.last_unread = "not json"
+    store.save([item])
+    assert door(_left_out(runner.NOTHING, "a.png"))
+    assert "can't read which images it named" in caplog.text
 
 
 def test_nothing_is_said_of_images_when_the_alert_is_gone():

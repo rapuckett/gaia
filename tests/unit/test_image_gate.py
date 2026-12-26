@@ -27,6 +27,7 @@ from gaia.llm.image_gate import (
     JoinableGate,
     PersonGate,
     UnreadImage,
+    both_gates,
     current_gate,
     gates_held,
     hold_gates,
@@ -659,6 +660,21 @@ def test_a_persons_message_keeps_only_a_files_own_rule():
         (NOT_PICKED, "b.pdf"),
         (FILE_RULE, "c.pdf"),
     ]
+
+
+def test_both_gates_let_through_what_each_does():
+    fireworks = ImageGate(allowed_model=CLOUD)
+    either = ImageGate(standing=lambda _model: True, rule=MAYBE)
+    assert both_gates(None, None) is None
+    assert both_gates(fireworks, None) is fireworks
+    assert both_gates(None, fireworks) is fireworks
+    both = both_gates(fireworks, either)
+    assert both.withheld_from(CLOUD) is None
+    assert both.withheld_from(OTHER)
+    assert both.withheld_from(DEFAULT_MODEL_NAME) is None
+    assert both.rule == MAYBE
+    assert both.text_withheld_from(CLOUD) is None
+    assert both_gates(own_reading_gate(), either).text_withheld_from(CLOUD)
 
 
 def test_nothing_is_noted_outside_a_gated_run():

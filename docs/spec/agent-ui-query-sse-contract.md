@@ -963,10 +963,11 @@ sides in the same change.
 - `library_files` beside `gaia_query` is `/query`'s field of that name. The Discord
   and Slack bridges send it with every query. A library file's images then go only
   where its own rule lets them, with no question, and each one left out is named in
-  `images_unread` on a `status` before the terminal event. A picture added for no
-  reader in particular, and any image outside the library, goes to the agent's own
-  reader. The agent keeps the list until the next one, so work a query leaves
-  behind, such as a watched folder, follows it too.
+  `images_unread` on a `status` before the terminal event. An image outside the
+  library goes to the agent's own reader. The agent keeps the list until the next
+  one, so work a query leaves behind, such as a watched folder, follows it too. For
+  each file of a watched folder it also reads the library saved on this PC, and the
+  stricter of the two rules holds.
 - `"unattended": true` beside `gaia_query` says nobody can be asked during that
   query, as for an automation the Discord bridge runs. Every image then goes only
   to a model on this PC or the image model picked in Settings, which the agent

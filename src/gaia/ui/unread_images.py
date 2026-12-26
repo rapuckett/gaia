@@ -108,6 +108,8 @@ class RunText(str):
     answer: Optional[str] = None
     #: The same for the same reasons, providers and files, in any order.
     unread_key: str = ""
+    #: Each reason with its provider, without the files.
+    unread_reasons: Tuple[str, ...] = ()
 
     def notice_alone(self) -> "RunText":
         """The sentences about images, without the result."""
@@ -115,6 +117,7 @@ class RunText(str):
         said.unread_images = self.unread_images
         said.answer = ""
         said.unread_key = self.unread_key
+        said.unread_reasons = self.unread_reasons
         return said
 
 
@@ -313,6 +316,9 @@ class UnreadImages:
         said.unread_images = notice
         said.answer = result
         said.unread_key = self._key()
+        said.unread_reasons = tuple(
+            sorted(f"{kind}:{who or ''}" for kind, who in self._left_out())
+        )
         return said
 
     def added_to_error(self, error: Exception) -> Exception:

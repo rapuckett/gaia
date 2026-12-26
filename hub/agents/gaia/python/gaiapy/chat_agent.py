@@ -4870,6 +4870,13 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
         if self._should_watch_file(dest_path):
             self.reindex_file(dest_path)
 
+    @staticmethod
+    def read_library() -> Dict[str, Any]:
+        """Who may read each library file's images now, as saved on this PC."""
+        from gaia.ui.library_reading import saved_library_files
+
+        return saved_library_files()
+
     def reindex_file(self, file_path: str) -> None:
         """Reindex a file that was modified or created.
 
@@ -4909,7 +4916,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
             return
         try:
             note_read_before(self, [real_file_path])
-            with own_reading(self, self.rag, real_file_path):
+            with own_reading(self, self.rag, real_file_path, watching=True):
                 result = self.rag.reindex_document(real_file_path)
         except Exception:
             # Runs on the file watcher's thread; nothing above it can report this.

@@ -6,6 +6,7 @@ One GAIA starts by itself also says that nobody can be asked.
 """
 
 import json
+import threading
 from dataclasses import replace
 
 import pytest
@@ -200,6 +201,29 @@ def test_a_stop_the_agent_got_is_not_sent_again(started):
     assert _stops(proc) == 1
 
 
+def test_a_stop_for_a_turn_that_is_over_spares_the_next(started):
+    channel, proc, _seen = started
+    old, new = Turn(text="old"), Turn(text="new")
+    channel._current = new
+
+    channel._write_stop(old)
+    assert _stops(proc) == 0
+    channel._write_stop(new)
+    assert _stops(proc) == 1
+
+
+def test_a_stop_and_the_next_question_wait_for_each_other(started):
+    channel, proc, _seen = started
+    turn = Turn(text="old")
+    channel._current = turn
+    with channel._write_lock:
+        stop = threading.Thread(target=channel._write_stop, args=(turn,))
+        stop.start()
+        channel._current = Turn(text="new")
+    stop.join(5)
+    assert _stops(proc) == 0
+
+
 def test_an_agent_too_old_for_the_rule_ends_the_turn_with_the_reason(
     started, monkeypatch
 ):
@@ -362,6 +386,32 @@ def test_the_person_hears_nothing_when_every_file_may_go(reader, monkeypatch):
         lambda: {"complete": True, "files": files},
     )
     assert unattended.why_update("local-model", []) is None
+
+
+@pytest.mark.parametrize(
+    "library", [{"complete": False, "files": []}, {**KEPT_HERE, "complete": False}]
+)
+def test_the_person_hears_of_it_when_the_library_cant_be_told(
+    reader, monkeypatch, library
+):
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files", lambda: dict(library)
+    )
+    reader(CLOUD)
+    assert unattended.why_update("local-model", [])
+    reader("local-vision", local=True)
+    assert unattended.why_update("local-model", []) is None
+
+
+def test_the_person_hears_of_it_when_the_reader_cant_be_told(
+    reader, kept_here, monkeypatch
+):
+    reader("local-vision", local=True, chat="hybrid")
+    assert unattended.why_update("hybrid", [])
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files", lambda: dict(LIBRARY)
+    )
+    assert unattended.why_update("hybrid", []) is None
 
 
 def _answered(channel, proc, seen, sender, **ping):

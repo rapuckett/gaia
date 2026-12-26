@@ -206,14 +206,33 @@ def test_a_persons_query_keeps_a_library_picture_here_and_names_it(
     assert events[-1]["type"] == "final"
 
 
-def test_a_persons_query_reads_a_picture_added_for_no_reader_as_before(kept_here):
+@pytest.mark.parametrize("picked", [True, False])
+def test_a_picture_without_a_stored_reader_goes_to_the_one_in_settings(
+    monkeypatch, kept_here, picked
+):
+    monkeypatch.setattr(image_gate, "picked_in_settings", lambda _model: picked)
     path, library = kept_here
     library["files"][0]["image_reader"] = None
     agent = SimpleNamespace()
     run = stdio.ImageRuleRun(stdio.ImageRuleQuery("hi", library))
 
     with run.begin(agent):
-        assert gate_in_run(agent, path) is None
+        own = gate_in_run(agent, path)
+        assert (own.withheld_from(CLOUD) is None) is picked
+    assert own.rule == image_gate.NOT_PICKED
+
+
+def test_a_list_that_isnt_whole_keeps_a_picture_here_and_says_maybe(tmp_path):
+    photo = tmp_path / "photo.png"
+    photo.write_bytes(b"photo")
+    agent = SimpleNamespace()
+    library = {"complete": False, "files": []}
+    run = stdio.ImageRuleRun(stdio.ImageRuleQuery("hi", library))
+
+    with run.begin(agent):
+        own = gate_in_run(agent, str(photo))
+        assert own.withheld_from(CLOUD)
+    assert own.rule == image_gate.MAYBE
 
 
 def test_a_persons_query_names_a_document_it_kept_here(kept_here):

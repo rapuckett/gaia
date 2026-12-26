@@ -28,11 +28,12 @@ import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui.server as server
 from gaia.agents.registry import machine_embedding_model
 from gaia.agents.tools import rag_tools
-from gaia.llm import library_files
-from gaia.llm.image_gate import run_gate, unattended_gate
+from gaia.llm import image_gate, library_files
+from gaia.llm.image_gate import images_withheld_from, run_gate, unattended_gate
 from gaia.llm.library_files import LibraryFiles
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
+from gaia.ui import library_reading
 from gaia.ui.document_monitor import DocumentMonitor
 from gaia.ui.library_reading import ReaderNow, held_for_response
 from gaia.ui.sse_handler import SSEOutputHandler
@@ -814,6 +815,53 @@ def test_a_watched_folder_stops_being_read_when_the_run_is_stopped(tmp_path):
     assert saved == [set(read)]
 
 
+def test_a_watched_file_follows_the_rule_saved_since(tmp_path, monkeypatch):
+    path = tmp_path / "notes.pdf"
+    path.write_bytes(b"notes")
+    monkeypatch.setattr(image_gate, "picked_in_settings", lambda _model: True)
+
+    def told(reader):
+        sha256 = hashlib.sha256(b"notes").hexdigest()
+        entry = {"path": str(path), "image_reader": reader, "sha256": sha256}
+        return {"complete": True, "files": [entry]}
+
+    saved = {"now": told("fireworks")}
+    host = SimpleNamespace(read_library=lambda: saved["now"])
+
+    def withheld(**kwargs):
+        with rag_tools.own_reading(host, None, str(path), **kwargs):
+            return images_withheld_from(CLOUD_A)
+
+    rag_tools.note_library(host, told("fireworks"))
+    assert withheld(watching=True) is None
+    saved["now"] = told("this_pc")
+    assert withheld(watching=True)
+    assert withheld() is None, "a chat's own reading goes by what it was told"
+    saved["now"] = {"complete": False, "files": []}
+    assert withheld(watching=True)
+    rag_tools.note_library(host, told("this_pc"))
+    saved["now"] = {"complete": True, "files": []}
+    assert withheld(watching=True), "the list it was told still holds"
+
+
+def test_the_agents_watch_reads_the_saved_library(agent, sent, monkeypatch):
+    path = pdf(agent.work / "notes.pdf", text="Fresh")
+    asked = []
+
+    def saved():
+        asked.append(True)
+        return {"complete": False, "files": []}
+
+    monkeypatch.setattr(library_reading, "saved_library_files", saved)
+    rag_tools.note_library(agent, {"complete": True, "files": []})
+
+    agent.reindex_file(str(path))
+
+    assert asked
+    assert any("Fresh" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
 def test_a_library_scan_attached_to_a_chat_is_not_sent(sent, tmp_path):
     path = str(pdf(tmp_path / "scan.pdf", text=""))
     index = rag(tmp_path)
@@ -1410,8 +1458,6 @@ def test_a_file_outside_the_library_is_read_as_before(client, agent, sent, monke
 
 
 def test_a_long_library_is_cut_and_says_so(client, sent, tmp_path, monkeypatch):
-    from gaia.ui import library_reading
-
     rows = [
         add_from_library(client, pdf(tmp_path / f"{n}.pdf", text=n), image_reader="amd")
         for n in ("one", "two", "three")
@@ -1454,7 +1500,6 @@ def test_the_agent_is_told_what_the_library_would_allow(client, sent, tmp_path):
 
 
 def test_the_saved_library_is_read_without_the_app(monkeypatch, tmp_path):
-    from gaia.ui import library_reading
     from gaia.ui.database import ChatDatabase, default_db_path
 
     monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
@@ -1474,7 +1519,6 @@ def test_the_saved_library_is_read_without_the_app(monkeypatch, tmp_path):
 
 
 def test_a_saved_library_that_cannot_be_read_is_not_complete(monkeypatch, tmp_path):
-    from gaia.ui import library_reading
     from gaia.ui.database import default_db_path
 
     monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))

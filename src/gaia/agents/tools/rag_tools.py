@@ -41,6 +41,7 @@ from gaia.agents.tools.path_access import (
 )
 from gaia.agents.tools.workspace_paths import _resolve_target, _workspace_default
 from gaia.llm.image_gate import (
+    both_gates,
     current_gate,
     file_gate_open,
     image_gate,
@@ -376,7 +377,9 @@ def _index_within_budget(
     return job.result, job
 
 
-def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
+def own_reading(
+    host: Any, rag: Any, path: str, *, watching: bool = False
+) -> ContextManager[None]:
     """Hold this over indexing *path*: who gets its images with nobody asked.
 
     A question the person who started the turn gets decides where there is one,
@@ -384,6 +387,9 @@ def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
     beside the rule of a run nobody is asked about. A file GAIA read before is its
     own re-read: images go to a reader on this PC or the image model picked in
     Settings. A file read for the first time is one the person asked for.
+
+    *watching* is for a file of a watched folder, read long after the PC app spoke:
+    what *host*'s ``read_library`` says of the library now holds as well.
     """
     if file_gate_open():
         return nullcontext()
@@ -394,6 +400,9 @@ def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
         if isinstance(library, LibraryFiles)
         else None
     )
+    read_library = getattr(host, "read_library", None)
+    if watching and isinstance(library, LibraryFiles) and callable(read_library):
+        gate = both_gates(gate, LibraryFiles(read_library()).gate_for(path))
     if gate is None and _read_already(host, rag, path):
         gate = own_reading_gate()
     return nullcontext() if gate is None else image_gate(gate)
