@@ -236,7 +236,9 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                         <Presence show kind="height"><Notice tone="warning" role="note" message={t('gpu.maxWarn', { cpu: gb(cpuLeft), os })} /></Presence>
                     ) : null}
                     <Text role="caption" tone="muted">{`${t('gpu.reserve', { gb: gb(status.reserve_gb ?? 16), os })} ${t('gpu.needs')}`}</Text>
-                    {status.method !== 'apply' && status.method_reason ? <Ltr>{status.method_reason}</Ltr> : null}
+                    {status.method !== 'apply' && status.method_reason ? (
+                        status.os === 'windows' && status.method === 'guided' ? <Text>{t('gpu.reason.windows')}</Text> : <Ltr>{status.method_reason}</Ltr>
+                    ) : null}
                 </Stack>
             ) : null}
             {!restartPending && presets.length === 0 ? <Text tone="secondary">{t('gpu.noPresets')}</Text> : null}

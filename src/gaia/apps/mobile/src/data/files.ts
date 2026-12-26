@@ -115,7 +115,7 @@ export function useAddPcPath() {
         mutationFn: async ({ path: typed, readChatId, chatId, onFolder, recursive = false }) => {
             const api = requireClient(client);
             const path = cleanPastedPath(typed);
-            const options = { batch: {}, ...(chatId ? { forChat: chatId } : {}) };
+            const options = { batch: { subfolders: recursive }, ...(chatId ? { forChat: chatId } : {}) };
             let document: DocumentResponse;
             try {
                 document = await api.uploadDocumentByPath(path, readChatId, options);

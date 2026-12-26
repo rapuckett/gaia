@@ -1,8 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+
+import { notifyManager } from '@tanstack/react-query';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
@@ -105,6 +107,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const action = useActionError(startError(t, initial?.error));
     const [note, setNote] = useState<string | null>(initial?.note ? t(initial.note.key, initial.note.params) : null);
     const attachDocument = useAttachDocument();
+    const [attaching, setAttaching] = useState<ReadonlySet<string>>(new Set());
+    const attachingRef = useRef(new Set<string>());
     const nextIds = useNextChatDocs((s) => s.ids);
     const addNext = useNextChatDocs((s) => s.add);
     // The open chat when documents go there, else null: the next new chat.
@@ -146,11 +150,24 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
             setNote(t('docs.willAttach', { name: nameOf(id) }));
             return;
         }
-        attachDocument.mutate(
-            { sessionId: targetChat.id, docId: id },
-            {
-                onSuccess: () => setNote(t('docs.attached', { name: isolateUnit(nameOf(id)), chat: targetChat.name })),
-                onError: (e) => action.report(plainOr(t, 'docs.attachFailed', { name: nameOf(id), chat: targetChat.name }, e)),
+        const key = attachKey(targetChat.id, id);
+        if (attachingRef.current.has(key)) return;
+        attachingRef.current.add(key);
+        setAttaching((cur) => new Set(cur).add(key));
+        const done = () => {
+            attachingRef.current.delete(key);
+            setAttaching((cur) => new Set([...cur].filter((x) => x !== key)));
+        };
+        // `mutateAsync`: `mutate` callbacks run only for the last of several taps.
+        attachDocument.mutateAsync({ sessionId: targetChat.id, docId: id }).then(
+            () => {
+                // Queued behind the list's own update, so the button doesn't turn back before the row moves.
+                notifyManager.schedule(done);
+                setNote(t('docs.attached', { name: isolateUnit(nameOf(id)), chat: targetChat.name }));
+            },
+            (e: Error) => {
+                done();
+                action.report(plainOr(t, 'docs.attachFailed', { name: nameOf(id), chat: targetChat.name }, e));
             },
         );
     };
@@ -280,7 +297,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         inNextChat={nextIds.includes(item.id)}
                         hasChat={!!targetChat}
                         // Until the chat loads it can't say which documents it holds, so nothing is offered that could be a duplicate.
-                        attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
+                        attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach, busy: !!targetChat && attaching.has(attachKey(targetChat.id, item.id)) }}
                         onPreview={chat && onPreview ? (docId, name) => onPreview(chat.id, docId, name) : undefined}
                         onCancel={onCancel}
                         onRetry={onRetry}
@@ -291,6 +308,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
         </Screen>
     );
 }
+
+const attachKey = (chatId: string, docId: string) => `${chatId}\n${docId}`;
 
 interface DocSection {
     key: string;

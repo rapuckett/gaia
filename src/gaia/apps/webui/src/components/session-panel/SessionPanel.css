@@ -314,6 +314,7 @@
 }
 
 .sp-error { color: var(--danger); }
+.sp-error.is-fixable { color: var(--accent-yellow); }
 .sp-ok { color: var(--accent-green); }
 
 .sp-warn-text {

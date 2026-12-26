@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from gaia.agents.base import file_snapshots as fs
-from gaia.ui import artifacts, session_environment
+from gaia.ui import artifacts, chat_folders, session_environment
 from gaia.ui.routers import artifacts as artifacts_router
 from gaia.ui.server import create_app
 from gaia.ui.turn_summary import TurnLedger
@@ -437,7 +437,7 @@ def test_a_document_in_a_credentials_folder_is_refused(
     vault = home / "vault"
     vault.mkdir()
     monkeypatch.setattr(
-        artifacts,
+        chat_folders,
         "protected_directory_of",
         lambda path: str(vault) if str(vault) in path else None,
     )

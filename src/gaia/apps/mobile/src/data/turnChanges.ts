@@ -41,8 +41,8 @@ export function useUndoTurn(sessionId: string) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useCallback(
-        async (turnId: string, force: boolean): Promise<UndoResult> => {
-            const result = await requireClient(client).undoTurn(sessionId, turnId, force);
+        async (turnId: string): Promise<UndoResult> => {
+            const result = await requireClient(client).undoTurn(sessionId, turnId);
             await queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) });
             return result;
         },

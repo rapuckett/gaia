@@ -62,8 +62,8 @@ export function useChangesActions(sessionId: string) {
             queryClient.invalidateQueries({ queryKey: sessionChangesKeys.git(sessionId) }),
             queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) }),
         ]);
-    const undoAll = useMutation<UndoAllResult, Error, boolean>({
-        mutationFn: (force) => requireClient(client).undoAllChanges(sessionId, force),
+    const undoAll = useMutation<UndoAllResult, Error, void>({
+        mutationFn: () => requireClient(client).undoAllChanges(sessionId),
         onSuccess: refresh,
     });
     const commit = useMutation<{ files: string[]; commit: string }, Error, { root: string; message: string }>({

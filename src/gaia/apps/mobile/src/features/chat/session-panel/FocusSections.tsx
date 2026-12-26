@@ -113,10 +113,10 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
     const router = useRouter();
     const update = useUpdateScheduleStatus();
     const run = useRunSchedule();
+    const [toggleError, setToggleError] = useState<unknown>(null);
     const [now] = useState(() => new Date());
     if (schedules.length === 0) return null;
-    const busy = update.isPending || run.isPending;
-    const failure = update.error ? { key: 'schedules.updateFailed' as const, error: update.error } : run.error ? { key: 'schedules.runNowFailed' as const, error: run.error } : null;
+    const failure = toggleError ? { key: 'schedules.updateFailed' as const, error: toggleError } : run.error ? { key: 'schedules.runNowFailed' as const, error: run.error } : null;
     return (
         <PanelSection id="schedule" title={t('sched.title')}>
             <Stack gap="md">
@@ -124,6 +124,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                     {schedules.map((schedule) => {
                         const paused = schedule.status === 'paused';
                         const running = schedule.running === true;
+                        const starting = run.isPending && run.variables === schedule.name;
                         const when = describeSchedule(schedule.description_parts, t) ?? schedule.description;
                         const next = t.compose((say, code) =>
                             paused ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, dateLocale(translator(code))),
@@ -142,10 +143,11 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                         size="sm"
                                         variant="ghost"
                                         label={paused ? t('schedules.card.resume') : t('schedules.card.pause')}
-                                        disabled={busy}
+                                        disabled={run.isPending}
                                         onPress={() => {
                                             run.reset();
-                                            update.mutate({ name: schedule.name, status: paused ? 'active' : 'paused' });
+                                            setToggleError(null);
+                                            update.mutateAsync({ name: schedule.name, status: paused ? 'active' : 'paused' }).catch(setToggleError);
                                         }}
                                     />
                                     <IconButton
@@ -153,10 +155,10 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                         size="sm"
                                         variant="ghost"
                                         label={t('schedules.card.runNow')}
-                                        busy={running}
-                                        disabled={busy || running}
+                                        busy={running || starting}
+                                        disabled={run.isPending || running}
                                         onPress={() => {
-                                            update.reset();
+                                            setToggleError(null);
                                             run.mutate(schedule.name);
                                         }}
                                     />
