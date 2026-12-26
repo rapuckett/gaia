@@ -16563,6 +16563,28 @@ for (const [locale, frame] of [['en', 'web'], ['ar', 'web'], ['en', 'mac'], ['ar
     });
 }
 
+for (const locale of ['en', 'ar']) {
+    test(`the browser pane's handle widens it, dragged or with End (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => withBrowserPane(p, 1, 400), 'dark');
+        const pane = page.locator('.browser-pane');
+        const handle = pane.locator('.bp-resize');
+        const width = async () => Math.round((await pane.boundingBox())!.width);
+        await expect.poll(width).toBe(400);
+        const grip = (await handle.boundingBox())!;
+        const x = grip.x + grip.width / 2;
+        const y = grip.y + grip.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        // Toward the chat.
+        await page.mouse.move(x + (locale === 'ar' ? 100 : -100), y, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(width).toBe(500);
+        await handle.press('End');
+        const sidebar = Math.round((await page.locator('.sb').boundingBox())!.width);
+        await expect.poll(width).toBe(1400 - sidebar - 560);
+    });
+}
+
 const SHELL_ANSWER = {
     messages: [MESSAGES.messages[0], {
         ...MESSAGES.messages[1],
