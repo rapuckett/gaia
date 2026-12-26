@@ -12,6 +12,7 @@ import { IconButton } from '../controls/IconButton';
 import { X } from '../icons';
 import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { Row } from '../layout/layout';
+import { SCROLL_FADE_WIDTH } from '../layout/ScrollFade';
 import { EasedFade } from '../layout/VScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -19,6 +20,7 @@ import { motion } from '../tokens/generated';
 import { sheetMaxWidth } from '../tokens/space';
 import { a11yVisibility } from '../theme/a11y';
 import { openWindow } from './covers';
+import { revealOffset, SheetScrollContext, type SheetScrollHandle } from './sheetScroll';
 import { sheetStore, type SheetEntry } from './sheetStore';
 
 export const WIDE_BREAKPOINT = 600;
@@ -28,18 +30,8 @@ const DISMISS_VELOCITY = 900;
 const MIN_BODY_SHARE = 1 / 3;
 
 const SheetScopeContext = createContext<string | undefined>(undefined);
-/** What a sheet's content can scroll into view: a measured child, its top edge brought to the top of the sheet's body. */
-export interface SheetScrollHandle {
-    scrollTo(target: ComponentRef<typeof View> | null): void;
-}
 
-export const SheetScrollContext = createContext<SheetScrollHandle | null>(null);
-
-/** The scroll handle of the sheet this content is shown in; null outside a sheet. */
-export function useSheetScroll(): SheetScrollHandle | null {
-    return useContext(SheetScrollContext);
-}
-
+export { SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './sheetScroll';
 const ParentSheetContext = createContext<string | undefined>(undefined);
 
 /** The sheet whose content renders here, if any. */
@@ -121,7 +113,7 @@ function useBodyEdges() {
 function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: boolean; shaded: boolean }) {
     const t = useT();
     const { colors, radius, space, shadows } = useTheme();
-    const { width, height } = useWindowDimensions();
+    const { width, height, fontScale } = useWindowDimensions();
     const appTag = useHeaderTag();
     const tag = appTag && entry.tagged !== false;
     const insets = useSafeAreaInsets();
@@ -161,8 +153,23 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     () => undefined,
                 );
             },
+            reveal(target) {
+                const inner = content.current;
+                if (!target || !inner) return;
+                target.measureLayout(
+                    inner,
+                    (_x, y, _w, h) => {
+                        const top = y + (titleScrolls ? (titleHeight ?? 0) : 0);
+                        // Clear of the fade at the body's end, which grows with the text.
+                        const fade = Math.min(SCROLL_FADE_WIDTH * Math.max(1, fontScale), edges.current.view / 4);
+                        const to = revealOffset(top, top + h + fade, edges.current.offset, edges.current.view);
+                        if (to !== null) scrollRef.current?.scrollTo({ y: to, animated: !reduced });
+                    },
+                    () => undefined,
+                );
+            },
         }),
-        [reduced, titleScrolls, titleHeight],
+        [reduced, titleScrolls, titleHeight, fontScale, edges],
     );
     const progress = useSharedValue(0);
     const drag = useSharedValue(0);
