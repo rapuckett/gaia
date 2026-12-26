@@ -16,8 +16,13 @@ import { QuietNote } from './QuietNote';
 import { UndoConfirmDialog, UndoFileList } from './UndoConfirmDialog';
 import './TurnChanges.css';
 
-/** Raw text with a line-break point after each path separator, and nowhere else. */
-export const breakAtSeparators = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+/** Raw text that may break after a path separator or at a space, and nowhere else (not at a hyphen). */
+export const breakAtSeparators = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => (
+    <Fragment key={i}>
+        {i > 0 && <wbr />}
+        {part.split(/(\s+)/).map((word, j) => (/^\s*$/.test(word) ? word : <span key={j} className="turn-changes-nobreak">{word}</span>))}
+    </Fragment>
+));
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 

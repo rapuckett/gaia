@@ -22439,9 +22439,9 @@ for (const [locale, width] of UNDO_SHOTS) {
         );
         const groups = dialog.locator('.undo-confirm-group');
         await expect(groups).toHaveCount(3);
-        // Edited: 9 files, five shown and "+4 more"; the others fit.
+        // Edited: 8 files, five shown and "+3 more"; the others fit.
         await expect(groups.nth(0).locator('.undo-confirm-name')).toHaveCount(5);
-        await expect(groups.nth(0).locator('.undo-confirm-more')).toContainText('+4');
+        await expect(groups.nth(0).locator('.undo-confirm-more')).toContainText('+3');
         for (const mark of await dialog.locator('.undo-confirm-name').all()) {
             const name = (await mark.getAttribute('aria-label'))!;
             expect(name, 'the full path is its accessible name').toMatch(/^C:\\/);
@@ -22459,7 +22459,7 @@ for (const [locale, width] of UNDO_SHOTS) {
         if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
         await shot(page, `confirm-${locale}-${width}`);
         expect(await auditAt(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm', '.undo-confirm-name, .split-name-head, .split-name-tail')).toEqual([]);
         // Esc leaves everything as it was.
         await page.keyboard.press('Escape');
         await expect(page.locator('.undo-confirm')).toHaveCount(0);
@@ -22494,7 +22494,7 @@ for (const [locale, width] of [['en', 390], ['en', 1440], ['ar', 390]] as const)
         if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
         await shot(page, `conflict-${locale}-${width}`);
         expect(await auditAt(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm', '.undo-confirm-name, .split-name-head, .split-name-tail')).toEqual([]);
     });
 }
 

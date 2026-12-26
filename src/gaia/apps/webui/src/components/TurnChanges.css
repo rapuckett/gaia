@@ -152,6 +152,10 @@
     overflow-x: auto;
 }
 
+.turn-changes-nobreak {
+    white-space: nowrap;
+}
+
 .turn-changes-details > .turn-changes-btn {
     margin-top: 6px;
 }
@@ -255,8 +259,20 @@
     min-width: 0;
 }
 
+.undo-confirm-name:not(.split-name) {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+:root[dir="rtl"] .undo-confirm-name:not(.split-name) {
+    text-align: right;
+}
+
 .undo-confirm-name {
-    display: flex;
     min-width: 0;
     max-width: 100%;
 }
