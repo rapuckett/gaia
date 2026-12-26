@@ -29,7 +29,7 @@ describeNative('a consent sheet on a small phone with large text', () => {
         await act(async () => Dimensions.set({ window, screen: device }));
     });
 
-    it.each(['consent-images', 'consent-images-unknown-files'] as const)('%s puts Continue after the whole explanation', async (scene) => {
+    it.each(['consent-images', 'consent-images-unknown-files'] as const)('%s puts the yes after the whole explanation', async (scene) => {
         const ask = MODEL_SCENES[scene].consent!;
         await render(
             <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 568 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
