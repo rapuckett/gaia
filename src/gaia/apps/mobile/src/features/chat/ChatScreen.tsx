@@ -441,7 +441,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             }
         >
             {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
-            <DemoIntro room={free} onHeight={(height) => spaceIs('intro', height)} />
+            <DemoIntro onHeight={(height) => spaceIs('intro', height)} />
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {

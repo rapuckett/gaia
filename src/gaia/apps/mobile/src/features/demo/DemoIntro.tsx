@@ -8,31 +8,14 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useT } from '@/i18n/useT';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { inDemo, useDemoStore, useInDemo } from '@/state/demo';
-import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme, VScrollFade } from '@/ui';
+import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme } from '@/ui';
 import { X } from '@/ui/icons';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { LeaveDemoSheet } from './DemoPill';
 import { useLeaveDemo } from './useLeaveDemo';
 
-/** The most of the window the note takes until the chat has measured its room. */
-const FIRST_MAX_FRACTION = 0.25;
-/** About two lines and the buttons' height: less than half a small room when it must be, so there is something to read and scroll. */
-const LEAST_HEIGHT = 96;
-
-/** The note's height limit in a chat with `room` points above its message box: half, so the chat shows too. */
-export const introMax = (room: number) => Math.max(0, Math.floor(Math.max(room / 2, Math.min(room - 1, LEAST_HEIGHT))));
-
-/** The note's tint as it shows on the page, for the fades: a see-through color would darken nothing under them. */
-function onPage(tint: string, page: string): string {
-    const [r = 0, g = 0, b = 0, alpha = 1] = (tint.match(/[\d.]+/g) ?? []).map(Number);
-    const under = [1, 3, 5].map((at) => parseInt(page.slice(at, at + 2), 16));
-    return `rgb(${[r, g, b].map((c, i) => Math.round(c * alpha + under[i]! * (1 - alpha))).join(', ')})`;
-}
-
 interface DemoIntroProps {
-    /** Points between the chat's header and its message box, which the note and the transcript share. */
-    room?: number;
     /** Told the note's height, 0 once it is gone. */
     onHeight?(height: number): void;
 }
@@ -46,7 +29,7 @@ const markSeen = () => {
     if (inDemo()) useDemoStore.setState({ introSeen: true });
 };
 
-function Intro({ room, onHeight }: DemoIntroProps) {
+function Intro({ onHeight }: DemoIntroProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     const { reduced, duration, easing } = useMotion();
@@ -56,9 +39,6 @@ function Intro({ room, onHeight }: DemoIntroProps) {
     const seen = useDemoStore((s) => s.introSeen);
     const leave = useLeaveDemo();
     const [confirming, setConfirming] = useState(false);
-    const max = room === undefined ? Math.round(height * FIRST_MAX_FRACTION) : introMax(room);
-    // The card's borders and the gap under it.
-    const textMax = Math.max(0, max - space.sm - 2);
     useEffect(() => {
         if (seen) onHeight?.(0);
     }, [seen, onHeight]);
@@ -88,25 +68,24 @@ function Intro({ room, onHeight }: DemoIntroProps) {
                         style={{ flexShrink: 0, paddingHorizontal: space.lg, paddingBottom: space.sm }}
                     >
                         <View testID="demo-intro" style={{ flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.accentDim2, borderWidth: 1, borderColor: colors.borderLight, borderRadius: radius.md, paddingStart: space.md }}>
-                            <VScrollFade maxHeight={textMax} background={onPage(colors.accentDim2, colors.bgPrimary)} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 }} keyboardShouldPersistTaps="handled" testID="demo-intro-text">
-                                <View style={{ paddingTop: short ? 0 : space.sm }}>
-                                    <Row wrap>
-                                        {/* A short window's one line sits beside the link; a narrow one's two need the space themselves. */}
-                                        <View style={{ maxWidth: '100%', marginEnd: space.md, paddingVertical: short ? space.sm : 0 }}>
-                                            <Text role="label" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE}>
-                                                {t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}
+                            {/* Never clipped or scrolled, so the whole sentence shows; the words' 2x cap is what bounds the box. */}
+                            <View testID="demo-intro-text" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingTop: short ? 0 : space.sm }}>
+                                <Row wrap>
+                                    {/* A short window's one line sits beside the link; a narrow one's two need the space themselves. */}
+                                    <View style={{ maxWidth: '100%', marginEnd: space.md, paddingVertical: short ? space.sm : 0 }}>
+                                        <Text role="label" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE}>
+                                            {t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}
+                                        </Text>
+                                    </View>
+                                    <View style={{ maxWidth: '100%' }}>
+                                        <Pressable onPress={() => (useDemoStore.getState().changed ? setConfirming(true) : leave(true))} testID="demo-intro-pair">
+                                            <Text role="label" weight="semibold" tone="accent" maxScale={TITLE_MAX_FONT_SCALE}>
+                                                {t('mobileApp.demo.pair')}
                                             </Text>
-                                        </View>
-                                        <View style={{ maxWidth: '100%' }}>
-                                            <Pressable onPress={() => (useDemoStore.getState().changed ? setConfirming(true) : leave(true))} testID="demo-intro-pair">
-                                                <Text role="label" weight="semibold" tone="accent" maxScale={TITLE_MAX_FONT_SCALE}>
-                                                    {t('mobileApp.demo.pair')}
-                                                </Text>
-                                            </Pressable>
-                                        </View>
-                                    </Row>
-                                </View>
-                            </VScrollFade>
+                                        </Pressable>
+                                    </View>
+                                </Row>
+                            </View>
                             <IconButton icon={X} size="sm" label={t('banner.dismiss')} onPress={close} testID="demo-intro-close" />
                         </View>
                     </View>
