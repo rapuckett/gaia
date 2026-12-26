@@ -19,7 +19,17 @@ import gaia.llm.image_gate as gate_mod
 import gaia.llm.lemonade_client as lemonade_client
 from gaia.agents.base.call_risk import IMAGE_READER_ARG, NEEDS_PERSON_ARG
 from gaia.config import GaiaConfig
-from gaia.llm.image_gate import ImageGate, image_gate, images_withheld_from
+from gaia.llm.image_gate import (
+    ImageGate,
+    JoinableGate,
+    current_gate,
+    image_gate,
+    images_withheld_from,
+    own_reading_gate,
+    run_gate,
+    text_withheld_from,
+    unattended_gate,
+)
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeClientError
 from gaia.llm.vlm_client import ImageNotAllowedError, VLMClient
 from gaia.ui.sse_handler import SSEOutputHandler
@@ -384,3 +394,72 @@ def test_a_changed_chat_model_ends_a_yes():
     assert gate.withheld_from(CLOUD) is None
     chat[0] = "b"
     assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+# ── Over a whole run ───────────────────────────────────────────────────────
+
+
+def _pick(model):
+    GaiaConfig.config_path().write_text(
+        json.dumps({"vision_model": model}), encoding="utf-8"
+    )
+
+
+def test_an_unattended_run_sends_images_only_to_the_picked_model():
+    with run_gate(unattended_gate()):
+        assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+        _pick(CLOUD)
+        assert images_withheld_from(CLOUD) is None
+        assert images_withheld_from(OTHER) == "the AMD LLM Gateway"
+
+
+def test_an_unattended_run_never_asks():
+    gate = unattended_gate()
+    why = gate.ask(CLOUD, lambda _who: pytest.fail("asked with nobody there"))
+    assert why.startswith("Nobody allowed sending images to Fireworks AI")
+
+
+def test_a_stopped_unattended_run_sends_no_more():
+    _pick(CLOUD)
+    stop = threading.Event()
+    with run_gate(unattended_gate(stop.is_set)):
+        assert images_withheld_from(CLOUD) is None
+        stop.set()
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_files_own_gate_cannot_widen_the_runs():
+    """A library file added for a cloud reader is still not sent in such a run."""
+    with run_gate(unattended_gate()), image_gate(ImageGate(allowed_model=CLOUD)):
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_files_own_gate_still_keeps_its_text_here_in_a_run():
+    with run_gate(unattended_gate()):
+        assert text_withheld_from(CLOUD) is None
+        with image_gate(own_reading_gate()):
+            assert text_withheld_from(CLOUD) == "Fireworks AI"
+            assert text_withheld_from(DEFAULT_MODEL_NAME) is None
+
+
+def test_a_turn_from_the_pc_is_ungated_until_a_phone_joins():
+    gate = JoinableGate(ended=lambda: False)
+    with run_gate(gate):
+        assert current_gate() is None and images_withheld_from(CLOUD) is None
+        with image_gate(ImageGate(allowed_model=CLOUD)):
+            gate.join(lambda _model: False)
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+        assert current_gate() is gate
+        assert gate.ask(CLOUD, lambda _who: True) is None
+        assert images_withheld_from(CLOUD) is None
+        gate.end()
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_the_joining_phones_own_yes_counts():
+    gate = JoinableGate(ended=lambda: False)
+    gate.join(lambda model: model == CLOUD)
+    with run_gate(gate):
+        assert images_withheld_from(CLOUD) is None
+        assert images_withheld_from(OTHER) == "the AMD LLM Gateway"

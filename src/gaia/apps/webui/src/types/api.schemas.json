@@ -6807,6 +6807,22 @@
   },
   "FollowUpRequest": {
     "properties": {
+      "images_allowed": {
+        "anyOf": [
+          {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Allowed"
+      },
       "session_id": {
         "title": "Session Id",
         "type": "string"

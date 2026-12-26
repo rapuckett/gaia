@@ -35,6 +35,8 @@ function phone(active: object, chat: object = { inference_remote: false }) {
         send: async (text = 'hi') => {
             for await (const event of client.sendMessage('c', text)) void event;
         },
+        join: (text = 'hi') => client.sendFollowUp('c', text),
+        joined: () => calls.filter((c) => c.url.endsWith('/api/chat/followup')).map((c) => JSON.parse(c.body as string) as Record<string, unknown>),
         bodies: () => calls.filter((c) => c.url.endsWith('/api/chat/send')).map((c) => JSON.parse(c.body as string) as Record<string, unknown>),
     };
 }
@@ -109,6 +111,20 @@ describe('the yeses a message carries', () => {
         await send();
         expect(bodies()).toHaveLength(1);
         expect(bodies()[0]).not.toHaveProperty('images_allowed');
+    });
+
+    it('a message added to a running reply carries them too', async () => {
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        const { join, joined } = phone(TAKES);
+        await join('and this');
+        expect(joined()).toEqual([{ session_id: 'c', text: 'and this', images_allowed: ['fireworks'] }]);
+    });
+
+    it('and none to a PC that takes none with it', async () => {
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        const { join, joined } = phone({});
+        await join('and this');
+        expect(joined()).toEqual([{ session_id: 'c', text: 'and this' }]);
     });
 
     it('no more than the PC accepts, this chat first', async () => {

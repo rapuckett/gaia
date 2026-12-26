@@ -361,8 +361,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             yield* client.sendMessage(sessionId, message, { ...options, imagesAllowed: takesYeses ? imageYeses(pc, sessionId) : undefined });
         },
         async sendFollowUp(sessionId, text, options) {
-            await forTurn(sessionId, text, options);
-            return client.sendFollowUp(sessionId, text, options);
+            const takesYeses = await forTurn(sessionId, text, options);
+            return client.sendFollowUp(sessionId, text, { ...options, imagesAllowed: takesYeses ? imageYeses(pc, sessionId) : undefined });
         },
         async sendUserInput(request, options) {
             await forTurn(request.session_id, '', options);

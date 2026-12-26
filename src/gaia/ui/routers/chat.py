@@ -1505,6 +1505,11 @@ async def attach_stream(session_id: str, http_request: Request):
 class FollowUpRequest(BaseModel):
     session_id: str
     text: str
+    #: Providers the user already let read images here, as in ``ChatRequest``.
+    #: Read only for a message sent away from the PC, for the reply it joins.
+    images_allowed: Optional[List[Annotated[str, Field(max_length=128)]]] = Field(
+        None, max_length=64
+    )
 
 
 class FollowUpDelivered(WireModel):
@@ -1526,12 +1531,13 @@ class FollowUpOutcome(WireModel):
     response_model_exclude_unset=True,
     dependencies=[Depends(open_to_devices)],
 )
-async def send_followup(request: FollowUpRequest):
+async def send_followup(request: FollowUpRequest, http_request: Request):
     """Hand a message to the session's running turn, picked up at its next step.
 
     404 means no turn is running, 409 that the running one cannot take it (not
     yet at the model, or relayed to an agent that refused it or cannot take
-    one). Either way the message was not delivered, so the caller must queue it.
+    one, or a reply started on the PC whose images would go to a provider the
+    phone sending this didn't agree to). Either way the message was not delivered, so the caller must queue it.
     """
     from starlette.concurrency import run_in_threadpool
 
@@ -1547,7 +1553,12 @@ async def send_followup(request: FollowUpRequest):
         )
     try:
         # Off the event loop: a relayed turn's delivery is an HTTP round trip.
-        delivered = await run_in_threadpool(followups.deliver, request.session_id, text)
+        delivered = await run_in_threadpool(
+            followups.deliver,
+            request.session_id,
+            text,
+            None if is_local_pc(http_request) else request.images_allowed or [],
+        )
     except SidecarError as exc:
         raise HTTPException(
             status_code=409,

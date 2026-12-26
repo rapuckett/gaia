@@ -11,26 +11,35 @@ result names every image that was left out.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
+import threading
+import time
 import types
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui._chat_helpers as helpers
+from gaia.agents.base.agent import Agent
 from gaia.agents.base.goal_store import GoalStore
 from gaia.automations.runner import is_silent
-from gaia.llm.lemonade_client import LemonadeServerDownError
+from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeServerDownError
+from gaia.ui import followups
+from gaia.ui import permissions as session_permissions
 from gaia.ui import server
 from gaia.ui.agent_loop import AgentLoop, AgentTrigger
 from gaia.ui.database import ChatDatabase
+from gaia.ui.models import ChatRequest
 from gaia.ui.sidecar import daemon_client
 from gaia.ui.sse_handler import SSEOutputHandler
 
 from . import test_image_ask_in_process as in_process
 from . import test_image_consent as relayed
-from .test_image_ask_in_process import picture  # noqa: F401 - a fixture
+from .device_scope import ALLOWED, PC, on_listener
+from .test_image_ask_in_process import _host, picture  # noqa: F401 - a fixture
 from .test_image_consent import (
     ASKS,
     CLOUD_READER,
@@ -481,3 +490,196 @@ def test_a_goal_that_gives_its_own_reason_still_names_the_images(
     note = _goal(db)
     assert note.startswith("Sorted.")
     assert "Images GAIA didn't read: a.png." in note
+
+
+# ── A phone message joining a reply started on the PC ──────────────────────
+
+
+class _Joined(in_process._Agent):
+    """Reads its picture once before the phone's message reaches it, once after."""
+
+    queue_followup = Agent.queue_followup
+
+    def __init__(self, picture):
+        super().__init__(picture)
+        self._followup_queue = None
+        self.started = threading.Event()
+        self.go_on = threading.Event()
+        self.took = []
+
+    def _read(self):
+        self.results = [self._analyze_image(self.picture)]
+        self.started.set()
+        assert self.go_on.wait(30)
+        while not self._followup_queue.empty():
+            self.took.append(self._followup_queue.get_nowait())
+        self.results += [self._analyze_image(self.picture) for _ in range(2)]
+
+
+def _joined_turn(monkeypatch, picture, *, from_phone, images_allowed=None, answer=None):
+    """A turn started on the PC that a follow-up joins; the agent and its cards."""
+    monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
+    agent = _Joined(picture)
+    chat = in_process._Chat(monkeypatch, agent)
+    client = chat.pc
+    if from_phone:
+        phone = on_listener(chat.app, ALLOWED)
+        phone.state = chat.app.state
+        client = TestClient(phone, client=PC)
+
+    def follow_up():
+        assert agent.started.wait(30)
+        body = {"session_id": chat.sid, "text": "and the other one"}
+        if images_allowed is not None:
+            body["images_allowed"] = images_allowed
+        sent.append(client.post("/api/chat/followup", json=body))
+        agent.go_on.set()
+
+    sent = []
+    sender = threading.Thread(target=follow_up, daemon=True)
+    sender.start()
+    cards = _answered(monkeypatch, chat, answer)
+    sender.join(30)
+    assert sent[0].status_code == 200, sent[0].text
+    assert agent.took == ["and the other one"]
+    return agent, cards
+
+
+def _answered(monkeypatch, chat, answer):
+    monkeypatch.setattr(session_permissions, "CONFIRM_TIMEOUT_SECONDS", 5)
+    replies = []
+    body = {
+        "session_id": chat.sid,
+        "message": "hi",
+        "agent_type": "gaia",
+        "stream": True,
+    }
+    sender = threading.Thread(
+        target=lambda: replies.append(chat.pc.post("/api/chat/send", json=body)),
+        daemon=True,
+    )
+    sender.start()
+    deadline = time.monotonic() + 60
+    while sender.is_alive() and time.monotonic() < deadline:
+        handler = helpers._active_sse_handlers.get(chat.sid)
+        confirm_id = getattr(handler, "_confirm_id", None)
+        if confirm_id and answer is not None:
+            chat.pc.post(
+                "/api/chat/confirm-tool",
+                json={
+                    "session_id": chat.sid,
+                    "confirm_id": confirm_id,
+                    "approved": answer,
+                },
+            )
+            answer = None
+        time.sleep(0.02)
+    [reply] = replies
+    events = [
+        json.loads(line[len("data: ") :])
+        for line in reply.text.splitlines()
+        if line.startswith("data: {")
+    ]
+    return [e for e in events if e.get("type") == "permission_request"]
+
+
+@pytest.mark.parametrize("answer, sent", [(True, 3), (False, 1)])
+def test_a_phone_message_makes_the_reply_ask_from_then_on(
+    monkeypatch, picture, answer, sent  # noqa: F811
+):
+    agent, cards = _joined_turn(monkeypatch, picture, from_phone=True, answer=answer)
+    [card] = cards
+    assert card["summary"] == in_process.ASKED
+    assert agent.sent == sent
+
+
+def test_the_yes_that_came_with_the_phones_message_counts(
+    monkeypatch, picture  # noqa: F811
+):
+    agent, cards = _joined_turn(
+        monkeypatch, picture, from_phone=True, images_allowed=["fireworks"]
+    )
+    assert cards == [] and agent.sent == 3
+
+
+def test_a_message_added_on_the_pc_changes_nothing(monkeypatch, picture):  # noqa: F811
+    agent, cards = _joined_turn(
+        monkeypatch, picture, from_phone=False, images_allowed=[]
+    )
+    assert cards == [] and agent.sent == 3
+
+
+def _relayed_turn(monkeypatch, capabilities, *, contract, away=False):
+    """Run a relayed turn, handing each phone's message to it while it runs."""
+    delivered = {}
+    proxy = _Proxy(capabilities, FINAL)
+    program = "gaiacpp" if contract == "2.27" else "gaiapy"
+    handle = SimpleNamespace(api_version=contract, program=program, proxy=lambda: proxy)
+    monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
+    monkeypatch.setattr("gaia.ui.sidecar.grants.reconcile", lambda *_a, **_k: None)
+    proxy.followup = lambda _run_id, text: {"delivered": True}
+
+    def running(*_a, **_k):
+        for name, allowed in {
+            "pc": None,
+            "phone": [],
+            "phone that said yes": ["fireworks"],
+        }.items():
+            delivered[name] = followups.deliver("s", name, allowed)
+
+    monkeypatch.setattr("gaia.ui.sidecar.relay.relay_query", running)
+    helpers._dispatch_sidecar_query(
+        SSEOutputHandler(),
+        ChatRequest(session_id="s", message="hi", agent_type="gaia"),
+        [],
+        DEFAULT_MODEL_NAME,
+        "gaia",
+        session_id="s",
+        record_followup=lambda _text: None,
+        away=away,
+    )
+    return delivered
+
+
+@pytest.mark.parametrize(
+    "agent, capabilities, contract",
+    [
+        ("gaiacpp", ASKS, "2.27"),
+        ("gaiacpp", OLDER, "2.27"),
+        ("gaiapy", {}, "2.36"),
+    ],
+)
+def test_a_relayed_reply_takes_only_a_phone_that_agreed_to_its_reader(
+    monkeypatch, agent, capabilities, contract
+):
+    _configure(vision_model=CLOUD_READER, flagship_agent=agent)
+    assert _relayed_turn(monkeypatch, capabilities, contract=contract) == {
+        "pc": True,
+        "phone": False,
+        "phone that said yes": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "agent, capabilities, contract",
+    [("gaiacpp", ASKS, "2.27"), ("gaiapy", {}, "2.36")],
+)
+def test_a_relayed_reply_that_reads_images_here_takes_any_phone(
+    monkeypatch, agent, capabilities, contract
+):
+    _configure(flagship_agent=agent)
+    taken = _relayed_turn(monkeypatch, capabilities, contract=contract)
+    assert set(taken.values()) == {True}
+
+
+def test_a_relayed_reply_started_on_a_phone_already_asks(monkeypatch):
+    _configure(vision_model=CLOUD_READER)
+    taken = _relayed_turn(monkeypatch, ASKS, contract="2.27", away=True)
+    assert set(taken.values()) == {True}
+
+
+def test_a_reader_that_cannot_be_checked_takes_no_phone(monkeypatch):
+    _configure()
+    monkeypatch.setattr(_Lemonade, "unreadable", LemonadeServerDownError("down"))
+    taken = _relayed_turn(monkeypatch, ASKS, contract="2.27")
+    assert taken["pc"] is True and taken["phone"] is False

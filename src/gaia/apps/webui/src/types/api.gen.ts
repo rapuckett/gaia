@@ -2183,6 +2183,7 @@ export interface FollowUpOutcome {
   [k: string]: unknown | undefined;
 }
 export interface FollowUpRequest {
+  images_allowed?: string[] | null;
   session_id: string;
   text: string;
 }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Whether an image may go to a model outside this PC.
 
-A gate is held over a turn started on a phone, over a run nobody is asked about,
+A gate is held over a turn started on a phone or joined from one, over a run nobody is asked about,
 over a library file being indexed, and over a file GAIA reads again by itself.
 With none open, nothing here refuses or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
 every reader passes it; only the image tools ask, through :meth:`ImageGate.ask`.
@@ -132,6 +132,11 @@ class ImageGate:
         # Held while asking, so two images at once are one question.
         self._lock = threading.RLock()
 
+    @property
+    def in_force(self) -> bool:
+        """Whether this gate decides about images now."""
+        return True
+
     def follow(self, choice: Callable[[], Hashable], ended: Callable[[], bool]) -> None:
         """Take *choice* and *ended* from the agent, once the turn has set it up."""
         with self._yes_lock:
@@ -256,6 +261,27 @@ class ImageGate:
             return self._refusal
 
 
+class JoinableGate(ImageGate):
+    """The gate over a turn started on the PC, which holds nothing back until a
+    message from a phone joins the turn: from then on it asks as for a turn
+    started there.
+    """
+
+    def __init__(self, ended: Callable[[], bool]):
+        super().__init__(agreed=lambda model: self._phone_agreed(model), ended=ended)
+        self._phone_agreed: Callable[[str], bool] = lambda _model: False
+        self._joined = threading.Event()
+
+    @property
+    def in_force(self) -> bool:
+        return self._joined.is_set()
+
+    def join(self, agreed: Callable[[str], bool]) -> None:
+        """A phone's message joins the turn; *agreed* is what that phone said yes to."""
+        self._phone_agreed = agreed
+        self._joined.set()
+
+
 #: The document whose pages this context is reading, if any.
 _DOCUMENT: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar(
     "gaia_image_gate_document", default=None
@@ -293,7 +319,8 @@ def run_gate(gate: ImageGate) -> Iterator[None]:
 
 
 def current_gate() -> Optional[ImageGate]:
-    return _RUN_GATE.get() or _GATE.get()
+    run = _RUN_GATE.get()
+    return run if run is not None and run.in_force else _GATE.get()
 
 
 def file_gate_open() -> bool:

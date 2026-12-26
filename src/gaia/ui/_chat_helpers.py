@@ -30,7 +30,7 @@ import unicodedata
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, ContextManager, Dict, Optional, Tuple
+from typing import Any, Callable, Collection, ContextManager, Dict, Optional, Tuple
 
 from fastapi import HTTPException
 
@@ -54,7 +54,13 @@ from gaia.llm.hybrid import (
     is_hybrid_model,
     reading_models,
 )
-from gaia.llm.image_gate import current_gate, image_gate, picked_in_settings
+from gaia.llm.image_gate import (
+    JoinableGate,
+    current_gate,
+    image_gate,
+    picked_in_settings,
+    run_gate,
+)
 from gaia.llm.inference_location import (
     InferenceLocation,
     known_cloud_provider,
@@ -3809,6 +3815,76 @@ class _CannotAskAboutImagesError(RuntimeError):
     """This agent would send images to a model off the PC without asking."""
 
 
+def _image_readers(
+    program: str | None,
+    takes_reader: bool,
+    model_id: str | None,
+    vision_model: str | None,
+) -> tuple[list[str | None], str | None, str | None]:
+    """The models that may read this turn's images, ``(readers, vision_model, off)``.
+
+    *vision_model* is the one to send an agent that takes it (*takes_reader*);
+    *off* is why it reads none. When *program* isn't known, both programs'
+    readers are listed.
+    """
+    from gaia.daemon.sidecars import fetch
+    from gaia.llm.lemonade_client import LemonadeClient, vision_reader
+
+    readers: list[str | None] = []
+    if program == fetch.NATIVE_FLAGSHIP and vision_model:
+        readers.append(vision_model)
+    elif program != fetch.PYTHON_FLAGSHIP and not takes_reader:
+        readers.append(model_id)
+    if program != fetch.NATIVE_FLAGSHIP or (takes_reader and not vision_model):
+        # The Python agent picks its own reader by this rule; gaiacpp is told it.
+        picked, off = vision_reader(model_id, LemonadeClient(verbose=False))
+        if takes_reader:
+            vision_model = picked
+            if off:
+                return [], None, _agent_ui_wording(off)
+        if not off:
+            readers.append(picked)
+    return readers, vision_model, None
+
+
+def _phone_may_join(
+    proxy,
+    program: str | None,
+    model_id: str | None,
+    vision_model: str | None,
+    vision_unavailable: str | None,
+    images_allowed: Collection[str],
+) -> bool:
+    """Whether a phone's message may join a relayed turn started on the PC.
+
+    The running agent wasn't told to ask before an image leaves the PC and can't
+    be any more, so its reader has to run on this PC or be one the phone agreed
+    to. Otherwise the message waits and starts a turn of its own.
+    """
+    import requests
+
+    from gaia.config import GaiaConfigError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    if vision_unavailable:
+        return True
+    try:
+        takes_reader = proxy.capabilities().get("vision_model") is True
+        readers, _, off = _image_readers(program, takes_reader, model_id, vision_model)
+        return bool(off) or all(
+            is_agreed(model_place(reader), images_allowed) or listed_as_local(reader)
+            for reader in readers
+        )
+    except (
+        GaiaConfigError,
+        HybridConfigError,
+        LemonadeClientError,
+        requests.exceptions.RequestException,
+    ) as exc:
+        logger.warning("Can't tell who reads images in the running reply: %s", exc)
+        return False
+
+
 def _relayed_image_consent(
     proxy,
     model_id: str | None,
@@ -3839,7 +3915,6 @@ def _relayed_image_consent(
             leave images alone, whose reader the user didn't agree to.
     """
     from gaia.daemon.sidecars import fetch
-    from gaia.llm.lemonade_client import LemonadeClient, vision_reader
 
     capabilities = {} if can_ask else proxy.capabilities()
     if can_ask:
@@ -3851,21 +3926,11 @@ def _relayed_image_consent(
         return ImageConsent() if can_ask else None, None, vision_unavailable
 
     takes_reader = capabilities.get("vision_model") is True
-    readers = []
-    if program == fetch.NATIVE_FLAGSHIP and vision_model:
-        readers.append(vision_model)
-    elif program != fetch.PYTHON_FLAGSHIP and not takes_reader:
-        readers.append(model_id)
-    if program != fetch.NATIVE_FLAGSHIP or (takes_reader and not vision_model):
-        # The Python agent picks its own reader by this rule; gaiacpp is told it.
-        picked, off = vision_reader(model_id, LemonadeClient(verbose=False))
-        if takes_reader:
-            vision_model = picked
-            if off:
-                consent = ImageConsent() if can_ask else None
-                return consent, None, _agent_ui_wording(off)
-        if not off:
-            readers.append(picked)
+    readers, vision_model, off = _image_readers(
+        program, takes_reader, model_id, vision_model
+    )
+    if off:
+        return ImageConsent() if can_ask else None, None, off
 
     def agreed(reader: str | None) -> bool:
         if unattended:
@@ -4462,6 +4527,19 @@ def _dispatch_sidecar_query(
             }
         )
 
+    def _phone_joins(images_allowed: Collection[str]) -> bool:
+        from gaia.daemon.sidecars.fetch import PYTHON_FLAGSHIP
+
+        python = image_consent_supported(profile, handle.api_version)
+        return _phone_may_join(
+            proxy,
+            PYTHON_FLAGSHIP if python else handle.program,
+            model_id,
+            vision_model,
+            vision_unavailable,
+            images_allowed,
+        )
+
     run_id = str(uuid.uuid4())
     inbox = None
     if (
@@ -4478,6 +4556,7 @@ def _dispatch_sidecar_query(
             session_id,
             lambda text: proxy.followup(run_id, text),
             _followup_taken,
+            may_join=None if away else _phone_joins,
         )
     else:
         sse_handler._emit({"type": "followup_unavailable"})
@@ -4753,15 +4832,20 @@ def _as_interactive_turn(run, cancel_event, sse_handler=None, on_wait_event=None
 
 
 def _asking_about_images(
-    run, away: bool, request: ChatRequest, stopped: Callable[[], bool]
+    run,
+    away: bool,
+    request: ChatRequest,
+    stopped: Callable[[], bool],
+    joinable: JoinableGate | None = None,
 ):
-    """*run*, asking before an image leaves the PC when the turn started *away* from it.
+    """*run*, asking before an image leaves the PC when the turn started *away* from
+    it, or once a phone's message joins it through *joinable*.
 
     For an agent in this process; a relayed one is told in its request. A yes
     ends with the run or once *stopped* says so, for work the run left behind too.
     """
     if not away:
-        return run
+        return run if joinable is None else _joinable_run(run, joinable)
 
     def _run():
         from gaia.llm.image_gate import ImageGate
@@ -4773,6 +4857,17 @@ def _asking_about_images(
         )
         try:
             with image_gate(gate):
+                return run()
+        finally:
+            gate.end()
+
+    return _run
+
+
+def _joinable_run(run, gate: JoinableGate):
+    def _run():
+        try:
+            with run_gate(gate):
                 return run()
         finally:
             gate.end()
@@ -6530,6 +6625,17 @@ async def _stream_chat_impl(
         # Create SSE handler for streaming events
         sse_handler = SSEOutputHandler()
         sse_handler.asks_about_images = away
+
+        def _images_stopped() -> bool:
+            return sse_handler.cancelled.is_set() or cancel_event.is_set()
+
+        joinable = JoinableGate(ended=_images_stopped)
+
+        def _phone_joins(images_allowed: Collection[str]) -> bool:
+            sse_handler.asks_about_images = True
+            joinable.join(lambda model: is_agreed(model_place(model), images_allowed))
+            return True
+
         perms = session_permissions.for_session(session_id)
         if perms.mode == session_permissions.MODE_WORKSPACE:
             perms.set_workspace_roots(load_environment(db, session_id)["folders"])
@@ -6942,7 +7048,10 @@ async def _stream_chat_impl(
 
                 inbox_holder["agent"] = agent
                 inbox_holder["inbox"] = followups.open_inbox(
-                    session_id, agent, _followup_taken
+                    session_id,
+                    agent,
+                    _followup_taken,
+                    may_join=None if away else _phone_joins,
                 )
 
                 _restore_model_history(
@@ -7064,7 +7173,8 @@ async def _stream_chat_impl(
                     _run_agent,
                     away,
                     request,
-                    lambda: sse_handler.cancelled.is_set() or cancel_event.is_set(),
+                    _images_stopped,
+                    joinable,
                 ),
                 cancel_event,
                 sse_handler,
