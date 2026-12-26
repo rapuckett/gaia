@@ -1082,9 +1082,7 @@ def restore_turn(
         "turn_id": turn_id,
         "restored": [e["path"] for e in entries if e["existed"]],
         "removed": [e["path"] for e in entries if not e["existed"]],
-        "brought_back": [
-            e["path"] for e in entries if _change_kind(e) == "deleted"
-        ],
+        "brought_back": [e["path"] for e in entries if _change_kind(e) == "deleted"],
         "kept_folders": sorted(set(kept_dirs)),
         "untracked": _may_have_written(m),
         "incomplete": bool(_may_have_written(m)),

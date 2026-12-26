@@ -100,7 +100,9 @@ def test_a_partial_undo_is_409_with_its_own_status(
     other = str(tmp_path / "other.txt")
 
     def partial(*args, **kwargs):
-        raise fs.PartialUndo("Undo failed; some files stayed put back.", [str(target)], [other])
+        raise fs.PartialUndo(
+            "Undo failed; some files stayed put back.", [str(target)], [other]
+        )
 
     monkeypatch.setattr(fs, "restore_turn", partial)
     resp = client.post(f"/api/sessions/{session_id}/changes/{turn}/undo", json={})
@@ -121,7 +123,9 @@ def test_undo_names_the_deleted_files_it_brought_back(client, session_id, tmp_pa
         fs.before_change(gone, "delete_file")
         gone.unlink()
     rec.link_message(7)
-    resp = client.post(f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={})
+    resp = client.post(
+        f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={}
+    )
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["brought_back"] == [str(gone)]
