@@ -26,6 +26,8 @@ pytest.importorskip("reportlab")
 import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui.server as server
 from gaia.agents.tools import rag_tools
+from gaia.llm import library_files
+from gaia.llm.library_files import LibraryFiles
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.document_monitor import DocumentMonitor
@@ -648,6 +650,22 @@ def test_a_row_promises_nothing_while_the_model_list_cant_be_read(
     assert held(client, doc_id)["reads_soon"] is False
 
 
+def test_a_picked_model_nobody_could_place_isnt_promised_to_be_this_pc(
+    client, sent, tmp_path, monkeypatch
+):
+    doc_id = changed_in_library(client, sent, pdf(tmp_path / "a.pdf"), text="Second")
+    configure(last_model=CLOUD_A, vision_model=HERE)
+    assert held(client, doc_id)["reads_soon"] is True
+
+    def down(*_a, **_k):
+        raise lemonade_client.LemonadeClientError("not reachable")
+
+    monkeypatch.setattr("gaia.llm.lemonade_client.LemonadeClient.list_models", down)
+    monkeypatch.setattr("gaia.ui.library_reading._proven", {})
+
+    assert held(client, doc_id)["reads_soon"] is False
+
+
 def test_a_row_promises_nothing_when_nobody_watches_the_library(client, sent, tmp_path):
     doc_id = waits_for_this_pc(client, tmp_path)
     client.portal.call(client.app.state.document_monitor.stop)
@@ -1153,6 +1171,64 @@ def test_a_copy_that_cant_be_checked_keeps_its_images_here(
     ask(agent, monkeypatch, "index_document", file_path=str(other))
 
     assert sent.to_cloud() == []
+
+
+def told_library(folder, count):
+    """What a chat is told of *count* files, each agreed for one provider."""
+    files = []
+    for number in range(count):
+        path = folder / f"listed-{number}.txt"
+        path.write_text(f"listed {number}")
+        sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+        files.append({"path": str(path), "image_reader": "fireworks", "sha256": sha256})
+    return LibraryFiles({"complete": True, "files": files})
+
+
+def counted(monkeypatch, module, name):
+    """The paths ``module.name`` is called with."""
+    real, calls = getattr(module, name), []
+
+    def count(path, **kwargs):
+        calls.append(str(path))
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(module, name, count)
+    return calls
+
+
+def test_a_file_outside_the_library_costs_one_look_at_it(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 4)
+    looks = counted(monkeypatch, os, "stat")
+    outside = [tmp_path / "one.txt", tmp_path / "two.txt"]
+    for path in outside:
+        path.write_text(path.name)
+        for _ in range(3):
+            assert library.gate_for(str(path)) is None
+
+    listed = [path for path in looks if "listed-" in path]
+    assert len(listed) == 4 * len(outside)
+
+
+def test_a_file_is_hashed_once_per_lookup(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 2)
+    copy = tmp_path / "copy.txt"
+    shutil.copy(tmp_path / "listed-1.txt", copy)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    assert library.gate_for(str(copy)) is not None
+    assert hashed == [str(copy)]
+
+
+def test_a_file_looked_up_before_it_was_saved_into_the_library_is_found(tmp_path):
+    library = told_library(tmp_path, 1)
+    new, other = tmp_path / "new.txt", tmp_path / "other.txt"
+    new.write_text("new version")
+    os.link(new, other)
+    assert library.gate_for(str(other)) is None
+
+    os.replace(new, tmp_path / "listed-0.txt")
+
+    assert library.gate_for(str(other)) is not None
 
 
 def test_another_name_is_known_after_the_file_was_replaced(

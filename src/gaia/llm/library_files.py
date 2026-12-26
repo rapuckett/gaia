@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple
 
 from gaia.llm.image_gate import ImageGate, own_reading_gate
 from gaia.logger import get_logger
@@ -104,7 +104,9 @@ class LibraryFiles:
             and len(named) == len(files)
         )
         self._by_path: Dict[str, Any] = {f["path"]: f for f in named}
-        self._by_inode: Optional[Dict[Any, Any]] = None
+        self._by_inode: Dict[Any, Any] = {}
+        #: Files looked up in vain, as they were then.
+        self._unknown: Set[Any] = set()
         self._by_content = _index(named, lambda f: f.get("sha256"))
 
     def gate_for(self, path: str, first_read: bool = False) -> Optional[ImageGate]:
@@ -113,8 +115,13 @@ class LibraryFiles:
         *first_read* is for a file the user attached to the chat: the PC always
         lists those it has read, so one it left out is new.
         """
+        now = None
         try:
-            entry = self._entry(path) or self._copy(path)
+            entry = self._entry(path)
+            if entry is None and self._by_content:
+                # The same bytes at another path; the library keeps one.
+                now = _sha256_of(path)
+                entry = self._by_content.get(now)
         except OSError as exc:
             log.warning("Can't tell whether the library has %s: %s", path, exc)
             return only_this_pc()
@@ -130,7 +137,7 @@ class LibraryFiles:
         if not (isinstance(sha256, str) and _SHA256.fullmatch(sha256)):
             return only_this_pc()
         try:
-            now = _sha256_of(path)
+            now = now or _sha256_of(path)
         except OSError as exc:
             log.warning("Can't tell whether %s changed: %s", path, exc)
             return only_this_pc()
@@ -141,17 +148,20 @@ class LibraryFiles:
             if name in self._by_path:
                 return self._by_path[name]
         # Another spelling: a link, or other letter case where that is one file.
-        inode = _inode_of(path)
-        if self._by_inode is None or inode not in self._by_inode:
+        stat = _stat_of(path)
+        inode = _inode_of(stat)
+        if stat is None or inode is None or not self._by_path:
+            return None
+        # A rename or a new link changes ctime, so such a file is looked up again.
+        seen = (path, inode, stat.st_ctime_ns)
+        if inode not in self._by_inode and seen not in self._unknown:
             # A save that replaces a file gives it another inode.
             self._by_inode = _index(
-                self._by_path.values(), lambda f: _inode_of(f["path"])
+                self._by_path.values(), lambda f: _inode_of(_stat_of(f["path"]))
             )
+            if inode not in self._by_inode:
+                self._unknown.add(seen)
         return self._by_inode.get(inode)
-
-    def _copy(self, path: str) -> Optional[Dict[str, Any]]:
-        """The entry of the same bytes at another path; the library keeps one."""
-        return self._by_content.get(_sha256_of(path)) if self._by_content else None
 
 
 def _index(files: Iterable[Any], key: Callable[[Any], Any]) -> Dict[Any, Any]:
@@ -172,12 +182,15 @@ def _path_of(entry: Any) -> Optional[str]:
     return path if path and isinstance(path, str) else None
 
 
-def _inode_of(path: str) -> Optional[Tuple[int, int]]:
+def _stat_of(path: str) -> Optional[os.stat_result]:
     try:
-        stat = os.stat(path)
+        return os.stat(path)
     except (OSError, ValueError):
         return None
-    return (stat.st_dev, stat.st_ino) if stat.st_ino else None
+
+
+def _inode_of(stat: Optional[os.stat_result]) -> Optional[Tuple[int, int]]:
+    return (stat.st_dev, stat.st_ino) if stat and stat.st_ino else None
 
 
 def _sha256_of(path: str) -> str:

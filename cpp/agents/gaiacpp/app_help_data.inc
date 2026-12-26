@@ -1728,7 +1728,8 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "If the provider changed since the line was shown, nothing is sent: the line and\n"
          "the button show the new name, and you decide again. A changed picture or a scan\n"
-         "without any typed text stays as it was until you press the button.",
+         "without any typed text stays as it was until GAIA may read it by itself or you\n"
+         "press the button.",
      "",
      ""},
     {"agent_ui",
@@ -1740,7 +1741,8 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "Chats follow the same rules for every document in the library, attached to the\n"
          "chat or not: an unchanged document's images go only to the provider it was added\n"
-         "for, or to a model on your PC. GAIA says which files have images it didn't read.\n"
+         "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
+         "your PC. GAIA says which files have images it didn't read.\n"
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
          "left out of answers rather than quoted from its old version.\n"
          "\n"
@@ -1751,6 +1753,8 @@ constexpr SectionEntry kSections[] = {
          "Some documents aren't covered by these rules yet:\n"
          "\n"
          "- A file you both renamed and edited counts as a new one.\n"
+         "- A copy, under another name, of a document GAIA hasn't read yet counts as a new\n"
+         "  file.\n"
          "- A document you add from your phone while GAIA is replying is covered from the\n"
          "  next reply on.\n"
          "- The terminal app and the command line don't know these rules. With the\n"

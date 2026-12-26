@@ -15,6 +15,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Iterable, Optional, Set
 
+from gaia.llm.library_files import only_this_pc
+
 from .database import ChatDatabase
 from .library_reading import (
     CHANGED_UNREAD,
@@ -128,9 +130,9 @@ class DocumentMonitor:
     def reads_soon(self, docs: Iterable[Dict[str, Any]]) -> Set[str]:
         """The ids of *docs* whose held images the next sweep reads on this PC.
 
-        Ask only while a model on this PC reads images: what it may read of one
-        file it may read of all. Reads the model server's list and looks at each
-        file, so call it off the event loop.
+        None unless the model server's list says the model is on this PC; the
+        sweep may read every file with such a model. Reads that list and looks
+        at each file, so call it off the event loop.
         """
         from gaia import harness_modes
 
@@ -142,7 +144,7 @@ class DocumentMonitor:
         ):
             return set()
         model = current_model()
-        if model is None or not may_read_held(held[0], model):
+        if model is None or only_this_pc().withheld_from(model) is not None:
             return set()
         return {
             doc["id"]
