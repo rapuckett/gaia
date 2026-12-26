@@ -23404,3 +23404,89 @@ test('a preview whose other lines could wrap only says which way to scroll (500x
     const { words } = await card.evaluate(hintAndUnread);
     expect(words).toBe(stripIsolates(translateBare('en', 'mobileApp.approval.scrollDown')));
 });
+
+/** Opens a card, in the chat or in voice mode, and returns what raises the "Restored your last model" toast. */
+async function cardThenRestore(page: Page, locale: string, width: number, height: number, voice: boolean): Promise<() => Promise<Locator>> {
+    let restored = () => {};
+    const restore = new Promise<void>((done) => { restored = done; });
+    await page.setViewportSize({ width, height });
+    await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+        await p.route((url) => url.pathname === '/api/providers/active', async (route) => {
+            await restore;
+            await route.fulfill({ json: {
+                provider: 'local', model: 'Gemma-4-E4B-it-GGUF', label: 'Gemma-4-E4B-it-GGUF · local', remote: false, is_default: true,
+                restore: { status: 'restored', message: 'Restored your last model.' },
+            } });
+        });
+        if (!voice) return replyWithApproval(p, LONG_COMMAND_CARD);
+        await p.addInitScript(fakeVoice, { micDenied: false });
+        await p.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: 'c-toast', ...SHORT_CARD }]);
+        await p.route('**/api/voice/status**', (route) => route.fulfill({ json: statusFor(locale) }));
+    }, 'dark');
+    if (voice) {
+        await page.locator('.composer-send.is-voice').click();
+        await voiceConnected(page);
+        await serveVoice(page, { type: 'ready', speech: true });
+        await serveVoice(page, { type: 'final', text: 'How long are my notes?' });
+    } else {
+        await page.locator('textarea').first().fill('Go ahead');
+        await page.keyboard.press('Enter');
+    }
+    await expect(page.locator('.perm-card')).toBeVisible();
+    return async () => {
+        restored();
+        const toast = page.locator('.app-restore-toast');
+        await expect(toast).toBeVisible();
+        await page.waitForTimeout(400);
+        return toast;
+    };
+}
+/** How much of the question, what is approved and the answers lies under `over`, in px of height. */
+const heightUnder = (over: Locator) => over.evaluate((el) => {
+    const t = el.getBoundingClientRect();
+    return Math.max(...['.perm-card-head', '.perm-card-option', '.perm-card-actions'].map((part) => {
+        const b = document.querySelector(part)?.getBoundingClientRect();
+        return b ? Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top) : 0;
+    }));
+});
+
+for (const [name, locale, width, height, voice] of [
+    ['the desktop app', 'en', 1000, 560, false],
+    ['a phone in voice mode', 'ar', 320, 568, true],
+] as const) {
+    test(`Allow waits while a passing toast is over the request, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+        const raise = await cardThenRestore(page, locale, width, height, voice);
+        const sent = await answersSent(page);
+        // The desktop app's title bar moves the toast down.
+        if (!voice) await page.evaluate(() => { document.documentElement.dataset.titlebar = 'overlay'; });
+        await page.waitForTimeout(1200);
+        const toast = await raise();
+        expect(await heightUnder(toast)).toBeGreaterThan(8);
+        const allow = page.locator('.perm-card-actions .perm-btn.is-primary');
+        await page.mouse.click(...await middleOf(allow));
+        await expect(page.getByTestId('perm-covered')).toBeVisible();
+        await page.waitForTimeout(400);
+        await shotAt(page, info, `toast-over-${voice ? 'voice' : 'desktop'}`);
+        await allow.focus();
+        await page.keyboard.press('Enter');
+        // It has faded out a moment before it leaves the page.
+        await page.waitForFunction(() => { const el = document.querySelector('.app-restore-toast'); return !el || getComputedStyle(el).opacity === '0'; });
+        await page.mouse.click(...await middleOf(allow));
+        await page.waitForTimeout(100);
+        expect(sent).toEqual([]);
+        await page.waitForTimeout(1000);
+        await expect(page.getByTestId('perm-covered')).toHaveCount(0);
+        await page.mouse.click(...await middleOf(allow));
+        await expect.poll(() => sent.length).toBe(1);
+    });
+}
+
+test('a passing toast above the card leaves its answers alone (390x844, en, dark)', async ({ page }) => {
+    const raise = await cardThenRestore(page, 'en', 390, 844, false);
+    const sent = await answersSent(page);
+    await page.waitForTimeout(1200);
+    const toast = await raise();
+    expect(await heightUnder(toast)).toBeLessThanOrEqual(0);
+    await page.mouse.click(...await middleOf(page.locator('.perm-card-actions .perm-btn.is-primary')));
+    await expect.poll(() => sent.length).toBe(1);
+});

@@ -49,11 +49,8 @@ function boxPoints(box: Box): Array<[number, number]> {
     return [[(box.left + box.right) / 2, (box.top + box.bottom) / 2], [l, t], [r, t], [l, b], [r, b]];
 }
 
-/**
- * Points a card must own on screen: the middle and corners of what it asks, of its
- * buttons, of the lasting choice above them, and of each box showing what runs, where it shows inside the card.
- */
-function samplePoints(card: Element): Array<[number, number]> {
+/** What a card must own on screen: what it asks, its buttons, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
+function askedBoxes(card: Element): Box[] {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
@@ -71,7 +68,27 @@ function samplePoints(card: Element): Array<[number, number]> {
         const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
         if (shown) boxes.push(shown);
     }
-    return boxes.flatMap(boxPoints);
+    return boxes;
+}
+
+/** What is drawn over the page while presses go through it, at least as it leaves, so that no hit test finds it. */
+export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skill-tip, .drag-overlay, .send-flight > *';
+
+/** Whether something presses go through is drawn over what the card asks or its answers. */
+function drawnOver(card: Element): boolean {
+    const messages = [...document.querySelectorAll(CLICK_THROUGH)].filter((el) => {
+        const { opacity, visibility } = getComputedStyle(el);
+        return parseFloat(opacity) !== 0 && visibility !== 'hidden';
+    });
+    if (!messages.length) return false;
+    const asked = askedBoxes(card);
+    return messages.some((el) => {
+        const box = el.getBoundingClientRect();
+        return asked.some((part) => {
+            const over = clip(part, box);
+            return !!over && over.right - over.left > 1 && over.bottom - over.top > 1;
+        });
+    });
 }
 
 /** A scrolling edge's fade, which an answer taller than what shows of the card may lose to it. */
@@ -118,12 +135,12 @@ function squeezed(card: Element): boolean {
  * window has no room for it. Null while it can.
  */
 export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
-    if (!card.isConnected || hiddenByAncestor(card) || coverOf(card)) return 'covered';
+    if (!card.isConnected || hiddenByAncestor(card) || coverOf(card) || drawnOver(card)) return 'covered';
     if (squeezed(card)) return 'small';
     if (typeof document.elementFromPoint !== 'function') return null;
     const own = card.getBoundingClientRect();
     let small = false;
-    for (const [x, y] of samplePoints(card)) {
+    for (const [x, y] of askedBoxes(card).flatMap(boxPoints)) {
         const top = document.elementFromPoint(x, y);
         const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
         if (!offScreen && (!top || card.contains(top))) continue;
@@ -159,6 +176,7 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
     const look = (): typeof was => {
         const cover = coverOf(card);
         if (cover) return cover;
+        if (drawnOver(card)) return 'over';
         // A card still growing in is cut off by its own entrance: what lies over it is looked for once that ends.
         const entering = enteringAnimations(card);
         if (!entering.length) return approvalCardHidden(card) === 'covered' ? 'over' : null;
@@ -176,16 +194,26 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         const gone = was !== null && now !== was && now !== 'open';
         was = now;
         if (gone) uncovered();
+        // A sent message flies over the page with no other change to see.
+        if (document.querySelector('.send-flight')) soon();
+    };
+    const soon = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(check);
     };
     was = look();
     const changed = new MutationObserver(() => {
         check();
         // Once more when the change has been laid out.
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(check);
+        soon();
     });
     changed.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'inert', 'aria-hidden', 'aria-modal'] });
+    // A toast fades or moves away with no change to the page.
+    const ENDS = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
+    for (const end of ENDS) document.addEventListener(end, check, true);
+    window.addEventListener('resize', soon);
     const pressed = (e: MouseEvent) => {
+        check();
         if (!(e.target instanceof Node) || card.contains(e.target)) return;
         const { left, right, top, bottom } = card.getBoundingClientRect();
         if (e.clientX > left && e.clientX < right && e.clientY > top && e.clientY < bottom) uncovered();
@@ -196,6 +224,8 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         stopped = true;
         changed.disconnect();
         cancelAnimationFrame(frame);
+        for (const end of ENDS) document.removeEventListener(end, check, true);
+        window.removeEventListener('resize', soon);
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };
