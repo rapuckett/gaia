@@ -572,13 +572,15 @@ Before GAIA changes a file, it saves a copy. When a turn changed files, its answ
 - **Undo this turn** opens a box that lists the files in three groups, in
   this order: **Restore earlier version** (edited files), **Delete files GAIA
   created** and **Bring back deleted files**. Each group shows up to five
-  names, with long names cut in the middle so the extension stays visible, and
+  names, with long names cut in the middle so the extension stays visible. A
+  name two files share is followed by the folder that tells them apart.
   **+N more** opens **Review changes**. **Cancel** is selected, so Enter and Esc
   leave everything as it was; press **Put back N files** to go ahead. It works
   after GAIA restarts too.
-- The line after an undo counts every file in the turn, for example "Put back
-  4 files: 2 restored, 1 deleted, 1 brought back." A turn with one file names
-  it ("Put back notes.txt.").
+- The line after an undo counts the files it put back, for example "Put back
+  4 files: 2 restored, 1 deleted, 1 brought back." When it put back one file, it
+  names it ("Put back notes.txt."). Files that were already as they were before
+  are counted apart ("1 already matched.").
 
 Undo is all or nothing. If you, or a later turn, changed one of those files
 since, the box lists just those files under "These files changed after this
