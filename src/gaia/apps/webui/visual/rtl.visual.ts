@@ -23436,8 +23436,8 @@ test('a preview whose other lines could wrap only says which way to scroll (500x
     expect(words).toBe(stripIsolates(translateBare('en', 'mobileApp.approval.scrollDown')));
 });
 
-/** Opens a card, in the chat or in voice mode, and returns what raises the "Restored your last model" toast. */
-async function cardThenRestore(page: Page, locale: string, width: number, height: number, voice: boolean): Promise<() => Promise<Locator>> {
+/** Opens a chat or voice mode, and returns what raises the "Restored your last model" toast and what brings a card. */
+async function cardAndRestore(page: Page, locale: string, width: number, height: number, voice: boolean, request: Record<string, unknown> = LONG_COMMAND_CARD) {
     let restored = () => {};
     const restore = new Promise<void>((done) => { restored = done; });
     await page.setViewportSize({ width, height });
@@ -23449,27 +23449,28 @@ async function cardThenRestore(page: Page, locale: string, width: number, height
                 restore: { status: 'restored', message: 'Restored your last model.' },
             } });
         });
-        if (!voice) return replyWithApproval(p, LONG_COMMAND_CARD);
+        if (!voice) return replyWithApproval(p, request);
         await p.addInitScript(fakeVoice, { micDenied: false });
-        await p.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: 'c-toast', ...SHORT_CARD }]);
+        await p.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: 'c-toast', ...request }]);
         await p.route('**/api/voice/status**', (route) => route.fulfill({ json: statusFor(locale) }));
     }, 'dark');
     if (voice) {
         await page.locator('.composer-send.is-voice').click();
         await voiceConnected(page);
         await serveVoice(page, { type: 'ready', speech: true });
-        await serveVoice(page, { type: 'final', text: 'How long are my notes?' });
-    } else {
-        await page.locator('textarea').first().fill('Go ahead');
-        await page.keyboard.press('Enter');
-    }
-    await expect(page.locator('.perm-card')).toBeVisible();
-    return async () => {
-        restored();
-        const toast = page.locator('.app-restore-toast');
-        await expect(toast).toBeVisible();
-        await page.waitForTimeout(400);
-        return toast;
+    } else await page.locator('textarea').first().fill('Go ahead');
+    const toast = page.locator('.app-restore-toast');
+    return {
+        toast,
+        ask: async () => {
+            if (voice) await serveVoice(page, { type: 'final', text: 'How long are my notes?' });
+            else await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card')).toBeVisible();
+        },
+        raise: async () => {
+            restored();
+            await expect(toast).toBeVisible();
+        },
     };
 }
 /** How much of the question, what is approved and the answers lies under `over`, in px of height. */
@@ -23480,44 +23481,112 @@ const heightUnder = (over: Locator) => over.evaluate((el) => {
         return b ? Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top) : 0;
     }));
 });
+/** The most a drawn message moved between two frames, from now until `stop` is called. */
+const watchJumps = (page: Page) => page.evaluate(() => {
+    const seen = { most: 0, on: true, faded: false };
+    (window as unknown as { __jumps: typeof seen }).__jumps = seen;
+    let last: number | null = null;
+    const frame = () => {
+        const el = document.querySelector('.app-restore-toast');
+        const drawn = !!el && !!document.querySelector('.perm-card') && parseFloat(getComputedStyle(el).opacity) > 0.3;
+        if (el && last !== null && !drawn) seen.faded = true;
+        const top = drawn ? el!.getBoundingClientRect().top : null;
+        if (top !== null && last !== null) seen.most = Math.max(seen.most, Math.abs(top - last));
+        last = top;
+        if (seen.on) requestAnimationFrame(frame);
+    };
+    frame();
+});
+const jumps = (page: Page) => page.evaluate(() => { const seen = (window as unknown as { __jumps: { most: number; on: boolean; faded: boolean } }).__jumps; seen.on = false; return seen; });
 
-for (const [name, locale, width, height, voice] of [
-    ['the desktop app', 'en', 1000, 560, false],
-    ['a phone in voice mode', 'ar', 320, 568, true],
-] as const) {
-    test(`Allow waits while a passing toast is over the request, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
-        const raise = await cardThenRestore(page, locale, width, height, voice);
+for (const voice of [false, true]) {
+    for (const locale of ['en', 'ar']) {
+        for (const [width, height] of [[1000, 560], [500, 500], [480, 420], [390, 844], [320, 568]]) {
+            const where = `${voice ? 'voice' : 'chat'} (${width}x${height}, ${locale}, dark)`;
+            test(`a message that comes while a card is open is above it, ${where}`, async ({ page }, info) => {
+                const { ask, raise, toast } = await cardAndRestore(page, locale, width, height, voice, voice ? SHORT_CARD : LONG_COMMAND_CARD);
+                await ask();
+                await page.waitForTimeout(1000);
+                await watchJumps(page);
+                await raise();
+                await page.waitForTimeout(600);
+                await shotAt(page, info, `lift-${voice ? 'voice' : 'chat'}-${width}x${height}-${locale}`);
+                expect(await heightUnder(toast), 'px of the request under it').toBeLessThanOrEqual(0);
+                const [t, c] = [(await toast.boundingBox())!, (await page.locator('.perm-card').boundingBox())!];
+                expect(t.y, 'inside the window').toBeGreaterThanOrEqual(0);
+                expect(t.x).toBeGreaterThanOrEqual(0);
+                expect(t.x + t.width).toBeLessThanOrEqual(width);
+                if (t.y >= 1) expect(Math.abs(c.y - t.y - t.height - 8), 'right above the card').toBeLessThanOrEqual(1);
+                expect((await jumps(page)).most, 'px in one frame').toBeLessThanOrEqual(24);
+                // The Undo bar and an error share the place, also in the app's own window with its title bar.
+                await page.evaluate(() => { document.documentElement.dataset.titlebar = 'overlay'; });
+                await expect(toast).toHaveCount(0, { timeout: 6000 });
+                for (const html of ['<div class="undo-region"><div class="presence"><div class="undo-bar"><span class="undo-bar-text">Chat deleted</span><button class="undo-bar-action">Undo</button></div></div></div>', '<div class="toast toast-dismissible"><span>The permission service did not answer</span></div>']) {
+                    await page.evaluate((code) => { const box = document.createElement('div'); box.innerHTML = code; box.firstElementChild!.id = 'probe'; document.getElementById('toast-dock')!.append(box.firstElementChild!); }, html);
+                    await page.waitForTimeout(600);
+                    const probe = page.locator('#probe .undo-bar, #probe.toast');
+                    const { y } = (await probe.boundingBox())!;
+                    expect(y).toBeGreaterThanOrEqual(0);
+                    // One too tall for the room above the card is at the very top of the window.
+                    if (y >= 1) expect(await heightUnder(probe)).toBeLessThanOrEqual(0);
+                    await page.evaluate(() => document.getElementById('probe')!.remove());
+                }
+            });
+
+            for (const motion of ['no-preference', 'reduce'] as const) {
+                test(`a showing message fades to above a card that opens, ${where}, ${motion} motion`, async ({ page }) => {
+                    const { ask, raise, toast } = await cardAndRestore(page, locale, width, height, voice, SHORT_CARD);
+                    await page.emulateMedia({ reducedMotion: motion });
+                    await raise();
+                    await page.waitForTimeout(700);
+                    const from = (await toast.boundingBox())!.y;
+                    await watchJumps(page);
+                    await ask();
+                    await page.waitForTimeout(1100);
+                    expect(await heightUnder(toast), 'px of the request under it').toBeLessThanOrEqual(0);
+                    const to = (await toast.boundingBox())!.y;
+                    const seen = await jumps(page);
+                    expect(seen.most, 'px in one frame').toBeLessThanOrEqual(24);
+                    if (Math.abs(to - from) > 24) expect(seen.faded, 'faded across').toBe(true);
+                });
+            }
+        }
+    }
+}
+
+for (const [name, width, height, voice] of [['chat', 1000, 560, false], ['voice', 480, 420, true]] as const) {
+    test(`Allow waits while messages with no room above the card lie over the request, ${name} (${width}x${height}, en, dark)`, async ({ page }, info) => {
+        const { ask } = await cardAndRestore(page, 'en', width, height, voice, voice ? SHORT_CARD : LONG_COMMAND_CARD);
         const sent = await answersSent(page);
-        // The desktop app's title bar moves the toast down.
-        if (!voice) await page.evaluate(() => { document.documentElement.dataset.titlebar = 'overlay'; });
+        await ask();
         await page.waitForTimeout(1200);
-        const toast = await raise();
-        expect(await heightUnder(toast)).toBeGreaterThan(8);
-        const allow = page.locator('.perm-card-actions .perm-btn.is-primary');
+        await page.evaluate(() => {
+            for (const words of ['A first message', 'A second message']) {
+                const toast = document.createElement('div');
+                toast.className = 'toast probe';
+                toast.style.setProperty('--toast-hold', '60s');
+                toast.textContent = words;
+                document.getElementById('toast-dock')!.append(toast);
+            }
+        });
+        await page.waitForTimeout(700);
+        const under = await Promise.all((await page.locator('.toast.probe').all()).map(heightUnder));
+        expect(Math.max(...under)).toBeGreaterThan(8);
+        const allow = page.locator('.perm-card .perm-btn.is-primary');
         await page.mouse.click(...await middleOf(allow));
-        await expect(page.getByTestId('perm-covered')).toBeVisible();
+        await expect(page.getByTestId('perm-covered')).toHaveText(stripIsolates(translateBare('en', 'prompt.coveredPassing')));
         await page.waitForTimeout(400);
-        await shotAt(page, info, `toast-over-${voice ? 'voice' : 'desktop'}`);
+        await shotAt(page, info, `no-room-${name}`);
         await allow.focus();
         await page.keyboard.press('Enter');
-        // It has faded out a moment before it leaves the page.
-        await page.waitForFunction(() => { const el = document.querySelector('.app-restore-toast'); return !el || getComputedStyle(el).opacity === '0'; });
-        await page.mouse.click(...await middleOf(allow));
+        const at = await middleOf(allow);
+        await page.evaluate(() => document.querySelectorAll('.toast.probe').forEach((el) => el.remove()));
+        await page.mouse.click(...at);
         await page.waitForTimeout(100);
         expect(sent).toEqual([]);
-        await page.waitForTimeout(1000);
+        await page.waitForTimeout(1200);
         await expect(page.getByTestId('perm-covered')).toHaveCount(0);
         await page.mouse.click(...await middleOf(allow));
         await expect.poll(() => sent.length).toBe(1);
     });
 }
-
-test('a passing toast above the card leaves its answers alone (390x844, en, dark)', async ({ page }) => {
-    const raise = await cardThenRestore(page, 'en', 390, 844, false);
-    const sent = await answersSent(page);
-    await page.waitForTimeout(1200);
-    const toast = await raise();
-    expect(await heightUnder(toast)).toBeLessThanOrEqual(0);
-    await page.mouse.click(...await middleOf(page.locator('.perm-card-actions .perm-btn.is-primary')));
-    await expect.poll(() => sent.length).toBe(1);
-});

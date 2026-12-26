@@ -15,6 +15,7 @@ const NOT_COVERS: Record<string, string> = {
     '.toast-dock': 'holds the toasts',
     '.undo-region': 'holds the Undo bar',
     '.mem-toast-container': "holds the Memory page's toasts",
+    '.toast-dock.is-lifted': 'holds the toasts above an open card',
     '.mem-activity-tooltip': 'stays inside the Memory page, which shows no card',
 };
 

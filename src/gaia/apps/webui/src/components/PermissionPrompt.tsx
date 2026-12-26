@@ -86,6 +86,7 @@ import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFi
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '../utils/riskNote.core';
 import { Presence, Swap } from './motion';
+import { liftToasts } from './ToastDock';
 import './PermissionPrompt.css';
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
@@ -783,6 +784,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // The padding under the buttons is as tall as the early-tap caption at this width, so the caption never leaves the card.
     // Its text is fixed, so only a width change can change that height; a tap only fades it in.
     // The card may use only the room between the chat header and the composer's own rows: it publishes that as --perm-room.
+    useLayoutEffect(() => (cardRef.current ? liftToasts(cardRef.current) : undefined), []);
     useLayoutEffect(() => {
         const card = cardRef.current;
         const area = card?.closest<HTMLElement>('.input-area');

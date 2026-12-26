@@ -866,11 +866,40 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     }
 }
 
+/* While an approval card is open the dock is a box at every size: right above the card, or at the very top of
+   the window (ToastDock.tsx). The toasts keep their own animations, so none starts over as it moves. */
+.toast-dock.is-lifted {
+    bottom: var(--toast-lift);
+    transition: none;
+}
+@media (min-width: 481px) {
+    .toast-dock.is-lifted {
+        --toast-x: 0px;
+        position: fixed;
+        left: var(--toast-lift-left);
+        width: var(--toast-lift-w);
+        z-index: 200;
+        display: flex;
+        flex-direction: column-reverse;
+        align-items: center;
+        pointer-events: none;
+    }
+    .toast-dock.is-lifted > :not(:empty) ~ :not(:empty) { margin-block-end: 8px; }
+    :root .toast-dock.is-lifted > :is(.toast, .undo-region, .mem-toast-container) {
+        position: static;
+        inset: auto;
+        transform: none;
+    }
+    .toast-dock.is-lifted > .toast { max-width: 100%; }
+}
+/* At the top of the window they lie on the strip that drags it. */
+.toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
+
 /* ── Animations ──────────────────────────────────────────────────── */
 
-@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@keyframes toastIn { from { opacity: 0; transform: translateX(var(--toast-x, -50%)) translateY(8px); } to { opacity: 1; transform: translateX(var(--toast-x, -50%)) translateY(0); } }
 /* Keeps the toast's centring: a bare translateY would jump it sideways as it leaves. */
-@keyframes toastOut { from { opacity: 1; transform: translateX(-50%) translateY(0); } to { opacity: 0; transform: translateX(-50%) translateY(8px); } }
+@keyframes toastOut { from { opacity: 1; transform: translateX(var(--toast-x, -50%)) translateY(0); } to { opacity: 0; transform: translateX(var(--toast-x, -50%)) translateY(8px); } }
 @keyframes toastInFull { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes toastOutFull { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(8px); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
