@@ -21463,6 +21463,51 @@ for (const locale of ['en', 'de', 'ar']) {
 }
 
 for (const locale of ['en', 'ar']) {
+    for (const height of [568, 740]) {
+        for (const [name, request] of Object.entries({
+            files: FILE_CARDS.list,
+            diff: BOXED_CARDS.diff.request,
+            connector: { ...LEAD_CARDS['connector-sends'], always_scope: 'send_tables (harbour)' },
+        })) {
+            test(`nothing pinned covers a button at twice the text size, ${name} (320x${height}, ${locale}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, request, locale, 320, height);
+                await card.evaluate((c) => {
+                    const all = [...c.querySelectorAll<HTMLElement>('*')];
+                    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+                    all.forEach((e, i) => { e.style.fontSize = `${sizes[i] * 2}px`; });
+                });
+                await page.waitForTimeout(900);
+                const shots = process.env.GAIA_VISUAL_SHOTS;
+                await page.screenshot({ path: shots ? `${shots}/twice-${name}-${locale}-${height}.png` : info.outputPath('twice.png') });
+                const buttons = card.locator('button:visible, input:visible');
+                expect(await buttons.count()).toBeGreaterThan(2);
+                for (const button of await buttons.all()) {
+                    await button.evaluate((b) => b.scrollIntoView({ block: 'nearest' }));
+                    await page.waitForTimeout(350);
+                    const over = await button.evaluate((b) => {
+                        const own = b.getBoundingClientRect();
+                        const view = [b.closest('.perm-card-head'), b.closest('.perm-card[data-scrolls]')].filter((v) => !!v).map((v) => v!.getBoundingClientRect());
+                        const top = Math.max(own.top, 0, ...view.map((v) => v.top));
+                        const bottom = Math.min(own.bottom, window.innerHeight, ...view.map((v) => v.bottom));
+                        const found = new Set<string>();
+                        for (let x = own.left + 4; x < own.right - 3; x += 6) {
+                            for (let y = top + 4; y < bottom - 3; y += 4) {
+                                const at = document.elementFromPoint(x, y);
+                                if (!at || b.contains(at) || at.contains(b)) continue;
+                                found.add(`${at.className || at.tagName} over ${b.textContent}`);
+                            }
+                        }
+                        return { over: [...found], shown: Math.round(bottom - top) };
+                    });
+                    expect.soft(over.over).toEqual([]);
+                    expect.soft(over.shown, 'some of the button shows').toBeGreaterThan(12);
+                }
+            });
+        }
+    }
+}
+
+for (const locale of ['en', 'ar']) {
     for (const [width, height] of [[1280, 800], [500, 800], [320, 500]]) {
         test(`the details open over the app and closing them leaves the card as it was (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const card = await openSmallCard(page, BOXED_CARDS.diff.request, locale, width, height);
@@ -21487,6 +21532,36 @@ for (const locale of ['en', 'ar']) {
             await expect(show).toBeFocused();
             await expect(card).toBeVisible();
             expect(await places()).toEqual(before);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[1280, 800], [800, 500], [500, 800]]) {
+        test(`nothing shows beside a pinned heading while the card scrolls (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, { ...LEAD_CARDS['connector-sends'], args: { to: 'pilots@example.org', ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1} from the northern harbour office`])) } }, locale, width, height);
+            await page.waitForTimeout(600);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            for (const step of [0.2, 0.35, 0.5, 0.65]) {
+                await card.evaluate((c, to) => { const body = c.querySelector('.perm-card-head')!; body.scrollTop = (body.scrollHeight - body.clientHeight) * to; }, step);
+                await page.waitForTimeout(200);
+                if (step === 0.5) await page.screenshot({ path: shots ? `${shots}/pinned-${locale}-${width}x${height}.png` : info.outputPath('pinned.png') });
+                const under = await card.evaluate((c) => {
+                    const body = c.querySelector('.perm-card-head')!;
+                    if (body.hasAttribute('data-loose')) return [];
+                    const row = c.querySelector('.perm-card-title')!.getBoundingClientRect();
+                    const view = body.getBoundingClientRect();
+                    const found = new Set<string>();
+                    for (let x = view.left + 3; x < view.right - 3; x += 5) {
+                        for (let y = row.top + 1; y < row.bottom - 1; y += 3) {
+                            const at = document.elementFromPoint(x, y);
+                            if (at && c.contains(at) && !at.closest('.perm-card-title, .perm-card-icon, .perm-card-timer') && at !== body && at !== c) found.add(at.textContent!.slice(0, 40));
+                        }
+                    }
+                    return [...found];
+                });
+                expect(under, `scrolled ${step}`).toEqual([]);
+            }
         });
     }
 }

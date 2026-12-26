@@ -765,6 +765,20 @@
     top: 0;
 }
 
+/* A pinned heading covers what scrolls beside it too, under the icon. */
+.perm-card-icon {
+    z-index: 2;
+}
+
+.perm-card:not([data-compact]) .perm-card-head:not([data-loose]) .perm-card-title::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    inline-size: 26px;
+    background: inherit;
+}
+
 /* The dialog scrolls, not the text in it. */
 .perm-details-dialog .perm-card-pre {
     max-height: none;
