@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import { notifyManager } from '@tanstack/react-query';
 
-import { isolate, isolateUnit } from '@webui/i18n/registry';
+import { isolate, isolateUnit, translateDraw } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 import { heldImagesOf, heldImagesText, readHere } from '@webui/utils/heldImages';
 
@@ -227,7 +227,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
             ) : null}
         </>
     );
-    const header = <ScreenHeader title={t('docs.title')} />;
+    const header = <ScreenHeader title={translateDraw(t.locale, 'docs.title')} />;
 
     return (
         <Screen header={header}>

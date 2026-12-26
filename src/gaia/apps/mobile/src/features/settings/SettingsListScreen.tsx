@@ -125,7 +125,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
             keyboard="avoid"
             header={
                 <>
-                    <SettingsHeader title={t('settings.title')} end={<IconButton icon={X} label={t('settings.close')} onPress={close} />} />
+                    <SettingsHeader title={translateDraw(t.locale, 'settings.title')} end={<IconButton icon={X} label={t('settings.close')} onPress={close} />} />
                     <Stack paddingX="lg" paddingY="sm">
                         <SearchField
                             value={query}

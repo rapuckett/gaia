@@ -41,10 +41,20 @@ describeNative('where added documents go', () => {
         expect(row().flexWrap).toBe('wrap');
         const value = screen.getByTestId('docs-target-value');
         expect(value.props.numberOfLines).toBeUndefined();
-        expect(value.props.maxFontSizeMultiplier).toBeUndefined();
+        expect(value.props.maxFontSizeMultiplier).toBe(2);
         // No flex share: the title is as wide as its words, so Change wraps instead of squeezing it.
         for (let node = value.parent; node && node.props.testID !== 'docs-target'; node = node.parent) {
             expect(StyleSheet.flatten(node.props.style)?.flex).toBeUndefined();
         }
+    });
+
+    it.each([
+        ['the new-chat line', null],
+        ['the line in a chat', 'Board prep'],
+    ])('%s stops at 2x', async (_what, chatTitle) => {
+        atFontScale(3.1);
+        await render(<TargetChooser chatTitle={chatTitle} target="next" onChange={() => {}} />, { wrapper: wrap });
+        const line = screen.getByTestId(chatTitle === null ? 'docs-target' : 'docs-target-value');
+        expect(line.props.maxFontSizeMultiplier).toBe(2);
     });
 });

@@ -10,6 +10,7 @@ import { CATEGORY_KEYS, formatDateRange, todayCount, type ActivityDay } from '@w
 import type { MemoryStats } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Row, Stack, Text, useTheme } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 /** Smaller than this many points and a tile wraps below its neighbor, so 320 wide gets one column. */
 const TILE_MIN_WIDTH = 140;
@@ -33,7 +34,7 @@ function Tile({ value, label, sub, testID }: { value: string; label: string; sub
             <Text role="title" weight="bold">
                 {isolate(value, 'ltr')}
             </Text>
-            <Text role="label" weight="medium" tone="secondary">
+            <Text role="label" weight="medium" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE}>
                 {label}
             </Text>
             {sub ? (

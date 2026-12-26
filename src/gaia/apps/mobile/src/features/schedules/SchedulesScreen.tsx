@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import type { Automation, Schedule } from '@/api/client.types';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useLoadGate, useQueryFailure, useRunSchedule, useSchedules, useUpdateScheduleStatus } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
@@ -205,7 +207,7 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
     });
 
     return (
-        <Screen header={<ScreenHeader title={t('schedules.title')} />}>
+        <Screen header={<ScreenHeader title={translateDraw(t.locale, 'schedules.title')} />}>
             <NewScheduleSheet open={creating} onClose={() => setCreating(false)} initial={dev?.form} />
             {editing ? <NewScheduleSheet key={editing.id} open editing={editing} onClose={() => setEditingName(null)} /> : null}
             <Stack paddingX="lg" paddingY="sm" gap="sm">

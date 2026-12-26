@@ -4,7 +4,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
 
 import { useT, type Translate } from '@/i18n/useT';
@@ -98,7 +98,7 @@ export function OfflineChatScreen({ onBack, initialAsk, resume = false }: {
             banner={null}
             header={
                 <Stack>
-                    <SettingsHeader title={t('mobileApp.offline.title')} backLabel={t('setup.back')} onBack={onBack} />
+                    <SettingsHeader title={translateDraw(t.locale, 'mobileApp.offline.title')} backLabel={t('setup.back')} onBack={onBack} />
                     <Stack paddingX="lg" paddingY="xs">
                         <WhereChip />
                     </Stack>

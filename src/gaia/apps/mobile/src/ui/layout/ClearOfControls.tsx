@@ -9,7 +9,9 @@ import { useDirection } from '@/i18n/useT';
 import { useCoveredFrames, type CoveredFrame } from '@/platform/windowControls';
 
 import { PRESSABLE_MIN_SIZE } from '../controls/Pressable';
+import { useLargeText } from '../theme/a11y';
 import { space } from '../tokens/space';
+import { HeaderTag } from './HeaderTag';
 import { Row } from './layout';
 
 /** Physical sides, never start and end: the window controls stay where the system puts them in every language. */
@@ -90,5 +92,34 @@ export function HeaderRow({ children, role = true }: { children?: ReactNode; /**
                 {children}
             </Row>
         </ClearOfControls>
+    );
+}
+
+/**
+ * A page's top bar with a title between its buttons. At large text sizes the title goes under them, on the bar's whole width,
+ * so a long word isn't split in what they leave it.
+ */
+export function TitleBar({ start, end, children }: { start?: ReactNode; end?: ReactNode; children?: ReactNode }) {
+    const largeText = useLargeText();
+    if (largeText) {
+        return (
+            <View style={{ gap: space.xs }} accessibilityRole="header">
+                <HeaderRow role={false}>
+                    {start}
+                    <HeaderTag />
+                    <View style={{ flex: 1 }} />
+                    {end}
+                </HeaderRow>
+                <View>{children}</View>
+            </View>
+        );
+    }
+    return (
+        <HeaderRow>
+            {start}
+            <HeaderTag />
+            <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
+            {end}
+        </HeaderRow>
     );
 }
