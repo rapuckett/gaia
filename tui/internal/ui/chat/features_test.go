@@ -212,8 +212,12 @@ func TestFeaturesOnTheNativeAgentIncludesMedia(t *testing.T) {
 	m := nativeChat(t).WithAgentPrograms()
 	m.setupChecking = false
 	_, out, _ := runFeatures(t, m, "/features")
-	if strings.Contains(out, "Not used by the Fast and light agent") || !strings.Contains(out, "Create pictures") {
-		t.Errorf("expected native media controls:\n%s", out)
+	// Email and calendar is the Python agent's alone; pictures and sound run on gaiacpp.
+	for part, native := range map[string]bool{"pictures": true, "media": true, "email": false} {
+		what := featureLineAfter(out, "("+part+")")
+		if what == "" || strings.Contains(what, "Not used by the Fast and light agent") == native {
+			t.Errorf("%s on the native agent: got %q in:\n%s", part, what, out)
+		}
 	}
 	// On gaiacpp only document search loads the search model, so memory offers no such saving.
 	if strings.Contains(out, "embedder") || strings.Contains(out, "Memory uses that model too") {
@@ -222,6 +226,17 @@ func TestFeaturesOnTheNativeAgentIncludesMedia(t *testing.T) {
 	if !strings.Contains(out, "the 0.8 GB search model is never loaded") {
 		t.Errorf("document search does not say what off saves on gaiacpp:\n%s", out)
 	}
+}
+
+// featureLineAfter is the line under the part heading that contains heading.
+func featureLineAfter(out, heading string) string {
+	lines := strings.Split(out, "\n")
+	for i, line := range lines {
+		if strings.Contains(line, heading) && i+1 < len(lines) {
+			return lines[i+1]
+		}
+	}
+	return ""
 }
 
 // With no saved mode, /features says the mode was chosen automatically, and why.
