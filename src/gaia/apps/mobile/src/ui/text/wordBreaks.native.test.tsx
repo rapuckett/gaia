@@ -3,8 +3,10 @@
 
 import { render, screen } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, Text as RNText } from 'react-native';
 
+import { de } from '@webui/i18n/locales/de';
+import { en } from '@webui/i18n/locales/en';
 import { translate } from '@webui/i18n/registry';
 
 import { atFontScale } from '@/test-support/fontScale';
@@ -34,6 +36,18 @@ describe('englishBreaks', () => {
     });
 });
 
+describe('the placeholders of a message', () => {
+    it.each([
+        ['en', englishBreaks, en],
+        ['de', germanBreaks, de],
+    ] as const)('are never broken, in any %s message', (_code, breaks, catalog) => {
+        const names = (text: string) => text.match(/\{[^{}]*\}/g) ?? [];
+        const lost = Object.entries(catalog.messages).filter(([, text]) => names(breaks(text as string)).join() !== names(text as string).join());
+        expect(lost.map(([key]) => key)).toEqual([]);
+        expect(breaks('Send to {provider} and its providers')).toContain('{provider}');
+    });
+});
+
 describeNative('GAIA’s own messages as they are drawn', () => {
     afterEach(() => jest.restoreAllMocks());
 
@@ -51,6 +65,17 @@ describeNative('GAIA’s own messages as they are drawn', () => {
         expect(props().android_hyphenationFrequency).toBe('normal');
         expect(props().textBreakStrategy).toBe('simple');
         expect(props().accessibilityLabel).toBe(TITLE);
+    });
+
+    it('keeps no break in a word that fits the box it is measured in', async () => {
+        Object.defineProperty(RNText.prototype, 'offsetWidth', { configurable: true, get: () => 2000 });
+        try {
+            await show(<Text testID="t">{own()}</Text>);
+            expect(props().children).toBe(TITLE);
+            expect(props().textBreakStrategy).toBeUndefined();
+        } finally {
+            delete (RNText.prototype as unknown as { offsetWidth?: number }).offsetWidth;
+        }
     });
 
     it('breaks a Settings row’s title too', async () => {

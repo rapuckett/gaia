@@ -12,12 +12,12 @@ export interface DrawnForms {
     broken: string;
 }
 
-const LIMIT = 2000;
+const LIMIT = 4000;
 const forms = new Map<string, DrawnForms>();
 const glue = (text: string) => text.replace(/ ›/g, '\u00A0›');
 
 setLineListener((line, code, again) => {
-    if (!line.includes('›') && !/\p{L}{8}/u.test(line)) return;
+    if (!line.includes('›') && !/\p{L}{6}/u.test(line)) return;
     // Every language but German gets the English list, for the English it shows.
     const breaks = code === 'de' ? germanBreaks : englishBreaks;
     const glued = again(glue);
