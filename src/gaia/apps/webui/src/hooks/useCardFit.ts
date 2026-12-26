@@ -275,13 +275,13 @@ function countUnder(box: Element): HTMLElement | null {
     return count && count.offsetHeight > 0 && getComputedStyle(count).visibility !== 'hidden' ? count : null;
 }
 
-interface Edges { more: boolean; left: CardLeft | null; allowSeen: boolean }
+interface Edges { more: boolean; begun: boolean; left: CardLeft | null; allowSeen: boolean }
 
-const NOTHING_LEFT: Edges = { more: false, left: null, allowSeen: true };
+const NOTHING_LEFT: Edges = { more: false, begun: false, left: null, allowSeen: true };
 
 /**
- * Marks each scroll edge with more past it. `more` says the card's own caption is wanted, `left` how much it
- * counts once the first line of what is approved has shown whole, and `allowSeen` that an Allow which scrolls
+ * Marks each scroll edge with more past it. `more` says the card's own caption is wanted, `begun` that
+ * the first line of what is approved has shown whole, `left` how much of it is still to be read, and `allowSeen` that an Allow which scrolls
  * with the card is in view.
  */
 function edges(card: HTMLElement): Edges {
@@ -314,34 +314,36 @@ function edges(card: HTMLElement): Edges {
     const more = uncounted || below || (!ended && countAway);
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
-    return { more, left: more && !scrolls ? counted(card, body, box.bottom + spare) : null, allowSeen: !allow || answerInView(card, allow) };
+    return { more, ...(more && !scrolls ? counted(card, body, box.bottom + spare) : UNREAD), allowSeen: !allow || answerInView(card, allow) };
 }
 
-/** What the caption counts, as the card stands with it open; null until the first line of what is approved shows whole. */
-function counted(card: HTMLElement, body: HTMLElement, open: number): CardLeft | null {
+const UNREAD = { begun: false, left: null };
+
+/** What the caption says, as the card stands with it open: a count only where no box in view gives its own. */
+function counted(card: HTMLElement, body: HTMLElement, open: number): Pick<Edges, 'begun' | 'left'> {
     const title = body.querySelector<HTMLElement>('.perm-card-title');
-    if (!title?.offsetHeight) return null;
+    if (!title?.offsetHeight) return UNREAD;
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
     const bottom = open - caption - px(getComputedStyle(card).rowGap);
     const subject = subjectOf(body);
     // Deep in the edge's fade a line isn't read yet, however whole it is.
     const view = body.getBoundingClientRect();
     const readable = bottom - view.top - FADE_PX / 2;
-    if (subject && firstLineBottom(subject, body) - body.scrollTop > readable) return null;
-    const spoken = (box: Element) => {
-        const count = box.matches('.perm-card-run') && countUnder(box);
+    if (subject && firstLineBottom(subject, body) - body.scrollTop > readable) return UNREAD;
+    const spoken = [...body.querySelectorAll('.perm-card-run')].some((box) => {
+        const count = countUnder(box);
         return !!count && shows(count, view, bottom);
-    };
-    const { files, n } = cardLeft(body, bottom, spoken);
-    // The last of a box's padding still asks for the caption, which never says "0 more".
-    return { files, n: Math.max(1, n) };
+    });
+    const left = cardLeft(body, bottom);
+    return { begun: true, left: spoken || !left.n ? null : left };
 }
 
 /**
  * Keeps an approval card readable in the room it has. Its answers stay put and the body above them scrolls.
  * `small` is true where pinning every answer would push what is approved out of view: the card then pins only
  * Allow and Deny. `short` pins only Deny, and `scrolls` nothing. `more` is true while the card needs its own
- * caption, `left` is what that caption counts (null while it only says to scroll), and `allowSeen` is false
+ * caption, `begun` once what is approved has come into view, `left` is what that caption counts (null while it
+ * only says to scroll), and `allowSeen` is false
  * while an Allow that scrolls is out of view.
  */
 export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & Edges & { refit: () => boolean } {
@@ -350,7 +352,7 @@ export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & Edges &
     const frame = useRef(0);
     const scrolled = useCallback(() => {
         const next = ref.current ? edges(ref.current) : NOTHING_LEFT;
-        setSeen((was) => (was.more === next.more && was.allowSeen === next.allowSeen && was.left?.n === next.left?.n && was.left?.files === next.left?.files ? was : next));
+        setSeen((was) => (was.more === next.more && was.begun === next.begun && was.allowSeen === next.allowSeen && was.left?.n === next.left?.n && was.left?.files === next.left?.files ? was : next));
         return next.more;
     }, [ref]);
     const refit = useCallback(() => {

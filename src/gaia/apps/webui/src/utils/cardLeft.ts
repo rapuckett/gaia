@@ -1,13 +1,16 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** Counts what an approval card still holds under the edge of its view. */
+/** Counts what is left to read of what an approval card asks about. */
 
 /** What is still to be read: files while a list of them has names left, else drawn lines. */
 export interface CardLeft { files: boolean; n: number }
 
-/** Never read as a line of the card: hidden words, a part on its way out, and a box's own count. */
-const NOT_A_LINE = '.visually-hidden, .is-exiting, .perm-card-below, [aria-hidden="true"]';
+/** Never counted: hidden words, a part on its way out, and GAIA's own rows, labels, notes and buttons. */
+const NOT_A_LINE = [
+    '.visually-hidden', '.is-exiting', '[aria-hidden="true"]', '.perm-card-below', '.perm-card-rest', '.perm-card-pair', '.perm-card-title',
+    '.perm-card-tool-rows', '.perm-card-box-title', '.perm-card-change-label', '.perm-card-caption', '.perm-card-risk', '.perm-card-cut', '.perm-card-auto', 'button',
+].join(', ');
 const OWN_BOX = 'pre, .perm-card-diff';
 
 /** The lines of a scrolling text box that lie under the view's edge or the box's own. */
@@ -15,13 +18,15 @@ function boxLines(box: HTMLElement, bottom: number): number {
     const style = getComputedStyle(box);
     const own = box.getBoundingClientRect();
     const shown = Math.max(0, Math.min(box.clientHeight, bottom - own.top));
-    const hidden = box.scrollHeight - box.scrollTop - shown - (parseFloat(style.paddingBottom) || 0);
+    const above = parseFloat(style.paddingTop) || 0;
+    const read = Math.max(above, box.scrollTop + shown);
+    const hidden = box.scrollHeight - read - (parseFloat(style.paddingBottom) || 0);
     const line = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 12) * 1.4;
     return Math.max(0, Math.ceil(hidden / line - 0.25));
 }
 
-/** Counts what is under `bottom` in the card's body. `spoken` boxes say how much more they hold themselves. */
-export function cardLeft(body: Element, bottom: number, spoken: (box: Element) => boolean): CardLeft {
+/** Counts what is under `bottom` in the card's body. */
+export function cardLeft(body: Element, bottom: number): CardLeft {
     let files = 0;
     const list = body.querySelector('.perm-files');
     if (list) {
@@ -30,7 +35,7 @@ export function cardLeft(body: Element, bottom: number, spoken: (box: Element) =
     }
     if (files) return { files: true, n: files };
     let n = 0;
-    for (const box of body.querySelectorAll<HTMLElement>(OWN_BOX)) if (!spoken(box)) n += boxLines(box, bottom);
+    for (const box of body.querySelectorAll<HTMLElement>(OWN_BOX)) if (!box.closest(NOT_A_LINE)) n += boxLines(box, bottom);
     const drawn: DOMRect[] = [];
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     const range = document.createRange();

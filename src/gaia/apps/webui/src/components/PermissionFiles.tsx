@@ -77,7 +77,7 @@ export function FilesExists({ asked }: { asked: AskedFiles }) {
     if (!asked.exists) return null;
     return (
         <p className="perm-card-risk" role="note" data-testid="perm-files-exists">
-            {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
+            <MarkedText text={t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')} />
         </p>
     );
 }

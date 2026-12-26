@@ -194,7 +194,7 @@ function ConnectorRows({ call, part }: { call: { server: string; tool: string };
     const tool = part !== 'from' && call.tool;
     if (part === 'tool' && !tool) return null;
     return (
-        <dl className={`perm-card-facts${part ? ' perm-card-tool' : ''}`} data-testid={part === 'from' ? 'perm-from-rows' : 'perm-tool-rows'}>
+        <dl className={`perm-card-facts perm-card-tool-rows${part ? ' perm-card-tool' : ''}`} data-testid={part === 'from' ? 'perm-from-rows' : 'perm-tool-rows'}>
             {tool && (
                 <>
                     <dt>{t('prompt.row.tool')}</dt>
@@ -439,7 +439,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
-    const { more, left, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
+    const { more, begun, left, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
     // Allow then scrolls: with the body, above the pinned Deny, or beside Deny with the whole card.
     const squeezed = short || scrolls;
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
@@ -864,7 +864,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         </button>
     );
     // Deny-only: why, before the part of the call it can't show.
-    const cutLine = cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>;
+    const cutLine = cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={t(cutNote)} /></bdi></p>;
     // Said first: why this call is unusual, before what it would run.
     // Its blank lines are kept: the backend sets the call off that
     // way, and run together it reads as the tail of the sentence
@@ -970,10 +970,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <p className="perm-card-risk" role="note">
                     {imageNote
                         ? <MarkedText text={imageNote} />
-                        : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
+                        : <bdi>{rawRiskNote ? <IsolatedRuns text={riskNote} /> : <MarkedText text={riskNote} />}</bdi>}
                 </p>
             )}
-            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-risk" role="note"><bdi>{summaryParts.note}</bdi></p>}
+            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-risk" role="note"><bdi><MarkedText text={summaryParts.note} /></bdi></p>}
         </>
     );
     const codeBlock = (
@@ -984,7 +984,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
-    const codeRisk = codeNote && <p className="perm-card-risk" role="note" data-testid="perm-code-risk"><bdi>{codeNote}</bdi></p>;
+    const codeRisk = codeNote && <p className="perm-card-risk" role="note" data-testid="perm-code-risk"><bdi><MarkedText text={codeNote} /></bdi></p>;
     const bodyBlock = (
         <>
             {mail?.before && <pre dir="ltr" className="perm-card-pre perm-card-exact">{mail.before}</pre>}
@@ -996,15 +996,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Ahead of the command, which can be long.
     const readsAs = (
         <>
-            {decoded && <p className="perm-card-detail">{t('prompt.decodedCommand')}</p>}
+            {decoded && <p className="perm-card-detail perm-card-caption">{t('prompt.decodedCommand')}</p>}
             {decoded && <RunnableText text={visibleCommand(decoded)} testId="perm-decoded" className="perm-card-exact" />}
-            {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
+            {reading && reading !== command && <p className="perm-card-detail perm-card-caption">{t('prompt.cmdReading')}</p>}
             {reading && reading !== command && <RunnableText text={visibleCommand(reading)} testId="perm-cmd-reading" className="perm-card-exact" />}
         </>
     );
     const hiddenLine = anyHidden && (
         <p className="perm-card-risk" role="note" data-testid={writesFile ? 'perm-change-unseen' : 'perm-hidden-note'}>
-            <bdi>{t(writesFile ? 'prompt.unseenChars' : 'prompt.hiddenChars')}</bdi>
+            <bdi><MarkedText text={t(writesFile ? 'prompt.unseenChars' : 'prompt.hiddenChars')} /></bdi>
         </p>
     );
     const relayedLines = (
@@ -1014,7 +1014,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const relayedNote = visibleCode(relayed?.note ?? '', true);
     const relayedSaid = relayedNoteText(relayedNote, t);
-    const relayedRisk = relayedNote && !cut && <p className="perm-card-risk" role="note"><bdi>{relayedSaid === relayedNote ? <IsolatedRuns text={relayedNote} /> : relayedSaid}</bdi></p>;
+    const relayedRisk = relayedNote && !cut && <p className="perm-card-risk" role="note"><bdi>{relayedSaid === relayedNote ? <IsolatedRuns text={relayedNote} /> : <MarkedText text={relayedSaid} />}</bdi></p>;
     const factBlock = (
         <>
             {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
@@ -1063,6 +1063,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {asked ? askedFilesText(asked, t, markLtr).save : t(allowButtonKey(notification.tool))}
         </button>
     );
+    const direction = begun ? 'mobileApp.approval.scrollDown' : 'prompt.scrollFirst';
+    const directions = (['prompt.scrollFirst', 'mobileApp.approval.scrollDown'] as const).map((key) => (
+        <span key={key} className="perm-card-scroll-room" aria-hidden="true">{t(key)}</span>
+    ));
     // Beside the pinned Deny: how to get to an Allow that is out of view. An early tap's caption takes its place.
     const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
     const tooSmall = covered === 'small';
@@ -1159,14 +1163,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
             <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
                 <div className="perm-card-scroll is-shown" data-testid="perm-more-below">
-                    {/* As tall as the direction, so a change of words moves nothing. */}
-                    <span className="perm-card-scroll-room" aria-hidden="true">{t('prompt.scrollFirst')}</span>
-                    <Swap keyed={!!left}>
-                        {left ? t.plural(left.files ? 'msg.moreFiles' : 'msg.moreLines', left.n) : t('prompt.scrollFirst')}
+                    {/* As tall as either direction, so a change of words moves nothing. */}
+                    {directions}
+                    <Swap keyed={left ? 'count' : direction}>
+                        {left ? t.plural(left.files ? 'msg.moreFiles' : 'msg.moreLines', left.n) : t(direction)}
                     </Swap>
                 </div>
             </Presence>
-            <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
+            <div className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{directions}</div>
             {/* Pinned above the answers, or in the body where the window has no room for it here. */}
             {!small && (
                 <Presence show={!!lastingPair && !expired} kind="height" className="perm-card-option">

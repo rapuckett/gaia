@@ -12970,7 +12970,7 @@ for (const [name, { request, order }] of Object.entries(ROOMY_CARDS)) {
                 probe.remove();
                 return [...c.querySelectorAll('.perm-card-risk')].map((el) => ({
                     amber: getComputedStyle(el).color === amber,
-                    gloss: [...el.querySelectorAll('.i18n-gloss')].every((g) => getComputedStyle(g).color !== amber),
+                    gloss: (document.documentElement.lang !== 'ar' || !!el.querySelector('.i18n-gloss')) && [...el.querySelectorAll('.i18n-gloss')].every((g) => getComputedStyle(g).color !== amber),
                 }));
             });
             expect(tones.every((tone) => tone.amber && tone.gloss), JSON.stringify(tones)).toBe(true);
@@ -21358,13 +21358,14 @@ function hintAndUnread(card: Element) {
         }
         return false;
     };
+    const own = '.perm-card-title, .perm-card-rest, .perm-card-pair, .perm-card-risk, .perm-card-tool-rows, .perm-card-box-title, .perm-card-change-label, button';
     const files = [...card.querySelectorAll('.perm-files .perm-path')].filter((path) => under(path, path.getBoundingClientRect())).length;
     // Rows of a box that scrolls lie, unseen, over what follows it: each box is counted on its own.
     const rows = new Map<Element, DOMRect[]>();
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const el = node.parentElement!;
-        if (!node.textContent!.trim() || el.closest('.perm-files, .is-exiting, .visually-hidden, .perm-card-below') || counted.some((box) => box.contains(el))) continue;
+        if (!node.textContent!.trim() || el.closest(`.perm-files, .is-exiting, .visually-hidden, .perm-card-below, ${own}`) || counted.some((box) => box.contains(el))) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         const box = el.closest('pre') ?? body;
@@ -21376,7 +21377,7 @@ function hintAndUnread(card: Element) {
         for (const r of drawn.sort((a, b) => a.top - b.top)) if (r.top >= middle) { lines++; middle = (r.top + r.bottom) / 2; }
     }
     const answers = [...card.querySelectorAll('.perm-card-actions button')].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); });
-    return { words, files, lines, answers, layout: card.hasAttribute('data-short') || card.hasAttribute('data-scrolls') ? 'squeezed' : 'pinned' };
+    return { words, files, lines, answers, boxed: counted.length > 0, layout: card.hasAttribute('data-short') || card.hasAttribute('data-scrolls') ? 'squeezed' : 'pinned' };
 }
 
 const COUNTED_CARDS: Record<string, { request: Record<string, unknown>; open?: string; unit: 'files' | 'lines' }> = {
@@ -21385,6 +21386,7 @@ const COUNTED_CARDS: Record<string, { request: Record<string, unknown>; open?: s
     text: { ...BOXED_CARDS.text, unit: 'lines' },
     arguments: { request: { ...SMALL_CARDS['connector-args'].request, args: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`berth_${i + 1}`, `Vessel number ${i + 1}`])) }, unit: 'lines' },
     'command and who': { ...MIXED_CARDS['command and who'], unit: 'lines' },
+    command: { ...BOXED_CARDS.command, unit: 'lines' },
 };
 for (const [name, { request, open: opens, unit }] of Object.entries(COUNTED_CARDS)) {
     for (const locale of ['en', 'ar']) {
@@ -21413,6 +21415,12 @@ for (const [name, { request, open: opens, unit }] of Object.entries(COUNTED_CARD
                     if (i === steps) { expect.soft(now.words, 'the hint at the end').toBe(''); break; }
                     if (!now.words) { expect.soft(now.files + now.lines, `out of view with no hint at step ${i}`).toBeLessThanOrEqual(1); continue; }
                     const files = now.files > 0;
+                    // A box's own count, or nothing but GAIA's rows left: the hint only says which way.
+                    if (now.boxed || !(now.files + now.lines)) {
+                        expect.soft(now.words, `step ${i}, ${JSON.stringify(now)}`).toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
+                        expect.soft(now.words).not.toMatch(/\d/);
+                        continue;
+                    }
                     if (i === 0) expect.soft(files, 'counts files').toBe(unit === 'files');
                     const n = files ? now.files : now.lines;
                     const said = [n - 1, n, n + 1, 1].filter((m) => m > 0).filter((m) => now.words.startsWith(forms(m, files)));

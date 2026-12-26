@@ -10,7 +10,6 @@ const rect = (el: Element): DOMRect => {
     const [top, bottom] = (el.closest('[data-at]')?.getAttribute('data-at') ?? '0 0').split(' ').map(Number);
     return new DOMRect(0, top, 100, bottom - top);
 };
-const none = () => false;
 
 function body(html: string): HTMLElement {
     const el = document.createElement('div');
@@ -40,30 +39,38 @@ afterEach(() => {
 describe('what a card still holds under its view', () => {
     it('counts the drawn lines under the edge, words side by side as one', () => {
         const el = body('<p data-at="0 20">a</p><dt data-at="90 110">name</dt><dd data-at="92 112">value</dd><p data-at="120 140">b</p>');
-        expect(cardLeft(el, 100, none)).toEqual({ files: false, n: 2 });
-        expect(cardLeft(el, 112, none)).toEqual({ files: false, n: 1 });
-        expect(cardLeft(el, 140, none)).toEqual({ files: false, n: 0 });
+        expect(cardLeft(el, 100)).toEqual({ files: false, n: 2 });
+        expect(cardLeft(el, 112)).toEqual({ files: false, n: 1 });
+        expect(cardLeft(el, 140)).toEqual({ files: false, n: 0 });
     });
 
     it('counts the lines a box hides, under its own edge and the view\'s', () => {
         const el = body('<pre data-at="0 100" data-size="400 100">x</pre>');
-        expect(cardLeft(el, 200, none).n).toBe(15);
-        expect(cardLeft(el, 60, none).n).toBe(17);
+        expect(cardLeft(el, 200).n).toBe(15);
+        expect(cardLeft(el, 60).n).toBe(17);
         el.querySelector('pre')!.scrollTop = 300;
-        expect(cardLeft(el, 200, none).n).toBe(0);
+        expect(cardLeft(el, 200).n).toBe(0);
     });
 
-    it('leaves out a box that says how much more it holds, and what is not drawn as a line', () => {
-        const el = body('<pre data-at="0 100" data-size="400 100">x</pre><p class="perm-card-below" data-at="210 230">15 more</p><p class="visually-hidden" data-at="210 230">x</p><p data-at="240 260">b</p>');
-        expect(cardLeft(el, 200, () => true)).toEqual({ files: false, n: 1 });
+    it("never counts a box's padding as a line", () => {
+        const el = body('<pre data-at="100 140" data-size="40 40" style="padding: 10px">x</pre>');
+        expect(cardLeft(el, 60).n).toBe(1);
+        expect(cardLeft(el, 135).n).toBe(0);
+    });
+
+    it("leaves out GAIA's own rows, labels, notes and buttons, and what is not drawn", () => {
+        const own = ['perm-card-below', 'visually-hidden', 'perm-card-rest', 'perm-card-pair', 'perm-card-box-title', 'perm-card-change-label', 'perm-card-risk'];
+        const el = body(`${own.map((name, i) => `<div class="${name}"><p data-at="${210 + 30 * i} ${230 + 30 * i}">x</p></div>`).join('')}<button data-at="500 520">Show less</button><p data-at="540 560">b</p>`);
+        expect(cardLeft(el, 200)).toEqual({ files: false, n: 1 });
+        expect(cardLeft(el, 560).n).toBe(0);
     });
 
     it('counts files until their names have all shown, then lines', () => {
         const el = body('<ul class="perm-files" data-at="0 60"><li><bdi class="perm-path" data-at="0 20">a</bdi></li><li><bdi class="perm-path" data-at="40 60">b</bdi></li><li><bdi class="perm-path" data-at="80 100">c</bdi></li></ul><p data-at="240 260">b</p>');
-        expect(cardLeft(el, 200, none)).toEqual({ files: true, n: 1 });
-        expect(cardLeft(el, 50, none)).toEqual({ files: true, n: 2 });
+        expect(cardLeft(el, 200)).toEqual({ files: true, n: 1 });
+        expect(cardLeft(el, 50)).toEqual({ files: true, n: 2 });
         el.querySelector('ul')!.setAttribute('data-at', '0 100');
-        expect(cardLeft(el, 200, none)).toEqual({ files: false, n: 1 });
+        expect(cardLeft(el, 200)).toEqual({ files: false, n: 1 });
     });
 });
 
