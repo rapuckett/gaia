@@ -22276,7 +22276,8 @@ const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
         const hint = field.placeholder;
         const s = getComputedStyle(field);
         const scroller = field.closest('.settings-scroll');
-        if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) out.push(`${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''} sits in a pane that scrolls sideways: "${hint}"`);
+        const pane = scroller?.getBoundingClientRect();
+        if (pane && (box.right > pane.right + 1 || box.left < pane.left - 1)) out.push(`${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''} runs past its pane: "${hint}"`);
         const ph = getComputedStyle(field, '::placeholder');
         paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
         const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
