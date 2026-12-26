@@ -346,6 +346,6 @@ def open_chat(make_flagship, tmp_path):
 @pytest.fixture(autouse=True)
 def _fresh_model_place_cache(monkeypatch):
     """Each test starts with no model place read from a catalog."""
-    from gaiapy import stdio
+    from gaia_reference import stdio
 
     monkeypatch.setattr(stdio, "_PROVEN_LOCAL", {})

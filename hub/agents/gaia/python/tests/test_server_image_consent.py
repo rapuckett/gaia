@@ -16,9 +16,9 @@ import pytest
 pytest.importorskip("gaiapy")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from gaia_reference import server as server_mod  # noqa: E402
+from gaia_reference import session_registry as sr  # noqa: E402
 from gaiapy import caller_auth  # noqa: E402
-from gaiapy import server as server_mod  # noqa: E402
-from gaiapy import session_registry as sr  # noqa: E402
 
 from gaia.llm.image_gate import images_withheld_from, reading_document  # noqa: E402
 
@@ -155,8 +155,8 @@ def test_the_gate_is_open_while_changed_settings_rebuild_the_agent(built):
 def test_a_real_agent_reads_its_saved_documents_under_the_gate(
     built, monkeypatch, tmp_path, consent, sent
 ):
-    from gaiapy import chat_agent
-    from gaiapy.session import SessionManager
+    from gaia_reference import chat_agent
+    from gaia_reference.session import SessionManager
 
     scan = tmp_path / "scan.pdf"
     scan.write_bytes(b"%PDF-1.4")

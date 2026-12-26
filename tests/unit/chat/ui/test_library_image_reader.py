@@ -162,7 +162,7 @@ def test_a_retry_after_an_outage_keeps_the_reader_of_the_add(client, sent, tmp_p
 
 
 def test_a_watched_folder_sends_no_images_to_a_cloud(sent, tmp_path):
-    chat_agent = pytest.importorskip("gaiapy.chat_agent")
+    chat_agent = pytest.importorskip("gaia_reference.chat_agent")
     index = rag(tmp_path)
     agent = SimpleNamespace(
         rag=index,
@@ -728,7 +728,7 @@ def test_a_provider_called_this_pc_is_never_this_pc(
 
 
 def test_a_restored_session_sends_no_images(sent, tmp_path):
-    module = pytest.importorskip("gaiapy.chat_agent")
+    module = pytest.importorskip("gaia_reference.chat_agent")
     path = str(pdf(tmp_path / "notes.pdf"))
     saved = SimpleNamespace(
         indexed_documents=[path], watched_directories=[], chat_history=[]
@@ -843,7 +843,7 @@ def test_a_changed_file_never_has_its_text_split_by_a_cloud(sent, tmp_path):
 
 @pytest.fixture
 def agent(sent, tmp_path, monkeypatch):
-    module = pytest.importorskip("gaiapy.chat_agent")
+    module = pytest.importorskip("gaia_reference.chat_agent")
     monkeypatch.setenv("GAIA_MEMORY_DISABLED", "1")
     monkeypatch.setattr(
         "gaia.llm.lemonade_manager.LemonadeManager.ensure_ready",

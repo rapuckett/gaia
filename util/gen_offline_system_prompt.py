@@ -135,7 +135,7 @@ def _stub_agent():
 
 def pc_compact_prompt() -> str:
     """The flagship's system prompt for a small model, with no PC-specific withholds."""
-    import gaiapy.chat_agent as chat_agent
+    import gaia_reference.chat_agent as chat_agent
 
     # Speech output depends on the PC it runs on; the phone has none either way.
     with mock.patch.object(chat_agent, "platform_withheld_prompt", lambda: ""):
@@ -179,7 +179,8 @@ def offline_prompt(pc_prompt: Optional[str] = None) -> str:
     missing = [m for m in CUT_PARAGRAPHS + (WHERE_LABEL,) + CUT_LINES if m not in found]
     if missing:
         raise PromptDriftError(
-            "The flagship's system prompt (hub/agents/gaia/python/gaiapy/chat_agent.py, "
+            "The flagship's system prompt "
+            "(hub/agents/gaia/python/gaia_reference/chat_agent.py, "
             f"_get_system_prompt) no longer has: {missing}. Update CUT_PARAGRAPHS, "
             "CUT_LINES or WHERE_LABEL in util/gen_offline_system_prompt.py to match, "
             f"then run `{FIX_COMMAND}`."
@@ -306,7 +307,7 @@ def _parse_tokenizers(values: Sequence[str]) -> Dict[str, Path]:
 
 
 def _pin_checkout() -> None:
-    """Import gaia and gaiapy from this checkout, not whichever one is editable-installed."""
+    """Import gaia and gaia_reference from this checkout, not another editable install."""
     for path in (REPO_ROOT / "hub" / "agents" / "gaia" / "python", REPO_ROOT / "src"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
