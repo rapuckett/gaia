@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -19,6 +19,7 @@ import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
 import { sheetMaxWidth } from '../tokens/space';
 import { a11yVisibility } from '../theme/a11y';
+import { useScrollEdges } from '../layout/useScrollEdges';
 import { openWindow } from './covers';
 import { revealOffset, SheetScrollContext, type SheetScrollHandle } from './sheetScroll';
 import { sheetStore, type SheetEntry } from './sheetStore';
@@ -95,20 +96,6 @@ export function backFromSheet(entry: Pick<SheetEntry, 'open' | 'dismissible' | '
     return true;
 }
 
-/** Whether a sheet's body has more above and below what it shows. */
-function useBodyEdges() {
-    const at = useRef({ view: 0, content: 0, offset: 0 });
-    const [more, setMore] = useState({ above: false, below: false });
-    const measure = (now: Partial<typeof at.current>) => {
-        const { view, content, offset } = Object.assign(at.current, now);
-        const overflowing = view > 0 && content > view + 1;
-        const above = overflowing && offset > 1;
-        const below = overflowing && offset < content - view - 1;
-        setMore((was) => (was.above === above && was.below === below ? was : { above, below }));
-    };
-    return { at, more, measure, scrolled: (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y }) };
-}
-
 /** `covered`: another sheet is drawn over this one. `shaded`: that sheet is open, so its scrim darkens the screen and this one's steps back. */
 function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: boolean; shaded: boolean }) {
     const t = useT();
@@ -118,7 +105,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const tag = appTag && entry.tagged !== false;
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const { at: edges, more, measure, scrolled } = useBodyEdges();
+    const { at: edges, more, measure, scrolled } = useScrollEdges();
     const surface = colors.bgPrimary;
     const keyboardHeight = useKeyboardState((k) => (k.isVisible ? k.height : 0));
     // The keyboard pads the panel upward; cap it so its header stays below the status bar and the body scrolls.

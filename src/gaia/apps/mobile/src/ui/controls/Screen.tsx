@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDirection } from '@/i18n/useT';
@@ -10,6 +10,8 @@ import { useTheme } from '../theme/ThemeProvider';
 import { contentWidth, space } from '../tokens/space';
 import { ClearOfControls, PushedDown } from '../layout/ClearOfControls';
 import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
+import { useScrollEdges } from '../layout/useScrollEdges';
+import { EasedFade } from '../layout/VScrollFade';
 import { ScreenBannerSlot, useScreenBanner } from './ScreenBanner';
 
 export type ScreenWidth = 'reading' | 'flow' | 'full';
@@ -46,6 +48,8 @@ export interface ScreenProps {
     background?: 'primary' | 'secondary' | 'recessed';
     /** Drawn behind everything else, edge to edge. */
     backdrop?: ReactNode;
+    /** With `scroll`: content fades where it passes under an edge of the screen. */
+    fades?: boolean;
     testID?: string;
 }
 
@@ -70,6 +74,7 @@ export function Screen({
     width = 'reading',
     background = 'primary',
     backdrop,
+    fades = false,
     testID,
 }: ScreenProps) {
     const { colors } = useTheme();
@@ -91,6 +96,17 @@ export function Screen({
     const bottom = has('bottom') && !(avoid && keyboardUp) ? insets.bottom : 0;
 
     const cap = width === 'full' ? undefined : contentWidth[width];
+    const { more, measure, scrolled } = useScrollEdges();
+    const edgeProps = fades
+        ? {
+              onScroll: scrolled,
+              onScrollEndDrag: scrolled,
+              onMomentumScrollEnd: scrolled,
+              scrollEventThrottle: 16,
+              onLayout: (e: LayoutChangeEvent) => measure({ view: e.nativeEvent.layout.height }),
+              onContentSizeChange: (_w: number, content: number) => measure({ content }),
+          }
+        : null;
     const column = (node: ReactNode) => (
         <View
             testID="screen-content"
@@ -116,6 +132,7 @@ export function Screen({
                     keyboardDismissMode="on-drag"
                     bottomOffset={keyboardOffset}
                     refreshControl={refreshControl}
+                    {...edgeProps}
                 >
                     {column(children)}
                 </KeyboardAwareScrollView>
@@ -127,10 +144,13 @@ export function Screen({
                     contentContainerStyle={{ flexGrow: 1 }}
                     keyboardShouldPersistTaps="handled"
                     refreshControl={refreshControl}
+                    {...edgeProps}
                 >
                     {column(children)}
                 </ScrollView>
             )}
+            {fades ? <EasedFade show={more.above} side="top" color={bg} testID="screen-fade-start" /> : null}
+            {fades ? <EasedFade show={more.below} side="bottom" color={bg} testID="screen-fade" /> : null}
         </View>
     ) : (
         <View style={{ flex: 1 }}>{column(children)}</View>
