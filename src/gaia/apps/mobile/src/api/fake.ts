@@ -1388,6 +1388,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return {
                 turn_ids: [],
                 restored: found.files.filter((f) => f.change !== 'created').map((f) => f.path),
+                brought_back: found.files.filter((f) => f.change === 'deleted').map((f) => f.path),
                 removed: found.files.filter((f) => f.change === 'created').map((f) => f.path),
                 kept_folders: [],
                 untracked: [],
@@ -1421,7 +1422,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             };
             const restored = turn.files.filter((f) => f.change !== 'created').map((f) => f.path);
             const removed = turn.files.filter((f) => f.change === 'created').map((f) => f.path);
-            return { turn_id: turnId, restored, removed, kept_folders: [], untracked: [], incomplete: false };
+            const brought_back = turn.files.filter((f) => f.change === 'deleted').map((f) => f.path);
+            return { turn_id: turnId, restored, removed, brought_back, kept_folders: [], untracked: [], incomplete: false };
         },
         async deleteSession(sessionId) {
             findSession(sessionId);

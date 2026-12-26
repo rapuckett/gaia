@@ -172,7 +172,7 @@ describe('ChangesSection', () => {
         const confirm = screen.getByRole('group', { name: tEn('chg.confirmLabel') });
         fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(tEn('turnUndo.partial', { a: 1, n: 3 }));
+        expect(alert).toHaveTextContent(tEn('turnUndo.partial.other', { a: 1, n: 3 }));
         expect(alert).not.toHaveTextContent('Nothing changed');
         const names = alert.querySelectorAll('.undo-confirm-name');
         expect(names).toHaveLength(2);

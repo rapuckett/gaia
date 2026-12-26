@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -13,11 +12,15 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
-import { ThemeProvider, breakPath, useTheme } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { ThemeProvider, UIProvider, breakPath, useTheme } from '@/ui';
 
 import { TurnChanges } from './TurnChanges';
 
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const t = translator('en');
 const turn: Turn = {
@@ -105,7 +108,6 @@ async function undoAgainst(error: GaiaApiError) {
         await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
         const list = within(await screen.findByTestId('turn-changes-details-text'));
         list.getByText(isolate('a.txt', 'ltr'));
-        list.getByText(isolate(middleTruncate(long), 'ltr'));
         list.getByLabelText(long);
         expect(screen.queryByText(sentenceFromPc)).toBeNull();
         expect(client.undone).toEqual([{ sessionId: 's1', turnId: 't1' }]);
@@ -124,6 +126,171 @@ async function undoAgainst(error: GaiaApiError) {
         expect(detail.props.children).toBe(breakPath(sentenceFromPc));
         expect(detail.props.accessibilityLabel).toBe(sentenceFromPc);
         expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
+    });
+});
+
+const three: Turn = {
+    ...turn,
+    files: [
+        { path: '/work/a.txt', change: 'edited', tool: 'write_file' },
+        { path: '/work/new.txt', change: 'created', tool: 'write_file' },
+        { path: '/work/gone.txt', change: 'deleted', tool: 'delete_file' },
+    ],
+};
+
+async function undo(client: ReturnType<typeof createFakeClient>) {
+    await render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <GaiaClientProvider client={client}>
+                <ThemeProvider>
+                    <TurnChanges sessionId="s1" messageId={7} />
+                </ThemeProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByTestId('turn-changes-undo'));
+    await fireEvent.press(screen.getByTestId('turn-changes-confirm'));
+}
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo this turn, done or part-way', () => {
+    const partly = (over: object = {}) => {
+        const body = { status: 'undo_partial', message: 'Undo failed on /work/new.txt.', put_back: 1, total: 3, not_changed: ['/work/new.txt', '/work/gone.txt'], ...over };
+        return new GaiaApiError(409, body.message, undefined, undefined, body);
+    };
+    const counting = (undoConflict: GaiaApiError) => {
+        const client = createFakeClient({ turnChanges: { s1: [three] }, undoConflict });
+        const listTurnChanges = jest.fn(client.listTurnChanges);
+        return { client: { ...client, listTurnChanges }, listTurnChanges };
+    };
+
+    it('says each file once on the done line', async () => {
+        await undo(createFakeClient({ turnChanges: { s1: [three] } }));
+        await screen.findByText('Put back 3 files: 1 restored, 1 deleted, 1 brought back.');
+    });
+
+    it('passes on how many files already matched, outside the number put back', async () => {
+        const restored = ['/work/a.txt', '/work/b.txt'];
+        const unchanged = 1;
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        await undo({ ...client, undoTurn: async () => ({ turn_id: 't1', restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false }) });
+        await screen.findByText('Put back 2 files: 2 restored. 1 already matched.');
+    });
+
+    it('words an undo that found every file already matching', async () => {
+        const restored: string[] = [];
+        const unchanged = 3;
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        await undo({ ...client, undoTurn: async () => ({ turn_id: 't1', restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false }) });
+        await screen.findByText(/3 already matched/);
+        expect(screen.queryByText(/files?: ?\./)).toBeNull();
+    });
+
+    it('offers no second undo once done, before the changes are read again', async () => {
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        const result = { turn_id: 't1', restored: ['/work/a.txt'], removed: [], kept_folders: [], untracked: [], incomplete: false };
+        await undo({ ...client, undoTurn: async () => result });
+        await screen.findByTestId('turn-changes-message');
+        expect(screen.queryByTestId('turn-changes-undo')).toBeNull();
+        screen.getByTestId('turn-changes-review');
+    });
+
+    it('lists the files left unchanged, keeps the PC account under Details and re-reads the changes', async () => {
+        const { client, listTurnChanges } = counting(partly());
+        await undo(client);
+        await screen.findByText("GAIA put back 1 of 3 files. These weren't changed:");
+        const list = within(screen.getByTestId('turn-changes-partial-files'));
+        list.getByText(isolate('new.txt', 'ltr'));
+        list.getByText(isolate('gone.txt', 'ltr'));
+        expect(list.queryByText(isolate('a.txt', 'ltr'))).toBeNull();
+        expect(screen.queryByText(/Nothing (was )?(changed|restored)/i)).toBeNull();
+        expect(listTurnChanges).toHaveBeenCalledTimes(2);
+        await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
+        await screen.findByTestId('turn-changes-details-text');
+        screen.getByTestId('turn-changes-undo');
+    });
+
+    it('falls back to the ordinary failure when the answer has no counts', async () => {
+        const { client, listTurnChanges } = counting(partly({ put_back: undefined, total: undefined, not_changed: undefined }));
+        await undo(client);
+        await screen.findByTestId('turn-changes-message');
+        expect(screen.queryByTestId('turn-changes-partial')).toBeNull();
+        expect(screen.queryByText(/put back/i)).toBeNull();
+        expect(listTurnChanges).toHaveBeenCalledTimes(2);
+    });
+});
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo this turn, asking first', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    const file = (path: string, change: 'edited' | 'created' | 'deleted') => ({ path, change, tool: null });
+    async function ask(files: Turn['files']) {
+        const client = createFakeClient({ turnChanges: { s1: [{ ...turn, files }] } });
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <UIProvider>
+                        <TurnChanges sessionId="s1" messageId={7} />
+                    </UIProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('turn-changes-undo'));
+        return client;
+    }
+
+    it('lists the files by what happens to them, five a group, and counts them on the button', async () => {
+        const edited = Array.from({ length: 7 }, (_, i) => file(`/w/e${i}.txt`, 'edited'));
+        const client = await ask([...edited, file('/w/gone.txt', 'deleted')]);
+        const group = within(screen.getByTestId('turn-changes-group-edited'));
+        group.getByText(t('turnUndo.group.edited'));
+        group.getByText(isolate('e4.txt', 'ltr'));
+        expect(group.queryByText(isolate('e5.txt', 'ltr'))).toBeNull();
+        group.getByText('+2 more');
+        within(screen.getByTestId('turn-changes-group-deleted')).getByText(isolate('gone.txt', 'ltr'));
+        expect(screen.queryByTestId('turn-changes-group-created')).toBeNull();
+        screen.getByRole('button', { name: 'Put back 8 files' });
+        expect(client.undone).toEqual([]);
+    });
+
+    it('opens the review from "+N more" and undoes nothing', async () => {
+        const client = await ask(Array.from({ length: 6 }, (_, i) => file(`/w/n${i}.txt`, 'created')));
+        await fireEvent.press(screen.getByTestId('turn-changes-more-created'));
+        await screen.findByText(t('mobileApp.changes.reviewTitle'));
+        expect(screen.queryByTestId('turn-changes-ask')).toBeNull();
+        expect(client.undone).toEqual([]);
+    });
+
+    it('tells two files of one name apart', async () => {
+        await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
+        screen.getByLabelText('2025/q3.md');
+        screen.getByLabelText('2026/q3.md');
+    });
+
+    it('stops file names and their folders growing where titles do, so ordinary names stay whole', async () => {
+        await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
+        for (const text of [...screen.getAllByText(isolate('q3.md', 'ltr')), screen.getByText(isolate('2025', 'ltr'))]) {
+            expect(text.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+        }
+    });
+
+    it('keeps a long name on one line with its end whole, read in full', async () => {
+        const long = 'a-very-long-quarterly-report-name-edited-by-hand.txt';
+        await ask([file(`/w/${long}`, 'edited')]);
+        screen.getByLabelText(long);
+        const tail = screen.getByText(long.slice(-8));
+        const head = screen.getByText(long.slice(0, -8));
+        for (const part of [head, tail]) expect(part.props.numberOfLines).toBe(1);
+    });
+
+    it.each([
+        [1, 'إعادة ملف واحد'],
+        [2, 'إعادة ملفين'],
+        [3, 'إعادة 3 ملفات'],
+        [11, 'إعادة 11 ملفًا'],
+    ])('words the button for %i files in Arabic', async (n, phrase) => {
+        useLocaleStore.getState().setLocale('ar');
+        await ask(Array.from({ length: n }, (_, i) => file(`/w/a${i}.txt`, 'edited')));
+        expect(screen.getByTestId('turn-changes-confirm')).toHaveTextContent(new RegExp(phrase));
     });
 });
 

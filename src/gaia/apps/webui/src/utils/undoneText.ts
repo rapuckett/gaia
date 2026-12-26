@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { Translate } from '../i18n/translator';
+import { visibleName } from './calendarApproval.core';
 
 /** What an undo did, as the backend reports it. `brought_back` is the part of `restored` the turn had deleted. */
 export interface UndoOutcome {
@@ -35,7 +36,7 @@ export function undoneText(result: UndoOutcome, t: Translate): string {
         if (n === 0) {
             text = say('mobileApp.changes.done', { parts: say('mobileApp.changes.done.none') });
         } else if (n === 1) {
-            text = say('turnUndo.doneFile', { name: baseName([...result.restored, ...result.removed][0]) });
+            text = say('turnUndo.doneFile', { name: visibleName(baseName([...result.restored, ...result.removed][0])) });
         } else {
             const parts = [
                 a > 0 ? say('turnUndo.done.restored', { n: a }) : '',
