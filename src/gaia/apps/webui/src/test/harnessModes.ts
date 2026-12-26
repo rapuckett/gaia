@@ -12,6 +12,7 @@ export function harnessParts(mode: HarnessModeId, overrides: Partial<HarnessPart
         harness: 'gaiacpp' as const,
         embedder_mb: spec.embedder_mb,
         parts: { ...spec.modes[mode], ...overrides },
+        base: { ...spec.modes[mode] },
         modes: spec.modes,
         part_ids: spec.parts.map(({ id }) => id) as HarnessView['part_ids'],
         applies_to: Object.fromEntries(spec.parts.map(({ id, applies_to }) => [id, applies_to])) as HarnessView['applies_to'],

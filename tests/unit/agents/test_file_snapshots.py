@@ -75,7 +75,7 @@ class TestRestore:
         for entry in data["files"]:
             entry["turn_start"] = {
                 "existed": True,
-                "before_blob": "first",
+                "before_blob": "0099.before",
                 "before_sha256": hashlib.sha256(b"original").hexdigest(),
                 "before_size": 8,
                 "mode": entry["mode"],
@@ -86,7 +86,7 @@ class TestRestore:
             fs.restore_turn(
                 SID, rec.turn_id, True, root, original_paths=[str(work / "other")]
             )
-        blob = folder / "blobs" / "first"
+        blob = folder / "blobs" / "0099.before"
         blob.write_bytes(b"damaged")
         with pytest.raises(fs.SnapshotError, match="checksum"):
             fs.restore_turn(SID, rec.turn_id, True, root, original_paths=[str(a)])

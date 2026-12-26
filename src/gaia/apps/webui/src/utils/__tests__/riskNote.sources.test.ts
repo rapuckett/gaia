@@ -121,6 +121,8 @@ describe("GAIA's fixed notes", () => {
         expect(writers.sort()).toEqual([
             'cpp/agents/gaiacpp/file_answers.cpp',
             'cpp/agents/gaiacpp/sidecar.cpp',
+            'cpp/agents/gaiacpp/skill_packages.cpp',
+            'cpp/src/approval_text.cpp',
             'cpp/src/tool_registry.cpp',
             'hub/skills/calendar/tools.py',
             'src/gaia/agents/base/agent.py',
