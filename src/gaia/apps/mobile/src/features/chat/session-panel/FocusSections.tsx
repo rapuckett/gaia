@@ -19,6 +19,7 @@ import { heldImagesOf, heldImagesText, onlyWaits } from '@webui/utils/heldImages
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { jumpToMessage } from '../messages/jumpToMessage';
 import { PanelSection } from './PanelSection';
@@ -168,7 +169,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                     {when}
                                 </Text>
                                 <Text role="caption" tone="muted">
-                                    {`${running ? t('schedules.card.running') : next} · ${t('schedules.card.runs', { n: schedule.run_count })}`}
+                                    {joinLines([running ? t('schedules.card.running') : next, t('schedules.card.runs', { n: schedule.run_count })], ' · ')}
                                 </Text>
                                 {schedule.last_error ? (
                                     <Text role="caption" tone="danger" dir="ltr">

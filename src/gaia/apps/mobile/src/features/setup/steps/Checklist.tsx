@@ -12,6 +12,7 @@ import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/ty
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Card, Disclosure, Notice, ProgressLine, Row, SearchField, Select, Stack, Text } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { MarkedRow, Warn } from './ModelRows';
 import { fitLine, isPcVoice, purposeChips, purposeLine, skipCaveat, statusText, tooBigText } from './modelsView';
@@ -38,14 +39,14 @@ function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered, r
     const status = downloading
         ? t('setup.models.status.downloading', { done: ltrIn(locale, formatBytes(progress.bytes_done)), total: ltrIn(locale, formatBytes(progress.bytes_total)) })
         : statusText(e, t, locale, remote);
-    const note = [purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'setup.models.fit.unknown') : null].filter(Boolean).join(' ');
+    const note = joinLines([purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'setup.models.fit.unknown') : null].filter((x): x is string => !!x), ' ');
     return (
         <MarkedRow
             kind="checkbox"
             checked={ticked}
             disabled={disabled}
             label={e.name}
-            description={[status, e.recommended ? t('setup.models.recommended') : null, note, warning].filter(Boolean).join('. ')}
+            description={joinLines([status, e.recommended ? t('setup.models.recommended') : null, note, warning].filter((x): x is string => !!x), '. ')}
             onPress={() => onToggle(!ticked)}
             name={<Text role="ui" weight="medium" dir="ltr">{e.name}</Text>}
             chips={

@@ -13,6 +13,7 @@ import { useNotificationStore } from '@/state/notifications';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { englishBreaks } from '@/ui/text/wordBreaks';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
@@ -35,7 +36,7 @@ describeNative('the drawer at AX5', () => {
         atFontScale(AX_FONT_SCALE);
         await render(<ChatDrawerContent onSelect={() => {}} onClose={() => {}} onNewChat={() => {}} routeNames={['connectors']} />, { wrapper: wrap });
         expect(screen.getByText('New chat').props.maxFontSizeMultiplier).toBe(2);
-        expect(screen.getByText('Connectors').props.maxFontSizeMultiplier).toBe(2);
+        expect(screen.getByText(englishBreaks('Connectors')).props.maxFontSizeMultiplier).toBe(2);
         expect(screen.getByLabelText('Search chats').props.maxFontSizeMultiplier).toBe(2);
     });
 });

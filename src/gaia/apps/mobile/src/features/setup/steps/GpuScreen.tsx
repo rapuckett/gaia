@@ -12,6 +12,7 @@ import { useActiveModel, useGpuMemory, useGpuMemoryPending } from '@/data';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, ChoiceList, Ltr, Notice, Row, Spinner, Stack, Surface, Text, FirstLine, Presence } from '@/ui';
 import { Check, Copy } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { GpuChange, PickGpuLine, useNeedPick } from '../../settings/panes/model/GpuChange';
 import { FieldLine } from '../../states/FieldLine';
@@ -134,10 +135,10 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
         ...presets.map((p) => ({
             value: String(p.setting_gb),
             label: t('gpu.presets.gpu', { gb: gb(p.gpu_gb) }),
-            description: [
+            description: joinLines([
                 p.setting_gb === recommended ? t('gpu.presets.recommended') : null,
                 p.setting_gb === max ? t('gpu.presets.max') : null,
-            ].filter(Boolean).join(' · ') || undefined,
+            ].filter((x): x is string => !!x), ' · ') || undefined,
         })),
     ];
 
@@ -198,11 +199,11 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                 <Presence show kind="height">
                     <Notice
                         tone="info"
-                        message={[
+                        message={joinLines([
                             restartGb == null ? t('gpu.pending.restartAny') : t('gpu.pending.restart', { gb: ltrIn(locale, formatSize(restartGb)) }),
                             t('gpu.pending.restartHow'),
                             t('gpu.pending.downloadsFirst'),
-                        ].join(' ')}
+                        ], ' ')}
                         action={pending.source === 'guided' ? keepAction : undefined}
                     />
                 </Presence>
@@ -235,7 +236,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                     {preset && preset.setting_gb === max && cpuLeft != null ? (
                         <Presence show kind="height"><Notice tone="warning" role="note" message={t('gpu.maxWarn', { cpu: gb(cpuLeft), os })} /></Presence>
                     ) : null}
-                    <Text role="caption" tone="muted">{`${t('gpu.reserve', { gb: gb(status.reserve_gb ?? 16), os })} ${t('gpu.needs')}`}</Text>
+                    <Text role="caption" tone="muted">{joinLines([t('gpu.reserve', { gb: gb(status.reserve_gb ?? 16), os }), t('gpu.needs')], ' ')}</Text>
                     {status.method !== 'apply' && status.method_reason ? (
                         status.os === 'windows' && status.method === 'guided' ? <Text>{t('gpu.reason.windows')}</Text> : <Ltr>{status.method_reason}</Ltr>
                     ) : null}

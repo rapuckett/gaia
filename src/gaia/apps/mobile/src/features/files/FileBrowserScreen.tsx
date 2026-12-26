@@ -41,6 +41,7 @@ import {
 import { useLargeText } from '@/ui/theme/a11y';
 import { ArrowUp, Brain, Check, ChevronDown, ChevronRight, Code, Eye, File, FileText, Folder, House, Monitor, Download, Table, X } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { partlyAdded } from '../cloud-consent/partlyAdded';
 import { FieldLine } from '../states/FieldLine';
@@ -344,7 +345,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
             const unsupported = !isFolder && ext !== '' && !isExtensionSupported(ext);
             const picked = selected.has(item.path);
             const when = item.modified ? formatTimestamp(item.modified, timeWords(t)) : '';
-            const reason = narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle');
+            const reason = narrow ? joinLines([t.bare('fileBrowser.notIndexable'), t('fileBrowser.notIndexableTitle')], ' · ') : t('fileBrowser.notIndexableTitle');
             const subtitle = [isFolder ? '' : isolate(formatSize(item.size), 'ltr'), when].filter(Boolean).join(' · ');
             return (
                 <ListRow

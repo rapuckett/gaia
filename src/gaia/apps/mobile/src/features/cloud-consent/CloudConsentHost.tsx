@@ -14,6 +14,7 @@ import { useAppActivity } from '@/state/appActivity';
 import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { rememberedAs } from './guard';
 import { PRIVACY_POLICIES } from './privacyPolicies';
@@ -107,7 +108,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         const same = (label: string) => ({ label, full: label });
         if (!cloud) return same(t(`mobileApp.cloudConsent.${about === 'file' ? (ask.again ? 'document' : 'adding') : about}.yesAnyway`));
         const job = about === 'job';
-        if (!cloud.name) return same(job ? t('mobileApp.cloudConsent.job.yesUnnamed') : t.compose((say) => say('docs.held.sendTo', { provider: say('docs.held.someCloud') })));
+        if (!cloud.name) return same(job ? t('mobileApp.cloudConsent.job.yesUnnamed') : t.compose((say) => say('docs.held.sendTo', { provider: ref('docs.held.someCloud') })));
         const named = (name: string) => t(job ? 'mobileApp.cloudConsent.job.yes' : 'docs.held.sendTo', { provider: isolate(name, 'ltr') });
         return { label: named(onOneLine(cutAtEnd(cloud.name, BUTTON_NAME_CHARS))), full: named(cloud.name) };
     };
@@ -127,7 +128,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             <Stack gap="md">
                 {chat ? (
                     <Text role="label" tone="secondary" testID="cloud-consent-chat">
-                        {`${t('mobileApp.cloudConsent.chatLabel')}: ${chat.title ? isolateUnit(chat.title) : t('docs.untitledChat')}`}
+                        {joinLines([t('mobileApp.cloudConsent.chatLabel'), chat.title ? isolateUnit(chat.title) : t('docs.untitledChat')], ': ')}
                     </Text>
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>

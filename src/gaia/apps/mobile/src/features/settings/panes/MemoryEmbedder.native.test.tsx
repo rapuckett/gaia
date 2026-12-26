@@ -63,7 +63,7 @@ describeNative('Settings > Memory > Embedding model', () => {
         await mount(VIEW);
         await screen.findByTestId('memory-embedder');
         expect(screen.getByText(/Default \(GPU\)/)).toBeTruthy();
-        expect(screen.getByTestId('memory-embedder-runs-on').props.children.join('')).toContain('Nomic GPU');
+        expect(screen.getByTestId('memory-embedder-runs-on').props.children).toContain('Nomic GPU');
         expect(screen.queryByTestId('memory-embedder-npu-unproven')).toBeNull();
         expect(screen.queryByTestId('memory-embedder-not-downloaded')).toBeNull();
     });
@@ -108,7 +108,7 @@ describeNative('Settings > Memory > Embedding model', () => {
         release!();
         expect(await screen.findByTestId('memory-embedder-changed')).toBeTruthy();
         await waitFor(() => expect(screen.queryByTestId('memory-embedder-applying')).toBeNull());
-        expect(screen.getByTestId('memory-embedder-runs-on').props.children.join('')).toContain('NPU');
+        expect(screen.getByTestId('memory-embedder-runs-on').props.children).toContain('NPU');
     });
 
     it('choosing the default sends null', async () => {

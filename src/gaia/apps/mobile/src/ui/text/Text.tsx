@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Children, createContext, useContext, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Text as RNText, useWindowDimensions, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
@@ -14,10 +14,11 @@ import { ForcedDirection } from './ForcedDirection';
 import { breakEmails } from './breakEmail';
 import { breakPath } from './breakPath';
 import { drawnForms } from './catalogForms';
+import { fitBreaks, unmarked } from './fitBreaks';
 import { ExactText } from './exactText';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
-import { splitLine } from './wholeWords';
+import { cutAlign, splitLine, wordTooWide } from './wholeWords';
 
 export interface TextProps {
     children?: ReactNode;
@@ -161,6 +162,12 @@ function withGlosses(children: ReactNode, size: number, color: string, blocks: s
     return changed ? mapped : children;
 }
 
+/** `line` less the English glosses that moved to `blocks`, which are read on their own. */
+function withoutMoved(line: string, blocks: readonly string[] | null): string {
+    const parts = blocks?.length ? glossParts(line) : null;
+    return parts ? parts.filter((part) => !part.gloss).map((part) => part.text).join('').trimEnd() : line;
+}
+
 /** The string children joined, ignoring elements. */
 function stringsOf(children: ReactNode): string {
     let text = '';
@@ -227,11 +234,13 @@ export function Text({
     const exact = useContext(ExactText);
     const ours = !exact && !nested && !selectable && !mono && !code && !path && !unjoined;
     const forms = ours && typeof emails === 'string' ? drawnForms(emails) : undefined;
-    const children = forms && largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : emails;
+    const form = forms && (largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : forms.glued);
+    const broken = !!forms && form === forms.broken && forms.broken !== forms.glued;
+    const children = broken ? unmarked(forms.broken) : emails;
     const accessibilityLabel = labelProp ?? (children !== given && !nested ? (given as string).replace(/\u00AD/g, '') : undefined);
     const plain = plainText(children);
     // No line of GAIA's own starts with the › between a path's steps.
-    const drawn = children === emails && forms ? forms.glued : children;
+    const drawn = form ? unmarked(form) : children;
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
@@ -245,17 +254,42 @@ export function Text({
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
 
+    // Break points stay only in words too wide for the box, and names that fit it are kept whole; the box is read before the first paint.
+    const soft = !wholeWords && role !== 'display' && form && (form !== unmarked(form) || (largeText && form.includes('\u00AD'))) ? form : null;
+    const softKey = soft === null ? null : `${width}|${fontScale}|${soft}`;
+    const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
+    const softNode = useRef<ComponentRef<typeof RNText> | null>(null);
+    const softRef = useCallback(
+        (node: ComponentRef<typeof RNText> | null) => {
+            softNode.current = node;
+            if (typeof ref === 'function') ref(node);
+            else if (ref) ref.current = node;
+        },
+        [ref],
+    );
+    useLayoutEffect(() => {
+        if (softKey === null || room?.key === softKey) return;
+        // Nothing measured yet (no layout, or a test) keeps every break: a word split without a hyphen is worse.
+        const measured = (softNode.current as unknown as { offsetWidth?: number } | null)?.offsetWidth;
+        if (measured) setRoom({ key: softKey, width: measured });
+    }, [softKey, room]);
+
     // What was measured, and the lines it may keep; only a clamp of two or more lines can split a word.
     const fitKey = wholeWords && largeText && lines !== undefined && lines > 1 ? `${width}|${fontScale}|${stringsOf(children)}` : null;
-    const [fit, setFit] = useState<{ key: string; lines?: number } | null>(null);
+    const [fit, setFit] = useState<{ key: string; lines?: number; align?: 'left' | 'right' } | null>(null);
     const fitted = fit && fit.key === fitKey ? fit : null;
     const shownLines = fitted?.lines ?? lines;
     const webNode = useRef<ComponentRef<typeof RNText>>(null);
     // The web has no onTextLayout: a word wider than the box overflows it, read before the first paint.
     useLayoutEffect(() => {
         if (Platform.OS !== 'web' || fitKey === null || fitted) return;
-        const node = webNode.current as unknown as { scrollWidth: number; clientWidth: number } | null;
-        if (node && node.scrollWidth > node.clientWidth + 1) setFit({ key: fitKey, lines: 1 });
+        const node = webNode.current as unknown as Element | null;
+        if (!node) return;
+        if (wordTooWide(node)) setFit({ key: fitKey, lines: 1 });
+        else {
+            const align = cutAlign(node);
+            if (align) setFit({ key: fitKey, align });
+        }
     }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
@@ -301,6 +335,7 @@ export function Text({
     else if (align === 'end') style.textAlign = side(!pinnedStartsRight);
     else if (align === 'start' || !nested) style.textAlign = side(pinnedStartsRight);
     if (rtl) style.letterSpacing = 0;
+    if (fitted?.align) style.textAlign = fitted.align;
     if (fitKey !== null) {
         if (Platform.OS === 'web') Object.assign(style, { overflowWrap: 'normal' });
         // Hidden until laid out, so a title never re-wraps in view.
@@ -313,7 +348,16 @@ export function Text({
     const inline: string[] = [];
     // Muted vanishes on a filled button, so there a gloss takes the label's own color.
     const glossColor = toneColor(colors, tone === 'onAction' || tone === 'onAccent' ? tone : 'muted');
-    const body = withGlosses(drawn, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
+    let shown = drawn;
+    let namesKept = false;
+    if (soft !== null && room?.key === softKey) {
+        const scale = Math.min(fontScale, cap ?? fontScale);
+        const heavy = !!weight && weight !== 'regular';
+        const held = fitBreaks(soft, room.width, { size: baseSize * scale, heavy }, { size: Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * scale, heavy: false });
+        namesKept = held.includes('\u2011') || held.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
+        shown = held;
+    }
+    const body = withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {
@@ -350,11 +394,11 @@ export function Text({
     // react-native-web turns `dir` into the DOM attribute (else dir="auto"); RN's types don't know it.
     const webDir = Platform.OS === 'web' && isolatePinned ? { dir } : null;
     // Text drawn with soft hyphens: Android ignores them unless asked to hyphenate, and a screen reader gets the plain word.
-    const softened = !exact && !selectable && !mono && !code && typeof children === 'string' && children.includes('\u00AD') ? children : null;
+    const softened = !exact && !selectable && !mono && !code && typeof shown === 'string' && shown.includes('\u00AD') ? shown : null;
     const main = (
         <InsideText.Provider value>
             <RNText
-                ref={wholeWords && Platform.OS === 'web' ? webNode : ref}
+                ref={wholeWords && Platform.OS === 'web' ? webNode : soft !== null ? softRef : ref}
                 style={style}
                 {...webDir}
                 numberOfLines={shownLines}
@@ -366,7 +410,8 @@ export function Text({
                 textBreakStrategy={softened !== null ? 'simple' : undefined}
                 selectable={selectable}
                 onPress={onPress}
-                accessibilityLabel={spoken(accessibilityLabel ?? softened?.replace(/\u00AD/g, ''))}
+                // A screen reader gets the plain name, not the no-break characters that hold it together.
+                accessibilityLabel={spoken(accessibilityLabel ?? (namesKept ? withoutMoved(unmarked(soft!), blocks) : softened)?.replace(/\u00AD/g, ''))}
                 accessibilityHint={accessibilityHint}
                 accessibilityRole={accessibilityRole}
                 testID={testID}
