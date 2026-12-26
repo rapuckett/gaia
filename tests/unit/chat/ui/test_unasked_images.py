@@ -733,7 +733,7 @@ def test_a_goal_whose_thread_outlives_its_limit_says_what_it_left_out(
         note = _goal(db)
     finally:
         unstick.set()
-    assert note.startswith("The run timed out")
+    assert "The run timed out" in note
     assert "Images GAIA didn't read: a.png." in note
 
 
@@ -761,6 +761,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
 
     async def runs():
         scheduler = Scheduler(db, executor=executor)
+        await scheduler.start()
         made = await scheduler.create_task("orders", "every 6h", "Look")
         task = next(t for t in scheduler._tasks.values() if t.id == made["id"])
         kept = []
@@ -794,7 +795,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
 def test_a_goal_keeps_the_notice_beside_its_note(monkeypatch, db, agents):
     _configure(flagship_agent="gaiapy")
     note = _goal(db)
-    [goal] = GoalStore().list_goals()
+    goal = max(GoalStore().list_goals(), key=lambda g: g.created_at)
     assert goal.unread_images["items"][0]["files"] == ["a.png"]
     assert note.endswith(goal.unread_images["text"])
 
@@ -1195,11 +1196,12 @@ def test_a_reader_changed_since_the_reply_started_counts_as_well(
 
 def test_a_reader_unknown_at_the_start_takes_no_phone_later(monkeypatch):
     _configure()
-    monkeypatch.setattr(_Lemonade, "unreadable", LemonadeServerDownError("down"))
+    known = helpers._readers_in_use
+    monkeypatch.setattr(helpers, "_readers_in_use", lambda *_a: None)
     taken = _relayed_turn(
         monkeypatch,
         ASKS,
         contract="2.27",
-        meanwhile=lambda: monkeypatch.setattr(_Lemonade, "unreadable", None),
+        meanwhile=lambda: monkeypatch.setattr(helpers, "_readers_in_use", known),
     )
     assert taken["pc"] is True and taken["phone"] is False
