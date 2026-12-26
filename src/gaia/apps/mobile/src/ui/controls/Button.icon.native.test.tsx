@@ -50,3 +50,20 @@ describeNative('a button icon beside a label that wraps', () => {
         expect(StyleSheet.flatten(row!.props.style as never)?.alignItems).toBe('flex-start');
     });
 });
+
+describeNative("a button's text size", () => {
+    const capOf = () => screen.getByText('Reconnect').props.maxFontSizeMultiplier;
+    const markOf = () => StyleSheet.flatten(screen.getByTestId('first-line', { includeHiddenElements: true }).props.style).minHeight;
+
+    it.each([
+        [undefined, 2],
+        [1.3, 1.3],
+        [3, 3],
+    ])('with maxScale %s the label stops at %sx and the icon stays on its line', async (maxScale, cap) => {
+        atFontScale(3.1);
+        await render(<Button icon={Bell} label="Reconnect" maxScale={maxScale} />, { wrapper: wrap });
+        expect(capOf()).toBe(cap);
+        expect(markOf()).toBe((StyleSheet.flatten(screen.getByText('Reconnect').props.style).lineHeight as number) * cap);
+        expect(sizeOf()).toBe(16 * Math.min(cap, 1.5));
+    });
+});

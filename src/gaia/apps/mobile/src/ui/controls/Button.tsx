@@ -13,7 +13,7 @@ import { Spinner } from './Spinner';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
 import { useMotion } from '../motion/useMotion';
-import { useLargeText } from '../theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Tone } from '../theme/tone';
 
@@ -45,7 +45,7 @@ export interface ButtonProps {
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
     /** iOS: VoiceOver's double tap and Full Keyboard Access's Space, instead of `onPress`. */
     onAccessibilityTap?: () => void;
-    /** Where the label stops growing with the person's text size. */
+    /** Where the label stops growing with the person's text size; 2x unless set. */
     maxScale?: number;
     /** The pressable's native view, to move a screen reader's focus to it. */
     ref?: Ref<ComponentRef<typeof View>>;
@@ -75,7 +75,7 @@ export function Button({
     accessibilityActions,
     onAccessibilityAction,
     onAccessibilityTap,
-    maxScale,
+    maxScale = TITLE_MAX_FONT_SCALE,
     ref,
     testID,
 }: ButtonProps) {
