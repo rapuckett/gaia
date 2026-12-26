@@ -14,7 +14,7 @@ import { log } from '../utils/logger';
 import * as documents from '../services/artifactApi';
 import type { StreamEvent } from '../types';
 import { denial } from '../utils/toolEvents';
-import { isPaneOpen, useBrowserPaneStore, CHAT_MIN_WIDTH } from './browserPaneStore';
+import { isPaneOpen, useBrowserPaneStore, CHAT_MIN_WIDTH, chatStartSpace } from './browserPaneStore';
 import { onSessionRemoved, useChatStore } from './chatStore';
 import { groupKey, useDocumentGroupStore } from './documentGroupStore';
 import { useSessionPanelStore } from './sessionPanelStore';
@@ -83,8 +83,7 @@ function write(key: string, value: string): void {
 }
 
 export function clampDocWidth(width: number): number {
-    const left = typeof document !== 'undefined' ? document.querySelector('.main-content')?.getBoundingClientRect().left ?? 0 : 0;
-    const room = typeof window !== 'undefined' ? window.innerWidth - left - CHAT_MIN_WIDTH : DOC_MAX_WIDTH;
+    const room = typeof window !== 'undefined' ? window.innerWidth - chatStartSpace() - CHAT_MIN_WIDTH : DOC_MAX_WIDTH;
     return Math.round(Math.max(DOC_MIN_WIDTH, Math.min(width, DOC_MAX_WIDTH, room)));
 }
 
