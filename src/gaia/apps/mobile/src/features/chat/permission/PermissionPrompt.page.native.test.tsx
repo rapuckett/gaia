@@ -9,12 +9,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
+import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
 import { prompt, withApprovalPhone } from '@/test-support/approvalPhone';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
+import { moreLines } from './PreviewBox';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -199,5 +201,21 @@ describeNative('the full-screen approval, by what fits', () => {
         await wait();
         await wait();
         expect(allowableRef.current?.()).not.toBeNull();
+    });
+});
+
+describeNative('the count of lines below the box', () => {
+    it.each([
+        ['ar', 1, '… سطر آخر'],
+        ['ar', 2, '… سطران آخران'],
+        ['ar', 5, '… 5 أسطر أخرى'],
+        ['ar', 11, '… 11 سطرًا آخر'],
+        ['ar', 100, '… 100 سطر آخر'],
+        ['en', 1, '… 1 more line'],
+        ['en', 2, '… 2 more lines'],
+        ['de', 1, '… 1 weitere Zeile'],
+        ['de', 2, '… 2 weitere Zeilen'],
+    ])('reads in %s for %i', (lang, n, words) => {
+        expect(moreLines(translator(lang), n)).toBe(words);
     });
 });
