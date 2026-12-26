@@ -94,6 +94,7 @@ import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Ico
 import { EasedFade } from '@/ui/layout/VScrollFade';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
+import { motion } from '@/ui/tokens/generated';
 import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
@@ -158,8 +159,10 @@ const BODY_HEIGHT_SHARE = 0.35;
 const PREVIEW_HEIGHT_SHARE = 0.4;
 /** The Show details row, until it is measured. */
 const DETAILS_ROW_HEIGHT = 48;
-/** How long the line about an early tap stays once taps count. */
-const EARLY_LINE_MS = 1000;
+/** How long "Read it first" stays readable after the first early tap, even once taps count. */
+const EARLY_LINE_MS = 1500;
+/** With less time than this the countdown matters more than the line. */
+const EARLY_LINE_URGENT_S = 15;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
 
@@ -1649,21 +1652,10 @@ export function PermissionPrompt({
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
-    // Early taps: a line says why until the card arms, and Deny's long enough to be read. The taps are never kept.
-    const [tapped, setEarly] = useState<{ deny: boolean; taps: number } | null>(null);
-    // Once Allow can answer, nothing says to wait.
-    const early = arm.ready && !facts.cut ? null : tapped;
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageOnceRef = useRef<ComponentRef<typeof View>>(null);
     const pageLastingRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
-    const earlyOver = !!early?.deny && arm.denyReady;
-    if (tapped && !early) setEarly(null);
-    useEffect(() => {
-        if (!earlyOver) return undefined;
-        const timer = setTimeout(() => setEarly(null), EARLY_LINE_MS);
-        return () => clearTimeout(timer);
-    }, [earlyOver]);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -1685,6 +1677,20 @@ export function PermissionPrompt({
     const onNeeds = useCallback((h: number) => setNeeds((was) => (was.content === content && was.height === h ? was : { content, height: h })), [content]);
     const needed = needs.content === content ? needs.height : 0;
     const allowable = !facts.cut && !expired && !busy;
+    // Early taps: a line says why until the tapped button counts, and "Read it first" long enough to be read. The taps are never kept.
+    const asking = `${prompt.id}\n${content}`;
+    const [tapped, setEarly] = useState<{ deny: boolean; taps: number; hold: 'none' | 'running' | 'over'; asking: string } | null>(null);
+    const counts = !!tapped && ((tapped.deny && arm.denyReady) || (arm.ready && !facts.cut));
+    const held = tapped?.hold === 'running' && !(left !== null && left < EARLY_LINE_URGENT_S);
+    const early = !tapped || tapped.asking !== asking || busy || expired || (counts && !held) ? null : tapped;
+    if (tapped && !early) setEarly(null);
+    const holding = early?.hold === 'running';
+    useEffect(() => {
+        if (!holding) return undefined;
+        // The line's own fade in comes on top.
+        const timer = setTimeout(() => setEarly((was) => was && { ...was, hold: 'over' }), EARLY_LINE_MS + motion.duration.standard);
+        return () => clearTimeout(timer);
+    }, [holding]);
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1743,10 +1749,13 @@ export function PermissionPrompt({
         const allows = !!choice && choice !== 'deny';
         const press = (began?: number) => {
             if (allows ? arm.armed() && (began === undefined || began === arm.turn()) : arm.denyArmed()) {
+                setEarly(null);
                 answer();
                 return;
             }
-            setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1 }));
+            // Only a tap the card answers with "Read it first" holds that line.
+            const read = !allows || (!loading && !mustScroll && !(wasLoading && !facts.cut));
+            setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1, hold: was && was.hold !== 'none' ? was.hold : read ? 'running' : 'none', asking }));
             if (allows && loading) {
                 AccessibilityInfo.announceForAccessibility(loadingText);
                 return;

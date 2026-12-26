@@ -14,6 +14,7 @@ import { APPROVAL_ARM_MS, buttonsMoved } from '@webui/utils/permissionPrompts.co
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { useLocaleStore } from '@/state/locale';
+import { motion } from '@/ui/tokens/generated';
 
 import { glossOnOwnLine, PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
 import { PROMPT_ONLY_ARGS } from './promptOnlyArgs';
@@ -208,10 +209,10 @@ describe('PermissionPrompt entrance', () => {
         expect(shown()).not.toContain('The buttons work in a moment.');
         expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual(Array(3).fill(['Read it first. The buttons work in a moment.']));
         settle();
-        // Nothing says to wait once Allow can answer.
-        expect(shown()).not.toContain('perm-arming-wait');
+        // Still up, long enough to be read, though Allow can answer.
+        expect(shown()).toContain('perm-arming-wait');
         act(() => {
-            jest.advanceTimersByTime(1000);
+            jest.advanceTimersByTime(1500 + motion.duration.standard);
         });
         expect(shown()).not.toContain('perm-arming-wait');
         expect(buttons['Allow once'].quiet).toBe(false);

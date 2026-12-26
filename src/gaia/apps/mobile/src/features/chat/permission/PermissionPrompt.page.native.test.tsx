@@ -204,6 +204,26 @@ describeNative('the full-screen approval, by what fits', () => {
     });
 });
 
+describeNative('an early tap on the full-screen page', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        onAnswer.mockClear();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it.each([['on the page', 900, 100], ['in the bar', 320, 400]])('leaves "Read it first" up for 1.5 seconds with Deny %s, moving nothing', async (_, height, pinned) => {
+        await open(COMMAND, height, pinned);
+        const line = () => screen.queryByTestId('perm-arming-wait', { includeHiddenElements: true });
+        const bar = inBar();
+        await press('perm-deny');
+        await press('perm-allow');
+        await wait(1500);
+        expect(line()).not.toBeNull();
+        expect(inBar()).toBe(bar);
+        expect(onAnswer).not.toHaveBeenCalled();
+    });
+});
+
 describeNative('the count of lines below the box', () => {
     it.each([
         ['ar', 1, '… سطر آخر'],
