@@ -7863,11 +7863,14 @@ test.describe('arrivals ease in (en)', () => {
         await expect(page.locator(PAGE_TITLE)).toBeVisible();
     };
 
+    // On the live page only: the page left behind still fades out, and its sections unmount mid-sample.
+    const closedSection = (page: Page) => page.locator(`${LIVE_PAGE} [data-pane="skills"] details:not([open])`).first();
+
     // The section's height sampled every few ms for 300ms after its summary is
     // clicked. Wall-clock sampling, not rAF counting: a loaded runner drops
     // frames, and frame-counted samples then miss the heights in between
     // even though the section still grows instead of jumping.
-    const openFrames = (page: Page) => page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+    const openFrames = (page: Page) => closedSection(page).evaluate((el) =>
         new Promise<number[]>((done) => {
             const heights: number[] = [];
             (el.querySelector('summary') as HTMLElement).click();
@@ -7883,7 +7886,7 @@ test.describe('arrivals ease in (en)', () => {
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
         // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
-        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+        const { clicked, frames } = await closedSection(page).evaluate((el) =>
             new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
                 const clicked = Number(document.timeline.currentTime);
