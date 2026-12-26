@@ -162,7 +162,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             <ErrorStrip>
                                 <Stack gap="xs">
                                     <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>
-                                    <Text role="label" dir="ltr">{lastUnread ? lastUnread.body : schedule.last_error}</Text>
+                                    <Text role="label" dir={lastUnread && !lastUnread.note ? 'auto' : 'ltr'}>{lastUnread ? lastUnread.body : schedule.last_error}</Text>
                                 </Stack>
                             </ErrorStrip>
                         ) : null}

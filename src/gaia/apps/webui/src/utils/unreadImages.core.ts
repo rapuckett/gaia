@@ -13,7 +13,22 @@ export const readingImagesPath = (): MessageRef => ref('unreadImages.path', { se
 /** Where the PC's app updates GAIA. */
 const updatesPath = (): MessageRef => ref('unreadImages.path', { settings: ref('settings.title'), group: ref('settings.section.general'), page: ref('update.settings.title') });
 
-const KINDS = ['not_picked', 'file_rule', 'update', 'maybe'];
+/** The run never started, so what is said of it is its error, not a notice under its answer. */
+const NOT_RUN = ['not_run', 'not_run_files'];
+const KINDS = ['not_picked', 'file_rule', 'update', 'maybe', ...NOT_RUN];
+
+/** "the AMD LLM Gateway" keeps its article in English only. */
+const providerName = (provider: string, code: string) => (code === 'en' ? provider : provider.replace(/^the /, ''));
+
+function notRun(item: UnreadImagesItem, say: Say, code: string): string {
+    const why = item.kind === 'not_run_files' ? say('unreadImages.notRunFiles')
+        : item.provider ? say('unreadImages.notRunProvider', { provider: providerName(item.provider, code) })
+        : say('unreadImages.notRunUnplaced');
+    const said = [why, say('unreadImages.fixUpdate', { path: updatesPath() })];
+    const local = item.fixes?.includes('local_model'), pick = item.fixes?.includes('pick_model');
+    if (local || pick) said.push(say(local && pick ? 'unreadImages.fixLocalOrPick' : local ? 'unreadImages.fixLocal' : 'unreadImages.fixPick', { path: readingImagesPath() }));
+    return said.join(' ');
+}
 
 function sentence(item: UnreadImagesItem, say: Say, code: string): string {
     const names = item.files.join(', ') + (item.more ? ', …' : '');
@@ -23,12 +38,14 @@ function sentence(item: UnreadImagesItem, say: Say, code: string): string {
             return say('unreadImages.maybe', { path });
         case 'file_rule':
             return say('unreadImages.fileRule', { names });
+        case 'not_run':
+        case 'not_run_files':
+            return notRun(item, say, code);
         case 'update':
             return say('unreadImages.update', { names, path: updatesPath() });
         default:
             return item.provider
-                // "the AMD LLM Gateway" keeps its article in English only.
-                ? say('unreadImages.toProvider', { names, provider: code === 'en' ? item.provider : item.provider.replace(/^the /, ''), path })
+                ? say('unreadImages.toProvider', { names, provider: providerName(item.provider, code), path })
                 : say('unreadImages.unplaced', { names, path });
     }
 }
@@ -42,8 +59,9 @@ function noteOf(t: Translate, notice: UnreadImages): string {
 }
 
 export interface SplitUnreadImages {
-    /** The result without the PC's sentences. */
+    /** The result without the PC's sentences; all of it, in the app's language, for a run that never started. */
     body: string;
+    /** Empty for a run that never started. */
     note: string;
     /** The reading-images setting decides about at least one of them. */
     setting: boolean;
@@ -60,6 +78,7 @@ function around(text: string, said: string): [string, string] {
 /** A result and its notice apart. Null without the field, whatever the text says: only the PC's own report is a notice. */
 export function splitUnreadImages(t: Translate, text: string, notice: UnreadImages | null | undefined): SplitUnreadImages | null {
     if (!notice?.items.length) return null;
+    if (notice.items.some((item) => NOT_RUN.includes(item.kind))) return { body: localizeUnreadImages(t, text, notice), note: '', setting: false, documents: false };
     const [before, after] = around(text, notice.text);
     return {
         body: [before.trimEnd(), after.trim()].filter(Boolean).join(' '),

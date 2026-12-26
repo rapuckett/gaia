@@ -2305,6 +2305,7 @@ export interface UnreadImagesNotice {
  */
 export interface UnreadImagesItem {
   files: string[];
+  fixes?: string[] | null;
   kind: string;
   more: boolean;
   provider: string | null;

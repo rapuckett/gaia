@@ -15,6 +15,7 @@ import { useLargeText } from '@/ui/theme/a11y';
 export function UnreadImagesNotice({ note, setting, documents }: { note: string; setting: boolean; documents: boolean }) {
     const t = useT();
     const largeText = useLargeText();
+    if (!note) return null;
     return (
         <Notice
             tone="warning"

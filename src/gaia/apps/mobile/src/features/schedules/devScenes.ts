@@ -47,6 +47,11 @@ const LEFT_OUT = leftOut('not_picked', ['chart.png'], 'Fireworks AI', TO_FIREWOR
 const LEFT_OUT_MANY = leftOut('not_picked', ['harbor-sunrise.jpg', 'receipt-scan-2026-11-02.png', 'whiteboard-planning-session.jpg', 'plant-label.png', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'floor-plan.png', 'passport-form.pdf', 'menu.jpg', 'invoice-acme-1042.pdf', 'team-photo.jpg'], 'Fireworks AI', TO_FIREWORKS, true);
 const LEFT_OUT_UNPLACED = leftOut('not_picked', ['chart.png'], null, "When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images.");
 const LEFT_OUT_KEPT = leftOut('file_rule', ['chart.png'], null, 'They were added for a different model. To have the model you use now read them, open Documents and read them again.');
+/** A run that never started, on an agent too old to leave images unread. */
+const NOT_RUN: UnreadImages = {
+    text: "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates. You can also choose an image model that runs on your PC, or the one that reads images now, in Settings › Models › Reading images.",
+    items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update', 'local_model', 'pick_model'] }],
+};
 const endedBy = (result: string, unread_images: UnreadImages) => ({ result: [result, unread_images.text].filter(Boolean).join('\n\n'), unread_images });
 
 const RESULTS: Record<string, ScheduleResult[]> = {
@@ -95,6 +100,8 @@ export const SCHEDULE_SCENES = {
     'history-images': scene({ data: { scheduleResults: { 'daily-summary': [run('i1', 3, endedBy('Two orders came in.', LEFT_OUT)), run('i2', 27, endedBy('', LEFT_OUT_UNPLACED)), run('i4', 51, endedBy('No orders came in.', LEFT_OUT_KEPT))] } }, dev: { historyOpen: 'daily-summary' } }),
     'history-images-many': scene({ data: { scheduleResults: { 'daily-summary': [run('i3', 3, endedBy('Two orders came in.', LEFT_OUT_MANY))] } }, dev: { historyOpen: 'daily-summary' } }),
     'failed-images': scene({ data: { schedules: [{ ...FAILED, last_error: `The run stopped.\n\n${LEFT_OUT.text}`, last_unread_images: LEFT_OUT }, DAILY] } }),
+    'history-not-run': scene({ data: { schedules: [{ ...FAILED, last_error: NOT_RUN.text, last_unread_images: NOT_RUN }, DAILY], scheduleResults: { 'inbox-triage': [run('i5', 2, { result: null, error: NOT_RUN.text, unread_images: NOT_RUN }), run('i6', 4)] } }, dev: { historyOpen: 'inbox-triage' } }),
+    'failed-not-run': scene({ data: { schedules: [{ ...FAILED, last_error: NOT_RUN.text, last_unread_images: NOT_RUN }, DAILY] } }),
     'history-empty': scene({ dev: { historyOpen: 'weekly-backup-check' } }),
     'action-error': scene({ dev: { error: "Schedule 'daily-summary' is already running" } }),
 } satisfies Record<string, SchedulesScene>;

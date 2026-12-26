@@ -125,4 +125,13 @@ describeNative('a past run that left images out', () => {
         expect(navigate).toHaveBeenCalledWith({ pathname: '/documents', params: { chat: undefined } });
         navigate.mockRestore();
     });
+
+    it('shows a run that never started as its error, with no notice beside it', async () => {
+        const text = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: null, error: text, unread_images: { text, items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update'] }] } }];
+        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
+        expect(await screen.findByText(/^This job didn't run\./)).toBeTruthy();
+        expect(screen.queryByTestId('unread-images')).toBeNull();
+    });
 });

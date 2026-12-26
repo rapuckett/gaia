@@ -8,6 +8,7 @@ import { openVisionSettingText } from '../utils/heldImages';
 /** The images a run GAIA did on its own left out, and the way to what decides: the setting, or the file in Documents. */
 export function UnreadImagesNotice({ note, setting, documents }: { note: string; setting: boolean; documents: boolean }) {
     const t = useT();
+    if (!note) return null;
     const open = () => {
         const { setShowSchedules, setShowMemoryDashboard, jumpToSetting } = useChatStore.getState();
         // Either window would cover Settings.
