@@ -1205,3 +1205,29 @@ def test_a_reader_unknown_at_the_start_takes_no_phone_later(monkeypatch):
         meanwhile=lambda: monkeypatch.setattr(helpers, "_readers_in_use", known),
     )
     assert taken["pc"] is True and taken["phone"] is False
+
+
+@pytest.mark.parametrize(
+    "listed, joins",
+    [
+        ({"recipe": "llamacpp"}, True),
+        ({"recipe": "cloud", "cloud_provider": "fireworks"}, False),
+    ],
+    ids=["on this PC", "cloud"],
+)
+def test_a_phone_joins_once_the_server_says_the_reader_runs_here(
+    monkeypatch, listed, joins
+):
+    """The server is down when the reply starts, and answers before the phone writes."""
+    _configure()
+    monkeypatch.setattr(_Lemonade, "unreadable", LemonadeServerDownError("down"))
+
+    def back():
+        entry = {"id": DEFAULT_MODEL_NAME, "downloaded": True, **listed}
+        monkeypatch.setattr(_Lemonade, "unreadable", None)
+        monkeypatch.setattr(
+            _Lemonade, "list_models", lambda *_a, **_k: {"data": [entry]}
+        )
+
+    taken = _relayed_turn(monkeypatch, ASKS, contract="2.27", meanwhile=back)
+    assert taken["pc"] is True and taken["phone"] is joins
