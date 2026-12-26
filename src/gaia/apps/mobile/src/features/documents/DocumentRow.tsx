@@ -156,7 +156,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                 ) : null}
                 {largeText ? (
                     // Room above the icons, so a tap beside one never reaches the row and its sheet.
-                    <Stack paddingX="lg" paddingY="sm" align="start" testID="doc-actions-below">
+                    <Stack paddingX="lg" paddingY="md" align="start" testID="doc-actions-below">
                         {actions}
                     </Stack>
                 ) : null}

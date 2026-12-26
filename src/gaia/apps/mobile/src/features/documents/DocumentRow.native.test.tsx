@@ -121,7 +121,7 @@ describeNative('DocumentRow name and actions', () => {
         expect(onPreview).toHaveBeenCalledTimes(1);
         expect(onRemove).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('header', { name: /d4-demo/ })).toBeNull();
-        if (scale > 1) expect(StyleSheet.flatten(screen.getByTestId('doc-actions-below').props.style).paddingVertical).toBeGreaterThanOrEqual(8);
+        if (scale > 1) expect(StyleSheet.flatten(screen.getByTestId('doc-actions-below').props.style).paddingVertical).toBeGreaterThanOrEqual(12);
     });
 });
 
