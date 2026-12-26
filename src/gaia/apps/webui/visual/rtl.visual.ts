@@ -12180,9 +12180,16 @@ for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'redu
         await page.evaluate(() => {
             const seen = { shown: 0, armed: [] as number[], disarmed: 0 };
             (window as unknown as { __arm: typeof seen }).__arm = seen;
+            // From when the card appears, or the message just sent has crossed it on its way to the chat.
+            const watch = (card: Element) => {
+                const copy = document.querySelector('.send-flight > *')?.getBoundingClientRect();
+                const own = card.getBoundingClientRect();
+                if (!seen.shown || (copy && copy.bottom > own.top && copy.top < own.bottom)) seen.shown = performance.now();
+                if (copy) requestAnimationFrame(() => watch(card));
+            };
             new MutationObserver(() => {
                 const card = document.querySelector('.perm-card');
-                if (card && !seen.shown) seen.shown = performance.now();
+                if (card && !seen.shown) watch(card);
                 if (!card) return;
                 if (card.hasAttribute('data-armed')) { if (seen.armed.length <= seen.disarmed) seen.armed.push(performance.now()); }
                 else if (seen.armed.length > seen.disarmed) seen.disarmed += 1;
