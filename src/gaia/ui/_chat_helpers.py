@@ -4013,7 +4013,7 @@ def _unattended_images(
     """
     from gaia.daemon.sidecars import fetch
     from gaia.llm.library_files import kept_from
-    from gaia.ui.sidecar.profiles import image_consent_supported, unattended_supported
+    from gaia.ui.sidecar.profiles import unattended_supported
 
     python = image_consent_supported(profile, api_version)
     capabilities = {} if python else proxy.capabilities()

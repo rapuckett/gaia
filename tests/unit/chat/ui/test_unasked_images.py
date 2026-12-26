@@ -544,8 +544,8 @@ def test_a_question_about_an_image_does_not_end_the_run(monkeypatch, db):
 
 
 class _Agent(in_process._Agent):
-    def __init__(self, config, picture):
-        super().__init__(picture)
+    def __init__(self, config, image):
+        super().__init__(image)
         self.config = config
 
     def process_query(self, _message, **_kwargs):
@@ -818,8 +818,8 @@ class _Joined(in_process._Agent):
 
     queue_followup = Agent.queue_followup
 
-    def __init__(self, picture):
-        super().__init__(picture)
+    def __init__(self, image):
+        super().__init__(image)
         self._followup_queue = None
         self.started = threading.Event()
         self.go_on = threading.Event()
@@ -834,10 +834,10 @@ class _Joined(in_process._Agent):
         self.results += [self._analyze_image(self.picture) for _ in range(2)]
 
 
-def _joined_turn(monkeypatch, picture, *, from_phone, images_allowed=None, answer=None):
+def _joined_turn(monkeypatch, image, *, from_phone, images_allowed=None, answer=None):
     """A turn started on the PC that a follow-up joins; the agent and its cards."""
     monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
-    agent = _Joined(picture)
+    agent = _Joined(image)
     chat = in_process._Chat(monkeypatch, agent)
     client = chat.pc
     if from_phone:
@@ -940,8 +940,8 @@ FROM_THE_PC = None
 class _Shared(in_process._Agent):
     """Reads its picture once at the start, and once after each message."""
 
-    def __init__(self, picture, messages, takes):
-        super().__init__(picture)
+    def __init__(self, image, messages, takes):
+        super().__init__(image)
         self._followup_queue = None
         self.takes = takes
         self.read = [threading.Event() for _ in range(messages + 1)]
@@ -960,11 +960,11 @@ class _Shared(in_process._Agent):
             done.set()
 
 
-def _shared_turn(monkeypatch, picture, started, *messages, answer=False, takes=True):
+def _shared_turn(monkeypatch, image, started, *messages, answer=False, takes=True):
     """Images sent after each step of a reply *started* by one phone, or the PC, and
     joined by *messages*; and how many questions it asked."""
     monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
-    agent = _Shared(picture, len(messages), takes)
+    agent = _Shared(image, len(messages), takes)
     chat = in_process._Chat(monkeypatch, agent)
     listener = on_listener(chat.app, ALLOWED)
     listener.state = chat.app.state
