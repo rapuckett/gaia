@@ -5,7 +5,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from '../../Composer';
+import { PermissionPrompt } from '../../PermissionPrompt';
 import { useAttachments } from '../../../hooks/useAttachments';
+import { openLayerCount } from '../../../hooks/useEscapeToClose';
+import { useNotificationStore } from '../../../stores/notificationStore';
 
 vi.mock('../../../services/api');
 
@@ -130,6 +133,35 @@ describe('dictation', () => {
         serve({ type: 'final', text: 'Hello there.' });
         expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Hello there.');
         expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('Escape stops dictation first; the next one denies the open request', () => {
+        const respond = vi.fn().mockResolvedValue(undefined);
+        const original = useNotificationStore.getState().respondToPermission;
+        useNotificationStore.setState({
+            respondToPermission: respond,
+            notifications: [{
+                id: 'perm-1', type: 'permission_request', agentId: 's', sessionId: 's', agentName: 'GAIA', title: '', message: '',
+                timestamp: 1, read: false, dismissed: false, priority: 'high', confirmId: 'perm-1',
+                tool: 'run_shell_command', toolArgs: { command: 'ls' },
+            }],
+        });
+        const view = render(<><PermissionPrompt sessionId="s" /><Harness /></>);
+        fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+        serve({ type: 'partial', text: 'hello there' });
+        // Dictation is not an overlay, so the browser pane keeps its page up.
+        expect(openLayerCount()).toBe(0);
+
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(socket().commit).toHaveBeenCalledOnce();
+        expect(respond).not.toHaveBeenCalled();
+
+        // Still waiting for the last words: Escape is the request's again.
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(respond).toHaveBeenCalledExactlyOnceWith('perm-1', 'deny');
+
+        view.unmount();
+        useNotificationStore.setState({ notifications: [], respondToPermission: original });
     });
 
     it('a refused microphone says so in plain words', async () => {

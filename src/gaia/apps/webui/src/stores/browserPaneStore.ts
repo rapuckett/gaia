@@ -51,12 +51,15 @@ export const CHAT_MIN_WIDTH = 560;
 
 /** Leaves the chat column at least CHAT_MIN_WIDTH beside the sidebar, whatever its width. */
 export function clampPaneWidth(width: number): number {
-    const room = typeof document !== 'undefined' ? window.innerWidth - chatLeftEdge() - CHAT_MIN_WIDTH : PANE_MAX_WIDTH;
+    const room = typeof document !== 'undefined' ? window.innerWidth - chatStartSpace() - CHAT_MIN_WIDTH : PANE_MAX_WIDTH;
     return Math.round(Math.max(PANE_MIN_WIDTH, Math.min(width, PANE_MAX_WIDTH, room)));
 }
 
-function chatLeftEdge(): number {
-    return document.querySelector('.main-content')?.getBoundingClientRect().left ?? 0;
+/** The width before the chat on the reading side, where the sidebar is. */
+export function chatStartSpace(): number {
+    const box = document.querySelector('.main-content')?.getBoundingClientRect();
+    if (!box) return 0;
+    return document.documentElement.dir === 'rtl' ? window.innerWidth - box.right : box.left;
 }
 
 function readOpenChats(): string[] {
