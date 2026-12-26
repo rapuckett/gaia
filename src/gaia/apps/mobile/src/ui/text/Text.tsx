@@ -353,8 +353,9 @@ export function Text({
     if (soft !== null && room?.key === softKey) {
         const scale = Math.min(fontScale, cap ?? fontScale);
         const heavy = !!weight && weight !== 'regular';
-        shown = fitBreaks(soft, room.width, { size: baseSize * scale, heavy }, { size: Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * scale, heavy: false });
-        namesKept = shown.includes('\u2011') || shown.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
+        const held = fitBreaks(soft, room.width, { size: baseSize * scale, heavy }, { size: Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * scale, heavy: false });
+        namesKept = held.includes('\u2011') || held.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
+        shown = held;
     }
     const body = withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =

@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable as ChartPress, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 
@@ -52,14 +52,14 @@ export function LegendItem({ color, label }: { color: string; label: string }) {
 /** The dates under a chart, never wrapped: the middle one goes first, and two that still don't fit are drawn smaller. */
 export function DateAxis({ dates }: { dates: string[] }) {
     const { type, space } = useTheme();
-    const { fontScale } = useWindowDimensions();
+    const { fontScale, width: screenWidth } = useWindowDimensions();
     const [width, setWidth] = useState(0);
-    const row = useRef<View>(null);
+    const row = useRef<ComponentRef<typeof View>>(null);
     // Read before the first paint, so no date is seen to come or go.
     useLayoutEffect(() => {
         const measured = (row.current as unknown as { offsetWidth?: number } | null)?.offsetWidth;
-        if (measured && measured !== width) setWidth(measured);
-    });
+        if (measured) setWidth(measured);
+    }, [screenWidth, fontScale]);
     const size = type.caption * Math.min(fontScale, maxScaleFor('caption') ?? fontScale);
     const fits = (shown: string[]) => shown.reduce((sum, date) => sum + wordWidth(date, { size, heavy: false }), space.sm * (shown.length - 1)) <= width;
     const ends = dates.length > 1 ? [dates[0]!, dates[dates.length - 1]!] : dates;
