@@ -20470,6 +20470,24 @@ for (const locale of ['en', 'ar']) {
         expect(new Set(parts.map((p) => p.top)).size, 'one row each').toBe(3);
     });
 
+    test(`390 px: the Advanced model-id field and its Save button stay inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const disclosure = page.locator('[data-settings-target="custom-model"]');
+        await disclosure.locator('summary').click();
+        const row = disclosure.locator('.model-input-row');
+        await row.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            row.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; })),
+        ]);
+        expect(parts.length).toBeGreaterThanOrEqual(2);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        await shot(page, `advanced-model-id-${locale}`);
+    });
+
     test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
         await c390Settings(page, locale, 'advanced', async (p) => {
             await withSettingsPanes(p);
