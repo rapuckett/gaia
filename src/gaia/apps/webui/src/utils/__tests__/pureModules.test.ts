@@ -32,6 +32,7 @@ const PURE_MODULES = [
     'utils/remarkWindowsPaths',
     'utils/renderCards.core',
     'utils/permissionPrompts.core',
+    'utils/riskNote.core',
     'utils/requestErrors.core',
     'utils/responseShape',
     'utils/sessionGrouping',

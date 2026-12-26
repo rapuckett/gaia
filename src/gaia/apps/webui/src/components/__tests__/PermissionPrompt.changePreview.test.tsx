@@ -79,7 +79,7 @@ describe('write and edit prompts', () => {
         show('write_file', { file_path: 'a.md', content: 'hi\nthere' });
 
         expect(screen.queryByText(/"content"/)).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
         expect(screen.getByText(/"content"/)).toBeInTheDocument();
     });
 
@@ -96,7 +96,7 @@ describe('write and edit prompts', () => {
         show('run_shell_command', { command: 'git status' });
 
         expect(screen.queryByText('What will be saved')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
     });
 });
 

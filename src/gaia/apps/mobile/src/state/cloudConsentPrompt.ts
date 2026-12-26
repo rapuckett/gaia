@@ -44,6 +44,8 @@ export interface ConsentAsk {
     byPath?: boolean;
     /** For such files on an older PC, which sends their images again without asking when they change. */
     rereads?: boolean;
+    /** For a document already in the library, read again. */
+    again?: boolean;
     /** For a folder added with its subfolders. */
     subfolders?: boolean;
     /** For a chat's message: the chat, and the only one the answer covers. */

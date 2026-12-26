@@ -496,6 +496,7 @@ _CHAT_SCHEMA_COLUMNS = {
         "image_reader",
         "images_held",
         "images_held_model",
+        "image_readers_failed",
         "indexing_owner",
         "indexing_status",
         "last_error",
@@ -802,6 +803,8 @@ class ChatDatabase:
         # Set while images are held back: how, and the model they would go to.
         self._add_column("documents", "images_held", "TEXT")
         self._add_column("documents", "images_held_model", "TEXT")
+        # JSON list of the models that failed on some of the images.
+        self._add_column("documents", "image_readers_failed", "TEXT")
         self._add_column("documents", "file_mtime", "REAL")
         self._add_column("documents", "last_error", "TEXT")
         # Why a failure is permanent (corrupted, encrypted, empty, empty_file,
@@ -2949,12 +2952,17 @@ class ChatDatabase:
             return cursor.rowcount > 0
 
     def set_document_images(self, doc_id: str, **values: Optional[str]) -> bool:
-        """Record who may read a document's images, or what was held back.
+        """Record who may read a document's images, or what went unread.
 
-        Takes ``image_reader``, ``images_held`` and ``images_held_model``; one
-        left out keeps its value.
+        Takes ``image_reader``, ``images_held``, ``images_held_model`` and
+        ``image_readers_failed``; one left out keeps its value.
         """
-        unknown = set(values) - {"image_reader", "images_held", "images_held_model"}
+        unknown = set(values) - {
+            "image_reader",
+            "images_held",
+            "images_held_model",
+            "image_readers_failed",
+        }
         if unknown:
             raise ValueError(f"not a document image column: {sorted(unknown)}")
         if not values:

@@ -70,11 +70,12 @@ describe('plain permission wording', () => {
         expect(screen.getByRole('heading')).toHaveTextContent(heading);
     });
 
-    it('names a folder grant by the folder, with the full path on hover', () => {
-        const label = 'changing files in C:\\gtest\\h18-i2\\Documents\\uxa';
-        show({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: label, alwaysLabel: label });
+    it('names a folder grant by its whole path, on the button and on hover', () => {
+        const folder = 'C:\\gtest\\h18-i2\\Documents\\uxa';
+        const label = `changing files in ${folder}`;
+        show({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: `changes to files in ${folder}`, alwaysLabel: label });
 
-        const always = screen.getByRole('button', { name: 'Always allow changing files in uxa in this chat' });
+        const always = screen.getByRole('button', { name: `Always allow ${label} in this chat` });
         expect(always).toHaveAttribute('title', label);
     });
 
@@ -88,12 +89,12 @@ describe('plain permission wording', () => {
         });
 
         const always = screen.getByRole('button', { name: /Always allow running/ });
-        expect(always).toHaveTextContent(/^Always allow running this exact command in this chat$/);
+        expect(always).toHaveAccessibleName('Always allow running this exact command in this chat');
         expect(always.getAttribute('title')).toContain('print(1)');
         expect(screen.getByRole('alertdialog')).toHaveTextContent('print(1)');
-        for (const name of ['Allow once', 'Deny', 'Details']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+        for (const name of ['Allow once', 'Deny', 'Show details']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('perm-everywhere'));
-        expect(always).toHaveTextContent(/^Always allow running this exact command in every chat$/);
+        expect(always).toHaveAccessibleName('Always allow running this exact command in every chat');
     });
 
     it('never says "this exact command" for a grant that is not the command shown', () => {

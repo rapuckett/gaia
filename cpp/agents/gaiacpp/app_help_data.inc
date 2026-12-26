@@ -1724,17 +1724,26 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "When a model on your PC reads images, GAIA soon reads the waiting ones there by\n"
          "itself, and the line says so. If that didn't work, **Read again** tries once\n"
-         "more on your PC and sends nothing to a provider.\n"
-         "\n"
-         "If the provider changed since the line was shown, nothing is sent: the line and\n"
-         "the button show the new name, and you decide again. A changed picture or a scan\n"
-         "without any typed text stays as it was until GAIA may read it by itself or you\n"
-         "press the button.",
+         "more on your PC and sends nothing to a provider.",
      "",
      ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
+     "When that model can't read some of the images or scanned pages, the document\n"
+         "keeps the text it has, and its line says that some couldn't be read. **Read\n"
+         "again** tries only the pages that failed; if a cloud provider reads images, the\n"
+         "line names it. The button says **Send to** and the provider's name when you\n"
+         "haven't agreed to that provider for this version of the document. GAIA doesn't\n"
+         "ask the same model again on its own. It tries once more when the file changes,\n"
+         "or when images are read by another model that may have them. The line goes away\n"
+         "once every page is read.\n"
+         "\n"
+         "If the provider changed since the line was shown, nothing is sent: the line and\n"
+         "the button show the new name, and you decide again. A changed picture or a scan\n"
+         "without any typed text stays as it was until GAIA may read it by itself or you\n"
+         "press the button.\n"
+         "\n"
+         "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
          "to read the waiting images of documents that changed on your PC, without asking\n"
          "again. Waiting images of a document you just added are read on their own only by\n"
          "a model on your PC; for a cloud model, press **Send to**.\n"
@@ -1742,11 +1751,14 @@ constexpr SectionEntry kSections[] = {
          "Chats follow the same rules for every document in the library, attached to the\n"
          "chat or not: an unchanged document's images go only to the provider it was added\n"
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
-         "your PC. GAIA says which files have images it didn't read.\n"
+         "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
-         "left out of answers rather than quoted from its old version.\n"
-         "\n"
-         "An agent program older than this version of the app doesn't know these rules. In\n"
+         "left out of answers rather than quoted from its old version.",
+     "",
+     "settings.agent"},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "An agent program older than this version of the app doesn't know these rules. In\n"
          "its chats, attaching or opening a document sends its images to the model that\n"
          "reads images, even when they are waiting for your answer in the library.\n"
          "\n"
@@ -1761,7 +1773,7 @@ constexpr SectionEntry kSections[] = {
          "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
          "  images to the model that reads images.",
      "",
-     "settings.agent"},
+     ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"
@@ -2856,19 +2868,22 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. What GAIA would hand the tool is in a box titled **What GAIA will send**, under what you're approving: each value by its name, exactly as it will be sent. The tool's name, the connector and the folder a command runs in are above the box, never in it. A folder handed to any other tool is in the box with the rest. A tool that takes nothing has no box, and neither does a file being saved or changed: the card shows the file itself. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.",
+     "The question appears above the message box with **Allow once** and **Deny** at its foot, and **Always allow** just above them. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. What GAIA would hand the tool is in a box titled **What GAIA will send**, under what you're approving: each value by its name, exactly as it will be sent. The tool's name, the connector and the folder a command runs in are above the box, never in it. A folder handed to any other tool is in the box with the rest. A tool that takes nothing has no box, and neither does a file being saved or changed: the card shows the file itself. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once, except **Allow** right after something that covered the card has closed.",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. The folder it runs in is above it. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. The answer buttons stay at the bottom of the card. When a request is taller than its card, the part above them scrolls, and \"Scroll to see what this does.\" shows as long as anything is left to scroll to. A long command's count speaks only for its own lines, so both can show at once. In a small window only **Allow once** and **Deny** stay at the bottom. **Always allow** and **Keep for every chat** scroll with the request instead. Under the question come the connector the tool is from and any warnings, then what you're approving; in the box, everyone the call sends to comes first, then the short values, then the long ones, with code last. A very short window keeps only **Deny** at the bottom: **Allow** is after what you're approving, and \"Scroll down to see it all.\" shows until you get there. In a window shorter still, the whole card scrolls, with **Allow** and **Deny** side by side at its end. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows ",
+     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. The folder it runs in is above it. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. The answer buttons stay at the bottom of the card. When a request is taller than its card, the part above them scrolls, and a line above the buttons counts what you're approving that is still out of view, such as \"\342\200\246 12 more lines\" or \"\342\200\246 3 more files\". Lines a long file still keeps behind **Show all** are counted too, unless they are too wide to count; then it only says to scroll. In a list of files, it counts the names first, then only says to scroll until every file is open. It counts down as you scroll and goes away at the end. While the start of what you're approving isn't in view yet, it says \"Scroll to see what this does.\" instead. Where a long command shows its own count, or only the card's own buttons and notes are left below, the line says \"Scroll down to see it all.\" In a small window, or when a long request or folder path needs the room, only **Allow once** and **Deny** stay at the bottom. **Always allow** and **Keep for every chat** scroll with the request instead. At every size, the tool and the connector it is from come under the question, then GAIA's warnings in a warning color, then what you're approving, starting with what an encoded command really runs; in the box, everyone the call sends to comes first,",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
-         "\n"
-         "The answers:\n"
+     " then the short values, then the long ones, with code last. Under that come **Show details**, then **Always allow** and **Keep for every chat**, then **Allow once** and **Deny**. When GAIA saves files, **More choices** is between **Show details** and **Allow new files in \342\200\246**. A very short window keeps only **Deny** at the bottom: **Allow** is after what you're approving, and \"Scroll down to see it all.\" shows until you get there. In a window shorter still, the whole card scrolls, with **Allow** and **Deny** side by side at its end. **Show details** opens the call exactly as it was sent, over the card; close it with the X or Escape to answer. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog, a menu or the sidebar covers the card, and for a moment after it closes. In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "The answers:\n"
          "\n"
          "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
@@ -2887,10 +2902,11 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
+     "Tick **Keep for every chat, even after GAIA restarts** beside **Always allow**, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
-         "remembers the tick for the next question, so you set it once. It covers exactly\n"
+         "remembers the tick for the next question, so you set it once. After you change the\n"
+         "tick, the answers wait a moment, as when the card appears. It covers exactly\n"
          "what the button names (`gh issue list`, changes to files in one folder), never\n"
          "a whole tool, and is never offered where **Always allow** isn't. GAIA still\n"
          "asks when it warns about a call, or when it asks again about one you declined.\n"
@@ -2931,13 +2947,14 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
      "When GAIA saves files in a folder this chat can't use yet, one question covers\n"
          "them. If it writes them in one step, the card lists every file: open a name to\n"
-         "read what will be saved. Every file is listed by its whole path, never cut.\n"
+         "read what will be saved. Every file is listed by its whole path, never cut, and a\n"
+         "button that covers a folder names the folder's whole path too.\n"
          "\n"
          "| Button | What it covers |\n"
          "|---|---|\n"
          "| **Save 8 files** | Exactly the files listed, once |\n"
-         "| **Allow new files in reports for this chat** | Every new file directly in that folder, and changing or reading the ones GAIA made there |\n"
-         "| **More choices \342\206\222 Always allow changing files in reports in this chat** | The wider **Always allow** answer above, with **Keep for every chat** |\n"
+         "| **Allow new files in C:\\Harbour\\reports for this chat** | Every new file directly in that folder, and changing or reading the ones GAIA made there |\n"
+         "| **More choices \342\206\222 Always allow changing files in C:\\Harbour\\reports in this chat** | The wider **Always allow** answer above, with **Keep for every chat** |\n"
          "| **Deny** | None of them is saved |\n"
          "\n"
          "GAIA can read back the files it just wrote, and list their folder while it holds\n"
@@ -2949,19 +2966,18 @@ constexpr SectionEntry kSections[] = {
          "one, for example to test code it wrote, or when you ask for the check. With\n"
          "**Full access** it checks as much as it can.\n"
          "\n"
-         "If GAIA writes them one at a time, choose **Allow new files in reports for this\n"
-         "chat** on the first card and the rest are saved without asking. GAIA still asks about:\n"
-         "\n"
-         "- a file that was already there (**Replace budget.md\?**), one card for each;\n"
-         "- any other folder, subfolders included, judged by where a link really leads;\n"
-         "- private files, programs and scripts, and files that run on their own;\n"
-         "- shell commands.",
+         "If GAIA writes them one at a time, choose **Allow new files in \342\200\246** on the first card and the rest are saved without asking. GAIA still asks about:",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
-     "Reading works the same way: several files GAIA wants to open in one step are\n"
-         "one card that lists them, and **Allow reading files in reports for this chat**\n"
+     "- a file that was already there (**Replace budget.md\?**), one card for each;\n"
+         "- any other folder, subfolders included, judged by where a link really leads;\n"
+         "- private files, programs and scripts, and files that run on their own;\n"
+         "- shell commands.\n"
+         "\n"
+         "Reading works the same way: several files GAIA wants to open in one step are\n"
+         "one card that lists them, and **Allow reading files in \342\200\246**, with the folder's path,\n"
          "covers the others directly in that folder, never private ones. It doesn't allow\n"
          "changing them. For a drive root, your home folder, Documents, Desktop or\n"
          "Downloads themselves, and system folders, the card offers only this once and\n"

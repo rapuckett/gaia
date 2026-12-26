@@ -31,3 +31,23 @@ describe('a layout switch', () => {
         expect(click()).toBe(true);
     });
 });
+
+describe('several buttons', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+    it('wait again when any of them moves', () => {
+        let resized = () => {};
+        vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+        const boxes = [document.createElement('div'), document.createElement('div')];
+        const tops = [100, 60];
+        boxes.forEach((el, i) => { el.getBoundingClientRect = () => ({ top: tops[i], left: 0, width: 50, height: 20 }) as DOMRect; });
+        const { result } = renderHook(() => useApprovalArming<'allow'>(() => boxes, () => [boxes[0]]));
+        act(() => { vi.advanceTimersByTime(1200); });
+        act(() => resized());
+        expect(result.current.armed).toBe(true);
+        tops[1] = 20;
+        act(() => resized());
+        expect(result.current.armed).toBe(false);
+    });
+});

@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { Platform, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
@@ -101,7 +101,7 @@ function useHiddenMessages() {
 
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
-    const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>(sessionId);
+    const { listRef, following, showJump, onScroll: followScroll, onScrollSettled, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const { colors } = useTheme();
@@ -231,8 +231,13 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                     onScroll(e);
                 }}
                 // Android can drop the last scroll event, which would leave the fade over the first message.
+                onScrollBeginDrag={onScrollSettled}
                 onScrollEndDrag={scrolled}
-                onMomentumScrollEnd={scrolled}
+                onMomentumScrollEnd={(e) => {
+                    scrolled(e);
+                    onScroll(e);
+                    onScrollSettled();
+                }}
                 onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
@@ -250,8 +255,14 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
             <Presence show={olderAbove} style={TOP_EDGE}>
                 <Fade side="top" color={colors.bgPrimary} testID="transcript-fade" />
             </Presence>
-            <EasedFade show={newerBelow} side="bottom" color={colors.bgPrimary} testID="transcript-fade-end" />
-            <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
+            {/* Over the list, not beside it: the list keeps its size, and the fade stays just above the button's row. */}
+            <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>
+                <View style={{ flex: 1, pointerEvents: 'none' }}>
+                    <EasedFade show={newerBelow} side="bottom" color={colors.bgPrimary} testID="transcript-fade-end" />
+                </View>
+                {/* Another chat starts with the row closed, at once. */}
+                <JumpButton key={sessionId} visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
+            </View>
         </View>
     );
 }

@@ -360,7 +360,8 @@ class RAGToolsMixin:
                 "reindexed": bool,
                 "error_type": str,   # "embedding_unavailable" on an embedder
                                      # outage; "vision_model_failed" when the
-                                     # vision model read none of the images
+                                     # vision model failed and the file has
+                                     # no other text
                 "next_step": str     # with how to fix an embedder outage
             }
         """
