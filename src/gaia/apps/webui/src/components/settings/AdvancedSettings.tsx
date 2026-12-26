@@ -305,7 +305,7 @@ export function AdvancedSettings() {
                         className={`model-input${savedCustomModel ? ' has-override' : ''}`}
                         placeholder={t.bare('settings.advanced.customPlaceholder')}
                         value={customModel}
-                        dir={customModel ? 'ltr' : undefined}
+                        dir="ltr"
                         onChange={(e) => { setCustomModel(e.target.value); setSaveError(null); setSaveNote(null); setJustSaved(false); }}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !savingModel && customModelDirty && settingsLoaded) {
