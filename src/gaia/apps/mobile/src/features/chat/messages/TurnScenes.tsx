@@ -20,7 +20,7 @@ import { DocsBar } from '../header/DocsBar';
  * Developer scenes (`/dev/messages?state=`) for what a turn changed (PRM-13 to 16, CV-60; `turn-changes-untracked` is PRM-18, the untracked-work warning as a chip, opened with `#tap=turn-changes-untracked-chip`; `turn-changes-no-undo` is the Fast and light no-undo chip, `#tap=turn-changes-native-no-undo-chip`), the export-chat error (CV-05) and the documents bar limit notices (CV-63); `docs-waiting` is DOC-41 (a document waiting on the model server).
  * CMP-27: `#tap=docs-manage` on `docs-past-cap` opens the document library for the chat.
  * Taps: `turn-changes` and `turn-changes-undone` open the review with `#tap=turn-changes-review`; `turn-changes` shows the undo confirm after `#tap=turn-changes-undo`;
- * `turn-undo-conflict` shows the conflict (Keep them), and `turn-undo-outside` and `turn-undo-unsafe` a refusal, after the same two taps; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
+ * `turn-undo-conflict` shows the conflict (Keep them), and `turn-undo-outside` and `turn-undo-unsafe` a refusal, after the same two taps; `turn-undo-done` (the done line) and `turn-undo-partial` (stopped part-way) after the same two taps; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
  */
 export const TURN_SCENES = [
     'turn-changes',
@@ -34,6 +34,8 @@ export const TURN_SCENES = [
     'turn-undo-conflict',
     'turn-undo-outside',
     'turn-undo-unsafe',
+    'turn-undo-done',
+    'turn-undo-partial',
     'export-error-http',
     'export-error-unreachable',
     'docs-past-cap',
@@ -124,6 +126,13 @@ function clientFor(state: TurnScene) {
     if (state === 'turn-undo-outside' || state === 'turn-undo-unsafe') {
         const [status, code] = state === 'turn-undo-outside' ? [403, 'undo_outside_folders'] : [409, 'undo_unsafe_record'];
         return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [TURN(false)] }, undoConflict: new GaiaApiError(status, code, undefined, undefined, { status: code }) });
+    }
+    if (state === 'turn-undo-done' || state === 'turn-undo-partial') {
+        const turn = TURN(false);
+        const files: TurnChanges['files'] = [...turn.files, { path: '/Users/Shared/GAIA demo/Documents/Quarterly reports/old-draft.txt', change: 'deleted', tool: 'delete_file' }];
+        const body = { status: 'undo_partial', message: 'Undo failed: a file is in use. Putting the files back also failed.', put_back: 1, total: files.length, not_changed: files.slice(1).map((f) => f.path) };
+        const undoConflict = state === 'turn-undo-partial' ? new GaiaApiError(409, body.message, undefined, undefined, body) : undefined;
+        return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [{ ...turn, files }] }, undoConflict });
     }
     if (state === 'turn-undo-hang') return { ...fake, undoTurn: never };
     if (state === 'export-error-http') return { ...fake, exportSessionMarkdown: () => Promise.reject(new GaiaApiError(500, 'export failed')) };
