@@ -1145,6 +1145,7 @@ class DocumentResponse(BaseModel):
     # file is fine; retry later. "disk_full": free some space, then retry.
     # "images_withheld": it holds only images, and images_held says who they
     # would go to.
+    # "embedder_missing": download the document search model before retrying.
     error_kind: Optional[str] = None
     images_held: Optional[ImagesHeld] = None
 
@@ -1276,7 +1277,7 @@ class FolderFailure(BaseModel):
     file: str
     # ``corrupted``, ``encrypted``, ``empty``, ``empty_file``,
     # ``unsupported_workbook``, ``workbook_too_large``, ``model_server_down``,
-    # ``model_server_busy``, ``model_server_failed`` or ``disk_full``;
+    # ``model_server_busy``, ``model_server_failed``, ``embedder_missing`` or ``disk_full``;
     # None when the failure has no kind and only ``errors`` explains it.
     kind: Optional[str] = None
 

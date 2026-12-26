@@ -380,6 +380,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const scheduleRunning = useScheduleStore((s) => anyScheduleRunning(s.schedules));
     const pagesFolded = useChatStore((s) => s.sidebarPagesFolded);
     const togglePages = useChatStore((s) => s.toggleSidebarPagesFolded);
+    const showDocuments = useChatStore((s) => s.showDocLibrary);
     const unread = useNotificationStore(selectUnreadCount);
     const showNotifications = useNotificationStore((s) => s.showPanel);
     const setShowNotifications = useNotificationStore((s) => s.setShowPanel);
@@ -729,7 +730,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         { key: 'usage', hue: NAV_HUES.usage, label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
         { key: 'schedules', hue: NAV_HUES.schedules, label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', hue: NAV_HUES.connectors, label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
-        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
+        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: showDocuments, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
         { key: 'skills', hue: NAV_HUES.skills, label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
     ];
     const currentPage = nav.find((page) => page.on);
@@ -883,8 +884,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                     <Presence key={s.id} as="li" kind="height" appear={false} show={!held.includes(s.id)}>
                                     <SessionRow
                                         session={s}
-                                        // Memory and Usage replace the chat on screen, so their row is the one selected.
-                                        active={s.id === currentSessionId && !showMemory && !showUsage}
+                                        // One row is selected: the page or dialog over the chat, else the chat.
+                                        active={s.id === currentSessionId && !nav.some((n) => n.on)}
                                         phone={phone}
                                         moved={s.id === movedId}
                                         focusPin={s.id === pinFocusId}
