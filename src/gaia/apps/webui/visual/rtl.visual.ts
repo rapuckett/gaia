@@ -22404,6 +22404,7 @@ for (const locale of ['en', 'de', 'ar']) {
             ['messaging', 'bot-token', 'settings.messaging.tokenPlaceholder'],
             ['model', 'custom-model', ''],
             ['advanced', 'server-key', 'settings.server.keyOptional'],
+            ['advanced', 'model-override', 'settings.advanced.customPlaceholder'],
         ];
         for (const [section, name, key] of fixed) {
             test(`dark shot: ${name}`, async ({ page }) => {
