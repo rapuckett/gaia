@@ -17,7 +17,7 @@ import { drawnForms } from './catalogForms';
 import { ExactText } from './exactText';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
-import { splitLine } from './wholeWords';
+import { splitLine, wordTooWide } from './wholeWords';
 
 export interface TextProps {
     children?: ReactNode;
@@ -254,8 +254,8 @@ export function Text({
     // The web has no onTextLayout: a word wider than the box overflows it, read before the first paint.
     useLayoutEffect(() => {
         if (Platform.OS !== 'web' || fitKey === null || fitted) return;
-        const node = webNode.current as unknown as { scrollWidth: number; clientWidth: number } | null;
-        if (node && node.scrollWidth > node.clientWidth + 1) setFit({ key: fitKey, lines: 1 });
+        const node = webNode.current as unknown as Element | null;
+        if (node && wordTooWide(node)) setFit({ key: fitKey, lines: 1 });
     }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
