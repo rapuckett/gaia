@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import { plainPreview } from '@webui/utils/plainPreview';
+import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
 import type { GaiaNotification } from '@webui/types/agent';
 import type { Schedule } from '@webui/types';
 
@@ -23,7 +24,7 @@ type Translate = ReturnType<typeof useT>;
 
 function raiseScheduleFailure(failed: Schedule, t: Translate): void {
     const title = t('schedules.failed', { name: failed.name });
-    const message = failed.last_error ?? '';
+    const message = localizeUnreadImages(t, failed.last_error ?? '');
     const notification: GaiaNotification = {
         id: `schedule-error-${failed.id}-${failed.error_count}`,
         type: 'error',
@@ -50,7 +51,7 @@ function raiseScheduleFinished(done: Schedule, t: Translate): void {
         agentId: 'scheduler',
         agentName: 'GAIA',
         title: t('schedules.finished', { name: done.name }),
-        message: plainPreview(done.last_result ?? ''),
+        message: plainPreview(localizeUnreadImages(t, done.last_result ?? '')),
         timestamp: Date.now(),
         read: false,
         dismissed: false,

@@ -10,6 +10,7 @@ import { visibleText } from '@webui/utils/calendarApproval.core';
 import type { ChatDocument, CommandState, FocusFacet, FocusKind, LivePlan, RanCommand } from '@webui/utils/sessionFocus.core';
 import { sameFile } from '@webui/utils/sessionFocus.core';
 import { commandsSummary, planProgress } from '@webui/utils/sessionPanelSummary.core';
+import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
 import type { Message, Schedule } from '@webui/types';
 
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
@@ -172,7 +173,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                 </Text>
                                 {schedule.last_error ? (
                                     <Text role="caption" tone="danger" dir="ltr">
-                                        {t('schedules.card.lastFailed', { error: isolate(schedule.last_error, 'ltr') })}
+                                        {t('schedules.card.lastFailed', { error: isolate(localizeUnreadImages(t, schedule.last_error), 'ltr') })}
                                     </Text>
                                 ) : null}
                             </Stack>

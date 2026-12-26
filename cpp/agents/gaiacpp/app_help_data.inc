@@ -1752,14 +1752,18 @@ constexpr SectionEntry kSections[] = {
          "Chats follow the same rules for every document in the library, attached to the\n"
          "chat or not: an unchanged document's images go only to the provider it was added\n"
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
-         "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
-         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
-         "left out of answers rather than quoted from its old version.",
+         "your PC. GAIA says which files have images it didn't read or couldn't read.",
      "",
      "settings.agent"},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "An agent program older than this version of the app doesn't know these rules. In\n"
+     "Scheduled tasks, automations and goals run with nobody there to ask, so they\n"
+         "send images and scanned pages only to a model on your PC or to the model picked\n"
+         "under **Reading images**. The run's answer names the images it didn't read.\n"
+         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
+         "left out of answers rather than quoted from its old version.\n"
+         "\n"
+         "An agent program older than this version of the app doesn't know these rules. In\n"
          "its chats, attaching or opening a document sends its images to the model that\n"
          "reads images, even when they are waiting for your answer in the library.\n"
          "\n"
@@ -3327,12 +3331,13 @@ constexpr SectionEntry kSections[] = {
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
      "- Scheduled runs use the GAIA agent and the model you picked; with a local model nothing leaves your machine.\n"
          "- Nobody is there to approve a tool call during a scheduled run, so a run that reaches a step needing approval (a shell command, a file write) stops there and fails, naming the step. Do that work in a chat, where you can approve it.\n"
+         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and its answer names the images GAIA didn't read and who they would have gone to. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent that can't leave an image out fails the run instead and asks you to update GAIA or choose an image model on your PC.\n"
          "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.\n"
          "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.\n"
          "- One run executes at a time; overlapping schedules queue.\n"
          "- Per-run timeout defaults to 300 s; override with `GAIA_SCHEDULE_TIMEOUT`.",
      "",
-     ""},
+     "settings.agent"},
     {"agent_ui",
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 Restarts, missed runs, time zones and the REST API",
      "- A schedule keeps its next run time across a restart of GAIA. The most recent run that came due while the PC was off or asleep, or GAIA was closed, still runs if GAIA is back within an hour of it; every other one shows in the run history as \"Missed \342\200\246 while the PC was off or asleep, or GAIA was closed\" and is not run late. Each run is taken by one GAIA server, so two servers sharing a chat database never run it twice, and a pause or an edit in one applies in both. The first start after updating to this version counts nothing before itself: older versions restarted a task's timer on every restart, so their gaps are not blamed on the PC.\n"

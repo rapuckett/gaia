@@ -3,6 +3,8 @@
 
 import { useState } from 'react';
 
+import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
+
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface, Text, FirstLine } from '@/ui';
@@ -84,7 +86,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                         ) : null}
                         {goal.progress_notes ? (
                             <Text role="caption" tone="muted" dir="auto">
-                                {goal.progress_notes}
+                                {localizeUnreadImages(t, goal.progress_notes)}
                             </Text>
                         ) : null}
                         {goal.tasks.length > 0 ? (

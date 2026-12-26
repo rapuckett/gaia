@@ -19,6 +19,7 @@ import { everyPhrase, kindLabel } from './settings/AutomationsSettings';
 import { automationRepeatPhrase } from '../utils/automationSchedule';
 import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
+import { localizeUnreadImages } from '../utils/unreadImages.core';
 import './ScheduleManager.css';
 import { NeedLine, useFormNeeds } from './FormNeed';
 import { TapReason, useTapReason } from './TapReason';
@@ -174,7 +175,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 <span>{t.compose((say, code) => schedule.status === 'paused' ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, dateLocale(translator(code))))}</span>
             </div>
             {schedule.last_error && !(isSelected && !resultsLoading && results.some((r) => r.error)) && (
-                <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: schedule.last_error })}</div>
+                <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: localizeUnreadImages(t, schedule.last_error) })}</div>
             )}
             <div className="schedule-card-actions">
                 {schedule.session_id && (
@@ -220,9 +221,9 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                                 <div key={r.id} className="schedule-result-item">
                                     <div className="schedule-result-time">{t.compose((say, code) => formatTime(r.executed_at, say, undefined, dateLocale(translator(code))))}</div>
                                     {r.error ? (
-                                        <div className="schedule-result-content schedule-result-error"><bdi>{r.error}</bdi></div>
+                                        <div className="schedule-result-content schedule-result-error"><bdi>{localizeUnreadImages(t, r.error)}</bdi></div>
                                     ) : (
-                                        <div className="schedule-result-content">{r.result ? <bdi>{r.result}</bdi> : t('schedules.noOutput')}</div>
+                                        <div className="schedule-result-content">{r.result ? <bdi>{localizeUnreadImages(t, r.result)}</bdi> : t('schedules.noOutput')}</div>
                                     )}
                                 </div>
                             ))}

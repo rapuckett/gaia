@@ -23,6 +23,7 @@ import {
     type ActivityDay, type ConvSession, type ConvTurn, type EntityInfo, type KnowledgeEntry, type TemporalItem, type ToolStat,
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
+import { localizeUnreadImages } from '../utils/unreadImages.core';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
@@ -2807,7 +2808,7 @@ export function MemoryDashboard() {
                                                         <p className="mem-goal-desc"><bdi>{goal.description}</bdi></p>
                                                     )}
                                                     {goal.progress_notes && (
-                                                        <p className="mem-goal-progress"><bdi>{goal.progress_notes}</bdi></p>
+                                                        <p className="mem-goal-progress"><bdi>{localizeUnreadImages(t, goal.progress_notes)}</bdi></p>
                                                     )}
                                                     {goal.tasks.length > 0 ? (
                                                         <div className="mem-task-list">

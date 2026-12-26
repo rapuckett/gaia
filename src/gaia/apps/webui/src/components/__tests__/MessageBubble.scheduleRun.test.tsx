@@ -28,6 +28,16 @@ describe('MessageBubble scheduled-run divider', () => {
         expect(container.textContent).not.toContain('[schedule-run]');
     });
 
+    it('ends an answer with the images it left out, in German', () => {
+        setUiLocale('de');
+        const content = `Two orders came in.\n\n${"Images GAIA didn't read: chart.png. They would have gone to Fireworks AI. When GAIA works on its own, it sends images there only if you chose that model in Settings, under Reading images."}`;
+        const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content }} />);
+        const said = stripIsolates(container.textContent ?? '');
+        expect(said).toContain('Two orders came in.');
+        expect(said).toContain('Bilder, die GAIA nicht gelesen hat: chart.png. Sie wären an Fireworks AI gegangen.');
+        expect(said).not.toContain("Images GAIA didn't read");
+    });
+
     it('shows the label in Arabic', () => {
         setUiLocale('ar');
         const { container } = render(<MessageBubble message={marker} />);

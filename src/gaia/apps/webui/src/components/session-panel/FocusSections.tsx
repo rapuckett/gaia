@@ -20,6 +20,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useScheduleStore } from '../../stores/scheduleStore';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
 import { localizeDiskFull } from '../../utils/diskFull.core';
+import { localizeUnreadImages } from '../../utils/unreadImages.core';
 import { describeSchedule, formatNextRun } from '../../utils/scheduleText';
 import { PLAN_RING, type PlanItemStatus } from '../AgentActivity';
 import { StatusRing } from '../StatusRing';
@@ -205,7 +206,7 @@ function ScheduleRow({ schedule, working, onWorking, onSettled }: ScheduleRowPro
                 {' · '}{t('schedules.card.runs', { n: schedule.run_count })}
             </span>
             {schedule.last_error && (
-                <span className="sp-row-sub sp-error">{t('schedules.card.lastFailed', { error: schedule.last_error })}</span>
+                <span className="sp-row-sub sp-error">{t('schedules.card.lastFailed', { error: localizeUnreadImages(t, schedule.last_error) })}</span>
             )}
         </li>
     );

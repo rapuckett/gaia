@@ -73,6 +73,7 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp
 import { localizeServerDownReply } from '../utils/serverDownReply';
 import { localizeReplyCut, splitReplyCut } from '../utils/replyCut.core';
 import { splitUploadedImages } from '../utils/messageImages';
+import { localizeUnreadImages } from '../utils/unreadImages.core';
 import { ImageThumbs } from './ImageThumbs';
 import {
     buildCitationIndex, docForToken, findCitations, findPages,
@@ -381,9 +382,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             const body = cutOff ?? replyCut
                 ? (cutOff ?? replyCut)!.body
                 : endedBy ? message.content.trimEnd().slice(0, -endedBy.length) : message.content;
-            return cleanToolCallContent(body, Boolean(isStreaming));
+            const cleaned = cleanToolCallContent(body, Boolean(isStreaming));
+            return message.role === 'assistant' && !isStreaming ? localizeUnreadImages(t, cleaned) : cleaned;
         },
-        [message.content, userParts, isStreaming, cutOff, replyCut, endedBy],
+        [message.content, message.role, userParts, isStreaming, cutOff, replyCut, endedBy, t],
     );
     // A reply the model server's outage ended reads in the interface language;
     // unmatched wording stays as the backend sent it.
@@ -466,8 +468,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, []);
 
     const handleCopy = useCallback(() => {
-        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.content);
-    }, [copy, readText, hasAnswerText, stoppedNotes, message.content, message.role]);
+        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content) : message.content);
+    }, [copy, readText, hasAnswerText, stoppedNotes, message.automation, message.content, message.role, t]);
 
     const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
     const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -555,7 +557,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </div>
                     )}
                 >
-                    <RenderedContent content={message.content} sessionId={message.session_id} />
+                    <RenderedContent content={localizeUnreadImages(t, message.content)} sessionId={message.session_id} />
                 </AutomationNote>
             </div>
         );

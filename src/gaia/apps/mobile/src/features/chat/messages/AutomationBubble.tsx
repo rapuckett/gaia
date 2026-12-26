@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { automationDue, automationKind, automationName } from '@webui/utils/automationNote.core';
+import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Message } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
@@ -21,7 +22,7 @@ export function AutomationBubble({ message, origin }: { message: Message; origin
                     <Text role="label" tone="muted">
                         {[...head, automationDue(origin, t)].join(' · ')}
                     </Text>
-                    <Markdown text={message.content} streaming={false} />
+                    <Markdown text={localizeUnreadImages(t, message.content)} streaming={false} />
                 </Stack>
             </Card>
         </Stack>

@@ -623,6 +623,8 @@ const messages: Messages = {
     'chatError.unknown': 'Algo deu errado enquanto o GAIA respondia. Tente novamente; se continuar acontecendo, relate pelo link abaixo.',
     'diskFull.message': 'O disco está cheio ({drive}), então o GAIA não conseguiu salvar isto; libere espaço nele e você poderá continuar.',
     'diskFull.answerNotSaved': 'O disco está cheio ({drive}), então o GAIA não conseguiu salvar esta resposta; copie-a se precisar, depois libere espaço e você poderá continuar.',
+    'unreadImages.toProvider': "Imagens que o GAIA não leu: {names}. Elas teriam ido para {provider}. Quando o GAIA trabalha por conta própria, ele só envia imagens para lá se você escolheu esse modelo em Configurações, em “Leitura de imagens”.",
+    'unreadImages.unplaced': "Imagens que o GAIA não leu: {names}. O GAIA não consegue saber onde o modelo que lê imagens é executado. Quando o GAIA trabalha por conta própria, ele só envia imagens para esse modelo se você o escolheu em Configurações, em “Leitura de imagens”.",
     'chatError.gaiaStopped': 'O GAIA parou antes de terminar esta resposta. Quando o GAIA estiver rodando de novo, pressione Tentar novamente.',
     'chatError.liveViewLost': 'A visualização ao vivo desta resposta foi perdida: a conexão com o GAIA caiu {n} vezes. A resposta ainda pode terminar. Reabra esta conversa em um minuto para vê-la.',
     'msg.cutOff.interrupted': 'Esta resposta foi interrompida quando o GAIA foi fechado.',

@@ -740,6 +740,8 @@ export const enMessages = {
     'chatError.report': 'Report it on GitHub',
     'diskFull.message': 'The disk is full ({drive}), so GAIA couldn\'t save this; free some space on it and you can carry on.',
     'diskFull.answerNotSaved': 'The disk is full ({drive}), so GAIA couldn\'t save this answer; copy it if you need it, then free some space and you can carry on.',
+    'unreadImages.toProvider': "Images GAIA didn't read: {names}. They would have gone to {provider}. When GAIA works on its own, it sends images there only if you chose that model in Settings, under Reading images.",
+    'unreadImages.unplaced': "Images GAIA didn't read: {names}. GAIA can't tell where the model that reads images runs. When GAIA works on its own, it sends images to that model only if you chose it in Settings, under Reading images.",
     'chatError.gaiaStopped': 'GAIA stopped before it finished this answer. Once GAIA is running again, press Try again.',
     'chatError.liveViewLost': 'Lost the live view of this answer: the connection to GAIA dropped {n} times. The answer may still finish. Reopen this chat in a minute to see it.',
     'chatError.runLost': 'The answer to your last message was lost: its run stopped before it finished, most often because GAIA restarted. Send the message again.',

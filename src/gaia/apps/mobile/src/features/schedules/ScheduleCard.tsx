@@ -15,6 +15,7 @@ import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
+import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
@@ -22,6 +23,26 @@ const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 
     paused: { label: 'schedules.status.paused', tone: 'warning' },
     cancelled: { label: 'schedules.status.cancelled', tone: 'muted' },
 };
+
+/** A run's answer, shortened; what it says of images it left out always shows whole. */
+function RunResult({ text }: { text: string }) {
+    const t = useT();
+    const { body, note } = splitUnreadImages(t, text) ?? { body: text || t('schedules.noOutput'), note: '' };
+    return (
+        <>
+            {body ? (
+                <Text role="label" tone="secondary" numberOfLines={6}>
+                    {body}
+                </Text>
+            ) : null}
+            {note ? (
+                <Text role="label" tone="secondary">
+                    {note}
+                </Text>
+            ) : null}
+        </>
+    );
+}
 
 /** The desktop's `.schedule-card-status`: a small tinted tag with square-ish corners, not a pill. */
 function StatusTag({ label, tone }: { label: string; tone: 'success' | 'warning' | 'muted' }) {
@@ -141,7 +162,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             <ErrorStrip>
                                 <Stack gap="xs">
                                     <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>
-                                    <Text role="label" dir="ltr">{schedule.last_error}</Text>
+                                    <Text role="label" dir="ltr">{localizeUnreadImages(t, schedule.last_error)}</Text>
                                 </Stack>
                             </ErrorStrip>
                         ) : null}
@@ -186,12 +207,10 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                                 </Text>
                                 {run.error ? (
                                     <Text role="label" tone="danger">
-                                        {run.error}
+                                        {localizeUnreadImages(t, run.error)}
                                     </Text>
                                 ) : (
-                                    <Text role="label" tone="secondary" numberOfLines={6}>
-                                        {run.result || t('schedules.noOutput')}
-                                    </Text>
+                                    <RunResult text={run.result ?? ''} />
                                 )}
                             </Stack>
                         ))}

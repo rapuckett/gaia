@@ -13,6 +13,12 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ScheduleCard } from './ScheduleCard';
 
+let mockRuns: object[] = [];
+jest.mock('@/data', () => ({
+    ...jest.requireActual('@/data'),
+    useScheduleResults: () => ({ data: mockRuns, isError: false, isPending: false, isLoading: false }),
+}));
+
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const wrap = ({ children }: { children: ReactNode }) => (
@@ -83,5 +89,16 @@ describeNative('the schedule card controls, for a screen reader', () => {
     it('names a paused schedule on Resume', async () => {
         await render(<ScheduleCard schedule={{ ...failed, status: 'paused' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         expect(screen.getByRole('button', { name: 'Resume: inbox-triage' })).toBeTruthy();
+    });
+});
+
+describeNative('a past run that left images out', () => {
+    it('says so whole, under its shortened answer', async () => {
+        const note = "Images GAIA didn't read: chart.png. They would have gone to Fireworks AI. When GAIA works on its own, it sends images there only if you chose that model in Settings, under Reading images.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null }];
+        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
+        expect((await screen.findByText('Two orders came in.')).props.numberOfLines).toBe(6);
+        expect(screen.getByText(/Images GAIA didn't read/).props.numberOfLines).toBeUndefined();
     });
 });

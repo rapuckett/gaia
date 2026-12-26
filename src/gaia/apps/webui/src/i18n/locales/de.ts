@@ -709,6 +709,8 @@ const messages: Messages = {
     'chatError.report': 'Auf GitHub melden',
     'diskFull.message': 'Der Datenträger ist voll ({drive}), daher konnte GAIA das nicht speichern; gib dort Speicherplatz frei, dann kannst du weitermachen.',
     'diskFull.answerNotSaved': 'Der Datenträger ist voll ({drive}), daher konnte GAIA diese Antwort nicht speichern; kopiere sie, wenn du sie brauchst, und gib dann Speicherplatz frei, um weiterzumachen.',
+    'unreadImages.toProvider': "Bilder, die GAIA nicht gelesen hat: {names}. Sie wären an {provider} gegangen. Wenn GAIA von sich aus arbeitet, sendet es Bilder nur dorthin, wenn du dieses Modell in den Einstellungen unter „Bilder lesen“ gewählt hast.",
+    'unreadImages.unplaced': "Bilder, die GAIA nicht gelesen hat: {names}. GAIA kann nicht erkennen, wo das Modell läuft, das Bilder liest. Wenn GAIA von sich aus arbeitet, sendet es Bilder nur an dieses Modell, wenn du es in den Einstellungen unter „Bilder lesen“ gewählt hast.",
     'chatError.gaiaStopped': 'GAIA wurde gestoppt, bevor diese Antwort fertig war. Sobald GAIA wieder läuft, drücke „Erneut versuchen“.',
     'chatError.liveViewLost': 'Die Live-Ansicht dieser Antwort ist verloren: Die Verbindung zu GAIA ist {n}-mal abgerissen. Die Antwort wird vielleicht trotzdem fertig. Öffne diesen Chat in einer Minute erneut, um sie zu sehen.',
     'chatError.runLost': 'Die Antwort auf deine letzte Nachricht ging verloren: Ihr Lauf wurde beendet, bevor er fertig war, meist weil GAIA neu gestartet wurde. Sende die Nachricht erneut.',

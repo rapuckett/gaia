@@ -7,6 +7,7 @@ import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
+import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Message } from '@/api/client.types';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -81,14 +82,15 @@ const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false, earlierKept = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
+    const sent = useMemo(() => (streaming ? message.content : localizeUnreadImages(t, message.content)), [streaming, message.content, t]);
     // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
     const content = useMemo(
-        () => (streaming ? message.content : localizeServerDownReply(t, message.content, message.failure)),
-        [streaming, message.content, message.failure, t],
+        () => (streaming ? sent : localizeServerDownReply(t, sent, message.failure)),
+        [streaming, sent, message.failure, t],
     );
     const cutOff = streaming ? null : splitCutOff(content);
     // A reply the model or provider broke off: what was written, and the note under it in the app's language.
-    const replyCut = useMemo(() => (streaming || cutOff ? null : splitReplyCut(message.content, message.failure)), [streaming, cutOff, message.content, message.failure]);
+    const replyCut = useMemo(() => (streaming || cutOff ? null : splitReplyCut(sent, message.failure)), [streaming, cutOff, sent, message.failure]);
     const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : replyCut ? replyCut.body : content);
     const activity = useMemo(() => savedActivity(message), [message]);
