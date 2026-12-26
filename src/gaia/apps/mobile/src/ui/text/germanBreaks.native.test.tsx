@@ -51,3 +51,10 @@ describeNative('German text at large sizes', () => {
         expect(props.android_hyphenationFrequency).toBeUndefined();
     });
 });
+
+describeNative('a path of screens', () => {
+    it('keeps each › with the step before it', async () => {
+        await render(<Text testID="t">Einstellungen › Sicherheit und Datenschutz</Text>, { wrapper: wrap });
+        expect(screen.getByTestId('t').props.children).toBe('Einstellungen\u00A0› Sicherheit und Datenschutz');
+    });
+});

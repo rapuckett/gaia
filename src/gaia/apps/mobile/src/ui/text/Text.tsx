@@ -226,6 +226,8 @@ export function Text({
     const children = german && !nested && !wholeWords && reflow !== null && typeof emails === 'string' ? germanBreaks(emails) : emails;
     const accessibilityLabel = labelProp ?? (children !== given && !nested ? (given as string).replace(/\u00AD/g, '') : undefined);
     const plain = plainText(children);
+    // No line starts with the › between a path's steps.
+    const drawn = typeof children === 'string' ? children.replace(/ ›/g, '\u00A0›') : children;
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
@@ -307,7 +309,7 @@ export function Text({
     const inline: string[] = [];
     // Muted vanishes on a filled button, so there a gloss takes the label's own color.
     const glossColor = toneColor(colors, tone === 'onAction' || tone === 'onAccent' ? tone : 'muted');
-    const body = withGlosses(children, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
+    const body = withGlosses(drawn, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {
