@@ -1946,9 +1946,11 @@ export interface DocumentResponse {
   sessions_using?: number;
 }
 /**
- * Images and scanned pages of a document GAIA didn't send to a cloud.
+ * Images and scanned pages of a document that weren't read.
  */
 export interface ImagesHeld {
+  agreed?: boolean;
+  failed?: boolean;
   provider?: string | null;
   reader: string;
   reads_soon?: boolean;

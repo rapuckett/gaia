@@ -17,7 +17,7 @@ import {
 } from '@webui/utils/documentLibrary.core';
 import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { formatSize, middleTruncate } from '@webui/utils/format';
-import { heldImagesOf, heldImagesText, readHere, readsSoon } from '@webui/utils/heldImages';
+import { heldImagesOf, heldImagesText, onlyWaits, readsSoon } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
@@ -167,7 +167,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                 {waitsFor && held ? (
                     <Swap keyed={held}>
                         <Stack gap="xs" paddingX="lg" paddingY="xs" align="start" testID="doc-held">
-                            <Text role="caption" tone={readHere(waitsFor) ? 'muted' : 'warning'}>{held}</Text>
+                            <Text role="caption" tone={onlyWaits(waitsFor) ? 'muted' : 'warning'}>{held}</Text>
                             {readsSoon(waitsFor) ? null : (
                                 <Button locked={pc}
                                     size="sm"

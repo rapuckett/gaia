@@ -102,6 +102,11 @@ class ImageGate:
         self.left_unread = False
         #: A document was indexed with images unread, for whatever reason.
         self.images_unread = False
+        #: Every model that failed on images of the document indexed last, which
+        #: has its text without them; empty when none did.
+        self.readers_failed: List[str] = []
+        #: Send the pages a model failed on before once more: a person asked.
+        self.retry_failed = False
         self._agreed = agreed or (lambda _model: False)
         self._choice = choice
         self._ended = ended

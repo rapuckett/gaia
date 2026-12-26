@@ -225,6 +225,24 @@ describeNative('DocumentRow images waiting for a yes', () => {
         expect(screen.queryAllByRole('button', { name: 'Read again: bad.pdf' })).toHaveLength(buttons);
     });
 
+    it.each([
+        [{ reader: 'this_pc', provider: null }, "GAIA couldn't read some of the images and scanned pages."],
+        [FIREWORKS, "GAIA couldn't read some of the images and scanned pages. Reading them again sends them to Fireworks AI."],
+    ])('says some images could not be read, and offers another try (%o)', async (reader, sentence) => {
+        const onRetry = jest.fn();
+        const doc = { ...failed(INDEX_FAILURE_AWAY), indexing_status: 'complete', error_kind: null, images_held: { state: 'added', ...reader, failed: true } } as unknown as Doc;
+        await render(
+            <>
+                <Text role="caption" tone="warning" testID="warning-ref">reference</Text>
+                <DocumentRow document={doc} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={onRetry} onRemove={jest.fn()} />
+            </>,
+            { wrapper: wrap },
+        );
+        expect(StyleSheet.flatten(screen.getByText(sentence).props.style).color).toBe(StyleSheet.flatten(screen.getByTestId('warning-ref').props.style).color);
+        await fireEvent.press(screen.getByRole('button', { name: 'Read again: bad.pdf' }));
+        expect(onRetry).toHaveBeenCalledWith('b');
+    });
+
     it('says a file broke when it did so after its images were held', async () => {
         const doc = { ...failed(INDEX_FAILURE_AWAY), error_kind: 'corrupted', images_held: { state: 'changed', ...FIREWORKS } } as unknown as Doc;
         await render(<DocumentRow document={doc} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={jest.fn()} />, { wrapper: wrap });

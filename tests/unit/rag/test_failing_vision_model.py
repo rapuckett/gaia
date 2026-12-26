@@ -23,6 +23,7 @@ pytest.importorskip("reportlab")
 from reportlab.lib.utils import ImageReader  # noqa: E402
 from reportlab.pdfgen import canvas  # noqa: E402
 
+from gaia.llm.image_gate import ImageGate, image_gate  # noqa: E402
 from gaia.llm.vlm_client import VLMExtractionError  # noqa: E402
 from gaia.rag.sdk import (  # noqa: E402
     RAGSDK,
@@ -247,3 +248,86 @@ class TestAPowerPoint:
 
         # The python-pptx fallback would ask the same broken model again.
         assert vlm.extract_from_page_images.call_count == VISION_FAILURE_LIMIT
+
+
+class TestReadingAgain:
+    """Pages that failed are kept on record, and read again only when asked."""
+
+    def _index(self, tmp_path, path, vlm, retry=False):
+        gate = ImageGate(standing=lambda _model: True)
+        gate.retry_failed = retry
+        a, b = _patched(vlm)
+        with a, b, image_gate(gate):
+            sdk = _sdk(tmp_path)
+            stats = sdk.index_document(str(path))
+        return stats, "\n".join(sdk.chunks), gate
+
+    def test_only_the_failed_page_is_sent_and_only_on_request(self, tmp_path):
+        pdf = _scan(tmp_path / "scan.pdf", 3)
+        stats, text, gate = self._index(tmp_path, pdf, _vlm(True, False, True))
+        assert stats["success"] and stats["failed_image_pages"] == 1
+        assert gate.readers_failed == ["vision-model"]
+        assert "read page 1" in text and "read page 3" in text
+
+        again = _vlm(True)
+        stats, _text, _gate = self._index(tmp_path, pdf, again)
+        assert stats["from_cache"] and stats["failed_image_pages"] == 1
+        assert not again.extract_from_page_images.called
+
+        stats, text, gate = self._index(tmp_path, pdf, again, retry=True)
+        [call] = again.extract_from_page_images.call_args_list
+        assert call.kwargs["page_num"] == 2
+        assert all(f"read page {n}" in text for n in (1, 2, 3))
+        assert "failed_image_pages" not in stats and gate.readers_failed == []
+
+    def test_a_document_with_text_keeps_it_when_the_model_reads_nothing(self, tmp_path):
+        vlm = _vlm(False)
+        pdf = _scan(tmp_path / "scan.pdf", 5, caption="Figure")
+
+        stats, text, _gate = self._index(tmp_path, pdf, vlm)
+
+        assert stats["success"] and "Figure" in text
+        assert stats["failed_image_pages"] == 5
+        assert vlm.extract_from_page_images.call_count == VISION_FAILURE_LIMIT
+
+    def test_the_images_read_before_a_failure_on_the_same_page_stay(self, tmp_path):
+        def second_image_fails(images, page_num):
+            error = VLMExtractionError(CRASH, page_num, 2)
+            error.read = [{"image_num": 1, "text": "the first image"}]
+            raise error
+
+        vlm = _vlm(True)
+        vlm.extract_from_page_images.side_effect = second_image_fails
+        pdf = _scan(tmp_path / "scan.pdf", 1)
+        stats, text, _gate = self._index(tmp_path, pdf, vlm)
+        assert stats["failed_image_pages"] == 1 and "the first image" in text
+
+        _stats, text, _gate = self._index(tmp_path, pdf, _vlm(False), retry=True)
+        assert "the first image" in text
+
+    def test_a_deck(self, tmp_path):
+        deck = _deck(tmp_path / "deck.pptx", 3)
+        no_powerpoint = patch(
+            "gaia.rag.pptx_utils.convert_pptx_to_pdf",
+            side_effect=RuntimeError("no PowerPoint here"),
+        )
+        with no_powerpoint:
+            stats, _text, _gate = self._index(tmp_path, deck, _vlm(True, False, True))
+            assert stats["failed_image_pages"] == 1
+            again = _vlm(True)
+            stats, text, _gate = self._index(tmp_path, deck, again, retry=True)
+        assert again.extract_from_page_images.call_count == 1
+        assert all(f"read page {n}" in text for n in (1, 2, 3))
+        assert "failed_image_pages" not in stats
+
+    def test_a_tiff_with_a_page_the_model_failed_on(self, tmp_path):
+        path = tmp_path / "fax.tiff"
+        pages = [Image.new("RGB", (400, 300), c) for c in ("gray", "white", "black")]
+        pages[0].save(path, format="TIFF", save_all=True, append_images=pages[1:])
+
+        stats, text, _gate = self._index(tmp_path, path, _vlm(True, False, True))
+        assert stats["success"] and stats["failed_image_pages"] == 1
+        assert "read page 1" in text and "read page 3" in text
+
+        stats, text, _gate = self._index(tmp_path, path, _vlm(True), retry=True)
+        assert "read page 2" in text and "failed_image_pages" not in stats
