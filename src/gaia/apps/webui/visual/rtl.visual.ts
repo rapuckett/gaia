@@ -10773,7 +10773,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                 // One whole Arabic paragraph, then one English gloss block on its own line.
                 const covers = page.getByTestId('perm-files-covers');
                 await covers.scrollIntoViewIfNeeded();
-                const shape = await covers.evaluate((el) => {
+                const shape = await covers.evaluate((el, folder) => {
                     const gloss = [...el.querySelectorAll('.i18n-gloss')];
                     const last = gloss[0];
                     const before = document.createRange();
@@ -10782,8 +10782,8 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
                     const lines = [...before.getClientRects()];
                     const arabicBottom = Math.max(...lines.map((r) => r.bottom));
                     const arabicText = before.toString().replace(/[\u2066-\u2069]/g, '');
-                    return { glosses: gloss.length, display: getComputedStyle(last).display, gap: last.getBoundingClientRect().top - arabicBottom, latinWords: (arabicText.replace(/GAIA|regional-breakdowns/g, '').match(/[A-Za-z]{2,}/g) ?? []) };
-                });
+                    return { glosses: gloss.length, display: getComputedStyle(last).display, gap: last.getBoundingClientRect().top - arabicBottom, latinWords: (arabicText.replaceAll(folder, '').replace(/GAIA/g, '').match(/[A-Za-z]{2,}/g) ?? []) };
+                }, TITLE_FOLDER);
                 expect(shape, JSON.stringify(shape)).toMatchObject({ glosses: 1, display: 'block', latinWords: [] });
                 expect(shape.gap, JSON.stringify(shape)).toBeGreaterThanOrEqual(-1);
                 await page.evaluate(() => { document.querySelector('.perm-card-head')!.scrollTop = 0; });
@@ -11220,6 +11220,8 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 }
                 for (const to of [0.5, 1]) {
                     await scrollCard(page, to);
+                    // The hint cross-fades to its next words.
+                    await expect(card.locator('.perm-card-slot .is-exiting')).toHaveCount(0);
                     const now = await card.evaluate(readCard);
                     if (!whole) expect.soft(now.sliced, `lines sliced at ${to}`).toEqual([]);
                     expect.soft(now.overlaps, `text over text at ${to}`).toEqual([]);
@@ -19158,13 +19160,14 @@ for (const locale of ['de', 'ar'] as const) {
 
 const LONG_ALWAYS_CASES = [
     { id: 'file', tool: 'write_file', scope: 'write_file on quarterly-financial-summary-final-v2.xlsx', args: { file_path: '/private/tmp/plans/quarterly-financial-summary-final-v2.xlsx', content: 'x' } },
-    { id: 'folder', tool: 'write_file', scope: 'write_file on files in /private/tmp/a-very-long-project-folder-name-2026', args: { file_path: '/private/tmp/a-very-long-project-folder-name-2026/a.md', content: 'x' } },
+    { id: 'folder', whole: '/private/tmp/a-very-long-project-folder-name-2026', tool: 'write_file', scope: 'write_file on files in /private/tmp/a-very-long-project-folder-name-2026', args: { file_path: '/private/tmp/a-very-long-project-folder-name-2026/a.md', content: 'x' } },
     { id: 'commands', tool: 'bash_execute', scope: 'bash_execute:cmd:docker compose up --build --force-recreate', args: { command: 'docker compose up --build --force-recreate' } },
 ] as const;
 
 for (const locale of ['en', 'de', 'ar'] as const) {
     for (const c of LONG_ALWAYS_CASES) {
-        test(`a long ${c.id} name is cut on the Always button, which stays within 3 lines at 320 (${locale})`, async ({ page }) => {
+        const whole = 'whole' in c ? c.whole : null;
+        test(`a long ${c.id} name ${whole ? 'shows whole on the Always button' : 'is cut on the Always button, which stays within 3 lines'} at 320 (${locale})`, async ({ page }) => {
             await page.setViewportSize({ width: 320, height: 800 });
             await page.addInitScript(streamThenWait, [{
                 type: 'permission_request', tool: c.tool, tool_label: 'using a tool', confirm_id: `c-long-${c.id}`,
@@ -19175,8 +19178,10 @@ for (const locale of ['en', 'de', 'ar'] as const) {
             await page.keyboard.press('Enter');
             const always = page.locator('.perm-card').getByTestId('perm-always');
             await expect(always).toBeVisible();
-            await expect(always).toContainText('…');
+            if (whole) await expect(always).not.toContainText('…');
+            else await expect(always).toContainText('…');
             const text = await always.evaluate((el) => el.textContent ?? '');
+            if (whole) expect(text).toContain(whole);
             expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
             expect(text, 'three dots instead of one ellipsis').not.toContain('...');
             const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
@@ -19190,8 +19195,10 @@ for (const locale of ['en', 'de', 'ar'] as const) {
                 const glossH = gloss ? gloss.getBoundingClientRect().height : 0;
                 return { label: Math.round((inner - glossH) / parseFloat(cs.lineHeight)), gloss: gcs ? Math.round(glossH / parseFloat(gcs.lineHeight)) : 0 };
             });
-            expect(rows.label, 'the Always button runs past 3 lines').toBeLessThanOrEqual(3);
-            expect(rows.gloss, 'the English gloss under the Always button runs past 2 lines').toBeLessThanOrEqual(2);
+            if (!whole) {
+                expect(rows.label, 'the Always button runs past 3 lines').toBeLessThanOrEqual(3);
+                expect(rows.gloss, 'the English gloss under the Always button runs past 2 lines').toBeLessThanOrEqual(2);
+            }
             const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });
             const labelPx = await always.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
             if (glossPx !== null) expect(glossPx).toBeLessThan(labelPx);
@@ -21576,6 +21583,22 @@ for (const [width, height, locale] of [[900, 300, 'en'], [320, 370, 'ar'], [533,
         expect(said).toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
         expect(said).not.toMatch(/\d/);
     });
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    for (const [width, height] of [[800, 500], [500, 800], [1280, 800]]) {
+        test(`a lasting choice that needs two rows scrolls with a smaller card (${width}x${height}, ${locale}, dark)`, async ({ page }) => {
+            const card = await openSmallCard(page, { ...BOXED_CARDS.command.request, always_scope: 'bash_execute:cmd:tide-tables' }, locale, width, height);
+            await page.waitForTimeout(600);
+            const look = await card.evaluate((c) => {
+                const pair = c.querySelector('.perm-card-pair')!;
+                const run = c.querySelector('.perm-card-run')!.getBoundingClientRect();
+                return { pinned: !pair.closest('.perm-card-head'), shown: Math.min(run.bottom, c.querySelector('.perm-card-head')!.getBoundingClientRect().bottom) - run.top };
+            });
+            expect(look.pinned).toBe(width === 1280);
+            expect(look.shown, 'how much of the command shows').toBeGreaterThan(90);
+        });
+    }
 }
 
 for (const locale of ['en', 'ar']) {

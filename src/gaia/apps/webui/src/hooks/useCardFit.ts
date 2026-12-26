@@ -114,10 +114,14 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     return pinned + Math.min(whole, read + FADE_PX + caption + gap);
 }
 
-/** Whether the pinned answers are drawn on more than one row. */
+/** Whether the pinned answers, or the lasting choice above them, are drawn on more than one row. */
 function answersWrap(card: HTMLElement): boolean {
-    const answers = [...card.querySelectorAll<HTMLElement>('.perm-card-actions .perm-btn')];
-    return answers.length > 1 && answers[answers.length - 1].offsetTop >= answers[0].offsetTop + answers[0].offsetHeight;
+    const always = card.querySelector(':scope > .perm-card-option .perm-card-pair .perm-btn');
+    if (always && labelLines(always) > 1) return true;
+    return ['.perm-card-actions .perm-btn', ':scope > .perm-card-option .perm-card-pair > *'].some((row) => {
+        const parts = [...card.querySelectorAll<HTMLElement>(row)];
+        return parts.length > 1 && parts[parts.length - 1].offsetTop >= parts[0].offsetTop + parts[0].offsetHeight;
+    });
 }
 
 /** Shrinks a long file list, so that what an answer covers stays in view under it. */
@@ -134,7 +138,7 @@ function fitFiles(card: HTMLElement, body: HTMLElement, small: boolean): void {
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size');
     const room = body.clientHeight + (slot ? slot.offsetHeight + gap : 0);
     const over = under + FADE_PX - (room - (caption ? caption.offsetHeight + gap : 0));
-    if (body.clientHeight > 0 && under > room && list.offsetHeight > FILES_FLOOR_PX) {
+    if (cover && body.clientHeight > 0 && over > 0 && body.scrollHeight > room + 1 && list.offsetHeight > FILES_FLOOR_PX) {
         list.style.maxHeight = `${Math.max(FILES_FLOOR_PX, list.offsetHeight - over)}px`;
     }
     list.scrollTop = scrolled;
