@@ -137,22 +137,47 @@ export const approvalCardCovered = (card: Element): boolean => approvalCardHidde
 
 /**
  * Calls `uncovered` whenever something over the card starts to go away or has gone, and on a press that lands on
+/** The animations still running that grow or move the card in. */
+export function enteringAnimations(card: Element | null): Animation[] {
+    if (!card || typeof document.getAnimations !== 'function') return [];
+    return document.getAnimations().filter((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        // One that never ends (a pulse on a surface around the card) is no entrance.
+        return a.playState === 'running' && !!target && target.contains(card) && a.effect?.getComputedTiming?.().endTime !== Infinity;
+    });
+}
+
  * something over it. Returns what stops the watch.
  */
 export function watchCovers(card: Element, uncovered: () => void): () => void {
-    const look = (): 'open' | 'leaving' | 'over' | null => coverOf(card)
-        // A card still growing in is cut off by its own entrance.
-        ?? (!card.closest('.presence.is-entering') && approvalCardHidden(card) === 'covered' ? 'over' : null);
-    let was = look();
+    let was: 'open' | 'leaving' | 'over' | null = null;
     let frame = 0;
     const check = () => {
         const now = look();
+    let stopped = false;
+    let waiting = false;
+    const look = (): typeof was => {
+        const cover = coverOf(card);
+        if (cover) return cover;
+        // A card still growing in is cut off by its own entrance: what lies over it is looked for once that ends.
+        const entering = enteringAnimations(card);
+        if (!entering.length) return approvalCardHidden(card) === 'covered' ? 'over' : null;
+        if (!waiting) {
+            waiting = true;
+            void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
+                waiting = false;
+                if (!stopped) check();
+            });
+        }
+        return was === 'over' ? was : null;
+    };
         const gone = was !== null && now !== was && now !== 'open';
         was = now;
         if (gone) uncovered();
     };
     const changed = new MutationObserver(() => {
         check();
+    was = look();
         // Once more when the change has been laid out.
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(check);
@@ -168,6 +193,7 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
     return () => {
         changed.disconnect();
         cancelAnimationFrame(frame);
+        stopped = true;
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };

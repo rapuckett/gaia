@@ -249,5 +249,85 @@ describe('something over the card that goes away', () => {
         press(menu, 50);
         expect(gone).toHaveBeenCalledTimes(1);
         stop();
+    describe('something small over the card', () => {
+        let over: Element | null = null;
+        let running: Array<Partial<Animation>> = [];
+        const doc = document as unknown as { elementFromPoint?: unknown; getAnimations?: unknown };
+        const laid = () => {
+            const el = card('c1');
+            for (const part of [el, el.querySelector('.perm-card-actions')!]) part.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }) as DOMRect;
+            doc.elementFromPoint = () => over ?? el;
+            doc.getAnimations = () => running;
+            return el;
+        };
+        const menu = () => { over = document.createElement('div'); document.body.append(over); return over; };
+        const leave = () => { over!.remove(); over = null; };
+        const moving = (el: Element, endTime: number) => {
+            let end = () => {};
+            const finished = new Promise<void>((done) => { end = done; });
+            running = [{ playState: 'running', finished: finished as unknown as Promise<Animation>, effect: { target: el.parentElement, getComputedTiming: () => ({ endTime }) } as unknown as AnimationEffect }];
+            return () => { running = []; end(); };
+        };
+        afterEach(() => { over = null; running = []; delete doc.elementFromPoint; delete doc.getAnimations; });
+
+        it('is told once it goes, though the card keeps the class it came in with', async () => {
+            const el = laid();
+            document.body.className = 'presence is-entering';
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            expect(gone).not.toHaveBeenCalled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+            document.body.className = '';
+        });
+
+        it('looks for it once the card has come in', async () => {
+            const el = laid();
+            const end = moving(el, 200);
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            end();
+            await settled();
+            expect(gone).not.toHaveBeenCalled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+        });
+
+        it('still looks for it while a surface around the card pulses without end', async () => {
+            const el = laid();
+            moving(el, Infinity);
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+        });
+
+        it('is not told while it stays and changes', async () => {
+            const el = laid();
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            const clock = menu();
+            for (let i = 0; i < 5; i++) {
+                clock.className = `tick-${i}`;
+                clock.replaceChildren(document.createElement('span'));
+                await settled();
+            }
+            expect(gone).not.toHaveBeenCalled();
+            stop();
+        });
+    });
+
     });
 });

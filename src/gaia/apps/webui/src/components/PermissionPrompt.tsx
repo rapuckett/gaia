@@ -19,13 +19,13 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { answerInView, approvalCardHidden, coverOf, watchCovers } from '../utils/approvalCover';
+import { answerInView, approvalCardHidden, coverOf, enteringAnimations, watchCovers } from '../utils/approvalCover';
 import { linesLeftOut } from '../utils/cardLeft';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { useApprovalArming } from '../hooks/useApprovalArming';
-import { enteringAnimations, useCardFit } from '../hooks/useCardFit';
+import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {

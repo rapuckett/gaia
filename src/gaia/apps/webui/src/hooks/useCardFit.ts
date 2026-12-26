@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { answerInView } from '../utils/approvalCover';
+import { answerInView, enteringAnimations } from '../utils/approvalCover';
 import { cardLeft, type CardLeft } from '../utils/cardLeft';
 
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
@@ -43,15 +43,6 @@ const FILES_FLOOR_PX = 96;
 const PINNED_TITLE_LINES = 3;
 
 const px = (value: string) => parseFloat(value) || 0;
-
-/** The animations still running that grow or move the card in. */
-export function enteringAnimations(card: Element | null): Animation[] {
-    if (!card || typeof document.getAnimations !== 'function') return [];
-    return document.getAnimations().filter((a) => {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        return a.playState === 'running' && !!target && target.contains(card);
-    });
-}
 
 /** The bottom of an element's first drawn line from the top of the body's content, wherever anything is scrolled to. */
 function firstLineBottom(el: Element, body: HTMLElement): number {

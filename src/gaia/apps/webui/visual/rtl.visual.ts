@@ -23227,6 +23227,33 @@ test('a press or a key right after Settings close is not an answer (1280x800, da
 });
 
 for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
+test('a press on Allow that closes a menu over the card is not an answer (dark)', async ({ page }, info) => {
+    const card = await openSmallCard(page, SHORT_CARD, 'en', 500, 800);
+    const sent = await answersSent(page);
+    await page.waitForTimeout(1200);
+    await page.locator('.composer').getByRole('button', { name: 'Add', exact: false }).first().click();
+    const menu = page.locator('.popover:not(.is-closing)');
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(500);
+    await shotAt(page, info, 'menu-over-card');
+    const free = () => card.locator('.perm-btn.is-primary').evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        for (let x = r.right - 4; x > r.left; x -= 4) for (const y of [r.top + 4, r.bottom - 4]) if (b.contains(document.elementFromPoint(x, y))) return [x, y];
+        return null;
+    });
+    const at = await free();
+    expect(at, 'a part of Allow beside the menu').not.toBeNull();
+    const [m, c] = [(await menu.boundingBox())!, (await card.boundingBox())!];
+    expect(m.x < c.x + c.width && m.x + m.width > c.x && m.y < c.y + c.height && m.y + m.height > c.y, 'the menu lies over the card').toBe(true);
+    await page.mouse.click(at![0], at![1]);
+    await expect(menu).toHaveCount(0);
+    await page.waitForTimeout(100);
+    expect(sent).toEqual([]);
+    await page.waitForTimeout(900);
+    await page.mouse.click(at![0], at![1]);
+    await expect.poll(() => sent.length).toBe(1);
+});
+
     for (const [width, height] of [[1280, 800], [500, 800], [320, 700]]) {
         test(`"Keep for every chat" rewords the button and moves nothing (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const card = await openSmallCard(page, SHORT_CARD, locale, width, height);
