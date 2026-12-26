@@ -12887,7 +12887,7 @@ function leads(card: Element): Array<{ what: string; top: number; seen: boolean 
     for (const [what, selector] of [
         ['heading', '.perm-card-title'], ['tool', '[data-testid="perm-row-tool"]'], ['warning', '.perm-card-risk'],
         ['recipient', '[data-testid="perm-recipients"] dd'], ['folder', '.perm-card-place'],
-        ['subject', '[data-testid="perm-command"], [data-testid="perm-other-args"] dd, .perm-files li, .perm-card-change'],
+        ['reads', '[data-testid="perm-decoded"]'], ['subject', '[data-testid="perm-command"], [data-testid="perm-other-args"] dd, .perm-files li, .perm-card-change'],
     ]) {
         const el = card.querySelector(selector);
         if (!el) continue;
@@ -12942,6 +12942,45 @@ for (const [name, request] of Object.entries(LEAD_CARDS)) {
             expect.soft(drawn.find((d) => d.what === 'heading')!.seen, 'the heading is in view').toBe(true);
             await scrollCard(page, 1);
             await page.screenshot({ path: at('-end') });
+        });
+    }
+}
+
+const ROOMY_CARDS: Record<string, { request: Record<string, unknown>; order: string[] }> = {
+    ...Object.fromEntries(Object.entries(LEAD_CARDS).map(([name, request]) => [name, { request, order: EXPECTED_LEADS[name] }])),
+    encoded: {
+        request: { ...SMALL_CARDS['long-command'].request, args: { command: `powershell -EncodedCommand ${Buffer.from('Remove-Item C:\\Harbour -Recurse', 'utf16le').toString('base64')}`, working_directory: '/Users/ada/projects', _risk_note: 'Can run any code, with your permissions.' } },
+        order: ['heading', 'warning', 'folder', 'reads', 'subject'],
+    },
+};
+for (const [name, { request, order }] of Object.entries(ROOMY_CARDS)) {
+    for (const locale of ['en', 'de', 'ar']) {
+        test(`a card with room reads in the same order, its warnings in amber and its lasting choice as a pair, ${name} (${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, request, locale, 1280, 900);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.screenshot({ path: shots ? `${shots}/roomy-${name}-${locale}.png` : info.outputPath('roomy.png') });
+            await expect(card).not.toHaveAttribute('data-compact', 'true');
+            const drawn = await card.evaluate(leads);
+            expect.soft([...drawn].sort((a, b) => a.top - b.top).map((d) => d.what), JSON.stringify(drawn)).toEqual(order);
+            const tones = await card.evaluate((c) => {
+                const probe = document.createElement('i');
+                probe.style.color = 'var(--accent-yellow)';
+                c.append(probe);
+                const amber = getComputedStyle(probe).color;
+                probe.remove();
+                return [...c.querySelectorAll('.perm-card-risk')].map((el) => ({
+                    amber: getComputedStyle(el).color === amber,
+                    gloss: [...el.querySelectorAll('.i18n-gloss')].every((g) => getComputedStyle(g).color !== amber),
+                }));
+            });
+            expect(tones.every((tone) => tone.amber && tone.gloss), JSON.stringify(tones)).toBe(true);
+            const answers = card.locator('.perm-card-actions .perm-btn');
+            await expect(answers).toHaveCount(2);
+            const lasting = card.locator('.perm-btn.is-lasting');
+            if (await lasting.count()) {
+                const [pair, allow] = await Promise.all([lasting.first().boundingBox(), answers.first().boundingBox()]);
+                expect(pair!.y + pair!.height, 'the lasting choice is above the answers').toBeLessThanOrEqual(allow!.y);
+            }
         });
     }
 }
@@ -13040,7 +13079,8 @@ for (const theme of ['light', 'dark'] as const) {
                 await page.keyboard.press('Enter');
                 const card = page.locator('.perm-card');
                 await expect(card).toBeVisible();
-                await expect(card.locator('.perm-card-actions .perm-btn')).toHaveCount(3);
+                await expect(card.locator('.perm-card-actions .perm-btn')).toHaveCount(2);
+                await expect(card.locator('.perm-card-option .perm-btn.is-lasting')).toHaveCount(1);
                 expect(await audit(page)).toEqual([]);
                 await shot(page, `permission-files-${kind}-${theme}-${locale}`);
                 if (kind === 'list') {

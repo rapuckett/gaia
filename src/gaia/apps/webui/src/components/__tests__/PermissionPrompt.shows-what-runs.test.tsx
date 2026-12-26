@@ -75,6 +75,7 @@ describe('a permission card shows what will run', () => {
         show({ toolArgs: { command: `powershell -NoProfile -EncodedCommand ${payload}` } });
         expect(screen.getByTestId('perm-decoded')).toHaveTextContent('Remove-Item C:\\w\\plain.txt');
         expect(screen.getByRole('alertdialog')).toHaveTextContent(payload);
+        expect(screen.getByTestId('perm-decoded').compareDocumentPosition(screen.getByTestId('perm-command')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it.each(['-e', '-ec', '-enc', '-EncodedCommand'])('decodes the %s spelling', (flag) => {

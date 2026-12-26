@@ -83,7 +83,7 @@ export function FilesExists({ asked }: { asked: AskedFiles }) {
 }
 
 /** Where the files go and what they hold. */
-export function FilesApproval({ asked, children, warned = true }: { asked: AskedFiles; children?: ReactNode; warned?: boolean }) {
+export function FilesApproval({ asked, children }: { asked: AskedFiles; children?: ReactNode }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
@@ -91,7 +91,6 @@ export function FilesApproval({ asked, children, warned = true }: { asked: Asked
             <p className="perm-card-detail" data-testid="perm-files-folder">
                 <MarkedText text={t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markLtr(visibleStrict(asked.folder)) })} />
             </p>
-            {warned && <FilesExists asked={asked} />}
             {many ? <FullList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
         </>
     );

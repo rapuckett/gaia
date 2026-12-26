@@ -105,9 +105,9 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     const style = getComputedStyle(card);
     const gap = px(style.rowGap);
     let pinned = chrome(card, body);
-    // "Keep for every chat" by its words' height: the box around them may still be growing in.
-    const label = card.querySelector<HTMLElement>(':scope > .perm-card-option .perm-card-everywhere');
-    if (label) pinned += label.offsetHeight + gap;
+    // The lasting pair by its own height: the box around it may still be growing in.
+    const pair = card.querySelector<HTMLElement>(':scope > .perm-card-option .perm-card-pair');
+    if (pair) pinned += pair.offsetHeight + gap;
     const line = card.querySelector<HTMLElement>(':scope > .perm-card-line');
     const whole = body.scrollHeight + (line ? line.offsetHeight + gap : 0);
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;

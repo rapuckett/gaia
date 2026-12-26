@@ -113,7 +113,9 @@ describe('one write outside the folders', () => {
     it('says so when the file was already there, and still offers always and every chat', () => {
         show({ ...write(THERE), alwaysScope: `changes to files in ${FOLDER}`, changesScope: undefined });
         expect(screen.getByRole('heading')).toHaveTextContent('Replace a.md?');
-        expect(screen.getByTestId('perm-files-exists')).toHaveTextContent('already there. Saving replaces what it holds now');
+        const exists = screen.getByTestId('perm-files-exists');
+        expect(exists).toHaveTextContent('already there. Saving replaces what it holds now');
+        expect(exists.compareDocumentPosition(screen.getByTestId('perm-files-folder')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(button('Replace file')).toBeInTheDocument();
         expect(screen.getByTestId('perm-always')).toHaveTextContent('Always allow changing files in reports in this chat');
         expect(screen.getByTestId('perm-everywhere')).toBeInTheDocument();

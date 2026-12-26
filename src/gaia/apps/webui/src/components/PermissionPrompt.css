@@ -269,7 +269,7 @@
 
 .perm-card-risk {
     margin-top: 6px;
-    color: var(--text-primary);
+    color: var(--accent-yellow);
     font-size: 13px;
     font-weight: var(--fw-text);
 }
@@ -692,6 +692,18 @@
 
 .perm-card-pair .perm-btn {
     justify-content: center;
+}
+
+/* Pinned, the two share a row where they fit one. */
+.perm-card-option .perm-card-pair {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 0;
+}
+
+.perm-card-option .perm-card-everywhere {
+    align-self: center;
 }
 
 /* A long draft gives up height to the question: it keeps its text and scrolls in three lines. */

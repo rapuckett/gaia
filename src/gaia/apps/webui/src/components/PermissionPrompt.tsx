@@ -176,18 +176,13 @@ function MailFacts({ header }: { header: MailHeader }) {
 type Part =
     | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'lastingPair';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'lastingPair' | 'readsAs';
 
-const FULL_ORDER: Part[] = [
-    'cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock',
-    'imageBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock', 'argsBox',
-];
-
-/** A small card: GAIA's From row, warnings, then what is approved, then the rest. */
-function smallOrder(listed: boolean): Part[] {
+/** GAIA's From row, warnings, then what is approved, then the rest. */
+function partOrder(listed: boolean): Part[] {
     // GAIA's own notes before the text a call or Auto supplies, which can be long.
     const warnings: Part[] = ['cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine'];
-    const approved: Part[] = ['imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox'];
+    const approved: Part[] = ['readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox'];
     const rest: Part[] = ['relayedLines', 'consentLine'];
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
     return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
@@ -850,12 +845,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <span>{t('prompt.everywhere')}</span>
         </label>
     );
-    // Above the buttons, or at the body's end where the window has no room for it there.
-    const everywhereOption = (
-        <Presence show={offerEverywhere && !chatOnlyAnswer && !expired} kind="height" className="perm-card-option">
-            {everywhereBox}
-        </Presence>
-    );
     const lastingButton = scope && (
         <button
             type="button"
@@ -984,6 +973,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         : <bdi>{forwarded ? <MarkedText text={riskNote} /> : rawRiskNote ? <IsolatedRuns text={riskNote} /> : riskNote}</bdi>}
                 </p>
             )}
+            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-risk" role="note"><bdi>{summaryParts.note}</bdi></p>}
         </>
     );
     const codeBlock = (
@@ -1001,6 +991,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {mail && <MailFacts header={mail} />}
             {exactText && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-text">{mail ? mail.body : exactText}</pre>}
             {relayed && <RunnableText text={visibleCommand(relayed.command)} testId="perm-relayed-command" className="perm-card-exact" cut={cut} />}
+        </>
+    );
+    // Ahead of the command, which can be long.
+    const readsAs = (
+        <>
             {decoded && <p className="perm-card-detail">{t('prompt.decodedCommand')}</p>}
             {decoded && <RunnableText text={visibleCommand(decoded)} testId="perm-decoded" className="perm-card-exact" />}
             {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
@@ -1026,7 +1021,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
             {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
             {summaryOnly && !summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryParts.text, true)} /></bdi></p>}
-            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-detail" role="note"><bdi>{summaryParts.note}</bdi></p>}
         </>
     );
     const consentLine = freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>;
@@ -1034,26 +1028,25 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         <>
             {paths.length > 0 && <PathList paths={paths} />}
             {asked ? (
-                <FilesApproval asked={asked} warned={!small}>
+                <FilesApproval asked={asked}>
                     <ChangePreview tool={notification.tool} args={args} />
                 </FilesApproval>
             ) : <ChangePreview tool={notification.tool} args={args} />}
         </>
     );
-    const lastingPair = scope && !expired && (
+    const lastingPair = scope && (
         <div className="perm-card-pair">
             {lastingButton}
-            {everywhereOption}
+            {offerEverywhere && !chatOnlyAnswer && everywhereBox}
         </div>
     );
     const listed = otherRows.length > 0 || paths.length > 0 || (asked?.files.length ?? 0) > 1;
-    // A small card lifts this note out of the list that otherwise holds it.
-    const existsNote = small && asked && <FilesExists asked={asked} />;
+    const existsNote = asked && <FilesExists asked={asked} />;
     const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
     const parts = {
         cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsBox, existsNote, fromRow, lastingPair: small && lastingPair,
+        argsBox, readsAs, existsNote, fromRow, lastingPair: small && !expired && lastingPair,
     };
     const allowButton = !cut && !expired && (
         <button
@@ -1107,7 +1100,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
                     {unlisted && <UnknownToolRow name={unlisted} />}
                     {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
-                    {(small ? smallOrder(listed) : FULL_ORDER).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+                    {partOrder(listed).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
                     <div className="perm-card-rest">
                     {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
                     {hasArgs && !exactText && (
@@ -1174,7 +1167,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
-            {!small && everywhereOption}
+            {/* Pinned above the answers, or in the body where the window has no room for it here. */}
+            {!small && (
+                <Presence show={!!lastingPair && !expired} kind="height" className="perm-card-option">
+                    {lastingPair}
+                </Presence>
+            )}
             {/* Ahead of the answers, so once it is stuck at the foot they are still below it, never under it. */}
             {scrolls && downHint}
             <Swap keyed={expired}>
@@ -1184,7 +1182,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <div className="perm-card-actions" ref={actionsRef}>
                     {short && downHint}
                     {!short && allowButton}
-                    {!small && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
                     </button>
