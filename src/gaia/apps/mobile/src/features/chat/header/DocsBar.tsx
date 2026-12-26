@@ -8,13 +8,12 @@ import { pluralKey } from '@webui/i18n/registry';
 import { dateLocale } from '@webui/i18n/translator';
 import { needsRetry, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { indexLimitHit, PASSAGES_AT_ONCE, SEARCHED_AT_ONCE } from '@webui/utils/docsLimits.core';
-import { middleTruncate } from '@webui/utils/format';
 import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
 import { ltr, useT } from '@/i18n/useT';
-import { Button, Icon, IconButton, Ltr, Notice, Pressable, Presence, Row, Stack, Surface, Text, FirstLine } from '@/ui';
+import { FileName, Button, Icon, IconButton, Notice, Pressable, Presence, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
 
 import { failureNotice } from './failureText';
@@ -23,6 +22,8 @@ type LibraryDocument = DocumentListResponse['documents'][number];
 
 const COLLAPSED_PILLS = 3;
 const DIMMED = { opacity: 0.55 };
+const PILL = { maxWidth: '100%' } as const;
+const NAME = { flexShrink: 1, minWidth: 0 } as const;
 
 /** The documents in this chat, under the header; renders nothing when there are none. */
 export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; onFailed: (failure: { text: string; detail?: string }) => void; onManage?: () => void }) {
@@ -106,17 +107,20 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                     const held = heldImagesOf(doc);
                     return (
                         <Presence key={doc.id} show>
-                        <View testID={`doc-pill-${doc.id}`} style={busy ? DIMMED : undefined}>
+                        <View testID={`doc-pill-${doc.id}`} style={[PILL, busy && DIMMED]}>
                         <Surface tone="card" radius="full" border padding="xs">
                             <Row gap="xs">
                                 <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? (waitsForServerReturn(doc.error_kind) ? 'warning' : 'danger') : 'secondary'} />
-                                <Pressable
-                                    accessibilityRole="text"
-                                    accessibilityLabel={held ? `${doc.filename}. ${heldImagesText(held, t)}` : failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
-                                    minSize={32}
-                                >
-                                    <Ltr>{middleTruncate(doc.filename, 24)}</Ltr>
-                                </Pressable>
+                                {/* Gives way to the mark and the button, so a long name is cut inside the pill. */}
+                                <View style={NAME}>
+                                    <Pressable
+                                        accessibilityRole="text"
+                                        accessibilityLabel={held ? `${doc.filename}. ${heldImagesText(held, t)}` : failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
+                                        minSize={32}
+                                    >
+                                        <FileName>{doc.filename}</FileName>
+                                    </Pressable>
+                                </View>
                                 <IconButton
                                     icon={X}
                                     size="sm"

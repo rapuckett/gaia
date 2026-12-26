@@ -8,6 +8,7 @@ import { Pressable, PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Row } from '../layout/layout';
 import { Presence } from '../motion/Presence';
+import { FileName } from '../text/FileName';
 import { FirstLine } from '../text/FirstLine';
 import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
@@ -42,7 +43,7 @@ export interface ListRowProps {
     wideTitle?: boolean;
     /** The words of the row's status, on a `wideTitle` row at large text: where they fit on one line, the leading mark goes before them and the trailing control after. */
     statusText?: string;
-    /** Where a clipped title loses its characters: `middle` keeps a file's extension visible. */
+    /** `middle` draws the title as a file name: `titleLines` lines at every text size, cut in the middle with the extension kept. */
     titleEllipsize?: 'tail' | 'middle';
     /** Where the title stops growing with the person's text size: for navigation labels. */
     titleMaxScale?: number;
@@ -142,9 +143,15 @@ export function ListRow({
             style={below ? undefined : { flex: 1, minWidth: 0 }}
             {...(!pressable && accessibilityLabel ? { accessible: true, accessibilityLabel } : null)}
         >
-            <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
-                {title}
-            </Text>
+            {titleEllipsize === 'middle' ? (
+                <FileName role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} lines={titleLines} maxScale={titleMaxScale}>
+                    {title}
+                </FileName>
+            ) : (
+                <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
+                    {title}
+                </Text>
+            )}
             {inline ? null : status}
             {inline ? null : notes}
         </View>

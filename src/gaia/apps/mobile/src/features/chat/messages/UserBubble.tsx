@@ -6,11 +6,10 @@ import { Platform } from 'react-native';
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
 import { isolate } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 import { isLongUserMessage, sizeLabel, USER_COLLAPSE_LINES } from '@webui/utils/longContent';
 import type { Message } from '@/api/client.types';
 import { useDirection, useT } from '@/i18n/useT';
-import { contentDir, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
+import { FileName, contentDir, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { FileText } from '@/ui/icons';
 
@@ -75,9 +74,9 @@ export const UserBubble = memo(function UserBubble({ message, onCollapse, contex
                                   >
                                       <Row gap="sm">
                                           <Icon icon={FileText} size="sm" tone="secondary" />
-                                          <Text role="label" tone="accent" numberOfLines={1} compact dir="ltr">
-                                              {middleTruncate(f.name)}
-                                          </Text>
+                                          <FileName role="label" tone="accent" compact>
+                                              {f.name}
+                                          </FileName>
                                       </Row>
                                   </Pressable>
                               ))

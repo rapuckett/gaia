@@ -330,7 +330,7 @@ describeNative('editing a document', () => {
     it.each(['edit', 'edit-merged', 'edit-unavailable'] as const)('keeps only Up, the title and Copy in the header, and the status on its own line, in %s', async (state) => {
         await render(<DocumentScenes state={state} />);
         const title = await screen.findByTestId('document-title', {}, WAIT);
-        expect(title.props.numberOfLines).toBe(1);
+        expect(title.props.numberOfLines).toBe(2);
         expect(title.props.ellipsizeMode).toBe('middle');
         expect(stripIsolates(([] as unknown[]).concat(title.props.children).join(''))).toBe('trip-plan-lisbon-2027.md');
         // The header is the nearest view holding both Up and the title.

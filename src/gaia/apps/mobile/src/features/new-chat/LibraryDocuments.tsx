@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Button, Icon, IconButton, Ltr, Row, Stack, Text } from '@/ui';
+import { FileName, Button, Icon, IconButton, Row, Stack, Text } from '@/ui';
 import { FileText, X } from '@/ui/icons';
 
 import { foldDocuments, splitDocuments } from './attachedDocs';
@@ -39,7 +39,7 @@ export function LibraryDocuments({ documents, attachedIds, onAttach, onRemove, o
                         <Row key={d.id} gap="sm">
                             <Icon icon={FileText} size="sm" tone="secondary" />
                             <Stack flex={1}>
-                                <Ltr>{d.filename}</Ltr>
+                                <FileName>{d.filename}</FileName>
                             </Stack>
                             <IconButton
                                 icon={X}
