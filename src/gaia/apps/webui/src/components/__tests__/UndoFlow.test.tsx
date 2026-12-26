@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TurnChanges, breakAtSeparators } from '../TurnChanges';
 import { resetTurnChangesCache } from '../../hooks/useTurnChanges';
@@ -48,16 +49,25 @@ describe('undo confirm', () => {
         expect(undo).not.toHaveBeenCalled();
     });
 
-    it('Enter on the focused Cancel cancels', async () => {
+    it('Enter on the dialog as it opens cancels, because Cancel has the focus', async () => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
         const undo = vi.spyOn(api, 'undoTurn');
         render(<TurnChanges sessionId="s1" messageId={7} />);
         const dialog = await openConfirm();
-        const cancel = within(dialog).getByRole('button', { name: tEn('mobileApp.changes.cancel') });
-        expect(document.activeElement).toBe(cancel);
-        fireEvent.click(cancel);
+        expect(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.cancel') })).toHaveFocus();
+        await userEvent.keyboard('{Enter}');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(undo).not.toHaveBeenCalled();
+    });
+
+    it('offers no second Undo once the turn is undone', async () => {
+        vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
+        vi.spyOn(api, 'undoTurn').mockResolvedValue({ turn_id: 't1', restored: ['/work/edited-0.txt', '/work/edited-1.txt'], removed: [], kept_folders: [], untracked: [], incomplete: false });
+        render(<TurnChanges sessionId="s1" messageId={7} />);
+        const dialog = await openConfirm();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Put back 2 files' }));
+        await screen.findByRole('status');
+        expect(screen.queryByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) })).not.toBeInTheDocument();
     });
 
     it('groups the files, cuts names in the middle and caps each group at five', async () => {

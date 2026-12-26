@@ -22484,6 +22484,12 @@ for (const [locale, width] of [['en', 390], ['en', 1440], ['ar', 390]] as const)
             return { color: getComputedStyle(el).color, amber: probe('--accent-yellow') };
         });
         expect(tone.color, 'nothing changed yet, so the line is amber').toBe(tone.amber);
+        const glossTones = await line.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { amber: probe('--accent-yellow'), glosses: [...el.querySelectorAll('.i18n-gloss')].map((g) => getComputedStyle(g).color) };
+        });
+        if (locale === 'ar') expect(glossTones.glosses.length, 'the conflict line carries an English gloss').toBeGreaterThan(0);
+        for (const c of glossTones.glosses) expect(c, 'the gloss is gray, not amber').not.toBe(glossTones.amber);
         const cancel = page.locator('.undo-confirm-actions button').first();
         const anyway = page.locator('.undo-confirm-go');
         await expect(cancel).toBeFocused();
@@ -22509,6 +22515,7 @@ for (const width of [390, 1440]) {
         await page.locator('.undo-confirm-go').click();
         const status = page.locator('.turn-changes-message.is-ok');
         await expect(status).toHaveText('Put back 4 files: 2 restored, 1 deleted, 1 brought back.');
+        await expect(page.locator('.msg-assistant .turn-changes-btn', { hasText: 'Undo this turn' }), 'an undone turn offers no second undo').toHaveCount(0);
         const counts = ((await status.textContent()) ?? '').match(/\d+(?= (?:restored|deleted|brought back))/g)!.map(Number);
         expect(counts.reduce((a, b) => a + b, 0), 'the parts add up to every file in the turn').toBe(UNDO_FILES.length);
         expect(await status.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
@@ -22575,6 +22582,20 @@ test('undo partial: never says Nothing changed and lists the files left (en, 390
     await expect(message).toContainText("GAIA put back 1 of 3 files. These weren't changed:");
     await expect(message).not.toContainText('Nothing changed');
     await expect(message.locator('.undo-confirm-name')).toHaveCount(2);
+    // A long name is cut in the middle, its extension kept, and never runs past the message.
+    const bounds = (await message.boundingBox())!;
+    expect(await message.locator('[data-cut="name"]').count(), 'names are cut by the middle-cut rule').toBeGreaterThan(0);
+    for (const name of await message.locator('.undo-confirm-name').all()) {
+        const full = (await name.getAttribute('aria-label'))!;
+        await expect(name).toHaveAttribute('title', full);
+        const r = (await name.boundingBox())!;
+        expect(r.x + r.width, 'a name stays inside the message').toBeLessThanOrEqual(bounds.x + bounds.width + 0.5);
+    }
+    for (const tail of await message.locator('.split-name-tail').all()) {
+        const r = (await tail.boundingBox())!;
+        expect(r.x + r.width, 'the extension stays in view').toBeLessThanOrEqual(bounds.x + bounds.width + 0.5);
+    }
+    expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the message does not scroll sideways').toBe(false);
     await shot(page, 'partial-en-390');
     expect(await auditAt(page)).toEqual([]);
 });

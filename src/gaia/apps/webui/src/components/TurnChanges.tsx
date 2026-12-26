@@ -129,7 +129,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                             <button type="button" className="turn-changes-btn" onClick={() => setReviewing(true)}>
                                 <FileDiffIcon size={12} aria-hidden="true" /> {t('chg.review')}
                             </button>
-                            {!undone && (
+                            {!undone && phase !== 'done' && (
                                 <button
                                     type="button"
                                     className="turn-changes-btn"

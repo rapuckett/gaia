@@ -161,7 +161,9 @@
 }
 
 .turn-changes-message > .undo-confirm-list {
-    flex-basis: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .turn-changes-details summary {
