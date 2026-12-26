@@ -8,63 +8,76 @@ One too old to be told ends the run with an error instead, so the apps promise
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from typing import Optional, Tuple
+from typing import Callable, Optional
 
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
 
-#: How long a caller waits for the agent's answer, and how long one is kept.
+#: How long a caller waits for each answer, and how long one is kept.
 _WAIT_SECONDS = 1.0
 _KEEP_SECONDS = 30.0
 
-_lock = threading.Lock()
-_asked: Optional[Tuple[float, "Future[bool]"]] = None
+#: The first release of each program that can. No gaiapy 0.3.15 is taken to:
+#: builds of that number differ.
+_FIRST_GAIAPY = "0.3.16"
+_FIRST_GAIACPP = "0.28.0"
 
 
-def agent_holds_images() -> bool:
-    """True once the agent said so; False while GAIA can't tell.
+class _Question:
+    """Asks *ask* on a thread and keeps its yes or no; None is asked again."""
 
-    Never starts the agent: one that isn't running gives no answer.
-    """
-    global _asked  # pylint: disable=global-statement
-    with _lock:
-        now = time.monotonic()
-        if _asked is None or (_asked[1].done() and now - _asked[0] > _KEEP_SECONDS):
-            _asked = (now, _ask_on_a_thread())
-        answer = _asked[1]
-    try:
-        return answer.result(timeout=_WAIT_SECONDS)
-    except FutureTimeoutError:
-        return False
+    def __init__(self, ask: Callable[[], Optional[bool]]):
+        self._ask = ask
+        self._lock = threading.Lock()
+        self._asked_at = 0.0
+        self._reply: Optional["Future[Optional[bool]]"] = None
 
-
-def forget() -> None:
-    """Ask again the next time."""
-    global _asked  # pylint: disable=global-statement
-    with _lock:
-        _asked = None
-
-
-def _ask_on_a_thread() -> "Future[bool]":
-    answer: "Future[bool]" = Future()
-
-    def ask() -> None:
+    def answer(self) -> Optional[bool]:
+        """The answer; None when there is none, or none in time."""
+        with self._lock:
+            if self._reply is None or self._is_stale(self._reply):
+                self._asked_at = time.monotonic()
+                self._reply = self._ask_on_a_thread()
+            reply = self._reply
         try:
-            answer.set_result(_ask())
-        except Exception as exc:  # noqa: BLE001 - an unknown answer is a no
-            log.warning("Can't tell whether the agent holds images back: %s", exc)
-            answer.set_result(False)
+            return reply.result(timeout=_WAIT_SECONDS)
+        except FutureTimeoutError:
+            return None
 
-    threading.Thread(target=ask, name="gaia-unattended-support", daemon=True).start()
-    return answer
+    def forget(self) -> None:
+        with self._lock:
+            self._reply = None
+
+    def _is_stale(self, reply: "Future[Optional[bool]]") -> bool:
+        if not reply.done():
+            return False
+        kept_for = time.monotonic() - self._asked_at
+        return reply.result() is None or kept_for > _KEEP_SECONDS
+
+    def _ask_on_a_thread(self) -> "Future[Optional[bool]]":
+        reply: "Future[Optional[bool]]" = Future()
+
+        def ask() -> None:
+            try:
+                reply.set_result(self._ask())
+            except Exception as exc:  # noqa: BLE001 - reported as can't tell
+                log.warning("Can't tell whether the agent holds images back: %s", exc)
+                reply.set_result(None)
+
+        threading.Thread(
+            target=ask, name="gaia-unattended-support", daemon=True
+        ).start()
+        return reply
 
 
-def _ask() -> bool:
+def _running_agent_can() -> Optional[bool]:
+    """What the running agent says; None when none runs."""
     from gaia.ui._chat_helpers import (
         FLAGSHIP_AGENT_ID,
         _should_relay_to_sidecar,
@@ -77,8 +90,50 @@ def _ask() -> bool:
         return True
     handle = daemon_client.running_handle(FLAGSHIP_AGENT_ID)
     if handle is None:
-        return False
+        return None
     if image_consent_supported(profile_for(FLAGSHIP_AGENT_ID), handle.api_version):
         return True
     told = handle.proxy().capabilities()
     return told.get("image_consent") is True or told.get("vision_model") is True
+
+
+def _installed_agent_can() -> Optional[bool]:
+    """Whether the installed agent's version can; None when it doesn't settle it."""
+    from gaia.daemon.sidecars import fetch, spec
+    from gaia.hub.catalog import compare_versions
+
+    agent = fetch.FLAGSHIP_AGENT_ID
+    program = fetch.pinned_flagship() or fetch.chosen_flagship()
+    python = program == fetch.PYTHON_FLAGSHIP
+    if (
+        python
+        and spec.resolve_caller_mode(agent) == "dev"
+        and spec.dev_mode_applies(agent)
+    ):
+        return True  # it runs from this same source
+    version = fetch.installed_flagship_version(program)
+    if not version or not re.match(r"\d+\.\d+\.\d+", version):
+        return None
+    first = _FIRST_GAIAPY if python else _FIRST_GAIACPP
+    return True if compare_versions(version, first) >= 0 else None
+
+
+_running = _Question(_running_agent_can)
+_installed = _Question(_installed_agent_can)
+
+
+def agent_holds_images() -> bool:
+    """True when the agent can: the running one says so, or else its version does.
+
+    Never starts the agent. False while GAIA can't tell.
+    """
+    can = _running.answer()
+    if can is None:
+        can = _installed.answer()
+    return can is True
+
+
+def forget() -> None:
+    """Ask again the next time."""
+    _running.forget()
+    _installed.forget()

@@ -885,7 +885,6 @@ def test_the_active_model_promises_unattended_runs_only_what_the_agent_can_do(
         ("2.27", {"vision_model": True}, True),
         ("2.27", {"image_consent": True}, True),
         ("2.27", {}, False),
-        (None, {}, False),
     ],
 )
 def test_an_agent_holds_images_back_only_if_it_says_so(
@@ -895,7 +894,7 @@ def test_an_agent_holds_images_back_only_if_it_says_so(
     from gaia.ui.sidecar import daemon_client
 
     proxy = SimpleNamespace(capabilities=lambda: capabilities)
-    handle = contract and SimpleNamespace(api_version=contract, proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version=contract, proxy=lambda: proxy)
     monkeypatch.setattr(_chat_helpers, "_should_relay_to_sidecar", lambda *_a: True)
     monkeypatch.setattr(_chat_helpers, "get_agent_registry", lambda: None)
     monkeypatch.setattr(daemon_client, "running_handle", lambda _id: handle)
@@ -904,6 +903,80 @@ def test_an_agent_holds_images_back_only_if_it_says_so(
         assert unattended_support.agent_holds_images() is holds
     finally:
         unattended_support.forget()
+
+
+@pytest.fixture
+def stopped_agent(monkeypatch):
+    """No agent runs. Set ``installed`` to (program, version), ``running`` to a call."""
+    import gaia.hub.catalog  # noqa: F401 - its first import is slow
+    from gaia.daemon.sidecars import fetch, spec
+    from gaia.ui import _chat_helpers, unattended_support
+    from gaia.ui.sidecar import daemon_client
+
+    state = SimpleNamespace(installed=("gaiacpp", None), running=lambda: None, asked=0)
+
+    def running(_id):
+        state.asked += 1
+        return state.running()
+
+    monkeypatch.setattr(_chat_helpers, "_should_relay_to_sidecar", lambda *_a: True)
+    monkeypatch.setattr(_chat_helpers, "get_agent_registry", lambda: None)
+    monkeypatch.setattr(daemon_client, "running_handle", running)
+    monkeypatch.setattr(spec, "resolve_caller_mode", lambda _id: "user")
+    monkeypatch.setattr(fetch, "pinned_flagship", lambda: state.installed[0])
+    monkeypatch.setattr(
+        fetch, "installed_flagship_version", lambda _program: state.installed[1]
+    )
+    unattended_support.forget()
+    yield state
+    unattended_support.forget()
+
+
+@pytest.mark.parametrize(
+    "program, version, holds",
+    [
+        ("gaiacpp", "0.28.0", True),
+        ("gaiacpp", "0.28.3-rc.1", True),
+        ("gaiacpp", "0.28.0-rc.1", False),
+        ("gaiacpp", "0.27.2", False),
+        ("gaiapy", "0.3.16", True),
+        ("gaiapy", "0.3.15", False),
+        ("gaiapy", "dev", False),
+        ("gaiapy", None, False),
+    ],
+)
+def test_a_stopped_agent_is_judged_by_its_installed_version(
+    stopped_agent, program, version, holds
+):
+    from gaia.ui import unattended_support
+
+    stopped_agent.installed = (program, version)
+    assert unattended_support.agent_holds_images() is holds
+
+
+def test_an_agent_slow_to_answer_is_judged_by_its_installed_version(
+    stopped_agent, monkeypatch
+):
+    from gaia.ui import unattended_support
+
+    answer = threading.Event()
+    stopped_agent.running = lambda: answer.wait(30) and None
+    stopped_agent.installed = ("gaiacpp", "0.28.2")
+    monkeypatch.setattr(unattended_support, "_WAIT_SECONDS", 0.5)
+    try:
+        assert unattended_support.agent_holds_images() is True
+    finally:
+        answer.set()
+
+
+def test_an_agent_gaia_could_not_ask_about_is_asked_about_again(stopped_agent):
+    from gaia.ui import unattended_support
+
+    assert unattended_support.agent_holds_images() is False
+    stopped_agent.running = lambda: SimpleNamespace(api_version="2.36")
+    assert unattended_support.agent_holds_images() is True
+    assert unattended_support.agent_holds_images() is True
+    assert stopped_agent.asked == 2
 
 
 def _cloud_models():

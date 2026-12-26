@@ -1727,7 +1727,7 @@ class ProviderActiveView(WireModel):
     takes_images_allowed: Optional[bool] = None
     #: A schedule, automation or goal goes on without its images unless the model
     #: picked in Settings (``vision_model``) reads them. Absent from an older PC,
-    #: and while the agent on this one can't leave images out or hasn't answered.
+    #: and while the agent on this one can't leave images out or GAIA can't tell.
     unattended_images_picked_only: Optional[bool] = None
     #: Who reads a library file's images now, as ``image_reader`` takes it when
     #: one is added or read again; absent from an older PC.
