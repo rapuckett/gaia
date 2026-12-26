@@ -72,7 +72,7 @@ function askedBoxes(card: Element): Box[] {
 }
 
 /** What is drawn over the page while presses go through it, at least as it leaves, so that no hit test finds it. */
-export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skill-tip, .drag-overlay, .send-flight > *';
+export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skill-tip, .resource-tip, .drag-overlay, .send-flight > *';
 /** A message that goes by itself, with nothing on it that closes it. */
 const PASSING = '.toast:not(.toast-dismissible), .undo-bar, .mem-toast, .send-flight > *';
 
@@ -226,6 +226,10 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
     const ENDS = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
     for (const end of ENDS) document.addEventListener(end, check, true);
     window.addEventListener('resize', soon);
+    // A tip shown by the style sheet alone goes as the pointer or the focus leaves what it belongs to.
+    const left = () => { if (was) soon(); };
+    document.addEventListener('pointerout', left, true);
+    document.addEventListener('focusout', left, true);
     const pressed = (e: MouseEvent) => {
         check();
         if (!(e.target instanceof Node) || card.contains(e.target)) return;
@@ -240,6 +244,8 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         cancelAnimationFrame(frame);
         for (const end of ENDS) document.removeEventListener(end, check, true);
         window.removeEventListener('resize', soon);
+        document.removeEventListener('pointerout', left, true);
+        document.removeEventListener('focusout', left, true);
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };

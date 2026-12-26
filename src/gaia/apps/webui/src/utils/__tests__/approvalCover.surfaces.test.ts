@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardHidden, CLICK_THROUGH } from '../approvalCover';
+import { approvalCardHidden, CLICK_THROUGH, watchCovers } from '../approvalCover';
 
 const NOT_COVERS: Record<string, string> = {
     '[data-theme="dark"] #root::after': 'a see-through grain',
@@ -45,7 +45,7 @@ describe('over an approval card', () => {
 
     it.each([
         ['toast', 'passing'], ['undo-bar', 'passing'], ['mem-toast', 'passing'],
-        ['toast toast-dismissible', 'covered'], ['info-bubble', 'covered'], ['skill-tip', 'covered'], ['drag-overlay', 'covered'],
+        ['toast toast-dismissible', 'covered'], ['info-bubble', 'covered'], ['skill-tip', 'covered'], ['resource-tip', 'covered'], ['drag-overlay', 'covered'],
     ])('%s counts while it is drawn there', (name, why) => {
         const el = card();
         const over = document.createElement('div');
@@ -76,5 +76,30 @@ describe('over an approval card', () => {
         expect(approvalCardHidden(el)).toBeNull();
         at(copy, 100, 100, 200, 140);
         expect(approvalCardHidden(el)).toBe('passing');
+    });
+
+    it('a tip the style sheet shows is noticed as it goes', async () => {
+        const el = card();
+        const tile = document.createElement('div');
+        tile.innerHTML = '<span class="resource-tip"></span>';
+        document.body.append(tile);
+        const tip = tile.firstElementChild!;
+        at(tip, 100, 100, 200, 140);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        for (const leave of ['pointerout', 'focusout']) {
+            gone.mockClear();
+            at(tip, 100, 100, 200, 140);
+            tip.dispatchEvent(new Event('animationend', { bubbles: true }));
+            tile.dispatchEvent(new Event(leave, { bubbles: true }));
+            await frame();
+            expect(gone, 'still shown').not.toHaveBeenCalled();
+            at(tip, 0, 0, 0, 0);
+            tile.dispatchEvent(new Event(leave, { bubbles: true }));
+            await frame();
+            expect(gone, leave).toHaveBeenCalledTimes(1);
+        }
+        stop();
     });
 });
