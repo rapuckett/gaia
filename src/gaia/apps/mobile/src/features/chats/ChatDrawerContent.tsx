@@ -24,7 +24,6 @@ import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
 import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
 import { WidthProbe } from '@/features/nav/WidthProbe';
-import { useCoveredFrames } from '@/platform/windowControls';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 import {
@@ -37,6 +36,7 @@ import {
     FirstLine,
     HeaderRow,
     HeaderTag,
+    useControlsRoom,
     useHeaderTag,
     ListSkeleton,
     Notice,
@@ -554,14 +554,15 @@ function BrandName() {
 function TaggedBrand() {
     const { space } = useTheme();
     const tag = useHeaderTag();
-    const covered = useCoveredFrames();
+    // The same placement as the header's row.
+    const controls = useControlsRoom({ below: space.sm, margin: space.lg });
     const [room, setRoom] = useState<number | null>(null);
     const [tagWidth, setTagWidth] = useState<number | null>(null);
     const [nameWidth, setNameWidth] = useState<number | null>(null);
     const measured = room !== null && tagWidth !== null && nameWidth !== null;
     const under = !!tag && measured && tagWidth + BRAND_MARK_SIZE + nameWidth + 2 * space.sm > room;
     // Only window controls make the header this narrow; held unseen there until measured, so the tag never jumps.
-    const unmeasured = !!tag && covered.length > 0 && !measured;
+    const unmeasured = !!tag && (controls.left > 0 || controls.right > 0) && !measured;
     return (
         <View
             testID="drawer-brand"

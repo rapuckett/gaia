@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { textOf, walk } from '@/test-support/a11y';
@@ -12,9 +12,10 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
+import { setCoveredFrames } from '@/platform/windowControls';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { exportChat } from '@/features/share/exportChat';
-import { SheetScope, ThemeProvider, UIProvider, useAppearance } from '@/ui';
+import { HeaderTagProvider, SheetScope, ThemeProvider, UIProvider, useAppearance } from '@/ui';
 
 import { ChatHeader } from './ChatHeader';
 import { KeyboardUpOverride } from './useKeyboardUp';
@@ -282,6 +283,91 @@ describe('ChatHeader on a narrow window', () => {
         await mountAt(430);
         for (const id of ['resources-toggle', 'private-toggle', 'export-chat', 'session-panel-toggle']) expect(screen.getByTestId(id)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'More for this chat' })).toBeNull();
+    });
+});
+
+describe('ChatHeader on its first frames', () => {
+    let saved: ReturnType<typeof Dimensions.get>;
+    beforeAll(() => {
+        saved = Dimensions.get('window');
+    });
+    afterEach(() => {
+        Dimensions.set({ window: saved });
+        setCoveredFrames([]);
+    });
+
+    const opacity = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID, { includeHiddenElements: true }).props.style).opacity;
+    const layOut = async (testID: string, width: number) =>
+        fireEvent(screen.getByTestId(testID, { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } });
+    const setUp = async (width: number, top: number, client: ReturnType<typeof createFakeClient>) => {
+        Dimensions.set({ window: { ...saved, width, height: 844 } });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrap = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height: 844 }, insets: { top, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <HeaderTagProvider tag={<View />}>{children}</HeaderTagProvider>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        return render(<ChatHeader sessionId="chat-1" />, { wrapper: wrap });
+    };
+    const DOTS = [{ x: 0, y: 0, width: 54, height: 40 }];
+
+    it('is visible at once on an iPhone, whose status bar and cutout take no width from it', async () => {
+        setCoveredFrames([
+            { x: 0, y: 0, width: 390, height: 47 },
+            { x: 132, y: 11, width: 126, height: 37 },
+        ]);
+        await setUp(390, 47, createFakeClient({ sessions: [SESSION] }));
+        expect(opacity('chat-header-room')).toBe(1);
+    });
+
+    it('keeps the buttons it shows while the title loads, holding back only the title', async () => {
+        setCoveredFrames(DOTS);
+        const client = createFakeClient({ sessions: [SESSION] });
+        const load = client.getSession.bind(client);
+        let arrive = () => {};
+        const gate = new Promise<void>((resolve) => {
+            arrive = resolve;
+        });
+        jest.spyOn(client, 'getSession').mockImplementation(async (...args) => {
+            await gate;
+            return load(...args);
+        });
+        await setUp(377, 0, client);
+        await layOut('chat-header-room', 180);
+        expect(opacity('chat-header-room')).toBe(1);
+
+        await act(async () => arrive());
+        await screen.findByTestId('chat-title');
+        expect(opacity('chat-header-room')).toBe(1);
+        expect(opacity('chat-title-slot')).toBe(0);
+        expect(screen.getByTestId('resources-toggle')).toBeTruthy();
+
+        await layOut('chat-title-sample', 30);
+        expect(opacity('chat-title-slot')).toBe(1);
+    });
+
+    it('stays drawn through a title change and a switch of chats', async () => {
+        setCoveredFrames(DOTS);
+        const view = await setUp(377, 0, createFakeClient({ sessions: [SESSION, { ...SESSION, id: 'chat-2', title: 'Garden cleanup plan' }] }));
+        await screen.findByTestId('chat-title');
+        await layOut('chat-header-room', 150);
+        await layOut('chat-title-sample', 70);
+        expect(screen.queryByTestId('resources-toggle')).toBeNull();
+
+        await view.rerender(<ChatHeader sessionId="chat-2" />);
+        expect(opacity('chat-header-room')).toBe(1);
+        expect(screen.queryByTestId('resources-toggle')).toBeNull();
+        await screen.findByRole('button', { name: 'Rename Garden cleanup plan' });
+        expect(opacity('chat-header-room')).toBe(1);
+        expect(opacity('chat-title-slot')).toBe(0);
+        await layOut('chat-title-sample', 70);
+        expect(opacity('chat-title-slot')).toBe(1);
     });
 });
 
