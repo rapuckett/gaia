@@ -82,6 +82,15 @@ describe('what a card still holds under its view', () => {
         expect(cardLeft(el, 60)).toBeNull();
     });
 
+    it('counts files, then nothing, while a file in the list is closed', () => {
+        const row = (name: string, at: string, open: boolean) => `<li><button class="perm-file" aria-expanded="${open}"><bdi class="perm-path" data-at="${at}">${name}</bdi></button>${open ? '<pre data-at="20 60" data-size="200 40">x</pre>' : ''}</li>`;
+        const el = body(`<ul class="perm-files" data-at="0 100">${row('a', '0 20', true)}${row('b', '60 80', false)}</ul><p data-at="240 260">b</p>`);
+        expect(cardLeft(el, 70)).toEqual({ files: true, n: 1 });
+        expect(cardLeft(el, 200)).toBeNull();
+        el.querySelector('[aria-expanded="false"]')!.setAttribute('aria-expanded', 'true');
+        expect(cardLeft(el, 200)).toEqual({ files: false, n: 9 });
+    });
+
     it("counts an opened file's text under the list's own edge", () => {
         const el = body('<ul class="perm-files" data-at="0 100"><li><bdi class="perm-path" data-at="0 20">a</bdi><pre data-at="40 240" data-size="200 200" data-rest="30" data-rest-long="20">x</pre></li></ul>');
         Object.defineProperty(el.querySelector('pre')!, 'clientWidth', { value: 400 });

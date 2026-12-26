@@ -51,7 +51,7 @@ function boxPoints(box: Box): Array<[number, number]> {
 
 /**
  * Points a card must own on screen: the middle and corners of what it asks, of its
- * buttons, and of each box showing what runs, where that box shows inside the card.
+ * buttons, of the lasting choice above them, and of each box showing what runs, where it shows inside the card.
  */
 function samplePoints(card: Element): Array<[number, number]> {
     const head = card.querySelector('.perm-card-head');
@@ -137,8 +137,6 @@ export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
 /** True when the card is hidden, squeezed, off screen, or something sits over it. */
 export const approvalCardCovered = (card: Element): boolean => approvalCardHidden(card) !== null;
 
-/**
- * Calls `uncovered` whenever something over the card starts to go away or has gone, and on a press that lands on
 /** The animations still running that grow or move the card in. */
 export function enteringAnimations(card: Element | null): Animation[] {
     if (!card || typeof document.getAnimations !== 'function') return [];
@@ -149,13 +147,13 @@ export function enteringAnimations(card: Element | null): Animation[] {
     });
 }
 
+/**
+ * Calls `uncovered` whenever something over the card starts to go away or has gone, and on a press that lands on
  * something over it. Returns what stops the watch.
  */
 export function watchCovers(card: Element, uncovered: () => void): () => void {
     let was: 'open' | 'leaving' | 'over' | null = null;
     let frame = 0;
-    const check = () => {
-        const now = look();
     let stopped = false;
     let waiting = false;
     const look = (): typeof was => {
@@ -173,13 +171,15 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         }
         return was === 'over' ? was : null;
     };
+    const check = () => {
+        const now = look();
         const gone = was !== null && now !== was && now !== 'open';
         was = now;
         if (gone) uncovered();
     };
+    was = look();
     const changed = new MutationObserver(() => {
         check();
-    was = look();
         // Once more when the change has been laid out.
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(check);
@@ -193,9 +193,9 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
     document.addEventListener('pointerdown', pressed, true);
     document.addEventListener('click', pressed, true);
     return () => {
+        stopped = true;
         changed.disconnect();
         cancelAnimationFrame(frame);
-        stopped = true;
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };

@@ -54,6 +54,8 @@ export function cardLeft(body: Element, bottom: number): CardLeft | null {
         for (const path of list.querySelectorAll('.perm-path')) if (path.getBoundingClientRect().bottom > edge + 1) files += 1;
     }
     if (files) return { files: true, n: files };
+    // A closed file's text is not drawn, so nobody can count it.
+    if (list?.querySelector('.perm-file[aria-expanded="false"]')) return null;
     let n = 0;
     for (const box of body.querySelectorAll<HTMLElement>(OWN_BOX)) {
         if (box.closest(NOT_A_LINE)) continue;

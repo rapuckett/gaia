@@ -249,20 +249,6 @@ describe('something over the card that goes away', () => {
         stop();
     });
 
-    it('is told of a press on something small over the card, and not of one on the card or beside it', () => {
-        const el = card('c1');
-        el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100 }) as DOMRect;
-        const menu = document.createElement('div');
-        document.body.appendChild(menu);
-        const gone = vi.fn();
-        const stop = watchCovers(el, gone);
-        const press = (on: Element, clientX: number) => on.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 50 }));
-        press(el, 50);
-        press(menu, 150);
-        expect(gone).not.toHaveBeenCalled();
-        press(menu, 50);
-        expect(gone).toHaveBeenCalledTimes(1);
-        stop();
     describe('something small over the card', () => {
         let over: Element | null = null;
         let running: Array<Partial<Animation>> = [];
@@ -343,5 +329,19 @@ describe('something over the card that goes away', () => {
         });
     });
 
+    it('is told of a press on something small over the card, and not of one on the card or beside it', () => {
+        const el = card('c1');
+        el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100 }) as DOMRect;
+        const menu = document.createElement('div');
+        document.body.appendChild(menu);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const press = (on: Element, clientX: number) => on.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 50 }));
+        press(el, 50);
+        press(menu, 150);
+        expect(gone).not.toHaveBeenCalled();
+        press(menu, 50);
+        expect(gone).toHaveBeenCalledTimes(1);
+        stop();
     });
 });

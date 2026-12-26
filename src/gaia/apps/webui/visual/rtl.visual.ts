@@ -21441,8 +21441,9 @@ for (const [name, { request, open: opens, unit }] of Object.entries(COUNTED_CARD
                     if (i === steps) { expect.soft(now.words, 'the hint at the end').toBe(''); break; }
                     if (!now.words) { expect.soft(now.files + now.lines, `out of view with no hint at step ${i}`).toBeLessThanOrEqual(1); continue; }
                     const files = now.files > 0;
-                    // A box's own count, or nothing but GAIA's rows left: the hint only says which way.
-                    if (now.boxed || !(now.files + now.lines)) {
+                    // A box's own count, a closed file, or nothing but GAIA's rows left: the hint only says which way.
+                    const shut = !files && await card.locator('.perm-file[aria-expanded="false"]').count() > 0;
+                    if (now.boxed || shut || !(now.files + now.lines)) {
                         expect.soft(now.words, `step ${i}, ${JSON.stringify(now)}`).toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
                         expect.soft(now.words).not.toMatch(/\d/);
                         continue;
@@ -23226,7 +23227,6 @@ test('a press or a key right after Settings close is not an answer (1280x800, da
     await expect.poll(() => sent.length).toBe(1);
 });
 
-for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
 test('a press on Allow that closes a menu over the card is not an answer (dark)', async ({ page }, info) => {
     const card = await openSmallCard(page, SHORT_CARD, 'en', 500, 800);
     const sent = await answersSent(page);
@@ -23254,6 +23254,7 @@ test('a press on Allow that closes a menu over the card is not an answer (dark)'
     await expect.poll(() => sent.length).toBe(1);
 });
 
+for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
     for (const [width, height] of [[1280, 800], [500, 800], [320, 700]]) {
         test(`"Keep for every chat" rewords the button and moves nothing (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const card = await openSmallCard(page, SHORT_CARD, locale, width, height);
@@ -23380,14 +23381,21 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-test('the hint counts what an opened file in a list leaves out (500x800, dark)', async ({ page }, info) => {
+test('the hint counts what the files in a list leave out once all are open (500x640, dark)', async ({ page }, info) => {
     const files = [{ path: '/Users/ada/tides/north.md', content: 'x' }, { path: '/Users/ada/tides/south.md', content: TIDE_FILE.join('\n') }];
     const card = await openSmallCard(page, { tool: 'write_files', args: { folder: '/Users/ada/tides', files } }, 'en', 500, 640);
+    const words = async () => {
+        await page.waitForTimeout(900);
+        return (await card.evaluate(hintAndUnread)).words;
+    };
     await card.locator('.perm-file').last().click();
-    await page.waitForTimeout(900);
+    await card.locator('.perm-files').evaluate((list) => { list.scrollTop = 0; });
+    expect(await words(), 'one file closed').toBe(stripIsolates(translateBare('en', 'mobileApp.approval.scrollDown')));
+    await shotAt(page, info, 'rows-in-list-one-closed');
+    await card.locator('.perm-file').first().click();
+    const said = await words();
     await shotAt(page, info, 'rows-in-list');
-    const words = (await card.evaluate(hintAndUnread)).words;
-    expect(Number(/\d+/.exec(words)?.[0] ?? 0), words).toBeGreaterThanOrEqual(380);
+    expect(Number(/\d+/.exec(said)?.[0] ?? 0), said).toBeGreaterThanOrEqual(380);
 });
 
 test('a preview whose other lines could wrap only says which way to scroll (500x640, dark)', async ({ page }) => {
