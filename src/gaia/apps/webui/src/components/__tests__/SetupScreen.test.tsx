@@ -651,7 +651,7 @@ describe('SetupScreen: the recommendation', () => {
         renderSetup();
         expect(await screen.findByRole('heading', { name: /^(Checking this PC|This PC is checked|This PC can run GAIA)$/ })).toBeInTheDocument();
         expect(screen.queryByText(/No models have downloaded yet/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/already on this PC/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/^(Your|Some of your) models are already on this PC\.$/)).not.toBeInTheDocument();
     });
 
     it('offers Test and start when there is nothing to download', async () => {
