@@ -26,6 +26,7 @@ import {
     type StreamEndpoint,
 } from './errors';
 import type {
+    AddFileOptions,
     ActiveModel,
     ActiveRuns,
     AgentCapabilities,
@@ -319,6 +320,9 @@ function within<T>(limit: HeaderLimit, pending: Promise<T>): Promise<T> {
     });
     return Promise.race([pending, expired]).finally(() => clearTimeout(timer));
 }
+
+/** Names the reader the person agreed to; the PC sends a file's images to no other. */
+const readBy = (options?: AddFileOptions): { image_reader?: string } => (options?.imageReader ? { image_reader: options.imageReader } : {});
 
 export function createHttpClient(config: HttpClientConfig): GaiaClient {
     const base = normalizeBaseUrl(config.baseUrl);
@@ -1495,16 +1499,17 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             // The multipart boundary header is the fetch's to set.
             const form = new FormData();
             form.append('file', await formFile(file.uri, file.name, file.mimeType), file.name);
+            if (options?.imageReader) form.append('image_reader', options.imageReader);
             const body = new RawBody(form, options?.onUploadProgress);
             return readJson<DocumentResponse>(await request('POST', ENDPOINTS.documentUpload, body, options?.signal), ENDPOINTS.documentUpload);
         },
 
         uploadDocumentByPath(filepath, sessionId, options) {
-            return postJson<DocumentResponse>(documentUploadPathPath(sessionId), { filepath }, options?.signal);
+            return postJson<DocumentResponse>(documentUploadPathPath(sessionId), { filepath, ...readBy(options) }, options?.signal);
         },
 
         indexFolder(folderPath, recursive, sessionId, options) {
-            return postJson<IndexFolderResponse>(documentIndexFolderPath(sessionId), { folder_path: folderPath, recursive }, options?.signal);
+            return postJson<IndexFolderResponse>(documentIndexFolderPath(sessionId), { folder_path: folderPath, recursive, ...readBy(options) }, options?.signal);
         },
 
         browseFiles(sessionId, path, options) {
@@ -1548,7 +1553,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         reindexDocument(docId, options) {
-            return postJson<DocumentResponse>(documentPath(docId, 'documentReindex'), undefined, options?.signal);
+            return postJson<DocumentResponse>(documentPath(docId, 'documentReindex'), options?.imageReader ? readBy(options) : undefined, options?.signal);
         },
 
         getSystemStatus(options) {

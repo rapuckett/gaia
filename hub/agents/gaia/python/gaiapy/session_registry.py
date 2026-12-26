@@ -146,6 +146,13 @@ def _carry_session_state(old: Any, new: Any, session_id: str) -> None:
     for records in ("_attached_documents", "_withheld_documents"):
         if hasattr(old, records):
             setattr(new, records, set(getattr(old, records)))
+    # Files it read stay ones GAIA reads again, whatever the new agent loads.
+    read = set(getattr(old, "documents_read_before", None) or ())
+    read |= set(getattr(getattr(old, "_rag", None), "files_read", None) or ())
+    if read:
+        new.documents_read_before = read
+    if hasattr(old, "library_files"):
+        new.library_files = old.library_files
     old_dir = getattr(getattr(old, "config", None), "working_directory", None)
     if old_dir is not None and getattr(new, "config", None) is not None:
         new.config.working_directory = old_dir

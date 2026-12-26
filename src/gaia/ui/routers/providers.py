@@ -1104,14 +1104,9 @@ def _learn_places(model_id: str) -> None:
 
 def provider_network(provider: Optional[str]) -> Optional[str]:
     """Where a provider the user added is, never its address; None for any other."""
-    from gaia.config import GaiaConfigError
-    from gaia.llm.cloud_providers import network_of
+    from gaia.llm.library_files import network_of
 
-    try:
-        return network_of(provider)
-    except GaiaConfigError as e:
-        logger.warning("Can't tell where provider %s is: %s", provider, e)
-        return None
+    return network_of(provider) if provider else None
 
 
 def _is_cloud(model_id: str) -> bool:
@@ -1143,6 +1138,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
 
     from .._chat_helpers import image_reading_location, model_place
     from ..database import resolved_default_model
+    from ..library_reading import THIS_PC, current_reader
 
     chosen = (db.get_setting("custom_model") or "").strip()
     try:
@@ -1164,7 +1160,11 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
             "is_default": True,
             "config_error": str(e),
             "place": None,
+            "image_reader": current_reader(),
         }
+    reader = current_reader()
+    if images is not None and not images.remote and reader != THIS_PC:
+        images = None  # taken for local, but the model server's list doesn't say so
     cloud = place is not None and place.remote
     new_chat = _new_chat_location(model, chosen or None)
     if place is None or (cloud and not place.provider):
@@ -1190,6 +1190,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         **new_chat,
         **_place_fields("images", images),
         "takes_images_allowed": True,
+        "image_reader": reader,
     }
 
 
@@ -1722,6 +1723,9 @@ class ProviderActiveView(WireModel):
     images_provider_network: Optional[ProviderNetworkPlace] = None
     #: ``POST /api/chat/send`` takes ``images_allowed``; absent from an older PC.
     takes_images_allowed: Optional[bool] = None
+    #: Who reads a library file's images now, as ``image_reader`` takes it when
+    #: one is added or read again; absent from an older PC.
+    image_reader: Optional[str] = None
     #: Set by a switch that moved Settings › Abilities › Features.
     features_changed: Optional[FeaturesChanged] = None
 

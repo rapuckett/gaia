@@ -56,6 +56,7 @@ def test_new_entry_checks_and_normalizes():
         ("Fireworks", "https://api.example.com/v1", "reserved"),
         ("Local", "https://api.example.com/v1", "reserved"),
         ("User", "https://api.example.com/v1", "reserved"),
+        ("This PC", "https://api.example.com/v1", "reserved"),
     ],
 )
 def test_new_entry_refuses_what_cannot_work(name, url, match):
@@ -93,6 +94,12 @@ def test_a_hand_broken_entry_is_a_config_error_naming_the_fix():
     _write({"cloud_providers": [{**VENICE, "base_url": "http://x"}]})
     with pytest.raises(GaiaConfigError, match="cloud_providers"):
         GaiaConfig.load()
+
+
+def test_a_provider_saved_as_this_pc_still_loads():
+    entry = {**VENICE, "id": "this_pc", "name": "This PC"}
+    _write({"cloud_providers": [entry]})
+    assert cloud_providers.provider_ids() == ["this_pc"]
 
 
 def test_duplicate_ids_are_refused():

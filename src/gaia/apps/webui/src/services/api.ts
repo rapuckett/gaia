@@ -831,8 +831,13 @@ export async function cancelIndexing(id: string): Promise<{ cancelled: boolean; 
     return apiFetch('POST', `/documents/${id}/cancel`);
 }
 
-export async function reindexDocument(id: string): Promise<Document> {
-    return apiFetch('POST', `/documents/${id}/reindex`);
+/**
+ * Read a document again. *imageReader* is the reader the user was shown
+ * (`images_held.reader`): images go to that one only, and the server sends
+ * nothing if another is set by then. Without it the document keeps its own.
+ */
+export async function reindexDocument(id: string, imageReader?: string): Promise<Document> {
+    return apiFetch('POST', `/documents/${id}/reindex`, imageReader ? { image_reader: imageReader } : undefined);
 }
 
 export async function attachDocument(sessionId: string, documentId: string): Promise<void> {

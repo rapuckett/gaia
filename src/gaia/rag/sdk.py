@@ -39,7 +39,7 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import images_withheld_from, reading_document
+from gaia.llm.image_gate import current_gate, images_withheld_from, reading_document
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -388,6 +388,25 @@ def _next_in_chain(error: BaseException) -> Optional[BaseException]:
     if error.__suppress_context__:
         return None
     return error.__context__
+
+
+def _withheld(error: Exception, withheld_from: Optional[str]) -> Exception:
+    """*error*, marked as a file unread because its images may not go to *withheld_from*."""
+    error.images_withheld_from = withheld_from
+    return error
+
+
+def _note_withheld(stats: Dict[str, Any], error: BaseException) -> None:
+    """Say in *stats* who a failed file's images would have gone to, if that is why."""
+    current: Optional[BaseException] = error
+    while current is not None:
+        withheld_from = getattr(current, "images_withheld_from", None)
+        if withheld_from is None and isinstance(current, ImageNotAllowedError):
+            withheld_from = current.withheld_from
+        if withheld_from:
+            stats["images_withheld_from"] = withheld_from
+            return
+        current = _next_in_chain(current)
 
 
 def name_file_for_user(text: str, file_path: str, display_name: str) -> str:
@@ -1081,6 +1100,9 @@ class RAGSDK:
         self.index = None
         self.chunks = []
         self.indexed_files = set()
+        #: Every file indexed so far, evicted ones included.
+        self.files_read = set()
+        self._cache_unread = {}  # {cache path: (mtime_ns, left images unread)}
 
         # Per-file indexing: maps file paths to their chunk indices
         # This enables efficient per-file searches
@@ -1166,8 +1188,8 @@ class RAGSDK:
         """How to get images read: a download, or why it can't happen on the NPU."""
         if withheld_from:
             return (
-                f"{lead}index it from a chat on the PC: a reply started from a "
-                f"phone had no permission to send its images to {withheld_from}"
+                f"{lead}press Read again on it in Documents: its images would go "
+                f"to {withheld_from}, and nobody has agreed to that"
             )
         if self.config.vlm_model is None:
             return f"{lead}images aren't read here: {self._vision_off()}"
@@ -1184,21 +1206,42 @@ class RAGSDK:
             and self.config.vlm_model is not None
         )
 
-    def _unread_images_note(self, metadata: Dict[str, Any]) -> str:
+    def _report_unread_images(
+        self, stats: Dict[str, Any], metadata: Dict[str, Any]
+    ) -> None:
+        """Say in *stats* which images went unread, and who they wait for."""
+        pages = metadata.get("unread_image_pages")
+        if not pages:
+            return
+        # Asked now: the reader may be another one than when they were held back.
+        who = metadata.get("images_withheld_from") and self.images_would_go_to()
+        stats["unread_image_pages"] = pages
+        stats["unread_images_note"] = self._unread_images_note(pages, who)
+        if who:
+            stats["unread_images_wait_for"] = who
+
+    def _unread_images_note(self, pages: int, who: Optional[str]) -> str:
         """Tell the user which images went unread and how to get them read."""
-        pages = metadata["unread_image_pages"]
-        if metadata.get("images_withheld_from"):
+        if who:
             return (
-                f"Text in images on {pages} page(s) was not read: a reply started "
-                "from a phone had no permission to send them to "
-                f"{metadata['images_withheld_from']}. Index this file again from a "
-                "chat on the PC, or once that is allowed in a new reply, and those "
-                "images are read."
+                f"Text in images on {pages} page(s) was not read: they would go "
+                f"to {who}, and nobody has agreed to "
+                "that. Read this file again in Documents on the PC, or once that is "
+                "allowed in a new reply, and those images are read."
             )
         return (
             f"Text in images on {pages} page(s) was not read because the vision "
             f"model ({self.config.vlm_model}) was not available. Once it is, "
             "index this file again and those images are read."
+        )
+
+    def images_would_go_to(self) -> Optional[str]:
+        """Who would get a document's images now without a yes; None if nobody."""
+        if self.config.vlm_model is None:
+            return None
+        return images_withheld_from(
+            resident_vision_model(self.config.vlm_model, self.config.base_url),
+            self.config.base_url,
         )
 
     def _images_readable_now(self, metadata: Dict[str, Any]) -> bool:
@@ -1250,7 +1293,20 @@ class RAGSDK:
             if not self._left_images_unread(file_path):
                 return False
             metadata = dict(self.file_metadata[file_path])
-        return self._images_readable_now(metadata)
+        return self.images_read_since(file_path) or self._images_readable_now(metadata)
+
+    def images_read_since(self, file_path: str) -> bool:
+        """Whether *file_path* was indexed without its images, and a cache has them.
+
+        The library reads them on "Read again"; indexing the file again then
+        loads them and sends nothing.
+        """
+        file_path = str(Path(file_path).absolute())
+        with self._state_lock:
+            if not self._left_images_unread(file_path):
+                return False
+            content_key = self.file_content_keys.get(file_path)
+        return bool(content_key) and self._cache_with_images(content_key) is not None
 
     def _note_images_skipped(self) -> None:
         """Say once per file that its images aren't read, because no model reads them."""
@@ -1569,16 +1625,42 @@ class RAGSDK:
         """
         if os.path.exists(cache_path):
             return cache_path
+        return next(iter(self._caches_of_same_bytes(content_key)), cache_path)
+
+    def _caches_of_same_bytes(self, content_key: str) -> List[str]:
         content_hash = content_key.rsplit("_", 1)[-1]
         if content_hash == "notfound":
-            return cache_path
+            return []
         suffix = f"_{content_hash}_{self._chunking_fingerprint()}.json"
         try:
             names = sorted(os.listdir(self.config.cache_dir))
         except FileNotFoundError:
-            return cache_path
-        match = next((name for name in names if name.endswith(suffix)), None)
-        return os.path.join(self.config.cache_dir, match) if match else cache_path
+            return []
+        return [
+            os.path.join(self.config.cache_dir, name)
+            for name in names
+            if name.endswith(suffix)
+        ]
+
+    def _cache_with_images(self, content_key: str) -> Optional[str]:
+        """An entry for these exact bytes that left no image unread, or None."""
+        for path in self._caches_of_same_bytes(content_key):
+            try:
+                written = os.stat(path).st_mtime_ns
+                known = self._cache_unread.get(path)
+                if known is None or known[0] != written:
+                    metadata = self._verify_and_load_cache(path).get("metadata", {})
+                    unread = metadata.get("unread_image_pages") or not (
+                        metadata.get("vlm_checked") and metadata.get("vlm_available")
+                    )
+                    known = (written, bool(unread))
+                    self._cache_unread[path] = known
+            except (OSError, ValueError, FileLockError) as e:
+                self.log.warning(f"Skipping the cache entry {path}: {e}")
+                continue
+            if not known[1]:
+                return path
+        return None
 
     def _extracted_markdown_path(self, content_key: str) -> str:
         """Extracted text depends on content alone, so no chunking fingerprint."""
@@ -2295,7 +2377,7 @@ class RAGSDK:
                     + self._read_images_remedy("  2. Or ", withheld_from)
                 )
                 self.log.error(f"Empty PDF (no text): {pdf_path}")
-                raise EmptyPDFError(msg)
+                raise _withheld(EmptyPDFError(msg), withheld_from)
 
             # Build metadata
             metadata = {
@@ -2719,7 +2801,7 @@ class RAGSDK:
                     + "\n  3. Save as PDF and index the PDF instead"
                 )
                 self.log.error(f"Empty PPTX (no text): {pptx_path}")
-                raise ValueError(msg)
+                raise _withheld(ValueError(msg), withheld_from)
 
             metadata = {
                 "num_slides": total_slides,
@@ -3426,10 +3508,13 @@ These positions indicate where to split the text."""
         model = vlm.vlm_model
         withheld_from = images_withheld_from(model, vlm.base_url)
         if withheld_from:
-            raise ImageExtractionError(
-                f"Cannot index image {file_name}: a reply started from a phone had "
-                f"no permission to send it to {withheld_from}. Index it from a chat "
-                "on the PC, or once that is allowed in a new reply."
+            raise _withheld(
+                ImageExtractionError(
+                    f"Cannot index image {file_name}: it would go to "
+                    f"{withheld_from}, and nobody has agreed to that. Read it again "
+                    "in Documents on the PC, or once that is allowed in a new reply."
+                ),
+                withheld_from,
             )
 
         if self.config.show_stats:
@@ -3674,6 +3759,18 @@ These positions indicate where to split the text."""
         overlap_tokens = self.config.chunk_overlap
 
         if self.config.use_llm_chunking:
+            gate = current_gate()
+            withheld_from = gate and gate.text_withheld_from(
+                self.config.model, self.config.base_url
+            )
+            if withheld_from:
+                raise _withheld(
+                    ValueError(
+                        "This file's text would go to "
+                        f"{withheld_from} to be split, and nobody has agreed to that."
+                    ),
+                    withheld_from,
+                )
             if self.llm_client is None:
                 from gaia.llm.lemonade_client import LemonadeClient
 
@@ -4579,6 +4676,16 @@ These positions indicate where to split the text."""
                 )
         finally:
             _HEARTBEAT.fn = previous
+        if stats["success"]:
+            self.files_read.update(
+                (str(Path(file_path).absolute()), os.path.realpath(file_path))
+            )
+        gate = current_gate()
+        if gate is not None:
+            read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+            gate.images_unread = gate.images_unread or read_in_part
+            if gate.refused and (read_in_part or stats.get("images_withheld_from")):
+                gate.left_unread = True
         if display_name:
             stats["file_name"] = display_name
             if stats.get("error"):
@@ -4795,6 +4902,11 @@ These positions indicate where to split the text."""
             self.log.info(f"📦 Loading cached index for: {file_path}")
             try:
                 cached_data = self._verify_and_load_cache(cache_path)
+                if cached_data.get("metadata", {}).get("unread_image_pages"):
+                    with_images = self._cache_with_images(content_key)
+                    if with_images:
+                        cache_path = with_images
+                        cached_data = self._verify_and_load_cache(cache_path)
                 cached_chunks = cached_data["chunks"]
                 cached_full_text = cached_data.get("full_text", "")
                 cached_metadata = cached_data.get("metadata", {})
@@ -4934,11 +5046,7 @@ These positions indicate where to split the text."""
                 stats["num_pages"] = cached_metadata.get("num_pages")
                 stats["vlm_pages"] = cached_metadata.get("vlm_pages")
                 stats["total_images"] = cached_metadata.get("total_images")
-                if cached_metadata.get("unread_image_pages"):
-                    stats["unread_image_pages"] = cached_metadata["unread_image_pages"]
-                    stats["unread_images_note"] = self._unread_images_note(
-                        cached_metadata
-                    )
+                self._report_unread_images(stats, cached_metadata)
                 stats["total_indexed_files"] = len(self.indexed_files)
                 stats["total_chunks"] = len(self.chunks)
                 stats["from_cache"] = True
@@ -5005,9 +5113,7 @@ These positions indicate where to split the text."""
                 stats["vlm_pages"] = file_metadata["vlm_pages"]
             if file_metadata.get("total_images"):
                 stats["total_images"] = file_metadata["total_images"]
-            if file_metadata.get("unread_image_pages"):
-                stats["unread_image_pages"] = file_metadata["unread_image_pages"]
-                stats["unread_images_note"] = self._unread_images_note(file_metadata)
+            self._report_unread_images(stats, file_metadata)
 
             if not text.strip():
                 error_msg = (
@@ -5188,6 +5294,7 @@ These positions indicate where to split the text."""
             self.log.error(f"PDF extraction failed for {file_path}: {e.status}")
             stats["error"] = str(e)
             stats["pdf_status"] = e.status
+            _note_withheld(stats, e)
             return stats
         except WordReadError as e:
             if self.config.show_stats:
@@ -5270,6 +5377,7 @@ These positions indicate where to split the text."""
             exc_info=True,
         )
         stats["error"] = str(e)
+        _note_withheld(stats, e)
         return stats
 
     def _cache_lock_failed(

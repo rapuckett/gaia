@@ -5152,6 +5152,81 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
+    test(`documents whose images wait for a yes (${locale}, dark)`, async ({ page }) => {
+        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI', reader = 'reader', reads_soon = false) => {
+            const unread = state === 'added_unread';
+            return {
+                id, filename, filepath: `C:/${filename}`, file_size: 48_000, chunk_count: unread ? 0 : 14,
+                indexing_status: unread ? 'failed' : 'complete', error_kind: unread ? 'images_withheld' : null, last_error: unread ? 'not read' : null,
+                indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
+                images_held: { state, reader, provider, reads_soon },
+            };
+        };
+        const documents = [
+            row('d1', 'lease-agreement.pdf', 'changed'),
+            row('d2', 'site-survey.pdf', 'added'),
+            row('d3', 'receipt.png', 'added_unread'),
+            row('d4', 'floor-plan.png', 'changed_unread'),
+            row('d5', 'notes.pdf', 'added', null),
+            row('d7', 'minutes.pdf', 'changed', null, 'this_pc'),
+            row('d8', 'invoice.pdf', 'changed', null, 'this_pc', true),
+            row('d6', 'permit.pdf', 'added', 'The Northern Regional Shared Inference Gateway for Partners'),
+        ];
+        await open(page, '', locale, (p) => p.route('**/api/documents', (route) => route.fulfill({ json: {
+            documents, total: documents.length, total_size_bytes: 288_000, total_chunks: 70,
+        } })), 'dark');
+        await page.locator('.sb').getByRole('button', { name: /Documents|Dokumente|Documentos/ }).click();
+        const held = page.locator('.doc-held');
+        await expect(held).toHaveCount(documents.length);
+        for (const [i, action] of ([
+            [0, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة', 'es-419': 'Leer de nuevo', 'pt-BR': 'Ler novamente' }],
+            [1, { en: 'Send to Fireworks AI', de: 'An Fireworks AI senden', ar: 'إرسال إلى', 'es-419': 'Enviar a Fireworks AI', 'pt-BR': 'Enviar para Fireworks AI' }],
+            [2, { en: 'Send to Fireworks AI', de: 'An Fireworks AI senden', ar: 'إرسال إلى', 'es-419': 'Enviar a Fireworks AI', 'pt-BR': 'Enviar para Fireworks AI' }],
+            [3, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة', 'es-419': 'Leer de nuevo', 'pt-BR': 'Ler novamente' }],
+            [4, { en: 'Open “Reading images” in Settings', de: '„Bilder lesen“ in den Einstellungen öffnen', ar: 'في الإعدادات', 'es-419': 'Abrir “Leer imágenes” en Configuración', 'pt-BR': 'Abrir “Leitura de imagens” em Configurações' }],
+            [5, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة', 'es-419': 'Leer de nuevo', 'pt-BR': 'Ler novamente' }],
+        ] as [number, Record<string, string>][])) {
+            await expect(held.nth(i).getByRole('button')).toContainText(action[locale]);
+        }
+        // Read on this PC: a gray line, and no button where GAIA does it by itself.
+        const colors = await held.locator('.doc-held-text').evaluateAll((all) => all.map((p) => getComputedStyle(p).color));
+        expect(colors[5]).toBe(colors[6]);
+        expect(colors[5]).not.toBe(colors[0]);
+        await expect(held.nth(6).getByRole('button')).toHaveCount(0);
+        // A cut name in the button, the whole one in the sentence.
+        await expect(held.last().getByRole('button')).toContainText('The Northern Regional Shared Inference…');
+        await expect(held.last().locator('.doc-held-text')).toContainText('The Northern Regional Shared Inference Gateway for Partners');
+        const sizes = await held.locator('button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().height)));
+        expect(Math.min(...sizes), `button heights ${sizes}`).toBeGreaterThanOrEqual(32);
+        if (locale === 'ar') {
+            const color = await held.first().locator('.doc-held-text').evaluate((el) => {
+                const probe = el.ownerDocument.body.appendChild(el.ownerDocument.createElement('p'));
+                probe.className = 'form-need';
+                probe.innerHTML = '<span class="i18n-gloss">x</span>';
+                const shared = getComputedStyle(probe.firstElementChild!).color;
+                probe.remove();
+                return { line: getComputedStyle(el).color, gloss: getComputedStyle(el.querySelector('.i18n-gloss')!).color, shared };
+            });
+            expect(color.gloss).toBe(color.shared);
+            expect(color.gloss).not.toBe(color.line);
+        }
+        // A long provider name wraps inside its row.
+        const inside = await held.last().evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+        expect(inside, 'a long provider name stays in its row').toBe(true);
+        await shot(page, `documents-${locale}-images-held`);
+        await held.nth(6).scrollIntoViewIfNeeded();
+        await shot(page, `documents-${locale}-images-held-here`);
+        const box = page.locator('.doc-row').last();
+        await box.scrollIntoViewIfNeeded();
+        await shot(page, `documents-${locale}-images-held-end`);
+        expect(await audit(page)).toEqual([]);
+        // The link lands on the setting itself.
+        await held.nth(4).getByRole('button').click();
+        await expect(page.locator('#vision-model')).toBeInViewport();
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     // A library that couldn't be listed used to look empty, as if every document were gone.
     test(`a document library that could not be listed, then a remove that failed (${locale})`, async ({ page }) => {
@@ -20455,6 +20530,7 @@ test.describe('phone width on a touch screen', () => {
             const docs = ['lease-2025.pdf', 'lease-2026.pdf', 'notes.txt'].map((filename, n) => ({
                 id: `t${n}`, filename, filepath: `/home/you/Documents/${filename}`, file_size: 200_000, chunk_count: 8, indexing_status: 'complete',
                 indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
+                images_held: n === 2 ? null : { state: 'added', reader: 'reader', provider: n === 0 ? 'Fireworks AI' : null },
             }));
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await p.route((url) => url.pathname === '/api/documents', (route) =>
@@ -20464,6 +20540,7 @@ test.describe('phone width on a touch screen', () => {
             await page.locator('.sb').getByRole('button', { name: /Documents|المستندات/ }).click();
             const modal = page.locator('.doc-modal');
             await expect(modal.locator('.doc-row')).toHaveCount(3);
+            await expect(modal.locator('.doc-held button')).toHaveCount(2);
             await expect(modal.locator('.doc-row').first().locator('.doc-open-folder, .doc-attach, .doc-delete')).toHaveCount(3);
             expect(await smallHitAreas(page, '.doc-modal .modal-body')).toEqual([]);
             await modal.locator('.doc-row').first().scrollIntoViewIfNeeded();

@@ -183,6 +183,7 @@ export interface ApiSchemas {
   ImageModel: ImageModel;
   ImageSettings: ImageSettings;
   ImageSettingsUpdate: ImageSettingsUpdate;
+  ImagesHeld: ImagesHeld;
   IndexFailure: IndexFailure;
   IndexFolderJobResponse: IndexFolderJobResponse;
   IndexFolderRequest: IndexFolderRequest;
@@ -304,6 +305,7 @@ export interface ApiSchemas {
   PutAwayContext: PutAwayContext;
   QuickLink: QuickLink;
   RateCard: RateCard;
+  ReindexDocumentRequest: ReindexDocumentRequest;
   RemoveModelRequest: RemoveModelRequest;
   ResourceUsage: ResourceUsage;
   RestartRequest: RestartRequest;
@@ -490,6 +492,7 @@ export interface ActiveModelResponse {
   display_name: string | null;
   downloaded: boolean | null;
   features_changed?: FeaturesChanged | null;
+  image_reader?: string | null;
   images_provider?: string | null;
   images_provider_name?: string | null;
   images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
@@ -975,6 +978,10 @@ export interface BackendOption {
 }
 export interface BodyUploadDocumentBlobApiDocumentsUploadPost {
   file: string;
+  /**
+   * Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.
+   */
+  image_reader?: string;
 }
 export interface BodyUploadFileApiFilesUploadPost {
   file: string;
@@ -1931,11 +1938,21 @@ export interface DocumentResponse {
   filename: string;
   filepath: string;
   id: string;
+  images_held?: ImagesHeld | null;
   indexed_at: string;
   indexing_status?: string;
   last_accessed_at?: string | null;
   last_error?: string | null;
   sessions_using?: number;
+}
+/**
+ * Images and scanned pages of a document GAIA didn't send to a cloud.
+ */
+export interface ImagesHeld {
+  provider?: string | null;
+  reader: string;
+  reads_soon?: boolean;
+  state: "added" | "added_unread" | "changed" | "changed_unread";
 }
 /**
  * A document's indexing status.
@@ -1962,6 +1979,10 @@ export interface IndexProgressResponse {
  */
 export interface DocumentUploadRequest {
   filepath: string;
+  /**
+   * Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.
+   */
+  image_reader?: string;
 }
 /**
  * The download started in the background.
@@ -2485,6 +2506,10 @@ export interface SkippedFile {
  */
 export interface IndexFolderRequest {
   folder_path: string;
+  /**
+   * Who the person agreed may read this file's images and scanned pages: the provider key the app keeps the answer under, or 'this_pc' when nobody had to be asked because images are read on this PC. Images go to that reader only; if another one is in use they are left unread, the text is still read, and the document's images_held says so. Leave it out and images go to whichever reader is set now, as in the desktop app.
+   */
+  image_reader?: string;
   recursive?: boolean;
 }
 /**
@@ -3617,6 +3642,7 @@ export interface ProviderActiveView {
   config_error: string | null;
   display_name: string | null;
   features_changed?: FeaturesChanged | null;
+  image_reader?: string | null;
   images_provider?: string | null;
   images_provider_name?: string | null;
   images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
@@ -3824,6 +3850,15 @@ export interface RateCard {
   input: number;
   model: string;
   output: number;
+}
+/**
+ * How to read a library document again.
+ */
+export interface ReindexDocumentRequest {
+  /**
+   * Who the person agreed may read its images and scanned pages now: the reader in the document's images_held. If another reader is in use by then, nothing is sent to it and images_held names the new one. Leave it out and the document keeps the reader it was added with; a file changed since then sends its images only to a reader on this PC or the image model picked in Settings.
+   */
+  image_reader?: string;
 }
 export interface RemoveModelRequest {
   model_id: string;
