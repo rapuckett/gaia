@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { stripIsolates } from '@webui/i18n/registry';
+import { undoneText } from '@webui/utils/undoneText';
 
 import type { SessionChanges } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
 
-import { reviewHeadingText, summaryText, totalText, undoneText } from './changesText';
+import { partialUndo, reviewHeadingText, summaryText, totalText } from './changesText';
 
 const changes = { totals: { files: 4, additions: 52, deletions: 22, uncounted: 0 } } as SessionChanges;
 
@@ -20,8 +22,13 @@ describe('Changes totals in Arabic', () => {
     });
 });
 
-const files = (n: number) => Array.from({ length: n }, (_, i) => `f${i}`);
-const result = (restored: number, removed: number, kept = 0) => ({ restored: files(restored), removed: files(removed), kept_folders: files(kept) });
+const files = (n: number, dir = 'f') => Array.from({ length: n }, (_, i) => `/work/${dir}${i}.txt`);
+const result = (restored: number, removed: number, broughtBack = 0, kept = 0) => ({
+    restored: [...files(restored), ...files(broughtBack, 'back')],
+    removed: files(removed, 'new'),
+    brought_back: files(broughtBack, 'back'),
+    kept_folders: files(kept, 'dir'),
+});
 
 describe('undoneText', () => {
     const saved = Intl.PluralRules;
@@ -32,28 +39,73 @@ describe('undoneText', () => {
         (Intl as any).PluralRules = saved;
     });
 
-    it('keeps the English sentence unchanged', () => {
-        expect(undoneText(result(1, 1), translator('en'))).toBe('Undone: restored 1 file, removed 1 new file.');
+    it('counts each file once, as the desktop does', () => {
+        expect(undoneText(result(1, 1, 2), translator('en'))).toBe('Put back 4 files: 1 restored, 1 deleted, 2 brought back.');
+        expect(undoneText(result(0, 2), translator('en'))).toBe('Put back 2 files: 2 deleted.');
     });
 
-    it.each([result(2, 0), result(0, 3), result(1, 1), result(4, 11, 2), result(0, 0)])('ar is one sentence with one gloss (%j)', (r) => {
-        const text = undoneText(r, translator('ar'));
-        const flat = stripIsolates(text);
-        const gloss = flat.match(/\(([^()]*)\)/g) ?? [];
-        expect(gloss).toHaveLength(1);
+    it('names a single file, also in a path the PC shortened for a phone', () => {
+        const one = { restored: ['[your home folder]/Documents/q3 summary.md'], removed: [], brought_back: [], kept_folders: [] };
+        expect(undoneText(one, translator('en'))).toBe('Put back q3 summary.md.');
+    });
+
+    it('reads an older PC, which sends no brought_back', () => {
+        const older = { restored: files(2), removed: files(1, 'new'), kept_folders: [] };
+        expect(undoneText(older, translator('en'))).toBe('Put back 3 files: 2 restored, 1 deleted.');
+    });
+
+    it.each([result(2, 0), result(0, 3), result(1, 1, 1), result(4, 11, 0, 2), result(0, 0)])('ar is one sentence with one gloss (%j)', (r) => {
+        const flat = stripIsolates(undoneText(r, translator('ar')));
+        expect(flat.match(/\(Put back|\(Undone/g)).toHaveLength(1);
         expect(flat).not.toContain('(, )');
-        expect(gloss[0]).not.toMatch(/[؀-ۿ]/);
-        expect(flat.startsWith('تم التراجع')).toBe(true);
-        expect(gloss[0]!.startsWith('(Undone:')).toBe(true);
     });
 
     it.each([
-        [1, 'أُعيد ملف واحد'],
-        [2, 'أُعيد ملفان'],
-        [3, 'أُعيد 3 ملفات'],
-        [11, 'أُعيد 11 ملفًا'],
-    ])('ar agrees with %i restored files', (n, phrase) => {
-        expect(stripIsolates(undoneText(result(n, 0), translator('ar')))).toContain(phrase);
+        [1, 'أُبقي على مجلد واحد'],
+        [2, 'أُبقي على مجلدين'],
+        [3, 'أُبقي على 3 مجلدات'],
+        [11, 'أُبقي على 11 مجلدًا'],
+    ])('ar agrees with %i kept folders', (n, phrase) => {
+        expect(stripIsolates(undoneText(result(2, 0, 0, n), translator('ar')))).toContain(phrase);
+    });
+});
+
+describe('a part-way undo', () => {
+    const saved = Intl.PluralRules;
+    beforeAll(() => {
+        delete (Intl as any).PluralRules;
+    });
+    afterAll(() => {
+        (Intl as any).PluralRules = saved;
+    });
+    const body = { status: 'undo_partial', message: 'm', put_back: 1, total: 3, not_changed: ['/w/b', '/w/c'] };
+    const error = (over: object = {}) => new GaiaApiError(409, 'm', undefined, undefined, { ...body, ...over });
+
+    it('reads the counts and the files', () => {
+        expect(partialUndo(error())).toEqual({ putBack: 1, total: 3, notChanged: ['/w/b', '/w/c'] });
+    });
+
+    it.each([{ put_back: undefined }, { total: undefined }, { total: '3' }, { total: 0 }, { not_changed: undefined }, { not_changed: [] }, { not_changed: [7] }, { status: 'conflict' }])(
+        'is not read from an answer with %j',
+        (over) => {
+            expect(partialUndo(error(over))).toBeNull();
+        },
+    );
+
+    it.each([
+        [1, 'من أصل ملف واحد'],
+        [2, 'من أصل ملفين'],
+        [3, 'من أصل 3 ملفات'],
+        [11, 'من أصل 11 ملفًا'],
+        [100, 'من أصل 100 ملف'],
+    ])('ar agrees with %i files and glosses once', (n, phrase) => {
+        const flat = stripIsolates(translator('ar').plural('turnUndo.partial', n, { a: 0 }));
+        expect(flat).toContain(phrase);
+        expect(flat.match(/\(GAIA put back/g)).toHaveLength(1);
+    });
+
+    it('says one file in the singular in English', () => {
+        expect(translator('en').plural('turnUndo.partial', 1, { a: 0 })).toBe("GAIA put back 0 of 1 file. These weren't changed:");
     });
 });
 

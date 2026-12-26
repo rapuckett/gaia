@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 
+import { undoneText } from '@webui/utils/undoneText';
 import { groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
 import { isolate } from '@webui/i18n/registry';
 
@@ -11,11 +12,11 @@ import { GaiaApiError } from '@/api/errors';
 import { useChangesActions, useSessionChanges, useSessionGit } from '@/data';
 import { plainOr, serverText, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Notice, Presence, Row, Stack, Text } from '@/ui';
 
 import { ChatChangesReview } from '../changes/ChatChangesReview';
-import { ConflictNotice } from '../changes/ConflictNotice';
-import { conflictFiles, conflictText, countsText, filesRef, summaryText, totalText, undoneText, undoRefusalText, untrackedNotice } from '../changes/changesText';
+import { ConflictNotice, PartialNotice } from '../changes/ConflictNotice';
+import { conflictFiles, conflictText, countsText, filesRef, partialUndo, summaryText, totalText, undoRefusalText, untrackedNotice, type PartialUndo } from '../changes/changesText';
 import { GitSheet, repoName, type GitKind } from '../changes/GitSheet';
 import { failureNoticeProps } from '../header/failureText';
 import { PanelSection } from './PanelSection';
@@ -68,6 +69,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
     const [refused, setRefused] = useState(false);
     const [files, setFiles] = useState<string[] | undefined>(seed?.files);
     const [reviewing, setReviewing] = useState(false);
+    const [partial, setPartial] = useState<(PartialUndo & { detail: string }) | null>(null);
     const count = changes.files.length;
     const groups = groupUntracked(changes.untracked, t);
 
@@ -76,6 +78,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
         setMessage(null);
         setDetail(undefined);
         setRefused(false);
+        setPartial(null);
         try {
             const text = undoneText(await undoAll.mutateAsync(), t);
             setMessage(text);
@@ -84,7 +87,10 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
         } catch (err) {
             const conflict = err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'conflict';
             const refusal = undoRefusalText(err, t);
-            if (conflict) {
+            const part = partialUndo(err);
+            if (part) {
+                setPartial({ ...part, detail: (err as GaiaApiError).detail });
+            } else if (conflict) {
                 setMessage(conflictText(t, 'mobileApp.changes.undoConflict'));
                 setDetail((err as GaiaApiError).detail);
                 setFiles(conflictFiles(err as GaiaApiError));
@@ -170,6 +176,9 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
                 />
             ) : null}
             {message && phase !== 'conflict' ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
+            <Presence show={!!partial} kind="height">
+                {partial ? <PartialNotice message={t.plural('turnUndo.partial', partial.total, { a: partial.putBack })} files={partial.notChanged} detail={partial.detail} testID="changes-undo" /> : null}
+            </Presence>
             {reviewing ? <ChatChangesReview changes={changes} onClose={() => setReviewing(false)} /> : null}
         </Stack>
     );

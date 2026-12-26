@@ -156,7 +156,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
             if (failure?.reason === 'undo_partial') {
                 const left = Array.isArray(failure.body?.not_changed) ? failure.body.not_changed.filter((v): v is string => typeof v === 'string') : [];
                 const putBack = Number(failure.body?.put_back ?? 0);
-                setMessage(t('turnUndo.partial', { a: putBack, n: Number(failure.body?.total ?? putBack + left.length) }));
+                setMessage(t.plural('turnUndo.partial', Number(failure.body?.total ?? putBack + left.length), { a: putBack }));
                 setNotChanged(left);
                 setPhase('idle');
                 return;
@@ -241,7 +241,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
             {message && (
                 <div className={phase === 'done' ? 'sp-ok' : fixable ? 'sp-error is-fixable' : 'sp-error'} role={phase === 'done' ? 'status' : 'alert'}>
                     {message}
-                    {notChanged.length > 0 && <UndoFileList paths={notChanged} onMore={() => setReviewing(true)} />}
+                    {notChanged.length > 0 && <UndoFileList paths={notChanged} among={changes.files.map((f) => f.path)} onMore={() => setReviewing(true)} />}
                     {phase === 'conflict' && (
                         <span className="sp-actions-row">
                             <button type="button" className="sp-action is-danger" onClick={() => void undoAll(true)}>
