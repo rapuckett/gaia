@@ -65,15 +65,17 @@ const answer = async (choice: PermissionChoice) => {
     await act(async () => state!.onAnswer(choice, () => { settled = true; }));
     await waitFor(() => expect(settled && !state?.busy).toBe(true));
     // The query client tells its observers a tick later.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await act(async () => { jest.advanceTimersByTime(20); });
 };
-const armed = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
 const shown = () => JSON.stringify(screen.toJSON());
 const pending = () => readTurn(CHAT).pendingPermission;
 
+beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
     useAlwaysEverywhere.setState({ on: false });
     useChatStreamStore.setState({ turns: {}, resolved: {} });
+    jest.useRealTimers();
 });
 
 describeNative('what an answer sends to the PC', () => {

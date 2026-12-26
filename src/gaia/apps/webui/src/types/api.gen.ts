@@ -970,6 +970,7 @@ export interface AwayRouteStatus {
   kind: "tailnet" | "relay";
   on: boolean;
   origin?: string | null;
+  wanted?: boolean;
 }
 /**
  * A llama.cpp backend this machine can run, with Lemonade's state for it.
@@ -2305,6 +2306,7 @@ export interface UnreadImagesNotice {
  */
 export interface UnreadImagesItem {
   files: string[];
+  fixes?: string[] | null;
   kind: string;
   more: boolean;
   provider: string | null;

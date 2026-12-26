@@ -5,7 +5,7 @@ import { useT } from '../../i18n/useT';
 import { useChatStore } from '../../stores/chatStore';
 import { useModelStore, displayModelName } from '../../stores/modelStore';
 import { GATEWAY_PROVIDER } from '../../utils/providerText';
-import { lostModelText } from '../../utils/lostModel';
+import { LostModelText } from '../LostModelText';
 import { LostModelActions } from '../LostModelActions';
 import { ctxLabel } from '../modelMeta';
 import { ContextCap } from './ContextCap';
@@ -51,7 +51,7 @@ export function ModelInUse({ row, providerName }: Props) {
             {active?.config_error && <p className="settings-error" role="alert"><bdi>{active.config_error}</bdi></p>}
             {lost && (
                 <>
-                    <p className="settings-error" role="alert">{lostModelText(t, lost)}</p>
+                    <p className="settings-error" role="alert"><LostModelText lost={lost} /></p>
                     <div className="model-in-use-actions">
                         <LostModelActions
                             lost={lost}

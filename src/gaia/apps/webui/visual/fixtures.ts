@@ -599,6 +599,15 @@ function unreadNotice(names: keyof typeof UNREAD_NAMES) {
         : { text: `${said}When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`, items: [{ kind: 'not_picked', files, more, provider: 'Fireworks AI' }] };
 }
 
+/** A schedule whose last run never started: its agent is too old to leave images unread. */
+export async function withRunNotStarted(page: Page): Promise<void> {
+    const error = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates. You can also choose an image model that runs on your PC, or the one that reads images now, in Settings › Models › Reading images.";
+    const unread_images = { text: error, items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update', 'local_model', 'pick_model'] }] };
+    await page.route((url) => /^\/api\/schedules\/[^/]+\/results$/.test(url.pathname), (route: Route) => route.fulfill({
+        json: { results: [{ id: 'r1', task_id: 's1', executed_at: iso(60 * 7), result: null, error, unread_images }], total: 1 },
+    }));
+}
+
 /** The answer chat as a scheduled run's, whose answer names the images it left out; and that schedule's past run. */
 export async function withUnreadImages(page: Page, names: keyof typeof UNREAD_NAMES): Promise<void> {
     const unread_images = unreadNotice(names);
@@ -916,6 +925,7 @@ export const DEVICE_STATES: Record<string, { status: Record<string, unknown>; de
         devices: [IPAD],
     },
     tailnetOn: { status: { ...DEVICE_STATUS_BASE, routes: [{ kind: 'tailnet', on: true, origin: 'https://100.101.102.103:4243', error_code: null }] }, devices: [IPAD] },
+    tailnetWaiting: { status: { ...DEVICE_STATUS_BASE, routes: [{ kind: 'tailnet', on: false, wanted: true, origin: null, error_code: null }] }, devices: [IPAD] },
     tailnetMissing: { status: { ...DEVICE_STATUS_BASE, routes: [{ kind: 'tailnet', on: false, origin: null, error_code: 'no_tailscale_address' }] }, devices: [IPAD] },
 };
 

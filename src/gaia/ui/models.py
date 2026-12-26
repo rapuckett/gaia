@@ -1046,12 +1046,17 @@ class UnreadImagesItem(BaseModel):
     # not_picked: *provider*'s model isn't the image model chosen in Settings;
     # null is a model GAIA can't place. file_rule: the files were added for another
     # model. update: the agent is too old to tell. maybe: GAIA can't name any.
+    # not_run: the run never started, as the agent is too old to leave images
+    # unread and *provider*'s model would read them. not_run_files: the same, for
+    # library files added for another model.
     # Another one is from a newer GAIA: show the notice's text.
     kind: str
     files: List[str]
     # There were more than *files* lists.
     more: bool
     provider: Optional[str]
+    # What lets a run that never started run: update, local_model, pick_model.
+    fixes: Optional[List[str]] = None
 
 
 class UnreadImagesNotice(BaseModel):
@@ -1567,6 +1572,8 @@ class AwayRouteStatus(BaseModel):
 
     kind: AwayRouteKind
     on: bool
+    #: Turned on by the PC; with ``on`` false it waits for its network to start.
+    wanted: bool = False
     origin: Optional[str] = None
     error_code: Optional[str] = None
 

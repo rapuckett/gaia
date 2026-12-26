@@ -1,9 +1,9 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["GaiaTransportModule", "GaiaVoiceModule"]
+    "modules": ["GaiaTransportModule"]
   },
   "android": {
-    "modules": ["ai.amd.gaia.transport.GaiaTransportModule", "ai.amd.gaia.transport.GaiaVoiceModule"]
+    "modules": ["ai.amd.gaia.transport.GaiaTransportModule"]
   }
 }

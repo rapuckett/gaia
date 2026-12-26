@@ -5,6 +5,7 @@ import { useEnvironmentActions, useSessionEnvironment } from '@/data';
 import { PcOnlyNotice, isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { Notice, Stack } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { failureNotice } from '../header/failureText';
 
@@ -29,7 +30,7 @@ export function OfflineNotice({ sessionId, live = false }: { sessionId: string; 
             <Notice
                 tone="info"
                 testID="offline-notice"
-                message={failure ? `${t('offline.text')} ${failure.text}` : t('offline.text')}
+                message={failure ? joinLines([t('offline.text'), failure.text], ' ') : t('offline.text')}
                 detail={failure?.detail}
                 action={{ label: t('offline.turnOn'), onPress: () => setInternet.mutate(true) }}
             />

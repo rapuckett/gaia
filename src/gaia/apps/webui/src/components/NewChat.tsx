@@ -38,6 +38,8 @@ import { useSavedDraft } from '../hooks/useSavedDraft';
 import { NEW_CHAT_DRAFT_KEY, writeSavedDraft } from '../utils/savedDraft';
 import { ref, type MessageKey } from '../i18n/registry';
 import { tEn, useT, type Translate } from '../i18n/useT';
+import { markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import { visibleName } from './CalendarApproval';
 
 interface NewChatProps {
@@ -76,9 +78,9 @@ export function greeting(now: Date = new Date(), t: Translate = tEn): string {
 
 const DEVICE_KEYS: Record<string, MessageKey> = { gpu: 'device.gpu', npu: 'device.npu', cpu: 'device.cpu' };
 
-export function warmUpLine({ seconds, model, device }: WarmUpProgress, t: Translate = tEn): string {
+export function warmUpLine({ seconds, model, device }: WarmUpProgress, t: Translate = tEn, mark: (id: string) => string = (id) => id): string {
     if (!model) return t('newChat.warmup.ready', { s: seconds });
-    const name = displayModelName(model);
+    const name = mark(displayModelName(model));
     const where = device ? DEVICE_KEYS[device] : undefined;
     if (where) return t('newChat.warmup.loadingOn', { model: name, where: ref(where), s: seconds });
     // A device the labels don't know yet still reads in English rather than vanishing.
@@ -471,7 +473,7 @@ export function NewChat({ onSend, onVoice, initialText = '', focusRequest = 0, c
                 {folder.picker}
                 <LibraryDocuments />
                 {warming !== null && !starting && warming.seconds >= WARM_UP_SHOWN_AFTER_S && (
-                    <p className="new-chat-warmup" role="status">{warmUpLine(warming, t)}</p>
+                    <p className="new-chat-warmup" role="status"><IdRuns text={warmUpLine(warming, t, markLtr)} /></p>
                 )}
                 {error && <p className="new-chat-error" role="alert">{error}</p>}
                 {agentRefused && agentMissing && <p className="new-chat-error" role="alert">{t('agentNotice.sendRefused')}</p>}

@@ -63,7 +63,7 @@ export function StatPill({ status, count }: { status: (typeof STAT_STATUSES)[num
     );
 }
 
-export function GoalsPane({ notify }: MemoryPaneProps) {
+export function GoalsPane({ notify, onOpenUnreadImages }: MemoryPaneProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [creating, setCreating] = useState(false);
@@ -134,7 +134,7 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
                 ) : (
                     <Stack gap="md">
                         {shown.map((goal) => (
-                            <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onRetry={(g) => run(g, 'retry')} onDelete={(g) => run(g, 'delete')} />
+                            <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onRetry={(g) => run(g, 'retry')} onDelete={(g) => run(g, 'delete')} onOpenUnreadImages={onOpenUnreadImages} />
                         ))}
                     </Stack>
                 )}

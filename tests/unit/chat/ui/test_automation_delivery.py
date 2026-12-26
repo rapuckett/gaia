@@ -68,7 +68,7 @@ def _summary(due, **extra):
     return store.add(
         store.Automation(
             "",
-            "Digest",
+            extra.pop("name", "Digest"),
             extra.pop("kind", store.KIND_SUMMARY),
             prompt="What merged?",
             every_seconds=3600,
@@ -288,11 +288,11 @@ def test_a_summarys_unread_images_are_kept_beside_its_text(db):
     left_out = UnreadImages()
     left_out.add(UnreadImage(NOT_PICKED, "a.png", "Fireworks AI"))
     chat = db.create_session(title="Work")["id"]
-    for answer in (
-        left_out.added_to("3 new"),
-        left_out.added_to_error(RuntimeError("It broke.")),
+    for name, answer in (
+        ("Merged", left_out.added_to("3 new")),
+        ("Reviews", left_out.added_to_error(RuntimeError("It broke."))),
     ):
-        _summary(time.time() - 1, session_id=chat)
+        _summary(time.time() - 1, name=name, session_id=chat)
         _run(_delivery(db, answer=answer))
     rows = _automation_rows(db, chat)
     assert [row["unread_images"] for row in rows] == [left_out.notice] * 2

@@ -576,6 +576,7 @@ class DeviceAccessStatus(BaseModel):
 class AwayRouteStatus(BaseModel):
     kind: Literal["tailnet", "relay"]
     on: bool
+    wanted: bool = False  # turned on by the PC; with on false, waiting for Tailscale
     origin: Optional[str] = None
     error_code: Optional[str] = None  # listener_off, no_tailscale_address, start_failed
 
@@ -2484,8 +2485,10 @@ removed.
     open) or `rate_limited`. The PC or an allowed device; a device sees
     `error_detail` as a pointer to the PC, never its PC-side text. `routes` lists each away route (a way
     off the home network) with whether it is on. The one route is `tailnet`
-    (Tailscale): `on` only while the PC has a Tailscale address, else
-    `error_code` `no_tailscale_address`.
+    (Tailscale): `on` only while the PC has a Tailscale address. `wanted` is
+    true while the PC has it turned on, so `wanted` without `on` means it is
+    waiting for Tailscale to start; `error_code` `no_tailscale_address` means
+    turning it on was refused because Tailscale wasn't running.
   </Accordion>
 
   <Accordion title="GET /api/devices">
@@ -2517,14 +2520,16 @@ removed.
 
   <Accordion title="POST /api/devices/routes/{kind}">
     Also let paired devices reach the PC over an away route (`tailnet`), and
-    keep it on after a restart: `DeviceAccessStatus` out. **409** with `code`
+    keep it on after a restart (waiting, `wanted` without `on`, until
+    Tailscale starts): `DeviceAccessStatus` out. **409** with `code`
     `listener_off` while the listener is off, or `no_tailscale_address` when
     Tailscale isn't running on the PC. Pairing still happens on the home
     network only. PC-only.
   </Accordion>
 
   <Accordion title="DELETE /api/devices/routes/{kind}">
-    Turn the away route off, and keep it off after a restart. PC-only.
+    Turn the away route off, also while it is waiting for Tailscale, and keep
+    it off after a restart. PC-only.
   </Accordion>
 
   <Accordion title="POST /api/devices/pairing">
@@ -3842,7 +3847,11 @@ paired device, and mobile access gets a `403`.
     them by reason: `{kind, files, more, provider}`, `kind` being `not_picked`
     (the image model isn't the one picked in Settings), `file_rule` (the file
     was added for another reader), `update` (the agent is too old) or `maybe`
-    (images may be missing, and GAIA can't name them). For any other `kind`, from
+    (images may be missing, and GAIA can't name them). A run that never started,
+    because its agent is too old to leave images unread, has one item, `not_run`
+    or, over a library file's own rule, `not_run_files`; `text` is then its error,
+    and `fixes` lists what helps: `update`, `local_model` (an image model on this
+    PC) and `pick_model` (choosing the reader in Settings). For any other `kind`, from
     a newer GAIA, show `text`. `files` holds up to 10 names and `more`
     says there were others. The result ends with `text`, the same in words. Draw
     a notice from this field only: the model can write such a sentence too. A past

@@ -4,6 +4,8 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
+import { markLtr } from './components/MarkedText';
+import { IdRuns } from './components/IdRuns';
 import { Presence, Swap } from './components/motion';
 import { ChatView } from './components/ChatView';
 import { NewChat } from './components/NewChat';
@@ -37,7 +39,7 @@ import { isolate } from './i18n/registry';
 import { restoreFailedText } from './utils/restoreNotice';
 import { afterShown } from './utils/toastClock';
 import { InToastDock } from './components/ToastDock';
-import { lostModelText } from './utils/lostModel';
+import { LostModelText } from './components/LostModelText';
 import { LostModelActions } from './components/LostModelActions';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
@@ -1133,7 +1135,7 @@ function App() {
                 <Presence show={!!retiredMove} kind="height">
                 {retiredMove ? (
                     <div className="app-notice" role="status">
-                        <span>{t('model.retired.moved', { from: isolate(retiredMove.from, 'ltr'), to: isolate(retiredMove.to, 'ltr') })}</span>
+                        <span><IdRuns text={t('model.retired.moved', { from: markLtr(retiredMove.from), to: markLtr(retiredMove.to) })} /></span>
                         <button type="button" className="link-btn" onClick={() => { dismissRetiredMove(); openSettings('model'); }}>
                             {t('model.restore.pick')}
                         </button>
@@ -1147,7 +1149,7 @@ function App() {
                 {restoreNotice && !restoreNotice.ok ? (
                     <div className="app-notice is-warning is-dismissible" role="status">
                         <div className="app-notice-body">
-                            <span>{restoreNotice.lost ? lostModelText(t, restoreNotice.lost) : restoreFailedText(t, restoreNotice)}</span>
+                            <span>{restoreNotice.lost ? <LostModelText lost={restoreNotice.lost} /> : restoreFailedText(t, restoreNotice)}</span>
                             <div className="app-notice-actions">
                                 {restoreNotice.lost ? (
                                     <LostModelActions lost={restoreNotice.lost} className="link-btn" onUse={dismissRestoreNotice} onPick={() => openSettings('model')} />

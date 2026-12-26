@@ -42,9 +42,7 @@ class FollowUpInbox(queue.Queue):
     which is what the chat records and matches against its queue.
     """
 
-    def __init__(
-        self, on_take: Callable[[str], None], may_join: MayJoin | None = None
-    ):
+    def __init__(self, on_take: Callable[[str], None], may_join: MayJoin | None = None):
         super().__init__()
         self._on_take = on_take
         self.may_join = may_join

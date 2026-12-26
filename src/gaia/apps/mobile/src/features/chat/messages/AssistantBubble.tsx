@@ -19,6 +19,7 @@ import { Button, IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, 
 import { Check, Copy, Ellipsis, Flag, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
+import { openUnreadImages } from '@/features/states/openUnreadImages';
 import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useSpeech } from '@/features/voice/speech';
 
@@ -195,7 +196,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
-            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={openUnreadImages} /> : null}
             <Presence show={!!message.notSaved && !activity.isError}>
                 {message.notSaved && !activity.isError ? (
                     <Notice tone="danger" message={serverMessageText(t, message.notSaved)} testID="not-saved">

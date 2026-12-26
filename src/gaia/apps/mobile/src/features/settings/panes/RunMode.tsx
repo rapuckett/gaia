@@ -28,6 +28,7 @@ import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 const FULL_AGENT_ONLY = new Set(['speech_to_text', 'images']);
 /** The PC's speech and voice models, grouped by capability, not by model id. */
@@ -125,7 +126,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
         const optionLabel = (m: ProviderModel) => {
             const base = m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
             const tags = [m.backend_untested && t.bare('setup.label.untestedBackend'), m.experimental && t.bare('setup.label.experimental')].filter(Boolean);
-            const name = tags.length ? `${base} · ${tags.join(' · ')}` : base;
+            const name = joinLines([base, ...tags.filter((x): x is string => !!x)], ' · ');
             const label = m.rank ? t.bare('runMode.settings.recommended', { name }) : m.tight ? t.bare('runMode.settings.tight', { name }) : name;
             return cloud && choices.length > 1 ? `${providerName(t, choices.find((l) => l.models.includes(m))!.provider)} · ${label}` : label;
         };
@@ -149,7 +150,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                 ? t('runMode.documents.keywordOnly')
                                 : unavailable || !c.model
                                   ? t(`runMode.unavailable.${unavailable ?? 'platform'}`)
-                                  : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
+                                  : joinLines([t('runMode.settings.onThisPc'), isolate(c.display_name ?? c.model, 'ltr')], ' · ')}
                         </Text>
                         {c.settings && !unavailable ? (
                             <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />

@@ -145,7 +145,18 @@ from .session_environment import with_folder_note, withheld_refusal
 from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
-from .unread_images import UPDATE, ToldAgent, library_rule_unheld, not_picked
+from .unread_images import (
+    FIX_LOCAL,
+    FIX_PICK,
+    FIX_UPDATE,
+    NOT_RUN,
+    NOT_RUN_FILES,
+    UPDATE,
+    RunRefusedError,
+    ToldAgent,
+    library_rule_unheld,
+    not_picked,
+)
 from .utils import (
     UPLOAD_LINK_RE,
     attached_upload_paths,
@@ -4008,12 +4019,12 @@ def _unattended_images(
     nor does gaiacpp while the library is too large to list whole.
 
     Raises:
-        _CannotAskAboutImagesError: an agent that can neither ask nor be told to
-            leave images alone, whose reader may not have them all.
+        RunRefusedError: an agent that can neither ask nor be told to leave
+            images alone, whose reader may not have them all.
     """
     from gaia.daemon.sidecars import fetch
     from gaia.llm.library_files import kept_from
-    from gaia.ui.sidecar.profiles import image_consent_supported, unattended_supported
+    from gaia.ui.sidecar.profiles import unattended_supported
 
     python = image_consent_supported(profile, api_version)
     capabilities = {} if python else proxy.capabilities()
@@ -4068,8 +4079,15 @@ def _unattended_images(
         images.vision_unavailable = why
         return images
     if not allowed and not can_ask:
-        cannot = next(filter(None, map(_why_not_read_by, away)), None)
-        raise _CannotAskAboutImagesError(cannot or why)
+        fixes = [FIX_UPDATE]
+        if program == fetch.PYTHON_FLAGSHIP:
+            # An older gaiacpp reads with the chat's model, whatever is picked.
+            fixes.append(FIX_LOCAL)
+        by_files = kind != NOT_PICKED
+        if not by_files and reader:
+            if library_files is None or kept_from(library_files, reader) == []:
+                fixes.append(FIX_PICK)
+        raise RunRefusedError(NOT_RUN_FILES if by_files else NOT_RUN, name, fixes)
     images.vision_model = vision_model
     if can_ask:
         images.consent = ImageConsent(
@@ -4584,6 +4602,10 @@ def _dispatch_sidecar_query(
                 can_ask=image_consent_supported(profile, handle.api_version),
                 program=handle.program,
             )
+    except RunRefusedError as exc:
+        sse_handler.unread_images.refused(exc)
+        sse_handler._emit({"type": "agent_error", "content": str(exc)})
+        return
     except _CannotAskAboutImagesError as exc:
         sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
         return

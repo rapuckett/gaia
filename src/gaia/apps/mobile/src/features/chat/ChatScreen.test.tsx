@@ -370,7 +370,18 @@ describe('ChatScreen', () => {
         const REQUEST: StreamEvent = { type: 'permission_request', tool: 'write_file', confirm_id: 'c1', always_scope: 'write_file', timeout_seconds: 60 };
         let hold = gate();
         beforeEach(() => {
+            jest.useFakeTimers();
             hold = gate();
+        });
+        // The turn ends on this clock, or the chat's next send would find it still running.
+        const endTurn = () =>
+            act(async () => {
+                hold.open();
+                await jest.advanceTimersByTimeAsync(1000);
+            });
+        afterEach(async () => {
+            await endTurn();
+            jest.useRealTimers();
         });
         // The stream stays open on the request, as a turn waiting on the person does.
         const permissionClient = (event: StreamEvent) =>
@@ -391,7 +402,7 @@ describe('ChatScreen', () => {
             await fireEvent.press(await screen.findByTestId('perm-always'));
             await fireEvent.press(screen.getByTestId('perm-allow'));
             await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
             });
             expect(client.confirmations).toEqual([]);
             await fireEvent.press(screen.getByTestId('perm-allow'));
@@ -408,7 +419,7 @@ describe('ChatScreen', () => {
             await screen.findByTestId('perm-allow');
             const still = () =>
                 act(async () => {
-                    await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                    jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
                 });
             await still();
             await fireEvent(screen.getByTestId('chat-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 260 } } });
@@ -487,7 +498,7 @@ describe('ChatScreen', () => {
             expect(screen.queryByTestId('perm-always')).toBeNull();
             expect(screen.queryByTestId('perm-everywhere')).toBeNull();
             await act(async () => {
-                await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
             });
             await fireEvent.press(screen.getByTestId('perm-allow'));
             await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c6' }]));
@@ -501,7 +512,7 @@ describe('ChatScreen', () => {
             afterEach(() => act(() => useAlwaysEverywhere.setState({ on: false })));
             const still = () =>
                 act(async () => {
-                    await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                    jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
                 });
 
             it("ticked, Always allow says every chat and sends the PC's everywhere body", async () => {
@@ -611,7 +622,7 @@ describe('ChatScreen', () => {
                 fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
             const settle = () =>
                 act(async () => {
-                    await new Promise((resolve) => setTimeout(resolve, FULL_SCREEN_SETTLE_MS + 100));
+                    jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS + 100);
                 });
             const COMPOSER = 200;
             /** The room between the header and the composer, which the card and the transcript share. */
@@ -774,7 +785,7 @@ describe('ChatScreen', () => {
                     expect(screen.queryByTestId('perm-modal')).toBeNull();
                     await settle();
                     expect(screen.queryByTestId('perm-modal') !== null).toBe(opens);
-                    await act(async () => hold.open());
+                    await endTurn();
                     await view.unmount();
                     useChatStreamStore.setState({ turns: {}, resolved: {} });
                 }

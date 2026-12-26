@@ -14,6 +14,7 @@ import { GaiaClientProvider } from '@/data';
 import { atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { englishBreaks } from '@/ui/text/wordBreaks';
 
 import { AccountStatus } from './ConnectorAccounts';
 import { ConnectorsScreen } from './ConnectorsScreen';
@@ -77,7 +78,7 @@ describeNative('account status icons at the largest text sizes', () => {
     ] as const)('%s: stays on the line of its words', async (status, words) => {
         atFontScale(3.1);
         await render(<AccountStatus account={account('avery@example.com', { status })} />, { wrapper: ThemeProvider });
-        expectMarkOnLine(words);
+        expectMarkOnLine(englishBreaks(words));
     });
 });
 

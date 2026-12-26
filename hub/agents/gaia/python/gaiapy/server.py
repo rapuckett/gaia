@@ -3038,6 +3038,8 @@ async def _start_turn(
                 if canonical.get("type") in TERMINAL_TYPES:
                     terminated = True
             if not terminated:
+                for warning in await _before_the_end(run):
+                    yield _emit(warning)
                 yield _emit(
                     await _with_context(
                         await _with_turn_record(

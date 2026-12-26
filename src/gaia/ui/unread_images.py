@@ -39,6 +39,16 @@ log = get_logger(__name__)
 #: The agent's program is too old to keep a library file's images from a reader.
 UPDATE = "update"
 _KINDS = (NOT_PICKED, FILE_RULE, UPDATE, MAYBE)
+#: The run never started: its agent can't leave images unread, and *provider*'s
+#: model would read them, or some library files were added for a different one.
+NOT_RUN = "not_run"
+NOT_RUN_FILES = "not_run_files"
+
+#: What lets such a run start: newer agent, a reader on this PC, or picking the
+#: model that reads images now.
+FIX_UPDATE = "update"
+FIX_LOCAL = "local_model"
+FIX_PICK = "pick_model"
 
 _MAX_NAMED = 10
 _MAX_PROVIDER = 80
@@ -73,6 +83,20 @@ def not_picked(who: Optional[str]) -> str:
         "was not read. GAIA is working on its own, and then images leave this PC "
         "only for the model the user chose in Settings › Models › Reading images."
     )
+
+
+class RunRefusedError(RuntimeError):
+    """An agent too old to leave images unread was not given a run."""
+
+    def __init__(self, kind: str, provider: Optional[str], fixes: List[str]):
+        self.item: Dict[str, Any] = {
+            "kind": kind,
+            "files": [],
+            "more": False,
+            "provider": _shown_provider(provider),
+            "fixes": fixes,
+        }
+        super().__init__(_sentence(self.item))
 
 
 def library_rule_unheld(who: Optional[str]) -> str:
@@ -183,6 +207,7 @@ class UnreadImages:
         self._groups: Dict[Tuple[str, Optional[str]], List[str]] = {}
         self._gate: Optional[ImageGate] = None
         self._told: Optional[ToldAgent] = None
+        self._refused: Optional[Dict[str, Any]] = None
         self._tool = ""
         self._args: Dict[str, Any] = {}
 
@@ -208,6 +233,10 @@ class UnreadImages:
             names.append(name)
 
     # -- a run relayed to the agent's own program -----------------------------
+
+    def refused(self, error: RunRefusedError) -> None:
+        """The run never started, so this is all its result says."""
+        self._refused = {"text": str(error), "items": [error.item]}
 
     def agent_told(self, told: Optional[ToldAgent]) -> None:
         self._told = told
@@ -258,10 +287,14 @@ class UnreadImages:
     @property
     def notice(self) -> Optional[Dict[str, Any]]:
         """See :func:`notice_of`; None when every image was read."""
+        if self._refused is not None:
+            return self._refused
         items = self._items()
         return {"text": self._in_words(items), "items": items} if items else None
 
     def _left_out(self) -> Dict[Tuple[str, Optional[str]], List[str]]:
+        if self._refused is not None:
+            return {(i["kind"], i["provider"]): [] for i in self._refused["items"]}
         groups = {key: list(names) for key, names in list(self._groups.items())}
         if self._in_doubt():
             groups.setdefault((MAYBE, None), [])
@@ -310,9 +343,16 @@ class UnreadImages:
         notice = self.notice
         if notice is None:
             return result
-        text = self._in_words(notice["items"], shown) if shown else notice["text"]
+        text = notice["text"]
+        if shown and self._refused is None:
+            text = self._in_words(notice["items"], shown)
         silent = not result.strip() if self._person else is_silent(result)
-        said = RunText(text if silent else f"{result.rstrip()}\n\n{text}")
+        if silent:
+            said = RunText(text)
+        elif self._refused is not None and text in result:
+            said = RunText(result)
+        else:
+            said = RunText(f"{result.rstrip()}\n\n{text}")
         said.unread_images = notice
         said.answer = result
         said.unread_key = self._key()
@@ -385,6 +425,8 @@ def _sentence_to_a_person(item: Dict[str, Any]) -> str:
 def _sentence(item: Dict[str, Any]) -> str:
     """One item in words; ``unreadImages.*`` in the apps' catalogs says the same."""
     kind, who = item["kind"], item["provider"]
+    if kind in (NOT_RUN, NOT_RUN_FILES):
+        return _not_run(kind, who, item["fixes"])
     if kind == MAYBE:
         return (
             "Some images in documents may not have been read. When GAIA works on its "
@@ -412,3 +454,33 @@ def _sentence(item: Dict[str, Any]) -> str:
         f"When GAIA works on its own, it sends images to {who} only if you choose a "
         f"model from {who} in Settings › Models › Reading images."
     )
+
+
+def _not_run(kind: str, who: Optional[str], fixes: List[str]) -> str:
+    said = (
+        "This job didn't run. The GAIA agent on your PC is too old to leave images "
+        "unread, and "
+    )
+    if kind == NOT_RUN_FILES:
+        said += "some files in your library were added for a different model. "
+    elif who is None:
+        said += "a model GAIA can't confirm is on your PC would read them. "
+    else:
+        said += f"a model from {who} would read them. "
+    said += "Update GAIA on your PC in Settings › General › Updates."
+    if FIX_LOCAL in fixes and FIX_PICK in fixes:
+        said += (
+            " You can also choose an image model that runs on your PC, or the one "
+            "that reads images now, in Settings › Models › Reading images."
+        )
+    elif FIX_LOCAL in fixes:
+        said += (
+            " You can also choose an image model that runs on your PC in Settings › "
+            "Models › Reading images."
+        )
+    elif FIX_PICK in fixes:
+        said += (
+            " You can also choose the model that reads images now in Settings › "
+            "Models › Reading images."
+        )
+    return said

@@ -14,6 +14,8 @@ import { useT } from '@/i18n/useT';
 import { Badge, Card, IconButton, Row, Sheet, Stack, Text } from '@/ui';
 import { Info } from '@/ui/icons';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
+import { useLargeText } from '@/ui/theme/a11y';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { answerTotal, floorMark, modelCost, modelSaved, percent, perMillion, showsMoney, tokenTotals } from './usageView';
 
@@ -47,8 +49,10 @@ export function Panel({ title, tip, legend, children, testID }: { title: string;
 
 function Tile({ label, value, sub, success, testID }: { label: string; value: string; sub?: string; success?: boolean; testID: string }) {
     const card = useSurfaceStyle({ tone: 'card', radius: 'lg', padding: 'md', border: true });
+    // Stacked, a tile is as tall as its words.
+    const largeText = useLargeText();
     return (
-        <View style={[{ flex: 1 }, card]} testID={testID}>
+        <View style={[largeText ? null : { flex: 1 }, card]} testID={testID}>
             <Stack gap="xs">
                 <Text role="caption" tone="muted">{label}</Text>
                 <Text role="title" weight="semibold" tone={success ? 'success' : undefined} dir="ltr" numberOfLines={1}>{value}</Text>
@@ -58,7 +62,7 @@ function Tile({ label, value, sub, success, testID }: { label: string; value: st
     );
 }
 
-/** Answers, Tokens, Cloud spend and what running local saved, two by two. */
+/** Answers, Tokens, Cloud spend and what running local saved, two by two; one column at large text. */
 export function KpiTiles({ report, card }: { report: UsageReport; card: RateCard | null }) {
     const t = useT();
     const { local, cloud } = report.totals;
@@ -69,7 +73,7 @@ export function KpiTiles({ report, card }: { report: UsageReport; card: RateCard
     const localTokens = local.tokens_in + local.tokens_out;
     return (
         <Stack gap="md">
-            <Row gap="md" align="stretch">
+            <Row gap="md" align="stretch" stack>
                 <Tile
                     testID="usage-kpi-answers"
                     label={t('usage.kpi.answers')}
@@ -83,13 +87,13 @@ export function KpiTiles({ report, card }: { report: UsageReport; card: RateCard
                     sub={t('usage.kpi.tokensSub', { read: ltr(formatTokens(local.tokens_in + cloud.tokens_in)), written: ltr(formatTokens(local.tokens_out + cloud.tokens_out)) })}
                 />
             </Row>
-            <Row gap="md" align="stretch">
+            <Row gap="md" align="stretch" stack>
                 {money ? (
                     <Tile
                         testID="usage-kpi-cloud"
                         label={t('usage.kpi.cloud')}
                         value={`${floorMark(cloud.unpriced > 0)}${formatUsd(cloud.usd)}`}
-                        sub={[t.plural('usage.kpi.cloudSub', cloud.answers), cloud.unpriced > 0 ? t.plural('usage.kpi.cloudUnpriced', cloud.unpriced) : null].filter(Boolean).join(' · ')}
+                        sub={joinLines([t.plural('usage.kpi.cloudSub', cloud.answers), cloud.unpriced > 0 ? t.plural('usage.kpi.cloudUnpriced', cloud.unpriced) : null].filter((x): x is string => !!x), ' · ')}
                     />
                 ) : null}
                 {saved && card ? (

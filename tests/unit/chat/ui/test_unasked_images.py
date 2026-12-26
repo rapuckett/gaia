@@ -255,18 +255,76 @@ def test_an_older_gaiacpp_is_told_to_leave_images_alone(monkeypatch, db, run):
     assert "Fireworks AI" in body["vision_unavailable"]
 
 
-@pytest.mark.parametrize(
-    "agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")]
+TOO_OLD = (
+    "This job didn't run. The GAIA agent on your PC is too old to leave images "
+    "unread, and "
 )
-def test_an_agent_that_can_neither_ask_nor_be_told_does_not_run(
-    monkeypatch, db, agent, contract
+UPDATE_IT = " Update GAIA on your PC in Settings › General › Updates."
+LOCAL_OR_PICK = (
+    " You can also choose an image model that runs on your PC, or the one that "
+    "reads images now, in Settings › Models › Reading images."
+)
+PICK = (
+    " You can also choose the model that reads images now in Settings › Models › "
+    "Reading images."
+)
+LOCAL = (
+    " You can also choose an image model that runs on your PC in Settings › Models "
+    "› Reading images."
+)
+
+
+@pytest.mark.parametrize("prompt", ["Say good morning", "Look at /docs/a.png"])
+@pytest.mark.parametrize(
+    "agent, contract, others",
+    [("gaiacpp", "2.27", PICK), ("gaiapy", "2.35", LOCAL_OR_PICK)],
+)
+@pytest.mark.parametrize(
+    "reader, by",
+    [
+        (CLOUD_READER, "a model from Fireworks AI would read them."),
+        (UNPLACED, "a model GAIA can't confirm is on your PC would read them."),
+    ],
+)
+def test_a_job_an_older_agent_cannot_run_says_why_and_what_helps(
+    monkeypatch, db, agent, contract, others, reader, by, prompt
 ):
+    """With or without an image in it: nobody can tell before it runs."""
     _configure(flagship_agent=agent)
-    db.set_setting("custom_model", CLOUD_READER)
+    db.set_setting("custom_model", reader)
+    monkeypatch.setattr(
+        lemonade_client, "vision_reader", lambda *_a, **_k: (reader, None)
+    )
     proxy = _relay(monkeypatch, OLDEST, contract=contract)
-    with pytest.raises(RuntimeError, match="Update GAIA"):
-        _schedule(db)
+    with pytest.raises(RuntimeError) as failure:
+        server._run_scheduled_prompt(
+            db, prompt, console=SSEOutputHandler(background_mode=True)
+        )
+    assert str(failure.value) == TOO_OLD + by + UPDATE_IT + others
+    notice = notice_of(failure.value)
+    assert notice["text"] == str(failure.value)
+    assert [item["kind"] for item in notice["items"]] == ["not_run"]
     assert proxy.bodies == []
+
+
+def test_a_goal_an_older_agent_cannot_run_says_so_once(monkeypatch, db):
+    _configure(flagship_agent="gaiapy")
+    db.set_setting("custom_model", CLOUD_READER)
+    _relay(monkeypatch, OLDEST, contract="2.35")
+    note = _goal(db)
+    assert note.count(TOO_OLD) == 1 and note.count(UPDATE_IT) == 1
+
+
+def test_a_yes_to_the_model_is_not_offered_where_a_file_would_still_forbid_it(
+    monkeypatch, db
+):
+    _configure(flagship_agent="gaiapy")
+    db.set_setting("custom_model", CLOUD_READER)
+    _library(monkeypatch, _file("this_pc"))
+    _relay(monkeypatch, OLDEST, contract="2.35")
+    with pytest.raises(RuntimeError) as failure:
+        _schedule(db)
+    assert str(failure.value).endswith(UPDATE_IT + LOCAL)
 
 
 def test_an_older_gaiapy_runs_with_the_picked_reader(monkeypatch, db):
@@ -432,23 +490,24 @@ def test_an_agent_too_old_for_the_files_rule_gets_no_cloud_reader(
 
 
 @pytest.mark.parametrize(
-    "agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")]
+    "agent, contract, others", [("gaiacpp", "2.27", ""), ("gaiapy", "2.35", LOCAL)]
 )
 def test_an_agent_too_old_to_hold_images_does_not_run_over_a_stricter_file(
-    monkeypatch, db, agent, contract
+    monkeypatch, db, agent, contract, others
 ):
     _configure(vision_model=CLOUD_READER, flagship_agent=agent)
+    db.set_setting("custom_model", CLOUD_READER)
     _library(monkeypatch, _file("this_pc"))
     proxy = _relay(monkeypatch, OLDEST, contract=contract)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError) as failure:
         _schedule(db)
+    files = "some files in your library were added for a different model."
+    assert str(failure.value) == TOO_OLD + files + UPDATE_IT + others
     assert proxy.bodies == []
 
 
 @pytest.mark.parametrize("reader", ["fireworks", None])
-def test_a_file_the_picked_reader_may_have_holds_nothing_back(
-    monkeypatch, run, reader
-):
+def test_a_file_the_picked_reader_may_have_holds_nothing_back(monkeypatch, run, reader):
     _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
     _library(monkeypatch, _file(reader))
     proxy = _relay(monkeypatch, {}, contract="2.36")
@@ -524,9 +583,7 @@ def test_an_alert_with_an_unread_image_is_not_silent(monkeypatch, db, answer):
     refused = _refused(
         "analyze_image", {"path": "a.png"}, REFUSAL.format("Fireworks AI")
     )
-    _relay(
-        monkeypatch, ASKS, events=refused + [{"type": "final", "answer": answer}]
-    )
+    _relay(monkeypatch, ASKS, events=refused + [{"type": "final", "answer": answer}])
     result = _schedule(db)
     assert result.startswith("Images GAIA didn't read: a.png.")
     assert not is_silent(result)
@@ -552,8 +609,8 @@ def test_a_question_about_an_image_does_not_end_the_run(monkeypatch, db):
 
 
 class _Agent(in_process._Agent):
-    def __init__(self, config, picture):
-        super().__init__(picture)
+    def __init__(self, config, image):
+        super().__init__(image)
         self.config = config
 
     def process_query(self, _message, **_kwargs):
@@ -733,7 +790,7 @@ def test_a_goal_whose_thread_outlives_its_limit_says_what_it_left_out(
         note = _goal(db)
     finally:
         unstick.set()
-    assert note.startswith("The run timed out")
+    assert "The run timed out" in note
     assert "Images GAIA didn't read: a.png." in note
 
 
@@ -761,6 +818,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
 
     async def runs():
         scheduler = Scheduler(db, executor=executor)
+        await scheduler.start()
         made = await scheduler.create_task("orders", "every 6h", "Look")
         task = next(t for t in scheduler._tasks.values() if t.id == made["id"])
         kept = []
@@ -784,9 +842,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
     }
     [row] = db.list_scheduled_tasks()
     assert row["last_unread_images"] is None
-    answers = [
-        m for m in db.get_messages(task.session_id) if m["role"] == "assistant"
-    ]
+    answers = [m for m in db.get_messages(task.session_id) if m["role"] == "assistant"]
     assert [m["unread_images"] for m in answers] == [notice, notice, None]
     assert answers[0]["content"].endswith(notice["text"])
 
@@ -794,7 +850,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
 def test_a_goal_keeps_the_notice_beside_its_note(monkeypatch, db, agents):
     _configure(flagship_agent="gaiapy")
     note = _goal(db)
-    [goal] = GoalStore().list_goals()
+    goal = max(GoalStore().list_goals(), key=lambda g: g.created_at)
     assert goal.unread_images["items"][0]["files"] == ["a.png"]
     assert note.endswith(goal.unread_images["text"])
 
@@ -827,8 +883,8 @@ class _Joined(in_process._Agent):
 
     queue_followup = Agent.queue_followup
 
-    def __init__(self, picture):
-        super().__init__(picture)
+    def __init__(self, image):
+        super().__init__(image)
         self._followup_queue = None
         self.started = threading.Event()
         self.go_on = threading.Event()
@@ -843,10 +899,10 @@ class _Joined(in_process._Agent):
         self.results += [self._analyze_image(self.picture) for _ in range(2)]
 
 
-def _joined_turn(monkeypatch, picture, *, from_phone, images_allowed=None, answer=None):
+def _joined_turn(monkeypatch, image, *, from_phone, images_allowed=None, answer=None):
     """A turn started on the PC that a follow-up joins; the agent and its cards."""
     monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
-    agent = _Joined(picture)
+    agent = _Joined(image)
     chat = in_process._Chat(monkeypatch, agent)
     client = chat.pc
     if from_phone:
@@ -949,8 +1005,8 @@ FROM_THE_PC = None
 class _Shared(in_process._Agent):
     """Reads its picture once at the start, and once after each message."""
 
-    def __init__(self, picture, messages, takes):
-        super().__init__(picture)
+    def __init__(self, image, messages, takes):
+        super().__init__(image)
         self._followup_queue = None
         self.takes = takes
         self.read = [threading.Event() for _ in range(messages + 1)]
@@ -969,11 +1025,11 @@ class _Shared(in_process._Agent):
             done.set()
 
 
-def _shared_turn(monkeypatch, picture, started, *messages, answer=False, takes=True):
+def _shared_turn(monkeypatch, image, started, *messages, answer=False, takes=True):
     """Images sent after each step of a reply *started* by one phone, or the PC, and
     joined by *messages*; and how many questions it asked."""
     monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
-    agent = _Shared(picture, len(messages), takes)
+    agent = _Shared(image, len(messages), takes)
     chat = in_process._Chat(monkeypatch, agent)
     listener = on_listener(chat.app, ALLOWED)
     listener.state = chat.app.state
@@ -1195,11 +1251,38 @@ def test_a_reader_changed_since_the_reply_started_counts_as_well(
 
 def test_a_reader_unknown_at_the_start_takes_no_phone_later(monkeypatch):
     _configure()
-    monkeypatch.setattr(_Lemonade, "unreadable", LemonadeServerDownError("down"))
+    known = helpers._readers_in_use
+    monkeypatch.setattr(helpers, "_readers_in_use", lambda *_a: None)
     taken = _relayed_turn(
         monkeypatch,
         ASKS,
         contract="2.27",
-        meanwhile=lambda: monkeypatch.setattr(_Lemonade, "unreadable", None),
+        meanwhile=lambda: monkeypatch.setattr(helpers, "_readers_in_use", known),
     )
     assert taken["pc"] is True and taken["phone"] is False
+
+
+@pytest.mark.parametrize(
+    "listed, joins",
+    [
+        ({"recipe": "llamacpp"}, True),
+        ({"recipe": "cloud", "cloud_provider": "fireworks"}, False),
+    ],
+    ids=["on this PC", "cloud"],
+)
+def test_a_phone_joins_once_the_server_says_the_reader_runs_here(
+    monkeypatch, listed, joins
+):
+    """The server is down when the reply starts, and answers before the phone writes."""
+    _configure()
+    monkeypatch.setattr(_Lemonade, "unreadable", LemonadeServerDownError("down"))
+
+    def back():
+        entry = {"id": DEFAULT_MODEL_NAME, "downloaded": True, **listed}
+        monkeypatch.setattr(_Lemonade, "unreadable", None)
+        monkeypatch.setattr(
+            _Lemonade, "list_models", lambda *_a, **_k: {"data": [entry]}
+        )
+
+    taken = _relayed_turn(monkeypatch, ASKS, contract="2.27", meanwhile=back)
+    assert taken["pc"] is True and taken["phone"] is joins

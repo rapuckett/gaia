@@ -75,7 +75,7 @@ const writes = (calls: RecordedCall[]) => calls.filter((c) => c.method !== 'GET'
 describeNative('Memory maintenance and goal suggestions against the real client', () => {
     it.each(MAINTENANCE)('MEM-04: the %s item sends one bodyless POST to %s and shows its result notice', async (action, path, notice) => {
         const { calls, queryClient, wrapper } = mount();
-        await render(<MemoryScreen onBack={() => undefined} initialTab="advanced" />, { wrapper });
+        await render(<MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} initialTab="advanced" />, { wrapper });
         await fireEvent.press(await screen.findByTestId('memory-maintenance'));
         expect(writes(calls)).toEqual([]);
         await fireEvent.press(await screen.findByTestId(`memory-action-${action}`));
@@ -87,7 +87,7 @@ describeNative('Memory maintenance and goal suggestions against the real client'
 
     it('a second maintenance action while one runs says so and sends nothing', async () => {
         const { calls, queryClient, wrapper } = mount(true);
-        await render(<MemoryScreen onBack={() => undefined} initialTab="advanced" />, { wrapper });
+        await render(<MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} initialTab="advanced" />, { wrapper });
         await fireEvent.press(await screen.findByTestId('memory-maintenance'));
         await fireEvent.press(await screen.findByTestId('memory-action-consolidate'));
         await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -100,7 +100,7 @@ describeNative('Memory maintenance and goal suggestions against the real client'
 
     it('MEM-21: Accept sends PUT /api/goals/{id}/approve with no body, and the suggestion leaves the list', async () => {
         const { calls, queryClient, wrapper } = mount();
-        await render(<MemoryScreen onBack={() => undefined} initialTab="goals" />, { wrapper });
+        await render(<MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} initialTab="goals" />, { wrapper });
         expect(await screen.findByText('GAIA suggested a goal. Review it before it runs.')).toBeTruthy();
         expect(writes(calls)).toEqual([]);
         await fireEvent.press(screen.getByTestId('goals-accept-g1'));
@@ -112,7 +112,7 @@ describeNative('Memory maintenance and goal suggestions against the real client'
 
     it('MEM-21: Reject sends PUT /api/goals/{id}/reject with no body, and the suggestion leaves the list', async () => {
         const { calls, queryClient, wrapper } = mount();
-        await render(<MemoryScreen onBack={() => undefined} initialTab="goals" />, { wrapper });
+        await render(<MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} initialTab="goals" />, { wrapper });
         await screen.findByTestId('goals-suggested');
         await fireEvent.press(screen.getByTestId('goals-reject-g1'));
         await waitFor(() => expect(writes(calls)).toHaveLength(1));

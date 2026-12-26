@@ -52,10 +52,13 @@ afterEach(() => {
 
 const settle = () =>
     act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+        jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
     });
 
 describeNative('the notification center approval', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
     it('ignores a tap on Deny until the row has been still for the arm wait', async () => {
         const client = createFakeClient({});
         await mount('permission-pending', client);

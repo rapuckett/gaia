@@ -11,6 +11,8 @@ import { displayModelName, syncModelAfterSettingChange, useLocalModelNames, useM
 import { formatGb, gpuNames } from '../../utils/modelLabels';
 import { useT, type Translate } from '../../i18n/useT';
 import { isolate, type MessageKey } from '../../i18n/registry';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { SaveAllLogs } from '../LogsDialog';
 import { useLogsStore } from '../../stores/logsStore';
 import type { SystemStatus } from '../../types';
@@ -299,13 +301,13 @@ export function AdvancedSettings() {
 
             <SettingsDisclosure title={t('settings.advanced.customTitle')} hint={savedCustomModel ? isolate(savedCustomModel, 'ltr') : t('settings.advanced.customHint')} targetId="custom-model">
                 <p className="model-override-desc">{t('settings.advanced.customDesc')}</p>
-                <div className="model-input-row">
+                <div className="model-input-row is-wrapping">
                     <input
                         type="text"
                         className={`model-input${savedCustomModel ? ' has-override' : ''}`}
                         placeholder={t.bare('settings.advanced.customPlaceholder')}
                         value={customModel}
-                        dir={customModel ? 'ltr' : undefined}
+                        dir="ltr"
                         onChange={(e) => { setCustomModel(e.target.value); setSaveError(null); setSaveNote(null); setJustSaved(false); }}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !savingModel && customModelDirty && settingsLoaded) {
@@ -336,7 +338,7 @@ export function AdvancedSettings() {
                         </button>
                     </div>
                 </div>
-                <p className="model-status-hint">{t('settings.advanced.customIds')}</p>
+                <p className="model-status-hint"><IdRuns text={t('settings.advanced.customIds', { lemonadeId: markLtr('Qwen3-4B-Instruct-2507-GGUF'), hfId: markLtr('unsloth/Qwen3-4B-GGUF') })} /></p>
                 {saveError && <SaveError message={saveError} />}
                 {saveNote && (
                     <div className="model-warning" role="status">

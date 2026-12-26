@@ -10,6 +10,7 @@ import type { DocumentListResponse } from '@/api/client.types';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { translator } from '@/i18n/useT';
 import { Text, ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
 
@@ -21,7 +22,9 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 const wrap = ({ children }: { children: ReactNode }) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+            <SheetHost>{children}</SheetHost>
+        </ThemeProvider>
     </SafeAreaProvider>
 );
 
@@ -80,16 +83,18 @@ const renderComplete = () =>
 describeNative('DocumentRow name and actions', () => {
     afterEach(() => jest.restoreAllMocks());
 
-    it('caps the name at two lines and ellipsizes in the middle so the extension stays', async () => {
+    it('keeps the name on one line, cut in the middle, and opens it whole on a tap', async () => {
         await renderComplete();
         const name = screen.getByText(/\.txt/) as unknown as { props: { numberOfLines?: number; ellipsizeMode?: string } };
-        expect(name.props.numberOfLines).toBe(2);
+        expect(name.props.numberOfLines).toBe(1);
         expect(name.props.ellipsizeMode).toBe('middle');
+        await fireEvent.press(screen.getByTestId('doc-row-main'));
+        expect(screen.getByRole('header', { name: /d4-demo-trip-planning-notes-final\.txt/ })).toBeTruthy();
     });
 
     it('at normal size the actions sit beside the name', async () => {
         await renderComplete();
-        expect(within(screen.getByTestId('doc-row-main')).queryByTestId('doc-actions')).not.toBeNull();
+        expect(within(screen.getByTestId('list-row-trailing')).queryByTestId('doc-actions')).not.toBeNull();
     });
 
     it('at large text the actions move to their own row after the name', async () => {
@@ -99,6 +104,24 @@ describeNative('DocumentRow name and actions', () => {
         expect(screen.getByTestId('doc-actions')).toBeTruthy();
         const name = screen.getByText(/\.txt/) as unknown as { props: { numberOfLines?: number } };
         expect(name.props.numberOfLines).toBe(2);
+    });
+
+    // A tap beside an icon must do nothing, never open the sheet: the row's target and the icons' don't meet.
+    it.each([1, AX_FONT_SCALE])('keeps the icons’ targets apart from the row’s at text scale %s', async (scale) => {
+        atFontScale(scale);
+        const onRemove = jest.fn();
+        const onPreview = jest.fn();
+        await render(<DocumentRow document={complete} now={Date.now()} retrying={false} onPreview={onPreview} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={onRemove} />, { wrapper: wrap });
+        const row = screen.getByTestId('doc-row-main');
+        expect(row.props.hitSlop).toBeUndefined();
+        expect(within(row).queryByTestId('doc-actions')).toBeNull();
+        const icons = within(screen.getByTestId('doc-actions')).getAllByRole('button');
+        expect(icons).toHaveLength(2);
+        for (const icon of icons) await fireEvent.press(icon);
+        expect(onPreview).toHaveBeenCalledTimes(1);
+        expect(onRemove).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('header', { name: /d4-demo/ })).toBeNull();
+        if (scale > 1) expect(StyleSheet.flatten(screen.getByTestId('doc-actions-below').props.style).paddingVertical).toBeGreaterThanOrEqual(12);
     });
 });
 

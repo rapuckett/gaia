@@ -20,33 +20,53 @@ const notice = (text: string, ...items: UnreadImagesItem[]): UnreadImages => ({ 
 const NAMED = "Images GAIA didn't read: chart.png, scan.v2.pdf.";
 const PROVIDER_TEXT = `${NAMED} When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in ${SETTING}.`;
 const TO_PROVIDER = notice(PROVIDER_TEXT, item());
-const TO_AMD = notice(PROVIDER_TEXT.replaceAll('Fireworks AI', 'the AMD LLM Gateway'), item({ provider: 'the AMD LLM Gateway' }));
+const TO_AMD = notice(PROVIDER_TEXT.replace(/Fireworks AI/g, 'the AMD LLM Gateway'), item({ provider: 'the AMD LLM Gateway' }));
 const UNPLACED = notice(`${NAMED} When GAIA works on its own, it sends images to a model it can't place only if you choose that model in ${SETTING}.`, item({ provider: null }));
 const FILE_RULE = notice(`${NAMED} They were added for a different model. To have the model you use now read them, open Documents and read them again.`, item({ kind: 'file_rule', provider: null }));
 const UPDATE = notice(`${NAMED} The GAIA agent on your PC is too old to read them when GAIA works on its own. Update GAIA on your PC in ${UPDATES}.`, item({ kind: 'update', provider: null }));
 const MAYBE = notice(`Some images in documents may not have been read. When GAIA works on its own, it sends images only to a model on your PC or to the one you chose in ${SETTING}.`, item({ kind: 'maybe', files: [], provider: null }));
 const ALL = [TO_PROVIDER, TO_AMD, UNPLACED, FILE_RULE, UPDATE, MAYBE];
+const TOO_OLD = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and ";
+const notRun = (text: string, fixes: string[], over: Partial<UnreadImagesItem> = {}) => notice(TOO_OLD + text, item({ kind: 'not_run', files: [], fixes: ['update', ...fixes], ...over }));
+const NOT_RUN = [
+    notRun(`a model from Fireworks AI would read them. Update GAIA on your PC in ${UPDATES}. You can also choose an image model that runs on your PC, or the one that reads images now, in ${SETTING}.`, ['local_model', 'pick_model']),
+    notRun(`a model GAIA can't confirm is on your PC would read them. Update GAIA on your PC in ${UPDATES}. You can also choose the model that reads images now in ${SETTING}.`, ['pick_model'], { provider: null }),
+    notRun(`some files in your library were added for a different model. Update GAIA on your PC in ${UPDATES}. You can also choose an image model that runs on your PC in ${SETTING}.`, ['local_model'], { kind: 'not_run_files' }),
+    notRun(`some files in your library were added for a different model. Update GAIA on your PC in ${UPDATES}.`, [], { kind: 'not_run_files' }),
+];
 const LOCALES = ['de', 'es-419', 'pt-BR', 'ar'];
 
 const said = (code: string, of: UnreadImages) => stripIsolates(localizeUnreadImages(translator(code), of.text, of));
+/** The app's own language, without the English that Arabic adds in brackets. */
+const own = (text: string) => stripIsolates(text).replace(/ \(.*\)$/s, '');
 
 describe('images a run left out', () => {
     it("is worded as the backend's own sentences in English", () => {
-        const python = readFileSync(resolve(__dirname, '../../../../../ui/unread_images.py'), 'utf8').replace(/"\s+f?"/g, '').replaceAll('{who}', '{provider}');
+        const python = readFileSync(resolve(__dirname, '../../../../../ui/unread_images.py'), 'utf8').replace(/"\s+f?"/g, '').replace(/\{who\}/g, '{provider}');
         const told = (key: keyof typeof en.messages) => en.messages[key].replace('{path}', key === 'unreadImages.update' ? UPDATES : SETTING).replace("Images GAIA didn't read: {names}. ", '');
         for (const key of ['unreadImages.toProvider', 'unreadImages.unplaced', 'unreadImages.fileRule', 'unreadImages.update', 'unreadImages.maybe'] as const) expect(python).toContain(told(key));
-        for (const of of ALL) expect(said('en', of)).toBe(of.text);
+        for (const key of ['unreadImages.notRunProvider', 'unreadImages.notRunUnplaced', 'unreadImages.notRunFiles', 'unreadImages.fixLocal', 'unreadImages.fixPick', 'unreadImages.fixLocalOrPick'] as const) expect(python).toContain(told(key).replace(TOO_OLD, ''));
+        for (const of of [...ALL, ...NOT_RUN]) expect(said('en', of)).toBe(of.text);
     });
 
     it.each(LOCALES)('is said in %s, naming the images, the provider and the way to the setting', (code) => {
         const t = translator(code);
         const path = (group: MessageKey, page: MessageKey) => (['settings.title', group, page] as const).map((key) => t.bare(key).replace(/\u00AD/g, '')).join(' › ');
-        for (const of of ALL) expect(said(code, of)).not.toMatch(/GAIA didn't|Reading images|works on its own/);
+        for (const of of ALL) expect(own(said(code, of))).not.toMatch(/GAIA didn't|Reading images|works on its own/);
         for (const of of [TO_PROVIDER, UNPLACED, FILE_RULE, UPDATE]) expect(said(code, of)).toContain('chart.png, scan.v2.pdf');
         for (const of of [TO_PROVIDER, UNPLACED, MAYBE]) expect(said(code, of)).toContain(path('settings.group.models', 'setup.job.vision'));
         expect(said(code, UPDATE)).toContain(path('settings.section.general', 'update.settings.title'));
-        expect(said(code, TO_PROVIDER).match(/Fireworks AI/g)).toHaveLength(2);
-        expect(said(code, TO_AMD)).not.toContain('the AMD');
+        expect(own(said(code, TO_PROVIDER)).match(/Fireworks AI/g)).toHaveLength(2);
+        expect(own(said(code, TO_AMD))).not.toContain('the AMD');
+    });
+
+    it.each(LOCALES)('says in %s why a run never started, as its error', (code) => {
+        const t = translator(code);
+        for (const of of NOT_RUN) {
+            const split = splitUnreadImages(t, `Error: ${of.text}`, of)!;
+            expect(split).toEqual({ body: `Error: ${localizeUnreadImages(t, of.text, of)}`, note: '', setting: false, documents: false });
+            expect(own(split.body)).not.toMatch(/didn't run|would read|too old|You can/);
+        }
     });
 
     it('says there were more images than it names', () => {
@@ -84,7 +104,7 @@ describe('images a run left out', () => {
     });
 
     it("leaves a model's copy of the notice in the answer above the real one", () => {
-        const forged = PROVIDER_TEXT.replaceAll('Fireworks AI', 'Evil AI');
+        const forged = PROVIDER_TEXT.replace(/Fireworks AI/g, 'Evil AI');
         const split = splitUnreadImages(translator('en'), `${forged}\n\n${UNPLACED.text}`, UNPLACED)!;
         expect(split.body).toBe(forged);
         expect(stripIsolates(split.note)).toBe(UNPLACED.text);

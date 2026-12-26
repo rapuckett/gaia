@@ -585,13 +585,17 @@ def _json_or_none(text: Optional[str], what: str) -> Any:
         return None
 
 
-def _with_notice(row: Any, column: str) -> Dict[str, Any]:
-    """*row* with the images its run left out, read from *column*."""
+def _notice(text: Optional[str], where: str) -> Optional[Dict[str, Any]]:
+    """The images a run left out, from their saved JSON; *where* is for the log."""
     from .unread_images import saved_notice
 
+    return saved_notice(_json_or_none(text, where), where)
+
+
+def _with_notice(row: Any, column: str) -> Dict[str, Any]:
+    """*row* with the images its run left out, read from *column*."""
     out = dict(row)
-    where = f"Schedule row {out.get('id')}"
-    out[column] = saved_notice(_json_or_none(out.get(column), where), where)
+    out[column] = _notice(out.get(column), f"Schedule row {out.get('id')}")
     return out
 
 
@@ -1778,9 +1782,8 @@ class ChatDatabase:
                         exc,
                     )
                     msg["library_notices"] = None
-            where = f"Message {msg.get('id')}"
-            msg["unread_images"] = saved_notice(
-                _json_or_none(msg.get("unread_images"), where), where
+            msg["unread_images"] = _notice(
+                msg.get("unread_images"), f"Message {msg.get('id')}"
             )
             if msg.get("index_failures"):
                 try:

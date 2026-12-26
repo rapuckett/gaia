@@ -14,7 +14,7 @@ jest.mock('expo-router', () => ({
 
 describeLoadStates({
     name: 'SchedulesScreen',
-    screen: () => <SchedulesScreen onOpenChat={() => undefined} onOpenAutomations={() => undefined} />,
+    screen: () => <SchedulesScreen onOpenUnreadImages={() => undefined} onOpenChat={() => undefined} onOpenAutomations={() => undefined} />,
     emptyData: { schedules: [] },
     emptyText: 'No scheduled tasks yet',
     wrap: (children) => <SheetScope>{children}</SheetScope>,

@@ -31,6 +31,7 @@ import { DeleteChats } from './DeleteChats';
 import { PrivacyRetention } from './PrivacyRetention';
 import { PrivacyUndo } from './PrivacyUndo';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 type PolicyNotices = NonNullable<Settings['policy_notices']>;
 
@@ -51,7 +52,7 @@ export function policyText(t: Translate, notices: PolicyNotices, on: boolean, na
         if (notice.code === 'saved_models_not_checked') return [t.compose((say) => say('mobileApp.settings.privacy.savedModelsNotChecked', { path: `${say(groupOfSection('model').label)} › ${say('settings.section.model')}` }))];
         return [t('settings.privacy.policyNoticeUnknown')];
     });
-    const text = [t('settings.privacy.localOnlyIsOn'), ...sentences].join(' ');
+    const text = joinLines([t('settings.privacy.localOnlyIsOn'), ...sentences], ' ');
     return { text, details };
 }
 

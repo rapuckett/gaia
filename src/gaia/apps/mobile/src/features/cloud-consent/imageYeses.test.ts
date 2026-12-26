@@ -28,6 +28,7 @@ function phone(active: object, chat: object = { inference_remote: false }) {
     const { fetch, calls } = createRecordingFetch(({ method, url }) => {
         if (method === 'GET' && /\/api\/sessions\/\w+$/.test(url)) return jsonResponse({ id: 'c', title: 'Costs', effective_model: 'm', ...chat });
         if (method === 'GET' && url.includes('/active')) return active instanceof Error ? jsonResponse({ detail: 'busy' }, 500) : jsonResponse({ ...LOCAL, ...active });
+        if (url.endsWith('/api/chat/followup')) return jsonResponse({ delivered: true });
         return streamResponse(['data: {"type":"done"}\n\n']);
     });
     const client = withCloudConsent(createHttpClient({ baseUrl: 'https://pc', fetch }), 'pc-1');

@@ -41,6 +41,18 @@ function mount(onAsk: (prompt: string) => boolean, scene: 'folder' | 'askPartial
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
+describeNative('FileBrowserScreen names at large text', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shows a folder’s name whole, and a file’s on two lines', async () => {
+        atFontScale(3.1);
+        await mount(() => true);
+        const folder = await screen.findByText(/^.?Reports.?$/);
+        expect(folder.props.numberOfLines).toBeUndefined();
+        expect((await screen.findByText(/^.?q3-board\.pdf.?$/)).props.numberOfLines).toBe(2);
+    });
+});
+
 describeNative('FileBrowserScreen selection bar', () => {
     it('stays disabled until a file is picked, then asks GAIA with the localized prompt naming the file', async () => {
         const onAsk = jest.fn(() => true);

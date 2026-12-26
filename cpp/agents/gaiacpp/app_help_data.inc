@@ -3337,14 +3337,14 @@ constexpr SectionEntry kSections[] = {
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
      "- Scheduled runs use the GAIA agent and the model you picked; with a local model nothing leaves your machine.\n"
          "- Nobody is there to approve a tool call during a scheduled run, so a run that reaches a step needing approval (a shell command, a file write) stops there and fails, naming the step. Do that work in a chat, where you can approve it.\n"
-         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and an amber notice under its answer names the images GAIA didn't read, with a link to that setting. A file in your document library that you added for another model keeps to that model here too, and the notice links to **Documents**, where you can have it read again. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent that can't leave an image out fails the run instead and asks you to update GAIA or choose an image model on your PC.\n"
-         "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.\n"
-         "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.",
+         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and an amber notice under its answer names the images GAIA didn't read, with a link to that setting. A file in your document library that you added for another model keeps to that model here too, and the notice links to **Documents**, where you can have it read again. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent can't leave an image out. When its images would go to such a model, the job doesn't run, and its record says why and what helps: updating GAIA, or a different choice under **Reading images** where that is enough.\n"
+         "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.",
      "",
      "settings.agent"},
     {"agent_ui",
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
-     "- One run executes at a time; overlapping schedules queue.\n"
+     "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.\n"
+         "- One run executes at a time; overlapping schedules queue.\n"
          "- Per-run timeout defaults to 300 s; override with `GAIA_SCHEDULE_TIMEOUT`.",
      "",
      ""},
@@ -4165,7 +4165,7 @@ constexpr SectionEntry kSections[] = {
      "settings.messaging"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Settings \342\200\272 Phones and tablets",
-     "Use the GAIA phone app with this PC. The tab shows only on the PC, never to a phone or over mobile access. While **Use the GAIA app on phones and tablets** is off, it shows only that switch; turning it on shows the rest, with nothing able to connect yet. Turning it off asks first when phones are paired, and they stay paired for when it's back on. While **Allow paired devices to connect** is off, the Tailscale switch is dimmed and a line under it says to turn that switch on first; **Pair a phone or tablet** still works, turns that switch on for you and says so. See the Phone App guide.",
+     "Use the GAIA phone app with this PC. The tab shows only on the PC, never to a phone or over mobile access. While **Use the GAIA app on phones and tablets** is off, it shows only that switch; turning it on shows the rest, with nothing able to connect yet. Turning it off asks first when phones are paired, and they stay paired for when it's back on. While **Allow paired devices to connect** is off, the Tailscale switch is dimmed and a line under it says to turn that switch on first; **Pair a phone or tablet** still works, turns that switch on for you and says so. If Tailscale stops on this PC while its switch is on, or isn't running when GAIA starts, the switch stays on and says it is waiting for Tailscale; devices connect through Tailscale again once it starts, and turning the switch off stops it for good. See the Phone App guide.",
      "settings.devices",
      "settings.devices"},
     {"agent_ui",

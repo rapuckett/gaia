@@ -16,6 +16,7 @@ import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, us
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
 import { Button, Card, ChoiceList, Notice, Spinner, Stack, Row, Switch, Text, TextField, type ChoiceOption, FirstLine, Presence } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -275,7 +276,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                             onValueChange={setLocalPick}
                             disabled={busy || ctx.locked}
                             label={t('setup.key.localSearch')}
-                            description={[localSize != null ? isolate(formatSize(localSize), 'ltr') : null, t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')].filter(Boolean).join(' · ')}
+                            description={joinLines([localSize != null ? isolate(formatSize(localSize), 'ltr') : null, t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')].filter((x): x is string => !!x), ' · ')}
                             testID="key-local-search"
                         />
                     ) : null}

@@ -52,10 +52,12 @@ async function mount(scene = 'permission-pending', streaming = true, answer: () 
     return calls;
 }
 
-const armed = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
 const confirms = (calls: RecordedCall[]) => calls.filter((c) => c.url.endsWith('/api/chat/confirm-tool'));
 
+beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
+    jest.useRealTimers();
     onOpenChat.mockClear();
     useNotificationStore.setState({ items: [], filter: null });
     useChatStreamStore.setState({ turns: {} } as never);
