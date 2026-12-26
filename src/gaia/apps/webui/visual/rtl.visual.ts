@@ -12227,6 +12227,7 @@ for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'redu
         console.log(`ARM ${locale} ${motion}: ${Math.round(seen.armed[0] - seen.shown)} ms, restarts ${seen.disarmed}`);
         expect(seen.disarmed, 'the wait restarted after the card appeared').toBe(0);
         expect(seen.armed[0] - seen.shown, 'ms from the card appearing to its buttons arming').toBeLessThan(ARM_BUDGET_MS);
+        expect(seen.armed[0] - seen.shown).toBeGreaterThan(300);
     });
 }
 
