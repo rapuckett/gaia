@@ -2662,6 +2662,15 @@ class ChatDatabase:
                 docs.append(self._enrich_document(dict(row)))
             return docs
 
+    def list_library_files(self) -> List[Dict[str, Any]]:
+        """Where each document's file is and who may read its images, newest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, filepath, file_hash, file_mtime, chunk_count, "
+                "image_reader, images_held FROM documents ORDER BY indexed_at DESC"
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def delete_document(self, doc_id: str) -> bool:
         """Delete a document from the library."""
         with self._transaction():

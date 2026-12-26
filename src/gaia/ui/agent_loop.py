@@ -598,6 +598,9 @@ class AgentLoop:
                             hold_internet_off=functools.partial(
                                 held_internet_off, db, session_id
                             ),
+                            library_files=_helpers._library_told(
+                                db, session.get("document_ids", [])
+                            ),
                         )
                     finally:
                         result_holder["route"] = getattr(
@@ -628,6 +631,7 @@ class AgentLoop:
                     # A prior streaming turn leaves its fired cancel event behind.
                     agent._cancel_event = None
                     agent.console = sse_handler
+                    _helpers._tell_library(agent, db, session.get("document_ids", []))
                     with _helpers.writing_tool_registry():
                         agent._register_tools()
                 else:
@@ -660,6 +664,9 @@ class AgentLoop:
                         min_context_size=device_ctx,
                         allowed_paths=allowed,
                         ui_session_id=session_id,
+                        library_files=_helpers._library_told(
+                            db, session.get("document_ids", [])
+                        ),
                         memory_incognito=_helpers._memory_off(session, db),
                         surface="agent_ui",
                         step_list=True,

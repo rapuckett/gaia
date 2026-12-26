@@ -203,6 +203,8 @@ class _Host(RAGToolsMixin):
             indexed_files=[DOC],
             file_metadata={DOC: {"full_text": text, "num_pages": 4}},
             chat=chat,
+            freshness=lambda path: "current",
+            images_read_since=lambda path: False,
         )
 
 

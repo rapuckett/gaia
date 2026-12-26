@@ -381,10 +381,8 @@ def test_a_full_index_is_not_reported_as_documents_stop_left(built, docs, monkey
     assert late["documents_left"] is None
 
 
-@pytest.mark.parametrize("read_before", [True, False])
-def test_a_document_the_caller_read_before_is_a_second_reading(
-    built, docs, monkeypatch, read_before
-):
+@pytest.mark.parametrize("told", [True, False])
+def test_the_library_says_who_may_read_a_files_images(built, docs, monkeypatch, told):
     """Without the field, as an older PC app sends it, nothing is assumed."""
     from gaia.llm.image_gate import current_gate
 
@@ -398,17 +396,46 @@ def test_a_document_the_caller_read_before_is_a_second_reading(
         return index(self, path)
 
     monkeypatch.setattr(_Rag, "index_document", recording)
-    fields = {"documents_read_before": [str(doc)]} if read_before else {}
+    library = {"complete": True, "files": [{"path": str(doc), "image_reader": None}]}
+    fields = {"library_files": library} if told else {}
 
     response = _query(client, documents=[str(doc), str(sibling)], **fields)
 
     assert response.status_code == 200, response.text
-    assert (gates[str(doc)] is not None) is read_before
+    assert (gates[str(doc)] is not None) is told
     assert gates[str(sibling)] is None
 
 
-def test_a_null_list_of_documents_read_before_is_refused(built, docs):
+def test_the_agent_learns_the_library_with_no_document_attached(built, docs):
+    """What the PC left out stays left out: the agent then sends nothing."""
+    client, agents = built
+    _, doc, _ = docs
+    library = {"complete": False, "files": [{"path": str(doc)}]}
+
+    assert _query(client, library_files=library).status_code == 200
+
+    known = agents[-1].library_files
+    assert known.complete is False
+    assert known.gate_for(str(doc)).withheld_from("fireworks.x") is not None
+
+
+@pytest.mark.parametrize(
+    "library",
+    [
+        None,
+        {},
+        [],
+        {"files": []},
+        {"complete": "yes", "files": []},
+        {"complete": True, "files": None},
+        {"complete": True, "files": ["/a.pdf"]},
+        {"complete": True, "files": [{"image_reader": None}]},
+        {"complete": True, "files": [{"path": "/a.pdf", "image_reader": 1}]},
+        {"complete": True, "files": [{"path": "/a.pdf", "other": 1}]},
+    ],
+)
+def test_a_malformed_library_is_refused(built, docs, library):
     client, _ = built
     _, doc, _ = docs
-    response = _query(client, documents=[str(doc)], documents_read_before=None)
+    response = _query(client, documents=[str(doc)], library_files=library)
     assert response.status_code == 422

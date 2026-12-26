@@ -166,6 +166,65 @@
         "title": "InternetResponse",
         "type": "object"
       },
+      "LibraryFile": {
+        "additionalProperties": false,
+        "description": "One file of ``/query``'s ``library_files``.",
+        "properties": {
+          "image_reader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who may read its images and scanned pages: the provider key stored when it was added, 'model:<id>' for a model without one, or 'this_pc'. Holds while the file's content is `sha256`. null means a model on this PC or the image model picked in Settings, as for a file whose content changed. Left out means this PC only.",
+            "title": "Image Reader"
+          },
+          "path": {
+            "description": "Absolute path of the file.",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the content `image_reader` was stored for, 64 lowercase hex digits. Without it a named `image_reader` means this PC only.",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LibraryFile",
+        "type": "object"
+      },
+      "LibraryFiles": {
+        "additionalProperties": false,
+        "description": "``/query``'s ``library_files`` (contract >= 2.37).",
+        "properties": {
+          "complete": {
+            "description": "Whether `files` lists every library file. When false, a file that is not listed, and not in `documents`, keeps its images on this PC.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "The library's files. A file in `documents` that is not listed is one the user has only just attached.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFile"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "complete",
+          "files"
+        ],
+        "title": "LibraryFiles",
+        "type": "object"
+      },
       "QueryCancelResponse": {
         "additionalProperties": false,
         "properties": {
@@ -334,14 +393,6 @@
             "description": "Absolute paths of the files the user attached to this conversation (contract >= 2.16). Each is granted as that exact file, never its folder, and indexed before the turn runs, up to 100 documents or 10,000 passages; the rest load when the agent is asked about one. Send the full set every turn, an empty list when none are attached: files already indexed in a retained session are skipped, so one attached mid-conversation is picked up on the next turn, and one sent before but left out now is removed from the session's index and can no longer be read.",
             "title": "Documents"
           },
-          "documents_read_before": {
-            "description": "Those of `documents` the caller already read for the user, such as a library file (contract >= 2.37). The agent reads their text again when they changed; their images and scanned pages go only to a model on this PC or the image model picked in Settings, unless this turn's `image_consent` covers them. Otherwise they are left unread and the result says so. Omit it when the agent is the first to read them all.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Documents Read Before",
-            "type": "array"
-          },
           "full_access": {
             "default": false,
             "description": "Full access for this one-shot run (contract >= 2.32), as `gaia -p --full-access`: gated tools run without asking, the shell guardrails are off, and paths outside the run's scope are granted. Applies to this run only; needs a request with no session_id. A chat's full access is /sessions/{id}/bypass.",
@@ -363,6 +414,10 @@
             ],
             "description": "Whether this turn may reach the internet (contract >= 2.23). True refuses web search, page fetches, the browser, connector, mailbox and Agent Hub tools and commands that contact another host, with a plain message the model relays; false allows them. Send it every turn: a retained session keeps the last value. Omit it to leave the agent as it is.",
             "title": "Internet Off"
+          },
+          "library_files": {
+            "$ref": "#/components/schemas/LibraryFiles",
+            "description": "Who may read the images and scanned pages of each file in the user's document library, attached to this chat or not (contract >= 2.37). Applies whenever the agent opens one, unless this turn's `image_consent` is required: then that question decides. Text is always read; images that may go nowhere are left unread and the result says so. Send it on every turn. Omit it when the caller keeps no library."
           },
           "max_steps": {
             "anyOf": [

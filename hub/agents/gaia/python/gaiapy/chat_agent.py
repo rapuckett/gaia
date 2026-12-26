@@ -153,6 +153,7 @@ from gaia.agents.tools.rag_tools import (
     documents_failed_indexing,
     documents_still_indexing,
     not_loaded_note,
+    note_library,
     note_read_before,
     own_reading,
 )
@@ -170,7 +171,6 @@ from gaia.agents.tools.workspace_paths import (
     _workspace_target,
 )
 from gaia.env import child_env
-from gaia.llm.image_gate import reading_again
 from gaia.llm.lemonade_client import (
     CONVERSATION_SLOT,
     FULL_TOOLS_SLOT,
@@ -857,6 +857,9 @@ class ChatAgentConfig:
 
     # Session persistence (UI session ID for cross-turn document retention)
     ui_session_id: Optional[str] = None
+    # Who may read the images of the user's library files, as the PC app says
+    # it (gaia.llm.library_files.LibraryFiles). None when nobody said.
+    library_files: Optional[Dict[str, Any]] = None
     # The front-end serving this session: "agent_ui", "tui", "cli", or None
     # when the caller didn't say. Only "agent_ui" changes the prompt today.
     surface: Optional[str] = None
@@ -1358,6 +1361,8 @@ class ChatAgent(
             "doc_rag"
             in get_profile_spec(getattr(config, "prompt_profile", "full")).tool_groups
         )
+        if config.library_files is not None:
+            note_library(self, config.library_files)
         if _uses_rag and config.ui_session_id and self.rag:
             loaded = self.session_manager.load_session(config.ui_session_id)
             if loaded:
@@ -1383,7 +1388,7 @@ class ChatAgent(
                             )
                             continue
                         note_read_before(self, [real])
-                        with reading_again():
+                        with own_reading(self, self.rag, real):
                             result = self.rag.index_document(real)
                         if result.get("success"):
                             _forget_evicted(
@@ -4892,7 +4897,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
             return
         try:
             note_read_before(self, [real_file_path])
-            with reading_again():
+            with own_reading(self, self.rag, real_file_path):
                 result = self.rag.reindex_document(real_file_path)
         except Exception:
             # Runs on the file watcher's thread; nothing above it can report this.
@@ -4973,7 +4978,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
                         continue
                     try:
                         note_read_before(self, [doc_path])
-                        with reading_again():
+                        with own_reading(self, self.rag, doc_path):
                             result = self.rag.index_document(doc_path)
                         if result.get("success"):
                             self.indexed_files.add(doc_path)

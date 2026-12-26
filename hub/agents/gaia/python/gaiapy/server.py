@@ -82,10 +82,11 @@ from gaia.agents.base.history import fit_pushed_history, pushed_turns
 from gaia.agents.base.readiness import start_advice, version_meets_min
 from gaia.agents.tools.rag_tools import (
     _forget_evicted,
+    images_held,
     index_limit,
     not_held,
     not_loaded_summary,
-    note_read_before,
+    note_library,
     own_reading,
 )
 from gaia.daemon.broker_client import interactive_turn, queue_status_event
@@ -146,8 +147,8 @@ AGENT_ID = "gaia"
 #: the OS sandbox.
 #: 2.36 added ``/query``'s ``image_consent``: a turn started away from the PC
 #: asks before an image goes to a model not proven to run on it.
-#: 2.37 added ``/query``'s ``documents_read_before``: attached files the caller
-#: already read, whose images go only to a reader the user chose.
+#: 2.37 added ``/query``'s ``library_files``: who may read the images of each
+#: file in the user's document library, attached to the chat or not.
 API_VERSION = "2.37"
 
 #: ``/query`` fields that apply to one run only, so a request with a
@@ -227,6 +228,46 @@ class ImageConsent(_Strict):
     )
 
 
+class LibraryFile(_Strict):
+    """One file of ``/query``'s ``library_files``."""
+
+    path: str = Field(min_length=1, description="Absolute path of the file.")
+    image_reader: Optional[str] = Field(
+        default=None,
+        description=(
+            "Who may read its images and scanned pages: the provider key stored "
+            "when it was added, 'model:<id>' for a model without one, or "
+            "'this_pc'. Holds while the file's content is `sha256`. null means a "
+            "model on this PC or the image model picked in Settings, as for a "
+            "file whose content changed. Left out means this PC only."
+        ),
+    )
+    sha256: str = Field(
+        default=None,
+        description=(
+            "SHA-256 of the content `image_reader` was stored for, 64 lowercase "
+            "hex digits. Without it a named `image_reader` means this PC only."
+        ),
+    )
+
+
+class LibraryFiles(_Strict):
+    """``/query``'s ``library_files`` (contract >= 2.37)."""
+
+    complete: StrictBool = Field(
+        description=(
+            "Whether `files` lists every library file. When false, a file that "
+            "is not listed, and not in `documents`, keeps its images on this PC."
+        )
+    )
+    files: List[LibraryFile] = Field(
+        description=(
+            "The library's files. A file in `documents` that is not listed is "
+            "one the user has only just attached."
+        )
+    )
+
+
 class QueryRequest(_Strict):
     """``POST /v1/gaia/query`` body (frozen #2015 contract, spec §2.2)."""
 
@@ -297,17 +338,17 @@ class QueryRequest(_Strict):
         ),
     )
 
-    # Not Optional: a null is a 422, never read as "none of them".
-    documents_read_before: List[str] = Field(
+    # Not Optional: a null is a 422, never read as "no library".
+    library_files: LibraryFiles = Field(
         default=None,
         description=(
-            "Those of `documents` the caller already read for the user, such as "
-            "a library file (contract >= 2.37). The agent reads their text again "
-            "when they changed; their images and scanned pages go only to a model "
-            "on this PC or the image model picked in Settings, unless this "
-            "turn's `image_consent` covers them. Otherwise they are left unread "
-            "and the result says so. Omit it when the agent is the first to "
-            "read them all."
+            "Who may read the images and scanned pages of each file in the "
+            "user's document library, attached to this chat or not (contract >= "
+            "2.37). Applies whenever the agent opens one, unless this turn's "
+            "`image_consent` is required: then that question decides. Text is "
+            "always read; images that may go nowhere are left unread and the "
+            "result says so. Send it on every turn. Omit it when the caller "
+            "keeps no library."
         ),
     )
 
@@ -1382,6 +1423,7 @@ def _index_attached_documents(
     )
     rag = agent.rag
     lines: List[str] = []
+    held: List[Dict[str, Any]] = []
     stopped = False
     filled = False
     left = 0
@@ -1420,6 +1462,7 @@ def _index_attached_documents(
         try:
             with own_reading(agent, rag, doc):
                 result = rag.index_document(doc)
+            held += images_held(result, doc)
         except Exception as exc:  # reported in the visible step below
             logger.exception("Indexing attached document %s failed", doc)
             unreadable.add(doc)
@@ -1475,9 +1518,22 @@ def _index_attached_documents(
                 "status": status,
                 "message": "; ".join(lines),
                 "success": all_indexed,
+                **({"images_held": held} if held else {}),
             },
         }
     )
+
+
+def _library_told(request: "QueryRequest") -> Optional[Dict[str, Any]]:
+    """The request's ``library_files`` as sent: what it left out stays left out."""
+    library = request.library_files
+    return library.model_dump(exclude_unset=True) if library is not None else None
+
+
+def note_library_files(agent: Any, request: "QueryRequest") -> None:
+    told = _library_told(request)
+    if told is not None:
+        note_library(agent, told)
 
 
 def _image_gate_for(request: "QueryRequest") -> Optional[ImageGate]:
@@ -2358,6 +2414,8 @@ async def _start_turn(
             kwargs["working_directory"] = request.working_directory
         if request.surface is not None:
             kwargs["surface"] = request.surface
+        if request.library_files is not None:
+            kwargs["library_files"] = _library_told(request)
         if request.session_id:
             # Cross-turn document retention: ChatAgent persists its indexed-doc
             # set per UI session, so dropping this makes the agent forget a
@@ -2580,8 +2638,8 @@ async def _start_turn(
         raise _start_failure(exc, _wording_surface(request)) from exc
 
     def _process() -> None:
+        note_library_files(agent, request)
         if request.documents is not None:
-            note_read_before(agent, request.documents_read_before or ())
             _index_attached_documents(agent, request.documents, handler, run)
         # Names the chat whose older turns a stored summary may stand in for.
         agent._history_scope = (

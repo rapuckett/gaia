@@ -249,6 +249,7 @@ def _run_scheduled_prompt(
     """
     from gaia.ui._chat_helpers import (
         _agent_type_unknown,
+        _library_told,
         _should_relay_to_sidecar,
         get_agent_registry,
     )
@@ -283,6 +284,7 @@ def _run_scheduled_prompt(
         silent_mode=True,
         debug=False,
         memory_incognito=not memory_enabled(db),
+        library_files=_library_told(db),
     )
     with writing_tool_registry():
         agent = GaiaAgent(config)
@@ -336,7 +338,7 @@ def _relay_scheduled_prompt(
     the in-process run is. Its events are read back off *console*: the answer
     is returned, and an error the relay reported is raised.
     """
-    from gaia.ui._chat_helpers import _memory_mode, relay_one_prompt
+    from gaia.ui._chat_helpers import _library_told, _memory_mode, relay_one_prompt
     from gaia.ui.sse_handler import SSEOutputHandler
 
     handler = console if console is not None else SSEOutputHandler(background_mode=True)
@@ -357,6 +359,7 @@ def _relay_scheduled_prompt(
         model_id=_scheduled_model(db),
         memory=_memory_mode({}, db),
         max_steps=_SCHEDULED_MAX_STEPS,
+        library_files=_library_told(db),
     )
     if handler.cancelled.is_set():
         raise RuntimeError("Scheduled run was stopped before it finished.")

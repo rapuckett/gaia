@@ -23,13 +23,14 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   also when it reads a chat's saved documents again. After the reply,
   a yes covers only the one document it was already reading, until a cancel, the
   session's end or a change of model. Without the field nothing changes.
-- **A changed file's text is read again, its images only where the user chose
-  (contract 2.37).** When the agent reads a file again (one named in `/query`'s
-  new `documents_read_before`, one edited during a conversation, one in a
-  watched folder or one restored with a saved session), images and scanned pages
-  go only to a model on this PC or the image model picked in Settings.
-  Otherwise they are left unread, and search results name the file and who its
-  images would go to, so the answer can say so.
+- **A library file's images go where the user chose (contract 2.37).** `/query`
+  takes `library_files`: for each file in the user's library, who may read its
+  images and the hash it was stored with. An unchanged file's images and scanned
+  pages go only to that reader or a model on this PC. A changed file's, like
+  those of a file the agent reads again during a conversation, in a watched
+  folder or from a saved session, go only to a model on this PC or the image
+  model picked in Settings. Otherwise they are left unread, and search results,
+  summaries and dumps name the file and who its images would go to.
 - **The agent can change its own voice settings.** A new tool,
   `set_voice_setting`, changes the voice, speed, volume, captions, chime or wake
   word when the user asks ("use a different voice", "speak slower"). It

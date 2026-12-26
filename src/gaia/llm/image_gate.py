@@ -279,16 +279,6 @@ def own_reading_gate() -> ImageGate:
     return ImageGate(standing=picked_in_settings, text_stays=True)
 
 
-@contextmanager
-def reading_again() -> Iterator[None]:
-    """Hold this over a file GAIA indexes again by itself; a turn's own gate stays."""
-    if _GATE.get() is not None:
-        yield
-        return
-    with image_gate(own_reading_gate()):
-        yield
-
-
 def images_withheld_from(
     model: Optional[str], base_url: Optional[str] = None
 ) -> Optional[str]:

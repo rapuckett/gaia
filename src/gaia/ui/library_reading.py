@@ -12,17 +12,16 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, NamedTuple, Optional, Tuple
 
 from gaia.llm.image_gate import ImageGate, image_gate, own_reading_gate
+from gaia.llm.library_files import THIS_PC, library_gate, only_reader
 
 from .image_consent import consent_key, provider_name
 
 logger = logging.getLogger(__name__)
-
-#: The reader of an add nobody had to be asked about: images stay on this PC.
-THIS_PC = "this_pc"
 
 #: What a document says about images that were held back.
 ADDED = "added"
@@ -50,11 +49,6 @@ def _place_of(model: str) -> Any:
     except HybridConfigError as exc:
         logger.warning("Can't tell where %s runs: %s", model, exc)
         return None
-
-
-def reader_name(model: str) -> str:
-    """What a yes to *model* is kept under: its provider, else the model itself."""
-    return consent_key(_place_of(model)) or f"model:{model}"
 
 
 def _current_place() -> Any:
@@ -87,13 +81,65 @@ def current_model() -> Optional[str]:
         return None
 
 
+#: How long :func:`proven_here` keeps an answer; the apps ask every few seconds.
+_PROVEN_FOR_S = 10.0
+_proven: Dict[str, Tuple[float, bool]] = {}
+
+
+def proven_here(model: str) -> bool:
+    """Whether nothing speaks against *model* running on this PC.
+
+    GAIA takes a model it declares for a local one; the model server's own list
+    decides when it can be read. Only for naming the reader: before an image is
+    sent, the gate reads the list itself.
+    """
+    now = time.monotonic()
+    known = _proven.get(model)
+    if known is None or now - known[0] > _PROVEN_FOR_S:
+        known = _proven[model] = (now, _listed_here(model))
+    return known[1]
+
+
+def _listed_here(model: str) -> bool:
+    from gaia.llm.hybrid import HybridConfigError
+    from gaia.llm.inference_location import check_listed_as_local
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    if not model:
+        return True  # images are not read at all
+    try:
+        return check_listed_as_local(model)
+    except LemonadeClientError as exc:
+        logger.warning("Can't check that %s runs on this PC: %s", model, exc)
+        return True
+    except HybridConfigError as exc:
+        logger.warning("Can't tell where %s runs: %s", model, exc)
+        return False
+
+
+class ReaderNow(NamedTuple):
+    """Who reads library images now."""
+
+    #: As ``image_reader`` takes it: a provider's key, ``this_pc`` or ``model:<id>``.
+    name: str
+    #: For display; None for this PC and for a reader GAIA can't name.
+    provider: Optional[str]
+
+
+def reader_now() -> ReaderNow:
+    """May read the model server's list, so never call it on the event loop."""
+    place = _current_place()
+    if place is not None and not place.remote and proven_here(place.model):
+        return ReaderNow(THIS_PC, None)
+    key = consent_key(place)
+    if key is not None:
+        return ReaderNow(key, provider_name(place))
+    return ReaderNow(f"model:{current_model() or 'unknown'}", None)
+
+
 def current_reader() -> str:
     """The name of whoever reads library images now, as an add records it."""
-    place = _current_place()
-    if place is not None and not place.remote:
-        return THIS_PC
-    model = current_model()
-    return consent_key(place) or f"model:{model or 'unknown'}"
+    return reader_now().name
 
 
 class LibraryRead:
@@ -132,10 +178,6 @@ class LibraryRead:
         return {"images_held": state, "images_held_model": self.gate.refused}
 
 
-def _only(reader: str) -> ImageGate:
-    return ImageGate(standing=lambda model: reader_name(model) == reader)
-
-
 def add_by_person(reader: Optional[str]) -> LibraryRead:
     """An add. *reader* is who the person agreed to; None is a caller that doesn't say.
 
@@ -143,7 +185,7 @@ def add_by_person(reader: Optional[str]) -> LibraryRead:
     """
     if reader is None:
         return LibraryRead(None, current_reader())
-    return LibraryRead(_only(reader), reader)
+    return LibraryRead(only_reader(reader), reader)
 
 
 def read_again(
@@ -154,62 +196,119 @@ def read_again(
     *reader* is the one named to the person who asked. Without it a file that
     never got in keeps its add's reader, and a changed one gets GAIA's own rule.
     """
-    changed = changed or doc.get("images_held") in (CHANGED, CHANGED_UNREAD)
+    # Its new content is the library's already. With CHANGED_UNREAD it isn't, so
+    # the caller's comparison tells, also when the file was put back.
+    changed = changed or doc.get("images_held") == CHANGED
     if reader is not None:
-        return LibraryRead(_only(reader), reader, changed)
-    kept = doc.get("image_reader")
-    if kept is None or changed:
-        return LibraryRead(own_reading_gate(), kept, changed)
-    return LibraryRead(_only(kept), kept)
+        return LibraryRead(only_reader(reader), reader, changed)
+    # A yes was for the bytes it was given for, so it isn't kept with new ones.
+    kept = None if changed else doc.get("image_reader")
+    return LibraryRead(library_gate(kept, changed), kept, changed)
 
 
 def read_by_gaia(doc: Dict[str, Any], changed: bool) -> LibraryRead:
     """A reading nobody asked for: the library's own watch over its files."""
-    return LibraryRead(own_reading_gate(), doc.get("image_reader"), changed)
+    return LibraryRead(
+        own_reading_gate(), None if changed else doc.get("image_reader"), changed
+    )
 
 
 def may_read_held(doc: Dict[str, Any], model: str) -> bool:
     """Whether *doc*'s held images may go to *model* now, with nobody asked again."""
-    return read_again(doc, None, False).gate.withheld_from(model) is None
+    changed = doc.get("images_held") == CHANGED_UNREAD
+    return read_again(doc, None, changed).gate.withheld_from(model) is None
 
 
-def held_for_response(doc: Dict[str, Any]) -> Optional[Dict[str, Optional[str]]]:
-    """The held images of *doc*, naming who would get them if it were read now."""
+def held_for_response(
+    doc: Dict[str, Any], now: Optional[ReaderNow] = None
+) -> Optional[Dict[str, Optional[str]]]:
+    """The held images of *doc*, naming who would get them if it were read now.
+
+    *now* saves asking again for each row of a list.
+    """
     state = doc.get("images_held")
     if not state:
         return None
-    place = _current_place()
-    if place is not None and place.remote:
-        return {
-            "state": state,
-            "reader": current_reader(),
-            "provider": provider_name(place),
-        }
-    model = doc.get("images_held_model") or "unknown"
-    return {
-        "state": state,
-        "reader": reader_name(model),
-        "provider": provider_name(_place_of(model)),
+    now = now or reader_now()
+    return {"state": state, "reader": now.name, "provider": now.provider}
+
+
+def record_held(db: Any, path: str, *, text_read: bool) -> None:
+    """Show on *path*'s row that a chat could not have its images.
+
+    Only where the library itself would hold them back too: a phone's turn may
+    refuse a reader the row's own add agreed to.
+    """
+    names = {path, os.path.realpath(path)}
+    found = next((d for d in db.list_library_files() if d["filepath"] in names), None)
+    doc = db.get_document(found["id"]) if found else None
+    if (
+        doc is None
+        or doc.get("images_held")
+        or doc.get("indexing_status") != "complete"
+        or _edited(doc)
+    ):
+        return
+    model = current_model()
+    if model is None or may_read_held(doc, model):
+        return
+    db.set_document_images(
+        doc["id"],
+        images_held=ADDED if text_read else ADDED_UNREAD,
+        images_held_model=model,
+    )
+
+
+#: How many library files a chat is told about one by one.
+LIBRARY_FILES_LIMIT = 5000
+
+
+def library_files(db: Any, attached_ids: Any = ()) -> Dict[str, Any]:
+    """What a chat's agent may do with the images of each library file.
+
+    The chat's own documents come first and are never cut. Past
+    ``LIBRARY_FILES_LIMIT`` the list says it isn't complete, and the agent keeps
+    the images of any file it doesn't find there on this PC. See
+    :class:`gaia.llm.library_files.LibraryFiles`.
+    """
+    attached = set(attached_ids or ())
+    files, rest = [], []
+    for doc in db.list_library_files():
+        if doc["id"] not in attached:
+            rest.append(_library_file(doc))
+        elif _read_before(doc):
+            files.append(_library_file(doc))
+    room = max(0, LIBRARY_FILES_LIMIT - len(files))
+    return {"complete": len(rest) <= room, "files": files + rest[:room]}
+
+
+def _library_file(doc: Dict[str, Any]) -> Dict[str, Any]:
+    from .database import is_waiting_hash
+
+    # Its hash is the new content's; with CHANGED_UNREAD it is still the old one's.
+    changed = doc.get("images_held") == CHANGED
+    entry = {
+        "path": doc["filepath"],
+        "image_reader": None if changed else doc.get("image_reader"),
     }
+    sha256 = doc.get("file_hash")
+    if sha256 and not is_waiting_hash(sha256):
+        entry["sha256"] = sha256
+    return entry
 
 
-def read_before(docs: Any) -> list:
-    """Paths of *docs* GAIA read before a chat did: reading one again is GAIA's own.
+def _read_before(doc: Dict[str, Any]) -> bool:
+    """Whether GAIA read *doc* before a chat did.
 
     A file just dropped into a chat has a row no index has filled yet; the chat
     is the first to read it.
     """
-    return [
-        doc["filepath"]
-        for doc in docs
-        if doc.get("filepath")
-        and (
-            doc.get("chunk_count")
-            or doc.get("images_held")
-            or doc.get("image_reader")
-            or _edited(doc)
-        )
-    ]
+    return bool(
+        doc.get("chunk_count")
+        or doc.get("images_held")
+        or doc.get("image_reader")
+        or _edited(doc)
+    )
 
 
 def _edited(doc: Dict[str, Any]) -> bool:

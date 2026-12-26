@@ -287,10 +287,12 @@ can't run on this PC. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 before an image it opens goes to a model not proven to run on this PC. See
 [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
-**Attaching a file you already read for the user? Name it in
-`documents_read_before`** (contract ≥ 2.37), beside `documents`. When it changed,
-the agent reads the new text, and its images go only to a model on this PC or
-the image model picked in Settings. The result says which images went unread.
+**Does your app keep a document library? Send `library_files`** (contract ≥
+2.37) with every turn: for each file, who may read its images and the hash it
+was stored with. An unchanged file's images go only to that reader or a model on
+this PC; a changed file's to a model on this PC or the image model picked in
+Settings. The result says which images went unread. See
+[`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`

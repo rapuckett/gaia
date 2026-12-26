@@ -334,8 +334,12 @@ def index_failures_for_caller(
     return shown
 
 
-def doc_to_response(doc: dict, *, away: bool = False) -> DocumentResponse:
+def doc_to_response(doc: dict, *, away: bool = False, reader=None) -> DocumentResponse:
     """Convert database document dict to response model.
+
+    A document with held images asks the model server who reads them now, so call
+    this off the event loop. *reader* (``library_reading.ReaderNow``) saves asking
+    for each row of a list.
 
     *away* is a caller away from the PC: the stored failure text can hold PC
     paths and raw exception text, so it gets a fixed sentence instead, and the
@@ -358,7 +362,7 @@ def doc_to_response(doc: dict, *, away: bool = False) -> DocumentResponse:
         indexing_status=doc.get("indexing_status", "complete"),
         last_error=last_error,
         error_kind=doc.get("error_kind"),
-        images_held=held_for_response(doc),
+        images_held=held_for_response(doc, reader),
     )
 
 
