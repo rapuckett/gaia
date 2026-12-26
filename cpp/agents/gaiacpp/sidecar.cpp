@@ -43,8 +43,6 @@
 #include <gaia/shell_audit.h>
 #include <gaia/shell_guard.h>
 #include <gaia/skill_library.h>
-#include <gaia/utf8.h>
-#include <gaia/visible_text.h>
 
 #include "bash_tools.h"
 #include "cli_setup.h"
@@ -436,13 +434,6 @@ std::string changedFolder(const std::string& key) {
     const std::string family = std::string(FileIOTools::kFileChangeFamily) + ":";
     if (key.rfind(family, 0) != 0 || key.size() < family.size() + 2) return "";
     return fs::u8path(key.substr(family.size(), key.size() - family.size() - 2)).make_preferred().u8string();
-}
-
-// A name an MCP server chose, as a card may show it: hidden characters coded, cut to a line's length.
-std::string shownMcpName(const std::string& raw) {
-    constexpr size_t kMaxShownBytes = 64;
-    const std::string kept = utf8Clip(raw, kMaxShownBytes);
-    return visible(kept, Shown::Name) + (kept.size() < raw.size() ? "\xE2\x80\xA6" : "");
 }
 
 std::string toolCategory(const ToolInfo& t) {
@@ -1427,12 +1418,7 @@ private:
             ev["tool_label"] = shownTool;
         }
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
-        // A connector's tool: the card names the server and the server's own tool, as the Python agent's does.
-        if (info && info->mcpServer && info->mcpToolName && !info->mcpServer->empty() &&
-            !info->mcpToolName->empty()) {
-            ev["mcp_server"] = shownMcpName(*info->mcpServer);
-            ev["mcp_tool"] = shownMcpName(*info->mcpToolName);
-        }
+        if (info) ev.update(connectorCardFields(*info));
         if (!key.empty()) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.

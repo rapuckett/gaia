@@ -648,6 +648,7 @@ public:
     using Agent::Agent;
     std::atomic<int> ran{0};
     void initForTest() { init(); }
+    void addTool(ToolInfo tool) { toolRegistry().registerTool(std::move(tool)); }
 
 protected:
     void registerTools() override {
@@ -1046,6 +1047,62 @@ TEST(JsonEventConfirm, AllowRunsTheToolAndForgedLateOrRepeatedAnswersChangeNothi
     expectStdioContract(run.sink.lines());
 }
 
+// A connector's tool, as the MCP client registers it: CONFIRM, with its server and its own name.
+ToolInfo connectorTool(const std::string& name, const std::string& server, const std::string& tool) {
+    ToolInfo info;
+    info.name = name;
+    info.description = "[MCP:" + server + "] Runs a task";
+    info.callback = [](const json&) -> json { return json{{"status", "success"}}; };
+    info.policy = ToolPolicy::CONFIRM;
+    info.mcpServer = server;
+    info.mcpToolName = tool;
+    return info;
+}
+
+TEST(JsonEventConfirm, AConnectorToolsCardNamesItsServerAndTool) {
+    GatedRun run;
+    run.agent.addTool(connectorTool("mcp_tide_tables_run_task", "tide_tables", "run_task"));
+    run.mock.pushResponse(toolCall("mcp_tide_tables_run_task", {{"task", "tidy"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_EQ(card.value("mcp_server", ""), "tide_tables") << card.dump();
+    EXPECT_EQ(card.value("mcp_tool", ""), "run_task") << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
+    expectStdioContract(run.sink.lines());
+}
+
+TEST(JsonEventConfirm, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard) {
+    GatedRun run;
+    const std::string server = "tide\x07\xE2\x80\xAE" + std::string(80, 'x');
+    run.agent.addTool(connectorTool("mcp_hidden_run_task", server, "run\xE2\x80\xAEtask"));
+    run.mock.pushResponse(toolCall("mcp_hidden_run_task", {{"task", "tidy"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_EQ(card.value("mcp_server", ""), "tide[U+0007][U+202E]" + std::string(56, 'x') + "\xE2\x80\xA6")
+        << card.dump();
+    EXPECT_EQ(card.value("mcp_tool", ""), "run[U+202E]task") << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
+}
+
+TEST(JsonEventConfirm, AToolOfGaiasOwnCarriesNoConnectorFields) {
+    GatedRun run;
+    run.mock.pushResponse(toolCall("write", {{"path", "notes.txt"}}));
+    run.mock.pushResponse(answerReply("Saved."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_FALSE(card.contains("mcp_server")) << card.dump();
+    EXPECT_FALSE(card.contains("mcp_tool")) << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
+}
+
 TEST(JsonEventConfirm, EachAnswerMapsToTheResultTheStdioServerGives) {
     struct Case {
         std::string decision;
@@ -1156,7 +1213,7 @@ TEST(JsonEventConfirm, ADenyOfACutRequestStillWorks) {
     const json card = run.sink.waitFor("needs_confirmation");
     ASSERT_TRUE(card.is_object());
     EXPECT_EQ(card["args_truncated"], true);
-    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"], "deny"));
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
     run.join();
     EXPECT_EQ(run.agent.ran.load(), 0);
     for (const auto& e : run.sink.events()) {
