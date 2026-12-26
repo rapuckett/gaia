@@ -96,7 +96,7 @@ describe('TurnChanges', () => {
                 'conflict', [], { status: 'conflict', conflicts: [{ path: 'C:\\work\\a.txt', reason: 'edited' }] },
             ))
             .mockResolvedValueOnce({
-                turn_id: 't1', restored: ['C:\\work\\a.txt'], removed: [], brought_back: [], kept_folders: [], untracked: [], incomplete: false,
+                turn_id: 't1', restored: ['C:\\work\\a.txt'], removed: [], kept_folders: [], untracked: [], incomplete: false,
             });
         render(<TurnChanges sessionId="s1" messageId={7} />);
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));

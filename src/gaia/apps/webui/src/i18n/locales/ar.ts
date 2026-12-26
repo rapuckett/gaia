@@ -808,7 +808,7 @@ const messages: Messages = {
     'turnUndo.matched.other': '{n} كانت مطابقة بالفعل.',
     'turnUndo.failed': 'لم يتمكن GAIA من التراجع عن هذا الدور. لم يتغير شيء.',
     'turnUndo.failed.locked': 'أحد الملفات مفتوح في تطبيق آخر.',
-    'turnUndo.partial': 'أعاد GAIA {a} من أصل {n} ملفات. هذه لم تتغير:',
+    'turnUndo.partial': 'أعاد \u2066GAIA\u2069 {a} من أصل {n} ملفات. هذه لم تتغير:',
     'untracked.warning.one': 'نفّذ GAIA ما يلي: {work}. التراجع يعيد فقط الملفات التي عدّلها GAIA بنفسه، وما غيّره أو ثبّته ذلك يبقى كما هو.',
     'untracked.warning.other': 'نفّذ GAIA ما يلي: {work}. التراجع يعيد فقط الملفات التي عدّلها GAIA بنفسه، وما غيّرته أو ثبّتته هذه يبقى كما هو.',
     'untracked.warningAlso.one': 'نفّذ GAIA أيضًا {work}. التراجع يعيد فقط الملفات التي عدّلها GAIA بنفسه، وما غيّره أو ثبّته ذلك يبقى كما هو.',

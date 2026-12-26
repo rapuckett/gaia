@@ -4,6 +4,7 @@
 /** The undo confirm, conflict, done and failure states under an answer. */
 
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TurnChanges, breakAtSeparators } from '../TurnChanges';
@@ -167,7 +168,7 @@ describe('Details paths', () => {
     });
 
     it('is not allowed to break anywhere else by its style', () => {
-        const css = readFileSync(new URL('../TurnChanges.css', import.meta.url), 'utf8');
+        const css = readFileSync(join(process.cwd(), 'src/components/TurnChanges.css'), 'utf8');
         const rule = /\.turn-changes-details \.turn-changes-detail \{([^}]*)\}/.exec(css)![1];
         expect(rule).toMatch(/overflow-wrap:\s*normal/);
         expect(rule).not.toMatch(/anywhere|break-all|break-word/);

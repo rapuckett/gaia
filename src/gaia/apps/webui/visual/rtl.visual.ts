@@ -2376,7 +2376,7 @@ test('390 px: the English hint under an amber undo refusal stays gray (ar, dark)
     }, 'dark');
     const answer = page.locator('.msg-assistant');
     await answer.locator('.turn-changes-btn').nth(1).click();
-    await answer.locator('.turn-changes-btn.is-primary').click();
+    await page.locator('.undo-confirm-go').click();
     const message = answer.locator('.turn-changes-message.is-warning');
     await expect(message).toBeVisible();
     const gloss = message.locator('.i18n-gloss');
@@ -2392,32 +2392,6 @@ test('390 px: the English hint under an amber undo refusal stays gray (ar, dark)
 });
 
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
-
-test('undo conflict: the raw server text waits behind Details (en, dark)', async ({ page }) => {
-    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
-        await withFullAccessWrite(p);
-        await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
-            route.fulfill({ status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL } } }));
-    }, 'dark');
-    const answer = page.locator('.msg-assistant');
-    await answer.locator('.turn-changes-btn', { hasText: 'Undo this turn' }).click();
-    await answer.locator('.turn-changes-btn.is-primary').click();
-    const message = answer.locator('.turn-changes-message');
-    await expect(message.locator('.turn-changes-confirm')).toBeVisible();
-    const details = message.locator('details.turn-changes-details');
-    await expect(details.locator('.turn-changes-detail')).toBeHidden();
-    const [confirm, summary] = await Promise.all([
-        message.locator('.turn-changes-confirm').boundingBox(), details.locator('summary').boundingBox(),
-    ]);
-    expect(summary!.y, 'Details sits below the buttons').toBeGreaterThan(confirm!.y + confirm!.height - 1);
-    await shot(page, 'undo-conflict-en-dark-closed');
-    await details.locator('summary').click();
-    await expect(details.locator('.turn-changes-detail')).toBeVisible();
-    const spill = await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-    expect(spill, 'the raw text wraps inside the panel').toBe(false);
-    await shot(page, 'undo-conflict-en-dark-open');
-    expect(await audit(page)).toEqual([]);
-});
 
 /** A turn that wrote a file in Full access: the call's unasked mark, the changed-files row under the answer. */
 async function withFullAccessWrite(page: Page): Promise<void> {
@@ -2463,7 +2437,7 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page, '.msg-assistant')).toEqual([]);
         await page.locator('.turn-changes-btn', { hasText: locale === 'en' ? 'Undo this turn' : 'التراجع عن هذا الدور' }).click();
-        await expect(answer.locator('.turn-changes-confirm')).toBeVisible();
+        await expect(page.locator('.undo-confirm')).toBeVisible();
         await shot(page, `full-access-write-confirm-${locale}`);
         expect(await audit(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page, '.msg-assistant')).toEqual([]);
@@ -20121,38 +20095,6 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 
-    test(`390 px: an undo conflict keeps its buttons whole and its raw text inside the panel (${locale}, dark)`, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
-            await withFullAccessWrite(p);
-            await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
-                route.fulfill({ status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL } } }));
-        }, 'dark');
-        const answer = page.locator('.msg-assistant');
-        expect(await c390Small(page, '.turn-changes-btn')).toEqual([]);
-        await answer.locator('.turn-changes-btn').nth(1).click();
-        await answer.locator('.turn-changes-btn.is-primary').click();
-        const message = answer.locator('.turn-changes-message');
-        await expect(message.locator('.turn-changes-confirm')).toBeVisible();
-        const details = message.locator('details.turn-changes-details');
-        await details.locator('summary').click();
-        await expect(details.locator('.turn-changes-detail')).toBeVisible();
-        expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the raw text wraps inside the panel').toBe(false);
-        expect(await c390Small(page, '.turn-changes-message button, .turn-changes-message summary')).toEqual([]);
-        // A refusal to overwrite is a warning (amber, like the footer note), and its paths break at their separators.
-        const tone = await message.evaluate((el) => {
-            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
-            return { color: getComputedStyle(el).color, amber: probe('--accent-yellow'), red: probe('--danger') };
-        });
-        expect(tone.color, 'the conflict refusal is not amber').toBe(tone.amber);
-        expect(tone.color).not.toBe(tone.red);
-        const paths = await details.locator('.turn-changes-detail').evaluate((el) => ({ breaks: el.querySelectorAll('wbr').length, wrap: getComputedStyle(el).overflowWrap, word: getComputedStyle(el).wordBreak }));
-        expect(paths, 'the raw paths break anywhere, not at their separators').toEqual({ breaks: 12, wrap: 'anywhere', word: 'normal' });
-        await details.scrollIntoViewIfNeeded();
-        await shot(page, `cover390/undo-conflict-${locale}`);
-        expect(await c390Audit(page)).toEqual([]);
-    });
-
     test(`390 px: deleting a chat from the drawer leaves an Undo bar with a 44 px button (${locale}, dark)`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, '', locale, undefined, 'dark');
@@ -22407,14 +22349,14 @@ const UNDO_DIFFS = UNDO_FILES.map((f, i) => ({
 }));
 
 /** A turn that changed four files, one with a very long path. */
-async function withSeveralChangedFiles(page: Page, undo?: { status: number; json: unknown }): Promise<void> {
+async function withSeveralChangedFiles(page: Page, undo?: { status: number; json: unknown }, files: typeof UNDO_FILES = UNDO_FILES): Promise<void> {
     await withFullAccessWrite(page);
     await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/changes`, (route) =>
         route.fulfill({
             json: {
                 turns: [{
                     turn_id: 't1', session_id: ANSWER_SESSION, message_id: 2, started_at: NOW.toISOString(),
-                    finished_at: NOW.toISOString(), restored_at: null, incomplete: false, untracked: [], files: UNDO_FILES,
+                    finished_at: NOW.toISOString(), restored_at: null, incomplete: false, untracked: [], files,
                 }],
             },
         }));
@@ -22440,11 +22382,196 @@ for (const locale of ['en', 'de', 'ar']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withSeveralChangedFiles, 'dark');
         const answer = page.locator('.msg-assistant');
         await answer.locator('.turn-changes-btn').nth(1).click();
-        await expect(answer.locator('.turn-changes-confirm')).toBeVisible();
+        await expect(page.locator('.undo-confirm')).toBeVisible();
         await shot(page, `m19-undo-confirm-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
 }
+
+/** Eight edits, a created and a deleted file: the confirm groups them and caps each group at five. */
+const UNDO_MANY = [
+    { path: 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed-by-finance-and-legal.xlsx', change: 'edited', tool: 'edit_file' },
+    ...Array.from({ length: 7 }, (_, i) => ({ path: `C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\report-${i + 1}.docx`, change: 'edited', tool: 'edit_file' })),
+    { path: 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\summary-for-the-board.md', change: 'created', tool: 'write_file' },
+    { path: 'C:\\Users\\me\\Downloads\\old-draft.txt', change: 'deleted', tool: 'run_shell_command' },
+];
+
+const UNDO_SHOTS = [['en', 390], ['en', 1440], ['ar', 390], ['de', 1440]] as const;
+
+/** Undo confirm for a turn that changed `files`, opened on a screen of `width` px. */
+async function openUndoConfirm(page: Page, locale: string, width: number, files: typeof UNDO_FILES, undo?: { status: number; json: unknown }): Promise<void> {
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await open(page, `#${ANSWER_SESSION}`, locale, (p) => withSeveralChangedFiles(p, undo, files), 'dark');
+    await page.locator('.msg-assistant .turn-changes-btn').nth(1).click();
+    await expect(page.locator('.undo-confirm')).toBeVisible();
+    await settled(page.locator('.undo-confirm'));
+}
+
+/** Nothing in the dialog spills sideways, and its buttons are whole. */
+async function expectUndoConfirmFits(page: Page): Promise<void> {
+    const dialog = page.locator('.undo-confirm');
+    expect(await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the dialog does not scroll sideways').toBe(false);
+    const box = await dialog.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 0.5);
+    for (const b of await dialog.locator('.undo-confirm-actions button').all()) {
+        const r = (await b.boundingBox())!;
+        expect(r.x + r.width, 'a button stays inside the dialog').toBeLessThanOrEqual(box!.x + box!.width + 0.5);
+        expect(r.x).toBeGreaterThanOrEqual(box!.x - 0.5);
+    }
+}
+
+for (const [locale, width] of UNDO_SHOTS) {
+    test(`undo confirm: grouped files, +N more, Cancel focused, destructive button (${locale}, ${width}, dark)`, async ({ page }) => {
+        await openUndoConfirm(page, locale, width, UNDO_MANY);
+        const dialog = page.locator('.undo-confirm');
+        const cancel = dialog.locator('.undo-confirm-actions button').first();
+        const go = dialog.locator('.undo-confirm-go');
+        await expect(cancel).toBeFocused();
+        await expect(go).not.toBeFocused();
+        await expect(go).toHaveClass(/btn-danger/);
+        expect(await go.evaluate((el) => getComputedStyle(el).color), 'the destructive button is red, never the default fill').toBe(
+            await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--danger)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; }),
+        );
+        const groups = dialog.locator('.undo-confirm-group');
+        await expect(groups).toHaveCount(3);
+        // Edited: 9 files, five shown and "+4 more"; the others fit.
+        await expect(groups.nth(0).locator('.undo-confirm-name')).toHaveCount(5);
+        await expect(groups.nth(0).locator('.undo-confirm-more')).toContainText('+4');
+        for (const mark of await dialog.locator('.undo-confirm-name').all()) {
+            const name = (await mark.getAttribute('aria-label'))!;
+            expect(name, 'the full path is its accessible name').toMatch(/^C:\\/);
+            await expect(mark).toHaveAttribute('title', name);
+        }
+        expect(await dialog.locator('[data-cut="name"]').count(), 'names are cut by the middle-cut rule').toBeGreaterThan(0);
+        // The extension stays in view: every name's tail sits inside the dialog.
+        const box = (await dialog.boundingBox())!;
+        for (const tail of await dialog.locator('.split-name-tail').all()) {
+            const r = (await tail.boundingBox())!;
+            expect(r.x + r.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+            expect(r.x).toBeGreaterThanOrEqual(box.x - 0.5);
+        }
+        await expectUndoConfirmFits(page);
+        if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
+        await shot(page, `confirm-${locale}-${width}`);
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
+        // Esc leaves everything as it was.
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.undo-confirm')).toHaveCount(0);
+    });
+}
+
+const UNDO_CONFLICTS = [
+    { path: UNDO_MANY[0].path, reason: 'edited' },
+    { path: UNDO_MANY[2].path, reason: 'edited' },
+];
+
+for (const [locale, width] of [['en', 390], ['en', 1440], ['ar', 390]] as const) {
+    test(`undo conflict: only the changed files, amber line, Put back anyway never the default (${locale}, ${width}, dark)`, async ({ page }) => {
+        await openUndoConfirm(page, locale, width, UNDO_MANY, { status: 409, json: { detail: { status: 'conflict', message: UNDO_CONFLICT_DETAIL, conflicts: UNDO_CONFLICTS } } });
+        await page.locator('.undo-confirm-go').click();
+        const line = page.locator('.undo-confirm-conflict');
+        await expect(line).toBeVisible();
+        await expect(page.locator('.undo-confirm .undo-confirm-name')).toHaveCount(2);
+        await expect(page.locator('.undo-confirm-group')).toHaveCount(0);
+        const tone = await line.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { color: getComputedStyle(el).color, amber: probe('--accent-yellow') };
+        });
+        expect(tone.color, 'nothing changed yet, so the line is amber').toBe(tone.amber);
+        const cancel = page.locator('.undo-confirm-actions button').first();
+        const anyway = page.locator('.undo-confirm-go');
+        await expect(cancel).toBeFocused();
+        await expect(anyway).not.toBeFocused();
+        await expect(anyway).toHaveClass(/btn-danger/);
+        await expect(anyway).toContainText(locale === 'en' ? 'Put back anyway' : 'الإعادة على أي حال');
+        await expectUndoConfirmFits(page);
+        if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
+        await shot(page, `conflict-${locale}-${width}`);
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
+    });
+}
+
+for (const width of [390, 1440]) {
+    test(`undo done line: every file is counted (en, ${width}, dark)`, async ({ page }) => {
+        const result = {
+            turn_id: 't1',
+            restored: [UNDO_FILES[0].path, UNDO_FILES[1].path, UNDO_FILES[3].path], brought_back: [UNDO_FILES[3].path], removed: [UNDO_FILES[2].path],
+            kept_folders: [], untracked: [], incomplete: false,
+        };
+        await openUndoConfirm(page, 'en', width, UNDO_FILES, { status: 200, json: result });
+        await page.locator('.undo-confirm-go').click();
+        const status = page.locator('.turn-changes-message.is-ok');
+        await expect(status).toHaveText('Put back 4 files: 2 restored, 1 deleted, 1 brought back.');
+        const counts = ((await status.textContent()) ?? '').match(/\d+(?= (?:restored|deleted|brought back))/g)!.map(Number);
+        expect(counts.reduce((a, b) => a + b, 0), 'the parts add up to every file in the turn').toBe(UNDO_FILES.length);
+        expect(await status.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
+        await status.scrollIntoViewIfNeeded();
+        await shot(page, `done-en-${width}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    test(`undo failure: Nothing changed, the reason, and Details wrapping only after a slash (en, ${width}, dark)`, async ({ page }) => {
+        const raw = 'Undo failed on C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx: [WinError 32] The process cannot access the file because it is being used by another process. Every file was put back as it was, so nothing changed.';
+        await openUndoConfirm(page, 'en', width, UNDO_FILES, { status: 409, json: { detail: raw } });
+        await page.locator('.undo-confirm-go').click();
+        const message = page.locator('.turn-changes-message');
+        await expect(message).toContainText("GAIA couldn't undo this turn. Nothing changed.");
+        await expect(message).toContainText('A file is open in another app.');
+        const tone = await message.evaluate((el) => {
+            const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+            return { color: getComputedStyle(el).color, red: probe('--danger') };
+        });
+        expect(tone.color, 'a real failure is red').toBe(tone.red);
+        const details = message.locator('details.turn-changes-details');
+        await expect(details).not.toHaveAttribute('open', '');
+        await details.locator('summary').click();
+        const detail = details.locator('.turn-changes-detail');
+        await expect(detail).toBeVisible();
+        const style = await detail.evaluate((el) => ({ wrap: getComputedStyle(el).overflowWrap, font: getComputedStyle(el).fontFamily, spill: el.scrollWidth > el.clientWidth + 1 }));
+        expect(style.wrap, 'breaks only at the <wbr> after a separator').toBe('normal');
+        expect(style.spill, 'the raw text wraps inside the panel').toBe(false);
+        expect(await detail.locator('wbr').count()).toBeGreaterThan(4);
+        // Every line ends after a "\" or "/" (or a space), never inside a name.
+        const endings = await detail.evaluate((el) => {
+            const lines: string[] = [];
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let last = -1;
+            let current = '';
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                const range = document.createRange();
+                const t = n as Text;
+                for (let i = 0; i < t.length; i++) {
+                    range.setStart(t, i); range.setEnd(t, i + 1);
+                    const top = Math.round(range.getBoundingClientRect().top);
+                    if (last !== -1 && top !== last) { lines.push(current); current = ''; }
+                    last = top; current += t.data[i];
+                }
+            }
+            lines.push(current);
+            return lines;
+        });
+        for (const line of endings.slice(0, -1)) expect(line, 'a line break only after a separator or a space').toMatch(/[\\/ ]$/);
+        await details.scrollIntoViewIfNeeded();
+        await shot(page, `failure-en-${width}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+test('undo partial: never says Nothing changed and lists the files left (en, 390, dark)', async ({ page }) => {
+    const detail = { status: 'undo_partial', message: 'Undo failed.', put_back: 1, total: 3, not_changed: [UNDO_FILES[1].path, UNDO_FILES[2].path] };
+    await openUndoConfirm(page, 'en', 390, UNDO_FILES, { status: 409, json: { detail } });
+    await page.locator('.undo-confirm-go').click();
+    const message = page.locator('.turn-changes-message');
+    await expect(message).toContainText("GAIA put back 1 of 3 files. These weren't changed:");
+    await expect(message).not.toContainText('Nothing changed');
+    await expect(message.locator('.undo-confirm-name')).toHaveCount(2);
+    await shot(page, 'partial-en-390');
+    expect(await audit(page)).toEqual([]);
+});
 
 /** A chip, a composer and a picker for a model that is gone; its name is long. */
 const LOST_LONG_NAME = 'deepseek-v4-1-flash-instruct-preview-1214-extended-context';
