@@ -154,7 +154,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                     </Text>
                     <Row gap="sm" wrap stack>
                         <Button size="sm" variant="secondary" label={t('chg.review')} onPress={() => setReviewing(true)} testID="turn-changes-review" />
-                        {!undone && phase !== 'confirm' && phase !== 'conflict' ? (
+                        {!undone && phase !== 'done' && phase !== 'confirm' && phase !== 'conflict' ? (
                             <Button
                                 size="sm"
                                 variant="secondary"

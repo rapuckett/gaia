@@ -185,6 +185,15 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         expect(screen.queryByText(/files?: ?\./)).toBeNull();
     });
 
+    it('offers no second undo once done, before the changes are read again', async () => {
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        const result = { turn_id: 't1', restored: ['/work/a.txt'], removed: [], kept_folders: [], untracked: [], incomplete: false };
+        await undo({ ...client, undoTurn: async () => result });
+        await screen.findByTestId('turn-changes-message');
+        expect(screen.queryByTestId('turn-changes-undo')).toBeNull();
+        screen.getByTestId('turn-changes-review');
+    });
+
     it('lists the files left unchanged, keeps the PC account under Details and re-reads the changes', async () => {
         const { client, listTurnChanges } = counting(partly());
         await undo(client);
