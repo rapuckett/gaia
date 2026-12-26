@@ -6,7 +6,7 @@ import { View, type AccessibilityActionEvent, type FlatList } from 'react-native
 import Animated from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 import type { GaiaNotification, NotificationType } from '@webui/types/agent';
 
 import { useConfirmTool } from '@/data';
@@ -95,7 +95,7 @@ export function NotificationCenterScreen({ onBack, onOpenChat, receiptId }: { on
         <Screen
             header={
                 <SettingsHeader
-                    title={t('notifications.title')}
+                    title={translateDraw(t.locale, 'notifications.title')}
                     backLabel={t('setup.back')}
                     onBack={onBack}
                     titleEnd={unread > 0 ? <Badge shape="pill" label={String(unread)} tone="accent" /> : undefined}

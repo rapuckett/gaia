@@ -318,7 +318,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                             <Button locked={pc} label={t('docs.index')} variant="secondary" disabled={busy} onPress={() => void submitPath()} testID="docs-path-add" />
                         </Row>
                     </LockGroup>
-                    <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} wrapAtLargeText testID="docs-path-subfolders" />
+                    <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
             </Sheet>
             {line?.kind === 'busy' ? (

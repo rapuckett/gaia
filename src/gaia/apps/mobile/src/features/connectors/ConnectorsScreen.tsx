@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { scopeLabel } from '@webui/utils/connectorScopes';
-import { isolate, ref } from '@webui/i18n/registry';
+import { isolate, ref, translateDraw } from '@webui/i18n/registry';
 import { accountChoices, accountsOf, showsAccountList } from '@webui/utils/connectorAccounts';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -92,7 +92,7 @@ export function ConnectorsScreen(props: ConnectorsBodyProps) {
     const t = useT();
     return (
         <PageReads>
-            <Screen scroll header={<ScreenHeader title={t('settings.section.connectors')} />}>
+            <Screen scroll header={<ScreenHeader title={translateDraw(t.locale, 'settings.section.connectors')} />}>
                 <ShownAsOf />
                 <ConnectorsBody {...props} />
             </Screen>

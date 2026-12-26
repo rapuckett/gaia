@@ -53,7 +53,10 @@ def _messages(locale: str) -> dict:
         (_LOCALES / f"{locale}.ts").read_text(encoding="utf-8"),
         re.M,
     )
-    return {key: single or double for key, single, double in pairs}
+    # A soft hyphen only marks where a long word may break.
+    return {
+        key: (single or double).replace(r"\u00AD", "") for key, single, double in pairs
+    }
 
 
 def _pages() -> dict:

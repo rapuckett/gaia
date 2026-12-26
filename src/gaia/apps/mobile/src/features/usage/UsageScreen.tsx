@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 import { shortModelName } from '@webui/utils/modelList.core';
 import { WINDOWS } from '@webui/utils/usage.core';
 
@@ -163,7 +163,7 @@ function UsageScreenPage({ onBack, initialDays = 30, initialPrice = null }: { on
             scroll
             header={
                 <SettingsHeader
-                    title={t('usage.title')}
+                    title={translateDraw(t.locale, 'usage.title')}
                     backLabel={t('setup.back')}
                     onBack={onBack}
                     titleEnd={<Text role="caption" tone="muted">{t('usage.staysHere')}</Text>}

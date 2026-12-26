@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { useT } from '@/i18n/useT';
 import { useVoiceStore } from '@/state/voice';
 import { Button, Disclosure, Ltr, Stack, Surface, Text } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { RotateCw, Settings } from '@/ui/icons';
 
 import { voiceErrorText } from './voiceErrors';
@@ -27,7 +28,7 @@ export function VoiceErrorCard({ actions }: { actions: VoiceErrorActions }) {
     return (
         <Surface tone="card" border radius="lg" padding="md" testID={`voice-error-${error.code}`}>
             <Stack gap="sm" align="stretch">
-                <Text role="body" weight="semibold" align="center">
+                <Text role="body" weight="semibold" align="center" maxScale={TITLE_MAX_FONT_SCALE}>
                     {t(text.title)}
                 </Text>
                 <Text role="ui" tone="secondary" align="center">
