@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { memo, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
 import { isolate } from '@webui/i18n/registry';
@@ -73,7 +73,9 @@ export const UserBubble = memo(function UserBubble({ message, onCollapse, contex
                                       testID="user-attachment"
                                   >
                                       <Row gap="sm">
-                                          <Icon icon={FileText} size="sm" tone="secondary" />
+                                          <View>
+                                              <Icon icon={FileText} size="sm" tone="secondary" />
+                                          </View>
                                           <FileName role="label" tone="accent" compact>
                                               {f.name}
                                           </FileName>

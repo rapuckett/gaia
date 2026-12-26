@@ -106,11 +106,14 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                     const busy = removing.has(doc.id);
                     const held = heldImagesOf(doc);
                     return (
-                        <Presence key={doc.id} show>
+                        <Presence key={doc.id} show style={PILL}>
                         <View testID={`doc-pill-${doc.id}`} style={[PILL, busy && DIMMED]}>
                         <Surface tone="card" radius="full" border padding="xs">
                             <Row gap="xs">
-                                <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? (waitsForServerReturn(doc.error_kind) ? 'warning' : 'danger') : 'secondary'} />
+                                {/* In a view of its own, so a long name can't squeeze the mark. */}
+                                <View>
+                                    <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? (waitsForServerReturn(doc.error_kind) ? 'warning' : 'danger') : 'secondary'} />
+                                </View>
                                 {/* Gives way to the mark and the button, so a long name is cut inside the pill. */}
                                 <View style={NAME}>
                                     <Pressable
