@@ -53,3 +53,38 @@ describe('one order at every size', () => {
         expect(names.map((name) => order.find((start) => name.startsWith(start))).filter(Boolean)).toEqual(order);
     });
 });
+
+describe('"Keep for every chat"', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+    it.each([
+        ['en', 'in this chat', 'in every chat'],
+        ['es-419', 'en este chat', 'en todos los chats'],
+        ['pt-BR', 'nesta conversa', 'em todas as conversas'],
+    ] as const)('rewords the button in the room of the longer wording, and waits again before an answer (%s)', (locale, chat, every) => {
+        act(() => useChatStore.setState({ locale }));
+        raise();
+        wait(2000);
+        const always = screen.getByTestId('perm-always');
+        const words = () => [...always.querySelectorAll('.perm-steady > span')].map((el) => [el.getAttribute('aria-hidden'), el.textContent]);
+        expect(words()).toEqual([[null, expect.stringContaining(chat)], ['true', expect.stringContaining(every)]]);
+        fireEvent.click(screen.getByTestId('perm-everywhere'), { detail: 1 });
+        expect(words()).toEqual([[null, expect.stringContaining(every)], ['true', expect.stringContaining(chat)]]);
+        fireEvent.click(always, { detail: 2 });
+        expect(respond).not.toHaveBeenCalled();
+        wait(1000);
+        fireEvent.click(always, { detail: 1 });
+        expect(respond).toHaveBeenCalledWith('perm-1', 'always_everywhere');
+    });
+
+    it('waits again under "More choices" too', () => {
+        raise(SAVES);
+        fireEvent.click(screen.getByRole('button', { name: 'More choices' }));
+        wait(2000);
+        fireEvent.click(screen.getByTestId('perm-everywhere'), { detail: 1 });
+        fireEvent.click(screen.getByTestId('perm-always-changes'), { detail: 2 });
+        expect(respond).not.toHaveBeenCalled();
+    });
+});

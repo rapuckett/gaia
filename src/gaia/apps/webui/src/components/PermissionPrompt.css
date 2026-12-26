@@ -838,6 +838,20 @@ div.perm-card-scroll > * {
     overflow-wrap: anywhere;
 }
 
+/* As large as the longer of its two wordings, whichever shows. */
+.perm-steady {
+    display: grid;
+}
+
+.perm-steady > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.perm-steady-room {
+    visibility: hidden;
+}
+
 /* A capped name stays one unbroken run, so it never splits at a hyphen. */
 .perm-btn-unit {
     white-space: nowrap;

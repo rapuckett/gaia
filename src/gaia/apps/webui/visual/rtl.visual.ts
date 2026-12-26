@@ -12602,7 +12602,7 @@ for (const locale of ['ar', 'en'] as const) {
         const always = card.getByTestId('perm-always');
         if (locale === 'en') {
             await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
-            await expect(always).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
+            await expect(always.locator('.perm-steady > :first-child')).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
         } else {
             const title = await always.getAttribute('title');
             expect(title?.replace(/[\u2066-\u2069]/g, '')).toBe(`تغيير الملفات في ${FOLDER}`);
@@ -19140,7 +19140,7 @@ for (const locale of ['de', 'ar'] as const) {
         const always = card.getByTestId('perm-always');
         const sentence = async () => (await always.evaluate((el) => {
             const copy = el.cloneNode(true) as HTMLElement;
-            copy.querySelectorAll('small').forEach((g) => g.remove());
+            copy.querySelectorAll('small, .perm-steady-room').forEach((g) => g.remove());
             return copy.textContent ?? '';
         })).replace(/[\u2066-\u2069]/g, '').trim();
         // The whole sentence, with the file name inside it and no "…: <action>: <name>" nesting.
@@ -22958,4 +22958,35 @@ test('a press or a key right after Settings close is not an answer (1280x800, da
     await page.keyboard.press('Enter');
     await expect.poll(() => sent.length).toBe(1);
 });
+
+for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
+    for (const [width, height] of [[1280, 800], [500, 800], [320, 700]]) {
+        test(`"Keep for every chat" rewords the button and moves nothing (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, SHORT_CARD, locale, width, height);
+            const sent = await answersSent(page);
+            const box = card.getByTestId('perm-everywhere');
+            await box.scrollIntoViewIfNeeded();
+            await page.waitForTimeout(1200);
+            const places = () => card.locator('[data-testid="perm-always"], [data-testid="perm-everywhere"], .perm-card-actions .perm-btn').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
+            const before = await places();
+            await shotAt(page, info, `pair-${locale}-${width}`);
+            const always = card.getByTestId('perm-always');
+            const [x, y] = await middleOf(box);
+            const [ax, ay] = await middleOf(always);
+            await page.mouse.click(x, y);
+            await page.mouse.click(ax, ay);
+            await expect(box).toBeChecked();
+            await page.waitForTimeout(100);
+            expect(sent, 'a press right after the tick').toEqual([]);
+            // The pressed button looks it until the answers count again.
+            await page.waitForTimeout(1000);
+            expect(await places(), 'where everything is').toEqual(before);
+            await shotAt(page, info, `pair-${locale}-${width}-ticked`);
+            await page.mouse.click(x, y);
+            await page.mouse.click(x, y);
+            await page.waitForTimeout(100);
+            expect(sent, 'two presses on the box').toEqual([]);
+        });
+    }
+}
 

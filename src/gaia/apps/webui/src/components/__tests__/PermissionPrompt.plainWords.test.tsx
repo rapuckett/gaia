@@ -89,12 +89,12 @@ describe('plain permission wording', () => {
         });
 
         const always = screen.getByRole('button', { name: /Always allow running/ });
-        expect(always).toHaveTextContent(/^Always allow running this exact command in this chat$/);
+        expect(always).toHaveAccessibleName('Always allow running this exact command in this chat');
         expect(always.getAttribute('title')).toContain('print(1)');
         expect(screen.getByRole('alertdialog')).toHaveTextContent('print(1)');
         for (const name of ['Allow once', 'Deny', 'Show details']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('perm-everywhere'));
-        expect(always).toHaveTextContent(/^Always allow running this exact command in every chat$/);
+        expect(always).toHaveAccessibleName('Always allow running this exact command in every chat');
     });
 
     it('never says "this exact command" for a grant that is not the command shown', () => {

@@ -193,6 +193,17 @@ const PART_ORDER: readonly Part[] = [
 /** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
 const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
 
+/** A line that a tick rewords, with room kept for its `other` words, so the tick moves nothing. */
+function SteadyText({ text, other, piece }: { text: string; other?: string; piece?: (piece: string) => ReactNode }) {
+    if (!other || other === text) return <MarkedText text={text} piece={piece} />;
+    return (
+        <span className="perm-steady">
+            <span><MarkedText text={text} piece={piece} /></span>
+            <span className="perm-steady-room" aria-hidden="true"><MarkedText text={other} piece={piece} /></span>
+        </span>
+    );
+}
+
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
 function ConnectorRows({ call, part }: { call: { server: string; tool: string }; part?: 'tool' | 'from' }) {
     const t = useT();
@@ -467,7 +478,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     }, [rescrolled]);
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
     const { armed, rearm, early: earlyMoved, waitShown: waitMoved, accepts } = useApprovalArming<PermissionDecision>(
-        () => actionsRef.current ?? cardRef.current,
+        // The lasting choice too, where it is pinned above the answers.
+        () => [actionsRef.current ?? cardRef.current, cardRef.current?.querySelector('.perm-card-option .perm-btn')],
         // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
         // queued message) changing size can move the buttons. A fade keeps the card's place; its wrapper is not the column.
         () => {
@@ -526,14 +538,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const offerEverywhere = !!scope && !!notification.confirmId;
     const offerChanges = !cut && !!changesFolder;
     const everywhere = everywhereOn && offerEverywhere;
-    const alwaysSentenceText = t.compose((say) => alwaysSentence(
+    const alwaysSentenceIn = (every: boolean) => t.compose((say) => alwaysSentence(
         { ...notification, alwaysScope: buttonScope },
-        everywhere,
+        every,
         thisCommand,
         grantName,
         say,
         !wholeFolder,
     ) ?? '') || null;
+    const alwaysSentenceText = alwaysSentenceIn(everywhere);
     const alwaysFullText = t.compose((say) => alwaysSentence(
         { ...notification, alwaysScope: buttonScope },
         everywhere,
@@ -548,6 +561,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
+        // It rewords the lasting answers, and the next press may have been meant for the box.
+        rearm(true);
+        rescrolled(true);
     };
     const automation = AUTOMATION_WRITE_TOOLS.has(notification.tool ?? '');
     const args = notification.toolArgs ?? {};
@@ -874,10 +890,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     // A short name stays whole; a longer folder wraps after its separators.
     const grantPiece = (p: string) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : wholeFolder ? <PathRuns text={p} /> : p);
-    const changesText = t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' });
-    const lastingText = chatOnly
+    const changesIn = (every: boolean) => t(every ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' });
+    const changesText = changesIn(everywhere);
+    const lastingIn = (every: boolean) => (chatOnly
         ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(chatOnly.folder)) })
-        : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope });
+        : alwaysSentenceIn(every) ?? t(every && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope }));
+    const lastingText = lastingIn(everywhere);
+    const hintIn = (every: boolean) => t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
+        ? say(every ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
+        : say(every ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`);
+    const roomy = offerEverywhere && !chatOnlyAnswer;
     // Read out in one piece: a path's parts are boxes of their own, which a screen reader sets apart.
     const spokenGrant = (text: string) => (wholeFolder ? spokenText(text) : undefined);
     const lastingButton = scope && (
@@ -890,10 +912,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             aria-label={alwaysAria ?? spokenGrant(lastingText)}
             data-testid="perm-always"
         >
-            <span className="perm-btn-label"><MarkedText
-                piece={grantPiece}
-                text={lastingText}
-            /></span>
+            <span className="perm-btn-label"><SteadyText piece={grantPiece} text={lastingText} other={roomy ? lastingIn(!everywhere) : undefined} /></span>
         </button>
     );
     // Deny-only: why, before the part of the call it can't show.
@@ -1151,11 +1170,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         )}
                         <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
                             <p className="perm-card-hint">
-                                <MarkedText
-                                    text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
-                                        ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
-                                        : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
-                                />
+                                <SteadyText text={hintIn(everywhere)} other={roomy ? hintIn(!everywhere) : undefined} />
                             </p>
                         </Presence>
                         <Presence show={offerChanges && !expired} kind="height">
@@ -1175,7 +1190,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                                         aria-label={spokenGrant(changesText)}
                                         data-testid="perm-always-changes"
                                     >
-                                        <span className="perm-btn-label"><MarkedText piece={grantPiece} text={changesText} /></span>
+                                        <span className="perm-btn-label"><SteadyText piece={grantPiece} text={changesText} other={offerEverywhere ? changesIn(!everywhere) : undefined} /></span>
                                     </button>
                                 </Presence>
                             </div>
