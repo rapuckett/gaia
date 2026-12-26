@@ -961,13 +961,33 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     max-height: var(--toast-room, none);
     overflow-y: auto;
 }
-:is(:root[data-titlebar], .toast-dock.is-lifted) .toast-dismissible { overflow: hidden; }
-:is(:root[data-titlebar], .toast-dock.is-lifted) .toast-dismissible > span {
+/* One that fits is drawn as its words alone, with no close button of its own. */
+.toast > .toast-text { display: contents; }
+.toast > .toast-close,
+.mem-toast > .toast-close { display: none; }
+/* One whose text is cut (ToastDock.tsx) takes the pointer: its words scroll beside a close button that stays. */
+.toast-dock [data-cut] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+}
+.toast-dock .toast[data-cut],
+.toast-dock .mem-toast[data-cut] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+}
+.toast-dock [data-cut] > .toast-text {
+    display: block;
+    flex: 1;
     align-self: stretch;
     min-height: 0;
     min-width: 0;
     overflow-y: auto;
 }
+.toast-dock [data-cut] > .toast-close { display: inline-flex; }
+/* One being read stays. */
+.toast-dock [data-held] { animation-play-state: paused; }
 
 /* ── Animations ──────────────────────────────────────────────────── */
 

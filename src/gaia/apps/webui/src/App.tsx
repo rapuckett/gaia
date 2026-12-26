@@ -37,6 +37,7 @@ import { isolate } from './i18n/registry';
 import { restoreFailedText } from './utils/restoreNotice';
 import { afterShown } from './utils/toastClock';
 import { InToastDock } from './components/ToastDock';
+import { ToastClose } from './components/ToastClose';
 import { lostModelText } from './utils/lostModel';
 import { LostModelActions } from './components/LostModelActions';
 import { useNotificationStore } from './stores/notificationStore';
@@ -1128,7 +1129,7 @@ function App() {
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
-                    <InToastDock><div ref={restoreToastRef} className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
+                    <InToastDock><div ref={restoreToastRef} className="toast app-restore-toast"><span className="toast-text">{t('model.restore.done')}</span><ToastClose onClose={dismissRestoreNotice} /></div></InToastDock>
                 )}
                 <Presence show={!!retiredMove} kind="height">
                 {retiredMove ? (
@@ -1205,7 +1206,7 @@ function App() {
             <UpdateIndicator />
             <InToastDock>
                 <Presence show={!!createError} className="toast toast-dismissible" appear={false}>
-                    <span role="alert">{createError}</span>
+                    <span className="toast-text" role="alert">{createError}</span>
                     <button
                         type="button"
                         className="toast-dismiss"

@@ -23905,15 +23905,16 @@ for (const frame of ['mac', 'overlay']) {
                         toast.className = `toast probe ${name}${withClose ? ' toast-dismissible' : ''}`;
                         toast.style.setProperty('--toast-hold', '60s');
                         const text = document.createElement('span');
+                        text.className = 'toast-text';
                         text.textContent = words;
                         toast.append(text);
-                        if (withClose) {
-                            const close = document.createElement('button');
-                            close.className = 'toast-dismiss';
-                            close.textContent = '✕';
-                            close.onclick = () => toast.remove();
-                            toast.append(close);
-                        }
+                        // As the app builds one: a passing message's button shows only once its text is cut.
+                        const close = document.createElement('button');
+                        close.className = `toast-dismiss${withClose ? '' : ' toast-close'}`;
+                        close.setAttribute('aria-label', 'Dismiss');
+                        close.textContent = '✕';
+                        close.onclick = () => toast.remove();
+                        toast.append(close);
                         document.getElementById('toast-dock')!.append(toast);
                     };
                     add('long', Array.from({ length: 9 }, () => "Couldn't save the probe: this is a made-up error message.").join(' '));
@@ -23927,12 +23928,24 @@ for (const frame of ['mac', 'overlay']) {
                     const b = (await answer.boundingBox())!;
                     expect(box.y + box.height, 'above the answers').toBeLessThanOrEqual(b.y);
                 }
-                if (closable) {
-                    expect(await long.locator('span').evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'its text scrolls').toBe(true);
-                    await long.locator('button').click({ trial: true });
-                } else {
-                    expect(await long.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
-                }
+                // Its text is read in full by wheel and keyboard, and its close button stays.
+                const text = long.locator('.toast-text');
+                const close = long.getByRole('button', { name: 'Dismiss' });
+                await expect(long).toHaveAttribute('data-cut');
+                await expect(close).toBeVisible();
+                await close.click({ trial: true });
+                await text.hover();
+                await expect(long).toHaveAttribute('data-held');
+                await page.mouse.wheel(0, 40);
+                await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-scrolled`);
+                await text.focus();
+                await page.keyboard.press('End');
+                await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+                await close.focus();
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-focused`);
+                await page.mouse.move(0, 372);
+                await expect(long).toHaveAttribute('data-held');
                 // A second one waits.
                 await page.evaluate(() => {
                     const toast = document.createElement('div');
@@ -23951,6 +23964,9 @@ for (const frame of ['mac', 'overlay']) {
                     await page.waitForTimeout(200);
                     expect(sent).toEqual([]);
                 }
+                await long.getByRole('button', { name: 'Dismiss' }).click();
+                await expect(long).toHaveCount(0);
+                expect(sent).toEqual([]);
             });
         }
     }

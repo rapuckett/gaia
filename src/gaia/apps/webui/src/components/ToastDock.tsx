@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { enteringAnimations, TOASTS_PLACED } from '../utils/approvalCover';
 import { durationMs } from '../utils/motion';
-import { isWaiting, WAITING } from '../utils/toastClock';
+import { HELD, isWaiting, WAITING } from '../utils/toastClock';
 
 const GAP = 8;
 const LIFTED = 'is-lifted';
@@ -95,6 +95,50 @@ function turns(all: HTMLElement[]): HTMLElement[] {
     return [first];
 }
 
+/** Set on a message whose text doesn't all show: it can then be scrolled and closed, and takes the pointer. */
+const CUT = 'data-cut';
+
+function hold(message: Element, on: boolean): void {
+    if (message.hasAttribute(HELD) === on) return;
+    message.toggleAttribute(HELD, on);
+    window.dispatchEvent(new Event(TOASTS_PLACED));
+}
+
+const overflows = (box: HTMLElement) => box.scrollHeight - box.clientHeight > 1;
+
+/** Marks the messages whose text is cut, and lets the keyboard reach what scrolls in them. */
+function markCut(el: HTMLElement): void {
+    for (const message of messagesIn(el)) {
+        if (message.matches('.undo-bar')) continue;
+        const text = message.querySelector<HTMLElement>(':scope > .toast-text');
+        const cut = !isWaiting(message) && (overflows(message) || (!!text && overflows(text)));
+        message.toggleAttribute(CUT, cut);
+        const scroller = text ?? message;
+        if (cut) scroller.tabIndex = 0;
+        else {
+            scroller.removeAttribute('tabindex');
+            hold(message, false);
+        }
+    }
+}
+
+/** Keeps a cut message on screen while the pointer or the focus is in it. */
+function holdWhileRead(el: HTMLElement): void {
+    const cutAt = (e: Event) => (e.target as Element).closest<HTMLElement>(`[${CUT}]`);
+    const left = (e: Event, message: Element) => !message.contains((e as FocusEvent).relatedTarget as Node | null);
+    for (const type of ['pointerover', 'focusin']) {
+        el.addEventListener(type, (e) => { const message = cutAt(e); if (message) hold(message, true); });
+    }
+    el.addEventListener('pointerout', (e) => {
+        const message = cutAt(e);
+        if (message && left(e, message) && !message.contains(document.activeElement)) hold(message, false);
+    });
+    el.addEventListener('focusout', (e) => {
+        const message = cutAt(e);
+        if (message && left(e, message) && !message.matches(':hover')) hold(message, false);
+    });
+}
+
 /** Hides a message until its turn, or shows it. It stays in the page, so a screen reader hears it once, as it comes. */
 function wait(message: HTMLElement, on: boolean): void {
     if (isWaiting(message) === on) return;
@@ -114,6 +158,7 @@ function put(el: HTMLElement): void {
     for (const message of all) wait(message, !shown.includes(message));
     el.classList.toggle('is-one', shown.length < all.length);
     place(el);
+    markCut(el);
     window.dispatchEvent(new Event(TOASTS_PLACED));
 }
 
@@ -170,7 +215,10 @@ function placeToasts(): void {
     const arrived = !hadMessages;
     hadMessages = all.length > 0;
     const switching = el.classList.contains(LIFTED) !== !!card;
-    if (!switching && !card) return;
+    if (!switching && !card) {
+        markCut(el);
+        return;
+    }
     if (all.length && typeof all[0].animate === 'function') {
         const to = !switching && !arrived && card ? spot(el, card) : null;
         const turned = !arrived && all.some((message) => isWaiting(message) === next.includes(message));
@@ -216,6 +264,8 @@ function dock(): HTMLElement {
             }
             placeToasts();
         }).observe(el, { childList: true, characterData: true, subtree: true });
+        holdWhileRead(el);
+        window.addEventListener('resize', placeToasts);
         for (const left of ['pointerout', 'focusout']) el.addEventListener(left, () => { if (card) requestAnimationFrame(placeToasts); });
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { placeToasts(); syncToastDock(); }).observe(el);
         placeToasts();
