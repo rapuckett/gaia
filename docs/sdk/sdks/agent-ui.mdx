@@ -576,6 +576,7 @@ class DeviceAccessStatus(BaseModel):
 class AwayRouteStatus(BaseModel):
     kind: Literal["tailnet", "relay"]
     on: bool
+    wanted: bool = False  # turned on by the PC; with on false, waiting for Tailscale
     origin: Optional[str] = None
     error_code: Optional[str] = None  # listener_off, no_tailscale_address, start_failed
 
@@ -2472,8 +2473,10 @@ removed.
     open) or `rate_limited`. The PC or an allowed device; a device sees
     `error_detail` as a pointer to the PC, never its PC-side text. `routes` lists each away route (a way
     off the home network) with whether it is on. The one route is `tailnet`
-    (Tailscale): `on` only while the PC has a Tailscale address, else
-    `error_code` `no_tailscale_address`.
+    (Tailscale): `on` only while the PC has a Tailscale address. `wanted` is
+    true while the PC has it turned on, so `wanted` without `on` means it is
+    waiting for Tailscale to start; `error_code` `no_tailscale_address` means
+    turning it on was refused because Tailscale wasn't running.
   </Accordion>
 
   <Accordion title="GET /api/devices">
@@ -2512,7 +2515,8 @@ removed.
   </Accordion>
 
   <Accordion title="DELETE /api/devices/routes/{kind}">
-    Turn the away route off, and keep it off after a restart. PC-only.
+    Turn the away route off, also while it is waiting for Tailscale, and keep
+    it off after a restart. PC-only.
   </Accordion>
 
   <Accordion title="POST /api/devices/pairing">

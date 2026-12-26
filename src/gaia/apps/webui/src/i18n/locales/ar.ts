@@ -3831,6 +3831,7 @@ const messages: Messages = {
     'settings.devices.tailnetHint': 'يمكن للأجهزة المقترنة الوصول إلى هذا الحاسوب من أي مكان عبر Tailscale. يحتاج كل جهاز إلى تشغيل Tailscale وتسجيل الدخول إلى الحساب نفسه.',
     'settings.devices.tailnetOnHint': 'يمكن للأجهزة المقترنة الوصول إلى هذا الحاسوب من أي مكان عبر Tailscale، على {address}. يحتاج كل جهاز إلى تشغيل Tailscale وتسجيل الدخول إلى الحساب نفسه.',
     'settings.devices.tailnetMissing': 'لا يعمل Tailscale على هذا الحاسوب. شغّل Tailscale وسجّل الدخول، ثم شغّل هذا الخيار مرة أخرى.',
+    'settings.devices.tailnetWaiting': 'مُفعّل. بانتظار تشغيل Tailscale على هذا الحاسوب. لا يمكن للأجهزة المقترنة الاتصال عبر Tailscale حتى يبدأ.',
     'settings.devices.pair': 'إقران هاتف أو جهاز لوحي',
     'settings.devices.scan': 'افتح تطبيق GAIA وامسح هذا الرمز. لا يقترن به إلا أول جهاز يمسحه.',
     'settings.devices.expiresIn': 'يتوقف الرمز عن العمل بعد {time}.',

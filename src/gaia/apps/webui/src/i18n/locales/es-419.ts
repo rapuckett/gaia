@@ -6674,6 +6674,7 @@ const messages: Messages = {
     'settings.devices.tailnetHint': 'Los dispositivos vinculados pueden acceder a esta PC desde cualquier lugar mediante Tailscale. Cada dispositivo necesita Tailscale activado y con sesión iniciada en la misma cuenta.',
     'settings.devices.tailnetOnHint': 'Los dispositivos vinculados pueden acceder a esta PC desde cualquier lugar mediante Tailscale, en {address}. Cada dispositivo necesita Tailscale activado y con sesión iniciada en la misma cuenta.',
     'settings.devices.tailnetMissing': 'Tailscale no se está ejecutando en esta PC. Inicia Tailscale, inicia sesión y vuelve a activar esto.',
+    'settings.devices.tailnetWaiting': 'Activado. Esperando a que Tailscale se inicie en esta PC. Hasta entonces, los dispositivos vinculados no pueden conectarse mediante Tailscale.',
     'settings.devices.removeHasChanges.one': 'Hizo {n} cambio que permanece después de quitarlo. Revísalo en “Cambios hechos desde este dispositivo”.',
     'settings.devices.removeHasChanges.other': 'Hizo {n} cambios que permanecen después de quitarlo. Revísalos en “Cambios hechos desde este dispositivo”.',
     'settings.devices.changesTitle': 'Cambios hechos desde este dispositivo ({n})',

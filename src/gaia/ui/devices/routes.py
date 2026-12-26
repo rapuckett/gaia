@@ -120,6 +120,11 @@ class AwayRoute(abc.ABC):
         """Whether the route is carrying devices now."""
 
     @property
+    def wanted(self) -> bool:
+        """Whether the PC turned the route on; it may still be waiting to carry devices."""
+        return self.on
+
+    @property
     def error_code(self) -> Optional[str]:
         """Why the route isn't on, for the PC to translate; None when it is."""
         return None
@@ -188,6 +193,7 @@ class AwayRoutes:
                 {
                     "kind": route.kind,
                     "on": route.on,
+                    "wanted": route.wanted,
                     "origin": origins[0] if origins else None,
                     "error_code": route.error_code,
                 }
@@ -195,6 +201,6 @@ class AwayRoutes:
         return found
 
     async def stop_all(self) -> None:
+        """Stop every route, including one turned on but still waiting."""
         for route in self._routes.values():
-            if route.on:
-                await route.stop()
+            await route.stop()
