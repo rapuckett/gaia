@@ -70,6 +70,12 @@ describeNative('the box of what a call sends', () => {
         expect(textOf(box())).not.toContain('tides');
     });
 
+    it('leaves the folder of a save of files on a line of its own', async () => {
+        await show(prompt('write_files', { folder: '/srv/notes', files: [{ path: '/srv/notes/a.md', content: 'hi' }, { path: '/srv/notes/b.md', content: 'ho' }], working_directory: '/srv/tides' }));
+        expect(screen.getAllByTestId('perm-lead-folder').map(textOf)).toEqual(expect.arrayContaining([expect.stringContaining('/srv/tides'), expect.stringContaining('/srv/notes')]));
+        expect(screen.queryByTestId('perm-args-box')).toBeNull();
+    });
+
     it('names a single argument too', async () => {
         await show(prompt('frob_widget', { path: 'notes.txt' }));
         expect(textOf(box())).toContain('path: notes.txt');

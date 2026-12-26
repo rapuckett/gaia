@@ -68,6 +68,12 @@ describe('the box of what a call sends', () => {
         expect(box()).not.toContainElement(place as HTMLElement);
     });
 
+    it('leaves the folder of a save of files on a line of its own', () => {
+        show('write_files', { folder: '/srv/notes', files: [{ path: '/srv/notes/a.md', content: 'hi' }, { path: '/srv/notes/b.md', content: 'ho' }], working_directory: '/srv/tides' });
+        expect(document.querySelector('.perm-card-place')).toHaveTextContent('in /srv/tides');
+        expect(screen.queryByTestId('perm-args-box')).toBeNull();
+    });
+
     it('names a single argument too', () => {
         show('frob_widget', { path: 'notes.txt' });
         expect(names(box())).toEqual(['path']);

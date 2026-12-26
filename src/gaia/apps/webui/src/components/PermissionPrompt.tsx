@@ -571,7 +571,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
     const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
     // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
-    const folder = notification.tool !== 'fetch_page' && !(anyArgs && !exactText) && typeof args.working_directory === 'string' ? args.working_directory : '';
+    const folder = notification.tool !== 'fetch_page' && !(anyArgs && !exactText && !asked) && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(notification.tool, args);

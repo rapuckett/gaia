@@ -920,7 +920,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const outsidePath = outsideFolderPath(riskNote);
     const imageNote = imageNoteText(imageReader(prompt), t, markName);
     // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
-    const folder = tool !== 'fetch_page' && !allListed && typeof args.working_directory === 'string' ? args.working_directory : '';
+    const folder = tool !== 'fetch_page' && !(allListed && !asked) && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
     const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
