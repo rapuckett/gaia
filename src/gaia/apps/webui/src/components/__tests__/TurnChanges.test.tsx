@@ -4,7 +4,7 @@
 /** "Undo this turn" / "Review changes" under an answer (#5225). */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TurnChanges } from '../TurnChanges';
 import { ChangesReview } from '../ChangesReview';
 import { DiffCard } from '../render/DiffCard';
@@ -80,37 +80,38 @@ describe('TurnChanges', () => {
         render(<TurnChanges sessionId="s1" messageId={7} />);
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
         expect(undo).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
+        fireEvent.click(screen.getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
         await waitFor(() => expect(undo).toHaveBeenCalledWith('s1', 't1', false));
-        expect(await screen.findByRole('status')).toHaveTextContent('restored 1 file, removed 1 new file');
+        expect(await screen.findByRole('status')).toHaveTextContent('Put back 2 files: 1 restored, 1 deleted.');
         expect(await screen.findByText(new RegExp(tEn('mobileApp.changes.undone')))).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) })).not.toBeInTheDocument();
     });
 
-    it('on a conflict names the problem and offers to undo anyway', async () => {
+    it('on a conflict lists the changed files and offers Put back anyway', async () => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
         const undo = vi.spyOn(api, 'undoTurn')
             .mockRejectedValueOnce(new api.ApiError(
                 'x', 409,
-                '1 file(s) changed after this turn: C:\\work\\a.txt. Undoing it would overwrite those changes. Nothing was restored.',
-                'conflict',
+                '1 file(s) changed after this turn: C:\\work\\a.txt. Nothing was restored.',
+                'conflict', [], { status: 'conflict', conflicts: [{ path: 'C:\\work\\a.txt', reason: 'edited' }] },
             ))
             .mockResolvedValueOnce({
-                turn_id: 't1', restored: ['C:\\work\\a.txt'], removed: [], kept_folders: [], untracked: [], incomplete: false,
+                turn_id: 't1', restored: ['C:\\work\\a.txt'], removed: [], brought_back: [], kept_folders: [], untracked: [], incomplete: false,
             });
         render(<TurnChanges sessionId="s1" messageId={7} />);
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
-        fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
-        const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(tEn('mobileApp.changes.undoTurnConflict'));
-        const details = alert.querySelector('details') as HTMLDetailsElement;
-        expect(details).not.toHaveAttribute('open');
-        expect(details.querySelector('summary')).toHaveTextContent(tEn('failedTurn.details'));
-        expect(details.querySelector('bdi')).toHaveAttribute('dir', 'ltr');
-        expect(details.querySelector('bdi')).toHaveTextContent('Undoing it would overwrite those changes.');
-        // Order: sentence, buttons, Details.
-        expect(alert.querySelector('.turn-changes-confirm')!.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: new RegExp(tEn('chg.undoAnyway')) }));
+        fireEvent.click(screen.getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent(tEn('turnUndo.conflict'));
+        // Only the conflicting file is listed, not the turn's other file.
+        expect(dialog).toHaveTextContent('a.txt');
+        expect(dialog).not.toHaveTextContent('b.txt');
+        const cancel = within(dialog).getByRole('button', { name: tEn('mobileApp.changes.cancel') });
+        expect(cancel).toHaveFocus();
+        const anyway = within(dialog).getByRole('button', { name: tEn('turnUndo.putBackAnyway') });
+        expect(anyway).not.toHaveFocus();
+        expect(anyway).toHaveClass('btn-danger');
+        fireEvent.click(anyway);
         await waitFor(() => expect(undo).toHaveBeenLastCalledWith('s1', 't1', true));
     });
 
@@ -222,11 +223,11 @@ describe('TurnChanges', () => {
             expect(await screen.findByText(/الملفات التي تغيّرت: 2/)).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /مراجعة التغييرات/ })).toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: /التراجع عن هذا الدور/ }));
-            expect(stripIsolates(screen.getByRole('group').textContent ?? '')).toContain('إعادة الملفات (2) إلى ما كانت عليه قبل هذا الدور؟');
-            fireEvent.click(screen.getByRole('button', { name: /\(Undo\)/ }));
+            expect(stripIsolates(screen.getByRole('dialog').textContent ?? '')).toContain('إعادة الملفات (2) إلى ما كانت عليه قبل هذا الدور؟');
+            fireEvent.click(screen.getByRole('button', { name: /إعادة ملفين/ }));
             const status = await screen.findByRole('status');
             expect(stripIsolates(status.textContent ?? '')).toBe(
-                'تم التراجع: أُعيد ملف واحد، حُذف ملف جديد واحد. (Undone: restored 1 file, removed 1 new file.)',
+                'أُعيدت الملفات (2): المستعادة 1، والمحذوفة 1. (Put back 2 files: 1 restored, 1 deleted.)',
             );
             await waitFor(() => expect(stripIsolates(container.querySelector('.turn-changes-summary')?.textContent ?? '')).toContain('· تم التراجع'));
         } finally {
@@ -241,8 +242,10 @@ describe('TurnChanges', () => {
         );
         render(<TurnChanges sessionId="s1" messageId={7} />);
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
-        fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('damaged');
+        fireEvent.click(screen.getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(tEn('turnUndo.failed'));
+        expect(alert).toHaveTextContent('damaged');
         expect(screen.queryByRole('button', { name: new RegExp(tEn('chg.undoAnyway')) })).not.toBeInTheDocument();
     });
 
@@ -255,7 +258,7 @@ describe('TurnChanges', () => {
         vi.spyOn(api, 'undoTurn').mockRejectedValue(new api.ApiError('raw backend text', status, 'raw backend text', reason));
         render(<TurnChanges sessionId="s1" messageId={7} />);
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
-        fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
+        fireEvent.click(screen.getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(stripIsolates(tEn(key, { review: tEn('changes.label') })));
         expect(alert).not.toHaveTextContent('raw backend text');

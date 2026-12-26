@@ -145,8 +145,19 @@
 }
 
 .turn-changes-details .turn-changes-detail {
-    overflow-wrap: anywhere;
-    word-break: normal;
+    /* A path breaks only after "/" or "\" (the <wbr>s), never inside a name. */
+    overflow-wrap: normal;
+    word-break: keep-all;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.turn-changes-details > .turn-changes-btn {
+    margin-top: 6px;
+}
+
+.turn-changes-message > .undo-confirm-list {
+    flex-basis: 100%;
 }
 
 .turn-changes-details summary {
@@ -182,5 +193,103 @@
         min-height: 44px;
         display: flex;
         align-items: center;
+    }
+}
+
+/* Confirm before putting a turn's files back. */
+.undo-confirm.modal-panel {
+    width: 480px;
+}
+
+.undo-confirm-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.undo-confirm-question,
+.undo-confirm-conflict {
+    margin: 0;
+}
+
+.undo-confirm-conflict {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    color: var(--accent-yellow);
+}
+
+.undo-confirm-conflict > svg {
+    flex: none;
+    margin-block-start: 2px;
+}
+
+.undo-confirm-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.undo-confirm-heading {
+    margin: 0;
+    font-size: 12px;
+    font-weight: var(--fw-text);
+    color: var(--text-muted);
+}
+
+.undo-confirm-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.undo-confirm-list li {
+    min-width: 0;
+}
+
+.undo-confirm-name {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.undo-confirm-more {
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.undo-confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-light);
+}
+
+.undo-confirm-actions > button {
+    white-space: normal;
+    height: auto;
+    min-height: 32px;
+    padding-block: 6px;
+}
+
+@media (max-width: 480px) {
+    .undo-confirm-actions > button,
+    .undo-confirm-more {
+        min-height: 44px;
     }
 }
