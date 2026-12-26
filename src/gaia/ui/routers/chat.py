@@ -58,12 +58,12 @@ from ..security import (
     require_pc_or_allowed_device,
 )
 from ..sse_handler import (
-    _RAG_RESULT_JSON_SUB_RE,
-    _THOUGHT_JSON_SUB_RE,
-    _TOOL_CALL_JSON_SUB_RE,
     _clean_answer_json,
     _fix_double_escaped,
     short_id,
+    strip_rag_result_json,
+    strip_thought_json,
+    strip_tool_call_json,
 )
 from ..turn_queue import TurnCancelled, turn_queue
 from ..utils import index_failures_for_caller, resolve_upload_links
@@ -343,9 +343,9 @@ async def send_message(
                     # Clean LLM output artifacts (same pipeline as streaming path)
                     if response_text:
                         response_text = _clean_answer_json(response_text)
-                        response_text = _TOOL_CALL_JSON_SUB_RE.sub("", response_text)
-                        response_text = _THOUGHT_JSON_SUB_RE.sub("", response_text)
-                        response_text = _RAG_RESULT_JSON_SUB_RE.sub("", response_text)
+                        response_text = strip_tool_call_json(response_text)
+                        response_text = strip_thought_json(response_text)
+                        response_text = strip_rag_result_json(response_text)
                         response_text = _fix_double_escaped(response_text)
                         response_text = response_text.strip()
                     msg_id = db.add_message(
