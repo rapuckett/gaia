@@ -3,7 +3,7 @@
 
 import { scopeLabel } from '@webui/utils/connectorScopes';
 import { isolate, ref } from '@webui/i18n/registry';
-import { accountChoices, accountsOf, middleCut, showsAccountList } from '@webui/utils/connectorAccounts';
+import { accountChoices, accountsOf, showsAccountList } from '@webui/utils/connectorAccounts';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -69,7 +69,7 @@ import {
     unavailableHint,
 } from './connectorList';
 import { BrowserSignInBlock } from './BrowserSignInBlock';
-import { AddAccount, ConnectorAccountList } from './ConnectorAccounts';
+import { AccountAddress, AddAccount, ConnectorAccountList } from './ConnectorAccounts';
 import { useBrowserSignInAvailable } from './browserSignIn';
 import { ConnectorSetupSheet } from './ConnectorSetupSheet';
 import { OAuthClientLine } from './OAuthClientLine';
@@ -317,9 +317,7 @@ function TileHeader({ name, label, account, trailing, onPress, open, menu, plain
                         {trailing}
                     </Row>
                     {account ? (
-                        <Text role="caption" tone="muted" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={account}>
-                            <Ltr>{middleCut(account, 40)}</Ltr>
-                        </Text>
+                        <AccountAddress address={account} max={40} role="caption" tone="muted" />
                     ) : null}
                 </View>
                 {onPress ? <Chevron open={!!open} /> : null}

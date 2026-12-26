@@ -12,6 +12,7 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useTheme, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, Trash2 } from '@/ui/icons';
+import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { ProviderConnect } from './ProviderConnect';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -19,6 +20,16 @@ import { useNeedsPc } from '@/features/states/useNeedsPc';
 const addressOf = (a: ConnectorAccount) => a.email || a.account_id;
 
 /** One account's state: working, or the sign-in that stopped. */
+/** One line cut in the middle; from the accessibility text sizes the whole address, broken only at its @ or a dot. */
+export function AccountAddress({ address, max, ...text }: { address: string; max?: number; role: 'label' | 'caption'; tone?: 'muted'; weight?: 'semibold' }) {
+    if (useAccessibilityText()) return <Text {...text}>{isolate(address, 'ltr')}</Text>;
+    return (
+        <Text {...text} numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={address}>
+            <Ltr>{middleCut(address, max)}</Ltr>
+        </Text>
+    );
+}
+
 export function AccountStatus({ account }: { account: ConnectorAccount }) {
     const t = useT();
     if (account.status === 'ok') {
@@ -80,9 +91,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                             <Stack gap="sm">
                                 <Row gap="sm" wrap>
                                     <View style={{ flexShrink: 1, minWidth: 0 }}>
-                                        <Text role="label" weight="semibold" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={addressOf(account)}>
-                                            <Ltr>{middleCut(addressOf(account))}</Ltr>
-                                        </Text>
+                                        <AccountAddress address={addressOf(account)} role="label" weight="semibold" />
                                     </View>
                                     {account.is_default && accounts.length > 1 ? <DefaultPill /> : null}
                                 </Row>
