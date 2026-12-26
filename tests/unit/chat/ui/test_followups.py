@@ -25,7 +25,6 @@ from gaia.ui.models import ChatRequest
 from gaia.ui.routers import chat
 from gaia.ui.run_manager import RunManager
 
-
 FROM_PC = Request({"type": "http", "client": ("127.0.0.1", 50000), "headers": []})
 
 
