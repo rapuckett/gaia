@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo } from 'react-native';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { cutAtEnd } from '@webui/utils/format';
 import { BUTTON_NAME_CHARS } from '@webui/utils/heldImages';
-import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
+import { touchTime } from '@/features/chat/permission/touchTime';
+import { useApprovalArm } from '@/features/chat/permission/useApprovalArm';
 import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
 import { useAppActivity } from '@/state/appActivity';
 import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
-import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
+import { Button, Notice, Presence, Row, Sheet, Stack, Text, useMotion } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
 import { joinLines } from '@/ui/text/catalogForms';
 
@@ -30,15 +33,49 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
     return <ConsentSheet key={ask.key} ask={ask} onAnswer={(go) => answerConsent(ask.key, go)} />;
 }
 
-/** Counts a tap only once its own question has been on screen for APPROVAL_ARM_MS, as the approval card does: the second tap of a double tap must not answer the next question. */
+/** How long "Read it first" stays after an early tap, as on the approval card. */
+const EARLY_LINE_MS = 1500;
+
+/**
+ * Its tap counts as an allow on the approval card does: one made once this question has been drawn for APPROVAL_ARM_MS, so
+ * the second tap of a double tap can't answer the next question. An earlier one says to read it first, in a line that
+ * always has its room.
+ */
 function YesButton({ label, full, onPress }: { label: string; full: string; onPress: () => void }) {
-    const armed = useRef(false);
+    const t = useT();
+    const motion = useMotion();
+    // The sheet's host mounts this when the question shows, not while it waits its turn.
+    const arm = useApprovalArm();
+    const began = useRef<number | undefined>(undefined);
+    const [early, setEarly] = useState(0);
+    const shown = useSharedValue(0);
     useEffect(() => {
-        // The sheet's host mounts this when the question shows, not while it waits its turn.
-        const timer = setTimeout(() => (armed.current = true), APPROVAL_ARM_MS);
+        shown.set(withTiming(early ? 1 : 0, { duration: motion.duration.standard, reduceMotion: ReduceMotion.Never }));
+        if (!early) return undefined;
+        const timer = setTimeout(() => setEarly(0), EARLY_LINE_MS + motion.duration.standard);
         return () => clearTimeout(timer);
-    }, []);
-    return <Button full variant="primary" label={label} accessibilityLabel={full} onPress={() => armed.current && onPress()} testID="cloud-consent-continue" />;
+    }, [early, shown, motion]);
+    const line = useAnimatedStyle(() => ({ opacity: shown.value }));
+    const press = () => {
+        const turn = began.current;
+        began.current = undefined;
+        if (arm.armed() && (turn === undefined || turn === arm.turn())) {
+            onPress();
+            return;
+        }
+        setEarly((taps) => taps + 1);
+        AccessibilityInfo.announceForAccessibility(t('prompt.armingWaitSpoken'));
+    };
+    return (
+        <Stack gap="xs">
+            <Animated.View style={line} accessibilityElementsHidden={!early} importantForAccessibility={early ? 'auto' : 'no-hide-descendants'} testID="cloud-consent-wait">
+                <Text role="caption" tone="warning" align="center">
+                    {t('prompt.armingWait')}
+                </Text>
+            </Animated.View>
+            <Button full quiet={!arm.ready} variant="primary" label={label} accessibilityLabel={full} onPressIn={(e) => (began.current = arm.pressBegan(touchTime(e)))} onPress={press} testID="cloud-consent-continue" />
+        </Stack>
+    );
 }
 
 /** A name this short fits one line of the button at any text size, so it never breaks between its words. */

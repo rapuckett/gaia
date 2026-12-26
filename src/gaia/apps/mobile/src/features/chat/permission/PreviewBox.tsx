@@ -12,6 +12,7 @@ import { useDirection, useT, type Translate } from '@/i18n/useT';
 import { SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 
+import { afterDrawn } from './afterDrawn';
 import { Measured, RemeasureContext, type Remeasure, type Span } from './Measured';
 
 /** The least the box shows of a longer text, in lines. */
@@ -300,8 +301,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     // Any layout that moves what runs starts the wait again.
     useEffect(() => {
         if (!measured || paused) return undefined;
-        const timer = setTimeout(() => setCovered((c) => join(c, now)), APPROVAL_ARM_MS);
-        return () => clearTimeout(timer);
+        return afterDrawn(APPROVAL_ARM_MS, () => setCovered((c) => join(c, now)));
     }, [measured, paused, since, now, lead, body, sizes]);
     let view: LeadView = 'measuring';
     let toward: Toward | null = null;

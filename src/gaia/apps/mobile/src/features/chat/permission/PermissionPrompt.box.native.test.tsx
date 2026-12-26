@@ -352,7 +352,7 @@ describeNative('a finger held down while the wait runs out', () => {
     const p = prompt({ tool: 'edit_file', toolArgs: { file_path: '/Users/Shared/a.md', old_content: 'a', new_content: 'b' }, alwaysScope: 'edit_file on a.md', changesScope: 'changes to files in /Users/Shared' });
     const hold = async (id: string, during: () => Promise<unknown>) => {
         const node = screen.getByTestId(id, HIDDEN);
-        const touch = { persist: () => undefined, currentTarget: { measure: () => undefined }, nativeEvent: { pageX: 1, pageY: 1, locationX: 1, locationY: 1, timestamp: Date.now(), touches: [], changedTouches: [] } };
+        const touch = { persist: () => undefined, currentTarget: { measure: () => undefined }, nativeEvent: { pageX: 1, pageY: 1, locationX: 1, locationY: 1, timestamp: performance.now(), touches: [], changedTouches: [] } };
         await fireEvent(node, 'responderGrant', touch);
         await during();
         await fireEvent(node, 'responderRelease', touch);

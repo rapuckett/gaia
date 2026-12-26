@@ -68,6 +68,14 @@ jest.mock('./src/features/chat/permission/Measured', () => {
     };
 });
 
+// No screen draws in Jest: what React commits counts as drawn at once. drawnFrame's own tests and those of a late frame mock it themselves.
+jest.mock('./src/platform/drawnFrame', () => ({
+    onDrawnFrame: (drawn) => {
+        drawn();
+        return () => {};
+    },
+}));
+
 // A query's cache timer (5 min after its screen unmounts) must not hold Jest open; a run of a few suites is in band.
 const { timeoutManager } = require('@tanstack/react-query');
 const unref = (timer) => {

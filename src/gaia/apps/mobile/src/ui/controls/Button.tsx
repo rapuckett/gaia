@@ -3,7 +3,7 @@
 
 import { useEffect, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo, type GestureResponderEvent } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
 import { Icon } from './Icon';
@@ -20,7 +20,7 @@ import type { Tone } from '../theme/tone';
 export interface ButtonProps {
     label: string;
     onPress?: () => void;
-    onPressIn?: () => void;
+    onPressIn?: (e: GestureResponderEvent) => void;
     /** At least this tall, its label centered: room for a wording it may change to. */
     minHeight?: number;
     /** For a button that opens something in place: whether it is open. */

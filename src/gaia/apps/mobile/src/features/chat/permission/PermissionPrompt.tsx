@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type GestureResponderEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,10 +99,12 @@ import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
+import { afterDrawn } from './afterDrawn';
 import { countBlanks } from './blankRuns';
 import { markJoiners } from './joiners';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
 import { BoxPartContext, boxPartStore, Lead, LeadBox, LeadText, PreviewBox, usePreviewSizes, type LeadView, type Toward } from './PreviewBox';
+import { touchTime } from './touchTime';
 import { useApprovalArm } from './useApprovalArm';
 import { useCovered } from './useCovered';
 import { useCountdown } from './useCountdown';
@@ -1920,8 +1922,8 @@ function ApprovalCard({
         };
         const act = allows ? () => press() : answer;
         return {
-            // A finger already down while Allow waits must lift and press again.
-            ...(allows ? { onPressIn: () => { pressBegan.current[choice] = arm.armed() ? arm.turn() : 0; } } : {}),
+            // By the touch's own time: a finger already down while Allow waits must lift and press again, however late the app hears of it.
+            ...(allows ? { onPressIn: (e: GestureResponderEvent) => { pressBegan.current[choice] = arm.pressBegan(touchTime(e)); } } : {}),
             onPress: () => {
                 const began = choice && pressBegan.current[choice];
                 if (choice) delete pressBegan.current[choice];
@@ -2101,11 +2103,11 @@ function ApprovalCard({
     // Whether the page has shown the preview for as long as an answer waits.
     const previewShows = useRef(false);
     const previewRead = useRef(false);
-    const readTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const stopReading = useRef<() => void>(() => {});
     const waitToRead = useCallback(() => {
-        clearTimeout(readTimer.current);
+        stopReading.current();
         previewRead.current = false;
-        if (previewShows.current) readTimer.current = setTimeout(() => (previewRead.current = true), APPROVAL_ARM_MS);
+        if (previewShows.current) stopReading.current = afterDrawn(APPROVAL_ARM_MS, () => (previewRead.current = true));
     }, []);
     const onPreviewShows = useCallback(
         (shows: boolean) => {
@@ -2117,7 +2119,7 @@ function ApprovalCard({
     );
     useLayoutEffect(() => {
         waitToRead();
-        return () => clearTimeout(readTimer.current);
+        return () => stopReading.current();
     }, [waitToRead, content]);
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;

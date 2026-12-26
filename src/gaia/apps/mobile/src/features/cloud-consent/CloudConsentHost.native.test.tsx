@@ -3,7 +3,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -20,6 +20,8 @@ import { AllowedProviders } from './AllowedProviders';
 import { CloudConsentHost } from './CloudConsentHost';
 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+// Its ripple is a native command, which Jest has none of.
+jest.mock('react-native/Libraries/Components/Pressable/useAndroidRippleForView', () => ({ __esModule: true, default: () => null }));
 const mockOpen = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) => mockOpen(...args) }));
 
@@ -31,6 +33,9 @@ const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.ch
 
 /** The yes has waited long enough; the test runs on fake timers. */
 const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
+
+/** Whether the line over the yes says to read first; its room is there all along. */
+const saysWait = () => !screen.getAllByTestId('cloud-consent-wait', HIDDEN).at(-1)!.props.accessibilityElementsHidden;
 
 const mount = (extra?: React.ReactNode) =>
     render(
@@ -409,6 +414,7 @@ describeNative('the cloud question', () => {
 
     it('two quick taps answer only the first of two questions; Cancel counts at once', async () => {
         jest.useFakeTimers();
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
         await mount();
         const answers: Record<string, boolean> = {};
         await act(async () => {
@@ -416,8 +422,11 @@ describeNative('the cloud question', () => {
             void askConsent({ key: 'unknown:other', about: 'chat', place: { where: 'unknown' } }).then((go) => (answers.second = go));
         });
         const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
+        expect(saysWait()).toBe(false);
         await tap();
         expect(answers).toEqual({});
+        expect(saysWait()).toBe(true);
+        expect(announce).toHaveBeenCalledWith('Read it first. The buttons work in a moment.');
         await armed();
         await tap();
         expect(answers).toEqual({ first: true });
@@ -426,6 +435,28 @@ describeNative('the cloud question', () => {
         expect(answers).toEqual({ first: true });
         await fireEvent.press(screen.getAllByTestId('cloud-consent-cancel', HIDDEN).at(-1)!);
         expect(answers).toEqual({ first: true, second: false });
+        announce.mockRestore();
+    });
+
+    it('a finger that came down before the wait was over answers nothing, however late the app hears of it', async () => {
+        jest.useFakeTimers();
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        const shown = performance.now();
+        await act(async () => { jest.advanceTimersByTime(1000); });
+        const touch = (timestamp: number) =>
+            act(async () => {
+                const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
+                const event = { persist: () => {}, currentTarget: { measure: () => {} }, nativeEvent: { timestamp, touches: [], changedTouches: [], pageX: 0, pageY: 0 } };
+                props.onResponderGrant(event);
+                props.onResponderRelease(event);
+            });
+        await touch(shown + 150);
+        expect(go).toBeUndefined();
+        expect(saysWait()).toBe(true);
+        await touch(performance.now());
+        expect(go).toBe(true);
     });
 
     it('leaves it to voice mode while that covers the app', async () => {
