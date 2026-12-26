@@ -130,6 +130,20 @@ describe('the cover check looks at the corners, not only the middles', () => {
         expect(approvalCardCovered(section)).toBe(true);
     });
 
+    it.each([
+        ['above the answers', '.perm-card-option', { left: 10, top: 212, right: 310, bottom: 218 }],
+        ['in the body', '.perm-card-head .perm-card-pair', { left: 40, top: 150, right: 200, bottom: 180 }],
+    ])('is covered when something sits over only the lasting choice, %s', (_, part, box) => {
+        const section = laidOut(null);
+        const pair = document.createElement('div');
+        pair.className = part === '.perm-card-option' ? 'perm-card-option' : 'perm-card-pair';
+        if (part === '.perm-card-option') section.querySelector('.perm-card-actions')!.before(pair);
+        else section.querySelector('.perm-card-head')!.append(pair);
+        pair.getBoundingClientRect = () => ({ ...box, width: box.right - box.left, height: box.bottom - box.top }) as DOMRect;
+        coverAt((x, y) => x > box.left && x < box.right && y > box.top && y < box.bottom, section);
+        expect(approvalCardCovered(section)).toBe(true);
+    });
+
     it('tells a card the window has no room for from one something sits over', () => {
         const section = laidOut(null);
         const cardIs = (height: number) => { section.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: height, width: 320, height }) as DOMRect; };

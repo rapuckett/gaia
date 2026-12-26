@@ -57,16 +57,18 @@ function samplePoints(card: Element): Array<[number, number]> {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
+    let option: Box | undefined = card.querySelector('.perm-card-option')?.getBoundingClientRect();
     // A card that scrolls as a whole has parts out of its own view: only what shows is sampled.
     if (card.hasAttribute('data-scrolls')) {
         const own = card.getBoundingClientRect();
         headBox = headBox && (clip(headBox, own) ?? undefined);
         actions = clip(actions, own) ?? undefined;
+        option = option && (clip(option, own) ?? undefined);
     }
-    const boxes: Box[] = [headBox, actions]
+    const boxes: Box[] = [headBox, option, actions]
         .filter((box): box is Box => !!box && box.right - box.left > 0 && box.bottom - box.top > 0);
-    for (const run of card.querySelectorAll('.perm-card-run')) {
-        const shown = headBox ? clip(run.getBoundingClientRect(), headBox) : null;
+    for (const part of card.querySelectorAll('.perm-card-run, .perm-card-head .perm-card-pair')) {
+        const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
         if (shown) boxes.push(shown);
     }
     return boxes.flatMap(boxPoints);
