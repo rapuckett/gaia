@@ -38,9 +38,21 @@ describe('undoneText', () => {
     });
 
     it('counts files left as they were and says so', () => {
-        const r = result({ restored: ['a', 'b'], unchanged: ['c'] });
-        expect(undoCounts(r).n).toBe(3);
-        expect(undoneText(r, tEn)).toBe('Put back 3 files: 2 restored. 1 already matched.');
+        const r = result({ restored: ['a', 'b'], unchanged: 1 });
+        expect(undoCounts(r).n).toBe(2);
+        expect(undoneText(r, tEn)).toBe('Put back 2 files: 2 restored. 1 already matched.');
+    });
+
+    it('says so when every file already matched', () => {
+        const r = result({ unchanged: 2 });
+        expect(undoCounts(r)).toMatchObject({ n: 0, s: 2 });
+        expect(undoneText(r, tEn)).toBe('Undone: no files needed changing. 2 already matched.');
+        expect(undoneText(result({ restored: ['/w/a.txt'], unchanged: 1 }), tEn)).toBe('Put back a.txt. 1 already matched.');
+    });
+
+    it('says nothing about matched files when none were', () => {
+        expect(undoneText(result({ restored: ['a', 'b'], unchanged: 0 }), tEn)).not.toContain('matched');
+        expect(undoneText(result({ restored: ['a', 'b'], unchanged: 2 }), tEn)).toContain('2 already matched.');
     });
 
     it('keeps the kept-folders sentence', () => {
