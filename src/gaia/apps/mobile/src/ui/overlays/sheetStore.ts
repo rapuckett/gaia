@@ -25,6 +25,8 @@ export interface SheetEntry {
     parent?: string;
     /** Shows over the sheet already open in its scope instead of waiting; it outlives that sheet. */
     over?: boolean;
+    /** Opened from where text must be exact, which the host's own place can't know. */
+    exact?: boolean;
     /** Who opened it, so it can tell its own sheet from one that covers it. */
     owner?: string;
 }

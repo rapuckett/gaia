@@ -5,6 +5,7 @@ import { useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { NavigationContext } from 'expo-router/build/react-navigation/native/index';
 import { useParentSheet, useSheetScope } from './SheetHost';
 import { sheetStore } from './sheetStore';
+import { ExactText } from '../text/exactText';
 
 /** 'blur' when the sheet's screen lost focus; unset when the user closed it (handle, scrim, back, a button). */
 export type SheetCloseReason = 'blur';
@@ -34,8 +35,9 @@ export function Sheet({ open, onClose, title, children, footer, dismissible = tr
     const id = useId();
     const scope = useSheetScope();
     const parent = useParentSheet();
+    const exact = useContext(ExactText);
     useEffect(() => {
-        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over, owner });
+        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over, owner, exact });
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);

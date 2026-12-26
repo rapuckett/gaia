@@ -5,10 +5,13 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 
-import * as useT from '@/i18n/useT';
+import { translate } from '@webui/i18n/registry';
+
 import { atFontScale } from '@/test-support/fontScale';
 
+import { ListRow } from '../lists/ListRow';
 import { ThemeProvider } from '../theme/ThemeProvider';
+import { joinLines } from './catalogForms';
 import { germanBreaks } from './germanBreaks';
 import { Text } from './Text';
 
@@ -24,37 +27,69 @@ describe('germanBreaks', () => {
     });
 });
 
-describeNative('German text at large sizes', () => {
+describeNative('GAIA’s own messages as they are drawn', () => {
     afterEach(() => jest.restoreAllMocks());
 
-    const show = async (locale: string, scale: number) => {
+    const TITLE = 'Modellserver-Einstellungen';
+    const own = () => translate('de', 'settings.advanced.serverTitle');
+    const show = async (node: ReactNode, scale = 3.1) => {
         atFontScale(scale);
-        jest.spyOn(useT, 'useLocaleCode').mockReturnValue(locale);
-        await render(<Text testID="t">Benachrichtigungen aktivieren</Text>, { wrapper: wrap });
-        return screen.getByTestId('t').props;
+        await render(node, { wrapper: wrap });
     };
+    const props = () => screen.getByTestId('t').props;
 
-    it('may break a long word, on Android too, and is spoken plain', async () => {
-        const props = await show('de', 3.1);
-        expect(props.children).toBe(`Be${SHY}nach${SHY}rich${SHY}ti${SHY}gun${SHY}gen aktivieren`);
-        expect(props.android_hyphenationFrequency).toBe('normal');
-        expect(props.textBreakStrategy).toBe('simple');
-        expect(props.accessibilityLabel).toBe('Benachrichtigungen aktivieren');
+    it('lets a long German word break at large text, on Android too, and is spoken plain', async () => {
+        await show(<Text testID="t">{own()}</Text>);
+        expect(props().children).toBe(germanBreaks(TITLE));
+        expect(props().android_hyphenationFrequency).toBe('normal');
+        expect(props().textBreakStrategy).toBe('simple');
+        expect(props().accessibilityLabel).toBe(TITLE);
+    });
+
+    it('breaks a Settings row’s title too', async () => {
+        await show(<ListRow title={own()} onPress={() => {}} />);
+        expect(screen.getByText(germanBreaks(TITLE)).props.android_hyphenationFrequency).toBe('normal');
+    });
+
+    it('is left alone at the usual size', async () => {
+        await show(<Text testID="t">{own()}</Text>, 1);
+        expect(props().children).toBe(TITLE);
+    });
+
+    it('keeps each › with the step before it', async () => {
+        const line = translate('de', 'failedTurn.openSettings', { tab: 'Skills' });
+        await show(<Text testID="t">{line}</Text>, 1);
+        expect(line).toBe('Einstellungen › Skills öffnen');
+        expect(props().children).toBe('Einstellungen\u00A0› Skills öffnen');
+    });
+
+    it('never changes a value put into a message', async () => {
+        const name = 'Einstellungen › Benachrichtigungen';
+        await show(<Text testID="t">{translate('de', 'failedTurn.openSettings', { tab: name })}</Text>);
+        expect(props().children.replace(/\u00AD/g, '')).toBe(`Einstellungen\u00A0› ${name} öffnen`);
+        expect(props().children).toContain(name);
     });
 
     it.each([
-        ['at the usual size', 'de', 1],
-        ['in another language', 'en', 3.1],
-    ])('is left alone %s', async (_when, locale, scale) => {
-        const props = await show(locale, scale);
-        expect(props.children).toBe('Benachrichtigungen aktivieren');
-        expect(props.android_hyphenationFrequency).toBeUndefined();
+        ['selectable text, which copies exactly', { selectable: true }],
+        ['mono', { mono: true }],
+        ['code', { code: true }],
+        ['a path', { path: true }],
+        ['unjoined text', { unjoined: true }],
+    ])('is drawn as it is in %s', async (_what, how) => {
+        const line = translate('de', 'failedTurn.openSettings', { tab: 'Skills' });
+        await show(<Text testID="t" {...how}>{line}</Text>);
+        expect(props().children).toBe(line);
     });
-});
 
-describeNative('a path of screens', () => {
-    it('keeps each › with the step before it', async () => {
-        await render(<Text testID="t">Einstellungen › Sicherheit und Datenschutz</Text>, { wrapper: wrap });
-        expect(screen.getByTestId('t').props.children).toBe('Einstellungen\u00A0› Sicherheit und Datenschutz');
+    it('keeps the breaks of messages joined into one line, and leaves what is not one', async () => {
+        const name = 'Benachrichtigungen';
+        await show(<Text testID="t">{joinLines([own(), name], '\n')}</Text>);
+        expect(props().children).toBe(`${germanBreaks(TITLE)}\n${name}`);
+    });
+
+    it('leaves words that are not GAIA’s whole', async () => {
+        await show(<Text testID="t">Meine Benachrichtigungen › Archiv</Text>);
+        expect(props().children).toBe('Meine Benachrichtigungen › Archiv');
     });
 });

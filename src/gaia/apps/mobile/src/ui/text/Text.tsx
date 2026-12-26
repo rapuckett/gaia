@@ -4,7 +4,7 @@
 import { Children, createContext, useContext, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Text as RNText, useWindowDimensions, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { glossParts, stripIsolates } from '@webui/i18n/registry';
-import { useDirection, useLocaleCode } from '@/i18n/useT';
+import { useDirection } from '@/i18n/useT';
 import { metrics } from '../tokens/generated';
 import { fontFamily, type Weight } from '../theme/fonts';
 import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, spoken, TITLE_MAX_FONT_SCALE } from '../theme/a11y';
@@ -13,7 +13,8 @@ import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
 import { breakEmails } from './breakEmail';
 import { breakPath } from './breakPath';
-import { germanBreaks } from './germanBreaks';
+import { drawnForms } from './catalogForms';
+import { ExactText } from './exactText';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
 import { splitLine } from './wholeWords';
@@ -222,12 +223,15 @@ export function Text({
     // Nested runs have their own label-less span, so their break points need no spoken form.
     const reflow = largeText && !selectable && !mono && !code && typeof shownPath === 'string' ? shownPath : null;
     const emails = reflow === null ? shownPath : breakEmails(reflow);
-    const german = useLocaleCode() === 'de';
-    const children = german && !nested && !wholeWords && reflow !== null && typeof emails === 'string' ? germanBreaks(emails) : emails;
+    // Text that must be exact is drawn as it is: what can be copied or is code, a path, and all of an approval card.
+    const exact = useContext(ExactText);
+    const ours = !exact && !nested && !selectable && !mono && !code && !path && !unjoined;
+    const forms = ours && typeof emails === 'string' ? drawnForms(emails) : undefined;
+    const children = forms && largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : emails;
     const accessibilityLabel = labelProp ?? (children !== given && !nested ? (given as string).replace(/\u00AD/g, '') : undefined);
     const plain = plainText(children);
-    // No line starts with the › between a path's steps.
-    const drawn = typeof children === 'string' ? children.replace(/ ›/g, '\u00A0›') : children;
+    // No line of GAIA's own starts with the › between a path's steps.
+    const drawn = children === emails && forms ? forms.glued : children;
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
@@ -346,7 +350,7 @@ export function Text({
     // react-native-web turns `dir` into the DOM attribute (else dir="auto"); RN's types don't know it.
     const webDir = Platform.OS === 'web' && isolatePinned ? { dir } : null;
     // Text drawn with soft hyphens: Android ignores them unless asked to hyphenate, and a screen reader gets the plain word.
-    const softened = typeof children === 'string' && children.includes('\u00AD') ? children : null;
+    const softened = !exact && !selectable && !mono && !code && typeof children === 'string' && children.includes('\u00AD') ? children : null;
     const main = (
         <InsideText.Provider value>
             <RNText
