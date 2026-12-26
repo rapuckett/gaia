@@ -196,7 +196,7 @@ def _run_leg(
         key: value
         for key, value in os.environ.items()
         # Neither the SDK nor the server probe should pick up a different
-        # provider, a stale key, or a reduced tool tier from the host shell.
+        # provider or a stale key from the host shell.
         if key
         not in (
             "GAIA_LEMONADE_EMBEDDED",
@@ -204,7 +204,6 @@ def _run_leg(
             "GAIA_API_KEY",
             "GAIA_PROVIDER",
             "GAIA_BASE_URL",
-            "GAIA_FEATURE_TIER",
         )
     }
     env = dict(

@@ -694,7 +694,7 @@ TEST(HistoryFolding, AnAutomaticReplyFitsBesideALargePromptEvenWithoutSummaries)
         Rig rig;
         useLongPrompt(rig, 34000, 16384);
         auto cfg = rig.agent->config();
-        cfg.featureTier = "full";
+        cfg.modelId = "Qwen4-35B-A3B-GGUF";
         cfg.historyCompaction = false;
         cfg.maxTokens = 8192;
         cfg.maxTokensFromWindow = automatic;
@@ -719,7 +719,7 @@ TEST(HistoryFolding, EarlierTurnsDoNotHideAnExplicitReplyThatExceedsTheWindow) {
     Rig rig;
     useLongPrompt(rig, 16000, 16384);
     auto cfg = rig.agent->config();
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     cfg.historyCompaction = false;
     cfg.maxTokens = 8192;
     cfg.maxTokensFromWindow = false;
@@ -870,7 +870,7 @@ TEST(HistoryFolding, AnExplicitReplyLimitUsesTheLargerServedWindowFromTheFirstTu
             cfg.contextSize = 8192;
             cfg.maxTokens = 6144;
             cfg.historyCompaction = enabled;
-            cfg.featureTier = "full";
+            cfg.modelId = "Qwen4-35B-A3B-GGUF";
         });
         loadedAt(rig, 32768);
         const auto first = filler(1, 18000);

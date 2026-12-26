@@ -32,7 +32,6 @@ def saved(monkeypatch, tmp_path):
         "LEMONADE_BASE_URL",
         "LEMONADE_API_KEY",
         "GAIA_LEMONADE_EMBEDDED",
-        "GAIA_FEATURE_TIER",
         "GAIA_MAX_HELPERS",
         "GAIA_DEVELOPER_MODE",
         "GAIA_ENGINEERING_PYTHON",
@@ -156,7 +155,7 @@ def test_every_launch_uses_saved_settings_and_a_private_key(
     if surface == "draft":
         assert "GIT_INDEX_FILE" not in env
         assert "--prompt-file" in argv
-    assert argv[argv.index("--feature-tier") + 1] == "compact"
+    assert "--feature-tier" not in argv
     assert argv[argv.index("--max-helpers") + 1] == "0"
     assert "--no-web" in argv and "--no-vision" in argv
     assert KEY not in " ".join(argv)
@@ -317,7 +316,6 @@ def test_native_config_target_is_checked_before_reading_a_key(source, saved, tmp
             {
                 "baseUrl": "http://localhost:1234",
                 "maxHelpers": 3,
-                "featureTier": "full",
             }
         ),
         encoding="utf-8-sig",
@@ -332,7 +330,7 @@ def test_native_config_target_is_checked_before_reading_a_key(source, saved, tmp
         args.extend(["--cwd", str(path.parent), "--config", path.name])
     argv, env = native_launch.prepare_launch(args, extra)
     assert not saved and "LEMONADE_API_KEY" not in env
-    assert "--max-helpers" not in argv and "--feature-tier" not in argv
+    assert "--max-helpers" not in argv
 
 
 @pytest.mark.parametrize("mode", ["default", "explicit", "broken"])
@@ -356,46 +354,32 @@ def test_unavailable_native_settings_never_lift_saved_restrictions(
         assert not saved and "LEMONADE_API_KEY" not in env
 
 
-def test_authenticated_sidecar_ignores_terminal_endpoint_and_tier(tmp_path):
+def test_authenticated_sidecar_ignores_terminal_endpoint_and_helpers(tmp_path):
     path = tmp_path / "native.json"
     path.write_text(
-        json.dumps({"baseUrl": "http://localhost:1234", "featureTier": "full"}),
+        json.dumps({"baseUrl": "http://localhost:1234", "maxHelpers": 3}),
         encoding="utf-8",
     )
     argv, env = native_launch.prepare_launch(
         ["gaiacpp", "--host", "127.0.0.1", "--port", "0", "--config", str(path)],
         {"GAIA_GAIA_SIDECAR_TOKEN": "fixture-token"},
     )
-    assert argv[argv.index("--feature-tier") + 1] == "compact"
+    assert argv[argv.index("--max-helpers") + 1] == "0"
     assert env["LEMONADE_API_KEY"] == KEY
     assert env["LEMONADE_BASE_URL"] == URL
 
 
-@pytest.mark.parametrize(
-    "saved_mode,overrides,want_tier",
-    [
-        (False, {}, False),
-        (True, {}, True),
-        (False, {"GAIA_DEVELOPER_MODE": "1"}, True),
-        (True, {"GAIA_DEVELOPER_MODE": "0"}, False),
-        (True, {"GAIA_FEATURE_TIER": "auto"}, False),
-    ],
-)
-def test_isolated_feature_tier_respects_the_childs_developer_mode(
-    tmp_path, saved_mode, overrides, want_tier
-):
+@pytest.mark.parametrize("saved_mode", [False, True])
+def test_an_isolated_profiles_old_feature_tier_is_ignored(tmp_path, saved_mode):
     path = tmp_path / "child.json"
     path.write_text(
         json.dumps({"feature_tier": "full", "developer_mode": saved_mode}),
         encoding="utf-8",
     )
-    extra = {"GAIA_CONFIG_FILE": str(path), **overrides}
-    argv, _ = native_launch.prepare_launch(["gaiacpp", "--stdio"], extra)
-    assert ("--feature-tier" in argv) == want_tier
-    if want_tier:
-        assert argv[argv.index("--feature-tier") + 1] == "full"
-    options = ["gaiacpp", "--stdio", "--feature-tier", "compact"]
-    assert native_launch.prepare_launch(options, extra)[0] == options
+    argv, _ = native_launch.prepare_launch(
+        ["gaiacpp", "--stdio"], {"GAIA_CONFIG_FILE": str(path)}
+    )
+    assert "--feature-tier" not in argv
 
 
 def test_explicit_flags_win_and_prompts_cannot_change_the_target(monkeypatch):
@@ -405,8 +389,6 @@ def test_explicit_flags_win_and_prompts_cannot_change_the_target(monkeypatch):
         "-p",
         "--base-url",
         URL,
-        "--feature-tier",
-        "full",
         "--max-helpers",
         "3",
         "--no-web",
@@ -454,10 +436,10 @@ def test_endpoint_looking_operand_cannot_send_a_key_to_a_different_server(saved)
 
 def test_per_session_env_overrides_saved_flags():
     argv, env = native_launch.prepare_launch(
-        ["gaiacpp", "--stdio"], {"GAIA_FEATURE_TIER": "auto", "GAIA_MAX_HELPERS": "2"}
+        ["gaiacpp", "--stdio"], {"GAIA_MAX_HELPERS": "2"}
     )
-    assert "--max-helpers" not in argv and "--feature-tier" not in argv
-    assert env["GAIA_FEATURE_TIER"] == "auto" and env["GAIA_MAX_HELPERS"] == "2"
+    assert "--max-helpers" not in argv
+    assert env["GAIA_MAX_HELPERS"] == "2"
 
 
 @pytest.mark.parametrize(

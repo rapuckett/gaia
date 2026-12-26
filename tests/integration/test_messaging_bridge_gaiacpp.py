@@ -201,16 +201,12 @@ def chat(tmp_path, binary, monkeypatch, request):
         monkeypatch.setenv(name, str(value))
     for name in ("LEMONADE_API_KEY", "GAIA_AUTO_APPROVE_TOOLS", "GAIA_ALLOWED_PATHS"):
         monkeypatch.delenv(name, raising=False)
-    # Gemma's compact tier withholds image generation. Exercise the full
-    # tool list only for the explicitly requested drawing.
+    saved = {"flagship_agent": "gaiacpp", "default_model": MODEL}
+    # Automatic leaves pictures out on Gemma. Choose Full only for the drawing.
     if getattr(request, "param", "") == "image":
-        monkeypatch.setenv("GAIA_FEATURE_TIER", "full")
-    else:
-        monkeypatch.delenv("GAIA_FEATURE_TIER", raising=False)
+        saved["harness_mode"] = "full"
     settings = gaia_home / "config.json"
-    settings.write_text(
-        json.dumps({"flagship_agent": "gaiacpp", "default_model": MODEL}), "utf-8"
-    )
+    settings.write_text(json.dumps(saved), "utf-8")
     # Read once at import, before this test set its home.
     monkeypatch.setattr(gaia_config, "GAIA_CONFIG_DIR", gaia_home)
     monkeypatch.setattr(gaia_config, "GAIA_CONFIG_FILE", settings)

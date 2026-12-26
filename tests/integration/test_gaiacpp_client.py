@@ -28,6 +28,8 @@ from tests.integration.harness_contract.world import (
 )
 
 MODEL = "Gemma-4-E4B-it-GGUF"
+# No limits in harness_modes.json, so gaiacpp offers it every tool.
+FULL_MODEL = "Qwen4-35B-A3B-GGUF"
 NOTE = "client-note.txt"
 
 _SKILL = (
@@ -623,6 +625,8 @@ def model_server(tmp_path_factory, export_source, download_server):
                 "fireworks.deepseek-v4p1-flash-1214",
                 "--model",
                 MODEL,
+                "--model",
+                FULL_MODEL,
             ],
             stdout=subprocess.DEVNULL,
             stderr=stderr,
@@ -2396,12 +2400,12 @@ def test_sdk_dynamic_tools_uses_saved_setting_unless_overridden(
     monkeypatch.delenv("GAIA_DYNAMIC_TOOLS", raising=False)
     env = common["env"]
     config = Path(env["GAIA_HOME"]) / "config.json"
-    env.update(GAIA_CONFIG_FILE=str(config), GAIA_FEATURE_TIER="full")
+    env.update(GAIA_CONFIG_FILE=str(config))
     if saved is not None:
         config.write_text(json.dumps({"dynamic_tools": saved}), encoding="utf-8")
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         env=env,
         working_directory=work,
         dynamic_tools=override,
@@ -2488,8 +2492,8 @@ def test_sdk_tool_filters_apply_to_native_calls_even_when_approved(pc):
     asked = []
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
-        env=dict(common["env"], GAIA_FEATURE_TIER="full"),
+        model_id=FULL_MODEL,
+        env=common["env"],
         working_directory=work,
         allowed_tools=["file_read", "file_write", "file_edit"],
         disallowed_tools=["file_w*", "file_edit"],
@@ -2513,12 +2517,8 @@ def test_sdk_tool_filters_cannot_expand_saved_permissions(pc, explicit):
     )
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
-        env=dict(
-            common["env"],
-            GAIACPP_CONFIG="" if explicit else str(config),
-            GAIA_FEATURE_TIER="full",
-        ),
+        model_id=FULL_MODEL,
+        env=dict(common["env"], GAIACPP_CONFIG="" if explicit else str(config)),
         settings_file=config if explicit else None,
         working_directory=work,
         allowed_tools=["file_*"],
@@ -2566,8 +2566,8 @@ def test_sdk_document_and_vision_controls_reach_the_native_registry(
     work, common = pc
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
-        env=dict(common["env"], GAIA_FEATURE_TIER="full"),
+        model_id=FULL_MODEL,
+        env=common["env"],
         working_directory=work,
         enable_documents=documents,
         enable_vision=vision,
@@ -2627,11 +2627,10 @@ def test_sdk_switches_remove_only_the_selected_tools(pc, switch, hidden):
     work, common = pc
     params = dict(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         env=dict(
             common["env"], GAIA_BROWSER_PYTHON=sys.executable, GAIA_MEMORY_DISABLED="0"
         ),
-        feature_tier="full",
         working_directory=work,
         image_model="SDXL-Turbo",
         transcribe_model="Whisper-Base",
@@ -2668,7 +2667,6 @@ def test_sdk_developer_mode_keeps_the_native_model_gate(pc, requested, eligible)
         working_directory=work,
         env=common["env"],
         developer_mode=requested,
-        feature_tier="full",
     ) as agent:
         assert ("start_gaia_fix" in agent.get_tools_info()) is (requested and eligible)
 
@@ -2765,11 +2763,10 @@ def test_sdk_code_index_starts_only_for_a_normal_opted_in_chat(
     monkeypatch.delenv("GAIA_PROJECT_MAP_AUTO_INDEX", raising=False)
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         working_directory=work,
         project_root=work,
         env=common["env"],
-        feature_tier="full",
         auto_index=eager,
         memory_incognito=private,
         enable_web=False,
@@ -2929,10 +2926,9 @@ def test_sdk_mesh_stays_hidden_without_both_permissions(pc, options):
     work, common = pc
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         working_directory=work,
         env=common["env"],
-        feature_tier="full",
         **options,
     ) as agent:
         assert "generate_3d_model" not in agent.get_tools_info()
@@ -2952,10 +2948,9 @@ def test_sdk_image_edits_need_media_images_and_explicit_opt_in(pc, options):
     work, common = pc
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         working_directory=work,
         env=common["env"],
-        feature_tier="full",
         **options,
     ) as agent:
         assert not {"edit_image", "upscale_image"} & agent.get_tools_info().keys()
@@ -2984,11 +2979,10 @@ def test_sdk_image_edit_preserves_the_source_and_checks_consent(pc, query, decis
 
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         working_directory=work,
         env=common["env"],
         enable_sd_edit_tools=True,
-        feature_tier="full",
         enable_memory=False,
         on_confirmation=confirm,
     ) as agent:
@@ -3027,12 +3021,11 @@ def test_sdk_mesh_saves_a_glb_only_when_approved(pc, decision):
 
     with gaiapy.GaiaAgent(
         binary=common["binary"],
-        model_id=MODEL,
+        model_id=FULL_MODEL,
         working_directory=work,
         env=common["env"],
         enable_memory=False,
         enable_3d_tools=True,
-        feature_tier="full",
         on_confirmation=confirm,
     ) as agent:
         assert "generate_3d_model" in agent.get_tools_info()

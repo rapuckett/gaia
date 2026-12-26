@@ -188,7 +188,6 @@ def test_a_leg_under_an_empty_home_reaches_the_embedded_server(
     monkeypatch.setenv("GAIA_API_KEY", "wrong-provider-key")
     monkeypatch.setenv("GAIA_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.setenv("GAIA_FAST", "1")
-    monkeypatch.setenv("GAIA_FEATURE_TIER", "compact")
     env = _leg_env(monkeypatch, measure._lemonade_env())
 
     assert env["GAIA_HOME"] != str(embedded_home)
@@ -197,7 +196,7 @@ def test_a_leg_under_an_empty_home_reaches_the_embedded_server(
     assert env["GAIA_AUTO_APPROVE_TOOLS"] == "0"
     assert env["GAIA_FAST"] == "0"
     assert env["GAIA_DYNAMIC_TOOLS"] == "1"
-    assert not {"GAIA_BASE_URL", "GAIA_API_KEY", "GAIA_FEATURE_TIER"} & env.keys()
+    assert not {"GAIA_BASE_URL", "GAIA_API_KEY"} & env.keys()
     assert Path(env["GAIA_STEP_LOG"]).parent == Path(env["GAIA_HOME"]).parent
     assert "GAIA_LEMONADE_EMBEDDED" not in env
     assert _resolve_in(env, monkeypatch) == (

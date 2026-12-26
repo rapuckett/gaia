@@ -278,8 +278,6 @@ def _saved_flags(
             ", ".join(unsupported),
         )
     skip = set(options)
-    if "featureTier" in settings or env.get("GAIA_FEATURE_TIER"):
-        skip.add("--feature-tier")
     if "maxHelpers" in settings or env.get("GAIA_MAX_HELPERS"):
         skip.add("--max-helpers")
     if "--vision-model" in options:
@@ -293,7 +291,7 @@ def _saved_flags(
     defaults = []
     pending = iter(flags)
     for flag in pending:
-        values = [next(pending)] if flag in ("--feature-tier", "--max-helpers") else []
+        values = [next(pending)] if flag == "--max-helpers" else []
         if flag not in skip:
             defaults.extend([flag, *values])
     return defaults

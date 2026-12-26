@@ -6554,7 +6554,7 @@ struct IndexProject {
 
     AgentConfig fullModel() const {
         auto cfg = cfgFor(mock);
-        cfg.featureTier = "full";
+        cfg.modelId = "Qwen4-35B-A3B-GGUF";
         return cfg;
     }
 
@@ -6607,14 +6607,14 @@ TEST(GaiaAgentTest, ProjectIndexStartsOnceOrOnFirstSearchAndRespectsClear) {
     EXPECT_THROW(GaiaAgent(t.fullModel(), optionsFor(t.w)), std::invalid_argument);
 }
 
-TEST(GaiaAgentTest, ProjectIndexDoesNotRunOnACompactTier) {
+TEST(GaiaAgentTest, ProjectIndexDoesNotRunOnACompactModel) {
     IndexProject t;
     CwdGuard cwd(t.repo);
     auto options = optionsFor(t.w);
     options.embeddingModel = "local-embedding";
     t.mock.setModelsList(R"({"data":[{"id":"local-embedding","recipe":"llamacpp","downloaded":true}]})");
     auto cfg = cfgFor(t.mock);
-    cfg.featureTier = "compact";
+    ASSERT_TRUE(cfg.compactFeatures());
     GaiaAgent agent(cfg, options);
     agent.processQuery("Hello.");
     EXPECT_FALSE(agent.toolRegistry().isEnabled("search_code"));
@@ -6806,7 +6806,7 @@ TEST(GaiaAgentTest, ProjectContextFollowsTheModelAndTheTrustedRepository) {
     options.skills = true;
     options.learning = true;
     auto cfg = cfgFor(mock);
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     GaiaAgent agent(cfg, options);
     auto ask = [&](const std::string& model, bool present) {
         SCOPED_TRACE(model);
@@ -6824,7 +6824,7 @@ TEST(GaiaAgentTest, ProjectContextFollowsTheModelAndTheTrustedRepository) {
     };
     ask("user.Claude-3.7-Sonnet-Reasoning-Gemma3-12B-GGUF", false);
     ask("amd.Claude-Opus-5", true);
-    ask("Gemma-4-E4B-it-GGUF", false);
+    ask("Qwen4-35B-A3B-GGUF", false);
     ask("us.anthropic.claude-sonnet-4", true);
     ask("anthropic/claude-sonnet-4", true);
     std::ofstream(store) << json{{project.u8string(), {{"decision", "declined"}}}}.dump();
@@ -6852,7 +6852,7 @@ TEST(GaiaAgentTest, ProjectContextRegistersProjectSkillToolsBeforeLaunchFilters)
     auto options = optionsFor(w);
     options.skills = true;
     auto cfg = cfgFor(mock);
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     GaiaAgent allowed(cfg, options);
     ASSERT_TRUE(allowed.tools().hasTool("load_skill"));
     EXPECT_NO_THROW(allowed.applyLaunchConfig({}, "", nullptr, {"file_read", "load_skill"}));
@@ -6884,7 +6884,7 @@ TEST(GaiaAgentTest, ProjectContextRetiresLoadedSkillsAcrossTrustAndFolderChanges
     auto options = optionsFor(w);
     options.skills = true;
     auto cfg = cfgFor(mock);
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     GaiaAgent agent(cfg, options);
     auto available = [](const GaiaAgent& a) {
         const auto commands = a.availableSkillCommands();
@@ -6947,7 +6947,7 @@ TEST(GaiaAgentTest, ProjectContextChecksLinkTargetsForFilesAndSkillsEvenInFullAc
     options.fullAccess = true;
     options.skills = true;
     auto cfg = cfgFor(mock);
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     GaiaAgent agent(cfg, options);
     agent.processQuery("Hello.");
     const auto body = mock.receivedBodies().back();
@@ -7028,7 +7028,7 @@ TEST(GaiaAgentTest, DynamicToolsAreReadForEachNewSessionAndKeepFeatureGates) {
     mode.clear();
     auto full = cfgFor(mock);
     full.nativeToolCalls = NativeToolCalls::Always;
-    full.featureTier = "full";
+    full.modelId = "Qwen4-35B-A3B-GGUF";
     auto options = optionsFor(w);
     options.memory = false;
     std::ofstream(file) << R"({"dynamic_tools":false})";
@@ -7063,7 +7063,7 @@ TEST(GaiaAgentTest, DynamicToolsKeepTheListStableAndAllowDiscoveryWithinPolicy) 
     mode.set("1");
     auto cfg = cfgFor(mock);
     cfg.nativeToolCalls = NativeToolCalls::Always;
-    cfg.featureTier = "full";
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";
     auto options = optionsFor(w);
     options.shell = std::make_shared<ShellSession>(w.path.string());
     GaiaAgent agent(cfg, options);

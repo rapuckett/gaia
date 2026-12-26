@@ -100,7 +100,6 @@ class GaiaAgentConfig:
     enable_vision: bool = True
     resend_reasoning_within_turn: Optional[bool] = None
     project_context: Optional[str] = None
-    feature_tier: Optional[str] = None
     enable_browser: bool = True
     enable_filesystem: bool = True
     enable_scratchpad: bool = True
@@ -241,12 +240,6 @@ class GaiaAgentConfig:
                 )
         if self.project_root is not None and not os.fspath(self.project_root).strip():
             raise ValueError("project_root needs a nonempty path")
-        if self.feature_tier is not None and self.feature_tier not in (
-            "auto",
-            "compact",
-            "full",
-        ):
-            raise ValueError("feature_tier must be auto, compact or full")
         _validate_tool_patterns("allowed_tools", self.allowed_tools)
         _validate_tool_patterns("disallowed_tools", self.disallowed_tools)
 
@@ -277,7 +270,6 @@ class GaiaAgentConfig:
                     else None
                 ),
             ),
-            ("--feature-tier", self.feature_tier),
             ("--claude-model", self.claude_model),
             ("--max-steps", self.max_steps),
             ("--max-tokens", self.max_output_tokens),
