@@ -99,6 +99,14 @@ describe('the box of what a call sends', () => {
         expect(screen.queryByTestId('perm-args-box')).toBeNull();
     });
 
+    it.each(['en', 'ar'] as const)('leaves an indented last line with the text it belongs to (%s)', (locale) => {
+        useChatStore.setState({ locale });
+        const line = "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.";
+        show('frob_widget', {}, { toolArgs: undefined, summary: `Run 'frob_widget'?\nbody:\n    Hello\n    ${line}` });
+        expect(screen.queryAllByRole('note')).toEqual([]);
+        expect(screen.getByRole('alertdialog')).toHaveTextContent(line);
+    });
+
     it('is titled in Arabic with the English beside it, and leaves the names alone', () => {
         useChatStore.setState({ locale: 'ar' });
         show('frob_widget', { From: 'Whitby', in: 'metres' });

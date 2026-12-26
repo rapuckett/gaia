@@ -68,7 +68,7 @@ describe('riskNoteText', () => {
     it('takes a fixed note off the end of a summary, and nothing else', () => {
         const note = 'Captures everything on your screens, on every monitor.';
         expect(splitSummaryNote(`Take a screenshot?\n${note}`, ar)).toEqual({ text: 'Take a screenshot?', note: riskNoteText(note, ar) });
-        for (const summary of [note, `Take a screenshot? ${note}`, `${note}\nTake a screenshot?`]) {
+        for (const summary of [note, `Take a screenshot? ${note}`, `${note}\nTake a screenshot?`, `Post this?\nbody:\n    Hello\n    ${note}`, `Post this?\n${note} `]) {
             expect(splitSummaryNote(summary, ar)).toEqual({ text: summary, note: '' });
         }
     });

@@ -99,6 +99,14 @@ describeNative('the box of what a call sends', () => {
         expect(screen.queryByTestId('perm-args-box')).toBeNull();
     });
 
+    it.each(['en', 'ar'] as const)('leaves an indented last line with the text it belongs to (%s)', async (locale) => {
+        await act(async () => useLocaleStore.getState().setLocale(locale));
+        const line = "This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.";
+        await show(prompt('frob_widget', {}, { toolArgs: undefined, summary: `Run 'frob_widget'?\nbody:\n    Hello\n    ${line}` }));
+        expect(screen.queryByTestId('perm-summary-note')).toBeNull();
+        expect(textOf(screen.getByTestId('perm-card'))).toContain('Allowing it once covers only');
+    });
+
     it('is titled in Arabic with the English beside it, and leaves the names alone', async () => {
         await act(async () => useLocaleStore.getState().setLocale('ar'));
         await show(prompt('frob_widget', { From: 'Whitby' }));

@@ -35,7 +35,7 @@ let fixedNotes: Map<string, MessageKey> | null = null;
 
 function fixedNote(note: string, denyOnly: boolean): MessageKey | undefined {
     fixedNotes ??= new Map(FIXED_NOTES.map((key) => [tEn(key), key]));
-    const key = fixedNotes.get(note.trim());
+    const key = fixedNotes.get(note);
     return (denyOnly && key && DENY_ONLY[key]) || key;
 }
 
@@ -79,7 +79,7 @@ function reason(text: string): Param | null {
 export function riskNoteText(note: string, t: Translate, mark: (s: string) => string = (s) => s, denyOnly = false): string {
     const forwarded = FORWARDED.exec(note.trim());
     if (forwarded) return t('prompt.forwarded', { address: mark(forwarded[1]), site: mark(forwarded[2]) });
-    const fixed = fixedNote(note, denyOnly);
+    const fixed = fixedNote(note.trim(), denyOnly);
     if (fixed) return t(fixed);
     const match = UNCHECKED.exec(note.trim());
     if (!match) return note;
