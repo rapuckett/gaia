@@ -225,9 +225,10 @@ To offer questions and approvals, supply a stable `session_id` and
   and scope. Send the event's `confirm_id` and the user's `decision` to
   `POST /v1/gaia/query/{run_id}/tool_decision`. Offer standing approval
   only for scopes the event explicitly describes. A question cannot
-  authorize a tool. Show a connector call's `mcp_server` and `mcp_tool`.
-  An event with `args_truncated: true` had a value cut: offer only a
-  deny, and never approve that call by policy.
+  authorize a tool. Show a connector call's `mcp_server_label` (or
+  `mcp_server`) and `mcp_tool`. An event with `args_truncated: true` is
+  too long to show in full: offer only a deny, and never approve that
+  call by policy. The agent refuses an approval of it.
 - Reject stale prompts. A 404 indicates an unknown run and 409 a
   conflicting or expired request. Show validation errors on 422.
 

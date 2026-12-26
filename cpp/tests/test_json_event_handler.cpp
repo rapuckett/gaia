@@ -1069,7 +1069,25 @@ TEST(JsonEventConfirm, AConnectorToolsCardNamesItsServerAndTool) {
     const json card = run.sink.waitFor("needs_confirmation");
     ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
     EXPECT_EQ(card.value("mcp_server", ""), "tide_tables") << card.dump();
+    // A server added by hand has no catalog name, so its config name labels it.
+    EXPECT_EQ(card.value("mcp_server_label", ""), "tide_tables") << card.dump();
     EXPECT_EQ(card.value("mcp_tool", ""), "run_task") << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
+    expectStdioContract(run.sink.lines());
+}
+
+TEST(JsonEventConfirm, ACatalogConnectorsCardNamesItAsTheCatalogDoes) {
+    GatedRun run;
+    run.agent.addTool(connectorTool("mcp_github_create_issue", "mcp-github", "create_issue"));
+    run.mock.pushResponse(toolCall("mcp_github_create_issue", {{"task", "file it"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
+    EXPECT_EQ(card.value("mcp_server", ""), "mcp-github") << card.dump();
+    EXPECT_EQ(card.value("mcp_server_label", ""), "GitHub") << card.dump();
+    EXPECT_EQ(card.value("mcp_tool", ""), "create_issue") << card.dump();
     EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
     run.join();
     expectStdioContract(run.sink.lines());
@@ -1086,6 +1104,7 @@ TEST(JsonEventConfirm, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard)
     ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
     EXPECT_EQ(card.value("mcp_server", ""), "tide[U+0007][U+202E]" + std::string(56, 'x') + "\xE2\x80\xA6")
         << card.dump();
+    EXPECT_EQ(card.value("mcp_server_label", ""), card.value("mcp_server", "")) << card.dump();
     EXPECT_EQ(card.value("mcp_tool", ""), "run[U+202E]task") << card.dump();
     EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
     run.join();
@@ -1099,6 +1118,7 @@ TEST(JsonEventConfirm, AToolOfGaiasOwnCarriesNoConnectorFields) {
     const json card = run.sink.waitFor("needs_confirmation");
     ASSERT_TRUE(card.is_object());
     EXPECT_FALSE(card.contains("mcp_server")) << card.dump();
+    EXPECT_FALSE(card.contains("mcp_server_label")) << card.dump();
     EXPECT_FALSE(card.contains("mcp_tool")) << card.dump();
     EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
     run.join();

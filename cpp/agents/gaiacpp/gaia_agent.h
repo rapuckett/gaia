@@ -107,6 +107,7 @@ public:
         bool audioGeneration = true; // Lemonade music and sound effects
         bool enable3dTools = false;  // requires a local TRELLIS model and enabled image tools
         bool imageTools = true;      // generate_image / list_sd_models (reads GAIA config.json)
+        bool mail = true;            // the mail tools, and the email and calendar skills' tools (the email part)
         std::string imageModel;      // empty = read image_model from config.json (default SDXL-Turbo)
         bool desktop = false;        // interactive desktop tools require approval each time
         bool screenshots = false;    // take_screenshot (off unless asked: privacy)
@@ -800,6 +801,8 @@ private:
     static std::string returnShellInside(const Workspace& ws, ShellSession& session);
     /// Off for this chat, or left out on this model.
     bool memoryOff() const;
+    /// The email part is off: switched off, or not offered on this model.
+    bool emailOff() const;
     /// True when a connected tool (an MCP mail server) reads or sends mail.
     bool hasMailTool() const;
     bool featureAvailable(const std::string& name) const;

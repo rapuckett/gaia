@@ -50,8 +50,10 @@ GAIA_API std::string approvalSummary(const std::string& tool, const json& args,
 GAIA_API std::string approvalFullSummary(const std::string& tool, const json& args, bool* cut = nullptr);
 
 /// Short and expanded file approval text for HTTP. A chat may have a different
-/// working folder from the server, so never open the target for a preview.
-GAIA_API std::pair<std::string, std::string> fileApprovalText(const std::string& tool, const json& args);
+/// working folder from the server, so never open the target for a preview. `cut` as in
+/// approvalFullSummary().
+GAIA_API std::pair<std::string, std::string> fileApprovalText(const std::string& tool, const json& args,
+                                                              bool* cut = nullptr);
 
 /// The Agent UI card's question for a web_fetch that hands another site's address on
 /// (WebTools::forwardedUrl): what goes where, with both one line each.
@@ -67,8 +69,9 @@ GAIA_API std::string toolRisk(const std::string& tool);
 /// What an "always" answer covers, as a card's `always_scope` says it, from its grant key.
 GAIA_API std::string grantLabel(const std::string& key);
 
-/// A card's `mcp_server` and `mcp_tool` for a connector's tool, as the Python agent sends them;
-/// {} for any other tool. The server picks both names, so they are coded and cut as names.
+/// A card's `mcp_server`, `mcp_server_label` (the catalog's name, else the config name) and
+/// `mcp_tool` for a connector's tool; {} for any other tool. The server picks its names, so they
+/// are coded and cut as names.
 GAIA_API json connectorCardFields(const ToolInfo& tool);
 
 /// The one-line `narration` of a tool_call event, "" for a tool with none.

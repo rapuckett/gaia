@@ -176,6 +176,36 @@ def test_skill_tool_refuses_before_import(packages, installed_tool, refusal, tmp
     assert not Path("imported").exists()
 
 
+@pytest.mark.parametrize(
+    "tool", ["send-email/send_now", "send-email/list_drafts", "calendar/list_calendar_events"]
+)
+def test_an_email_skill_tool_is_refused_while_email_is_off(packages, tool, tmp_path):
+    skill, name = tool.split("/")
+    params = {
+        "args": {"skill": skill, "tool": name, "arguments": {}},
+        "online": True,
+        "cwd": str(tmp_path),
+        "parts_off": ["email"],
+    }
+    with pytest.raises(PermissionError, match=r"email is turned off.*/features on email"):
+        packages.dispatch("prepare_skill_tool", params)
+
+
+def test_an_unrelated_skill_tool_is_not_refused_while_email_is_off(
+    packages, installed_tool
+):
+    installed_tool["parts_off"] = ["email"]
+    assert packages.dispatch("prepare_skill_tool", installed_tool) == {"asks": True}
+
+
+@pytest.mark.parametrize("parts_off", ["email", ["e-mail"], [7]])
+def test_a_malformed_parts_off_fails_loudly(packages, installed_tool, parts_off):
+    installed_tool["parts_off"] = parts_off
+    with pytest.raises(ValueError, match="parts_off"):
+        packages.dispatch("prepare_skill_tool", installed_tool)
+    assert not Path("imported").exists()
+
+
 def _declare(installed_tool, permission):
     from gaia.skills.drift import relock
 

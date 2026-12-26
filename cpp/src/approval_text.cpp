@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gaia/file_tools.h"
+#include "gaia/mcp_registry.h"
 #include "gaia/media_tools.h"
 #include "gaia/shell_guard.h"
 #include "gaia/tool_access.h"
@@ -382,8 +383,8 @@ std::string approvalFullSummary(const std::string& tool, const json& args, bool*
     return approvalText(tool, args, true, cut).second;
 }
 
-std::pair<std::string, std::string> fileApprovalText(const std::string& tool, const json& args) {
-    return approvalText(tool, args, false);
+std::pair<std::string, std::string> fileApprovalText(const std::string& tool, const json& args, bool* cut) {
+    return approvalText(tool, args, false, cut);
 }
 
 std::string forwardingQuestion(const json& args) {
@@ -452,7 +453,11 @@ json connectorCardFields(const ToolInfo& tool) {
         const std::string kept = utf8Clip(raw, kMaxShownBytes);
         return visible(kept, Shown::Name) + (kept.size() < raw.size() ? "\xE2\x80\xA6" : "");
     };
-    return {{"mcp_server", shown(*tool.mcpServer)}, {"mcp_tool", shown(*tool.mcpToolName)}};
+    // A server added by hand has no catalog entry; its config name is the only name it has.
+    const std::string label = connectorCatalogName(*tool.mcpServer).value_or(*tool.mcpServer);
+    return {{"mcp_server", shown(*tool.mcpServer)},
+            {"mcp_server_label", shown(label)},
+            {"mcp_tool", shown(*tool.mcpToolName)}};
 }
 
 std::string toolNarration(const std::string& tool, const json& args) {

@@ -146,6 +146,11 @@ GaiaAgent::GaiaAgent(const AgentConfig& config, Options options)
                                    "chat has none. Tell the user to open this chat in GAIA desktop.");
             }
             const auto& needed = skill.gaia.toolsRequired;
+            if (!options_.mail && std::any_of(needed.begin(), needed.end(), isMailRead)) {
+                return "Skill '" + skill.name + "' needs the email tools, and email is turned off. "
+                       "Tell the user they can turn it on in Settings > Abilities > Features in the app, or with /features on "
+                       "email in the terminal app. Don't do the task another way.";
+            }
             if (picturesOff() && std::find(needed.begin(), needed.end(), "generate_image") != needed.end()) {
                 return "Skill '" + skill.name + "' needs generate_image, and creating pictures is turned off. "
                        "Tell the user they can turn it on in Settings > Abilities > Features in the app, or with /features on "
@@ -467,6 +472,12 @@ std::vector<std::string> GaiaAgent::partsLimited() const {
     if (!options_.imageModel.empty()) allow("pictures");
     if (options_.maxHelpers > 0) allow("helpers");
     return parts;
+}
+
+bool GaiaAgent::emailOff() const {
+    if (!options_.mail) return true;
+    const std::vector<std::string> limited = partsLimited();
+    return std::find(limited.begin(), limited.end(), "email") != limited.end();
 }
 
 bool GaiaAgent::memoryOff() const {
@@ -1442,7 +1453,8 @@ void GaiaAgent::registerTools() {
                         {"roots", ws ? ws->roots() : std::vector<std::string>{workingFolder()}},
                         {"surface", appSurface()}, {"attended", !(unattendedCheck_ && unattendedCheck_())},
                         {"session", browserPane_ ? json(options_.sessionId) : json(nullptr)},
-                        {"sites", browserPane_ ? browserPane_->allowedOrigins() : std::vector<std::string>{}}};
+                        {"sites", browserPane_ ? browserPane_->allowedOrigins() : std::vector<std::string>{}},
+                        {"parts_off", emailOff() ? json::array({"email"}) : json::array()}};
         }, [this] { return isCancelled(); });
     }
     registerDataTool(toolRegistry(), ws);
@@ -1476,7 +1488,7 @@ void GaiaAgent::registerTools() {
         clearScratchpad_ = registerScratchpadTools(toolRegistry(), std::move(savedTables));
     }
     // The connector's read grant authorizes these, so a scheduled run reads mail as a chat does.
-    if (!fastMode() && !options_.webOff) {
+    if (!fastMode() && !options_.webOff && options_.mail) {
         clearMail_ = registerMailTools(toolRegistry(), [this] {
             if (options_.internetOff && options_.internetOff->load())
                 throw std::runtime_error("Reading mail needs the internet, which is off for this chat");
@@ -2732,7 +2744,7 @@ Lead with the result. Name files you actually created or changed this turn. Omit
                                      [this](const auto& name) {
                                          return featureAvailable(name) || (isMailFeature(name) && hasMailTool());
                                      },
-                                     picturesOff(), options_.maxHelpers == 0) +
+                                     picturesOff(), options_.maxHelpers == 0, !options_.mail) +
            (tools().hasTool("create_automation") && tools().isEnabled("create_automation")
                 ? std::string(
                       "\n\n## Automations and reminders\nWhen the user asks to be reminded at a time (for example "

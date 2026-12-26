@@ -38,6 +38,7 @@ struct SidecarOptions {
     bool noDocuments = false;  // no document or code search, and no embedding model
     bool allFeatures = false;  // the user chose the features: leave nothing out for the model
     bool noPictures = false;   // no generate_image or list_sd_models
+    bool noEmail = false;      // no mail tools, and the email and calendar skills' tools are refused
     bool noBrowser = false;
     bool noFileTools = false;
     bool noScratchpad = false;

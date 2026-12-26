@@ -293,6 +293,8 @@ const std::map<std::string, std::vector<std::string>>& partTools() {
         {"pictures", {"generate_image", "list_sd_models", "get_generation_history"}},
         {"media", {"generate_music", "generate_sound_effect", "list_audio_generation_models", "transcribe_media",
                    "transcribe_audio", "refine_transcript", "text_to_speech", "dictate_document"}},
+        {"email", {"list_connected_mailboxes", "check_mailbox_access", "list_inbox", "list_mail_folders",
+                   "search_email", "read_email", "get_thread", "list_waiting_on_you"}},
         {"helpers", {"delegate_task"}},
     };
     return kPartTools;
@@ -349,7 +351,8 @@ std::string skillUnavailableReason(const std::string& skillName, const std::vect
 }
 
 std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vector<std::string>& notOffered,
-                                      const ToolAvailable& available, bool picturesOff, bool helpersOff) {
+                                      const ToolAvailable& available, bool picturesOff, bool helpersOff,
+                                      bool emailOff) {
     std::vector<std::string> missing;
     for (const auto& [name, action] : features) {
         if (!available(name) && !(name == "transcribe_media" && available("transcribe_audio")))
@@ -366,7 +369,7 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         }
         return list;
     };
-    // email is absent: whether mail can be read follows the session's tools, above.
+    // email is absent: whether mail can be read follows the session's tools, above, and emailOff below.
     static const std::vector<std::pair<std::string, std::string>> kPartLabels = {
         {"memory", "remembering things across chats"},
         {"document_search", "searching the document library"},
@@ -392,6 +395,7 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
     if (picturesOff && !isLimited("pictures")) {
         block += " Creating pictures is turned off: the user turns it" + turnOn("pictures");
     }
+    if (emailOff) block += " Email and calendar are turned off: the user turns them" + turnOn("email");
     // Work asked of helpers can still be done, so this one is no reason to stop.
     std::string helpers;
     if (isLimited("helpers")) {

@@ -1,6 +1,6 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""gaiacpp's connector catalog ids mirror Python's REGISTRY.
+"""gaiacpp's connector catalog ids and display names mirror Python's REGISTRY.
 
 gaiacpp turns a server in mcp_servers.json on for the flagship unless its id is
 a catalog connector, exactly as ``is_mcp_server_active`` does. A connector added
@@ -20,19 +20,19 @@ SOURCE = REPO_ROOT / "cpp" / "src" / "mcp_registry.cpp"
 HEADER = REPO_ROOT / "cpp" / "include" / "gaia" / "mcp_registry.h"
 
 
-def _cpp_catalog_ids() -> list[str]:
+def _cpp_catalog() -> dict[str, str]:
     text = SOURCE.read_text(encoding="utf-8")
-    body = text[text.index("kCatalogIds = {") : text.index("return kCatalogIds;")]
-    return re.findall(r'"([^"]+)"', body)
+    body = text[text.index("kCatalog = {") : text.index("return kCatalog;")]
+    return dict(re.findall(r'\{"([^"]+)", "([^"]+)"\}', body))
 
 
-def test_the_cpp_catalog_ids_match_the_python_registry():
-    cpp = _cpp_catalog_ids()
-    assert cpp, f"no ids parsed from {SOURCE}"
-    assert sorted(cpp) == sorted(spec.id for spec in REGISTRY.all()), (
-        "connectorCatalogIds() in cpp/src/mcp_registry.cpp and the connector "
-        "catalog (gaia.connectors.registry.REGISTRY) differ; mirror the change "
-        "in the same commit"
+def test_the_cpp_catalog_matches_the_python_registry():
+    cpp = _cpp_catalog()
+    assert cpp, f"no entries parsed from {SOURCE}"
+    assert cpp == {spec.id: spec.display_name for spec in REGISTRY.all()}, (
+        "catalogEntries() in cpp/src/mcp_registry.cpp and the connector catalog "
+        "(gaia.connectors.registry.REGISTRY) differ in ids or display names; "
+        "mirror the change in the same commit"
     )
 
 

@@ -1704,7 +1704,7 @@ TEST_F(GaiacppSidecar, WithoutLaunchFlagsEveryPartStaysOnAsBefore) {
     ASSERT_TRUE(v && v->status == 200);
     EXPECT_EQ(json::parse(v->body)["harness_settings"],
               (json{{"all_features", false}, {"memory", true}, {"web", true}, {"skills", true}, {"documents", true}, {"vision", true},
-                    {"pictures", true}, {"media", true},
+                    {"pictures", true}, {"email", true}, {"media", true},
                     {"file_tools", true}, {"browser", true}, {"scratchpad", true}, {"step_list", true},
                     {"image_generation", true}, {"image_editing", false}, {"mesh_generation", false},
                     {"audio_generation", true},
@@ -1716,7 +1716,7 @@ TEST_F(GaiacppSidecar, WithoutLaunchFlagsEveryPartStaysOnAsBefore) {
     auto tools = send("GET", "/v1/gaia/sessions/chat-full/tools", bearer());
     ASSERT_TRUE(tools && tools->status == 200);
     const auto names = toolNames(json::parse(tools->body));
-    for (const char* on : {"remember", "recall", "web_fetch", "web_search", "list_skills", "delegate_task"}) {
+    for (const char* on : {"remember", "recall", "web_fetch", "web_search", "list_skills", "delegate_task", "list_inbox"}) {
         EXPECT_TRUE(names.count(on)) << "missing " << on << ": " << tools->body.substr(0, 600);
     }
     // The mock reports a 16K window, under the 32K default, so the model is reloaded.
@@ -1786,10 +1786,10 @@ TEST_F(GaiacppSidecar, IndependentToolSwitchesMatchTheReportedSettings) {
 TEST_F(GaiacppSidecar, VersionReportsWhatTheLaunchFlagsSet) {
     ASSERT_NO_FATAL_FAILURE(startSidecar(
         {}, "",
-        {"--no-memory", "--no-web", "--no-skills", "--no-documents", "--no-vision", "--no-pictures", "--no-media",
-         "--max-helpers", "0", "--ctx-size", "32768"}));
+        {"--no-memory", "--no-web", "--no-skills", "--no-documents", "--no-vision", "--no-pictures", "--no-email",
+         "--no-media", "--max-helpers", "0", "--ctx-size", "32768"}));
     const json want = {{"all_features", false}, {"memory", false}, {"web", false}, {"skills", false}, {"documents", false},
-                       {"vision", false}, {"pictures", false}, {"media", false},
+                       {"vision", false}, {"pictures", false}, {"email", false}, {"media", false},
                        {"file_tools", true}, {"browser", false}, {"scratchpad", true}, {"step_list", true},
                        {"image_generation", false}, {"image_editing", false}, {"mesh_generation", false},
                        {"audio_generation", false},
@@ -1801,6 +1801,30 @@ TEST_F(GaiacppSidecar, VersionReportsWhatTheLaunchFlagsSet) {
         EXPECT_EQ(body["harness_settings"], want) << route << ": " << r->body;
         EXPECT_EQ(body["apiVersion"], "2.27") << "existing fields stay";
     }
+}
+
+// With email off no mail tool is registered, and the prompt says how to turn it back on.
+TEST_F(GaiacppSidecar, EmailOffLeavesOutTheMailToolsAndSaysSo) {
+    mock().pushResponse(answerReply("hi"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar({}, "", {"--no-email"}));
+    auto v = client().Get("/version");
+    ASSERT_TRUE(v && v->status == 200);
+    EXPECT_EQ(json::parse(v->body)["harness_settings"]["email"], false) << v->body;
+    Turn t(port_, queryBody("run-mail-off", "check my inbox", {{"session_id", "chat-mail-off"}}));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    auto tools = send("GET", "/v1/gaia/sessions/chat-mail-off/tools", bearer());
+    ASSERT_TRUE(tools && tools->status == 200);
+    const auto names = toolNames(json::parse(tools->body));
+    for (const char* off : {"list_connected_mailboxes", "check_mailbox_access", "list_inbox", "list_mail_folders",
+                            "search_email", "read_email", "get_thread", "list_waiting_on_you"}) {
+        EXPECT_FALSE(names.count(off)) << off;
+    }
+    EXPECT_TRUE(names.count("web_search"));
+    const auto bodies = mock().receivedBodies();
+    ASSERT_FALSE(bodies.empty());
+    const std::string prompt = bodies.back();
+    EXPECT_NE(prompt.find("Email and calendar are turned off"), std::string::npos);
+    EXPECT_NE(prompt.find("/features on email"), std::string::npos);
 }
 
 // Where the refusals send the user to turn a part back on.
@@ -10914,10 +10938,71 @@ TEST_F(GaiacppSidecar, AConnectorToolsCardNamesItsServerAndTool) {
     const auto card = t.waitType("needs_confirmation");
     ASSERT_TRUE(card) << t.describe();
     EXPECT_EQ(card->value("mcp_server", ""), "tide_tables") << card->dump();
+    // A server added by hand has no catalog name, so its config name labels it.
+    EXPECT_EQ(card->value("mcp_server_label", ""), "tide_tables") << card->dump();
     EXPECT_EQ(card->value("mcp_tool", ""), "run_task") << card->dump();
     const auto r = decideFor("run-mcp", "deny", (*card)["confirm_id"].get<std::string>());
     ASSERT_TRUE(r && r->status == 200);
     ASSERT_TRUE(t.waitDone()) << t.describe();
+}
+
+// A call too long to show even in full can only be denied over HTTP, as on stdio.
+TEST_F(GaiacppSidecar, ACardTooLongToShowIsDenyOnlyAndItsApprovalRunsNothing) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{"h", {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    for (const std::string decision : {"allow", "always"}) {
+        mock().pushResponse(toolReply("mcp_h_run_task", {{"task", std::string(300 * 1024, 't')}}));
+        mock().pushResponse(answerReply("Not run."));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    for (const std::string decision : {"allow", "always"}) {
+        const std::string run = "run-cut-" + decision;
+        Turn t(port_, queryBody(run, "run the task", {{"session_id", "chat-cut-" + decision}}));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+        EXPECT_EQ(card->value("args_truncated", false), true) << decision;
+        EXPECT_FALSE(card->contains("always_scope")) << decision;
+        const auto r = decideFor(run, decision, (*card)["confirm_id"].get<std::string>());
+        ASSERT_TRUE(r && r->status == 200) << decision;
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        bool said = false;
+        for (const auto& e : t.events()) {
+            said |= e.value("type", "") == "status" &&
+                    e.value("message", "").rfind("Refused to allow ", 0) == 0 &&
+                    e.value("message", "").find("too long to show") != std::string::npos;
+        }
+        EXPECT_TRUE(said) << decision << ": " << t.describe().substr(0, 2000);
+    }
+    EXPECT_EQ(readFile(log).find("\"tools/call\""), std::string::npos) << "a cut call ran";
+}
+
+// A short call carries no cut flag, and its approval runs it.
+TEST_F(GaiacppSidecar, AnUncutCardCarriesNoCutFlag) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{"h", {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    mock().pushResponse(toolReply("mcp_h_run_task", {{"task", std::string(2000, 't')}}));
+    mock().pushResponse(answerReply("Done."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-uncut", "run the task", {{"session_id", "chat-uncut"}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_FALSE(card->contains("args_truncated")) << card->dump().substr(0, 400);
+    const auto r = decideFor("run-uncut", "allow", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_NE(readFile(log).find("\"tools/call\""), std::string::npos);
 }
 
 // A server's name reaches the card with its hidden characters coded and cut to a line.
@@ -10943,6 +11028,7 @@ TEST_F(GaiacppSidecar, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard)
     ASSERT_TRUE(card) << t.describe();
     EXPECT_EQ(card->value("mcp_server", ""), "tide[U+0007][U+202E]" + std::string(56, 'x') + "\xE2\x80\xA6")
         << card->dump();
+    EXPECT_EQ(card->value("mcp_server_label", ""), card->value("mcp_server", "")) << card->dump();
     EXPECT_EQ(card->value("mcp_tool", ""), "run_task") << card->dump();
     const auto r = decideFor("run-hidden", "deny", (*card)["confirm_id"].get<std::string>());
     ASSERT_TRUE(r && r->status == 200);

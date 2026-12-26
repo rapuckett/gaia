@@ -380,7 +380,7 @@ func TestTheNativeAgentGetsTheFlagsForTheSavedFeatures(t *testing.T) {
 		config string
 		want   []string
 	}{
-		{`{"harness_mode":"light"}`, []string{"--stdio", "--model", "m", "--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}},
+		{`{"harness_mode":"light"}`, []string{"--stdio", "--model", "m", "--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--no-email", "--max-helpers", "0", "--no-full-model-server"}},
 		{`{"harness_mode":"full","harness_parts":{"web":false}}`, []string{"--stdio", "--model", "m", "--all-features", "--no-web"}},
 		{`{"harness_mode":"full","harness_parts":{"full_model_server":false}}`, []string{"--stdio", "--model", "m", "--all-features", "--no-full-model-server"}},
 		{`{}`, []string{"--stdio", "--model", "m"}},
@@ -436,7 +436,7 @@ func TestTheNativeAgentOnACloudModelGetsNoWindowCap(t *testing.T) {
 	}
 	defer c.Close()
 	args := c.(*SubprocessClient).args
-	want := []string{"--stdio", "--model", "fireworks.glm", "--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}
+	want := []string{"--stdio", "--model", "fireworks.glm", "--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--no-email", "--max-helpers", "0", "--no-full-model-server"}
 	if !reflect.DeepEqual(args, want) {
 		t.Errorf("argv = %v, want %v", args, want)
 	}
@@ -453,7 +453,7 @@ func TestTheNativeAgentOnACloudModelGetsNoWindowCap(t *testing.T) {
 func TestTheNativeAgentGetsTheFlagsAutomaticPicks(t *testing.T) {
 	// Gemma, the default: gaiacpp leaves pictures and helpers out for it by itself.
 	light := []string{"--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-media", "--no-full-model-server"}
-	unlisted := []string{"--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}
+	unlisted := []string{"--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--no-email", "--max-helpers", "0", "--no-full-model-server"}
 	for _, tc := range []struct {
 		ram, config string
 		want        []string

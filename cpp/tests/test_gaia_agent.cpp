@@ -9800,6 +9800,21 @@ TEST(GaiaAgentTest, AScheduledRunReadsMailAndAnOfflineOneSaysWhy) {
     EXPECT_NE(tools.executeTool("list_inbox", json::object()).dump().find("needs the internet"), std::string::npos);
 }
 
+TEST(GaiaAgentTest, EmailOffRegistersNoMailToolAndThePromptSaysHowToTurnItOn) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    auto options = optionsFor(w);
+    options.mail = false;
+    GaiaAgent agent(cfgFor(mock), options);
+    for (const char* tool : {"list_connected_mailboxes", "check_mailbox_access", "list_inbox", "list_mail_folders",
+                             "search_email", "read_email", "get_thread", "list_waiting_on_you"}) {
+        EXPECT_FALSE(agent.toolRegistry().hasTool(tool)) << tool;
+    }
+    const std::string prompt = agent.systemPrompt();
+    EXPECT_NE(prompt.find("Email and calendar are turned off"), std::string::npos);
+    EXPECT_NE(prompt.find("/features on email"), std::string::npos);
+}
+
 TEST(GaiaAgentTest, ASkillToolsCardIsItsOwn) {
     const json call = {{"skill", "send-email"}, {"tool", "send_now"}, {"arguments", {{"to", "dana@example.com"}}}};
     // Installed code is not run before the yes, so its card names the generic call and needs a person.

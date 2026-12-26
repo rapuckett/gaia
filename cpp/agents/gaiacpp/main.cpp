@@ -204,6 +204,7 @@ struct Cli {
     bool noDocuments = false;
     bool noVision = false;
     bool noPictures = false;
+    bool noEmail = false;
     bool allFeatures = false;
     bool noBrowser = false;
     gaia::WebRequestLimits webLimits;
@@ -394,6 +395,8 @@ void printUsage() {
         "  --no-vision               No image reading: leave out analyze_image and refuse image\n"
         "                            attachments (for a text-only chat model)\n"
         "  --no-pictures             No creating pictures: leave out generate_image and list_sd_models\n"
+        "  --no-email                No email: leave out the mail tools and refuse the email and calendar\n"
+        "                            skills' tools\n"
         "  --all-features            Leave out only what the --no-* flags name. By default a small\n"
         "                            model goes without pictures and helpers\n"
         "  --no-full-model-server    Load the chat model with one slot instead of three, which\n"
@@ -705,7 +708,7 @@ Cli parseArgs(int argc, char** argv) {
         else if (a == "--feature-tier" || a.rfind("--feature-tier=", 0) == 0)
             usageError("--feature-tier was removed: what a small model goes without now follows the model. "
                        "Drop the flag, or use --all-features to leave nothing out. To leave features out yourself, use --no-web, --no-skills, --no-memory, "
-                       "--no-documents, --no-vision, --no-pictures or --max-helpers 0.");
+                       "--no-documents, --no-vision, --no-pictures, --no-email or --max-helpers 0.");
         else if (a == "--ctx-size") cli.ctxSize = toPositiveInt(a, need(i, a));
         else if (a == "--max-tokens") cli.maxTokens = toPositiveInt(a, need(i, a));
         else if (a == "--temperature") cli.temperature = toTemperature(a, need(i, a));
@@ -774,6 +777,7 @@ Cli parseArgs(int argc, char** argv) {
         else if (a == "--no-media") cli.noMedia = true;
         else if (a == "--no-vision") cli.noVision = true;
         else if (a == "--no-pictures") cli.noPictures = true;
+        else if (a == "--no-email") cli.noEmail = true;
         else if (a == "--all-features") cli.allFeatures = true;
         else if (a == "--no-full-model-server") cli.noFullModelServer = true;
         else if (a == "--screenshots") cli.screenshots = true;
@@ -1699,6 +1703,7 @@ gaia::GaiaAgent::Options agentOptions(const Cli& cli, const Settings& settings) 
     if (!cli.noMedia) o.transcribeModel = settings.transcribeModel;
     o.audioBaseUrl = settings.audioBaseUrl;
     o.allFeatures = cli.allFeatures;
+    o.mail = !cli.noEmail;
     if (o.imageTools) o.imageModel = settings.imageModel;
     o.visionModel = cli.visionModel;
     o.webTools = !cli.noWeb && !cli.bareWeb;
@@ -2972,6 +2977,7 @@ int main(int argc, char** argv) {
             if (!cli.noDocuments) so.embeddingModel = cli.embeddingModel;
             so.noVision = cli.noVision;
             so.noPictures = cli.noPictures;
+            so.noEmail = cli.noEmail;
             so.allFeatures = cli.allFeatures;
             so.noBrowser = cli.noBrowser;
             so.webLimits = cli.webLimits;

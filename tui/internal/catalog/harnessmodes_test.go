@@ -140,8 +140,8 @@ func TestGaiacppFlagsMatchThePythonTable(t *testing.T) {
 		overrides map[string]any
 		want      []string
 	}{
-		{"light", nil, []string{"--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}},
-		{"balanced", nil, []string{"--all-features", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}},
+		{"light", nil, []string{"--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--no-email", "--max-helpers", "0", "--no-full-model-server"}},
+		{"balanced", nil, []string{"--all-features", "--no-pictures", "--no-media", "--no-email", "--max-helpers", "0", "--no-full-model-server"}},
 		{"full", nil, []string{"--all-features"}},
 		{"full", map[string]any{"web": false}, []string{"--all-features", "--no-web"}},
 		{"full", map[string]any{"full_model_server": false}, []string{"--all-features", "--no-full-model-server"}},

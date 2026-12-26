@@ -61,6 +61,7 @@ GAIACPP_PRINT_SWITCHES: Dict[str, bool] = {
     "--browser-timeout": True,
     "--browser-rate-limit-ms": True,
     "--no-documents": False,
+    "--no-email": False,
     "--no-file-tools": False,
     "--no-final-check": False,
     "--no-full-model-server": False,

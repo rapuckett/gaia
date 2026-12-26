@@ -135,10 +135,12 @@ GAIA_API std::string skillUnavailableReason(const std::string& skillName,
 
 /// The system-prompt block naming what the user may ask for that this session can't do: the
 /// features `available` says are missing, and `notOffered`, the parts this model isn't offered.
-/// `picturesOff` and `helpersOff` say those are turned off for any model. "" when nothing is missing.
+/// `picturesOff`, `helpersOff` and `emailOff` say those are turned off for any model. "" when nothing
+/// is missing.
 GAIA_API std::string unavailableFeaturesPrompt(const std::string& modelId,
                                                const std::vector<std::string>& notOffered,
                                                const ToolAvailable& available,
-                                               bool picturesOff = false, bool helpersOff = false);
+                                               bool picturesOff = false, bool helpersOff = false,
+                                               bool emailOff = false);
 
 } // namespace gaia
