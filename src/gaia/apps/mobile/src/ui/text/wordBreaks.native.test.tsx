@@ -12,7 +12,7 @@ import { atFontScale } from '@/test-support/fontScale';
 import { ListRow } from '../lists/ListRow';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { joinLines } from './catalogForms';
-import { germanBreaks } from './germanBreaks';
+import { englishBreaks, germanBreaks } from './wordBreaks';
 import { Text } from './Text';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -24,6 +24,13 @@ describe('germanBreaks', () => {
     it('marks the listed words and leaves every other word whole', () => {
         expect(germanBreaks('Modellserver-Einstellungen')).toBe(`Mo${SHY}dell${SHY}ser${SHY}ver-Ein${SHY}stel${SHY}lun${SHY}gen`);
         expect(germanBreaks('Das Wesentliche und Dein Schreibtisch')).toBe(`Das Wesent${SHY}li${SHY}che und Dein Schreibtisch`);
+    });
+});
+
+describe('englishBreaks', () => {
+    it('marks the listed words and leaves every other word whole', () => {
+        expect(englishBreaks('Troubleshooting notifications')).toBe(`Trou${SHY}ble${SHY}shoot${SHY}ing no${SHY}ti${SHY}fi${SHY}ca${SHY}tions`);
+        expect(englishBreaks('Conversations in GoogleUserContent')).toBe(`Con${SHY}ver${SHY}sa${SHY}tions in GoogleUserContent`);
     });
 });
 
@@ -54,6 +61,14 @@ describeNative('GAIA’s own messages as they are drawn', () => {
     it('is left alone at the usual size', async () => {
         await show(<Text testID="t">{own()}</Text>, 1);
         expect(props().children).toBe(TITLE);
+    });
+
+    it.each(['en', 'ar'])('lets a long English word break in the %s app', async (code) => {
+        const line = translate(code, 'sidebar.notifications');
+        await show(<Text testID="t">{line}</Text>);
+        // Arabic draws its English half as a span of its own.
+        expect(screen.getByText(englishBreaks(line))).toBeTruthy();
+        expect(screen.queryByText(line)).toBeNull();
     });
 
     it('keeps each › with the step before it', async () => {

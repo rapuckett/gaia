@@ -4,9 +4,9 @@
 // How GAIA's own messages are drawn. Only words from the catalog change: a name, a path or a person's words put into a message stay as they are.
 import { setLineListener } from '@webui/i18n/registry';
 
-import { germanBreaks } from './germanBreaks';
+import { englishBreaks, germanBreaks } from './wordBreaks';
 
-/** `glued` keeps each › with the step before it; `broken` also lets a long German word break. */
+/** `glued` keeps each › with the step before it; `broken` also lets a long word break. */
 export interface DrawnForms {
     glued: string;
     broken: string;
@@ -17,10 +17,11 @@ const forms = new Map<string, DrawnForms>();
 const glue = (text: string) => text.replace(/ ›/g, '\u00A0›');
 
 setLineListener((line, code, again) => {
-    const german = code === 'de';
-    if (!line.includes('›') && !(german && /\p{L}{8}/u.test(line))) return;
+    if (!line.includes('›') && !/\p{L}{8}/u.test(line)) return;
+    // Every language but German gets the English list, for the English it shows.
+    const breaks = code === 'de' ? germanBreaks : englishBreaks;
     const glued = again(glue);
-    const broken = german ? again((template) => germanBreaks(glue(template))) : glued;
+    const broken = again((template) => breaks(glue(template)));
     keep(line, { glued, broken });
 });
 
