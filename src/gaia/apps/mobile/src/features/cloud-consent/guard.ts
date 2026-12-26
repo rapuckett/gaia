@@ -73,7 +73,9 @@ const asked = (onPc?: () => OnPc): Omit<OnPc, 'held'> => {
 export function rememberedAs(place: ModelPlace): string | null {
     if (place.where !== 'cloud' || !place.provider) return null;
     if (isOwnServer(place.network)) return `${place.provider}@${place.network}`;
-    return isUnplacedServer(place) ? `${place.provider}@unplaced` : place.provider;
+    if (isUnplacedServer(place)) return `${place.provider}@unplaced`;
+    // A provider someone called "This PC" is not this PC.
+    return place.provider === 'this_pc' ? `this_pc@${place.network ?? 'unplaced'}` : place.provider;
 }
 
 const identity = (place: Exclude<ModelPlace, { where: 'local' }>): string =>

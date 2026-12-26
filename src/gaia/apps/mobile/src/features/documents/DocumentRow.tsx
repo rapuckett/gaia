@@ -17,7 +17,7 @@ import {
 } from '@webui/utils/documentLibrary.core';
 import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { formatSize, middleTruncate } from '@webui/utils/format';
-import { heldImagesText } from '@webui/utils/heldImages';
+import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
@@ -60,7 +60,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const size = isolate(formatSize(doc.file_size), 'ltr');
     const running = isIndexing(status);
     // The sentence says it all, so a file that waits for a yes shows no badge and no error.
-    const held = !running && doc.images_held ? heldImagesText(doc.images_held, t) : null;
+    const waitsFor = running ? null : heldImagesOf(doc);
+    const held = waitsFor && heldImagesText(waitsFor, t);
     const failed = status === 'failed' && !held;
     const hint = failureHint(t, doc.error_kind);
     const serverReason = serverFailureText(doc.error_kind, t);

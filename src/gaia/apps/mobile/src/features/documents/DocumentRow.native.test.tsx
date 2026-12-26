@@ -208,4 +208,11 @@ describeNative('DocumentRow images waiting for a yes', () => {
         await fireEvent.press(screen.getByRole('button', { name: 'Read again: bad.pdf' }));
         expect(onRetry).toHaveBeenCalledWith('b');
     });
+
+    it('says a file broke when it did so after its images were held', async () => {
+        const doc = { ...failed(INDEX_FAILURE_AWAY), error_kind: 'corrupted', images_held: { state: 'changed', ...FIREWORKS } } as unknown as Doc;
+        await render(<DocumentRow document={doc} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={jest.fn()} />, { wrapper: wrap });
+        expect(screen.queryByText(/Fireworks/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Retry indexing bad.pdf' })).toBeTruthy();
+    });
 });

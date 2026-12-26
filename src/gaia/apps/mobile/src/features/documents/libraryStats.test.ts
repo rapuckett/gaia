@@ -29,4 +29,11 @@ describe('libraryStats', () => {
         expect(stats.unreadable).toBeNull();
         expect(stats.readable).toContain('2');
     });
+
+    it('counts a file that broke after its images were held', () => {
+        const broken = { ...doc('failed', 'corrupted'), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI' } } as unknown as Doc;
+        const stats = libraryStats([doc('complete'), broken], translator('en'))!;
+        expect(stats.unreadable).toContain('1');
+        expect(stats.readable).toContain('1');
+    });
 });

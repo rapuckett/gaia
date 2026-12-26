@@ -73,7 +73,53 @@ describe('a document whose images wait', () => {
         await act(async () => answer(doc({ state: 'added', ...AMD })));
 
         expect(await screen.findByText(/They would go to AMD AI Developer Program/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Send to AMD AI Developer Program: contract.pdf' })).toBeEnabled();
+        const next = screen.getByRole('button', { name: 'Send to AMD AI Developer Program: contract.pdf' });
+        await waitFor(() => expect(next).toBeEnabled());
+        expect(screen.queryByText(/Fireworks/)).toBeNull();
+    });
+
+    it('takes no click for a moment after the provider changed under the button', async () => {
+        const list = (reader: typeof FIREWORKS) => useChatStore.setState({ documents: [doc({ state: 'changed', ...reader })] });
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'changed', ...FIREWORKS })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+        const button = await screen.findByRole('button', { name: 'Read again: contract.pdf' });
+        expect(button).toBeEnabled();
+
+        vi.useFakeTimers();
+        try {
+            act(() => list(AMD));
+            expect(screen.getByText(/because they would go to AMD AI Developer Program/)).toBeInTheDocument();
+            expect(button).toBeDisabled();
+            fireEvent.click(button);
+            expect(mockedApi.reindexDocument).not.toHaveBeenCalled();
+
+            act(() => { vi.advanceTimersByTime(600); });
+            expect(button).toBeEnabled();
+        } finally {
+            vi.useRealTimers();
+        }
+        fireEvent.click(button);
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'amd'));
+    });
+
+    it.each(SENTENCES.map(([state]) => state))('%s: names no provider once a model on this PC reads images', async (state) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state, reader: 'this_pc', provider: null })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+
+        expect(await screen.findByText("GAIA hasn't read the images and scanned pages yet.")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'this_pc'));
+    });
+
+    it('shows a file that broke later as failed, and counts it', async () => {
+        const broken = { ...doc({ state: 'changed', ...FIREWORKS }), indexing_status: 'failed' as const, error_kind: 'corrupted', last_error: 'damaged' };
+        mockedApi.listDocuments.mockResolvedValue(library(broken));
+        render(<DocumentLibrary />);
+
+        expect(await screen.findByText("Can't be read")).toBeInTheDocument();
+        expect(screen.getByText(/1 couldn't be read/)).toBeInTheDocument();
         expect(screen.queryByText(/Fireworks/)).toBeNull();
     });
 

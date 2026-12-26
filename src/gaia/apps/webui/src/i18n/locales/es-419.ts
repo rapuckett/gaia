@@ -1961,6 +1961,7 @@ const messages: Messages = {
     'docs.held.added': "GAIA leyó el texto, pero no las imágenes ni las páginas escaneadas. Se enviarían a {provider}, y no aceptaste eso.",
     'docs.held.addedUnread': "GAIA no leyó este archivo. Sus imágenes se enviarían a {provider}, y no aceptaste eso.",
     'docs.held.changedUnread': "Cambió en tu PC. GAIA no ha leído la nueva versión, porque se enviaría a {provider}.",
+    'docs.held.here': "GAIA todavía no leyó las imágenes ni las páginas escaneadas.",
     'docs.held.someCloud': "un proveedor en la nube",
     'docs.held.readAgain': "Leer de nuevo",
     'docs.held.sendTo': "Enviar a {provider}",

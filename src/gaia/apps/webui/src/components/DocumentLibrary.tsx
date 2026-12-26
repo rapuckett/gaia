@@ -5,7 +5,7 @@ import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
-import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Send, Undo2, Loader2 } from 'lucide-react';
+import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -32,7 +32,8 @@ import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
 import { localizeDiskFull } from '../utils/diskFull.core';
 import { needsRetry, serverFailureText, serverNotAddedText, waitsForServerReturn } from '../utils/documentFailure';
-import { heldImagesAction, heldImagesText, openVisionSettingText, sendsAdded } from '../utils/heldImages';
+import { heldImagesOf } from '../utils/heldImages';
+import { HeldImages } from './HeldImages';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './DocumentLibrary.css';
 import { visibleName } from './CalendarApproval';
@@ -310,7 +311,7 @@ export function DocumentLibrary() {
     const shownDocs = documents.filter((d) => d.id !== pendingRemoval?.id);
     const shownCount = shownDocs.length;
     // A file waiting for a yes to its images says so in its row; it isn't damaged.
-    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed' && !d.images_held);
+    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed' && !heldImagesOf(d));
     // A file that failed only because the model server was down isn't unreadable.
     const serverWaitCount = failedDocs.filter((d) => waitsForServerReturn(d.error_kind)).length;
     const retryCount = failedDocs.filter((d) => needsRetry(d.error_kind)).length;
@@ -795,38 +796,20 @@ export function DocumentLibrary() {
         if (added) setFolderPath('');
     }, [folderPath, uploadFile, pathNeeds, pathInputId, t]);
 
-    /** The click is a yes to the provider the sentence names, so its reader goes along. */
-    const renderHeldImages = (doc: Document, held: NonNullable<Document['images_held']>) => {
-        const action = heldImagesAction(held, t);
-        const reading = reindexingIds.has(doc.id);
-        const ActionIcon = sendsAdded(held) ? Send : RefreshCcw;
-        return (
-            <div className="doc-held">
-                <p className="doc-held-text">{heldImagesText(held, t)}</p>
-                {action ? (
-                    <button
-                        type="button"
-                        className="btn-secondary doc-held-action"
-                        onClick={(e) => { e.stopPropagation(); void handleReindex(doc.id, held.reader); }}
-                        title={action.full}
-                        aria-label={t('docs.held.aria', { action: action.full, name: visibleName(doc.filename) })}
-                        disabled={reading || docsOff}
-                    >
-                        <ActionIcon size={14} aria-hidden="true" />
-                        <span>{reading ? t('docs.held.reading') : action.label}</span>
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        className="link-btn doc-held-setting"
-                        onClick={(e) => { e.stopPropagation(); setShowDocLibrary(false); jumpToSetting({ section: 'images', target: '#vision-model' }); }}
-                    >
-                        {openVisionSettingText(t)}
-                    </button>
-                )}
-            </div>
-        );
-    };
+    // Outlives a row that shows its progress in between.
+    const heldReaders = useRef(new Map<string, string>());
+    const renderHeldImages = (doc: Document, held: NonNullable<Document['images_held']>) => (
+        <HeldImages
+            name={visibleName(doc.filename)}
+            docId={doc.id}
+            held={held}
+            lastReaders={heldReaders.current}
+            reading={reindexingIds.has(doc.id)}
+            disabled={docsOff}
+            onRead={() => void handleReindex(doc.id, held.reader)}
+            onOpenSetting={() => { setShowDocLibrary(false); jumpToSetting({ section: 'images', target: '#vision-model' }); }}
+        />
+    );
 
     const renderDocStatus = (doc: Document) => {
         const status = doc.indexing_status || 'complete';
@@ -876,7 +859,8 @@ export function DocumentLibrary() {
                 );
             }
             case 'failed': {
-                if (doc.images_held && doc.error_kind === 'images_withheld') return renderHeldImages(doc, doc.images_held);
+                const held = heldImagesOf(doc);
+                if (held) return renderHeldImages(doc, held);
                 const hint = failureHint(t, doc.error_kind);
                 const serverReason = serverFailureText(doc.error_kind, t);
                 const waiting = waitsForServerReturn(doc.error_kind);

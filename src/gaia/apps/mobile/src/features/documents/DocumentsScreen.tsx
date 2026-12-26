@@ -8,6 +8,7 @@ import { notifyManager } from '@tanstack/react-query';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
+import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { GaiaConsentDeclinedError } from '@/api/errors';
@@ -136,7 +137,16 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const onRetry = (id: string) => {
         action.dismiss();
-        reindex.mutate({ id, held: !!all.find((d) => d.id === id)?.images_held }, { onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
+        reindex.mutate(
+            { id, held: !!all.find((d) => d.id === id)?.images_held },
+            {
+                onSuccess: (read) => {
+                    const held = heldImagesOf(read);
+                    if (held) action.report(heldImagesText(held, t));
+                },
+                onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)),
+            },
+        );
     };
     const onRemove = (id: string) => {
         action.dismiss();

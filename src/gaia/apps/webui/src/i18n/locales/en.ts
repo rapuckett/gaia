@@ -2192,6 +2192,7 @@ export const enMessages = {
     'docs.held.added': "GAIA read the text, but not the images and scanned pages. They would go to {provider}, which you haven't agreed to.",
     'docs.held.addedUnread': "GAIA didn't read this file. Its images would go to {provider}, which you haven't agreed to.",
     'docs.held.changedUnread': "Changed on your PC. GAIA hasn't read the new version, because it would go to {provider}.",
+    'docs.held.here': "GAIA hasn't read the images and scanned pages yet.",
     'docs.held.someCloud': "a cloud provider",
     'docs.held.readAgain': "Read again",
     'docs.held.sendTo': "Send to {provider}",

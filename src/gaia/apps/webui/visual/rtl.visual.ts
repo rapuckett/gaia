@@ -5180,13 +5180,13 @@ for (const locale of ['en', 'ar']) {
 
 for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
     test(`documents whose images wait for a yes (${locale}, dark)`, async ({ page }) => {
-        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI') => {
+        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI', reader = 'reader') => {
             const unread = state === 'added_unread';
             return {
                 id, filename, filepath: `C:/${filename}`, file_size: 48_000, chunk_count: unread ? 0 : 14,
                 indexing_status: unread ? 'failed' : 'complete', error_kind: unread ? 'images_withheld' : null, last_error: unread ? 'not read' : null,
                 indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
-                images_held: { state, reader: 'reader', provider },
+                images_held: { state, reader, provider },
             };
         };
         const documents = [
@@ -5195,6 +5195,7 @@ for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
             row('d3', 'receipt.png', 'added_unread'),
             row('d4', 'floor-plan.png', 'changed_unread'),
             row('d5', 'notes.pdf', 'added', null),
+            row('d7', 'minutes.pdf', 'changed', null, 'this_pc'),
             row('d6', 'permit.pdf', 'added', 'The Northern Regional Shared Inference Gateway for Partners'),
         ];
         await open(page, '', locale, (p) => p.route('**/api/documents', (route) => route.fulfill({ json: {
@@ -5209,6 +5210,7 @@ for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
             [2, { en: 'Send to Fireworks AI', de: 'An Fireworks AI senden', ar: 'إرسال إلى', 'es-419': 'Enviar a Fireworks AI', 'pt-BR': 'Enviar para Fireworks AI' }],
             [3, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة', 'es-419': 'Leer de nuevo', 'pt-BR': 'Ler novamente' }],
             [4, { en: 'Open “Reading images” in Settings', de: '„Bilder lesen“ in den Einstellungen öffnen', ar: 'في الإعدادات', 'es-419': 'Abrir “Leer imágenes” en Configuración', 'pt-BR': 'Abrir “Leitura de imagens” em Configurações' }],
+            [5, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة', 'es-419': 'Leer de nuevo', 'pt-BR': 'Ler novamente' }],
         ] as [number, Record<string, string>][])) {
             await expect(held.nth(i).getByRole('button')).toContainText(action[locale]);
         }

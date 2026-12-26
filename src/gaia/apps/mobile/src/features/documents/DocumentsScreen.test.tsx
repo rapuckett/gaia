@@ -101,6 +101,22 @@ describe('DocumentsScreen', () => {
         resetCloudConsentForTest();
     });
 
+    it('says so when Read again left the images unread', async () => {
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        const held = (images_held: object) => ({ ...doc('a', 'lease.pdf', 'complete', 2048), images_held });
+        const here = held({ state: 'changed', reader: 'this_pc', provider: null });
+        const client = createFakeClient({ documents: { documents: [here], total: 1, total_chunks: 3, total_size_bytes: 2048 } as unknown as DocumentListResponse });
+        jest.spyOn(client, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: false, image_reader: 'this_pc' } as never);
+        jest.spyOn(client, 'reindexDocument').mockResolvedValue(held({ state: 'changed', reader: 'model:x', provider: null }) as never);
+        await mount(withCloudConsent(client, 'pc-1') as typeof client);
+
+        expect(await screen.findByText("GAIA hasn't read the images and scanned pages yet.")).toBeTruthy();
+        await fireEvent.press(screen.getByLabelText('Read again: lease.pdf'));
+
+        expect(await screen.findByText(/because they would go to a cloud provider/)).toBeTruthy();
+        useConnectionStore.setState({ connection: null });
+    });
+
     it('explains the library under the title, with the same words as the PC', async () => {
         await mount(createFakeClient());
         expect(await screen.findByText(/Documents you add here go to your next new chat\./)).toBeTruthy();
