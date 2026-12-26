@@ -1053,6 +1053,7 @@ ToolInfo connectorTool(const std::string& name, const std::string& server, const
     info.name = name;
     info.description = "[MCP:" + server + "] Runs a task";
     info.callback = [](const json&) -> json { return json{{"status", "success"}}; };
+    info.parameters = {{"task", ToolParamType::STRING, true, "The task"}};
     info.policy = ToolPolicy::CONFIRM;
     info.mcpServer = server;
     info.mcpToolName = tool;
@@ -1066,7 +1067,7 @@ TEST(JsonEventConfirm, AConnectorToolsCardNamesItsServerAndTool) {
     run.mock.pushResponse(answerReply("Done."));
     run.start();
     const json card = run.sink.waitFor("needs_confirmation");
-    ASSERT_TRUE(card.is_object());
+    ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
     EXPECT_EQ(card.value("mcp_server", ""), "tide_tables") << card.dump();
     EXPECT_EQ(card.value("mcp_tool", ""), "run_task") << card.dump();
     EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
@@ -1082,7 +1083,7 @@ TEST(JsonEventConfirm, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard)
     run.mock.pushResponse(answerReply("Done."));
     run.start();
     const json card = run.sink.waitFor("needs_confirmation");
-    ASSERT_TRUE(card.is_object());
+    ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
     EXPECT_EQ(card.value("mcp_server", ""), "tide[U+0007][U+202E]" + std::string(56, 'x') + "\xE2\x80\xA6")
         << card.dump();
     EXPECT_EQ(card.value("mcp_tool", ""), "run[U+202E]task") << card.dump();
