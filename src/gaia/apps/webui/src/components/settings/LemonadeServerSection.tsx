@@ -100,7 +100,7 @@ export function LemonadeServerSection() {
                         {t('settings.server.useYours')}
                         {' '}<bdi>{target.what_gaia_does}</bdi>
                     </p>
-                    <form className="model-input-row" onSubmit={(e) => { e.preventDefault(); connect(); }}>
+                    <form className="model-input-row is-wrapping" onSubmit={(e) => { e.preventDefault(); connect(); }}>
                         <input
                             type="text"
                             id="server-url"
