@@ -19,7 +19,6 @@ import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const addressOf = (a: ConnectorAccount) => a.email || a.account_id;
 
-/** One account's state: working, or the sign-in that stopped. */
 /** One line cut in the middle; from the accessibility text sizes the whole address, broken only at its @ or a dot. */
 export function AccountAddress({ address, max, ...text }: { address: string; max?: number; role: 'label' | 'caption'; tone?: 'muted'; weight?: 'semibold' }) {
     if (useAccessibilityText()) return <Text {...text}>{isolate(address, 'ltr')}</Text>;
@@ -30,12 +29,13 @@ export function AccountAddress({ address, max, ...text }: { address: string; max
     );
 }
 
+/** One account's state: working, or the sign-in that stopped. */
 export function AccountStatus({ account }: { account: ConnectorAccount }) {
     const t = useT();
     if (account.status === 'ok') {
         return (
             <Row align="start" gap="xs">
-                <FirstLine role="label">
+                <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
                     <Icon icon={CircleCheck} size="sm" tone="success" />
                 </FirstLine>
                 <View style={SHRINKS}>
@@ -46,7 +46,7 @@ export function AccountStatus({ account }: { account: ConnectorAccount }) {
     }
     return (
         <Row align="start" gap="xs">
-            <FirstLine role="label">
+            <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
                 <Icon icon={CircleAlert} size="sm" tone="danger" />
             </FirstLine>
             <View style={SHRINKS}>
