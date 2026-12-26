@@ -690,6 +690,40 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     }
 }
 
+/* A row of tabs that scrolls sideways: no bar, and an end fades while more tabs lie past it. */
+.dp-tabs,
+.bp-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* The open tab stops short of the fade. */
+    scroll-padding-inline: 36px;
+    --tabs-fade-left: 0px;
+    --tabs-fade-right: 0px;
+    mask-image: linear-gradient(to right, transparent, black var(--tabs-fade-left), black calc(100% - var(--tabs-fade-right)), transparent);
+}
+@property --tabs-fade-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --tabs-fade-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+/* Without scroll timelines the fade would run on the clock, so the row ends sharp there. */
+@supports (animation-timeline: scroll()) {
+    .dp-tabs,
+    .bp-tabs {
+        animation: tabs-fade var(--ease-linear) both;
+        animation-timeline: scroll(self x);
+    }
+    .dp-tabs:dir(rtl),
+    .bp-tabs:dir(rtl) { animation-name: tabs-fade-rtl; }
+}
+@keyframes tabs-fade {
+    0% { --tabs-fade-left: 0px; --tabs-fade-right: 32px; }
+    6%, 94% { --tabs-fade-left: 32px; --tabs-fade-right: 32px; }
+    100% { --tabs-fade-left: 32px; --tabs-fade-right: 0px; }
+}
+@keyframes tabs-fade-rtl {
+    0% { --tabs-fade-left: 32px; --tabs-fade-right: 0px; }
+    6%, 94% { --tabs-fade-left: 32px; --tabs-fade-right: 32px; }
+    100% { --tabs-fade-left: 0px; --tabs-fade-right: 32px; }
+}
+
 /* ── Sidebar Overlay (Mobile) ────────────────────────────────────── */
 
 .sidebar-overlay {

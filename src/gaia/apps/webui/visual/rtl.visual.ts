@@ -16468,8 +16468,8 @@ test('a document that is gone says so and offers the folder', async ({ page }) =
 });
 
 /** The desktop app's browser pane, open beside ANSWER_SESSION on *tabs* example tabs, at *width* when given. */
-async function withBrowserPane(page: Page, tabs = 1, width?: number): Promise<void> {
-    await page.addInitScript(([chat, count, wide]) => {
+async function withBrowserPane(page: Page, tabs = 1, width?: number, activeTab = 1): Promise<void> {
+    await page.addInitScript(([chat, count, wide, active]) => {
         localStorage.setItem('gaia.browserPane.openChats', JSON.stringify([chat]));
         if (wide) localStorage.setItem('gaia.browserPane.width', String(wide));
         const list = Array.from({ length: count as number }, (_, i) => ({
@@ -16477,20 +16477,21 @@ async function withBrowserPane(page: Page, tabs = 1, width?: number): Promise<vo
             canGoBack: true, canGoForward: false, devToolsOpen: false, notice: null, openedBy: null,
             agentBusy: false, agentActing: false, control: 'shared', pauseReason: null, viewport: null, dialog: null,
         }));
-        const state = { chat, visible: true, occluded: false, tabs: list, activeTabId: 'tab-1', recent: [], picking: false, devServers: [] };
+        let state = { chat, visible: true, occluded: false, tabs: list, activeTabId: `tab-${active}`, recent: [], picking: false, devServers: [] };
+        let push: (next: typeof state) => void = () => {};
         const done = () => Promise.resolve();
         const none = () => () => {};
         Object.assign(window, {
             gaiaBrowserPane: {
-                getState: () => Promise.resolve(state), onState: none, onCommand: none, onPicked: none,
+                getState: () => Promise.resolve(state), onState: (listener: typeof push) => { push = listener; return () => {}; }, onCommand: none, onPicked: none,
                 setBounds: () => {}, setView: () => {}, claimDraft: () => {}, forgetChat: () => {},
                 setOccluded: () => Promise.resolve(null), openTab: () => Promise.resolve('tab-2'),
-                closeTab: done, selectTab: done, navigate: done, history: done, toggleDevTools: done,
+                closeTab: done, selectTab: (id: string) => { push(state = { ...state, activeTabId: id }); return done(); }, navigate: done, history: done, toggleDevTools: done,
                 clearBrowsingData: done, listSignedInSites: () => Promise.resolve([]), signOutSite: () => Promise.resolve([]), openExternal: done, setControl: done, setViewport: done,
                 togglePicking: done, stopDevServer: done,
             },
         });
-    }, [ANSWER_SESSION, tabs, width ?? 0] as const);
+    }, [ANSWER_SESSION, tabs, width ?? 0, activeTab] as const);
 }
 
 for (const [tabs, width] of [[1, undefined], [6, 360]] as const) test(`the browser pane keeps its address field wide and its buttons clear of the window controls (${tabs} tab${tabs > 1 ? 's' : ''})`, async ({ page }) => {
@@ -16533,29 +16534,95 @@ const underSidebarButton = (page: Page): Promise<string[]> => page.evaluate(() =
     });
 });
 
-for (const [locale, frame] of [['en', 'web'], ['ar', 'web'], ['en', 'mac'], ['ar', 'mac']] as const) for (const tabs of [1, 5]) {
-    test(`the browser pane's tabs stay clear of the sidebar button in a small window (${locale}, ${frame}, ${tabs} tab${tabs > 1 ? 's' : ''})`, async ({ page }) => {
+/** What is wrong with the tab strip: the new-tab button, the tab in *selector*, and the window buttons over either. */
+const stripProblems = (page: Page, selector: string, frame: string): Promise<string[]> => page.evaluate(([selector, frame]) => {
+    const problems: string[] = [];
+    const plus = document.querySelector('.bp-new-tab')!;
+    const p = plus.getBoundingClientRect();
+    if (p.left < 0 || p.right > window.innerWidth) problems.push('+ is outside the window');
+    for (const x of [p.left + 2, p.right - 2]) {
+        if (!plus.contains(document.elementFromPoint(x, p.top + p.height / 2))) problems.push('+ is covered');
+    }
+    const row = document.querySelector<HTMLElement>('.bp-tabs')!;
+    const box = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    const [left, right] = ['--tabs-fade-left', '--tabs-fade-right'].map((v) => parseFloat(style.getPropertyValue(v)) || 0);
+    const tab = row.querySelector(selector)!.getBoundingClientRect();
+    if (tab.left < box.left + left - 1 || tab.right > box.right - right + 1) problems.push(`${selector} is cut or faded`);
+    const hidden = row.scrollWidth > row.clientWidth + 1;
+    if (hidden !== left + right > 0) problems.push(`faded ${left + right}px with ${hidden ? 'more' : 'no'} tabs hidden`);
+    if (hidden && [...row.children].some((el) => el.getBoundingClientRect().width > 73)) problems.push('scrolls before the tabs are at their narrowest');
+    if (!hidden) {
+        const last = row.lastElementChild!.getBoundingClientRect();
+        const gap = style.direction === 'rtl' ? last.left - p.right : p.left - last.right;
+        if (Math.abs(gap - 2) > 1) problems.push(`+ is ${gap}px from the last tab`);
+    }
+    if (frame === 'overlay') {
+        const w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-controls-w'));
+        for (const el of document.querySelectorAll('.bp-toolbar button, .bp-toolbar input')) {
+            const r = el.getBoundingClientRect();
+            const seen = el.closest('.bp-tabs') ? r.left < box.right && r.right > box.left : true;
+            if (seen && Math.min(r.right, el.closest('.bp-tabs') ? box.right : r.right) > window.innerWidth - w && r.top < 48) {
+                problems.push(`under the window controls: ${el.getAttribute('aria-label') ?? el.textContent}`);
+            }
+        }
+    }
+    return problems;
+}, [selector, frame] as const);
+
+/** Whether each tab title, cut or not, shows its first letter. */
+const titlesShowTheirStart = (page: Page): Promise<boolean> => page.locator('.bp-tab-title > span:last-child').evaluateAll((spans) => spans.every((el) => {
+    const box = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.setStart(el.firstChild!, 0);
+    range.setEnd(el.firstChild!, 1);
+    const first = range.getBoundingClientRect();
+    return first.left >= box.left - 0.5 && first.right <= box.right + 0.5;
+}));
+
+for (const locale of ['en', 'ar']) for (const frame of ['web', 'mac', 'overlay']) for (const tabs of [1, 5, 12]) {
+    test(`the browser pane's tab strip keeps its tabs and + in reach, clear of the floating buttons (${locale}, ${frame}, ${tabs} tab${tabs > 1 ? 's' : ''})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            if (frame === 'overlay') await withWindowsControls(p);
             if (frame === 'mac') await p.addInitScript(() => {
                 Object.assign(window, { gaiaWindow: { titleBar: 'mac', setColors: async () => true } });
             });
-            await withBrowserPane(p, tabs);
+            // The last tab is the open one.
+            await withBrowserPane(p, tabs, undefined, tabs);
         }, 'dark');
         const pane = page.locator('.browser-pane');
         await expect(page.locator('.bp-tab')).toHaveCount(tabs);
-        const margin = () => page.locator('.bp-tabs').evaluate((el) => parseFloat(getComputedStyle(el).marginInlineStart));
-        await page.setViewportSize({ width: 1280, height: 800 });
+        const margin = () => page.locator('.bp-strip').evaluate((el) => parseFloat(getComputedStyle(el).marginInlineStart));
+        await page.setViewportSize({ width: 1400, height: 900 });
         expect(await margin(), 'a wide window with the chat list as a column').toBe(0);
-        await shot(page, `browser-tabs/wide-${locale}-${frame}-${tabs}`);
+        await expect.poll(() => stripProblems(page, '.is-active', frame)).toEqual([]);
+        if (tabs === 1) expect((await page.locator('.bp-tab').boundingBox())!.width).toBe(180);
+        expect(await titlesShowTheirStart(page)).toBe(true);
+        await shot(page, `browser-tab-strip/wide-${locale}-${frame}-${tabs}`);
+
         // The pane keeps its wide-window width when the window is made small, and reaches across it.
         await page.setViewportSize({ width: 480, height: 420 });
         await expect(page.locator('.sidebar-toggle')).toBeVisible();
         await expect.poll(() => underSidebarButton(page)).toEqual([]);
-        await shot(page, `browser-tabs/small-${locale}-${frame}-${tabs}`);
-        const plus = page.locator('.bp-new-tab');
-        await plus.scrollIntoViewIfNeeded();
-        await expect(plus).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => stripProblems(page, '.is-active', frame)).toEqual([]);
+        expect(await titlesShowTheirStart(page)).toBe(true);
+        await shot(page, `browser-tab-strip/small-${locale}-${frame}-${tabs}`);
+        await page.locator('.bp-new-tab').click({ trial: true });
+
+        // By keyboard, every tab and close button comes into view; a picked tab does too.
+        const buttons = page.locator('.bp-tab button');
+        await buttons.first().focus();
+        for (let i = 1; i < tabs * 2; i += 1) {
+            await page.keyboard.press('Tab');
+            await expect(buttons.nth(i)).toBeFocused();
+            await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
+        }
+        await buttons.first().focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.bp-tab').first()).toHaveClass(/is-active/);
+        await expect.poll(() => stripProblems(page, '.is-active', frame)).toEqual([]);
         expect(await underSidebarButton(page)).toEqual([]);
+
         // Where the pane leaves the chat room beside it, the button is nowhere near and nothing moves over.
         await page.setViewportSize({ width: 700, height: 420 });
         await pane.locator('.bp-resize').press('Home');

@@ -19,6 +19,7 @@ import { useChatStore } from '../../stores/chatStore';
 import * as documents from '../../services/artifactApi';
 import * as api from '../../services/api';
 import { ApiError } from '../../services/api';
+import { useRevealInRow } from '../../hooks/useRevealInRow';
 import { useSidewaysWheel } from '../../hooks/useSidewaysWheel';
 import { useDockedResize } from '../../hooks/useDockedResize';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -590,18 +591,7 @@ export function ArtifactPane() {
 
     const tabsRef = useRef<HTMLDivElement>(null);
     useSidewaysWheel(tabsRef, open && docs.active !== null);
-    useEffect(() => {
-        const row = tabsRef.current;
-        if (!open || !row) return;
-        const reveal = () => row.querySelector<HTMLElement>('.dp-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-        reveal();
-        // Tabs settle after fonts load and the pane takes its width; keep the open one in view through that.
-        if (typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(reveal);
-        observer.observe(row);
-        for (const tab of Array.from(row.children)) observer.observe(tab);
-        return () => observer.disconnect();
-    }, [open, docs.active, docs.tabs.length]);
+    useRevealInRow(tabsRef, '.dp-tab.active', `${docs.active} ${docs.tabs.length}`, open);
 
     const reduced = useReducedMotion();
     const target = chat && open && docs.active !== null ? { chat, active: docs.active, overlay } : null;
