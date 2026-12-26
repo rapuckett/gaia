@@ -5180,13 +5180,13 @@ for (const locale of ['en', 'ar']) {
 
 for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
     test(`documents whose images wait for a yes (${locale}, dark)`, async ({ page }) => {
-        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI', reader = 'reader') => {
+        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI', reader = 'reader', reads_soon = false) => {
             const unread = state === 'added_unread';
             return {
                 id, filename, filepath: `C:/${filename}`, file_size: 48_000, chunk_count: unread ? 0 : 14,
                 indexing_status: unread ? 'failed' : 'complete', error_kind: unread ? 'images_withheld' : null, last_error: unread ? 'not read' : null,
                 indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
-                images_held: { state, reader, provider },
+                images_held: { state, reader, provider, reads_soon },
             };
         };
         const documents = [
@@ -5196,6 +5196,7 @@ for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
             row('d4', 'floor-plan.png', 'changed_unread'),
             row('d5', 'notes.pdf', 'added', null),
             row('d7', 'minutes.pdf', 'changed', null, 'this_pc'),
+            row('d8', 'invoice.pdf', 'changed', null, 'this_pc', true),
             row('d6', 'permit.pdf', 'added', 'The Northern Regional Shared Inference Gateway for Partners'),
         ];
         await open(page, '', locale, (p) => p.route('**/api/documents', (route) => route.fulfill({ json: {
@@ -5214,6 +5215,11 @@ for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
         ] as [number, Record<string, string>][])) {
             await expect(held.nth(i).getByRole('button')).toContainText(action[locale]);
         }
+        // Read on this PC: a gray line, and no button where GAIA does it by itself.
+        const colors = await held.locator('.doc-held-text').evaluateAll((all) => all.map((p) => getComputedStyle(p).color));
+        expect(colors[5]).toBe(colors[6]);
+        expect(colors[5]).not.toBe(colors[0]);
+        await expect(held.nth(6).getByRole('button')).toHaveCount(0);
         // A cut name in the button, the whole one in the sentence.
         await expect(held.last().getByRole('button')).toContainText('The Northern Regional Shared Inference…');
         await expect(held.last().locator('.doc-held-text')).toContainText('The Northern Regional Shared Inference Gateway for Partners');
@@ -5235,6 +5241,8 @@ for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
         const inside = await held.last().evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
         expect(inside, 'a long provider name stays in its row').toBe(true);
         await shot(page, `documents-${locale}-images-held`);
+        await held.nth(6).scrollIntoViewIfNeeded();
+        await shot(page, `documents-${locale}-images-held-here`);
         const box = page.locator('.doc-row').last();
         await box.scrollIntoViewIfNeeded();
         await shot(page, `documents-${locale}-images-held-end`);

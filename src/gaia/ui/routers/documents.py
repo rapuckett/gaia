@@ -49,6 +49,7 @@ from ..database import ChatDatabase, is_waiting_hash
 from ..dependencies import get_db, get_index_jobs, get_indexing_tasks, get_upload_locks
 from ..index_jobs import IndexJob, IndexJobs, JobFile, from_earlier_run
 from ..library_reading import (
+    THIS_PC,
     ImagesWithheldError,
     LibraryRead,
     add_by_person,
@@ -275,14 +276,22 @@ def _sanitize_stem(stem: str, max_length: int = 80) -> str:
 async def list_documents(http_request: Request, db: ChatDatabase = Depends(get_db)):
     """List all documents in the library."""
     docs = db.list_documents()
-    held = any(d.get("images_held") for d in docs)
+    held = [d for d in docs if d.get("images_held")]
     reader = await asyncio.to_thread(reader_now) if held else None
+    monitor = getattr(http_request.app.state, "document_monitor", None)
+    here = reader is not None and reader.name == THIS_PC and monitor is not None
+    soon = await asyncio.to_thread(monitor.reads_soon, held) if here else set()
     total_size = sum(d.get("file_size", 0) for d in docs)
     total_chunks = sum(d.get("chunk_count", 0) for d in docs)
 
     return DocumentListResponse(
         documents=[
-            doc_to_response(d, away=not is_local_pc(http_request), reader=reader)
+            doc_to_response(
+                d,
+                away=not is_local_pc(http_request),
+                reader=reader,
+                reads_soon=d["id"] in soon,
+            )
             for d in docs
         ],
         total=len(docs),

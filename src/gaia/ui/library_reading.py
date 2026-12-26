@@ -220,17 +220,23 @@ def may_read_held(doc: Dict[str, Any], model: str) -> bool:
 
 
 def held_for_response(
-    doc: Dict[str, Any], now: Optional[ReaderNow] = None
-) -> Optional[Dict[str, Optional[str]]]:
+    doc: Dict[str, Any], now: Optional[ReaderNow] = None, *, soon: bool = False
+) -> Optional[Dict[str, Any]]:
     """The held images of *doc*, naming who would get them if it were read now.
 
-    *now* saves asking again for each row of a list.
+    *now* saves asking again for each row of a list. *soon* is whether the
+    library watch reads *doc* next, which only counts for a reader on this PC.
     """
     state = doc.get("images_held")
     if not state:
         return None
     now = now or reader_now()
-    return {"state": state, "reader": now.name, "provider": now.provider}
+    return {
+        "state": state,
+        "reader": now.name,
+        "provider": now.provider,
+        "reads_soon": soon and now.name == THIS_PC,
+    }
 
 
 def record_held(db: Any, path: str, *, text_read: bool) -> None:

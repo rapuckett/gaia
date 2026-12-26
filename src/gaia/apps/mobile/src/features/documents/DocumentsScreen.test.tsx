@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
@@ -67,6 +67,7 @@ async function mount(client: ReturnType<typeof createFakeClient>, chatId?: strin
         </QueryClientProvider>
     );
     await render(<DocumentsScreen chatId={chatId} />, { wrapper: wrap });
+    return queryClient;
 }
 
 describe('DocumentsScreen', () => {
@@ -110,11 +111,47 @@ describe('DocumentsScreen', () => {
         jest.spyOn(client, 'reindexDocument').mockResolvedValue(held({ state: 'changed', reader: 'model:x', provider: null }) as never);
         await mount(withCloudConsent(client, 'pc-1') as typeof client);
 
-        expect(await screen.findByText("GAIA hasn't read the images and scanned pages yet.")).toBeTruthy();
+        expect(await screen.findByText("GAIA hasn't read the images and scanned pages yet. They stay on your PC.")).toBeTruthy();
         await fireEvent.press(screen.getByLabelText('Read again: lease.pdf'));
 
         expect(await screen.findByText(/because they would go to a cloud provider/)).toBeTruthy();
         useConnectionStore.setState({ connection: null });
+    });
+
+    it('sends images that stay on the PC nowhere else, without a question, also when a provider reads them by then', async () => {
+        resetCloudConsentForTest();
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        const held = (images_held: object) => ({ ...doc('a', 'lease.pdf', 'complete', 2048), images_held });
+        const client = createFakeClient({ documents: { documents: [held({ state: 'changed', reader: 'this_pc', provider: null })], total: 1, total_chunks: 3, total_size_bytes: 2048 } as unknown as DocumentListResponse });
+        jest.spyOn(client, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI', image_reader: 'fireworks' } as never);
+        const reindex = jest.spyOn(client, 'reindexDocument').mockResolvedValue(held({ state: 'changed', reader: 'fireworks', provider: 'Fireworks AI' }) as never);
+        await mount(withCloudConsent(client, 'pc-1') as typeof client);
+
+        await fireEvent.press(await screen.findByLabelText('Read again: lease.pdf'));
+
+        await waitFor(() => expect(reindex).toHaveBeenCalledTimes(1));
+        expect(reindex.mock.calls[0]![1]).toMatchObject({ imageReader: 'this_pc' });
+        expect(useCloudConsentPrompt.getState().asks).toEqual([]);
+        expect(await screen.findByText(/because they would go to .*Fireworks AI/)).toBeTruthy();
+        useConnectionStore.setState({ connection: null });
+    });
+
+    (Platform.OS === 'web' ? it.skip : it)('says once, politely, that another provider would get the images', async () => {
+        const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => undefined);
+        const list = (provider: string) => ({ documents: ['a', 'b'].map((id) => ({ ...doc(id, `${id}.pdf`, 'complete', 2048), images_held: { state: 'added', reader: provider, provider } })), total: 2, total_chunks: 3, total_size_bytes: 4096 }) as unknown as DocumentListResponse;
+        const client = createFakeClient({ documents: list('Fireworks AI') });
+        const queryClient = await mount(client);
+        expect(await screen.findAllByText(/would go to .*Fireworks AI/)).toHaveLength(2);
+        expect(say).not.toHaveBeenCalled();
+
+        jest.spyOn(client, 'listDocuments').mockResolvedValue(list('Anthropic Claude'));
+        await act(async () => { await queryClient.invalidateQueries(); });
+        expect((await screen.findAllByText(/would go to .*Anthropic Claude/)).length).toBeGreaterThan(0);
+        await act(async () => { await queryClient.invalidateQueries(); });
+
+        expect(say).toHaveBeenCalledTimes(1);
+        expect(say).toHaveBeenCalledWith(expect.stringContaining('Anthropic Claude'), { queue: true });
+        say.mockRestore();
     });
 
     it('explains the library under the title, with the same words as the PC', async () => {

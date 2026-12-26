@@ -13,7 +13,7 @@ import os
 import sqlite3
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, Optional, Set
+from typing import Any, Awaitable, Callable, Dict, Iterable, Optional, Set
 
 from .database import ChatDatabase
 from .library_reading import (
@@ -124,6 +124,34 @@ class DocumentMonitor:
     def reindexing_docs(self) -> Set[str]:
         """Set of document IDs currently being re-indexed."""
         return self._reindexing.copy()
+
+    def reads_soon(self, docs: Iterable[Dict[str, Any]]) -> Set[str]:
+        """The ids of *docs* whose held images the next sweep reads on this PC.
+
+        Ask only while a model on this PC reads images: what it may read of one
+        file it may read of all. Reads the model server's list and looks at each
+        file, so call it off the event loop.
+        """
+        from gaia import harness_modes
+
+        held = [doc for doc in docs if doc.get("images_held")]
+        if (
+            not held
+            or not self.is_running
+            or not harness_modes.current().on("document_search")
+        ):
+            return set()
+        model = current_model()
+        if model is None or not may_read_held(held[0], model):
+            return set()
+        return {
+            doc["id"]
+            for doc in held
+            if doc.get("indexing_status") in ("complete", "failed")
+            and doc.get("filepath")
+            and self._held_tried.get(doc["id"]) != model
+            and _get_file_info(doc["filepath"]) is not None
+        }
 
     async def _run_loop(self) -> None:
         """Main polling loop: sleep, check documents, repeat."""

@@ -17,12 +17,12 @@ import {
 } from '@webui/utils/documentLibrary.core';
 import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { formatSize, middleTruncate } from '@webui/utils/format';
-import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
+import { heldImagesOf, heldImagesText, readHere, readsSoon } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
 import { useLargeText } from '@/ui/theme/a11y';
-import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Text, LockGroup } from '@/ui';
+import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Swap, Text, LockGroup } from '@/ui';
 import { Eye, FileText, Link2, RotateCcw, Square, Trash2 } from '@/ui/icons';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
@@ -164,19 +164,23 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                         />
                     </Stack>
                 ) : null}
-                {held ? (
-                    <Stack gap="xs" paddingX="lg" paddingY="xs" align="start" testID="doc-held">
-                        <Text role="caption" tone="warning">{held}</Text>
-                        <Button locked={pc}
-                            size="sm"
-                            variant="secondary"
-                            icon={RotateCcw}
-                            label={retrying ? t('docs.held.reading') : t('docs.held.readAgain')}
-                            accessibilityLabel={t('docs.held.aria', { action: t('docs.held.readAgain'), name: doc.filename })}
-                            disabled={retrying}
-                            onPress={() => onRetry(doc.id)}
-                        />
-                    </Stack>
+                {waitsFor && held ? (
+                    <Swap keyed={held}>
+                        <Stack gap="xs" paddingX="lg" paddingY="xs" align="start" testID="doc-held">
+                            <Text role="caption" tone={readHere(waitsFor) ? 'muted' : 'warning'}>{held}</Text>
+                            {readsSoon(waitsFor) ? null : (
+                                <Button locked={pc}
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={RotateCcw}
+                                    label={retrying ? t('docs.held.reading') : t('docs.held.readAgain')}
+                                    accessibilityLabel={t('docs.held.aria', { action: t('docs.held.readAgain'), name: doc.filename })}
+                                    disabled={retrying}
+                                    onPress={() => onRetry(doc.id)}
+                                />
+                            )}
+                        </Stack>
+                    </Swap>
                 ) : null}
                 {failed ? (
                     <Stack gap="xs" paddingX="lg" paddingY="xs">

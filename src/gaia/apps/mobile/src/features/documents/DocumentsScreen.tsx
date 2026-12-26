@@ -8,7 +8,7 @@ import { notifyManager } from '@tanstack/react-query';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
-import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
+import { heldImagesOf, heldImagesText, readHere } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { GaiaConsentDeclinedError } from '@/api/errors';
@@ -26,6 +26,7 @@ import { AddButton, AddDocuments, type AddStart, type StartMessage } from './Add
 import { DocumentRow } from './DocumentRow';
 import { libraryStats } from './libraryStats';
 import { loadFailedText } from './loadFailedText';
+import { useAnnounceHeldChange } from './useAnnounceHeldChange';
 import { useNextChatDocs } from './nextChatDocs';
 import { TargetChooser, type LibraryTarget } from './TargetChooser';
 
@@ -125,6 +126,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const all = query.data?.documents ?? [];
     const documents = all.filter((d) => d.id !== removal.pending?.id);
     const view = useIndexingView(all, initial?.indexing);
+    useAnnounceHeldChange(documents);
     const stats = libraryStats(documents, t);
     const [menuOpen, setMenuOpen] = useState(false);
     const [filter, setFilter] = useState(initial?.filter ?? '');
@@ -137,8 +139,11 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const onRetry = (id: string) => {
         action.dismiss();
+        const doc = all.find((d) => d.id === id);
+        const waits = heldImagesOf(doc);
         reindex.mutate(
-            { id, held: !!all.find((d) => d.id === id)?.images_held },
+            // A row that says the images stay on the PC keeps to it, whoever reads them by the time of the tap.
+            { id, ...(waits && readHere(waits) ? { imageReader: waits.reader } : doc?.images_held ? { held: true } : {}) },
             {
                 onSuccess: (read) => {
                     const held = heldImagesOf(read);

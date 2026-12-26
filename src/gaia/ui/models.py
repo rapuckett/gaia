@@ -1111,6 +1111,9 @@ class ImagesHeld(BaseModel):
     #: Who runs the reader, for display; None for this PC, and when GAIA can't
     #: name it.
     provider: Optional[str] = None
+    #: GAIA reads them on this PC by itself within a minute. Said by the
+    #: library's list only; once such a try failed it is False.
+    reads_soon: bool = False
 
 
 class DocumentResponse(BaseModel):

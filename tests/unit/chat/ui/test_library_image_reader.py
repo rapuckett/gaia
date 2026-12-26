@@ -213,6 +213,7 @@ def test_an_add_for_another_reader_reads_the_text_and_says_so(
         "state": "added",
         "reader": "fireworks",
         "provider": "Fireworks AI",
+        "reads_soon": False,
     }
     assert sent.to_cloud() == []
 
@@ -386,6 +387,7 @@ def test_read_again_goes_only_to_the_reader_named(client, sent, tmp_path):
         "state": "added",
         "reader": "amd",
         "provider": "the AMD LLM Gateway",
+        "reads_soon": False,
     }
 
     row = read_again(client, row["id"], "amd")
@@ -425,6 +427,7 @@ def test_a_changed_file_has_its_new_text_and_says_what_waits(client, sent, tmp_p
         "state": "changed",
         "reader": "fireworks",
         "provider": "Fireworks AI",
+        "reads_soon": False,
     }
     # Its new version is the library's now, so the next look finds no change.
     before = len(sent.others)
@@ -577,7 +580,86 @@ def test_a_row_names_the_reader_set_now_not_the_one_it_waited_for(
         "state": "added",
         "reader": "this_pc",
         "provider": None,
+        "reads_soon": True,
     }
+
+
+def waits_for_this_pc(client, tmp_path):
+    """The id of a file whose images wait, now that a model on this PC reads them."""
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="this_pc")
+    assert row["images_held"]["reader"] == "fireworks"
+    configure(last_model=HERE)
+    return row["id"]
+
+
+def sweep(client):
+    """One look of the watch the app itself runs."""
+    client.portal.call(client.app.state.document_monitor._check_documents)
+
+
+def test_the_library_reads_a_waiting_file_itself_as_the_row_says(
+    client, sent, tmp_path
+):
+    doc_id = waits_for_this_pc(client, tmp_path)
+    assert held(client, doc_id)["reads_soon"] is True
+
+    sweep(client)
+
+    assert held(client, doc_id) is None
+    assert sent.images == [HERE]
+
+
+def test_a_row_promises_no_second_try_after_the_first_left_images_unread(
+    client, sent, tmp_path, monkeypatch
+):
+    doc_id = waits_for_this_pc(client, tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "gaia.llm.vlm_client.VLMClient.check_availability", lambda _self: False
+        )
+        sweep(client)
+
+    waiting = held(client, doc_id)
+    assert waiting["reader"] == "this_pc" and waiting["reads_soon"] is False
+    sweep(client)
+    assert sent.images == []
+
+    row = read_again(client, doc_id, "this_pc")
+    assert row["images_held"] is None and sent.images == [HERE]
+
+
+def test_a_row_promises_nothing_while_the_model_list_cant_be_read(
+    client, sent, tmp_path, monkeypatch
+):
+    doc_id = waits_for_this_pc(client, tmp_path)
+
+    def down(*_a, **_k):
+        raise lemonade_client.LemonadeClientError("not reachable")
+
+    monkeypatch.setattr("gaia.llm.lemonade_client.LemonadeClient.list_models", down)
+    monkeypatch.setattr("gaia.ui.library_reading._proven", {})
+
+    assert held(client, doc_id)["reads_soon"] is False
+
+
+def test_a_row_promises_nothing_when_nobody_watches_the_library(client, sent, tmp_path):
+    doc_id = waits_for_this_pc(client, tmp_path)
+    client.portal.call(client.app.state.document_monitor.stop)
+
+    assert held(client, doc_id)["reads_soon"] is False
+
+
+def test_read_again_on_this_pc_sends_nothing_when_a_cloud_took_over(
+    client, sent, tmp_path
+):
+    doc_id = waits_for_this_pc(client, tmp_path)
+    assert held(client, doc_id)["reader"] == "this_pc"
+    configure(last_model=CLOUD_B)
+
+    row = read_again(client, doc_id, "this_pc")
+
+    assert sent.images == []
+    assert row["images_held"]["provider"] == "the AMD LLM Gateway"
 
 
 def test_a_provider_called_this_pc_is_never_this_pc(
@@ -1223,6 +1305,7 @@ def test_a_row_offers_the_images_a_chat_could_not_have(
         "state": state,
         "reader": "amd",
         "provider": "the AMD LLM Gateway",
+        "reads_soon": False,
     }
     assert client.db.get_document(row["id"])["indexing_status"] == "complete"
 

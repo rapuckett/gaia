@@ -80,6 +80,12 @@ const HELD = [
     doc('h4', 'floor-plan.png', 610_000, { images_held: { state: 'changed_unread', ...FIREWORKS } }),
 ];
 
+const HERE = { state: 'changed', reader: 'this_pc', provider: null } as const;
+const HELD_HERE = [
+    doc('h5', 'minutes.pdf', 740_000, { images_held: HERE }),
+    doc('h6', 'site-survey.pdf', 2_100_000, { images_held: { ...HERE, reads_soon: true } }),
+];
+
 const LONG = Array.from({ length: 24 }, (_, i) => doc(`l${i}`, i % 5 === 0 ? `quarterly-financial-review-for-the-board-of-directors-draft-${i}.pdf` : `document-${i + 1}.${['pdf', 'txt', 'md', 'xlsx'][i % 4]}`, 40_000 + i * 173_000, { indexed_at: ago(10 + i * 90) }));
 
 const CONTRACTS = [
@@ -143,6 +149,7 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
     waiting: scene({ docs: WAITING }),
     // Images waiting for a yes to the provider that would read them, in each of the four states.
     held: scene({ docs: HELD }),
+    'held-here': scene({ docs: HELD_HERE }),
     'held-added': scene({ docs: HELD.slice(1, 2) }),
     // Cancelled and File missing at the top, which the long `failed` list pushes below the first screen.
     'failed-more': scene({ docs: [FAILED[5]!, FAILED[6]!, FAILED[4]!, BOARD] }),

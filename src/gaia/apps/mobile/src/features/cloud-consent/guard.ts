@@ -390,6 +390,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.indexFolder(folderPath, recursive, sessionId, agreed);
         },
         async reindexDocument(docId, options) {
+            // Read on the PC or not at all: nothing leaves it, so nothing to ask.
+            if (options?.imageReader === 'this_pc') return client.reindexDocument(docId, options);
             return client.reindexDocument(docId, await forFile(options, async () => 'file', { byPath: true, held: options?.held }));
         },
         async createSchedule(request, options) {

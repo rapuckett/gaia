@@ -8044,6 +8044,11 @@
         "title": "Reader",
         "type": "string"
       },
+      "reads_soon": {
+        "default": false,
+        "title": "Reads Soon",
+        "type": "boolean"
+      },
       "state": {
         "enum": [
           "added",

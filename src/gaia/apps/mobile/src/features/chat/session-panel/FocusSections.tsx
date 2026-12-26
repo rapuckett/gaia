@@ -15,7 +15,7 @@ import type { Message, Schedule } from '@webui/types';
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, nextRunLine } from '@webui/utils/scheduleText.core';
-import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
+import { heldImagesOf, heldImagesText, readHere } from '@webui/utils/heldImages';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
@@ -312,7 +312,7 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                                     </Text>
                                 ) : null}
                             </Row>
-                            {held ? <Text role="caption" tone="warning">{held}</Text> : null}
+                            {waitsFor && held ? <Text role="caption" tone={readHere(waitsFor) ? 'muted' : 'warning'}>{held}</Text> : null}
                             {failed && doc?.last_error ? (
                                 <Text role="caption" tone="danger" dir="ltr">
                                     {doc.last_error}

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translator } from '../../i18n/translator';
 import { stripIsolates } from '../../i18n/registry';
 import { DocumentLibrary } from '../DocumentLibrary';
+import { LiveAnnouncer } from '../LiveAnnouncer';
 import { useChatStore } from '../../stores/chatStore';
 import * as api from '../../services/api';
 import type { Document, ImagesHeld } from '../../types';
@@ -90,16 +91,17 @@ describe('a document whose images wait', () => {
         try {
             act(() => list(AMD));
             expect(screen.getByText(/because they would go to AMD AI Developer Program/)).toBeInTheDocument();
-            expect(button).toBeDisabled();
-            fireEvent.click(button);
+            const next = screen.getByRole('button', { name: 'Read again: contract.pdf' });
+            expect(next).toBeDisabled();
+            fireEvent.click(next);
             expect(mockedApi.reindexDocument).not.toHaveBeenCalled();
 
             act(() => { vi.advanceTimersByTime(600); });
-            expect(button).toBeEnabled();
+            expect(next).toBeEnabled();
         } finally {
             vi.useRealTimers();
         }
-        fireEvent.click(button);
+        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
         await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'amd'));
     });
 
@@ -108,9 +110,40 @@ describe('a document whose images wait', () => {
         mockedApi.reindexDocument.mockResolvedValue(doc(null));
         render(<DocumentLibrary />);
 
-        expect(await screen.findByText("GAIA hasn't read the images and scanned pages yet.")).toBeInTheDocument();
+        const line = await screen.findByText("GAIA hasn't read the images and scanned pages yet. They stay on your PC.");
+        expect(line).toHaveClass('doc-held-note');
         fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
         await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'this_pc'));
+    });
+
+    it('only says so when GAIA will read the images here by itself', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'changed', reader: 'this_pc', provider: null, reads_soon: true })));
+        const { container } = render(<DocumentLibrary />);
+
+        expect(await screen.findByText('GAIA will read the images and scanned pages on your PC soon.')).toHaveClass('doc-held-note');
+        expect(container.querySelector('.doc-held button')).toBeNull();
+    });
+
+    it('fades sentence and button over together when the provider changes, and says it once', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS })));
+        const { container } = render(<><DocumentLibrary /><LiveAnnouncer /></>);
+        await screen.findByRole('button', { name: 'Send to Fireworks AI: contract.pdf' });
+        const said: string[] = [];
+        const region = screen.getByTestId('live-announcer');
+        const watch = new MutationObserver(() => { if (region.textContent) said.push(stripIsolates(region.textContent)); });
+        watch.observe(region, { childList: true, characterData: true, subtree: true });
+
+        act(() => useChatStore.setState({ documents: [doc({ state: 'added', ...AMD })] }));
+
+        const [leaving, coming] = [...container.querySelectorAll<HTMLElement>('.doc-held > .presence')];
+        expect(leaving).toHaveAttribute('aria-hidden', 'true');
+        expect(leaving).toHaveTextContent(/would go to .*Fireworks AI.*Send to .*Fireworks AI/);
+        expect(coming).toHaveTextContent(/would go to .*AMD AI Developer Program.*Send to .*AMD AI Developer Program/);
+        await waitFor(() => expect(container.querySelectorAll('.doc-held > .presence')).toHaveLength(1));
+        act(() => useChatStore.setState({ documents: [doc({ state: 'added', ...AMD })] }));
+        await waitFor(() => expect(said).toHaveLength(1));
+        expect(said[0]).toBe("GAIA read the text, but not the images and scanned pages. They would go to AMD AI Developer Program, which you haven't agreed to.");
+        watch.disconnect();
     });
 
     it('shows a file that broke later as failed, and counts it', async () => {

@@ -1951,6 +1951,7 @@ export interface DocumentResponse {
 export interface ImagesHeld {
   provider?: string | null;
   reader: string;
+  reads_soon?: boolean;
   state: "added" | "added_unread" | "changed" | "changed_unread";
 }
 /**

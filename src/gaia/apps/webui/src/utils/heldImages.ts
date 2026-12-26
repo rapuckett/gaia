@@ -19,11 +19,14 @@ export function heldImagesOf(doc: Pick<DocumentResponse, 'images_held' | 'indexi
 }
 
 /** Whether a model on this PC reads images now, so nobody has to agree to anything. */
-const readHere = (held: ImagesHeld): boolean => held.reader === 'this_pc';
+export const readHere = (held: ImagesHeld): boolean => held.reader === 'this_pc';
+
+/** Whether GAIA is about to read them on this PC by itself, so there is nothing to press. */
+export const readsSoon = (held: ImagesHeld): boolean => readHere(held) && !!held.reads_soon;
 
 /** Why a document's images weren't read, naming who they would go to. */
 export function heldImagesText(held: ImagesHeld, t: Translate): string {
-    if (readHere(held)) return t('docs.held.here');
+    if (readHere(held)) return t(readsSoon(held) ? 'docs.held.soon' : 'docs.held.here');
     return t.compose((say) => say(SENTENCE[held.state], { provider: held.provider || say('docs.held.someCloud') }));
 }
 
