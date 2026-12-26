@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 
+import { partialUndoText, undoneText } from '@webui/utils/undoneText';
 import { groupUntracked, untrackedChip, untrackedWarning } from '@webui/utils/untrackedWork';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
@@ -10,14 +11,14 @@ import { GaiaApiError } from '@/api/errors';
 import { useTurnChanges, useUndoTurn } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Notice, Presence, Row, Stack, Text } from '@/ui';
 import { TriangleAlert } from '@/ui/icons';
 
 import { QuietNote } from '../QuietNote';
 
 import { ChangesReview } from './ChangesReview';
-import { ConflictNotice } from './ConflictNotice';
-import { conflictFiles, conflictText, loadFailure, undoneText, undoRefusalText, untrackedNotice } from './changesText';
+import { ConflictNotice, PartialNotice } from './ConflictNotice';
+import { conflictFiles, conflictText, loadFailure, partialUndo, undoRefusalText, untrackedNotice, type PartialUndo } from './changesText';
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
@@ -75,6 +76,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
     const [refused, setRefused] = useState(false);
     const [files, setFiles] = useState<string[] | undefined>(undefined);
     const [reviewing, setReviewing] = useState(false);
+    const [partial, setPartial] = useState<(PartialUndo & { detail: string }) | null>(null);
 
     const keep = () => {
         setPhase('idle');
@@ -91,6 +93,7 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
         setMessage(null);
         setDetail(undefined);
         setRefused(false);
+        setPartial(null);
         try {
             const result = await undoTurn(turn.turn_id);
             setMessage(undoneText(result, t));
@@ -98,7 +101,10 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
         } catch (err) {
             const conflict = err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'conflict';
             const refusal = undoRefusalText(err, t);
-            if (conflict) {
+            const part = partialUndo(err);
+            if (part) {
+                setPartial({ ...part, detail: (err as GaiaApiError).detail });
+            } else if (conflict) {
                 setMessage(conflictText(t, 'mobileApp.changes.undoTurnConflict'));
                 setDetail((err as GaiaApiError).detail);
                 setFiles(conflictFiles(err as GaiaApiError));
@@ -163,6 +169,9 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
             {message && phase !== 'conflict' ? (
                 <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="turn-changes-message" />
             ) : null}
+            <Presence show={!!partial} kind="height">
+                {partial ? <PartialNotice message={partialUndoText(partial.putBack, partial.total, t)} files={partial.notChanged} detail={partial.detail} testID="turn-changes" /> : null}
+            </Presence>
             {reviewing ? <ChangesReview sessionId={sessionId} turn={turn} onClose={() => setReviewing(false)} /> : null}
         </Stack>
     );

@@ -8,7 +8,7 @@ import { useTurnChanges } from '../hooks/useTurnChanges';
 import { pluralKey, type PluralKey, type Say } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { announceUndo } from '../utils/undoEvents';
-import { undoneText } from '../utils/undoneText';
+import { partialUndoText, undoneText } from '../utils/undoneText';
 import { isUndoFixable, requestErrorText, undoRefusalRef } from '../utils/requestErrors';
 import { groupUntracked, untrackedChip, untrackedWarning } from '../utils/untrackedWork';
 import { ChangesReview } from './ChangesReview';
@@ -84,7 +84,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                 const notChanged = stringList(err.body?.not_changed);
                 const putBack = Number(err.body?.put_back ?? 0);
                 setMessage({
-                    text: t('turnUndo.partial', { a: putBack, n: Number(err.body?.total ?? putBack + notChanged.length) }),
+                    text: partialUndoText(putBack, Number(err.body?.total ?? putBack + notChanged.length), t),
                     notChanged,
                     detail: err.detail,
                 });

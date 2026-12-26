@@ -230,3 +230,53 @@ async function undoAllAgainst(error: GaiaApiError) {
         expect(screen.getByText(t('mobileApp.changes.git.nothingToCommit'))).toBeTruthy();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo all, done or part-way', () => {
+    const file = changes.files[0]!;
+    const three: SessionChanges = {
+        ...changes,
+        files: [file, { ...file, path: '/work/new.txt', change: 'created' }, { ...file, path: '/work/gone.txt', change: 'deleted' }],
+        totals: { files: 3, additions: 2, deletions: 1, uncounted: 0 },
+    };
+
+    async function undoAll(client: ReturnType<typeof createFakeClient>) {
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        <ChangesSection sessionId="s1" live={false} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('changes-undo-all'));
+        await fireEvent.press(screen.getByTestId('changes-undo-confirm'));
+    }
+
+    it('says each file once on the done line', async () => {
+        await undoAll(createFakeClient({ sessionChanges: { s1: three } }));
+        await screen.findByText('Put back 3 files: 1 restored, 1 deleted, 1 brought back.');
+    });
+
+    it('reads the answer of an older PC, which has no brought_back', async () => {
+        const client = createFakeClient({ sessionChanges: { s1: three } });
+        const older = { turn_ids: [], restored: ['/work/a.txt', '/work/gone.txt'], removed: ['/work/new.txt'], kept_folders: [], untracked: [], incomplete: false };
+        await undoAll({ ...client, undoAllChanges: async () => older });
+        await screen.findByText('Put back 3 files: 2 restored, 1 deleted.');
+    });
+
+    it('lists the files left unchanged and re-reads the changes', async () => {
+        const body = { status: 'undo_partial', message: 'Undo failed on /work/new.txt.', put_back: 1, total: 3, not_changed: ['/work/new.txt', '/work/gone.txt'] };
+        const client = createFakeClient({ sessionChanges: { s1: three }, undoConflict: new GaiaApiError(409, body.message, undefined, undefined, body) });
+        const getSessionChanges = jest.fn(client.getSessionChanges);
+        await undoAll({ ...client, getSessionChanges });
+        await screen.findByText("GAIA put back 1 of 3 files. These weren't changed:");
+        const list = within(screen.getByTestId('changes-undo-partial-files'));
+        list.getByText(isolate('new.txt', 'ltr'));
+        list.getByText(isolate('gone.txt', 'ltr'));
+        expect(screen.queryByText(/Nothing (was )?(changed|restored)/i)).toBeNull();
+        expect(screen.queryByTestId('changes-undo-message')).toBeNull();
+        expect(getSessionChanges).toHaveBeenCalledTimes(2);
+        screen.getByTestId('changes-undo-all');
+    });
+});

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { SessionChanges } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, isPartialUndo } from '@/api/errors';
 import { pluralCategory } from '@/i18n/plural';
 import { describeFailureWith, type Translate } from '@/i18n/useT';
 import { isMessageKey, isolate, ref, type MessageKey, type Say } from '@webui/i18n/registry';
@@ -57,16 +57,21 @@ export function conflictFiles(err: GaiaApiError): string[] | undefined {
     return paths.length ? paths : undefined;
 }
 
-/** The done line after an undo, composed once per language so the English gloss appears once; the counts agree per half. */
-export function undoneText(result: { restored: unknown[]; removed: unknown[]; kept_folders: unknown[] }, t: Translate): string {
-    return t.compose((say, code) => {
-        const part = (base: string, n: number) => say(countedKey(base, n, code), { n });
-        const parts: string[] = [];
-        if (result.restored.length) parts.push(part('mobileApp.changes.done.restored', result.restored.length));
-        if (result.removed.length) parts.push(part('mobileApp.changes.done.removed', result.removed.length));
-        const text = say('mobileApp.changes.done', { parts: parts.join(say('mobileApp.changes.done.join')) || say('mobileApp.changes.done.none') });
-        return result.kept_folders.length ? `${text} ${part('mobileApp.changes.done.kept', result.kept_folders.length)}` : text;
-    });
+export interface PartialUndo {
+    putBack: number;
+    total: number;
+    notChanged: string[];
+}
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+
+/** What a part-way undo says it did; null for any other failure, or an answer without the counts and the files. */
+export function partialUndo(err: unknown): PartialUndo | null {
+    if (!isPartialUndo(err)) return null;
+    const { put_back: putBack, total, not_changed: list } = err.body!;
+    if (!isCount(putBack) || !isCount(total) || total < 1 || !Array.isArray(list)) return null;
+    const notChanged = list.filter((path): path is string => typeof path === 'string' && path !== '');
+    return notChanged.length ? { putBack, total, notChanged } : null;
 }
 
 /** "4 files" in one language half, agreeing with the count. */

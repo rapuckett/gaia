@@ -127,6 +127,70 @@ async function undoAgainst(error: GaiaApiError) {
     });
 });
 
+const three: Turn = {
+    ...turn,
+    files: [
+        { path: '/work/a.txt', change: 'edited', tool: 'write_file' },
+        { path: '/work/new.txt', change: 'created', tool: 'write_file' },
+        { path: '/work/gone.txt', change: 'deleted', tool: 'delete_file' },
+    ],
+};
+
+async function undo(client: ReturnType<typeof createFakeClient>) {
+    await render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <GaiaClientProvider client={client}>
+                <ThemeProvider>
+                    <TurnChanges sessionId="s1" messageId={7} />
+                </ThemeProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByTestId('turn-changes-undo'));
+    await fireEvent.press(screen.getByTestId('turn-changes-confirm'));
+}
+
+(Platform.OS === 'web' ? describe.skip : describe)('Undo this turn, done or part-way', () => {
+    const partly = (over: object = {}) => {
+        const body = { status: 'undo_partial', message: 'Undo failed on /work/new.txt.', put_back: 1, total: 3, not_changed: ['/work/new.txt', '/work/gone.txt'], ...over };
+        return new GaiaApiError(409, body.message, undefined, undefined, body);
+    };
+    const counting = (undoConflict: GaiaApiError) => {
+        const client = createFakeClient({ turnChanges: { s1: [three] }, undoConflict });
+        const listTurnChanges = jest.fn(client.listTurnChanges);
+        return { client: { ...client, listTurnChanges }, listTurnChanges };
+    };
+
+    it('says each file once on the done line', async () => {
+        await undo(createFakeClient({ turnChanges: { s1: [three] } }));
+        await screen.findByText('Put back 3 files: 1 restored, 1 deleted, 1 brought back.');
+    });
+
+    it('lists the files left unchanged, keeps the PC account under Details and re-reads the changes', async () => {
+        const { client, listTurnChanges } = counting(partly());
+        await undo(client);
+        await screen.findByText("GAIA put back 1 of 3 files. These weren't changed:");
+        const list = within(screen.getByTestId('turn-changes-partial-files'));
+        list.getByText(isolate('new.txt', 'ltr'));
+        list.getByText(isolate('gone.txt', 'ltr'));
+        expect(list.queryByText(isolate('a.txt', 'ltr'))).toBeNull();
+        expect(screen.queryByText(/Nothing (was )?(changed|restored)/i)).toBeNull();
+        expect(listTurnChanges).toHaveBeenCalledTimes(2);
+        await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
+        await screen.findByTestId('turn-changes-details-text');
+        screen.getByTestId('turn-changes-undo');
+    });
+
+    it('falls back to the ordinary failure when the answer has no counts', async () => {
+        const { client, listTurnChanges } = counting(partly({ put_back: undefined, total: undefined, not_changed: undefined }));
+        await undo(client);
+        await screen.findByTestId('turn-changes-message');
+        expect(screen.queryByTestId('turn-changes-partial')).toBeNull();
+        expect(screen.queryByText(/put back/i)).toBeNull();
+        expect(listTurnChanges).toHaveBeenCalledTimes(2);
+    });
+});
+
 (Platform.OS === 'web' ? describe.skip : describe)('Incomplete turn notice', () => {
     afterEach(() => useLocaleStore.getState().setLocale(null));
 

@@ -21,6 +21,29 @@ interface ConflictNoticeProps {
     testID: string;
 }
 
+function FileNames({ paths, testID }: { paths: string[]; testID: string }) {
+    return (
+        <Stack gap="xs" testID={testID}>
+            {paths.map((path) => {
+                const name = visibleName(documentName(path));
+                return (
+                    <Text key={path} role="caption" tone="muted" dir="ltr" numberOfLines={1} ellipsize="middle" accessibilityLabel={name}>
+                        {isolate(middleTruncate(name), 'ltr')}
+                    </Text>
+                );
+            })}
+        </Stack>
+    );
+}
+
+function PcText({ text, testID }: { text: string; testID: string }) {
+    return (
+        <Text role="caption" tone="muted" dir="ltr" path testID={testID}>
+            {text}
+        </Text>
+    );
+}
+
 /** An undo stopped by later changes: what happened, "Keep them", and the PC's account behind "Details". */
 export function ConflictNotice({ message, files, detail, onKeep, testID }: ConflictNoticeProps) {
     const t = useT();
@@ -34,21 +57,37 @@ export function ConflictNotice({ message, files, detail, onKeep, testID }: Confl
                 {files || detail ? (
                     <Disclosure title={t('failedTurn.details')} open={open} onToggle={() => setOpen((v) => !v)} headerTestID={`${testID}-details-toggle`}>
                         {files ? (
-                            <Stack gap="xs" testID={`${testID}-details-text`}>
-                                {files.map((path) => {
-                                    const name = visibleName(documentName(path));
-                                    return (
-                                        <Text key={path} role="caption" tone="muted" dir="ltr" numberOfLines={1} ellipsize="middle" accessibilityLabel={name}>
-                                            {isolate(middleTruncate(name), 'ltr')}
-                                        </Text>
-                                    );
-                                })}
-                            </Stack>
+                            <FileNames paths={files} testID={`${testID}-details-text`} />
                         ) : (
-                            <Text role="caption" tone="muted" dir="ltr" path testID={`${testID}-details-text`}>
-                                {detail}
-                            </Text>
+                            <PcText text={detail!} testID={`${testID}-details-text`} />
                         )}
+                    </Disclosure>
+                ) : null}
+            </Stack>
+        </Notice>
+    );
+}
+
+interface PartialNoticeProps {
+    message: string;
+    /** The files left as they were. */
+    files: string[];
+    detail?: string;
+    /** Prefixes the testIDs: `-partial`, `-partial-files`, `-details-toggle`, `-details-text`. */
+    testID: string;
+}
+
+/** An undo that stopped part-way: the counts, the files left as they were, and the PC's account behind "Details". */
+export function PartialNotice({ message, files, detail, testID }: PartialNoticeProps) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    return (
+        <Notice tone="danger" message={message} testID={`${testID}-partial`}>
+            <Stack gap="sm">
+                <FileNames paths={files} testID={`${testID}-partial-files`} />
+                {detail ? (
+                    <Disclosure title={t('failedTurn.details')} open={open} onToggle={() => setOpen((v) => !v)} headerTestID={`${testID}-details-toggle`}>
+                        <PcText text={detail} testID={`${testID}-details-text`} />
                     </Disclosure>
                 ) : null}
             </Stack>
