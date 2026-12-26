@@ -99,7 +99,7 @@ describe('PermissionPrompt: always allow in every chat', () => {
         store.addNotification(request({ id: 'old', response: 'allow', respondedAt: 1 }));
         store.addNotification(request({ id: 'perm-1' }));
         render(<PermissionPrompt sessionId="chat-1" />);
-        expect(screen.getByText(/stops asking about/)).toHaveTextContent('in every chat');
+        expect(screen.getByText(/stops asking about/, { ignore: '[aria-hidden], [aria-hidden] *' })).toHaveTextContent('in every chat');
     });
 
     it('cannot be changed while the answer is on its way', async () => {

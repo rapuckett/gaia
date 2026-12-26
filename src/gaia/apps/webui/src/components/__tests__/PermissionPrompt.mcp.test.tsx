@@ -55,8 +55,8 @@ describe('a connector tool permission card', () => {
 
     it('lists exactly the arguments the prompt carries in Details', () => {
         show();
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-        const details = screen.getByRole('alertdialog').querySelector('.perm-card-args pre');
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        const details = screen.getByTestId('perm-details').querySelector('pre');
         expect(details?.textContent).toContain('"harbour": "Whitby"');
         expect(details?.textContent).not.toContain('working_directory');
     });

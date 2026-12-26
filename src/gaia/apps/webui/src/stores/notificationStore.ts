@@ -32,6 +32,7 @@ export {
   PROJECT_TRUST_TOOL,
   alwaysCommandScopeRef,
   alwaysScopeRef,
+  coversFolder,
   alwaysScopeText,
   cutNoteKey,
   cutShort,

@@ -100,9 +100,10 @@ describe('the card that asks to run a Python file', () => {
 
     it('keeps the script out of the raw details, where it would be shown twice', () => {
         const card = show({ text: 'print("once")', hidden_lines: 0 });
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
         expect(card.textContent?.split('print("once")').length).toBe(2);
-        expect(card).toHaveTextContent('"file_path"');
+        expect(screen.getByTestId('perm-details')).not.toHaveTextContent('print("once")');
+        expect(screen.getByTestId('perm-details')).toHaveTextContent('"file_path"');
     });
 
     it('takes a script only from GAIA, on the tool that runs a file', () => {

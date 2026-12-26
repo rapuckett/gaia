@@ -71,8 +71,8 @@ describe('strict routes on the approval card', () => {
 
     it("an unknown tool's raw details", () => {
         show({ tool: 'some_new_tool', toolArgs: { path: 'a.txt', note: MARKED } });
-        fireEvent.click(screen.getByRole('button', { name: /Details/ }));
-        const details = document.querySelector('.perm-card-args pre');
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        const details = document.querySelector('.perm-details-dialog pre');
         expect(details?.textContent).toContain(CODED);
         expect(hiddenNote()).not.toBeNull();
     });
@@ -86,9 +86,9 @@ describe('strict routes on the approval card', () => {
     });
 
     it("a relayed command's extras", () => {
-        const card = show({ tool: 'run_shell_command', summary: `echo hi\nin /tmp\ncp \u05D0 \u05D1 ${MARKED}\nRuns a command.` });
+        const card = show({ tool: 'run_shell_command', summary: `echo hi\nin /tmp\n(cp \u05D0 \u05D1 ${MARKED})\nCan run any code, with your permissions.` });
         const extras = [...card.querySelectorAll('.perm-card-detail')].find((p) => p.textContent?.includes('[U+200F]'));
-        expect(extras?.textContent).toBe(`cp \u05D0 \u05D1 ${CODED}`);
+        expect(extras?.textContent).toBe(`(cp \u05D0 \u05D1 ${CODED})`);
         expect(rtlRuns(extras ?? null)).toEqual(['\u05D0', '\u05D1']);
         expect(hiddenNote()).not.toBeNull();
     });

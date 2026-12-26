@@ -3,7 +3,7 @@
 
 import { ref, type MessageKey, type Param } from '../i18n/registry';
 import { tEn } from '../i18n/translator';
-import type { Translate } from '../i18n/useT';
+import type { Translate } from '../i18n/translator';
 
 /** GAIA's notes that always read the same. The English text is the one the PC sends, so a note is known by it. */
 const FIXED_NOTES: readonly MessageKey[] = [
@@ -47,6 +47,22 @@ const FORWARDED = /^This sends (\S+) to (\S+), another site\.$/;
 
 export function isForwardedNote(note: string): boolean {
     return FORWARDED.test(note.trim());
+}
+
+/** A name or path in a note: one sentence, unless a folder's own name holds ". ". */
+const NAMED = String.raw`(?:(?!\. ).|\. (?=[^/\\]*[/\\]))+`;
+
+/**
+ * What GAIA adds, alone or after another note: where a command reaches (`outside_note`, `private_fetch_note`,
+ * `_system_install_block` in shell_tools.py), and that a call sends private text (`EgressHit.note`, Python and C++).
+ */
+const ADDED = new RegExp(String.raw`(?:Reads or changes files outside this project: ${NAMED}|Reaches \S+ on (?:(?!\. ).)+|Changes (?:(?!\. ).)+, which other programs on this computer share|This sends text that this request read from ${NAMED} \([^()]+\)\. Allow it only if you meant to share that)\.$`);
+
+/** Whether a line is, as a whole, a note GAIA writes. */
+export function isGaiaNote(line: string): boolean {
+    if (fixedNote(line, false) || UNCHECKED.test(line) || FORWARDED.test(line)) return true;
+    const added = ADDED.exec(line);
+    return !!added && (added.index === 0 || (line[added.index - 1] === ' ' && isGaiaNote(line.slice(0, added.index - 1))));
 }
 
 /** Its most common reasons; a program name is the only part that varies. */
