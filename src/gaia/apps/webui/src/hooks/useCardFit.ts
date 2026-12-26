@@ -240,6 +240,7 @@ function arrange(card: HTMLElement): Layout {
     if (!small) {
         card.dataset.needs = String(neededRoom(card, body));
         card.toggleAttribute('data-wraps', answersWrap(card));
+        card.toggleAttribute('data-lasting', !!card.querySelector(':scope > .perm-card-option .perm-card-pair'));
         card.dataset.needsAt = String(card.offsetWidth);
     }
     const line = px(getComputedStyle(title).lineHeight);
@@ -264,8 +265,10 @@ function arrange(card: HTMLElement): Layout {
     // At a new width the full layout is drawn again, to be measured.
     if (small && card.dataset.needsAt !== String(card.offsetWidth)) return FULL;
     const room = parseFloat(getComputedStyle(card).maxHeight);
-    const tight = card.hasAttribute('data-wraps') && !!window.matchMedia?.(NARROW_OR_SHORT)?.matches;
-    return tight || room < Number(card.dataset.needs) ? compact : FULL;
+    const over = room < Number(card.dataset.needs);
+    if (window.matchMedia?.(NARROW_OR_SHORT)?.matches) return over || card.hasAttribute('data-wraps') ? compact : FULL;
+    // A larger window gains room only by unpinning a lasting choice.
+    return over && card.hasAttribute('data-lasting') ? compact : FULL;
 }
 
 /** Whether an element shows whole between a box's top and `bottom`. */
