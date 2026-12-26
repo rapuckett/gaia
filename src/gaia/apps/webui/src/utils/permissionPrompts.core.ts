@@ -207,14 +207,15 @@ export const ROW_TARGET_CHARS = 512;
  * Nothing can show all of this request, so it may only be denied: the PC cut part of
  * it to send it, or the script it runs is past the shown cap or couldn't be read.
  */
-export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): boolean {
   if (n.argsTruncated === true) return true;
+  if (n.tool === SKILL_REVIEW_TOOL && !n.summary?.trim()) return true;
   const script = shownScript(n.tool, n.toolArgs ?? {});
   return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
 }
 
 /** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
-export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
   if (!cutShort(n)) return null;
   return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
 }
@@ -991,6 +992,8 @@ export const COMMAND_SUMMARY_TOOLS = new Set(['run_shell_command', 'wait_for_con
 
 /** Tools whose relayed summary is the exact text being approved (`EXACT_TEXT_ARG` in call_risk.py). The flagship runs them from its send-email skill, so they also arrive namespaced. */
 const EXACT_MAIL_TOOLS = ['send_now', 'send_draft', 'reply_to_message', 'forward_message', 'discard_draft', 'update_draft'];
+/** Its summary is the whole change to a skill: the text an Allow applies. */
+export const SKILL_REVIEW_TOOL = 'review_skill_suggestion';
 export const EXACT_SUMMARY_TOOLS = new Set([...EXACT_MAIL_TOOLS, ...EXACT_MAIL_TOOLS.map((tool) => `send-email/${tool}`)]);
 
 // The header lines `render_preview` in outgoing.py writes, longest label first so the regex picks it.

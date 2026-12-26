@@ -41,6 +41,7 @@ import {
     callCommand,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
+    SKILL_REVIEW_TOOL,
     MAIL_ADDRESS_FIELDS,
     MAIL_FIELDS,
     PROMPT_CODE_PREVIEW_LINES,
@@ -577,7 +578,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // An email is approved as it will be sent, so all of it shows, uncollapsed.
     // Over the sidecar relay it arrives as the summary.
     // A skill review binds consent to both sections in the native summary.
-    const skillReview = notification.tool === 'review_skill_suggestion';
+    const skillReview = notification.tool === SKILL_REVIEW_TOOL;
     const exactText = skillReview ? notification.summary ?? '' : typeof args._exact_text === 'string'
         ? args._exact_text
         : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';

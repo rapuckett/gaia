@@ -429,6 +429,8 @@ export interface ApiSchemas {
   UndoSettingsResponse: UndoSettingsResponse;
   UnloadModelRequest: UnloadModelRequest;
   UnloadModelResponse: UnloadModelResponse;
+  UnreadImagesItem: UnreadImagesItem;
+  UnreadImagesNotice: UnreadImagesNotice;
   UntrackedWork: UntrackedWork;
   UpdateScheduleRequest: UpdateScheduleRequest;
   UpdateSessionRequest: UpdateSessionRequest;
@@ -512,6 +514,7 @@ export interface ActiveModelResponse {
   remote: boolean;
   restore: ProviderRestoreNotice;
   takes_images_allowed?: boolean | null;
+  unattended_images_picked_only?: boolean | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -967,6 +970,7 @@ export interface AwayRouteStatus {
   kind: "tailnet" | "relay";
   on: boolean;
   origin?: string | null;
+  wanted?: boolean;
 }
 /**
  * A llama.cpp backend this machine can run, with Lemonade's state for it.
@@ -2184,6 +2188,7 @@ export interface FollowUpOutcome {
   [k: string]: unknown | undefined;
 }
 export interface FollowUpRequest {
+  images_allowed?: string[] | null;
   session_id: string;
   text: string;
 }
@@ -2272,6 +2277,7 @@ export interface GoalResponse {
   status: "pending_approval" | "queued" | "in_progress" | "completed" | "failed" | "rejected" | "cancelled";
   tasks: GoalTaskResponse[];
   title: string;
+  unread_images?: UnreadImagesNotice | null;
   updated_at: string;
   [k: string]: unknown | undefined;
 }
@@ -2288,6 +2294,23 @@ export interface GoalTaskResponse {
   status: "queued" | "in_progress" | "completed" | "failed" | "blocked" | "cancelled";
   updated_at: string;
   [k: string]: unknown | undefined;
+}
+/**
+ * The images an unattended run left out, for the apps to word and draw.
+ */
+export interface UnreadImagesNotice {
+  items: UnreadImagesItem[];
+  text: string;
+}
+/**
+ * Images left out for one reason.
+ */
+export interface UnreadImagesItem {
+  files: string[];
+  fixes?: string[] | null;
+  kind: string;
+  more: number;
+  provider: string | null;
 }
 /**
  * How many goals and tasks are in each status.
@@ -3270,6 +3293,7 @@ export interface MessageResponse {
   stats?: InferenceStatsResponse | null;
   stopped?: boolean;
   turn_summary?: TurnSummaryResponse | null;
+  unread_images?: UnreadImagesNotice | null;
 }
 /**
  * Sources, files and data flow of one turn, for the side rail (#5222).
@@ -3663,6 +3687,7 @@ export interface ProviderActiveView {
   provider_name: string | null;
   remote: boolean;
   takes_images_allowed?: boolean | null;
+  unattended_images_picked_only?: boolean | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -4016,6 +4041,7 @@ export interface ScheduleResponse {
   last_error?: string | null;
   last_result?: string | null;
   last_run_at?: string | null;
+  last_unread_images?: UnreadImagesNotice | null;
   name: string;
   next_run_at?: string | null;
   prompt: string;

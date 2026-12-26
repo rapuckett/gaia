@@ -58,6 +58,7 @@ import {
     shortScope,
     shownField,
     shownScript,
+    SKILL_REVIEW_TOOL,
     splitCommandSummary,
     splitMailHeader,
     summarizeField,
@@ -834,7 +835,7 @@ type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; p
 
 /** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
 const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
-    forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
+    forwarded || prompt.tool === SKILL_REVIEW_TOOL || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
 
 /** Arguments that run something, in the order the card lists them: before the rest, as on the PC. */
 const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
@@ -905,12 +906,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
     const names = toolNames(prompt);
-    const exactText =
-        typeof args._exact_text === 'string'
-            ? args._exact_text
-            : EXACT_SUMMARY_TOOLS.has(tool)
-              ? (prompt.summary ?? '')
-              : '';
+    const skillReview = tool === SKILL_REVIEW_TOOL;
+    const exactText = skillReview
+        ? (prompt.summary ?? '')
+        : typeof args._exact_text === 'string'
+          ? args._exact_text
+          : EXACT_SUMMARY_TOOLS.has(tool)
+            ? (prompt.summary ?? '')
+            : '';
     // Only a tool GAIA knows has a main argument; any other's are all listed by name.
     const allListed = takesAnyArgs(prompt) && !exactText;
     // A request that isn't all here can only be denied.
@@ -975,7 +978,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const imageQuestion = imageReader(prompt) && otherRows.length === 1 && typeof others?.question === 'string' && others.question.trim() ? others.question : '';
     // Blanks were counted before the lines are barred: a bar would hide a blank line from the count.
     const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows);
-    const mail = exactText ? splitMailHeader(exactText) : null;
+    const mail = exactText && !skillReview ? splitMailHeader(exactText) : null;
     // The summary, when it is all there is to show.
     const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? mcpSummaryArgs(prompt) : '';
     // A connector's relayed summary is its arguments in one line.
@@ -1034,7 +1037,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code: allListed ? '' : code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, skillReview, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code: allListed ? '' : code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
         shownDetail, detailIsPath, detailWhole, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, summaryListed, allListed, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -1158,7 +1161,8 @@ type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation
 
 /** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
 function leadPart(facts: CallFacts): LeadPart {
-    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
+    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, skillReview, summaryAlone } = facts;
+    if (skillReview && exactText) return 'exact';
     // Which argument is the code is the tool's to say, so one GAIA doesn't know leads with all of them.
     if (code && !(othersText && takesAnyArgs({ tool }))) return 'code';
     if (exactText) return mail ? 'mail' : 'exact';
@@ -1247,6 +1251,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             </Text>
         </Stack>
     );
+    const exactLines = exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null;
     const summaryLead = summaryText && names ? <Lead row whole>{summaryText}</Lead> : summaryText;
     return (
         <Stack gap="sm">
@@ -1302,7 +1307,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                     <Exact prose text={shownProse(mail.body)} boxed={sheet} testID="perm-exact-text" />
                 </Lead>
             ) : (
-                part('exact', exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)
+                part('exact', facts.skillReview && exactLines ? <Lead row whole name="review">{exactLines}</Lead> : exactLines)
             )}
             {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
             {relayed?.extras ? exactCaption(shownExact(relayed.extras, false)) : null}
