@@ -13,7 +13,7 @@
     },
     "decisions": ["allow", "deny", "always", "timeout"],
     "query_fields": {
-      "_doc": "Optional fields beside query_key, for that one query. reply_style: sent by the TUI only to an agent whose status ping lists the value in reply_styles (gaiacpp). unattended and library_files: sent by the Discord bridge for a turn nobody can be asked about, only to an agent whose status ping carries unattended (gaiapy).",
+      "_doc": "Optional fields beside query_key, for that one query. reply_style: sent by the TUI only to an agent whose status ping lists the value in reply_styles (gaiacpp). library_files: sent by the Discord and Slack bridges with every query. unattended: sent by the Discord bridge for a turn nobody can be asked about, only to an agent whose status ping carries unattended (gaiapy).",
       "reply_style": ["text", "voice"],
       "unattended": [true],
       "library_files": ["complete", "files"]

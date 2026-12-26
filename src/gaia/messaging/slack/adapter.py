@@ -52,6 +52,7 @@ from gaia.messaging.bridge import (
     stage_line,
     written_file_path,
 )
+from gaia.ui.unread_images import UnreadImages
 
 log = get_logger(__name__)
 
@@ -207,6 +208,16 @@ class ReplyTarget:
     #: Path the most recent write tool was asked to write, uploaded when its
     #: result arrives.
     pending_upload: str = ""
+    #: The library files whose images were left out.
+    unread_images: UnreadImages = field(
+        default_factory=lambda: UnreadImages(person=True)
+    )
+
+
+def name_as_text(name: str) -> str:
+    """A file or provider name in a code span, where no formatting in it counts."""
+    safe = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return f"`{safe.replace('`', 'ˋ')}`"
 
 
 def _truncate(text: str) -> str:
@@ -718,6 +729,8 @@ class SlackAdapter:
         if etype == "token":
             if target.throttle is not None:
                 target.throttle.add(str(event.get("delta") or ""))
+        elif etype == "status" and event.get("images_unread") is not None:
+            target.unread_images.reported(event["images_unread"])
         elif etype == "status":
             # Only shown while nothing has streamed yet; once tokens arrive,
             # replacing the answer with a status line is a regression.
@@ -920,6 +933,10 @@ class SlackAdapter:
                 FINAL_DELIVERY_WARNING,
                 thread_ts=target.thread_ts,
             )
+        # A message of its own, so a long answer never cuts it off.
+        unread = target.unread_images.added_to("", name_as_text)
+        if unread:
+            self._post(target.channel, unread, thread_ts=target.thread_ts)
         trail = ", ".join(f"`{t}`" for t in target.tools)
         if trail:
             self._post(

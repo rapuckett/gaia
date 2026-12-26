@@ -37,7 +37,7 @@ def test_unattended_fields_match():
     assert bridge.LIBRARY_FILES_KEY == stdio.LIBRARY_FILES_KEY
 
 
-def test_the_agent_reads_the_unattended_query_the_bridge_builds():
+def test_the_agent_reads_the_queries_the_bridge_builds():
     import json
 
     from gaia.messaging import unattended
@@ -45,7 +45,11 @@ def test_the_agent_reads_the_unattended_query_the_bridge_builds():
     fields = unattended.query_fields()
     parsed = stdio.parse_query(json.dumps({bridge.QUERY_KEY: "look", **fields}))
     library = {"complete": True, "files": []}
-    assert parsed == stdio.UnattendedQuery("look", library)
+    assert parsed == stdio.ImageRuleQuery("look", library, unattended=True)
+
+    fields = unattended.library_field()
+    parsed = stdio.parse_query(json.dumps({bridge.QUERY_KEY: "look", **fields}))
+    assert parsed == stdio.ImageRuleQuery("look", library)
 
 
 def test_tool_decision_verb_matches():

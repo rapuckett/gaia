@@ -96,7 +96,13 @@ from gaia.agents.base.model_switch import (  # noqa: F401
     switch_concrete_model,
 )
 from gaia.home import gaia_home
-from gaia.llm.image_gate import MAYBE, UnreadImage, run_gate, unattended_gate
+from gaia.llm.image_gate import (
+    MAYBE,
+    PersonGate,
+    UnreadImage,
+    run_gate,
+    unattended_gate,
+)
 from gaia.llm.inference_location import (
     declared_on_this_pc,
     resolve_inference_location,
@@ -161,11 +167,12 @@ CONTROL_KEY = "gaia_control"
 QUERY_KEY = "gaia_query"
 
 #: Beside ``QUERY_KEY``: nobody can be asked during this query. The model ping
-#: carries the same key, so a host knows this agent takes it.
+#: carries the same key, so a host knows this agent takes it and
+#: ``LIBRARY_FILES_KEY``.
 UNATTENDED_KEY = "unattended"
 
-#: Beside ``UNATTENDED_KEY``: who may read the images of each library file, as
-#: ``/query``'s ``library_files``.
+#: Beside ``QUERY_KEY``: who may read the images of each library file, as
+#: ``/query``'s ``library_files``. A chat app sends it with a person's message too.
 LIBRARY_FILES_KEY = "library_files"
 
 #: Names the front-end this agent serves, so answers about the app fit it. The
@@ -576,14 +583,16 @@ def parse_control(line: str) -> Optional[Dict[str, Any]]:
 
 
 @dataclass(frozen=True)
-class UnattendedQuery:
-    """A query nobody can be asked about while it runs."""
+class ImageRuleQuery:
+    """A query whose host said who may read images while it runs."""
 
     text: str
     library_files: Any = None
+    #: Nobody can be asked during it.
+    unattended: bool = False
 
 
-def parse_query(line: str) -> Union[str, UnattendedQuery]:
+def parse_query(line: str) -> Union[str, ImageRuleQuery]:
     """Unwrap a stdin line into the question it carries.
 
     A host that wraps the query keeps its newlines intact; a bare line is still
@@ -601,43 +610,49 @@ def parse_query(line: str) -> Union[str, UnattendedQuery]:
         return line
     if isinstance(parsed, dict) and isinstance(parsed.get(QUERY_KEY), str):
         # Any value but false counts, so a garbled one holds images back.
-        if parsed.get(UNATTENDED_KEY, False) is not False:
-            return UnattendedQuery(parsed[QUERY_KEY], parsed.get(LIBRARY_FILES_KEY))
+        unattended = parsed.get(UNATTENDED_KEY, False) is not False
+        if unattended or LIBRARY_FILES_KEY in parsed:
+            library = parsed.get(LIBRARY_FILES_KEY)
+            return ImageRuleQuery(parsed[QUERY_KEY], library, unattended)
         return parsed[QUERY_KEY]
     return line
 
 
-class UnattendedRun:
-    """The rule for images over one query nobody is asked about.
+class ImageRuleRun:
+    """The rule for images over one query from a chat app.
 
-    They go to a model on this PC or the image model picked in Settings, and a
-    library file's only where the file's own rule lets them go too.
+    With nobody to ask, they go to a model on this PC or the image model picked in
+    Settings. A library file's go only where the file's own rule lets them, whoever
+    sent the query.
     """
 
-    def __init__(self, query: UnattendedQuery) -> None:
+    def __init__(self, query: ImageRuleQuery) -> None:
         self.text = query.text
-        self._library = query.library_files
+        library = query.library_files
+        self._library = library if isinstance(library, dict) else {}
         self._handler: Any = None
         self._unread: List[UnreadImage] = []
-        self._before: Dict[str, Any] = {}
-        self.gate = unattended_gate(
-            lambda: bool(getattr(self._handler, "cut_short", False))
+        self.gate = (
+            unattended_gate(lambda: bool(getattr(self._handler, "cut_short", False)))
+            if query.unattended
+            else PersonGate()
         )
         self.gate.tell(self._note)
 
+    def agent_settings(self) -> Dict[str, Any]:
+        """For an agent built during the query, which may read documents as it is."""
+        return {"library_files": self._library}
+
     def begin(self, agent: Any) -> ContextManager[None]:
-        """Tell *agent* of the library; hold what this returns over its work."""
+        """Tell *agent* of the library; hold what this returns over its work.
+
+        The agent keeps the list until the next one, so a folder it watches or a
+        document it still reads after the query follows it as well.
+        """
         from gaia.agents.tools.rag_tools import note_library
 
-        if hasattr(agent, "library_files"):
-            self._before = {"library_files": agent.library_files}
         note_library(agent, self._library)
         return run_gate(self.gate)
-
-    def end(self, agent: Any) -> None:
-        """Leave *agent* as it was; the next query may be a person's."""
-        vars(agent).pop("library_files", None)
-        vars(agent).update(self._before)
 
     def attach(self, handler: Any) -> None:
         self._handler = handler
@@ -1707,7 +1722,7 @@ def run_turn(
     out,
     dev: bool = False,
     state: Optional[PermissionState] = None,
-    unattended: Optional[UnattendedRun] = None,
+    images: Optional[ImageRuleRun] = None,
 ) -> None:
     """Run one query to completion, streaming canonical events to *out*.
 
@@ -1725,8 +1740,8 @@ def run_turn(
     permission slate and no way to answer — the safe default, not a convenient
     one: no grant is ever inherited by accident.
 
-    *unattended* holds back the images nobody allowed; what it left out is named
-    ahead of the terminal event.
+    *images* holds back the images nobody allowed; what it left out is named ahead
+    of the terminal event.
     """
     from gaiapy.session_registry import pop_skill_reload_warning
 
@@ -1752,8 +1767,8 @@ def run_turn(
     agent.console = handler
     if state is not None:
         state.attach(handler)
-    if unattended is not None:
-        unattended.attach(handler)
+    if images is not None:
+        images.attach(handler)
     translator = CanonicalTranslator(
         run_id=None,
         agent_id=AGENT_ID,
@@ -1766,7 +1781,7 @@ def run_turn(
         follow_skills()
 
     def _run() -> None:
-        held = nullcontext() if unattended is None else run_gate(unattended.gate)
+        held = nullcontext() if images is None else run_gate(images.gate)
         try:
             with held:
                 result["value"] = agent.process_query(query)
@@ -1774,12 +1789,12 @@ def run_turn(
             logger.exception("stdio turn failed")
             result["error"] = exc
         finally:
-            if unattended is not None:
-                unattended.gate.run_over()
+            if images is not None:
+                images.gate.run_over()
             handler.signal_done()
 
     def _write_end(event: Dict[str, Any]) -> None:
-        for unread in unattended.left_out() if unattended is not None else ():
+        for unread in images.left_out() if images is not None else ():
             _write(unread, out)
         _write(event, out)
 
@@ -2029,7 +2044,7 @@ def dispatch_query(
     dev: bool = False,
     state: Optional[PermissionState] = None,
     index: Optional[SessionIndex] = None,
-    unattended: Optional[UnattendedRun] = None,
+    images: Optional[ImageRuleRun] = None,
 ) -> None:
     """Route one line off the query queue: a sentinel, or a real turn.
 
@@ -2082,7 +2097,7 @@ def dispatch_query(
     if index is not None:
         guarded(index, lambda: index.turn_started(query), out)
         out = IndexedOut(out, index)
-    run_turn(agent, query, out, dev=dev, state=state, unattended=unattended)
+    run_turn(agent, query, out, dev=dev, state=state, images=images)
 
 
 class _RetiredFlag(argparse.Action):
@@ -2307,14 +2322,15 @@ def main(argv: Optional[list] = None) -> int:
         if isinstance(query, _ClearHistory):
             _clear_from_host(agent, state, index)
             continue
-        unattended = None
-        if isinstance(query, UnattendedQuery):
-            unattended = UnattendedRun(query)
-            query = unattended.text
+        images, settings = None, config_kwargs
+        if isinstance(query, ImageRuleQuery):
+            images = ImageRuleRun(query)
+            query = images.text
+            settings = {**config_kwargs, **images.agent_settings()}
         try:
             # A rebuilt agent may read the session's documents again.
-            with nullcontext() if unattended is None else unattended.begin(agent):
-                agent = follow_settings(agent, config_kwargs)
+            with nullcontext() if images is None else images.begin(agent):
+                agent = follow_settings(agent, settings)
                 dispatch_query(
                     agent,
                     query,
@@ -2322,7 +2338,7 @@ def main(argv: Optional[list] = None) -> int:
                     dev=args.dev,
                     state=state,
                     index=index,
-                    unattended=unattended,
+                    images=images,
                 )
         except BrokenPipeError:
             # The wire is the parent. It being gone is not a turn to report.
@@ -2333,9 +2349,6 @@ def main(argv: Optional[list] = None) -> int:
             wire = IndexedOut(out, index) if index is not None else out
             if not _write_if_wire_alive(_terminal_error(exc), wire):
                 break
-        finally:
-            if unattended is not None:
-                unattended.end(agent)
 
     # stdin closed: the parent is done with us.
     _drain_memory(agent)

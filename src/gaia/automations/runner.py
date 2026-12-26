@@ -205,8 +205,11 @@ class AlertFilter:
         self.automation_id = automation_id
 
     def __call__(self, answer: str) -> Optional[str]:
+        # GAIA's own sentences about images it left out are no news.
+        own = getattr(answer, "answer", None)
+        said = answer if own is None else own
         # All clear (""): the same news, should it come back, is news again.
-        news = "" if is_silent(answer) else headline(answer)
+        news = "" if is_silent(said) else headline(said)
         recorded = store.record_news(self.automation_id, news)
         if recorded is None:
             log.info("Alert %s was removed before it answered", self.automation_id)

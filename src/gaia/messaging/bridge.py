@@ -107,12 +107,17 @@ CONTROL_KEY = "gaia_control"
 QUERY_KEY = "gaia_query"
 
 #: Beside ``QUERY_KEY`` when nobody can be asked during the query, and in the
-#: model ping of an agent that takes it. Contract with
+#: model ping of an agent that takes it and ``LIBRARY_FILES_KEY``. Contract with
 #: ``gaiapy.stdio.UNATTENDED_KEY``.
 UNATTENDED_KEY = "unattended"
-#: Who may read each library file's images. Contract with
+#: Who may read each library file's images, sent with every query. Contract with
 #: ``gaiapy.stdio.LIBRARY_FILES_KEY``.
 LIBRARY_FILES_KEY = "library_files"
+
+#: Ends a turn stopped while its agent was still starting.
+STOPPED_BEFORE_START = "This was stopped before it started, so it did not run."
+#: Ends a turn GAIA started when finding its rule for images failed.
+RULE_NOT_CHECKED = "GAIA couldn't check which images it may send, so this did not run."
 
 #: Control verb answering the confirmation currently pending.
 CONTROL_TOOL_DECISION = "tool_decision"
@@ -291,6 +296,8 @@ class Turn:
     control: str = ""
     #: GAIA started it, so nobody is asked about images in it.
     unattended: bool = False
+    #: Set by :meth:`AgentChannel.cancel`; its question is not sent any more.
+    stopped: bool = False
 
 
 @dataclass
@@ -483,6 +490,8 @@ class AgentChannel:
         self._writer: Optional[threading.Thread] = None
         self._closing = threading.Event()
         self._depth = 0
+        #: The turn taken from the queue, also while its agent is still starting.
+        self._current: Optional[Turn] = None
         #: Set once the channel has given up on its agent: why no turn can run.
         self._dead: Optional[str] = None
         #: Senders the current child has answered, and those whose conversation
@@ -612,7 +621,7 @@ class AgentChannel:
     def busy(self) -> bool:
         """A turn is running now."""
         with self._active_lock:
-            return self._active is not None
+            return self._current is not None
 
     def decide(self, decision: str, confirm_id: Optional[str] = None) -> None:
         """Answer the confirmation currently pending.
@@ -639,15 +648,25 @@ class AgentChannel:
         self._write_line(json.dumps(message))
 
     def cancel(self) -> None:
-        """Stop the running turn. The agent, its history and its grants survive."""
+        """Stop the running turn. The agent, its history and its grants survive.
+
+        One whose question has not been sent yet is never asked.
+        """
+        with self._active_lock:
+            if self._current is not None:
+                self._current.stopped = True
         self._write_line(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
 
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
 
-    def _write_line(self, line: str) -> None:
+    def _write_line(self, line: str, turn: Optional[Turn] = None) -> bool:
+        """Write *line*; False, writing nothing, when it asks a stopped *turn*."""
         with self._write_lock:
+            # Under the lock, so a stop either comes first or follows the question.
+            if turn is not None and turn.stopped:
+                return False
             proc = self._proc
             if proc is None or proc.stdin is None:
                 raise AgentChannelError(
@@ -663,6 +682,7 @@ class AgentChannel:
                     "The agent has stopped, so this did not reach it. Send your "
                     "message again and GAIA starts it again."
                 ) from e
+            return True
 
     def _write_loop(self) -> None:
         while not self._closing.is_set():
@@ -672,6 +692,7 @@ class AgentChannel:
             with self._active_lock:
                 skip = turn.withdrawn
                 turn.started = not skip
+                self._current = None if skip else turn
             if skip:
                 self._finish_turn()
                 continue
@@ -725,15 +746,18 @@ class AgentChannel:
             # several unrelated questions, and the agent would answer only
             # the first while insisting it had seen everything.
             query: Dict[str, Any] = {QUERY_KEY: turn.text}
-            if turn.unattended:
-                refusal = self._prepare_unattended(state, query)
-                if refusal is not None:
-                    return refusal
-                if state.saw_terminal or self._closing.is_set():
-                    return None
             try:
-                self._write_line(json.dumps(query))
+                refusal = self._add_image_rule(state, query)
+            except Exception:  # noqa: BLE001 - the writer has to outlive any turn
+                log.exception("Could not find the rule for images in a turn")
+                return RULE_NOT_CHECKED
+            if refusal is not None:
+                return refusal
+            if state.saw_terminal or self._closing.is_set():
                 return None
+            try:
+                asked = self._write_line(json.dumps(query), turn)
+                return None if asked else STOPPED_BEFORE_START
             except AgentChannelError as e:
                 error = str(e)
             with self._active_lock:
@@ -750,19 +774,23 @@ class AgentChannel:
                 return problem
             resent = True
 
-    def _prepare_unattended(
+    def _add_image_rule(
         self, state: _TurnState, query: Dict[str, Any]
     ) -> Optional[str]:
         """Add to *query* what holds images back; returns why it can't run, or None.
 
-        An agent that doesn't take the fields ignores them, so its model ping is
-        waited for: it says whether this one does.
+        An agent that doesn't take the fields ignores them. A turn GAIA started
+        then may not run, so its agent's model ping is waited for: it says whether
+        this one does. A person's message is asked either way.
         """
         from gaia.messaging import unattended
 
+        if not state.turn.unattended:
+            query.update(unattended.library_field())
+            return None
         greeting = self._greeting
         while not greeting.arrived.wait(self._poll_seconds):
-            if state.saw_terminal or self._closing.is_set():
+            if state.saw_terminal or state.turn.stopped or self._closing.is_set():
                 return None
             if self._clock() - state.last_progress >= self._idle_limit:
                 return (
@@ -923,7 +951,7 @@ class AgentChannel:
 
     def _finish_turn(self) -> None:
         with self._active_lock:
-            self._active = None
+            self._active = self._current = None
             if self._depth:
                 self._depth -= 1
 

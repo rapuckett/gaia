@@ -440,6 +440,26 @@ def test_the_final_answer_replaces_the_streamed_text(adapter):
     assert any(u["text"] == "the whole answer" for u in web.updated)
 
 
+def test_a_library_file_kept_here_is_named_in_a_message_of_its_own(adapter):
+    a, web, channel = adapter
+    turn = _target_for(adapter)
+    updates = len(web.updated)
+    image = {"kind": "file_rule", "file": "/lib/a_<b>.png", "provider": None}
+    channel.on_event(
+        {"type": "status", "message": "", "images_unread": [image, image]}, turn
+    )
+    assert len(web.updated) == updates, "a report is not a line to show"
+    channel.on_event({"type": "final", "answer": "I couldn't see it."}, turn)
+
+    assert web.updated[-1]["text"] == "I couldn't see it."
+    assert web.posted[-1]["text"] == (
+        "Images GAIA didn't read: `a_&lt;b&gt;.png`. They were added for a different "
+        "model. To have the model you use now read them, open Documents in the GAIA "
+        "app and read them again."
+    )
+    assert web.posted[-1]["thread_ts"] == turn.context.thread_ts
+
+
 def test_a_failed_final_update_posts_a_warning_in_the_original_thread(adapter, caplog):
     """The user sees a failure without the answer or the Slack error being repeated."""
     a, web, channel = adapter

@@ -17,7 +17,12 @@ import time
 from collections import OrderedDict
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from gaia.llm.image_gate import ImageGate, in_gated_run, own_reading_gate
+from gaia.llm.image_gate import (
+    ImageGate,
+    in_gated_run,
+    in_persons_run,
+    own_reading_gate,
+)
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
@@ -126,13 +131,16 @@ def kept_from(told: Any, model: str) -> Optional[List[Dict[str, Any]]]:
 def gate_in_run(host: Any, path: str) -> Optional[ImageGate]:
     """The library's own rule for a picture a tool opens in a run with a gate.
 
-    None outside one: there the person at the PC opens it.
+    None outside one: there the person at the PC opens it. A person writing from
+    a chat app opens one added for no reader in particular the same way.
     """
     library = getattr(host, "library_files", None)
     if not in_gated_run() or not isinstance(library, LibraryFiles):
         return None
     attached = getattr(host, "attached_documents", None) or ()
-    return library.gate_for(path, first_read=path in attached)
+    return library.gate_for(
+        path, first_read=path in attached, named_only=in_persons_run()
+    )
 
 
 class LibraryFiles:
@@ -158,11 +166,14 @@ class LibraryFiles:
         self._unknown: Set[Any] = set()
         self._by_content = _index(named, lambda f: f.get("sha256"))
 
-    def gate_for(self, path: str, first_read: bool = False) -> Optional[ImageGate]:
+    def gate_for(
+        self, path: str, first_read: bool = False, named_only: bool = False
+    ) -> Optional[ImageGate]:
         """The gate for *path*; None when it isn't in the library.
 
         *first_read* is for a file the user attached to the chat: the PC always
-        lists those it has read, so one it left out is new.
+        lists those it has read, so one it left out is new. *named_only* leaves
+        out files added for no reader in particular.
         """
         now = None
         try:
@@ -180,7 +191,7 @@ class LibraryFiles:
             return only_this_pc()
         kept, sha256 = entry["image_reader"], entry.get("sha256")
         if kept is None:
-            return library_gate(None, False)
+            return None if named_only else library_gate(None, False)
         if not (kept and isinstance(kept, str)):
             return only_this_pc()
         if not (isinstance(sha256, str) and _SHA256.fullmatch(sha256)):

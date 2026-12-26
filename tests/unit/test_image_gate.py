@@ -25,6 +25,7 @@ from gaia.llm.image_gate import (
     NOT_PICKED,
     ImageGate,
     JoinableGate,
+    PersonGate,
     UnreadImage,
     current_gate,
     gates_held,
@@ -639,6 +640,25 @@ def test_a_run_that_ends_mid_document_says_images_may_be_missing():
         # Read on in the background: no longer this run's to report.
         image_left_unread()
     assert told == [UnreadImage(MAYBE)]
+
+
+def test_a_persons_message_keeps_only_a_files_own_rule():
+    noted = []
+    gate = PersonGate()
+    gate.tell(noted.append)
+    with run_gate(gate):
+        assert images_withheld_from(CLOUD) is None
+        assert gate.ask(CLOUD, lambda _who: pytest.fail("no question here")) is None
+        with image_gate(own_reading_gate()), reading_document("b.pdf"):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            image_left_unread()
+        with image_gate(ImageGate(allowed_model=OTHER)), reading_document("c.pdf"):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            image_left_unread()
+    assert [(image.kind, image.file) for image in noted] == [
+        (NOT_PICKED, "b.pdf"),
+        (FILE_RULE, "c.pdf"),
+    ]
 
 
 def test_nothing_is_noted_outside_a_gated_run():

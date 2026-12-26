@@ -614,6 +614,65 @@ async def test_document_ingest_success_is_included_in_session_input(
 
 
 @pytest.mark.asyncio
+async def test_a_library_document_kept_on_this_pc_is_named_in_the_reply(
+    monkeypatch, tmp_path
+):
+    from contextlib import contextmanager
+
+    from gaia.llm.image_gate import FILE_RULE, UnreadImage
+
+    adapter = TelegramAdapter(token="fake-token", allowed_users={12345})
+    streamed_reply = AsyncMock()
+    downloaded_file = SimpleNamespace(file_id="d-3", download_to_drive=AsyncMock())
+    document = SimpleNamespace(
+        file_name="report.pdf", get_file=AsyncMock(return_value=downloaded_file)
+    )
+    update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=12345),
+        message=SimpleNamespace(
+            chat_type="private",
+            text="Review this",
+            photo=[],
+            document=document,
+            reply_text=AsyncMock(return_value=streamed_reply),
+        ),
+    )
+    sent_inputs = []
+
+    class StubSession:
+        def send_stream(self, text):
+            sent_inputs.append(text)
+            return iter([SimpleNamespace(text="It has two pages.")])
+
+    @contextmanager
+    def rule(path, left_out):
+        left_out(UnreadImage(FILE_RULE, path, "Fireworks AI"))
+        yield
+
+    monkeypatch.setattr(
+        "gaia.messaging.telegram.tempfile.gettempdir", lambda: str(tmp_path)
+    )
+    monkeypatch.setattr("gaia.messaging.telegram.library_rule", rule)
+    monkeypatch.setattr(
+        "gaia.messaging.telegram.ingest_document_to_rag", lambda path, session: True
+    )
+    monkeypatch.setattr(
+        "gaia.messaging.telegram.get_or_create_session", lambda user_id: StubSession()
+    )
+
+    await adapter._handle_message(update, None)
+
+    assert sent_inputs == [
+        "Review this [file indexed: report.pdf] [some of its images were not read]"
+    ]
+    assert streamed_reply.edit_text.await_args.args[0] == (
+        "It has two pages.\n\nImages GAIA didn't read: report.pdf. They were added for "
+        "a different model. To have the model you use now read them, open Documents in "
+        "the GAIA app and read them again."
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "media_type", ["video", "voice", "audio", "sticker", "animation", "video_note"]
 )

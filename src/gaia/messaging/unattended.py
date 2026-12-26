@@ -1,10 +1,11 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""What a chat app's agent is told of images in a turn nobody can be asked about.
+"""What a chat app's agent is told of images.
 
-An automation delivered to a chat app follows the rule of one run in the GAIA
-app: its images go to a model on this PC or the image model picked in Settings,
-and a library file's only where the file's own rule lets them go too.
+A library file's images go only where the file's own rule lets them, whoever
+starts the turn. An automation delivered to a chat app also follows the rule of
+one run in the GAIA app: nobody can be asked, so its images go to a model on this
+PC or the image model picked in Settings.
 """
 
 from __future__ import annotations
@@ -16,8 +17,24 @@ from gaia.logger import get_logger
 log = get_logger(__name__)
 
 
+def library_field() -> Dict[str, Any]:
+    """Who may read each library file's images, beside a person's question.
+
+    When that can't be found out, no library file's images leave this PC.
+    """
+    from gaia.messaging.bridge import LIBRARY_FILES_KEY
+    from gaia.ui.library_reading import saved_library_files
+
+    try:
+        told = saved_library_files()
+    except Exception:  # noqa: BLE001 - the person's question is still asked
+        log.exception("Could not find who may read the library's images")
+        told = {"complete": False, "files": []}
+    return {LIBRARY_FILES_KEY: told}
+
+
 def query_fields() -> Dict[str, Any]:
-    """The fields beside the question, for an agent that takes them."""
+    """The fields beside the question of a turn GAIA started."""
     from gaia.messaging.bridge import LIBRARY_FILES_KEY, UNATTENDED_KEY
     from gaia.ui.library_reading import saved_library_files
 

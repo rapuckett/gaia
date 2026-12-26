@@ -22,6 +22,7 @@ from gaia.ui.unread_images import (
     not_picked,
     notice_of,
     saved_notice,
+    written_for_chat,
 )
 
 FIREWORKS = "Fireworks AI"
@@ -282,6 +283,39 @@ def test_ten_fake_names_do_not_hide_a_real_one():
     images.tool_returned("analyze_image", refused)
     [item] = images.notice["items"]
     assert (item["files"], item["more"]) == (["real.png"], False)
+
+
+# ── Under the answer to a person's message in a chat app ────────────────────
+
+
+def test_a_person_is_not_told_that_gaia_works_on_its_own():
+    images = UnreadImages(person=True)
+    for kind in (FILE_RULE, NOT_PICKED, MAYBE):
+        images.add(UnreadImage(kind, "/lib/a.png", FIREWORKS))
+    said = images.added_to("NOTHING TO REPORT, you asked?")
+    assert said.startswith("NOTHING TO REPORT, you asked?\n\nImages GAIA didn't read")
+    assert "on its own" not in said
+    assert (
+        "Images GAIA didn't read: a.png. They were added for a different model. To "
+        "have the model you use now read them, open Documents in the GAIA app and "
+        "read them again."
+    ) in said
+    assert (
+        "Images GAIA didn't read: a.png. GAIA sends images of files it already has to "
+        "Fireworks AI only if you choose a model from Fireworks AI in the GAIA app "
+        "under Settings › Models › Reading images."
+    ) in said
+
+
+def test_names_can_be_written_for_a_chat_app():
+    images = _run(UnreadImage(NOT_PICKED, "a_b.png", "My_AI"))
+    said = images.added_to("Done.", lambda name: f"<{name}>")
+    assert "Images GAIA didn't read: <a_b.png>." in said and "<My_AI>" in said
+    assert said.answer == "Done." and "a_b.png" in images.notice["items"][0]["files"]
+
+    plain = images.added_to("Done.")
+    assert written_for_chat(plain, images.notice, lambda n: f"<{n}>") == said
+    assert written_for_chat("Done.", None, str.upper) == "Done."
 
 
 # ── A notice read back from storage ────────────────────────────────────────

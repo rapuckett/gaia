@@ -36,8 +36,9 @@ Requires the `gaia` Python CLI 0.28.2+ on `PATH`, released with GAIA 0.28.2.
   `image_consent.allowed_model`, with no question, and a library file's image only
   where its own rule lets it go too. A `status` event's `images_unread` lists each
   image or document left out, why, and who would have got it. Over stdin,
-  `unattended` and `library_files` go beside `gaia_query`; an agent that takes
-  them says `unattended: true` in its first `status`.
+  `unattended` and `library_files` go beside `gaia_query`, the latter also with a
+  person's message; an agent that takes them says `unattended: true` in its first
+  `status`.
 - **The agent can change its own voice settings.** A new tool,
   `set_voice_setting`, changes the voice, speed, volume, captions, chime or wake
   word when the user asks ("use a different voice", "speak slower"). It

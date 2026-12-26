@@ -181,6 +181,13 @@ pip install "amd-gaia[slack]"
 
 ## Limits
 
+- Images are read without a question in Slack. When you ask about a picture or a scanned
+  page, the model that reads images in GAIA reads it, and that may be a cloud model. Choose
+  it in **Settings › Models › Reading images**.
+- A file in your GAIA library that you added for your PC only, or for another provider,
+  keeps that rule: its images aren't sent to the cloud model, and a message under the
+  answer names the file. To have the model you use now read it, open **Documents** in the
+  GAIA app and read it again.
 - One conversation at a time. The agent processes one turn at a time, so a second message
   waits rather than running in parallel.
 - Direct messages only. Channels and `@mentions` need their own threat model and are not

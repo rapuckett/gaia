@@ -1,12 +1,13 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""What the result of an unattended run says of the images it left out.
+"""What a result says of the images its run left out.
 
 A run nobody is asked about sends images only to a reader on this PC or the
 image model picked in Settings, and a library file's images only to the reader
-it was added for. The gate, or the agent's own program, reports each image left
-out in a field of its own. Nothing here searches a page, a command's output or
-the model's answer for one.
+it was added for. A person's message in a chat app keeps only the library's rule,
+and its reply says so in other words. The gate, or the agent's own program,
+reports each image left out in a field of its own. Nothing here searches a page, a
+command's output or the model's answer for one.
 
 A result carries them twice: as sentences at its end, for whatever shows plain
 text, and as a field (:func:`notice_of`) the apps draw their notice from.
@@ -17,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from gaia.agents.base.person_approval import visible_line
 from gaia.llm.image_gate import (
@@ -39,6 +40,8 @@ _KINDS = (NOT_PICKED, FILE_RULE, UPDATE, MAYBE)
 
 _MAX_NAMED = 10
 _MAX_PROVIDER = 80
+#: A provider name no chat app reads as formatting or a link.
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9 ]+")
 
 #: The tools that open a picture, in either program.
 _IMAGE_TOOLS = frozenset({"analyze_image", "answer_question_about_image"})
@@ -99,6 +102,8 @@ class RunText(str):
     """A run's result as text, with the field the apps draw the notice from."""
 
     unread_images: Optional[Dict[str, Any]] = None
+    #: The result alone, without the sentences about images.
+    answer: Optional[str] = None
 
 
 class RunFailedError(RuntimeError):
@@ -141,10 +146,25 @@ def notice_of(result: Any) -> Optional[Dict[str, Any]]:
     return getattr(result, "unread_images", None)
 
 
-class UnreadImages:
-    """The images one run left out, and why."""
+def written_for_chat(
+    text: str, notice: Optional[Dict[str, Any]], shown: Callable[[str], str]
+) -> str:
+    """A run's *text* with the names in its *notice* written by *shown*."""
+    plain = notice["text"] if notice else ""
+    if not plain or not text.endswith(plain):
+        return text
+    said = " ".join(_sentence(_with_names(item, shown)) for item in notice["items"])
+    return text.removesuffix(plain) + said
 
-    def __init__(self) -> None:
+
+class UnreadImages:
+    """The images one run left out, and why.
+
+    *person* is for the answer to somebody's own message, not a run of GAIA's.
+    """
+
+    def __init__(self, person: bool = False) -> None:
+        self._person = person
         self._groups: Dict[Tuple[str, Optional[str]], List[str]] = {}
         self._gate: Optional[ImageGate] = None
         self._told: Optional[ToldAgent] = None
@@ -223,12 +243,14 @@ class UnreadImages:
     @property
     def notice(self) -> Optional[Dict[str, Any]]:
         """See :func:`notice_of`; None when every image was read."""
+        items = self._items()
+        return {"text": self._in_words(items), "items": items} if items else None
+
+    def _items(self) -> List[Dict[str, Any]]:
         groups = {key: list(names) for key, names in list(self._groups.items())}
         if self._in_doubt():
             groups.setdefault((MAYBE, None), [])
-        if not groups:
-            return None
-        items = [
+        return [
             {
                 "kind": kind,
                 "files": names[:_MAX_NAMED],
@@ -237,7 +259,12 @@ class UnreadImages:
             }
             for (kind, provider), names in groups.items()
         ]
-        return {"text": " ".join(map(_sentence, items)), "items": items}
+
+    def _in_words(
+        self, items: List[Dict[str, Any]], shown: Callable[[str], str] = str
+    ) -> str:
+        say = _sentence_to_a_person if self._person else _sentence
+        return " ".join(say(_with_names(item, shown)) for item in items)
 
     def _in_doubt(self) -> bool:
         """Whether a document is being read whose images may be held back."""
@@ -246,16 +273,23 @@ class UnreadImages:
         told = self._told
         return told is not None and told.withholds and self._tool in _DOCUMENT_TOOLS
 
-    def added_to(self, result: str) -> str:
-        """*result* ending with the notice, which alone replaces a silent one."""
+    def added_to(
+        self, result: str, shown: Optional[Callable[[str], str]] = None
+    ) -> str:
+        """*result* ending with the notice, which alone replaces a silent one.
+
+        *shown* writes a file or provider name so that a chat app shows it as text.
+        """
         from gaia.automations.runner import is_silent
 
         notice = self.notice
         if notice is None:
             return result
-        text = notice["text"]
-        said = RunText(text if is_silent(result) else f"{result.rstrip()}\n\n{text}")
+        text = self._in_words(notice["items"], shown) if shown else notice["text"]
+        silent = not result.strip() if self._person else is_silent(result)
+        said = RunText(text if silent else f"{result.rstrip()}\n\n{text}")
         said.unread_images = notice
+        said.answer = result
         return said
 
     def added_to_error(self, error: Exception) -> Exception:
@@ -282,6 +316,40 @@ def _refused_in_text(data: Dict[str, Any]) -> bool:
     return any(
         isinstance(text, str) and _REFUSED.match(text)
         for text in (data.get("error"), data.get("summary"))
+    )
+
+
+def _with_names(item: Dict[str, Any], shown: Callable[[str], str]) -> Dict[str, Any]:
+    who = item["provider"]
+    if who is not None and not _PLAIN_NAME.fullmatch(who):
+        who = shown(who)
+    return {**item, "files": [shown(name) for name in item["files"]], "provider": who}
+
+
+def _sentence_to_a_person(item: Dict[str, Any]) -> str:
+    """One item in words, under the answer to a message from a chat app."""
+    kind, who = item["kind"], item["provider"]
+    if kind == MAYBE:
+        return (
+            "Some images in documents may not have been read. The images of a file in "
+            "GAIA's library go only to a model it was added for."
+        )
+    names = ", ".join(item["files"]) + (", …" if item["more"] else "")
+    said = f"Images GAIA didn't read: {names}. "
+    if kind != NOT_PICKED:
+        return said + (
+            "They were added for a different model. To have the model you use now "
+            "read them, open Documents in the GAIA app and read them again."
+        )
+    if who is None:
+        return said + (
+            "GAIA sends images of files it already has to a model it can't place "
+            "only if you choose that model in the GAIA app under Settings › Models › "
+            "Reading images."
+        )
+    return said + (
+        f"GAIA sends images of files it already has to {who} only if you choose a "
+        f"model from {who} in the GAIA app under Settings › Models › Reading images."
     )
 
 

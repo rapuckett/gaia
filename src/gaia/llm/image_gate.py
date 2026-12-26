@@ -118,6 +118,7 @@ class ImageGate:
         standing: Callable[[str], bool] = lambda _model: False,
         text_stays: bool = False,
         asks: bool = True,
+        rule: str = FILE_RULE,
     ):
         """*allowed_model*, and any model *agreed* says yes to, are not asked about.
 
@@ -125,8 +126,10 @@ class ImageGate:
         more images may leave this PC. *standing* is a rule that holds without a
         question; it is asked before every image, so its answer is never kept.
         *text_stays* keeps the document's text on this PC too. *asks* is False
-        where nobody is there to answer, whatever the console says.
+        where nobody is there to answer, whatever the console says. *rule* is why
+        an image stays unread where this is a file's own gate.
         """
+        self.rule = rule
         self._asks = asks
         self._standing = standing
         self._text_stays = text_stays
@@ -371,6 +374,22 @@ class JoinableGate(ImageGate):
             self._joined.set()
 
 
+class PersonGate(ImageGate):
+    """The gate over a message a person sent from a chat app.
+
+    It lets every image through. It is there so a library file's own rule holds
+    beside it, and so the reply can name what that rule left out.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(asks=False)
+
+    def withheld_from(
+        self, model: Optional[str], base_url: Optional[str] = None
+    ) -> Optional[str]:
+        return None
+
+
 #: The document whose pages this context is reading, if any.
 _DOCUMENT: contextvars.ContextVar[Optional[_Document]] = contextvars.ContextVar(
     "gaia_image_gate_document", default=None
@@ -418,13 +437,18 @@ def gates_in_force() -> List[ImageGate]:
 def _rules_in_force() -> List[Tuple[str, ImageGate]]:
     run, own = _RUN_GATE.get(), _GATE.get()
     rules = [(NOT_PICKED, run)] if run is not None and run.in_force else []
-    return rules + ([(FILE_RULE, own)] if own is not None else [])
+    return rules + ([(own.rule, own)] if own is not None else [])
 
 
 def in_gated_run() -> bool:
     """Whether a run's gate decides here, beside any file's own."""
     run = _RUN_GATE.get()
     return run is not None and run.in_force
+
+
+def in_persons_run() -> bool:
+    """Whether a person's message from a chat app is being answered here."""
+    return isinstance(_RUN_GATE.get(), PersonGate)
 
 
 def file_gate_open() -> bool:
@@ -472,7 +496,7 @@ def own_reading_gate() -> ImageGate:
     Its images go only to a reader on this PC or the image model the user
     picked in Settings.
     """
-    return ImageGate(standing=picked_in_settings, text_stays=True)
+    return ImageGate(standing=picked_in_settings, text_stays=True, rule=NOT_PICKED)
 
 
 def images_withheld_from(

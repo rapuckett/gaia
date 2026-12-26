@@ -1109,8 +1109,11 @@ the HTTP surface above instead (§6.1).
 
 A `{"gaia_query": "…"}` line may also carry `unattended: true` and
 `library_files`, which mean what they do on `/query`, except that the agent reads
-the image model picked in Settings itself. The first `status` says
-`unattended: true` when the agent takes them.
+the image model picked in Settings itself. `library_files` alone, as with a
+person's message in a chat app, holds back only a library file's images its own
+rule keeps from the reader; the agent asks nothing and names them in
+`images_unread`. The first `status` says `unattended: true` when the agent takes
+them.
 
 It emits the identical canonical event vocabulary, but its input channel accepts
 a JSON line carrying a `gaia_control` key: a back-channel that answers a

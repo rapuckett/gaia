@@ -31,7 +31,7 @@ from typing import Any, Dict, Optional
 
 from gaia.agents.tools.connect_card import AGENT_UI, agent_surface
 from gaia.agents.tools.path_access import image_file_error, read_access_error
-from gaia.llm.image_gate import FILE_RULE, current_gate, image_left_unread
+from gaia.llm.image_gate import current_gate, image_left_unread
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.llm.library_files import gate_in_run
 from gaia.llm.vlm_client import VisionModelMissingError
@@ -232,7 +232,7 @@ class VLMToolsMixin:
         own = gate_in_run(self, str(path))
         kept_from = own and own.withheld_from(reader.vlm_model, reader.base_url)
         if kept_from:
-            image_left_unread(str(path), kept_from, FILE_RULE)
+            image_left_unread(str(path), kept_from, own.rule)
             return {
                 "status": "error",
                 "error": (

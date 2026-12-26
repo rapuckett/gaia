@@ -1,6 +1,9 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""A turn GAIA starts by itself tells its agent that nobody can be asked."""
+"""Every turn tells its agent whose images may go where.
+
+One GAIA starts by itself also says that nobody can be asked.
+"""
 
 import json
 from dataclasses import replace
@@ -12,6 +15,8 @@ from gaia.messaging import unattended
 from gaia.messaging.bridge import (
     LIBRARY_FILES_KEY,
     QUERY_KEY,
+    RULE_NOT_CHECKED,
+    STOPPED_BEFORE_START,
     UNATTENDED_KEY,
     AgentChannel,
     Turn,
@@ -72,12 +77,86 @@ def test_nothing_is_sent_before_the_agent_says_what_it_takes(started):
     assert _wait_for(lambda: proc.stdin.lines)
 
 
-def test_a_persons_message_waits_for_nothing_and_says_nothing_more(started):
+def test_a_persons_message_waits_for_nothing_and_brings_the_librarys_rules(started):
     channel, proc, _seen = started
     channel.submit(Turn(text="hi"))
 
     assert _wait_for(lambda: proc.stdin.lines)
-    assert json.loads(proc.stdin.lines[0]) == {QUERY_KEY: "hi"}
+    assert json.loads(proc.stdin.lines[0]) == {
+        QUERY_KEY: "hi",
+        LIBRARY_FILES_KEY: LIBRARY,
+    }
+
+
+def _broken(*_args):
+    raise RuntimeError("unexpected")
+
+
+def test_a_persons_message_is_asked_when_the_library_cant_be_looked_up(
+    started, monkeypatch
+):
+    channel, proc, _seen = started
+    monkeypatch.setattr("gaia.ui.library_reading.saved_library_files", _broken)
+
+    channel.submit(Turn(text="hi"))
+
+    assert _wait_for(lambda: proc.stdin.lines)
+    told = json.loads(proc.stdin.lines[0])[LIBRARY_FILES_KEY]
+    assert told == {"complete": False, "files": []}
+
+
+@pytest.mark.parametrize("breaks", ["query_fields", "why_not_run"])
+def test_a_rule_that_cant_be_found_ends_that_turn_and_no_other(
+    started, monkeypatch, breaks
+):
+    channel, proc, seen = started
+    monkeypatch.setattr(unattended, breaks, _broken)
+    proc.stdout.emit(_ping(unattended=breaks == "query_fields"))
+
+    channel.submit(Turn(text="look", unattended=True))
+    assert _wait_for(lambda: any(e["type"] == "error" for e in seen))
+    assert seen[-1]["detail"] == RULE_NOT_CHECKED
+    assert proc.stdin.lines == []
+
+    channel.submit(Turn(text="hi"))
+    assert _wait_for(lambda: proc.stdin.lines)
+    assert json.loads(proc.stdin.lines[0])[QUERY_KEY] == "hi"
+
+
+def _questions(proc):
+    return [line for line in map(json.loads, proc.stdin.lines) if QUERY_KEY in line]
+
+
+def test_a_turn_stopped_while_the_agent_starts_is_never_asked(started):
+    channel, proc, seen = started
+    channel.submit(Turn(text="look", unattended=True))
+    assert _wait_for(lambda: channel.busy)
+
+    channel.cancel()
+    proc.stdout.emit(_ping(unattended=True))
+
+    assert _wait_for(lambda: any(e["type"] == "error" for e in seen))
+    assert seen[-1]["detail"] == STOPPED_BEFORE_START
+    assert _wait_for(lambda: not channel.busy)
+    channel.submit(Turn(text="and this?", unattended=True))
+    assert _wait_for(lambda: _questions(proc))
+    assert [q[QUERY_KEY] for q in _questions(proc)] == ["and this?"]
+
+
+def test_a_stop_while_the_rule_is_looked_up_counts_too(started, monkeypatch):
+    channel, proc, seen = started
+
+    def stopped_meanwhile():
+        channel.cancel()
+        return {}
+
+    monkeypatch.setattr(unattended, "library_field", stopped_meanwhile)
+
+    channel.submit(Turn(text="hi"))
+
+    assert _wait_for(lambda: any(e["type"] == "error" for e in seen))
+    assert seen[-1]["detail"] == STOPPED_BEFORE_START
+    assert _questions(proc) == []
 
 
 def test_an_agent_too_old_for_the_rule_ends_the_turn_with_the_reason(

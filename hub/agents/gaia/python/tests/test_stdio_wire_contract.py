@@ -370,7 +370,7 @@ def test_unattended_query_fields_match(monkeypatch):
     drained, _ = _pump(monkeypatch, [json.dumps(line)])
 
     assert {stdio.UNATTENDED_KEY, stdio.LIBRARY_FILES_KEY} <= set(fields)
-    assert drained == [stdio.UnattendedQuery("hi", library), None]
+    assert drained == [stdio.ImageRuleQuery("hi", library, True), None]
 
 
 def test_images_unread_status_matches_the_fixture():
