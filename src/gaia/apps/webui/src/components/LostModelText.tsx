@@ -12,5 +12,5 @@ export function LostModelText({ lost }: { lost: LostModel }) {
     const name = lostModelNameInText(lost);
     const at = text.indexOf(name);
     if (at < 0) return <>{text}</>;
-    return <>{text.slice(0, at)}<span className="whole-name">{name}</span>{text.slice(at + name.length)}</>;
+    return <>{text.slice(0, at)}<bdi dir="ltr" className="whole-name">{name}</bdi>{text.slice(at + name.length)}</>;
 }
