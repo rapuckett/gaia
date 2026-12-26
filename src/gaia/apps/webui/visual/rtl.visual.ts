@@ -23817,3 +23817,47 @@ for (const locale of ['en', 'ar']) {
         await expect.poll(() => sent.length).toBe(1);
     });
 }
+
+// Right to left, the floating sidebar button's corner is where Windows draws its own buttons.
+for (const locale of ['ar', 'en']) {
+    test(`in a small window the sidebar button stays clear of the window controls and the page's header (${locale})`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withWindowsControls, 'dark');
+        const toggle = page.locator('.sidebar-toggle');
+        const check = async (where: string) => {
+            await page.setViewportSize({ width: 480, height: 420 });
+            await expect(toggle).toBeVisible();
+            await page.waitForTimeout(500);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            // Stand-ins for the three window buttons, for the picture only.
+            const drawn = await page.addStyleTag({ content: `body::after { content: "— ▢ ✕"; position: fixed; right: 0; top: 0; width: ${WINDOW_CONTROLS_W}px; height: 40px; display: flex; align-items: center; justify-content: space-evenly; direction: ltr; background: #555; color: #fff; z-index: 999; pointer-events: none; }` });
+            await page.screenshot({ path: shots ? `${shots}/titlebar-${where}-${locale}.png` : info.outputPath(`titlebar-${where}-${locale}.png`) });
+            await drawn.evaluate((el) => (el as Element).remove());
+            const problems = await page.evaluate((w) => {
+                const button = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+                const barHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h'));
+                const found: string[] = [];
+                if (button.right > innerWidth - w && button.top < barHeight) found.push(`under the window controls: ${Math.round(button.left)}-${Math.round(button.right)}`);
+                if (button.left < 0 || button.right > innerWidth) found.push('outside the window');
+                const walker = document.createTreeWalker(document.querySelector('.main-content')!, NodeFilter.SHOW_TEXT);
+                const boxes: Array<[string, DOMRect]> = [...document.querySelectorAll('.main-content button, .main-content input')].map((el) => [el.getAttribute('aria-label') ?? el.textContent ?? '', el.getBoundingClientRect()]);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    if (!node.textContent!.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    for (const box of range.getClientRects()) boxes.push([node.textContent!, box as DOMRect]);
+                }
+                for (const [name, box] of boxes) {
+                    if (box.width && box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top) found.push(`covers ${name.slice(0, 30)}`);
+                }
+                return found;
+            }, WINDOW_CONTROLS_W);
+            expect.soft(problems, where).toEqual([]);
+            await toggle.click({ trial: true });
+            await page.setViewportSize({ width: 1400, height: 900 });
+        };
+        await check('chat');
+        await page.locator('.sb').getByRole('button', { name: /Usage|الاستخدام/ }).first().click();
+        await expect(page.locator('.usage-header')).toBeVisible();
+        await check('usage');
+    });
+}

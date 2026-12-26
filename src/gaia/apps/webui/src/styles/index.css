@@ -1305,6 +1305,19 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 :root[data-titlebar="mac"][dir="rtl"] .task-header {
     padding-left: 84px;
 }
+/* Narrow windows, right to left: the floating sidebar button sits beside the
+   window controls, and the top rows start after the button. */
+:root[data-titlebar="overlay"][dir="rtl"] {
+    --sidebar-toggle-clearance: calc(var(--titlebar-controls-w) + 58px);
+}
+:root[data-titlebar="overlay"][dir="rtl"] .sidebar-toggle {
+    inset-inline-start: calc(var(--titlebar-controls-w) + 10px);
+}
+@media (max-width: 768px) {
+    :root[data-titlebar="overlay"][dir="rtl"] .task-header {
+        padding-right: var(--sidebar-toggle-clearance);
+    }
+}
 /* A docked pane sits under the window's buttons instead, so the chat keeps its whole row. */
 :root[data-titlebar]:is([data-titlebar="overlay"]:not([dir="rtl"]), [data-titlebar="mac"][dir="rtl"])
     .app:has(> :is(.document-pane.is-docked, .browser-pane)) :is(.task-header, .new-chat-actions) {
