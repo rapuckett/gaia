@@ -55,7 +55,7 @@ const flat = (node: Node): string => (typeof node === 'string' ? node : node.chi
 
 /** An element's text with its direction isolates taken out. */
 function textOf(testID: string): string {
-    return flat(screen.getByTestId(testID)).replace(ISOLATES, '');
+    return flat(screen.getByTestId(testID)).replace(ISOLATES, '').replace(/\u00A0›/g, ' ›');
 }
 
 async function show(download: OfflineDownloadState, free = 120_000_000_000, copied: string | null = null) {

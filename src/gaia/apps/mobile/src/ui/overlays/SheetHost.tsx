@@ -22,6 +22,7 @@ import { a11yVisibility } from '../theme/a11y';
 import { useScrollEdges } from '../layout/useScrollEdges';
 import { openWindow } from './covers';
 import { revealOffset, SheetScrollContext, type SheetScrollHandle } from './sheetScroll';
+import { ExactText } from '../text/exactText';
 import { sheetStore, type SheetEntry } from './sheetStore';
 
 export const WIDE_BREAKPOINT = 600;
@@ -296,92 +297,94 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     ) : null;
 
     return (
-        <ParentSheetContext.Provider value={entry.id}>
-        <SheetScrollContext.Provider value={scrollHandle}>
-        <View
-            style={StyleSheet.absoluteFill}
-            pointerEvents={covered ? 'none' : 'auto'}
-            accessibilityViewIsModal={!covered}
-            onAccessibilityEscape={dismiss}
-            testID="sheet-host-overlay"
-            {...a11yVisibility({ accessibilityElementsHidden: covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' })}
-        >
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgModalOverlay }, scrimStyle]}>
-                <RNPressable
-                    style={StyleSheet.absoluteFill}
-                    onPress={dismiss}
-                    accessible={entry.dismissible}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('sp.closeShort')}
-                    testID="sheet-scrim"
-                />
-            </Animated.View>
-            <KeyboardAvoidingView
-                behavior="padding"
-                pointerEvents="box-none"
-                style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: wide ? 'center' : 'stretch' }}
+        <ExactText.Provider value={!!entry.exact}>
+            <ParentSheetContext.Provider value={entry.id}>
+            <SheetScrollContext.Provider value={scrollHandle}>
+            <View
+                style={StyleSheet.absoluteFill}
+                pointerEvents={covered ? 'none' : 'auto'}
+                accessibilityViewIsModal={!covered}
+                onAccessibilityEscape={dismiss}
+                testID="sheet-host-overlay"
+                {...a11yVisibility({ accessibilityElementsHidden: covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' })}
             >
-                <Animated.View
-                    style={[
-                        {
-                            backgroundColor: surface,
-                            maxHeight,
-                            width: '100%',
-                            maxWidth: sheetMaxWidth,
-                            alignSelf: 'center',
-                            ...(wide
-                                ? { width: sheetMaxWidth, maxWidth: '100%', borderRadius: radius.xl }
-                                : { borderTopStartRadius: radius.xl, borderTopEndRadius: radius.xl, paddingBottom: keyboardHeight > 0 ? 0 : insets.bottom }),
-                            boxShadow: shadows.lg,
-                        },
-                        panelStyle,
-                    ]}
-                >
-                    {wide ? header : <GestureDetector gesture={pan}>{header}</GestureDetector>}
-                    <View style={{ flexShrink: 1 }}>
-                        <ScrollView
-                            ref={scrollRef}
-                            testID={entry.scrollTestID ?? 'sheet-scroll'}
-                            // Every frame, and again where a drag or fling ends: Android can drop the last scroll event.
-                            scrollEventThrottle={16}
-                            onScroll={scrolled}
-                            onScrollEndDrag={scrolled}
-                            onMomentumScrollEnd={scrolled}
-                            onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
-                            onContentSizeChange={(_w, content) => {
-                                measure({ content });
-                                if (!entry.scrollToEnd) return;
-                                // The end of the body, not of the buttons that scroll below it.
-                                if (compact) scrollRef.current?.scrollTo({ y: Math.max(0, content - (footerHeight ?? 0) - edges.current.view), animated: true });
-                                else scrollRef.current?.scrollToEnd({ animated: true });
-                            }}
-                            keyboardShouldPersistTaps="handled"
-                            style={{ flexGrow: 0, flexShrink: 1 }}
-                        >
-                            {titleScrolls ? titleRow : null}
-                            <View style={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
-                                <View
-                                    ref={content}
-                                    collapsable={false}
-                                    testID="sheet-content"
-                                    onLayout={(e) => {
-                                        size('content')(e);
-                                        if (!entry.title) onPlaced();
-                                    }}
-                                >
-                                    {entry.children}
-                                </View>
-                            </View>
-                            {compact ? footer : null}
-                        </ScrollView>
-                        <EasedFade show={more.above} side="top" color={surface} testID="sheet-fade-start" />
-                        <EasedFade show={more.below} side="bottom" color={surface} testID="sheet-fade" />
-                    </View>
-                    {compact ? null : footer}
+                <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgModalOverlay }, scrimStyle]}>
+                    <RNPressable
+                        style={StyleSheet.absoluteFill}
+                        onPress={dismiss}
+                        accessible={entry.dismissible}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('sp.closeShort')}
+                        testID="sheet-scrim"
+                    />
                 </Animated.View>
-            </KeyboardAvoidingView>
-        </View>
-        </SheetScrollContext.Provider>
-        </ParentSheetContext.Provider>
+                <KeyboardAvoidingView
+                    behavior="padding"
+                    pointerEvents="box-none"
+                    style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: wide ? 'center' : 'stretch' }}
+                >
+                    <Animated.View
+                        style={[
+                            {
+                                backgroundColor: surface,
+                                maxHeight,
+                                width: '100%',
+                                maxWidth: sheetMaxWidth,
+                                alignSelf: 'center',
+                                ...(wide
+                                    ? { width: sheetMaxWidth, maxWidth: '100%', borderRadius: radius.xl }
+                                    : { borderTopStartRadius: radius.xl, borderTopEndRadius: radius.xl, paddingBottom: keyboardHeight > 0 ? 0 : insets.bottom }),
+                                boxShadow: shadows.lg,
+                            },
+                            panelStyle,
+                        ]}
+                    >
+                        {wide ? header : <GestureDetector gesture={pan}>{header}</GestureDetector>}
+                        <View style={{ flexShrink: 1 }}>
+                            <ScrollView
+                                ref={scrollRef}
+                                testID={entry.scrollTestID ?? 'sheet-scroll'}
+                                // Every frame, and again where a drag or fling ends: Android can drop the last scroll event.
+                                scrollEventThrottle={16}
+                                onScroll={scrolled}
+                                onScrollEndDrag={scrolled}
+                                onMomentumScrollEnd={scrolled}
+                                onLayout={(e) => measure({ view: e.nativeEvent.layout.height })}
+                                onContentSizeChange={(_w, content) => {
+                                    measure({ content });
+                                    if (!entry.scrollToEnd) return;
+                                    // The end of the body, not of the buttons that scroll below it.
+                                    if (compact) scrollRef.current?.scrollTo({ y: Math.max(0, content - (footerHeight ?? 0) - edges.current.view), animated: true });
+                                    else scrollRef.current?.scrollToEnd({ animated: true });
+                                }}
+                                keyboardShouldPersistTaps="handled"
+                                style={{ flexGrow: 0, flexShrink: 1 }}
+                            >
+                                {titleScrolls ? titleRow : null}
+                                <View style={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
+                                    <View
+                                        ref={content}
+                                        collapsable={false}
+                                        testID="sheet-content"
+                                        onLayout={(e) => {
+                                            size('content')(e);
+                                            if (!entry.title) onPlaced();
+                                        }}
+                                    >
+                                        {entry.children}
+                                    </View>
+                                </View>
+                                {compact ? footer : null}
+                            </ScrollView>
+                            <EasedFade show={more.above} side="top" color={surface} testID="sheet-fade-start" />
+                            <EasedFade show={more.below} side="bottom" color={surface} testID="sheet-fade" />
+                        </View>
+                        {compact ? null : footer}
+                    </Animated.View>
+                </KeyboardAvoidingView>
+            </View>
+            </SheetScrollContext.Provider>
+            </ParentSheetContext.Provider>
+        </ExactText.Provider>
     );
 }

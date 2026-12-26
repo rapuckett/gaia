@@ -158,12 +158,34 @@ function missingMessage(locale: Locale, key: string): string {
     return key ?? '';
 }
 
+/** A rewrite of a message for drawing, applied to the catalog's own words only, never to a value put into them. */
+export type Rewrite = (template: string) => string;
+
+let rewrite: Rewrite | null = null;
+let onLine: ((line: string, code: string, again: (rewrite: Rewrite) => string) => void) | null = null;
+
+/** Hears every message as it is written, and can have it written `again` with its catalog words rewritten; the web never listens. */
+export function setLineListener(listener: typeof onLine): void {
+    onLine = listener;
+}
+
+function heard(code: string, write: () => string): string {
+    const line = write();
+    onLine?.(line, code, (next) => {
+        const was = rewrite;
+        rewrite = next;
+        try { return write(); } finally { rewrite = was; }
+    });
+    return line;
+}
+
 function messageText(locale: Locale, key: MessageKey): string {
     const own = locale.messages as Readonly<Record<string, string | undefined>>;
     const variant = variantPrefix === null ? undefined : own[variantPrefix + key];
     // A key a locale hasn't translated yet reads in English, for that key only.
     const text = variant ?? own[key] ?? en.messages[key] ?? missingMessage(locale, key);
-    return softHyphens || drawing ? text : text.replace(/\u00AD/g, '');
+    const shown = softHyphens || drawing ? text : text.replace(/\u00AD/g, '');
+    return rewrite ? rewrite(shown) : shown;
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
@@ -214,13 +236,15 @@ export function translateDraw(code: string, key: MessageKey, params?: Params): s
  * time or date in the English half can be English too.
  */
 export function compose(code: string, build: (say: Say, code: string) => string): string {
-    const locale = getLocale(code);
-    const rtl = locale.meta.dir === 'rtl';
-    const own = build((key, params) => fill(locale, key, params, rtl), code);
-    if (!locale.meta.showEnglishInBrackets || locale === en) return own;
-    const english = build((key, params) => fill(en, key, params, rtl), en.meta.code);
-    if (own === english) return own;
-    return `${isolate(own, locale.meta.dir)}${BRACKET_JOIN}${isolate(`(${english})`, 'ltr')}`;
+    return heard(code, () => {
+        const locale = getLocale(code);
+        const rtl = locale.meta.dir === 'rtl';
+        const own = build((key, params) => fill(locale, key, params, rtl), code);
+        if (!locale.meta.showEnglishInBrackets || locale === en) return own;
+        const english = build((key, params) => fill(en, key, params, rtl), en.meta.code);
+        if (own === english) return own;
+        return `${isolate(own, locale.meta.dir)}${BRACKET_JOIN}${isolate(`(${english})`, 'ltr')}`;
+    });
 }
 
 /**
@@ -229,7 +253,7 @@ export function compose(code: string, build: (say: Say, code: string) => string)
  */
 export function translateBare(code: string, key: MessageKey, params?: Params): string {
     const locale = getLocale(code);
-    return fill(locale, key, params, locale.meta.dir === 'rtl');
+    return heard(code, () => fill(locale, key, params, locale.meta.dir === 'rtl'));
 }
 
 const BRACKET_JOIN = ' ';
