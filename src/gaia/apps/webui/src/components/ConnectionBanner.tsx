@@ -7,6 +7,8 @@ import { useChatStore } from '../stores/chatStore';
 import { useBackendStore } from '../stores/backendStore';
 import type { BackendLifecycle } from '../types/agent';
 import { useT } from '../i18n/useT';
+import { markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import { isMessageKey } from '../i18n/registry';
 import { namesSetupCommand, needsLocalSetup, SetUpLocalButton, startHintText } from './settings/ErrorNotice';
 import { MIN_CONTEXT_SIZE, DEFAULT_MODEL_NAME, GB_UNIT } from '../utils/constants';
@@ -303,7 +305,7 @@ function useConnectionBanner({ onRetry, backendSlow = false, backendError = null
                         <AlertTriangle size={16} />
                     </div>
                     <div className="connection-banner__text" dir="auto">
-                        {t('banner.pickLoad.failed', { model: name })}{' '}
+                        <IdRuns text={t('banner.pickLoad.failed', { model: markLtr(name) })} />{' '}
                         <span className="connection-banner__hint" dir="auto">
                             {pickLoad.error.key ? t(pickLoad.error.key, { reason: pickLoad.error.reason }) : pickLoad.error.reason}
                         </span>
@@ -325,7 +327,7 @@ function useConnectionBanner({ onRetry, backendSlow = false, backendError = null
                     <Loader2 size={16} className="connection-banner__spinner" />
                 </div>
                 <div className="connection-banner__text" dir="auto">
-                    {t('banner.pickLoad.loading', { model: name })}{' '}
+                    <IdRuns text={t('banner.pickLoad.loading', { model: markLtr(name) })} />{' '}
                     <bdi dir="ltr">{t('banner.pickLoad.seconds', { s: pickLoad.seconds })}</bdi>{' '}
                     <span className="connection-banner__hint">{t('banner.pickLoad.canType')}</span>
                 </div>

@@ -12,7 +12,7 @@ import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Disclosure, IconButton, Notice, PathText, Pressable, Row, Stack, Text } from '@/ui';
+import { FileName, Button, contentDir, Disclosure, IconButton, Notice, PathText, Pressable, Row, Stack, Text } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleHelp, Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
@@ -232,9 +232,16 @@ function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onC
         >
             <Stack accessible accessibilityLabel={`${name}. ${source} · ${entry.path}`}>
                 <Row gap="sm" stack>
-                    <Text role="label" weight="medium" numberOfLines={1}>
-                        {isolate(name, 'ltr')}
-                    </Text>
+                    {entry.kind === 'folder' ? (
+                        // A folder's name isn't a file name: it reads by its first letter, and large text shows all of it.
+                        <Text role="label" weight="medium" numberOfLines={1}>
+                            {isolate(name, contentDir(name, 'ltr'))}
+                        </Text>
+                    ) : (
+                        <FileName role="label" weight="medium">
+                            {name}
+                        </FileName>
+                    )}
                     <Stack flex={1}>
                         {largeText && entry.kind === 'folder' ? (
                             <PathText role="caption" tone="muted">{detail}</PathText>

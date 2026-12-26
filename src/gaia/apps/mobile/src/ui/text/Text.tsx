@@ -42,6 +42,8 @@ export interface TextProps {
     /** Where this text stops growing with the person's text size, for a label that is not a title (a navigation row). */
     maxScale?: number;
     selectable?: boolean;
+    /** Drawn character for character: no break points and no gloss handling (a file name, see FileName). */
+    verbatim?: boolean;
     /** The string holds a file path: it wraps between folders, and is spoken exactly. Does nothing on selectable text, whose characters a person can copy, or on a nested span. */
     path?: boolean;
     /** Where a one-line text is cut; `middle` keeps both ends of a path. */
@@ -199,6 +201,7 @@ export function Text({
     compact,
     maxScale,
     selectable,
+    verbatim,
     path,
     ellipsize,
     strike,
@@ -228,10 +231,10 @@ export function Text({
     const largeText = fontScale >= LARGE_TEXT_SCALE;
     const shownPath = path && !selectable && !nested && typeof given === 'string' ? breakPath(given) : given;
     // Nested runs have their own label-less span, so their break points need no spoken form.
-    const reflow = largeText && !selectable && !mono && !code && typeof shownPath === 'string' ? shownPath : null;
+    const reflow = largeText && !verbatim && !selectable && !mono && !code && typeof shownPath === 'string' ? shownPath : null;
     const emails = reflow === null ? shownPath : breakEmails(reflow);
     // Text that must be exact is drawn as it is: what can be copied or is code, a path, and all of an approval card.
-    const exact = useContext(ExactText);
+    const exact = useContext(ExactText) || verbatim;
     const ours = !exact && !nested && !selectable && !mono && !code && !path && !unjoined;
     const forms = ours && typeof emails === 'string' ? drawnForms(emails) : undefined;
     const form = forms && (largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : forms.glued);
@@ -246,7 +249,7 @@ export function Text({
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
     const capped = !compact && largeText && numberOfLines !== undefined && numberOfLines <= 3 ? largeLines : numberOfLines;
     // A cap sized for English would cut the gloss off a translated line, at the wrong end in RTL.
-    const glossy = hasGloss(children);
+    const glossy = !verbatim && hasGloss(children);
     const lines = capped !== undefined && !compact && glossy ? capped * 2 : capped;
     // Native: a no-break gloss wider than a line is broken anywhere; once seen cut, it moves to a block or wraps between words.
     // Remembered without its numbers, so a countdown keeps its layout as it ticks.
@@ -357,7 +360,7 @@ export function Text({
         namesKept = held.includes('\u2011') || held.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
         shown = held;
     }
-    const body = withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
+    const body = verbatim ? shown : withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {

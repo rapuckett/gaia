@@ -8,6 +8,8 @@ import * as providersApi from '../../services/providersApi';
 import { forgetProviders } from '../../services/modelReads';
 import { shortModelName, useModelStore } from '../../stores/modelStore';
 import { useT } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { isKeyRefusal, requestErrorText } from '../../utils/requestErrors';
 import { isolate, type MessageKey } from '../../i18n/registry';
 import type { Translate } from '../../i18n/translator';
@@ -330,7 +332,7 @@ export function ProviderConnect({
     const done = shown && (
         <>
             <p className="setup-ok setup-key-accepted" role="status">
-                <Check size={14} aria-hidden="true" /> {t('setup.key.connected', { provider: shown.name, model: shortModelName(shown.model) })}
+                <Check size={14} aria-hidden="true" /> <IdRuns text={t('setup.key.connected', { provider: shown.name, model: markLtr(shortModelName(shown.model)) })} />
             </p>
             {shown.models.length > 1 && (
                 <>

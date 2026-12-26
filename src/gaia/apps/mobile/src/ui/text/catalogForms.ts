@@ -5,7 +5,7 @@
 import { setLineListener } from '@webui/i18n/registry';
 
 import { markName } from './fitBreaks';
-import { englishBreaks, germanBreaks } from './wordBreaks';
+import { englishBreaks, germanBreaks, portugueseBreaks, spanishBreaks } from './wordBreaks';
 
 /** `glued` keeps each › with the step before it; `broken` also lets a long word break. Both mark names, for `fitBreaks`. */
 export interface DrawnForms {
@@ -14,13 +14,14 @@ export interface DrawnForms {
 }
 
 const LIMIT = 4000;
+const LISTS: Record<string, (text: string) => string> = { de: germanBreaks, 'es-419': spanishBreaks, 'pt-BR': portugueseBreaks };
 const forms = new Map<string, DrawnForms>();
 const glue = (text: string) => text.replace(/ ›/g, '\u00A0›');
 
 setLineListener((line, code, again, named) => {
     if (!named && !line.includes('›') && !/\p{L}{6}/u.test(line)) return;
-    // Every language but German gets the English list, for the English it shows.
-    const breaks = code === 'de' ? germanBreaks : englishBreaks;
+    // A language without a list of its own gets the English one, for the English it shows.
+    const breaks = LISTS[code] ?? englishBreaks;
     const glued = again(glue, markName);
     const broken = again((template) => breaks(glue(template)), markName);
     keep(line, { glued, broken });

@@ -176,6 +176,7 @@ function OpenPreview({ target, onClose }: { target: PreviewTarget; onClose: () =
             open
             onClose={onClose}
             title={isolate(name, 'ltr')}
+            fileTitle
             footer={cached ? <Button label={t('cards.share')} onPress={share} full /> : undefined}
         >
             <Stack gap="md">
