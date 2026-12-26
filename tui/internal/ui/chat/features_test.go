@@ -212,8 +212,8 @@ func TestFeaturesOnTheNativeAgentIncludesMedia(t *testing.T) {
 	m := nativeChat(t).WithAgentPrograms()
 	m.setupChecking = false
 	_, out, _ := runFeatures(t, m, "/features")
-	// Email and calendar is the Python agent's alone; pictures and sound run on gaiacpp.
-	for part, native := range map[string]bool{"pictures": true, "media": true, "email": false} {
+	// Pictures, sound and email all run on gaiacpp.
+	for part, native := range map[string]bool{"pictures": true, "media": true, "email": true} {
 		what := featureLineAfter(out, "("+part+")")
 		if what == "" || strings.Contains(what, "Not used by the Fast and light agent") == native {
 			t.Errorf("%s on the native agent: got %q in:\n%s", part, what, out)
@@ -480,7 +480,7 @@ func TestFeaturesRespectsAChoiceAndSaysWhatIsNotReliable(t *testing.T) {
 		t.Errorf("no warning:\n%s", out)
 	}
 	_, out, _ = runFeatures(t, nativeChat(t), "/features full")
-	if !strings.Contains(out, "Features set to Full. Not reliable on Gemma 4 E4B: picture creation, helper agents.") {
+	if !strings.Contains(out, "Features set to Full. Not reliable on Gemma 4 E4B: picture creation, email and calendar, helper agents.") {
 		t.Errorf("no warning for the size:\n%s", out)
 	}
 }
@@ -493,11 +493,11 @@ func TestAModelSwitchSaysWhatItChangedInTheFeatures(t *testing.T) {
 		restart             bool
 	}{
 		{"64", "Qwen4-35B-A3B-GGUF", "Gemma-4-E4B-it-GGUF",
-			"Features: Balanced because the chat model is Gemma 4 E4B; now off: picture creation, helper agents. See /features.", false},
+			"Features: Balanced because the chat model is Gemma 4 E4B; now off: picture creation, email and calendar, helper agents. See /features.", false},
 		{"64", "Gemma-4-E4B-it-GGUF", "Qwen4-35B-A3B-GGUF",
-			"Features: Full for this PC (64 GB of memory); now on: picture creation, helper agents. See /features.", false},
+			"Features: Full for this PC (64 GB of memory); now on: picture creation, email and calendar, helper agents. See /features.", false},
 		{"16", "Gemma-4-E4B-it-GGUF", "fireworks.glm-5",
-			"Features: Full because the chat model runs in the cloud; now on: memory, document search, image reading, skills, picture creation, sound creation, helper agents, full-size model server. See /features.", true},
+			"Features: Full because the chat model runs in the cloud; now on: memory, document search, image reading, skills, picture creation, sound creation, email and calendar, helper agents, full-size model server. See /features.", true},
 		{"64", "Gemma-4-E4B-it-GGUF", "Qwen3.5-4B-GGUF", "", false},
 	} {
 		path := featuresConfig(t, fmt.Sprintf(`{"last_model":%q}`, c.from))

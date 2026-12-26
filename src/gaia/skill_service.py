@@ -184,6 +184,28 @@ class _SkillHost(EmailToolsMixin, BrowserUseToolsMixin):
         ) or self.browser_call_needs_confirmation(name, args)
 
 
+def _refuse_parts_off(params, tool):
+    """Refuse *tool* when a part the user turned off owns it (the email part's skills)."""
+    from fnmatch import fnmatchcase
+
+    from gaia.harness_modes import PARTS, gaiapy_part_patterns
+
+    parts_off = params.get("parts_off", [])
+    if not isinstance(parts_off, list) or not all(
+        isinstance(part, str) and part in PARTS for part in parts_off
+    ):
+        raise ValueError(
+            f"parts_off must list harness parts ({', '.join(PARTS)}), got {parts_off!r}"
+        )
+    for part in parts_off:
+        if any(fnmatchcase(tool, pattern) for pattern in gaiapy_part_patterns(part)):
+            raise PermissionError(
+                f"{tool} did not run: {part.replace('_', ' ')} is turned off. The user "
+                "turns it on in Settings > Abilities > Features in the app, or with "
+                f"/features on {part} in the terminal app."
+            )
+
+
 class _SkillCall:
     """One call: checked first, then run once the native app has its approval."""
 
@@ -206,6 +228,7 @@ class _SkillCall:
             or any(c in self._name for c in "/\\:")
         ):
             raise ValueError("Invalid skill name")
+        _refuse_parts_off(params, f"{self._name}/{self._tool}")
         self._scratch = tempfile.TemporaryDirectory(prefix="gaia-skill-call-")
         self._skill = None
         self._host = None

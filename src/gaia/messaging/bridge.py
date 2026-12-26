@@ -151,29 +151,29 @@ def stage_line(args: Any) -> Optional[str]:
 
 
 #: Tells the agent which front-end it serves; without it the agent answers as
-#: the terminal app. Contract with ``gaiapy.stdio.SURFACE_ENV``.
+#: the terminal app. Contract with gaiacpp's ``--stdio`` (``stdio_server.cpp``).
 SURFACE_ENV = "GAIA_AGENT_SURFACE"
 
 #: A chat app on the user's phone: neither the desktop app nor the terminal app.
 MESSAGING_SURFACE = "messaging"
 
 #: Discriminator marking a stdin line as control rather than a query.
-#: Contract with ``gaiapy.stdio.CONTROL_KEY``.
+#: Contract with gaiacpp's ``--stdio`` (``kControlKey`` in ``stdio_server.cpp``).
 CONTROL_KEY = "gaia_control"
 
 #: Wrapper for a query whose text contains newlines — stdin is read a line at a
 #: time, so an unwrapped multi-line question becomes several unrelated turns.
-#: Contract with ``gaiapy.stdio.QUERY_KEY``.
+#: Contract with gaiacpp's ``--stdio`` (``kQueryKey`` in ``stdio_server.cpp``).
 QUERY_KEY = "gaia_query"
 
 #: Control verb answering the confirmation currently pending.
 CONTROL_TOOL_DECISION = "tool_decision"
 
 #: Control verb stopping the running turn while keeping the agent, its history
-#: and its grants. Contract with ``gaiapy.stdio.CONTROL_CANCEL``.
+#: and its grants. Contract with gaiacpp's ``--stdio`` (``stdio_server.cpp``).
 CONTROL_CANCEL = "cancel"
-#: Starts a fresh conversation. Contract with
-#: ``gaiapy.stdio.CONTROL_CLEAR_HISTORY``.
+#: Starts a fresh conversation. Contract with gaiacpp's ``--stdio``
+#: (``stdio_server.cpp``).
 CONTROL_CLEAR_HISTORY = "clear_history"
 
 DECISION_ALLOW = "allow"

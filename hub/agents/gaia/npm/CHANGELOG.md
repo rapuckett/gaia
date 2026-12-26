@@ -30,6 +30,14 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   confirmed under its own name (`action: "send-email/send_now"`) with the text or
   details it prepared, and one that only reads isn't confirmed at all. A skill the
   user installed is still confirmed as `run_skill_tool`.
+- **An approval too long to show can only be denied, on HTTP too.** The native
+  sidecar now sets `args_truncated` on a `needs_confirmation` whose call is too
+  long to show in full, offers no standing answer for it, and refuses an
+  `allow` or `always`, as `--stdio` already did. A connector's card names the
+  connector in `mcp_server_label` on both.
+- **Email and calendar can be turned off in the native engine.** `--no-email`
+  leaves out the mail tools and refuses the email and calendar skills' tools.
+  GAIA passes it when Email and calendar is off in Features.
 - **`gaia fetch` installs the native agent for terminal sessions.** Its JSON
   reports `gaiacpp`, with `kept` when an installed binary was left in place.
   Use `gaia fetch --component sidecar` to fetch the Python wrapper separately.

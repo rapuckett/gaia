@@ -417,9 +417,11 @@ Display `action`, `summary`, `args`, `risk` and any `prompt_context`.
 A batch of writes can use `action: "write_files"` with `args.folder` and
 `args.files`. For reads, `allow_path_access` can describe several paths.
 Show the complete scope before asking for a choice. A connector's call
-also carries `mcp_server` and `mcp_tool`; show them, so the user sees
-which service acts. An event with `args_truncated: true` had a value cut:
-offer only a deny, and never approve that call by policy.
+also carries `mcp_server`, `mcp_server_label` (the connector's name, such as
+"GitHub") and `mcp_tool`; show them, so the user sees which service acts. An
+event with `args_truncated: true` is too long to show in full: offer only a
+deny, and never approve that call by policy. The agent refuses an `allow` or
+`always` for it and runs nothing.
 
 Send the event's `confirm_id` with `decision` to `/tool_decision` on the
 matching run. Choices include `allow`, `deny`, `always`, `always_changes`

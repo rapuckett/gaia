@@ -811,6 +811,13 @@ TEST_F(MCPRegistryTest, ACatalogConnectorIsOffUntilActivated) {
                                   json{{"mcp-memory", {{kFlagshipAgentId, true}}}}));
 }
 
+TEST_F(MCPRegistryTest, ACatalogConnectorHasItsDisplayNameAndAHandAddedOneHasNone) {
+    EXPECT_EQ(connectorCatalogName("mcp-github"), std::optional<std::string>("GitHub"));
+    EXPECT_EQ(connectorCatalogName("microsoft_work"), std::optional<std::string>("Microsoft Work or School"));
+    EXPECT_EQ(connectorCatalogName("tide_tables"), std::nullopt);
+    for (const auto& id : connectorCatalogIds()) EXPECT_TRUE(connectorCatalogName(id)) << id;
+}
+
 TEST_F(MCPRegistryTest, AnExplicitLedgerEntryWinsEitherWay) {
     const json ledger = {{"acme_orders", {{kFlagshipAgentId, false}}},
                          {"mcp-git", {{kFlagshipAgentId, true}, {"installed:other", false}}},

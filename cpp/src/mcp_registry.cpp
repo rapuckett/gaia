@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -434,23 +435,43 @@ std::vector<std::string> MCPRegistry::listServers() const {
 // Per-agent activations (src/gaia/connectors/activations.py)
 // ---------------------------------------------------------------------------
 
-const std::vector<std::string>& connectorCatalogIds() {
-    // tests/unit/test_cpp_connector_catalog_mirror.py keeps this list equal to REGISTRY.
-    static const std::vector<std::string> kCatalogIds = {
-        "google",
-        "mcp-brave-search",
-        "mcp-cloudish",
-        "mcp-discord",
-        "mcp-git",
-        "mcp-github",
-        "mcp-memory",
-        "mcp-notion",
-        "mcp-slack",
-        "mcp-tavily",
-        "microsoft",
-        "microsoft_work",
+namespace {
+
+// tests/unit/test_cpp_connector_catalog_mirror.py keeps this table equal to REGISTRY.
+const std::vector<std::pair<std::string, std::string>>& catalogEntries() {
+    static const std::vector<std::pair<std::string, std::string>> kCatalog = {
+        {"google", "Google"},
+        {"mcp-brave-search", "Brave Search"},
+        {"mcp-cloudish", "Cloudish"},
+        {"mcp-discord", "Discord"},
+        {"mcp-git", "Git"},
+        {"mcp-github", "GitHub"},
+        {"mcp-memory", "Memory"},
+        {"mcp-notion", "Notion"},
+        {"mcp-slack", "Slack"},
+        {"mcp-tavily", "Tavily"},
+        {"microsoft", "Microsoft Personal"},
+        {"microsoft_work", "Microsoft Work or School"},
     };
+    return kCatalog;
+}
+
+} // anonymous namespace
+
+const std::vector<std::string>& connectorCatalogIds() {
+    static const std::vector<std::string> kCatalogIds = [] {
+        std::vector<std::string> ids;
+        for (const auto& entry : catalogEntries()) ids.push_back(entry.first);
+        return ids;
+    }();
     return kCatalogIds;
+}
+
+std::optional<std::string> connectorCatalogName(const std::string& serverId) {
+    for (const auto& [id, name] : catalogEntries()) {
+        if (id == serverId) return name;
+    }
+    return std::nullopt;
 }
 
 std::string mcpActivationsPath() {

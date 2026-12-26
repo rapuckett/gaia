@@ -7343,6 +7343,7 @@ TEST(GaiaAgentTest, APrivateReadThroughCallToolStillTripsTheEgressGate) {
     bench::MockLlmServer mock;
     GaiaAgent::Options o = optionsFor(w);
     o.webTools = true;
+    o.allFeatures = true;  // Gemma isn't offered email; this checks the egress gate
     AgentConfig c = cfgFor(mock);
     c.nativeToolCalls = NativeToolCalls::Always;
     GaiaAgent agent(c, o);
@@ -7403,6 +7404,7 @@ BatchRun runBatchAfterMail(const json& steps, bool fullAccess, const std::string
     bench::MockLlmServer mock;
     GaiaAgent::Options o = optionsFor(w);
     o.fullAccess = fullAccess;
+    o.allFeatures = true;  // Gemma isn't offered email; this checks the egress gate
     AgentConfig c = cfgFor(mock);
     c.nativeToolCalls = NativeToolCalls::Always;
     GaiaAgent agent(c, o);
@@ -7644,6 +7646,8 @@ Offered offeredTo(GaiaAgent& agent, bench::MockLlmServer& mock, const std::strin
 TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALargerOne) {
     Workdir w;
     bench::MockLlmServer mock;
+    testsupport::EnvGuard mail("GAIA_MAIL_PYTHON");
+    mail.set((w.path / "unused-interpreter").u8string());
     mock.pushResponses(answer("Hi."), 4);
     AgentConfig c = cfgFor(mock);
     c.nativeToolCalls = NativeToolCalls::Always;
@@ -7651,9 +7655,11 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     const Offered onGemma = offeredTo(agent, mock, "draw a picture of a cat");
     EXPECT_FALSE(has(onGemma.tools, "generate_image"));
     EXPECT_NE(onGemma.prompt.find("no helper agents on this model"), std::string::npos);
+    ASSERT_TRUE(agent.toolRegistry().hasTool("search_email"));
+    EXPECT_FALSE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_FALSE(has(onGemma.tools, "delegate_task"));
-    EXPECT_NE(onGemma.prompt.find("Gemma-4-E4B-it-GGUF, isn't offered creating pictures: that needs a "
-                                "larger model"),
+    EXPECT_NE(onGemma.prompt.find("Gemma-4-E4B-it-GGUF, isn't offered creating pictures or email and calendar: "
+                                "that needs a larger model"),
               std::string::npos)
         << onGemma.prompt;
     EXPECT_EQ(onGemma.prompt.find("## Image generation"), std::string::npos);
@@ -7663,6 +7669,7 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     const Offered large = offeredTo(agent, mock, "draw a picture of a cat");
     // Held back from the sent list since the first turn, and callable.
     EXPECT_TRUE(agent.toolRegistry().isEnabled("generate_image"));
+    EXPECT_TRUE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_TRUE(has(large.tools, "delegate_task"));
     EXPECT_EQ(large.prompt.find("isn't offered"), std::string::npos);
 
@@ -9975,6 +9982,25 @@ TEST(GaiaAgentTest, AScheduledRunReadsMailAndAnOfflineOneSaysWhy) {
               std::string::npos);
     options.internetOff->store(true);
     EXPECT_NE(tools.executeTool("list_inbox", json::object()).dump().find("needs the internet"), std::string::npos);
+}
+
+TEST(GaiaAgentTest, EmailOffRegistersNoMailToolAndThePromptSaysHowToTurnItOn) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    testsupport::EnvGuard mail("GAIA_MAIL_PYTHON");
+    mail.set((w.path / "unused-interpreter").u8string());
+    auto options = optionsFor(w);
+    options.mail = false;
+    AgentConfig c = cfgFor(mock);
+    c.modelId = "Qwen4-35B-A3B-GGUF";  // Gemma isn't offered email, which is a different reason
+    GaiaAgent agent(c, options);
+    for (const char* tool : {"list_connected_mailboxes", "check_mailbox_access", "list_inbox", "list_mail_folders",
+                             "search_email", "read_email", "get_thread", "list_waiting_on_you"}) {
+        EXPECT_FALSE(agent.toolRegistry().hasTool(tool)) << tool;
+    }
+    const std::string prompt = agent.systemPrompt();
+    EXPECT_NE(prompt.find("Email and calendar are turned off"), std::string::npos);
+    EXPECT_NE(prompt.find("/features on email"), std::string::npos);
 }
 
 TEST(GaiaAgentTest, ASkillToolsCardIsItsOwn) {

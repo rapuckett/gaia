@@ -1070,6 +1070,7 @@ private:
         o.scratchpad = !opts_.noScratchpad;
         o.audioGeneration = !opts_.noMedia && !opts_.noAudioGeneration;
         o.imageTools = !opts_.noMedia && !opts_.noImageGeneration && !opts_.noPictures;
+        o.mail = !opts_.noEmail;
         o.enable3dTools = o.imageTools && opts_.enable3dTools;
         o.enableImageEditing = o.imageTools && opts_.enableImageEditing;
         if (o.imageTools) o.imageModel = opts_.imageModel;
@@ -1470,7 +1471,10 @@ private:
                 url.empty() ? "Wait for sign-in in GAIA Browser" : "Open " + url + " in GAIA Browser for sign-in";
         }
         const bool fileChange = tool == "file_write" || tool == "file_edit" || tool == kWriteFilesPrompt;
-        const auto fileText = fileChange ? fileApprovalText(tool, args) : std::pair<std::string, std::string>{};
+        // Too long to show even in full: the card can only be denied, as on stdio.
+        bool cut = false;
+        const auto fileText = fileChange ? fileApprovalText(tool, args, &cut) : std::pair<std::string, std::string>{};
+        const std::string fullText = fileChange ? "" : approvalFullSummary(tool, args, &cut);
         const std::string summary = !question.empty()         ? question
                                     : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
                                     : fileChange              ? fileText.first
@@ -1490,9 +1494,8 @@ private:
                    {"confirm_id", confirmId},
                    {"args", shownCall.args}};
         if (!fileText.second.empty()) ev["full_summary"] = fileText.second;
-        if (tool == "run_skill_tool") {
-            if (const std::string full = approvalFullSummary(tool, args); !full.empty()) ev["full_summary"] = full;
-        }
+        if (tool == "run_skill_tool" && !fullText.empty()) ev["full_summary"] = fullText;
+        if (cut) ev["args_truncated"] = true;
         if (personal) ev["needs_person"] = true;
         if (!pathAccess) {
             ev["risk"] = toolRisk(tool);
@@ -1500,14 +1503,14 @@ private:
         }
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
         if (info) ev.update(connectorCardFields(*info));
-        if (!key.empty()) {
+        if (!key.empty() && !cut) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
             const bool ofFiles = pathAccess || card.outside;
             ev["always_scope"] = folder.empty() && !ofFiles && !isDesktopTool(tool) ? key : grantLabel(key);
             ev["always_label"] = folder.empty() ? grantLabel(key) : "changing files in " + folder;
         }
-        if (!card.changes.empty()) ev["changes_scope"] = grantLabel(card.changes);
+        if (!card.changes.empty() && !cut) ev["changes_scope"] = grantLabel(card.changes);
         // Where the command runs: the shell's folder, which a `cd` or an allowed folder may have moved.
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
@@ -1579,6 +1582,12 @@ private:
         }
         // A yes the turn did not live to use runs nothing and keeps no grant.
         if (approves(d) && turnOver()) return ToolConfirmResult::UNATTENDED;
+        if (cut && approves(d)) {
+            run->push({{"type", "status"},
+                       {"message", "Refused to allow " + shownTool +
+                                       ": part of this request is too long to show, so it can't be allowed."}});
+            return ToolConfirmResult::DENY;
+        }
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
         if (d == "always_changes" && !card.changes.empty()) {
             s.agent->coverChanges();
@@ -2082,6 +2091,7 @@ private:
                 {"documents", !opts_.noDocuments},
                 {"vision", !opts_.noVision},
                 {"pictures", !opts_.noPictures},
+                {"email", !opts_.noEmail},
                 {"all_features", opts_.allFeatures},
                 {"media", !opts_.noMedia},
                 {"file_tools", !opts_.noFileTools},

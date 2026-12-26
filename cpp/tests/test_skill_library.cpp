@@ -412,6 +412,17 @@ TEST(SkillUnavailableReasonTest, PromptNamesWhatThisModelIsNotOffered) {
     const std::string helpersOnly = unavailableFeaturesPrompt("m", {"helpers"}, all);
     EXPECT_NE(helpersOnly.find("no helper agents"), std::string::npos) << helpersOnly;
     EXPECT_EQ(helpersOnly.find("say so in a sentence and stop"), std::string::npos) << "helpers are no reason to stop";
+    const std::string mail = unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all, false, false, true);
+    EXPECT_NE(mail.find("Email and calendar are turned off: the user turns them on in Settings > Abilities"),
+              std::string::npos)
+        << mail;
+    EXPECT_NE(mail.find("/features on email"), std::string::npos) << mail;
+    EXPECT_EQ(unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all).find("Email"), std::string::npos);
+    const auto noMail = [](const std::string& name) { return name != "read_email"; };
+    const std::string small = unavailableFeaturesPrompt("Qwen3.5-2B-GGUF", {"email"}, noMail, false, false, true);
+    EXPECT_NE(small.find("isn't offered email and calendar"), std::string::npos) << small;
+    EXPECT_EQ(small.find("Email and calendar are turned off"), std::string::npos) << "one reason, not two: " << small;
+    EXPECT_EQ(compact.find("email and calendar"), std::string::npos) << "a mail server still reads mail: " << compact;
 }
 
 TEST(SkillUnavailableReasonTest, OptionalFeaturesFollowTheSession) {
