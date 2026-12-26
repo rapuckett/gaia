@@ -51,3 +51,15 @@ describeNative('Disclosure state for screen readers', () => {
         expect(screen.getByRole('button', { name: 'Agent info', expanded: true })).toBeOnTheScreen();
     });
 });
+
+describeNative('a boxed section title at the largest text sizes', () => {
+    it('caps as titles do, so a long word in it is not split', async () => {
+        await render(
+            <Disclosure boxed title="Downloaded" open={false} onToggle={() => {}}>
+                <Text>x</Text>
+            </Disclosure>,
+            { wrapper: ThemeProvider },
+        );
+        expect(screen.getByText('Downloaded').props.maxFontSizeMultiplier).toBe(2);
+    });
+});

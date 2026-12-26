@@ -13,7 +13,7 @@ import { Spinner } from '../controls/Spinner';
 import { Check, CircleAlert, Info, TriangleAlert, X } from '../icons';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { useAccessibilityText, useLargeText } from '../theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useAccessibilityText, useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import type { Tone } from '../theme/tone';
@@ -80,7 +80,7 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
         <View style={{ flex: closeAbove ? undefined : 1, minWidth: 0, gap: space.xs }}>
             <View {...(hasControls ? semantics : {})} style={{ gap: space.xs }}>
                 {title ? (
-                    <Text role="ui" weight="semibold" tone={card ? ICON_TONE[shade] : undefined}>
+                    <Text role="ui" weight="semibold" tone={card ? ICON_TONE[shade] : undefined} maxScale={TITLE_MAX_FONT_SCALE}>
                         {title}
                     </Text>
                 ) : null}
@@ -120,7 +120,7 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
                 </View>
             ) : (
                 <Row gap="md" align="start">
-                    <FirstLine role={title ? 'ui' : 'label'}>{mark}</FirstLine>
+                    <FirstLine role={title ? 'ui' : 'label'} maxScale={title ? TITLE_MAX_FONT_SCALE : undefined}>{mark}</FirstLine>
                     {words}
                     {close}
                 </Row>

@@ -64,6 +64,7 @@ describeNative('card values', () => {
                 <DiffCard data={{ title: 'report.py', path: 'scripts/report.py', badge: 'Edited', unified: '' }} />
             </ThemeProvider>,
         );
-        expect(dirOf(screen.getByText('report.py'))).toBe('ltr');
+        // The card's title and its path line.
+        for (const name of screen.getAllByText('report.py')) expect(dirOf(name)).toBe('ltr');
     });
 });

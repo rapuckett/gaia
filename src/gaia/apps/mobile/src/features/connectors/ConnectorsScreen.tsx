@@ -3,7 +3,7 @@
 
 import { scopeLabel } from '@webui/utils/connectorScopes';
 import { isolate, ref } from '@webui/i18n/registry';
-import { accountChoices, accountsOf, middleCut, showsAccountList } from '@webui/utils/connectorAccounts';
+import { accountChoices, accountsOf, showsAccountList } from '@webui/utils/connectorAccounts';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -41,6 +41,7 @@ import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
 import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
 import {
@@ -68,7 +69,7 @@ import {
     unavailableHint,
 } from './connectorList';
 import { BrowserSignInBlock } from './BrowserSignInBlock';
-import { AddAccount, ConnectorAccountList } from './ConnectorAccounts';
+import { AccountAddress, AddAccount, ConnectorAccountList } from './ConnectorAccounts';
 import { useBrowserSignInAvailable } from './browserSignIn';
 import { ConnectorSetupSheet } from './ConnectorSetupSheet';
 import { OAuthClientLine } from './OAuthClientLine';
@@ -312,13 +313,11 @@ function TileHeader({ name, label, account, trailing, onPress, open, menu, plain
             <Row gap="sm" justify="between" align="start">
                 <View style={{ flex: 1, minWidth: 0 }}>
                     <Row gap="sm" wrap>
-                        <Text role="ui" weight="semibold" dir="auto">{name}</Text>
+                        <Text role="ui" weight="semibold" dir="auto" maxScale={TITLE_MAX_FONT_SCALE}>{name}</Text>
                         {trailing}
                     </Row>
                     {account ? (
-                        <Text role="caption" tone="muted" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={account}>
-                            <Ltr>{middleCut(account, 40)}</Ltr>
-                        </Text>
+                        <AccountAddress address={account} max={40} role="caption" tone="muted" />
                     ) : null}
                 </View>
                 {onPress ? <Chevron open={!!open} /> : null}
@@ -435,13 +434,24 @@ function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: 
             );
         case 'accounts':
             return (
-                <Row gap="sm" wrap>
-                    <Row gap="xs">
-                        {status.problem ? null : <Icon icon={CircleCheck} size="sm" tone="success" />}
-                        <Text role="label" tone="success">{t.plural('settings.connectors.accountCount', status.count, { n: isolate(String(status.count), 'ltr') })}</Text>
+                // Held to the card's width, so a status longer than a line wraps instead of running off it.
+                <View style={{ flexShrink: 1, maxWidth: '100%' }}>
+                    <Row gap="sm" wrap>
+                        <View style={{ flexShrink: 1, maxWidth: '100%' }}>
+                            <Row gap="xs" align="start">
+                                {status.problem ? null : (
+                                    <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
+                                        <Icon icon={CircleCheck} size="sm" tone="success" />
+                                    </FirstLine>
+                                )}
+                                <View style={{ flexShrink: 1, minWidth: 0 }}>
+                                    <Text role="label" tone="success" maxScale={TITLE_MAX_FONT_SCALE}>{t.plural('settings.connectors.accountCount', status.count, { n: isolate(String(status.count), 'ltr') })}</Text>
+                                </View>
+                            </Row>
+                        </View>
+                        {status.problem ? <Text role="label" tone="danger" maxScale={TITLE_MAX_FONT_SCALE}>{t(`settings.connectors.${status.problem}`)}</Text> : null}
                     </Row>
-                    {status.problem ? <Text role="label" tone="danger">{t(`settings.connectors.${status.problem}`)}</Text> : null}
-                </Row>
+                </View>
             );
         case 'attention':
             return <Text role="label" tone="danger">{t(`settings.connectors.${status.problem}`)}</Text>;

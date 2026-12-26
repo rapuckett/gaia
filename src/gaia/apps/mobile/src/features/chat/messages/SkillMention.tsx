@@ -45,7 +45,7 @@ function MarkedText({ text, dir, numberOfLines }: { text: string; dir: 'ltr' | '
     );
     return (
         <>
-            <Text role="body" dir={dir} align={dir} numberOfLines={numberOfLines}>{parts}</Text>
+            <Text role="body" hyphenate dir={dir} align={dir} numberOfLines={numberOfLines}>{parts}</Text>
             {open && found ? <SkillSheet name={found.skill.name} description={found.skill.description ?? ''} onClose={() => setOpen(false)} /> : null}
         </>
     );
@@ -53,6 +53,6 @@ function MarkedText({ text, dir, numberOfLines }: { text: string; dir: 'ltr' | '
 
 /** A sent message's words, with the skill command that ran marked as the composer marks it; code is never marked. The skill list is read only for a text that names a command. */
 export function UserText(props: { text: string; dir: 'ltr' | 'rtl'; numberOfLines?: number }) {
-    if (!namesASkill(props.text)) return <Text role="body" dir={props.dir} align={props.dir} numberOfLines={props.numberOfLines}>{props.text}</Text>;
+    if (!namesASkill(props.text)) return <Text role="body" hyphenate dir={props.dir} align={props.dir} numberOfLines={props.numberOfLines}>{props.text}</Text>;
     return <MarkedText {...props} />;
 }
