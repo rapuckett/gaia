@@ -255,9 +255,7 @@ def test_an_older_gaiacpp_is_told_to_leave_images_alone(monkeypatch, db, run):
     assert "Fireworks AI" in body["vision_unavailable"]
 
 
-@pytest.mark.parametrize(
-    "agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")]
-)
+@pytest.mark.parametrize("agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")])
 def test_an_agent_that_can_neither_ask_nor_be_told_does_not_run(
     monkeypatch, db, agent, contract
 ):
@@ -431,9 +429,7 @@ def test_an_agent_too_old_for_the_files_rule_gets_no_cloud_reader(
         assert body["image_consent"]["allowed_model"] is None
 
 
-@pytest.mark.parametrize(
-    "agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")]
-)
+@pytest.mark.parametrize("agent, contract", [("gaiacpp", "2.27"), ("gaiapy", "2.35")])
 def test_an_agent_too_old_to_hold_images_does_not_run_over_a_stricter_file(
     monkeypatch, db, agent, contract
 ):
@@ -446,9 +442,7 @@ def test_an_agent_too_old_to_hold_images_does_not_run_over_a_stricter_file(
 
 
 @pytest.mark.parametrize("reader", ["fireworks", None])
-def test_a_file_the_picked_reader_may_have_holds_nothing_back(
-    monkeypatch, run, reader
-):
+def test_a_file_the_picked_reader_may_have_holds_nothing_back(monkeypatch, run, reader):
     _configure(vision_model=CLOUD_READER, flagship_agent="gaiapy")
     _library(monkeypatch, _file(reader))
     proxy = _relay(monkeypatch, {}, contract="2.36")
@@ -524,9 +518,7 @@ def test_an_alert_with_an_unread_image_is_not_silent(monkeypatch, db, answer):
     refused = _refused(
         "analyze_image", {"path": "a.png"}, REFUSAL.format("Fireworks AI")
     )
-    _relay(
-        monkeypatch, ASKS, events=refused + [{"type": "final", "answer": answer}]
-    )
+    _relay(monkeypatch, ASKS, events=refused + [{"type": "final", "answer": answer}])
     result = _schedule(db)
     assert result.startswith("Images GAIA didn't read: a.png.")
     assert not is_silent(result)
@@ -785,9 +777,7 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
     }
     [row] = db.list_scheduled_tasks()
     assert row["last_unread_images"] is None
-    answers = [
-        m for m in db.get_messages(task.session_id) if m["role"] == "assistant"
-    ]
+    answers = [m for m in db.get_messages(task.session_id) if m["role"] == "assistant"]
     assert [m["unread_images"] for m in answers] == [notice, notice, None]
     assert answers[0]["content"].endswith(notice["text"])
 

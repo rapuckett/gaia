@@ -870,9 +870,7 @@ def test_the_active_model_says_a_chat_takes_image_yeses(client):
 def test_the_active_model_promises_unattended_runs_only_what_the_agent_can_do(
     client, monkeypatch, holds
 ):
-    monkeypatch.setattr(
-        "gaia.ui.routers.providers.agent_holds_images", lambda: holds
-    )
+    monkeypatch.setattr("gaia.ui.routers.providers.agent_holds_images", lambda: holds)
     body = client.get("/api/providers/active").json()
     assert body.get("unattended_images_picked_only") is (True if holds else None)
 

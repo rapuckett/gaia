@@ -416,9 +416,7 @@ def test_a_document_under_way_that_lost_nothing_is_not_reported(built):
     assert _reported(answer) == []
 
 
-def test_images_held_back_in_the_background_are_reported_in_general(
-    built, monkeypatch
-):
+def test_images_held_back_in_the_background_are_reported_in_general(built, monkeypatch):
     client, _agents = built
     answer = _Agent.process_query
 
