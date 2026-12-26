@@ -3,8 +3,15 @@
 
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
+import { enteringAnimations, TOASTS_PLACED } from '../utils/approvalCover';
+import { durationMs } from '../utils/motion';
+import { isWaiting, WAITING } from '../utils/toastClock';
 
 const GAP = 8;
+const LIFTED = 'is-lifted';
+const MESSAGES = '.toast, .undo-bar, .mem-toast';
+/** The dock follows a card that moves in steps up to this; a longer way it fades across. */
+const STEP_PX = 24;
 export const TOAST_DOCK_EVENT = 'gaia:toast-dock';
 
 /**
@@ -14,7 +21,8 @@ export const TOAST_DOCK_EVENT = 'gaia:toast-dock';
 export function syncToastDock(): void {
     const el = document.getElementById('toast-dock');
     const root = document.documentElement;
-    const floating = !!el && getComputedStyle(el).position === 'fixed';
+    // Above a card the dock takes no room from the page: that would push the card down.
+    const floating = !!el && !el.classList.contains(LIFTED) && getComputedStyle(el).position === 'fixed';
     const shown = floating && el.offsetHeight > 0;
     const noComposer = root.style.getPropertyValue('--toast-floor') === '';
     root.style.setProperty('--toast-dock-h', `${shown ? el.offsetHeight + GAP : 0}px`);
@@ -22,7 +30,144 @@ export function syncToastDock(): void {
     window.dispatchEvent(new Event(TOAST_DOCK_EVENT));
 }
 
-/** One place floating toasts live, so on a phone they stack above the composer instead of landing on a control. */
+/** The open approval card the dock keeps clear of. */
+let card: HTMLElement | null = null;
+let moving = false;
+let hadMessages = false;
+/** When each message came, or last changed its words. */
+let arrivals = 0;
+const came = new WeakMap<HTMLElement, number>();
+let at = { bottom: 0, left: 0 };
+
+/** Just above the card, or at the very top of the window where that is too little room. */
+function spot(el: HTMLElement, over: HTMLElement) {
+    const { top, left, width } = over.getBoundingClientRect();
+    return {
+        bottom: Math.floor(Math.min(window.innerHeight - top + GAP, window.innerHeight - Math.ceil(el.getBoundingClientRect().height))),
+        left: Math.round(left),
+        width: Math.round(width),
+    };
+}
+
+const messagesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(MESSAGES)];
+
+/** The messages to show: all of them, or one where the room above the card can't hold them all. */
+function turns(all: HTMLElement[]): HTMLElement[] {
+    if (!card || all.length < 2) return all;
+    const height = all.reduce((sum, message) => sum + message.offsetHeight + GAP, -GAP);
+    if (height <= card.getBoundingClientRect().top) return all;
+    // Undo has seconds to be used, so it never waits; nor does a message someone is on.
+    const first = all.find((message) => message.matches('.undo-bar'))
+        ?? all.find((message) => !isWaiting(message) && message.matches(':hover, :focus-within'))
+        ?? all.reduce((a, b) => ((came.get(b) ?? 0) > (came.get(a) ?? 0) ? b : a));
+    return [first];
+}
+
+/** Hides a message until its turn, or shows it. It stays in the page, so a screen reader hears it once, as it comes. */
+function wait(message: HTMLElement, on: boolean): void {
+    if (isWaiting(message) === on) return;
+    message.toggleAttribute(WAITING, on);
+    // The Undo bar only waits for the fade before it, and may have been given the focus.
+    if (message.matches('.undo-bar')) return;
+    for (const button of message.querySelectorAll('button')) {
+        if (on) button.tabIndex = -1;
+        else button.removeAttribute('tabindex');
+    }
+    if (on && message.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+}
+
+function put(el: HTMLElement): void {
+    const all = messagesIn(el);
+    const shown = turns(all);
+    for (const message of all) wait(message, !shown.includes(message));
+    el.classList.toggle('is-one', shown.length < all.length);
+    place(el);
+    window.dispatchEvent(new Event(TOASTS_PLACED));
+}
+
+function place(el: HTMLElement): void {
+    el.style.removeProperty('--toast-floor');
+    el.classList.toggle(LIFTED, !!card);
+    if (!card) return;
+    const { bottom, left, width } = spot(el, card);
+    at = { bottom, left };
+    el.style.setProperty('--toast-lift', `${bottom}px`);
+    el.style.setProperty('--toast-lift-left', `${left}px`);
+    el.style.setProperty('--toast-lift-w', `${width}px`);
+}
+
+/** Fades the messages out where they are, and in again at their new place. */
+async function moveAcross(el: HTMLElement, shown: HTMLElement[]): Promise<void> {
+    moving = true;
+    // The card pushes the composer's edge up at once; they stay where they are until they have faded.
+    el.style.setProperty('--toast-floor', getComputedStyle(el).getPropertyValue('--toast-floor'));
+    const duration = durationMs('--duration-fast');
+    const out = shown.map((message) => message.animate([{}, { opacity: 0 }], { duration, fill: 'forwards' }));
+    await Promise.allSettled(out.map((a) => a.finished));
+    // Where a card that is still growing in will end is known once it has.
+    await Promise.allSettled(enteringAnimations(card).map((a) => a.finished));
+    el.classList.add('is-moving');
+    put(el);
+    const back = messagesIn(el).filter((message) => !isWaiting(message)).map((message) => message.animate([{ opacity: 0 }, {}], { duration }));
+    for (const a of out) a.cancel();
+    await Promise.allSettled(back.map((a) => a.finished));
+    // The change of class is what an approval card looks again at.
+    el.classList.remove('is-moving');
+    moving = false;
+    placeToasts();
+    syncToastDock();
+}
+
+/** Puts the dock where its messages belong now. */
+function placeToasts(): void {
+    const el = document.getElementById('toast-dock');
+    if (!el) return;
+    const all = messagesIn(el);
+    const fresh = all.filter((message) => !came.has(message));
+    for (const message of fresh) came.set(message, ++arrivals);
+    const next = turns(all);
+    const crowded = next.length < all.length;
+    // One that comes while another shows is hidden from the start, until that one has faded or gone.
+    if (crowded && fresh.length < all.length) {
+        for (const message of fresh) wait(message, true);
+        if (fresh.length) window.dispatchEvent(new Event(TOASTS_PLACED));
+    }
+    if (moving) return;
+    const shown = all.filter((message) => !isWaiting(message));
+    const arrived = !hadMessages;
+    hadMessages = all.length > 0;
+    const switching = el.classList.contains(LIFTED) !== !!card;
+    if (!switching && !card) return;
+    if (all.length && typeof all[0].animate === 'function') {
+        const to = !switching && !arrived && card ? spot(el, card) : null;
+        const turned = !arrived && all.some((message) => isWaiting(message) === next.includes(message));
+        if (switching || turned || (to && Math.max(Math.abs(to.bottom - at.bottom), Math.abs(to.left - at.left)) > STEP_PX)) {
+            void moveAcross(el, shown);
+            return;
+        }
+    }
+    put(el);
+}
+
+/** While `over` is open, keeps every message above it. Returns what puts them back. */
+export function liftToasts(over: HTMLElement): () => void {
+    card = over;
+    placeToasts();
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(placeToasts);
+    // What grows above or below the card moves it without resizing it.
+    for (let box: HTMLElement | null = over; box && box !== document.body; box = box.parentElement) sized?.observe(box);
+    window.addEventListener('resize', placeToasts);
+    void Promise.allSettled(enteringAnimations(over).map((a) => a.finished)).then(() => { if (card === over) placeToasts(); });
+    return () => {
+        sized?.disconnect();
+        window.removeEventListener('resize', placeToasts);
+        if (card === over) card = null;
+        // The next card, if one follows at once, has taken over by then.
+        queueMicrotask(placeToasts);
+    };
+}
+
+/** One place floating toasts live, so on a phone they stack above the composer instead of landing on a control, and above an open approval card at every size. */
 function dock(): HTMLElement {
     let el = document.getElementById('toast-dock');
     if (!el) {
@@ -30,7 +175,17 @@ function dock(): HTMLElement {
         el.id = 'toast-dock';
         el.className = 'toast-dock';
         document.body.append(el);
-        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncToastDock).observe(el);
+        // Before the page is drawn, so one that has to wait is never seen first.
+        new MutationObserver((changes) => {
+            for (const { target } of changes) {
+                const message = (target instanceof Element ? target : target.parentElement)?.closest<HTMLElement>(MESSAGES);
+                if (message && came.has(message)) came.set(message, ++arrivals);
+            }
+            placeToasts();
+        }).observe(el, { childList: true, characterData: true, subtree: true });
+        for (const left of ['pointerout', 'focusout']) el.addEventListener(left, () => { if (card) requestAnimationFrame(placeToasts); });
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { placeToasts(); syncToastDock(); }).observe(el);
+        placeToasts();
     }
     return el;
 }

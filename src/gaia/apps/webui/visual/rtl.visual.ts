@@ -12204,9 +12204,16 @@ for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'redu
         await page.evaluate(() => {
             const seen = { shown: 0, armed: [] as number[], disarmed: 0 };
             (window as unknown as { __arm: typeof seen }).__arm = seen;
+            // From when the card appears, or the message just sent has crossed it on its way to the chat.
+            const watch = (card: Element) => {
+                const copy = document.querySelector('.send-flight > *')?.getBoundingClientRect();
+                const own = card.getBoundingClientRect();
+                if (!seen.shown || (copy && copy.bottom > own.top && copy.top < own.bottom)) seen.shown = performance.now();
+                if (copy) requestAnimationFrame(() => watch(card));
+            };
             new MutationObserver(() => {
                 const card = document.querySelector('.perm-card');
-                if (card && !seen.shown) seen.shown = performance.now();
+                if (card && !seen.shown) watch(card);
                 if (!card) return;
                 if (card.hasAttribute('data-armed')) { if (seen.armed.length <= seen.disarmed) seen.armed.push(performance.now()); }
                 else if (seen.armed.length > seen.disarmed) seen.disarmed += 1;
@@ -12220,6 +12227,7 @@ for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'redu
         console.log(`ARM ${locale} ${motion}: ${Math.round(seen.armed[0] - seen.shown)} ms, restarts ${seen.disarmed}`);
         expect(seen.disarmed, 'the wait restarted after the card appeared').toBe(0);
         expect(seen.armed[0] - seen.shown, 'ms from the card appearing to its buttons arming').toBeLessThan(ARM_BUDGET_MS);
+        expect(seen.armed[0] - seen.shown).toBeGreaterThan(300);
     });
 }
 
@@ -23428,3 +23436,227 @@ test('a preview whose other lines could wrap only says which way to scroll (500x
     const { words } = await card.evaluate(hintAndUnread);
     expect(words).toBe(stripIsolates(translateBare('en', 'mobileApp.approval.scrollDown')));
 });
+
+/** Opens a chat or voice mode, and returns what raises the "Restored your last model" toast and what brings a card. */
+async function cardAndRestore(page: Page, locale: string, width: number, height: number, voice: boolean, request: Record<string, unknown> = LONG_COMMAND_CARD) {
+    let restored = () => {};
+    const restore = new Promise<void>((done) => { restored = done; });
+    await page.setViewportSize({ width, height });
+    await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+        await p.route((url) => url.pathname === '/api/providers/active', async (route) => {
+            await restore;
+            await route.fulfill({ json: {
+                provider: 'local', model: 'Gemma-4-E4B-it-GGUF', label: 'Gemma-4-E4B-it-GGUF · local', remote: false, is_default: true,
+                restore: { status: 'restored', message: 'Restored your last model.' },
+            } });
+        });
+        if (!voice) return replyWithApproval(p, request);
+        await p.addInitScript(fakeVoice, { micDenied: false });
+        await p.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: 'c-toast', ...request }]);
+        await p.route('**/api/voice/status**', (route) => route.fulfill({ json: statusFor(locale) }));
+    }, 'dark');
+    if (voice) {
+        await page.locator('.composer-send.is-voice').click();
+        await voiceConnected(page);
+        await serveVoice(page, { type: 'ready', speech: true });
+    } else await page.locator('textarea').first().fill('Go ahead');
+    const toast = page.locator('.app-restore-toast');
+    return {
+        toast,
+        ask: async () => {
+            if (voice) await serveVoice(page, { type: 'final', text: 'How long are my notes?' });
+            else await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card')).toBeVisible();
+        },
+        raise: async () => {
+            restored();
+            await expect(toast).toBeVisible();
+        },
+    };
+}
+/** How much of the question, what is approved and the answers lies under `over`, in px of height. */
+const heightUnder = (over: Locator) => over.evaluate((el) => {
+    const t = el.getBoundingClientRect();
+    return Math.max(...['.perm-card-head', '.perm-card-option', '.perm-card-actions'].map((part) => {
+        const b = document.querySelector(part)?.getBoundingClientRect();
+        return b ? Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top) : 0;
+    }));
+});
+/** The most a drawn message moved between two frames, from now until `stop` is called. */
+const watchJumps = (page: Page) => page.evaluate(() => {
+    const seen = { most: 0, on: true, faded: false };
+    (window as unknown as { __jumps: typeof seen }).__jumps = seen;
+    let last: number | null = null;
+    const frame = () => {
+        const el = document.querySelector('.app-restore-toast');
+        const drawn = !!el && !!document.querySelector('.perm-card') && parseFloat(getComputedStyle(el).opacity) > 0.3;
+        if (el && last !== null && !drawn) seen.faded = true;
+        const top = drawn ? el!.getBoundingClientRect().top : null;
+        if (top !== null && last !== null) seen.most = Math.max(seen.most, Math.abs(top - last));
+        last = top;
+        if (seen.on) requestAnimationFrame(frame);
+    };
+    frame();
+});
+const jumps = (page: Page) => page.evaluate(() => { const seen = (window as unknown as { __jumps: { most: number; on: boolean; faded: boolean } }).__jumps; seen.on = false; return seen; });
+
+for (const voice of [false, true]) {
+    for (const locale of ['en', 'ar']) {
+        for (const [width, height] of [[1000, 560], [500, 500], [480, 420], [390, 844], [320, 568]]) {
+            const where = `${voice ? 'voice' : 'chat'} (${width}x${height}, ${locale}, dark)`;
+            test(`a message that comes while a card is open is above it, ${where}`, async ({ page }, info) => {
+                const { ask, raise, toast } = await cardAndRestore(page, locale, width, height, voice, voice ? SHORT_CARD : LONG_COMMAND_CARD);
+                await ask();
+                await page.waitForTimeout(1000);
+                await watchJumps(page);
+                await raise();
+                await page.waitForTimeout(600);
+                await shotAt(page, info, `lift-${voice ? 'voice' : 'chat'}-${width}x${height}-${locale}`);
+                expect(await heightUnder(toast), 'px of the request under it').toBeLessThanOrEqual(0);
+                const [t, c] = [(await toast.boundingBox())!, (await page.locator('.perm-card').boundingBox())!];
+                expect(t.y, 'inside the window').toBeGreaterThanOrEqual(0);
+                expect(t.x).toBeGreaterThanOrEqual(0);
+                expect(t.x + t.width).toBeLessThanOrEqual(width);
+                if (t.y >= 1) expect(Math.abs(c.y - t.y - t.height - 8), 'right above the card').toBeLessThanOrEqual(1);
+                expect((await jumps(page)).most, 'px in one frame').toBeLessThanOrEqual(24);
+                // The Undo bar and an error share the place, also in the app's own window with its title bar.
+                await page.evaluate(() => { document.documentElement.dataset.titlebar = 'overlay'; });
+                await expect(toast).toHaveCount(0, { timeout: 6000 });
+                for (const html of ['<div class="undo-region"><div class="presence"><div class="undo-bar"><span class="undo-bar-text">Chat deleted</span><button class="undo-bar-action">Undo</button></div></div></div>', '<div class="toast toast-dismissible"><span>The permission service did not answer</span></div>']) {
+                    await page.evaluate((code) => { const box = document.createElement('div'); box.innerHTML = code; box.firstElementChild!.id = 'probe'; document.getElementById('toast-dock')!.append(box.firstElementChild!); }, html);
+                    await page.waitForTimeout(600);
+                    const probe = page.locator('#probe .undo-bar, #probe.toast');
+                    const { y } = (await probe.boundingBox())!;
+                    expect(y).toBeGreaterThanOrEqual(0);
+                    // One too tall for the room above the card is at the very top of the window.
+                    if (y >= 1) expect(await heightUnder(probe)).toBeLessThanOrEqual(0);
+                    await page.evaluate(() => document.getElementById('probe')!.remove());
+                }
+            });
+
+            for (const motion of ['no-preference', 'reduce'] as const) {
+                test(`a showing message fades to above a card that opens, ${where}, ${motion} motion`, async ({ page }) => {
+                    const { ask, raise, toast } = await cardAndRestore(page, locale, width, height, voice, SHORT_CARD);
+                    await page.emulateMedia({ reducedMotion: motion });
+                    await raise();
+                    await page.waitForTimeout(700);
+                    const from = (await toast.boundingBox())!.y;
+                    await watchJumps(page);
+                    await ask();
+                    await page.waitForTimeout(1100);
+                    expect(await heightUnder(toast), 'px of the request under it').toBeLessThanOrEqual(0);
+                    const to = (await toast.boundingBox())!.y;
+                    const seen = await jumps(page);
+                    expect(seen.most, 'px in one frame').toBeLessThanOrEqual(24);
+                    if (Math.abs(to - from) > 24) expect(seen.faded, 'faded across').toBe(true);
+                });
+            }
+        }
+    }
+}
+
+for (const [name, width, height, voice] of [['chat', 1000, 560, false], ['voice', 480, 420, true]] as const) {
+    test(`Allow waits while a message with no room above the card lies over the request, ${name} (${width}x${height}, en, dark)`, async ({ page }, info) => {
+        const { ask } = await cardAndRestore(page, 'en', width, height, voice, voice ? SHORT_CARD : LONG_COMMAND_CARD);
+        const sent = await answersSent(page);
+        await ask();
+        await page.waitForTimeout(1200);
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast probe';
+            toast.style.setProperty('--toast-hold', '60s');
+            toast.style.minHeight = '100px';
+            toast.textContent = 'A long message';
+            document.getElementById('toast-dock')!.append(toast);
+        });
+        await page.waitForTimeout(700);
+        const under = await Promise.all((await page.locator('.toast.probe').all()).map(heightUnder));
+        expect(Math.max(...under)).toBeGreaterThan(8);
+        const allow = page.locator('.perm-card .perm-btn.is-primary');
+        await page.mouse.click(...await middleOf(allow));
+        await expect(page.getByTestId('perm-covered')).toHaveText(stripIsolates(translateBare('en', 'prompt.coveredPassing')));
+        await page.waitForTimeout(400);
+        await shotAt(page, info, `no-room-${name}`);
+        await allow.focus();
+        await page.keyboard.press('Enter');
+        const at = await middleOf(allow);
+        await page.evaluate(() => document.querySelectorAll('.toast.probe').forEach((el) => el.remove()));
+        await page.mouse.click(...at);
+        await page.waitForTimeout(100);
+        expect(sent).toEqual([]);
+        await page.waitForTimeout(1200);
+        await expect(page.getByTestId('perm-covered')).toHaveCount(0);
+        await page.mouse.click(...await middleOf(allow));
+        await expect.poll(() => sent.length).toBe(1);
+    });
+}
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+    test(`messages take turns above a card with room for one of them (480x420, en, dark, ${motion} motion)`, async ({ page }, info) => {
+        const { ask, raise } = await cardAndRestore(page, 'en', 480, 420, true, SHORT_CARD);
+        await page.emulateMedia({ reducedMotion: motion });
+        const sent = await answersSent(page);
+        await ask();
+        await page.waitForTimeout(1200);
+        await page.evaluate(() => {
+            const seen = { most: 0, under: 0, what: '', on: true };
+            (window as unknown as { __turns: typeof seen }).__turns = seen;
+            const frame = () => {
+                const drawn = [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02 && el.getBoundingClientRect().height > 0);
+                seen.most = Math.max(seen.most, drawn.length);
+                const head = document.querySelector('.perm-card-head')?.getBoundingClientRect().top ?? Infinity;
+                for (const el of drawn) {
+                    const under = el.getBoundingClientRect().bottom - head;
+                    if (under > seen.under) Object.assign(seen, { under, what: `${el.textContent} at ${JSON.stringify(el.getBoundingClientRect())}, opacity ${getComputedStyle(el).opacity}, request at ${head}` });
+                }
+                if (seen.on) requestAnimationFrame(frame);
+            };
+            frame();
+        });
+        const add = (id: string, html: string) => page.evaluate(([key, code]) => {
+            const box = document.createElement('div');
+            box.innerHTML = code;
+            box.firstElementChild!.id = key;
+            document.getElementById('toast-dock')!.append(box.firstElementChild!);
+        }, [id, html]);
+        const remove = (id: string) => page.evaluate((key) => document.getElementById(key)!.remove(), id);
+        const shows = async (words: string) => {
+            await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')]
+                .filter((el) => getComputedStyle(el).opacity === '1').map((el) => el.textContent)), { timeout: 3000 }).toEqual([words]);
+            await expect.poll(() => page.evaluate(() => Math.max(...[...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar):not([data-waiting])')].map((el) => el.getBoundingClientRect().bottom - document.querySelector('.perm-card-head')!.getBoundingClientRect().top))), { message: `${words}, px over the request`, timeout: 2000 }).toBeLessThanOrEqual(0);
+        };
+
+        await raise();
+        await shows('Restored your last model.');
+        await add('error', '<div class="toast toast-dismissible">Save failed<button class="toast-dismiss"><svg width="14" height="14"></svg></button></div>');
+        await shows('Save failed');
+        await add('undo', '<div class="undo-region"><div class="undo-bar"><span class="undo-bar-text">Chat deleted.</span><button class="undo-bar-action">Undo</button></div></div>');
+        await shows('Chat deleted.Undo');
+        await shotAt(page, info, `turns-${motion}`);
+        await add('late', '<div class="toast" style="--toast-hold: 60s">Later news</div>');
+        await page.waitForTimeout(3000);
+        await shows('Chat deleted.Undo');
+        await remove('undo');
+        await shows('Later news');
+        expect(await page.evaluate(() => { const b = document.querySelector<HTMLElement>('#error button')!; return [b.tabIndex, getComputedStyle(b).pointerEvents]; })).toEqual([-1, 'none']);
+        await remove('late');
+        await shows('Save failed');
+        await remove('error');
+        // It waited longer than it is ever shown, and still has the rest of its own time.
+        await shows('Restored your last model.');
+        await expect(page.locator('.app-restore-toast')).toHaveCount(0, { timeout: 5000 });
+        const seen = await page.evaluate(() => { const all = (window as unknown as { __turns: { most: number; under: number; what: string; on: boolean } }).__turns; all.on = false; return all; });
+        expect(seen.most, 'drawn at once').toBe(1);
+        // Each settles clear of it; its 8 px slide in may still cross the edge.
+        expect(seen.under, `px of the request under one: ${seen.what}`).toBeLessThanOrEqual(8);
+
+        // A waiting message holds no answer back.
+        await add('one', '<div class="toast" style="--toast-hold: 60s">One</div>');
+        await add('two', '<div class="toast" style="--toast-hold: 60s">Two</div>');
+        await shows('Two');
+        await page.waitForTimeout(1200);
+        await page.mouse.click(...await middleOf(page.locator('.perm-card .perm-btn.is-primary')));
+        await expect.poll(() => sent.length).toBe(1);
+        await expect(page.locator('[data-waiting]')).toHaveCount(0);
+    });
+}

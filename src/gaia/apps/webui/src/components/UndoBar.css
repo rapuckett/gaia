@@ -56,4 +56,8 @@
         min-width: 44px;
         min-height: 44px;
     }
+    /* Above an approval card there may be no more room than the button takes. */
+    .toast-dock.is-lifted .undo-bar {
+        padding-block: 0;
+    }
 }

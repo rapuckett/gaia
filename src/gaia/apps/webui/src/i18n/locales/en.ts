@@ -2746,6 +2746,7 @@ export const enMessages = {
     'prompt.cutShort': "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps.",
     'prompt.scriptCantRead': "This script can't be read, so it can't be allowed. Deny it and ask GAIA to check the file.",
     'prompt.coveredFirst': "Allow works only while this request is on screen. Close what's covering it first.",
+    'prompt.coveredPassing': "A message is covering this request. Try again once it's gone.",
     'prompt.windowTooSmall': 'Make the window larger to answer.',
     'prompt.linesBelow.one': '1 more line below. Scroll to read it.',
     'prompt.linesBelow.other': '{n} more lines below. Scroll to read them.',
