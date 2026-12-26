@@ -21051,8 +21051,75 @@ for (const locale of ['en', 'de']) {
     });
 }
 
+const CARD_WINDOWS: Array<[number, number]> = [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]];
+
+/** Each box of a card that has more in it, whether a count is drawn right under it, and the card's own hint. */
+function unreadBoxes(card: Element) {
+    const drawn = (el: Element | null | undefined) => !!el && !el.closest('.is-exiting') && el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0';
+    const boxes = [...card.querySelectorAll<HTMLElement>('.perm-files, pre, .perm-card-diff')].filter((el) => el.scrollHeight - el.clientHeight - el.scrollTop > 1);
+    return {
+        boxes: boxes.map((el) => ({ box: el.className, counted: el.matches('.perm-card-run') && drawn(el.nextElementSibling?.querySelector('.perm-card-below')) })),
+        hint: drawn(card.querySelector('[data-testid="perm-scroll-down"].is-shown, [data-testid="perm-more-below"]')),
+    };
+}
+const toCardEnd = (card: Locator) => card.evaluate((c) => { for (const el of [c, c.querySelector('.perm-card-head')!]) el.scrollTop = el.scrollHeight; });
+
+const TIDE_ROWS = Array.from({ length: 90 }, (_, i) => `High water at berth ${i + 1}`);
+/** Cards whose long part sits in a box of its own, and what opens it. */
+const BOXED_CARDS: Record<string, { request: Record<string, unknown>; box: string; open?: string }> = {
+    'file list': { request: { tool: 'write_files', args: { folder: '/Users/ada/tides', files: TIDE_ROWS.map((row, i) => ({ path: `/Users/ada/tides/berth-${i + 1}.md`, content: row })) } }, box: '.perm-files' },
+    diff: { request: { tool: 'edit_file', tool_label: 'editing file', args: { file_path: '/Users/ada/tides.md', old_content: TIDE_ROWS.join('\n'), new_content: TIDE_ROWS.map((row) => `${row}, checked`).join('\n') } }, box: '.perm-card-diff' },
+    text: { request: { tool: 'write_file', tool_label: 'writing file', args: { file_path: '/Users/ada/tides.md', content: TIDE_ROWS.join('\n') } }, box: '.perm-card-code', open: '.perm-card-change .perm-card-args-toggle' },
+    command: { request: LONG_COMMAND_CARD, box: '.perm-card-run' },
+};
+const EVERY_CARD: Record<string, { request: Record<string, unknown>; open?: string }> = { ...SMALL_CARDS, ...BOXED_CARDS };
+
+for (const [name, { request, open: opens }] of Object.entries(EVERY_CARD)) {
+    for (const locale of ['en', 'ar']) {
+        test(`every box with more in it has a count or the scroll hint, ${name} (${locale}, dark)`, async ({ page }) => {
+            const card = await openSmallCard(page, request, locale, 1000, 800);
+            if (opens) await card.locator(opens).first().click();
+            for (const [width, height] of CARD_WINDOWS) {
+                await page.setViewportSize({ width, height });
+                await page.waitForTimeout(700);
+                for (const where of ['at first', 'at the end']) {
+                    if (where === 'at the end') { await toCardEnd(card); await page.waitForTimeout(700); }
+                    const seen = await card.evaluate(unreadBoxes);
+                    if (!seen.hint) expect.soft(seen.boxes.filter(({ counted }) => !counted), `boxes nothing speaks for, ${width}x${height} ${where}`).toEqual([]);
+                }
+            }
+        });
+    }
+}
+
+for (const [name, { request, box, open: opens }] of Object.entries(BOXED_CARDS)) {
+    for (const [width, height] of CARD_WINDOWS) {
+        test(`the end of the card keeps the hint for a box without a count until it is read, ${name} (${width}x${height}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, request, 'en', 1000, 800);
+            if (opens) await card.locator(opens).first().click();
+            const list = card.locator(box).first();
+            const settled = async () => { await page.waitForTimeout(700); await toCardEnd(card); await page.waitForTimeout(700); return card.evaluate(unreadBoxes); };
+            await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+            await page.setViewportSize({ width, height });
+            // A box read before the resize can be back at its top.
+            const resized = await settled();
+            if (!resized.hint) expect.soft(resized.boxes.filter(({ counted }) => !counted), 'boxes nothing speaks for after the resize').toEqual([]);
+            await list.evaluate((el) => { el.scrollTop = 20; });
+            const at = await settled();
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.screenshot({ path: shots ? `${shots}/box-end-${name.replace(' ', '-')}-${width}x${height}.png` : info.outputPath('box-end.png') });
+            // A small card draws a file list whole, and scrolls it itself.
+            if (box !== '.perm-files' || await card.getAttribute('data-compact') === null) expect.soft(at.boxes.length, 'the box has more in it').toBeGreaterThan(0);
+            if (at.boxes.length) expect.soft(at.hint, 'the hint with the box unread').toBe(box !== '.perm-card-run');
+            if (box === '.perm-card-run') expect.soft(at.boxes.every(({ counted }) => counted), 'its count').toBe(true);
+            await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+            expect.soft(await settled(), 'with the box read').toEqual({ boxes: [], hint: false });
+        });
+    }
+}
+
 for (const locale of ['en', 'ar']) {
-    for (const [width, height] of [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]]) {
+    for (const [width, height] of CARD_WINDOWS) {
         test(`the scroll hint is gone at the end of the card, and no button moves (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, 1000, 800);
             await page.setViewportSize({ width, height });

@@ -113,15 +113,20 @@ function answersWrap(card: HTMLElement): boolean {
 }
 
 /** Shrinks a long file list, so that what an answer covers stays in view under it. */
-function fitFiles(body: HTMLElement, small: boolean): void {
+function fitFiles(card: HTMLElement, body: HTMLElement, small: boolean): void {
     const list = body.querySelector<HTMLElement>('.perm-files');
     if (!list) return;
     const scrolled = list.scrollTop;
     list.style.maxHeight = '';
     const cover = small ? null : body.querySelector('.perm-files-covers');
     const under = cover ? cover.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop : 0;
-    const over = under + FADE_PX - body.clientHeight;
-    if (body.clientHeight > 0 && over > FADE_PX && list.offsetHeight > FILES_FLOOR_PX) {
+    // Room for the caption is kept free whether it shows or not: a list that grew as it closed would bring it back.
+    const gap = px(getComputedStyle(card).rowGap);
+    const slot = card.querySelector<HTMLElement>('.perm-card-slot');
+    const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size');
+    const room = body.clientHeight + (slot ? slot.offsetHeight + gap : 0);
+    const over = under + FADE_PX - (room - (caption ? caption.offsetHeight + gap : 0));
+    if (body.clientHeight > 0 && under > room && list.offsetHeight > FILES_FLOOR_PX) {
         list.style.maxHeight = `${Math.max(FILES_FLOOR_PX, list.offsetHeight - over)}px`;
     }
     list.scrollTop = scrolled;
@@ -228,7 +233,7 @@ function arrange(card: HTMLElement): Layout {
     // A pinned heading covers the body's top: the fade and a focused row start below it.
     body.style.setProperty('--perm-pinned', loose ? '0px' : `${title.offsetHeight}px`);
     body.style.scrollPaddingTop = loose ? '' : `${title.offsetHeight + (squeezedNow ? 0 : FADE_PX)}px`;
-    fitFiles(body, small);
+    fitFiles(card, body, small);
     // Bringing an answer into view stops short of the hint stuck at the foot of a scrolling card.
     const hint = card.hasAttribute('data-scrolls') ? card.querySelector<HTMLElement>('.perm-card-down') : null;
     const foot = hint ? px(getComputedStyle(card).paddingBottom) + px(getComputedStyle(card).borderBottomWidth) : 0;
@@ -248,6 +253,13 @@ function shows(el: Element, box: DOMRect, bottom = box.bottom): boolean {
     return own.top >= box.top - 1 && own.bottom <= bottom + 1;
 }
 
+/** The count of further lines drawn right under a command box; null while it has none. */
+function countUnder(box: Element): HTMLElement | null {
+    const next = box.nextElementSibling;
+    const count = next?.matches('.is-exiting') ? null : next?.querySelector<HTMLElement>('.perm-card-below');
+    return count && count.offsetHeight > 0 && getComputedStyle(count).visibility !== 'hidden' ? count : null;
+}
+
 /**
  * Marks each scroll edge with more past it. `more` says the card's own caption is wanted, and `allowSeen` that
  * an Allow which scrolls with the card is in view.
@@ -262,26 +274,26 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     const spare = caption ? caption.offsetHeight + px(getComputedStyle(card).rowGap) : 0;
     const box = view.getBoundingClientRect();
     const over = view.scrollHeight - view.clientHeight - spare;
-    let more = over - view.scrollTop > 1;
-    // Scrolled to its end, a card has nothing left to point to.
-    const ended = over > 1 && !more;
-    let unread = false;
-    let counted = false;
+    const below = over - view.scrollTop > 1;
+    const ended = over > 1 && !below;
+    // A box with more in it and nothing of its own that says so.
+    let uncounted = false;
+    // A count that is there, but scrolled out of view.
+    let countAway = false;
     for (const el of card.querySelectorAll<HTMLElement>('.perm-card-head, .perm-files, pre, .perm-card-diff')) {
-        const below = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+        const inside = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
         el.toggleAttribute('data-more-above', el.clientHeight > 0 && el.scrollTop > 1);
-        el.toggleAttribute('data-more-below', below);
-        if (!below || el === body) continue;
+        el.toggleAttribute('data-more-below', inside);
+        if (!inside || el === body) continue;
         // A command box counts its own lines, under it; any other box with more has only this caption.
-        if (!el.matches('.perm-card-run')) more = true;
-        else {
-            const count = el.parentElement?.querySelector('.perm-card-below');
-            if (!count || !shows(count, box, box.bottom + spare)) unread = true;
-        }
+        const count = el.matches('.perm-card-run') ? countUnder(el) : null;
+        if (!count) uncounted = true;
+        else if (!shows(count, box, box.bottom + spare)) countAway = true;
     }
     // A count in view is the one caption; one out of view leaves the card to say there is more.
-    counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
-    more = !ended && (unread || (more && !counted));
+    const counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
+    // At the card's end only a box without a count still has something to point to.
+    const more = uncounted || (!ended && (countAway || (below && !counted)));
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
     return { more, allowSeen: !allow || answerInView(card, allow) };
