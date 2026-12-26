@@ -40,6 +40,10 @@ export interface ConsentAsk {
     about: ConsentSubject;
     /** For files: what is being added, as far as the phone knows. */
     adding?: Adding;
+    /** For files added by their path on the PC, which the PC reads again when they change. */
+    byPath?: boolean;
+    /** For a folder added with its subfolders. */
+    subfolders?: boolean;
     /** For a chat's message: the chat, and the only one the answer covers. */
     chat?: AskingChat;
     /** Set when `place` only reads the images; says whether everything else is answered on the PC, and whether the message carries documents but no image. */

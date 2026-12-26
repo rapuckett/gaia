@@ -587,8 +587,8 @@ export interface VoiceModelDownloaded {
 }
 
 export interface AddFileOptions extends RequestOptions {
-    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. `files` is how many the person picked, left out for a typed path, which may be a folder. */
-    batch?: { files?: number };
+    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. `files` is how many the person picked, left out for a typed path, which may be a folder; `subfolders` says that such a folder's subfolders were chosen too. */
+    batch?: { files?: number; subfolders?: boolean };
     /** The chat the files are for; left out when they only go to the library. */
     forChat?: string;
 }
@@ -625,12 +625,12 @@ export interface GaiaClient {
     listTurnChanges(sessionId: string, options?: RequestOptions): Promise<{ turns: TurnChanges[] }>;
     /** What one turn did to each file. */
     getTurnDiff(sessionId: string, turnId: string, options?: RequestOptions): Promise<{ turn_id: string; files: FileDiff[] }>;
-    /** Puts the turn's files back; rejects with a 409 naming a file changed since, unless `force`. */
-    undoTurn(sessionId: string, turnId: string, force?: boolean, options?: RequestOptions): Promise<UndoResult>;
+    /** Puts the turn's files back; rejects with 409 `conflict` naming a file changed since. */
+    undoTurn(sessionId: string, turnId: string, options?: RequestOptions): Promise<UndoResult>;
     /** Every file the chat changed, across turns, with totals and diffs. */
     getSessionChanges(sessionId: string, options?: RequestOptions): Promise<SessionChanges>;
-    /** Puts every file the chat changed back; rejects with 409 `conflict` when one changed since, unless `force`. */
-    undoAllChanges(sessionId: string, force?: boolean, options?: RequestOptions): Promise<UndoAllResult>;
+    /** Puts every file the chat changed back; rejects with 409 `conflict` when one changed since. */
+    undoAllChanges(sessionId: string, options?: RequestOptions): Promise<UndoAllResult>;
     /** The git repositories the chat's files are in, with a drafted message for each. */
     getSessionGit(sessionId: string, options?: RequestOptions): Promise<SessionGit>;
     /** Commits the chat's files in a repo on the PC; runs only when the person confirmed it. */

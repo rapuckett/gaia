@@ -268,6 +268,8 @@ describe('createHttpClient requests', () => {
             JSON_HEADERS,
             { session_id: 's1', request_id: 'r1', value: 'Paris' },
         ],
+        ['undoTurn', (c) => c.undoTurn('s1', 't1'), 'POST', '/api/sessions/s1/changes/t1/undo', JSON_HEADERS, {}],
+        ['undoAllChanges', (c) => c.undoAllChanges('s1'), 'POST', '/api/sessions/s1/changes/undo', JSON_HEADERS, {}],
         ['getSystemStatus', (c) => c.getSystemStatus(), 'GET', '/api/system/status', UI_HEADERS, undefined],
         [
             'downloadModel',
