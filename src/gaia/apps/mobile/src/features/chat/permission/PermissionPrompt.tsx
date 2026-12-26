@@ -91,6 +91,7 @@ import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { EasedFade } from '@/ui/layout/VScrollFade';
+import { ExactText } from '@/ui/text/exactText';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { motion } from '@/ui/tokens/generated';
@@ -1576,8 +1577,17 @@ function DetailsButton(look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' 
  * When its heading, a few lines of what will run, the warnings and the answers can't all fit above the composer, it opens as a full-screen page instead,
  * which closes only by an answer or the timeout.
  * The caller keys it by `prompt.id`, because the deadline and the arm wait are fixed when it mounts.
+ * Everything in it is drawn as it is, with no characters of ours added.
  */
-export function PermissionPrompt({
+export function PermissionPrompt(props: PermissionPromptProps) {
+    return (
+        <ExactText.Provider value>
+            <ApprovalCard {...props} />
+        </ExactText.Provider>
+    );
+}
+
+function ApprovalCard({
     prompt,
     repeats = 0,
     busy = false,

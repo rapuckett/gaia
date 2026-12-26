@@ -14,6 +14,7 @@ import { ClearOfControls, HeaderTag, Icon, IconButton, Presence, Pressable, Row,
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
 import { languageName } from './speechMessage';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { useSpeech } from './speech';
 import { usePhoneLanguages } from './usePhoneSpeech';
 import { VoiceErrorCard, type VoiceErrorActions } from './VoiceErrorCard';
@@ -178,18 +179,19 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     return (
         <View style={{ flex: 1, backgroundColor: colors.bgPrimary, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }} testID="voice-screen">
             <ClearOfControls below={space.sm} margin={space.gutter}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
+                {/* The buttons drop under the tag where large text leaves no room beside it. */}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
                     {tag ? (
                         <HeaderTag />
                     ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
+                        <View style={{ flexDirection: 'row', flexShrink: 1, alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
                             <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')} solid />
-                            <Text role="ui" weight="medium">
+                            <Text role="ui" weight="medium" maxScale={TITLE_MAX_FONT_SCALE}>
                                 {t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')}
                             </Text>
                         </View>
                     )}
-                    <Row align="center">
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginStart: 'auto' }}>
                         {!pushToTalk ? (
                             <IconButton icon={muted ? MicOff : Mic} label={t(muted ? 'voice.unmute' : 'voice.mute')} onPress={actions.toggleMute} disabled={failed} testID="voice-mute" />
                         ) : null}
@@ -204,13 +206,13 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                         >
                             <View style={{ width: SIDE_BUTTON, height: SIDE_BUTTON, alignItems: 'center', justifyContent: 'center' }}>
                                 {/* english: the captions symbol */}
-                                <Text role="label" weight="bold" tone={captions ? 'primary' : 'muted'} dir="ltr">
+                                <Text role="label" weight="bold" tone={captions ? 'primary' : 'muted'} dir="ltr" compact>
                                     CC
                                 </Text>
                             </View>
                         </Pressable>
                         <IconButton icon={SlidersHorizontal} label={t('voice.quick.open')} onPress={() => setSheet('settings')} testID="voice-quick-open" />
-                    </Row>
+                    </View>
                 </View>
             </ClearOfControls>
 

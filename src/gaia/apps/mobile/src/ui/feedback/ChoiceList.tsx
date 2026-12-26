@@ -10,6 +10,7 @@ import { Check } from '../icons';
 import { Spinner } from '../controls/Spinner';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
+import { TITLE_MAX_FONT_SCALE } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -78,7 +79,7 @@ export function ChoiceList(props: ChoiceListProps) {
                     >
                         <Row gap="md" align="start">
                             <LockBox locked={rowLock}>
-                            <FirstLine role="ui" inset={space.sm}>
+                            <FirstLine role="ui" inset={space.sm} maxScale={TITLE_MAX_FONT_SCALE}>
                                 <View
                                     style={{
                                         width: 22,
@@ -101,7 +102,7 @@ export function ChoiceList(props: ChoiceListProps) {
                                 {o.busy ? (
                                     <Row gap="sm">
                                         <View testID={props.testID ? `${props.testID}-option-${o.value}-label` : undefined} style={{ flexShrink: 1, minWidth: 0 }}>
-                                            <Text role="ui" tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                            <Text role="ui" maxScale={TITLE_MAX_FONT_SCALE} tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
                                                 {o.label}
                                             </Text>
                                         </View>
@@ -110,14 +111,14 @@ export function ChoiceList(props: ChoiceListProps) {
                                 ) : held && !away ? (
                                     <Row gap="sm">
                                         <View style={{ flexShrink: 1, minWidth: 0 }}>
-                                            <Text role="ui" tone="muted" weight={on ? 'semibold' : 'regular'}>
+                                            <Text role="ui" maxScale={TITLE_MAX_FONT_SCALE} tone="muted" weight={on ? 'semibold' : 'regular'}>
                                                 {o.label}
                                             </Text>
                                         </View>
                                         <LockMark />
                                     </Row>
                                 ) : (
-                                    <Text role="ui" tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                    <Text role="ui" maxScale={TITLE_MAX_FONT_SCALE} tone={off || away ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
                                         {o.label}
                                     </Text>
                                 )}

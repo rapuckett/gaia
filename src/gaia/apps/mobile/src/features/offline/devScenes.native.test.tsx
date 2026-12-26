@@ -90,7 +90,7 @@ describeNative('/dev/offline', () => {
     it.each(Object.keys(OFFLINE_SCENES))('renders the %s scene on the fake engine', async (name) => {
         mockState = name;
         const { unmount } = await mount();
-        await waitFor(() => expect(shown()).toMatch(new RegExp(SAYS[name]!.source, 'm')), { timeout: 8000 });
+        await waitFor(() => expect(shown().replace(/\u00A0›/g, ' ›')).toMatch(new RegExp(SAYS[name]!.source, 'm')), { timeout: 8000 });
         await unmount();
         // The real module comes back once the scene closes.
         expect(offlineEngineAvailable()).toBe(false);

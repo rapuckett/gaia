@@ -12,6 +12,7 @@ import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
 import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, Presence } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -52,7 +53,7 @@ export function harnessSaveError(err: unknown, t: Translate): { text: string; de
 /** Automatic's line, with a note when GAIA hasn't measured the chat model at this size. */
 function autoLine(view: HarnessView, t: Translate): string {
     const text = autoText(view, t);
-    return view.auto && !view.measured && view.chat_model ? `${text} ${t('features.notMeasured', { model: view.chat_model })}` : text;
+    return view.auto && !view.measured && view.chat_model ? joinLines([text, t('features.notMeasured', { model: view.chat_model })], ' ') : text;
 }
 
 /** What Automatic picked and why, or what it would pick. */
@@ -133,12 +134,12 @@ export default function Features() {
     const modeLine = (mode: HarnessModeId) => {
         const lines: string[] = [];
         const tags = [view.auto && view.mode === mode ? t('features.tag.inUse') : null, view.recommended === mode ? recommendedText(view, t) : null].filter((x): x is string => !!x);
-        if (tags.length) lines.push(tags.join(' · '));
+        if (tags.length) lines.push(joinLines(tags, ' · '));
         lines.push(t(`features.mode.${mode}.what`));
         const saved = view.mode_saved_mb[mode] ?? 0;
         if (mode === 'full') lines.push(t('features.mode.full.memory'));
-        else if (saved > 0) lines.push(`${t('features.savesAbout')} ${savedGb(saved)}`);
-        return lines.join('\n');
+        else if (saved > 0) lines.push(joinLines([t('features.savesAbout'), savedGb(saved)], ' '));
+        return joinLines(lines, '\n');
     };
 
     const partNote = (part: HarnessPartId): string => {
@@ -148,13 +149,13 @@ export default function Features() {
         if (applies && part === 'memory' && view.harness === 'gaiapy') {
             lines.push(`${t.compose((say) => say('features.part.searchModel', { other: say('features.part.document_search.name') }))} ${savedGb(view.embedder_mb)}`);
         }
-        if (applies && part === 'document_search' && docsOffFrees) lines.push(`${t('features.part.document_search.frees')} ${savedGb(view.embedder_mb)}`);
+        if (applies && part === 'document_search' && docsOffFrees) lines.push(joinLines([t('features.part.document_search.frees'), savedGb(view.embedder_mb)], ' '));
         if (!applies) lines.push(t('features.notForAgent', { agent: agentName }));
-        else if (reasons.length) lines.push(reasons.map((r) => t(r.key, r.params)).join(' '));
+        else if (reasons.length) lines.push(joinLines(reasons.map((r) => t(r.key, r.params)), ' '));
         if (part === 'image_reading' && noTextBuild) {
             lines.push(view.chat_model ? t('features.part.image_reading.noTextBuild', { model: view.chat_model }) : t('features.part.image_reading.noTextBuildAny'));
         }
-        return lines.join('\n');
+        return joinLines(lines, '\n');
     };
 
     const errorAt = (at: 'modes' | 'parts') => {

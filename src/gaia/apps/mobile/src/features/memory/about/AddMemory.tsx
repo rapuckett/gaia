@@ -78,7 +78,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                         errorTone={textFirst.tone}
                         testID="memory-about-add-text"
                     />
-                    <Row gap="sm" align="end">
+                    <Row gap="sm" align="end" stack>
                         <Stack flex={1}>
                             <Select locked={pc}
                                 label={t('mem.about.kind')}

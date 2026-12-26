@@ -34,7 +34,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 type Node = ReturnType<typeof screen.getByTestId> | string;
 const flat = (node: Node): string => (typeof node === 'string' ? node : node.children.map(flat).join(''));
-const textOf = (testID: string) => flat(screen.getByTestId(testID)).replace(ISOLATES, '');
+const textOf = (testID: string) => flat(screen.getByTestId(testID)).replace(ISOLATES, '').replace(/\u00A0›/g, ' ›');
 
 async function show(options: Parameters<typeof fakeOfflineEngine>[1], props: { current?: 'small' | 'large' | null; early?: boolean } = {}) {
     const engine = fakeOfflineEngine(READY_FOLDER, options);
