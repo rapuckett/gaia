@@ -1547,3 +1547,20 @@ div.setup-error > details {
         min-inline-size: 0;
     }
 }
+
+/* An Optional row's busy button shows the spinner beside "Added", with a gap, not over it. */
+.setup-rows .btn-busy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.setup-rows .btn-busy > .btn-busy-label {
+    opacity: 1;
+}
+
+.setup-rows .btn-busy > .btn-busy-spinner {
+    position: static;
+    margin: 0;
+    flex: none;
+}

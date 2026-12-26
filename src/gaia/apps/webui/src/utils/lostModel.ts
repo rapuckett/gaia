@@ -21,15 +21,30 @@ export function lostModelName(lost: LostModel, max = Infinity): string {
     return cut(shortModelName(lost.name), max);
 }
 
-/** A name that stays on one line in a sentence, hyphens included. */
-function wholeName(lost: LostModel, max: number): string {
-    return isolate(lostModelName(lost, max).replace(/-/g, '-\u2060'), 'ltr');
+/** The name in a sentence; `joined` adds word joiners so a phone, which has no CSS, keeps it on one line. */
+function wholeName(lost: LostModel, max: number, joined: boolean): string {
+    const name = lostModelName(lost, max);
+    return isolate(joined ? name.replace(/-/g, '-\u2060') : name, 'ltr');
 }
 
-/** What happened and the next step, as one sentence or two. */
+/** What happened and the next step. The web keeps the name whole with CSS (`LostModelText`). */
 export function lostModelText(t: Translate, lost: LostModel, full = false): string {
+    return sentence(t, lost, full, false);
+}
+
+/** The name as `lostModelText` embeds it, so a renderer can find it in the sentence. */
+export function lostModelNameInText(lost: LostModel, full = false): string {
+    return wholeName(lost, full ? Infinity : LOST_NAME_SENTENCE, false);
+}
+
+/** The same sentence with word joiners in the name, for the phone. */
+export function lostModelTextJoined(t: Translate, lost: LostModel, full = false): string {
+    return sentence(t, lost, full, true);
+}
+
+function sentence(t: Translate, lost: LostModel, full: boolean, joined: boolean): string {
     const { reason_code: code, provider_name: provider } = lost;
-    const name = wholeName(lost, full ? Infinity : LOST_NAME_SENTENCE);
+    const name = wholeName(lost, full ? Infinity : LOST_NAME_SENTENCE, joined);
     if (code === 'not_found') return t('model.lost.not_found', { name });
     return provider ? t(`model.lost.${code}`, { name, provider }) : isolate(lost.message, 'ltr');
 }

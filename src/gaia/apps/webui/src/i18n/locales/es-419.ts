@@ -4539,7 +4539,7 @@ const messages: Messages = {
     'settings.advanced.customTitle': 'ID de modelo personalizado',
     'settings.advanced.customHint': 'Ejecuta cualquier modelo que conozca el servidor local por su ID.',
     'settings.advanced.customDesc': 'Déjalo vacío para usar el modelo elegido en Modelo.',
-    'settings.advanced.customPlaceholder': 'Usar el modelo elegido en Modelo',
+    'settings.advanced.customPlaceholder': 'Igual que en Modelo',
     'settings.advanced.customAria': 'Modelo personalizado',
     'settings.advanced.customSave': 'Guardar el modelo personalizado',
     'settings.advanced.customNotListed': 'Guardado, pero el servidor de modelos no lista “{id}”. Revisa el ID: los mensajes fallarán si el modelo no existe.',

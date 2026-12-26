@@ -1420,3 +1420,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 .split-name-tail { flex-shrink: 0; white-space: pre; }
 :root[dir="rtl"] .split-name { justify-content: flex-end; }
+
+.whole-name {
+    white-space: nowrap;
+}

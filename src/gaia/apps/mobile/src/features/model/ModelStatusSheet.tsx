@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { lostModelText } from '@webui/utils/lostModel';
+import { lostModelTextJoined } from '@webui/utils/lostModel';
 
 import { useActiveModel, useLocalModelStatus, useQueryFailure, useRestartLocalModel } from '@/data';
 import { PcLoading } from '@/features/states/WaitsForPc';
@@ -70,7 +70,7 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
     return (
         <Sheet open={open} onClose={close} title={t('modelStatus.label')}>
             <Stack gap="md">
-                <Presence show={!!lost}>{lost ? <Notice tone="warning" role="status" message={lostModelText(t, lost)} testID="model-status-lost" /> : null}</Presence>
+                <Presence show={!!lost}>{lost ? <Notice tone="warning" role="status" message={lostModelTextJoined(t, lost)} testID="model-status-lost" /> : null}</Presence>
                 {!s && !failure.failed ? (
                     <PcLoading tone="primary" label={t('modelStatus.checking')} />
                 ) : null}

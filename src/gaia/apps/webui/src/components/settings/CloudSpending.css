@@ -98,3 +98,9 @@
     font-size: 12.5px;
     white-space: nowrap;
 }
+
+/* Wide enough for "Kein Limit" and "Sin límite" beside the buttons, which once squeezed it to 25px. */
+#spend-limit {
+    flex: 1 1 110px;
+    min-width: 110px;
+}

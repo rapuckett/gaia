@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { PLACE_HUES } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
-import { lostModelShort, lostModelText } from '@webui/utils/lostModel';
+import { lostModelShort, lostModelTextJoined } from '@webui/utils/lostModel';
 
 import type { RunModeId } from '@/api/client.types';
 import { useQueryClient } from '@tanstack/react-query';
@@ -125,7 +125,7 @@ export function RunModeChip(props: RunModeSheetOptions) {
         : active?.config_error
           ? active.config_error
           : lost
-            ? lostModelText(t, lost)
+            ? lostModelTextJoined(t, lost)
             : notDownloaded
             ? t('modelChip.notDownloadedTitle', { name })
             : unplaced

@@ -4989,7 +4989,7 @@ export const enMessages = {
     'settings.advanced.customTitle': 'Custom model ID',
     'settings.advanced.customHint': 'Run any model the local server knows by its ID.',
     'settings.advanced.customDesc': 'Leave empty to use the model chosen under Model.',
-    'settings.advanced.customPlaceholder': 'Use the model chosen under Model',
+    'settings.advanced.customPlaceholder': 'Same as Model',
     'settings.advanced.customAria': 'Custom model override',
     'settings.advanced.customSave': 'Save custom model',
     'settings.advanced.customNotListed': "Saved, but the model server doesn't list “{id}”. Check the ID: messages will fail if the model doesn't exist.",

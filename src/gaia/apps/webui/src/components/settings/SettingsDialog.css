@@ -90,6 +90,8 @@
     min-width: 0;
     /* Breaks between words. Not hyphens: auto, whose break points shrink the column's min-content and split long words. */
     overflow-wrap: break-word;
+    /* Soft hyphens in a label would shrink the column's min-content and split the word. */
+    hyphens: none;
 }
 
 /* flex: none, over .settings-input, or the column would stretch the field. */

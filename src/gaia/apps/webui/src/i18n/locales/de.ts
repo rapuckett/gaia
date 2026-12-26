@@ -4646,7 +4646,7 @@ const messages: Messages = {
     'settings.advanced.customTitle': 'Eigene Modell-ID',
     'settings.advanced.customHint': 'Ein beliebiges Modell, das der lokale Server kennt, über seine ID ausführen.',
     'settings.advanced.customDesc': 'Leer lassen, um das unter „Modell“ gewählte Modell zu verwenden.',
-    'settings.advanced.customPlaceholder': 'Das unter „Modell“ gewählte Modell verwenden',
+    'settings.advanced.customPlaceholder': 'Wie bei „Modell“',
     'settings.advanced.customAria': 'Eigenes Modell statt Standard',
     'settings.advanced.customSave': 'Eigenes Modell speichern',
     'settings.advanced.customNotListed': 'Gespeichert, aber der Modellserver führt „{id}“ nicht auf. Prüfe die ID: Nachrichten schlagen fehl, wenn das Modell nicht existiert.',

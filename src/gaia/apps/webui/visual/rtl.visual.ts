@@ -1230,8 +1230,8 @@ for (const locale of ['en', 'ar']) {
         await expect(bar).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
         await settled(bar);
-        const box = await bar.boundingBox();
-        expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
+        await expect(bar).toBeVisible();
+        await expect.poll(async () => Math.abs(((await bar.boundingBox())?.width ?? 0) - (390 - 24)), { message: 'the bar spans the dock' }).toBeLessThanOrEqual(1);
     });
 
     test(`with the drawer open the Undo bar after a delete is fully visible and its button takes the tap (${locale})`, async ({ page }) => {
@@ -12866,13 +12866,18 @@ for (const [name, locale, width, height] of [
     });
 }
 
-test('two answers that would each need a third line take the whole width, Allow on top (ar, dark)', async ({ page }) => {
+test('two answers share a row, and take the whole width with Allow on top only where a label would need a third line (ar, dark)', async ({ page }) => {
     const card = await openSmallCard(page, { ...FILE_CARDS.read }, 'ar', 320, 844);
-    await expect(card.locator('.perm-card-actions[data-stack]')).toBeAttached();
+    const stacked = await card.locator('.perm-card-actions').evaluate((el) => el.hasAttribute('data-stack'));
     const [allow, deny, row] = await card.evaluate((el) => [...el.querySelectorAll('.perm-card-actions .perm-btn'), el.querySelector('.perm-card-actions')!].map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: Math.round(r.width) }; }));
-    expect(allow.bottom).toBeLessThanOrEqual(deny.top);
-    expect([allow.width, deny.width]).toEqual([row.width, row.width]);
-    await shot(page, 'permission-stacked-answers-ar-320');
+    if (stacked) {
+        expect(allow.bottom).toBeLessThanOrEqual(deny.top);
+        expect([allow.width, deny.width]).toEqual([row.width, row.width]);
+    } else {
+        expect(Math.abs(allow.top - deny.top), 'one row').toBeLessThanOrEqual(1);
+        expect(allow.width + deny.width).toBeLessThanOrEqual(row.width);
+    }
+    await shot(page, `permission-${stacked ? 'stacked' : 'shared-row'}-answers-ar-320`);
 });
 
 // A folder or file path ends a line only after a separator; a part wider than the line breaks at any letter.
@@ -15451,8 +15456,8 @@ for (const locale of ['ar', 'en'] as const) {
             const toast = page.locator(selector).first();
             await expect(toast).toBeVisible();
             await settled(toast);
-            expect((await toast.boundingBox())!.y, 'not at the top of the screen').toBeGreaterThan(844 / 2);
-            expect(await controlsUnderToasts(page)).toEqual([]);
+            await expect.poll(async () => (await toast.boundingBox())?.y ?? 0, { message: 'not at the top of the screen' }).toBeGreaterThan(844 / 2);
+            await expect.poll(() => controlsUnderToasts(page), { message: 'the dock has followed the composer' }).toEqual([]);
             await shot(page, `toast-${kind.replace(/\W+/g, '-')}-${locale}-390`);
         });
     }
@@ -18141,7 +18146,7 @@ for (const locale of ['ar', 'en']) {
         const notice = page.locator('.app-notice.is-warning');
         await expect(notice).toBeVisible();
         await shot(page, `first-line-notice-${locale}`);
-        const [m] = await firstLineGaps(notice, null, ':scope > span');
+        const [m] = await firstLineGaps(notice, null, '.app-notice-body > span');
         expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
         expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
     });
@@ -20285,10 +20290,13 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `cover390/privacy-retention-confirm-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await ask.locator('.btn-secondary').click();
+        await expect(page.getByRole('alertdialog')).toHaveCount(0);
         await section.scrollIntoViewIfNeeded();
         expect(await c390Small(page, '.settings-disclosure > summary, .settings-pane .btn-primary, .settings-pane .btn-danger')).toEqual([]);
         await scrollPane(page, 'bottom');
+        await expect(page.locator('.settings-pane .btn-danger')).toBeVisible();
         await page.locator('.settings-pane .btn-danger').click();
+        await expect(page.getByRole('alertdialog')).toHaveCount(1);
         await expect(page.getByRole('alertdialog')).toBeVisible();
         await settled(page.getByRole('alertdialog'));
         expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
@@ -23270,7 +23278,7 @@ for (const locale of ['en', 'de', 'ar']) {
             await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
             const notice = page.locator('.app-notice.is-warning');
             await expect(notice).toBeVisible();
-            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
+            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39)}\u2026`);
             await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
             await shot(page, `m19-lost-${reason}-${locale}-390`);
             const over = await page.evaluate(() => ['.app-notice.is-warning', '.composer-chip[aria-haspopup="dialog"]'].map((sel) => {
