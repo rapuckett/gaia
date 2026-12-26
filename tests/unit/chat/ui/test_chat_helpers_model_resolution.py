@@ -544,7 +544,8 @@ class TestChatAgentGoesThroughTheRegistry:
         monkeypatch.setattr(chat, "_maybe_update_session_title", AsyncMock())
         handle = MagicMock(api_version="2.13")
         proxy = handle.proxy.return_value
-        proxy.capabilities.return_value = {}
+        # gaiacpp asks before an image leaves the PC; without that the turn is refused.
+        proxy.capabilities.return_value = {"image_consent": True}
         proxy.init.return_value = (init_status, {"hint": "setup incomplete"})
 
         def answer(handler, proxy, **kwargs):

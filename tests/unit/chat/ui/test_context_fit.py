@@ -454,7 +454,7 @@ async def test_an_unfiltered_summary_cannot_reintroduce_a_removed_file(db, clien
         )
     )
     assert hc.saved_resize_summary(scope, turns) is None
-    before = await chat.get_context_fit(sid, ctx_size=32768, db=db)
+    before = await chat.get_context_fit(sid, _http(), ctx_size=32768, db=db)
     assert not before["fit"]["fits"]
     done = await chat.compact_chat_history(
         sid, chat.CompactRequest(ctx_size=32768), _http(), db=db

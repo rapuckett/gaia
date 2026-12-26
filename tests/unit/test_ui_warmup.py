@@ -821,6 +821,8 @@ def test_first_native_turn_reuses_the_warm_up_model(local_model, monkeypatch):
         status.loaded_models.append({"model_name": "user." + name.lower()})
 
     monkeypatch.setattr(chat, "_maybe_load_expected_model", load)
+    # An older gaiacpp primes nothing; priming has its own tests above.
+    monkeypatch.setattr(chat, "prime_relayed_new_chat", lambda db, model: None)
     result = warmup._warm_new_chat_prefix(db)
     assert result["loaded"] is True and result["primed"] is False
     assert loaded == [model]
@@ -846,6 +848,7 @@ def test_warm_up_preserves_a_resident_models_window(local_model, monkeypatch):
         "_maybe_load_expected_model",
         lambda *a, **kw: pytest.fail("unexpected reload"),
     )
+    monkeypatch.setattr(chat, "prime_relayed_new_chat", lambda db, model: None)
     result = warmup._warm_new_chat_prefix(_EmptyDb())
     assert result["loaded"] is False and result["primed"] is False
     assert status.loaded_models == [{"id": model, "ctx_size": 4096}]

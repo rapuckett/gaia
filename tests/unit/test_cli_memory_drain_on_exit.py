@@ -8,7 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from gaia import cli, harness_cli
+from gaia import cli, harness_cli, harness_modes
+from gaia.daemon.sidecars import fetch
 
 pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
 
@@ -23,6 +24,12 @@ def test_chat_waits_for_native_shutdown(monkeypatch, tmp_path, query, status):
     monkeypatch.setenv("GAIA_HOST_KEYCHAIN_SECRET_FILE", str(tmp_path / "secret"))
     monkeypatch.setattr(harness_cli, "resolve_gaiacpp", lambda: tmp_path / "gaiacpp")
     monkeypatch.setattr(harness_cli, "subprocess", SimpleNamespace(Popen=launch))
+    # The fake gaiacpp can't run: answer its --help with every flag the setup asks for.
+    monkeypatch.setattr(
+        fetch,
+        "native_flagship_flags",
+        lambda b: frozenset(harness_modes.gaiacpp_flags(harness_modes.current())),
+    )
     monkeypatch.setitem(sys.modules, "gaiapy.agent", None)
     assert cli.run_cli("chat", query=query, no_lemonade_check=True) == status
     launch.assert_called_once()
