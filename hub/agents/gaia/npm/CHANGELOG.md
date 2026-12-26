@@ -18,6 +18,10 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   `--sidecar-dir` requests the wrapper around that same engine. The current
   native contract reports `apiVersion: "2.27"`. Check `/version` capabilities
   before opting into one-shot flags, workspace grants or complete history.
+- **Voice turns and phone image consent are capabilities.** Send
+  `reply_style` and `image_consent` only when `/version` lists
+  `capabilities.reply_style` and `capabilities.image_consent`. The 2.27
+  native engine doesn't take `library_files` (contract 2.37, added in 0.3.15).
 - **Intel Mac release target.** Native locks now include
   `gaiacpp-darwin-x64` on releases that supply it, first built for GAIA 0.28.3.
   Use a release that contains the asset or set `GAIA_GAIACPP_PATH` to a local
