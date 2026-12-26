@@ -1304,7 +1304,8 @@ constexpr SectionEntry kSections[] = {
      "- **Dictate.** The microphone button after **+** in the message box starts\n"
          "  dictation. Your words appear as you speak, with a level meter and a timer;\n"
          "  pauses don't stop it. Click the button again, or press Enter or Esc, to stop.\n"
-         "  The text goes in where your cursor was, and nothing is sent until you send it.\n"
+         "  Esc stops dictation first; press it again to deny an open request or stop the\n"
+         "  reply. The text goes in where your cursor was, and nothing is sent until you send it.\n"
          "  Dictation stops itself after 5 minutes.\n"
          "- **Voice mode.** While the message box is empty, the send button is a voice\n"
          "  button. It opens voice mode on the current chat: talk, and GAIA answers out loud\n"
@@ -1320,14 +1321,14 @@ constexpr SectionEntry kSections[] = {
          "- **\"Hey GAIA.\"** In hands-free mode GAIA answers when you say her name, and\n"
          "  for a minute after she last spoke, so a conversation needs no\n"
          "  name once it is going. After that the screen reads *Say \"Hey GAIA\"* and nothing you\n"
-         "  say is sent, so a conversation in the room stays yours. Say \"we're not\n"
-         "  talking to you\", \"be quiet\" or \"GAIA, go to sleep\" to send her back to waiting\n"
-         "  at once. Turn the wake",
+         "  say is sent, so a conversation in the room stays yours. Say \"we're not",
      "",
      ""},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "  word off in the voice screen's settings menu or in **Settings \342\200\272 Models \342\200\272 Read aloud**.\n"
+     "  talking to you\", \"be quiet\" or \"GAIA, go to sleep\" to send her back to waiting\n"
+         "  at once. Turn the wake\n"
+         "  word off in the voice screen's settings menu or in **Settings \342\200\272 Models \342\200\272 Read aloud**.\n"
          "- **Talking over GAIA.** A sound only lowers her voice; about a third of a\n"
          "  second of real speech stops it and she listens. Typing, a cough or a door\n"
          "  never becomes a turn. While she is working, \"stop\", \"wait\" or \"actually\342\200\246\"\n"
@@ -1348,13 +1349,13 @@ constexpr SectionEntry kSections[] = {
          "  quieter\", \"turn off captions\": GAIA changes her voice, speed, volume,\n"
          "  captions, the \"heard you\" tone and the wake word herself. For any other\n"
          "  setting she tells you\n"
-         "  where it is. With the Fast and light agent (`gaiacpp`) she can't change\n"
-         "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.",
+         "  where it is. With the Fast and light agent (`gaiacpp`) she can't change",
      "",
      "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
-     "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
+     "  these herself yet, and points you to **Settings \342\200\272 Models \342\200\272 Read aloud** instead.\n"
+         "- **Pictures** a tool makes appear under that step in **What GAIA did**.\n"
          "- **The first time**, voice mode offers to download the speech models it needs,\n"
          "  with their size. Nothing downloads until you click **Download**.\n"
          "- **If voice mode can't start** and you leave it, the reason stays at the end of\n"

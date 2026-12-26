@@ -16519,6 +16519,72 @@ for (const [tabs, width] of [[1, undefined], [6, 360]] as const) test(`the brows
     await page.locator('.bp-toolbar').screenshot({ path: test.info().outputPath(`browser-pane-toolbar-${tabs}-tabs-en.png`) });
 });
 
+/** The boxes in the browser pane's toolbar that the floating sidebar button lies over. */
+const underSidebarButton = (page: Page): Promise<string[]> => page.evaluate(() => {
+    const button = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+    return [...document.querySelectorAll('.bp-toolbar button, .bp-toolbar input, .bp-tab')].flatMap((el) => {
+        const box = el.getBoundingClientRect();
+        // A tab scrolled out of the tab row is clipped there.
+        const row = el.closest('.bp-tabs')?.getBoundingClientRect();
+        const left = row ? Math.max(box.left, row.left) : box.left;
+        const right = row ? Math.min(box.right, row.right) : box.right;
+        const over = right > left && left < button.right && right > button.left && box.top < button.bottom && box.bottom > button.top;
+        return over ? [el.getAttribute('aria-label') ?? el.textContent ?? el.className] : [];
+    });
+});
+
+for (const [locale, frame] of [['en', 'web'], ['ar', 'web'], ['en', 'mac'], ['ar', 'mac']] as const) for (const tabs of [1, 5]) {
+    test(`the browser pane's tabs stay clear of the sidebar button in a small window (${locale}, ${frame}, ${tabs} tab${tabs > 1 ? 's' : ''})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            if (frame === 'mac') await p.addInitScript(() => {
+                Object.assign(window, { gaiaWindow: { titleBar: 'mac', setColors: async () => true } });
+            });
+            await withBrowserPane(p, tabs);
+        }, 'dark');
+        const pane = page.locator('.browser-pane');
+        await expect(page.locator('.bp-tab')).toHaveCount(tabs);
+        const margin = () => page.locator('.bp-tabs').evaluate((el) => parseFloat(getComputedStyle(el).marginInlineStart));
+        await page.setViewportSize({ width: 1280, height: 800 });
+        expect(await margin(), 'a wide window with the chat list as a column').toBe(0);
+        await shot(page, `browser-tabs/wide-${locale}-${frame}-${tabs}`);
+        // The pane keeps its wide-window width when the window is made small, and reaches across it.
+        await page.setViewportSize({ width: 480, height: 420 });
+        await expect(page.locator('.sidebar-toggle')).toBeVisible();
+        await expect.poll(() => underSidebarButton(page)).toEqual([]);
+        await shot(page, `browser-tabs/small-${locale}-${frame}-${tabs}`);
+        const plus = page.locator('.bp-new-tab');
+        await plus.scrollIntoViewIfNeeded();
+        await expect(plus).toBeInViewport({ ratio: 1 });
+        expect(await underSidebarButton(page)).toEqual([]);
+        // Where the pane leaves the chat room beside it, the button is nowhere near and nothing moves over.
+        await page.setViewportSize({ width: 700, height: 420 });
+        await pane.locator('.bp-resize').press('Home');
+        await expect.poll(margin).toBe(0);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`the browser pane's handle widens it, dragged or with End (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => withBrowserPane(p, 1, 400), 'dark');
+        const pane = page.locator('.browser-pane');
+        const handle = pane.locator('.bp-resize');
+        const width = async () => Math.round((await pane.boundingBox())!.width);
+        await expect.poll(width).toBe(400);
+        const grip = (await handle.boundingBox())!;
+        const x = grip.x + grip.width / 2;
+        const y = grip.y + grip.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        // Toward the chat.
+        await page.mouse.move(x + (locale === 'ar' ? 100 : -100), y, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(width).toBe(500);
+        await handle.press('End');
+        const sidebar = Math.round((await page.locator('.sb').boundingBox())!.width);
+        await expect.poll(width).toBe(1400 - sidebar - 560);
+    });
+}
+
 const SHELL_ANSWER = {
     messages: [MESSAGES.messages[0], {
         ...MESSAGES.messages[1],

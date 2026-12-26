@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowUp, AudioLines, BookOpen, FileAudio, FileText, FileVideo, Loader2, Paperclip, Square, X } from 'lucide-react';
 import type { UseAttachments } from '../hooks/useAttachments';
 import { useDictation } from '../hooks/useDictation';
-import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
+import { CLAIMS_ESCAPE, useEscapeLayer } from '../hooks/useEscapeToClose';
 import { ElementChips, useElementChipsBlock, useTooManyChips } from './browser-pane/ElementChip';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useT } from '../i18n/useT';
@@ -224,17 +224,20 @@ export function Composer({
 
     // Enter or Esc stops dictation; Enter does not send.
     const stopDictation = dictation.stop;
+    // While listening, Esc is dictation's: it must not also deny a request or stop the reply.
+    const listening = dictation.state === 'recording';
+    useEscapeLayer(listening, { covers: false });
     useEffect(() => {
         if (!recording) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key !== 'Enter' && e.key !== 'Escape') return;
+            if (e.key !== 'Enter' && !(e.key === 'Escape' && listening)) return;
             e.preventDefault();
             e.stopPropagation();
             stopDictation();
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
-    }, [recording, stopDictation]);
+    }, [recording, listening, stopDictation]);
     const showVoice = !!onVoice && !streaming && !hasContent && !recording;
     const elapsed = `${Math.floor(dictation.elapsed / 60)}:${String(dictation.elapsed % 60).padStart(2, '0')}`;
 
