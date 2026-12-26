@@ -90,7 +90,8 @@ import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { EasedFade } from '@/ui/layout/VScrollFade';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { EnterView } from '@/ui/motion/EnterView';
@@ -1376,10 +1377,12 @@ function ApprovalPage({
     children,
     answers,
     bar,
+    one,
+    onFits,
+    whole,
     onRelayout,
     onPreviewShows,
     onAllowShows,
-    onShort,
     onMore,
     onEscape,
 }: {
@@ -1395,52 +1398,69 @@ function ApprovalPage({
     children: ReactNode;
     answers: ReactNode;
     bar: ReactNode;
+    /** What `answers` takes with Deny and the deadline under Allow, and the height of the bar's countdown; null while unmeasured. */
+    one: { answers: number; line: number; isOne: boolean } | null;
+    /** Told whether the whole request fits without scrolling, with both answers on the page. */
+    onFits(fits: boolean): void;
+    /** How tall `pinned` is with nothing left to scroll inside it. */
+    whole: number;
     onRelayout(): void;
     /** Told whether the whole preview is in the part of the page that shows. */
     onPreviewShows(shows: boolean): void;
     /** Told whether all of Allow is in view, and whether the hint over it is too. */
     onAllowShows(allow: boolean, hint: boolean): void;
-    /** The answers don't fit the page's height together. */
-    onShort(): void;
     /** Told whether anything on the page is out of view below. */
     onMore(more: boolean): void;
     onEscape(): void;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
+    const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const [height, setHeight] = useState(0);
+    const [below, setBelow] = useState(false);
+    // Once a finger has moved the page, nothing on it moves to where Deny was.
+    const touched = useRef(false);
     const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; notes?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    const short = answersHeight - (hint ? hint.allow - hint.top : 0) + space.lg > region;
-    useLayoutEffect(() => {
-        if (short) onShort();
-    }, [short, onShort]);
     // All that is under the pinned box fits below it, so the box never covers a button.
     const under = childrenHeight + answersHeight + space.lg;
     const room = region - under - 2 * space.md;
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
     const pins = room >= least || pinnedHeight + under <= region + 1;
     const covers = pins && !!pinned;
+    const hasPinned = !!pinned;
     const place = useCallback(() => {
         const { scrolled, region: shown, head: headHeight, pinned: tall, notes, content } = at.current;
-        if (shown !== undefined && content !== undefined) onMore(content - space.lg > scrolled + shown + 1);
+        const more = shown !== undefined && content !== undefined && content - space.lg > scrolled + shown + 1;
+        if (shown !== undefined && content !== undefined) onMore(more);
+        setBelow(more);
+        // What Allow waits to see doesn't count while under the bottom fade.
+        const clear = shown === undefined ? undefined : shown - (more ? Math.min(SCROLL_FADE_WIDTH * Math.max(1, fontScale), shown / 4) : 0);
         // Added up from the heights above it: a browser reports a view's new height, never its new place.
         const answersAt = headHeight === undefined || tall === undefined || notes === undefined ? undefined : space.lg + headHeight + tall + notes;
         const from = scrolled + (covers ? (tall ?? 0) : 0) - 1;
         const shows = (top: number, end: number) => shown !== undefined && answersAt !== undefined && answersAt + top >= from && answersAt + end <= scrolled + shown + 1;
         const allowShows = !!hint && hint.end > hint.allow && shows(hint.allow, hint.end);
         onAllowShows(allowShows, allowShows && shows(hint.top, hint.end));
-        if (shown === undefined || headHeight === undefined || tall === undefined) return;
+        if (shown === undefined || clear === undefined || headHeight === undefined || tall === undefined) return;
+        if (one && notes !== undefined && height > 0) {
+            const need = space.lg + headHeight + Math.max(tall, hasPinned ? whole + 2 * space.md : 0) + notes + one.answers + space.lg;
+            const bar = space.xs + one.line + insets.bottom + space.md;
+            // Room to spare before it takes this layout, none needed to keep it, so it can't flip back and forth.
+            const fits = need + (one.isOne ? 0 : space.lg) <= height - insets.top - bar;
+            onFits(fits && (one.isOne || !touched.current));
+        } else onFits(false);
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
         // The gap under the box may be cut.
-        onPreviewShows(top >= scrolled - 1 && top + tall - space.md <= scrolled + shown + 1);
+        onPreviewShows(top >= scrolled - 1 && top + tall - space.md <= scrolled + clear + 1);
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
-        boxPart.set({ from: within(scrolled), to: within(scrolled + shown) });
-    }, [pins, covers, hint, space.lg, space.md, onPreviewShows, onAllowShows, onMore, boxPart]);
+        boxPart.set({ from: within(scrolled), to: within(scrolled + clear) });
+    }, [pins, covers, hint, one?.answers, one?.line, one?.isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
@@ -1461,13 +1481,20 @@ function ApprovalPage({
             aria-modal
             importantForAccessibility="yes"
             onAccessibilityEscape={onEscape}
-            onLayout={onRelayout}
+            onLayout={(e) => {
+                setHeight(e.nativeEvent.layout.height);
+                onRelayout();
+            }}
             onTouchStart={appTouched}
             testID="perm-modal"
         >
+            {/* Inset the scroll itself, so text scrolls behind the page's background, not under the clock. */}
+            <View style={{ flex: 1, marginTop: insets.top }}>
             <ScrollView
-                // Inset the scroll itself, so text scrolls behind the page's background, not under the clock.
-                style={{ flex: 1, marginTop: insets.top }}
+                style={{ flex: 1 }}
+                onScrollBeginDrag={() => {
+                    touched.current = true;
+                }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned && pins ? [1] : undefined}
@@ -1519,9 +1546,11 @@ function ApprovalPage({
                     {answers}
                 </View>
             </ScrollView>
+            <EasedFade show={below} side="bottom" color={colors.bgPrimary} testID="perm-modal-fade" />
+            </View>
             <View
                 onLayout={onRelayout}
-                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.xs, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
+                style={{ paddingTop: space.xs, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
                 testID="perm-modal-bar"
             >
                 {bar}
@@ -1859,6 +1888,11 @@ export function PermissionPrompt({
     const [allowShows, setAllowShows] = useState({ allow: false, hint: false });
     const onAllowShows = useCallback((allow: boolean, hint: boolean) => setAllowShows((was) => (was.allow === allow && was.hint === hint ? was : { allow, hint })), []);
     const [pageHintH, setPageHintH] = useState(0);
+    // The request fits one screen, so both answers are on the page.
+    const [fits, setFits] = useState(false);
+    const [pageWhole, setPageWhole] = useState(0);
+    const [noteH, setNoteH] = useState(0);
+    const [lineH, setLineH] = useState(0);
     const onceH = pageAnswers.once ?? 0;
     const hintSpan = useMemo(() => {
         const allow = pageHintH + space.xs;
@@ -1867,11 +1901,10 @@ export function PermissionPrompt({
     // A card whose request scrolls as it opens keeps a line over Allow for its hints. It grows upward, so no button moves.
     const [hintOverAllow, setHintOverAllow] = useState(false);
     if (!hintOverAllow && canAllow && !typing && !page && (loading || (showMain && previewH > previewMax + 1))) setHintOverAllow(true);
-    // Kept for this window: the room it frees would otherwise bring the note straight back.
-    const windowKey = `${width}x${height}@${fontScale}`;
-    const [shortFor, setShortFor] = useState<string | null>(null);
-    const onShort = useCallback(() => setShortFor(windowKey), [windowKey]);
-    const noteInPage = shortFor === windowKey;
+    const denyH = pageAnswers.deny ?? 0;
+    // Once the answers are measured, the sentence about the deadline is on the page and the bar is shorter.
+    const noteInPage = page && left !== null && denyH > 0 && (!canAllow || onceH > 0);
+    const onePage = page && canAllow && fits;
     const detailsUp = sheetOpen && (page || inSheet);
     // Whether the page has shown the preview for as long as an answer waits.
     const previewShows = useRef(false);
@@ -2058,7 +2091,7 @@ export function PermissionPrompt({
     const timerText = `${timeText} \u00b7 ${t('prompt.timer')}`;
     const timer = (maxScale?: number, timeOnly?: boolean) =>
         left === null ? null : timeOnly ? (
-            <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
+            <Text role="caption" tone="muted" tabular maxScale={maxScale} numberOfLines={1} largeLines={1} testID="perm-timer">
                 {timeText}
             </Text>
         ) : (
@@ -2163,7 +2196,7 @@ export function PermissionPrompt({
     const rearm = arm.rearm;
     useEffect(() => {
         rearm();
-    }, [rearm, typing, oneRow, inSheet, answersHidden, page, detailsUp]);
+    }, [rearm, typing, oneRow, inSheet, answersHidden, page, detailsUp, onePage, noteInPage]);
 
     // The sheet needs the keyboard's room; a draft in the box stays there.
     const openDetails = () => {
@@ -2209,9 +2242,17 @@ export function PermissionPrompt({
             }}
             testID={`perm-page-answer-${choice}`}
         >
-            {answerButton(choice, { full: true, wrap: true })}
+            {answerButton(choice, { full: true, wrap: true, ...(choice === 'deny' ? { ref: denyRef } : {}) })}
         </View>
     );
+    const pageDeny = (
+        <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
+            {pageAnswer('deny', null)}
+        </View>
+    );
+    const beforeNote = choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + (hintSpan ? hintSpan.allow - space.sm : 0));
+    const noteRoom = noteInPage ? space.sm + noteH : 0;
+    const measuredOne = canAllow && !loading && noteInPage && noteH > 0 && lineH > 0 && (!showMain || (pageWhole > 0 && pageWhole <= previewCap + 1));
     // The page's box holds everything Allow waits for, so scrolling the page alone reaches it.
     const least = Math.max(previewSizes.min, needed);
     if (page) {
@@ -2243,20 +2284,27 @@ export function PermissionPrompt({
                                 onEscape={focusDeny}
                                 bar={
                                     <Stack gap="xs">
-                                        {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
-                                        <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
-                                        {hintLine('perm-arming-slot', !allowShows.hint)}
-                                        <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
-                                            {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+                                        {onePage ? null : (
+                                            <>
+                                                {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
+                                                <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
+                                                {hintLine('perm-arming-slot', !allowShows.hint)}
+                                                {pageDeny}
+                                            </>
+                                        )}
+                                        {/* Drawn anew as its words change, so its height is told again. */}
+                                        <View key={noteInPage ? 'time' : 'all'} onLayout={(e) => noteInPage && setLineH(Math.ceil(e.nativeEvent.layout.height))}>
+                                            {timer(NOTE_MAX_SCALE, noteInPage)}
                                         </View>
-                                        {timer(NOTE_MAX_SCALE, noteInPage)}
                                     </Stack>
                                 }
+                                one={measuredOne ? { answers: beforeNote + space.sm + denyH + noteRoom, line: lineH, isOne: onePage } : null}
+                                onFits={setFits}
+                                whole={pageWhole}
                                 least={least}
-                                answersHeight={choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + (hintSpan ? hintSpan.allow - space.sm : 0))}
+                                answersHeight={beforeNote + noteRoom + (onePage ? space.sm + denyH : 0)}
                                 hint={hintSpan}
                                 onAllowShows={onAllowShows}
-                                onShort={onShort}
                                 onMore={setPageMore}
                                 answers={
                                     <>
@@ -2264,18 +2312,26 @@ export function PermissionPrompt({
                                             {canAllow ? (
                                                 <Stack gap="xs" testID="perm-allow-block">
                                                     <View onLayout={(e) => setPageHintH(Math.ceil(e.nativeEvent.layout.height))} testID="perm-page-hint">
-                                                        {hintLine('perm-allow-hint', allowShows.hint)}
+                                                        {hintLine('perm-allow-hint', onePage || allowShows.hint)}
                                                     </View>
                                                     {pageAnswer('once', pageOnceRef)}
                                                 </Stack>
                                             ) : null}
+                                            {onePage ? pageDeny : null}
                                             {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
+                                            {noteInPage ? (
+                                                <View onLayout={(e) => setNoteH(Math.ceil(e.nativeEvent.layout.height))}>
+                                                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
+                                                        {t('prompt.timer')}
+                                                    </Text>
+                                                </View>
+                                            ) : null}
                                         </View>
                                         {failureNode !== null ? <View style={{ height: space.md }} /> : null}
                                         {failure(true)}
                                     </>
                                 }
-                                pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room))) : null}
+                                pinned={showMain ? (room) => preview(Math.max(least, Math.min(previewCap, room)), setPageWhole) : null}
                                 head={
                                     <Stack gap="md">
                                         {tag ? (
@@ -2301,11 +2357,6 @@ export function PermissionPrompt({
                                     <DetailsButton {...guarded(() => setSheetOpen(true))} />
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
-                                    {noteInPage && left !== null ? (
-                                        <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
-                                            {t('prompt.timer')}
-                                        </Text>
-                                    ) : null}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}

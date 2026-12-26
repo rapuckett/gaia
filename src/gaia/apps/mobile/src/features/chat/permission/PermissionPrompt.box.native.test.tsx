@@ -597,18 +597,16 @@ describeNative('the box on the full-screen page', () => {
         expect(sticks()).toBeUndefined();
     });
 
-    it('gives short pages the room of what the countdown says, and keeps the time with Deny', async () => {
+    it('puts what the countdown says on the page once the answers are measured, and keeps the time with Deny', async () => {
         await open(300);
         const inBar = (id: string) => within(screen.getByTestId('perm-modal-bar')).queryByTestId(id);
         expect(screen.queryByTestId('perm-timer-note')).toBeNull();
         expect(inBar('perm-timer')).toHaveTextContent(/Denied automatically/);
-        await at('perm-page-answer-once', 0, 280);
-        expect(within(screen.getByTestId('perm-page-notes')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
+        await at('perm-page-answer-once', 0, 50);
+        await at('perm-page-answer-deny', 0, 50);
+        expect(within(screen.getByTestId('perm-page-answers')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
         expect(inBar('perm-timer')).toHaveTextContent(/left$/);
         expect(inBar('perm-deny')).toBeTruthy();
-        // The room it frees doesn't bring it back.
-        await at('perm-modal-scroll', 0, 400);
-        expect(screen.getByTestId('perm-timer-note')).toBeTruthy();
     });
 
     it('says to scroll while anything is below, which holds nothing back', async () => {
