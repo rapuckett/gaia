@@ -447,6 +447,7 @@ struct Session {
     std::string id;
     bool reportedCreation = false;  // only the current turn writes this
     bool temporary = false;  // no session_id: dropped after its one turn
+    bool warmUp = false;     // a one-turn warm-up, built as the desktop chat it primes
     std::mutex agentMu;      // held to swap `agent` and by readers on other threads
     std::unique_ptr<GaiaAgent> agent;
     std::unique_lock<std::timed_mutex>* turnLock = nullptr;  // the working-folder lock while this chat holds it
@@ -1061,7 +1062,7 @@ private:
         o.embeddingModel = server.embeddingModel;
         o.documentsOff = opts_.noDocuments;
         o.allFeatures = opts_.allFeatures;
-        o.desktop = !s.temporary;
+        o.desktop = !s.temporary || s.warmUp;
         o.vision = !opts_.noVision;
         o.browser = !opts_.noBrowser && !o.webOff;
         o.fileTools = !opts_.noFileTools;
@@ -2505,6 +2506,7 @@ private:
             s->workspaceFolders = std::move(*workspace);
         }
         s->temporary = sid.empty();
+        s->warmUp = warmUp;
         if (s->temporary) {
             s->noWeb = noWeb;
             s->noSkills = noSkills;

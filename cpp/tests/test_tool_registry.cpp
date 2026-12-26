@@ -45,6 +45,7 @@ TEST_F(ToolRegistryTest, SandboxErrorsCannotApproveTheNormalCallbackOrBypassARis
     ToolInfo tool;
     tool.name = "bash_execute";
     tool.policy = ToolPolicy::CONFIRM;
+    tool.parameters = {makeParam("command", ToolParamType::STRING, true, "Command")};
     tool.callback = [&](const json&) {
         ++unfenced;
         return json{{"status", "success"}};

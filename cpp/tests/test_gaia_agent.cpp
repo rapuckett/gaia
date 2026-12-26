@@ -227,6 +227,7 @@ TEST(Context7Test, BothCallsGoThroughTheConfiguredServerAndItsPermissions) {
             info.mcpServer = "context7";
             info.mcpToolName = name;
             info.policy = ToolPolicy::CONFIRM;
+            info.takesOtherArgs = true;  // an open schema, as a real MCP server's usually is
             if (modern && name == "resolve-library-id") {
                 info.parameters = {{"libraryName", ToolParamType::STRING, true, "Name"},
                                    {"query", ToolParamType::STRING, true, "Topic"}};
@@ -291,7 +292,8 @@ TEST(GaiaAgentTest, ApprovedPrintBrowserIsFreshAndCannotReadASavedLogin) {
     tools.setConfirmCallback([](const auto&, const auto&) { return ToolConfirmResult::ALLOW_ONCE; });
     const auto result = tools.executeTool("browser_open", {{"url", "https://example.org"}, {"use_saved_login", true}});
     EXPECT_EQ(result.value("status", ""), "error") << result.dump();
-    EXPECT_NE(result.dump().find("Saved sign-ins"), std::string::npos) << result.dump();
+    EXPECT_FALSE(result.value("executed", true)) << result.dump();
+    EXPECT_NE(result.value("error", "").find("use_saved_login"), std::string::npos) << result.dump();
     options.webOff = true;
     GaiaAgent offline(cfgFor(mock), options);
     EXPECT_FALSE(offline.toolRegistry().hasTool("browser_open"));

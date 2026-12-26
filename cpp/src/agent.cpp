@@ -4637,6 +4637,7 @@ bool Agent::autoNativeToolCalls(const AgentConfig& cfg) {
 }
 
 json Agent::primePromptCache() {
+    cancelled_.store(false);  // a stopped turn's flag is not a stop of this warm-up
     InFlightGuard guard(inFlight_);
     struct NpuTurnRelease {
         std::unique_ptr<MachineLock>& lock;
