@@ -23556,19 +23556,18 @@ for (const voice of [false, true]) {
 }
 
 for (const [name, width, height, voice] of [['chat', 1000, 560, false], ['voice', 480, 420, true]] as const) {
-    test(`Allow waits while messages with no room above the card lie over the request, ${name} (${width}x${height}, en, dark)`, async ({ page }, info) => {
+    test(`Allow waits while a message with no room above the card lies over the request, ${name} (${width}x${height}, en, dark)`, async ({ page }, info) => {
         const { ask } = await cardAndRestore(page, 'en', width, height, voice, voice ? SHORT_CARD : LONG_COMMAND_CARD);
         const sent = await answersSent(page);
         await ask();
         await page.waitForTimeout(1200);
         await page.evaluate(() => {
-            for (const words of ['A first message', 'A second message']) {
-                const toast = document.createElement('div');
-                toast.className = 'toast probe';
-                toast.style.setProperty('--toast-hold', '60s');
-                toast.textContent = words;
-                document.getElementById('toast-dock')!.append(toast);
-            }
+            const toast = document.createElement('div');
+            toast.className = 'toast probe';
+            toast.style.setProperty('--toast-hold', '60s');
+            toast.style.minHeight = '100px';
+            toast.textContent = 'A long message';
+            document.getElementById('toast-dock')!.append(toast);
         });
         await page.waitForTimeout(700);
         const under = await Promise.all((await page.locator('.toast.probe').all()).map(heightUnder));
@@ -23589,5 +23588,75 @@ for (const [name, width, height, voice] of [['chat', 1000, 560, false], ['voice'
         await expect(page.getByTestId('perm-covered')).toHaveCount(0);
         await page.mouse.click(...await middleOf(allow));
         await expect.poll(() => sent.length).toBe(1);
+    });
+}
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+    test(`messages take turns above a card with room for one of them (480x420, en, dark, ${motion} motion)`, async ({ page }, info) => {
+        const { ask, raise } = await cardAndRestore(page, 'en', 480, 420, true, SHORT_CARD);
+        await page.emulateMedia({ reducedMotion: motion });
+        const sent = await answersSent(page);
+        await ask();
+        await page.waitForTimeout(1200);
+        await page.evaluate(() => {
+            const seen = { most: 0, under: 0, what: '', on: true };
+            (window as unknown as { __turns: typeof seen }).__turns = seen;
+            const frame = () => {
+                const drawn = [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02 && el.getBoundingClientRect().height > 0);
+                seen.most = Math.max(seen.most, drawn.length);
+                const head = document.querySelector('.perm-card-head')?.getBoundingClientRect().top ?? Infinity;
+                for (const el of drawn) {
+                    const under = el.getBoundingClientRect().bottom - head;
+                    if (under > seen.under) Object.assign(seen, { under, what: `${el.textContent} at ${JSON.stringify(el.getBoundingClientRect())}, opacity ${getComputedStyle(el).opacity}, request at ${head}` });
+                }
+                if (seen.on) requestAnimationFrame(frame);
+            };
+            frame();
+        });
+        const add = (id: string, html: string) => page.evaluate(([key, code]) => {
+            const box = document.createElement('div');
+            box.innerHTML = code;
+            box.firstElementChild!.id = key;
+            document.getElementById('toast-dock')!.append(box.firstElementChild!);
+        }, [id, html]);
+        const remove = (id: string) => page.evaluate((key) => document.getElementById(key)!.remove(), id);
+        const shows = async (words: string) => {
+            await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')]
+                .filter((el) => getComputedStyle(el).opacity === '1').map((el) => el.textContent)), { timeout: 3000 }).toEqual([words]);
+            await expect.poll(() => page.evaluate(() => Math.max(...[...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar):not([data-waiting])')].map((el) => el.getBoundingClientRect().bottom - document.querySelector('.perm-card-head')!.getBoundingClientRect().top))), { message: `${words}, px over the request`, timeout: 2000 }).toBeLessThanOrEqual(0);
+        };
+
+        await raise();
+        await shows('Restored your last model.');
+        await add('error', '<div class="toast toast-dismissible">Save failed<button class="toast-dismiss"><svg width="14" height="14"></svg></button></div>');
+        await shows('Save failed');
+        await add('undo', '<div class="undo-region"><div class="undo-bar"><span class="undo-bar-text">Chat deleted.</span><button class="undo-bar-action">Undo</button></div></div>');
+        await shows('Chat deleted.Undo');
+        await shotAt(page, info, `turns-${motion}`);
+        await add('late', '<div class="toast" style="--toast-hold: 60s">Later news</div>');
+        await page.waitForTimeout(3000);
+        await shows('Chat deleted.Undo');
+        await remove('undo');
+        await shows('Later news');
+        expect(await page.evaluate(() => { const b = document.querySelector<HTMLElement>('#error button')!; return [b.tabIndex, getComputedStyle(b).pointerEvents]; })).toEqual([-1, 'none']);
+        await remove('late');
+        await shows('Save failed');
+        await remove('error');
+        // It waited longer than it is ever shown, and still has the rest of its own time.
+        await shows('Restored your last model.');
+        await expect(page.locator('.app-restore-toast')).toHaveCount(0, { timeout: 5000 });
+        const seen = await page.evaluate(() => { const all = (window as unknown as { __turns: { most: number; under: number; what: string; on: boolean } }).__turns; all.on = false; return all; });
+        expect(seen.most, 'drawn at once').toBe(1);
+        // Each settles clear of it; its 8 px slide in may still cross the edge.
+        expect(seen.under, `px of the request under one: ${seen.what}`).toBeLessThanOrEqual(8);
+
+        // A waiting message holds no answer back.
+        await add('one', '<div class="toast" style="--toast-hold: 60s">One</div>');
+        await add('two', '<div class="toast" style="--toast-hold: 60s">Two</div>');
+        await shows('Two');
+        await page.waitForTimeout(1200);
+        await page.mouse.click(...await middleOf(page.locator('.perm-card .perm-btn.is-primary')));
+        await expect.poll(() => sent.length).toBe(1);
+        await expect(page.locator('[data-waiting]')).toHaveCount(0);
     });
 }

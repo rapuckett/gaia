@@ -899,6 +899,18 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     }
     .toast-dock.is-lifted > .toast { max-width: 100%; }
 }
+/* One that waits for its turn takes no room and no press, and its own clock stands still. */
+.toast-dock [data-waiting] {
+    position: absolute !important;
+    opacity: 0 !important;
+    animation-play-state: paused !important;
+}
+.toast-dock [data-waiting],
+.toast-dock [data-waiting] * { pointer-events: none !important; }
+.toast-dock.is-one > * { margin-block-end: 0 !important; }
+@media (max-width: 480px) {
+    .toast-dock > [data-waiting] { inset-inline: 0 !important; }
+}
 /* At the top of the window they lie on the strip that drags it. */
 .toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
 

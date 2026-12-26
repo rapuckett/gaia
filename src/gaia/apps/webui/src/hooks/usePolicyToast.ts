@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { afterShown } from '../utils/toastClock';
 
 /** How long the "blocked by policy" toast stays on screen. */
 export const POLICY_TOAST_DURATION_MS = 5200;
@@ -22,13 +23,11 @@ export interface UsePolicyToastResult {
 /** Transient policy-block toast that hides itself after `durationMs`. */
 export function usePolicyToast(durationMs: number = POLICY_TOAST_DURATION_MS): UsePolicyToastResult {
     const [policyToast, setPolicyToast] = useState<PolicyToast | null>(null);
-    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const stopRef = useRef<(() => void) | null>(null);
 
     const clearTimer = useCallback(() => {
-        if (timerRef.current) {
-            clearTimeout(timerRef.current);
-            timerRef.current = null;
-        }
+        stopRef.current?.();
+        stopRef.current = null;
     }, []);
 
     const dismissPolicyToast = useCallback(() => {
@@ -39,10 +38,10 @@ export function usePolicyToast(durationMs: number = POLICY_TOAST_DURATION_MS): U
     const showPolicyToast = useCallback((toast: PolicyToast) => {
         clearTimer();
         setPolicyToast(toast);
-        timerRef.current = setTimeout(() => {
-            timerRef.current = null;
+        stopRef.current = afterShown(() => document.querySelector('.policy-alert-toast'), durationMs, () => {
+            stopRef.current = null;
             setPolicyToast(null);
-        }, durationMs);
+        });
     }, [clearTimer, durationMs]);
 
     useEffect(() => clearTimer, [clearTimer]);

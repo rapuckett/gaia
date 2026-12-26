@@ -3,8 +3,9 @@
 
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
-import { enteringAnimations } from '../utils/approvalCover';
+import { enteringAnimations, TOASTS_PLACED } from '../utils/approvalCover';
 import { durationMs } from '../utils/motion';
+import { isWaiting, WAITING } from '../utils/toastClock';
 
 const GAP = 8;
 const LIFTED = 'is-lifted';
@@ -33,6 +34,9 @@ export function syncToastDock(): void {
 let card: HTMLElement | null = null;
 let moving = false;
 let hadMessages = false;
+/** When each message came, or last changed its words. */
+let arrivals = 0;
+const came = new WeakMap<HTMLElement, number>();
 let at = { bottom: 0, left: 0 };
 
 /** Just above the card, or at the very top of the window where that is too little room. */
@@ -45,7 +49,43 @@ function spot(el: HTMLElement, over: HTMLElement) {
     };
 }
 
+const messagesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(MESSAGES)];
+
+/** The messages to show: all of them, or one where the room above the card can't hold them all. */
+function turns(all: HTMLElement[]): HTMLElement[] {
+    if (!card || all.length < 2) return all;
+    const height = all.reduce((sum, message) => sum + message.offsetHeight + GAP, -GAP);
+    if (height <= card.getBoundingClientRect().top) return all;
+    // Undo has seconds to be used, so it never waits; nor does a message someone is on.
+    const first = all.find((message) => message.matches('.undo-bar'))
+        ?? all.find((message) => !isWaiting(message) && message.matches(':hover, :focus-within'))
+        ?? all.reduce((a, b) => ((came.get(b) ?? 0) > (came.get(a) ?? 0) ? b : a));
+    return [first];
+}
+
+/** Hides a message until its turn, or shows it. It stays in the page, so a screen reader hears it once, as it comes. */
+function wait(message: HTMLElement, on: boolean): void {
+    if (isWaiting(message) === on) return;
+    message.toggleAttribute(WAITING, on);
+    // The Undo bar only waits for the fade before it, and may have been given the focus.
+    if (message.matches('.undo-bar')) return;
+    for (const button of message.querySelectorAll('button')) {
+        if (on) button.tabIndex = -1;
+        else button.removeAttribute('tabindex');
+    }
+    if (on && message.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+}
+
 function put(el: HTMLElement): void {
+    const all = messagesIn(el);
+    const shown = turns(all);
+    for (const message of all) wait(message, !shown.includes(message));
+    el.classList.toggle('is-one', shown.length < all.length);
+    place(el);
+    window.dispatchEvent(new Event(TOASTS_PLACED));
+}
+
+function place(el: HTMLElement): void {
     el.style.removeProperty('--toast-floor');
     el.classList.toggle(LIFTED, !!card);
     if (!card) return;
@@ -68,7 +108,7 @@ async function moveAcross(el: HTMLElement, shown: HTMLElement[]): Promise<void> 
     await Promise.allSettled(enteringAnimations(card).map((a) => a.finished));
     el.classList.add('is-moving');
     put(el);
-    const back = [...el.querySelectorAll<HTMLElement>(MESSAGES)].map((message) => message.animate([{ opacity: 0 }, {}], { duration }));
+    const back = messagesIn(el).filter((message) => !isWaiting(message)).map((message) => message.animate([{ opacity: 0 }, {}], { duration }));
     for (const a of out) a.cancel();
     await Promise.allSettled(back.map((a) => a.finished));
     // The change of class is what an approval card looks again at.
@@ -81,15 +121,27 @@ async function moveAcross(el: HTMLElement, shown: HTMLElement[]): Promise<void> 
 /** Puts the dock where its messages belong now. */
 function placeToasts(): void {
     const el = document.getElementById('toast-dock');
-    if (!el || moving) return;
-    const shown = [...el.querySelectorAll<HTMLElement>(MESSAGES)];
+    if (!el) return;
+    const all = messagesIn(el);
+    const fresh = all.filter((message) => !came.has(message));
+    for (const message of fresh) came.set(message, ++arrivals);
+    const next = turns(all);
+    const crowded = next.length < all.length;
+    // One that comes while another shows is hidden from the start, until that one has faded or gone.
+    if (crowded && fresh.length < all.length) {
+        for (const message of fresh) wait(message, true);
+        if (fresh.length) window.dispatchEvent(new Event(TOASTS_PLACED));
+    }
+    if (moving) return;
+    const shown = all.filter((message) => !isWaiting(message));
     const arrived = !hadMessages;
-    hadMessages = shown.length > 0;
+    hadMessages = all.length > 0;
     const switching = el.classList.contains(LIFTED) !== !!card;
     if (!switching && !card) return;
-    if (shown.length && typeof shown[0].animate === 'function') {
-        const next = !switching && !arrived && card ? spot(el, card) : null;
-        if (switching || (next && Math.max(Math.abs(next.bottom - at.bottom), Math.abs(next.left - at.left)) > STEP_PX)) {
+    if (all.length && typeof all[0].animate === 'function') {
+        const to = !switching && !arrived && card ? spot(el, card) : null;
+        const turned = !arrived && all.some((message) => isWaiting(message) === next.includes(message));
+        if (switching || turned || (to && Math.max(Math.abs(to.bottom - at.bottom), Math.abs(to.left - at.left)) > STEP_PX)) {
             void moveAcross(el, shown);
             return;
         }
@@ -123,6 +175,15 @@ function dock(): HTMLElement {
         el.id = 'toast-dock';
         el.className = 'toast-dock';
         document.body.append(el);
+        // Before the page is drawn, so one that has to wait is never seen first.
+        new MutationObserver((changes) => {
+            for (const { target } of changes) {
+                const message = (target instanceof Element ? target : target.parentElement)?.closest<HTMLElement>(MESSAGES);
+                if (message && came.has(message)) came.set(message, ++arrivals);
+            }
+            placeToasts();
+        }).observe(el, { childList: true, characterData: true, subtree: true });
+        for (const left of ['pointerout', 'focusout']) el.addEventListener(left, () => { if (card) requestAnimationFrame(placeToasts); });
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { placeToasts(); syncToastDock(); }).observe(el);
         placeToasts();
     }

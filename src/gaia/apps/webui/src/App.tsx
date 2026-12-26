@@ -35,6 +35,7 @@ import { useUiAuthStore } from './stores/uiAuthStore';
 import { useModelStore } from './stores/modelStore';
 import { isolate } from './i18n/registry';
 import { restoreFailedText } from './utils/restoreNotice';
+import { afterShown } from './utils/toastClock';
 import { InToastDock } from './components/ToastDock';
 import { lostModelText } from './utils/lostModel';
 import { LostModelActions } from './components/LostModelActions';
@@ -198,11 +199,11 @@ function App() {
         startAgentTerminal();
     }, []);
 
+    const restoreToastRef = useRef<HTMLDivElement>(null);
     // A successful restore is news for a moment; a failed one waits for the user to pick a model.
     useEffect(() => {
         if (!restoreNotice?.ok) return;
-        const t = setTimeout(dismissRestoreNotice, RESTORE_NOTICE_MS);
-        return () => clearTimeout(t);
+        return afterShown(() => restoreToastRef.current, RESTORE_NOTICE_MS, dismissRestoreNotice);
     }, [restoreNotice, dismissRestoreNotice]);
 
     const [setup, setSetup] = useState<SetupGate>({ state: 'checking' });
@@ -1127,7 +1128,7 @@ function App() {
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
-                    <InToastDock><div className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
+                    <InToastDock><div ref={restoreToastRef} className="toast app-restore-toast">{t('model.restore.done')}</div></InToastDock>
                 )}
                 <Presence show={!!retiredMove} kind="height">
                 {retiredMove ? (
