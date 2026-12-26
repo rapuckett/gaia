@@ -1218,3 +1218,109 @@ it("the app makes its PC client in one place, behind the guard", () => {
     expect(made).toEqual(['app/_layout.tsx']);
     expect(readFileSync(join(root, made[0]!), 'utf8')).toContain('withCloudConsent(createHttpClient(');
 });
+
+describe('the reader a file is added for', () => {
+    const CLOUD_IMAGES = (provider: string, name: string, network: string | null = null) => ({ ...ACTIVE.local, images_remote: true, images_provider: provider, images_provider_name: name, images_provider_network: network });
+    const FW = { ...CLOUD_IMAGES('fireworks', 'Fireworks AI'), image_reader: 'fireworks' };
+    const AMD = { ...CLOUD_IMAGES('amd', 'AMD'), image_reader: 'amd' };
+    const CANT_TELL = { ...ACTIVE.cloud, images_remote: null, image_reader: 'model:studio.vision' };
+
+    /** The options each document call went out with. */
+    function adding(active: object) {
+        const sent: ({ imageReader?: string } | undefined)[] = [];
+        const extra = {
+            uploadDocument: async (_f: unknown, o: never) => void sent.push(o),
+            uploadDocumentByPath: async (_p: unknown, _c: unknown, o: never) => void sent.push(o),
+            indexFolder: async (_p: unknown, _r: unknown, _c: unknown, o: never) => void sent.push(o),
+            reindexDocument: async (_d: unknown, o: never) => void sent.push(o),
+        } as never;
+        return { ...pc(LOCAL, active, 'pc-1', extra), sent };
+    }
+
+    it.each(FILE_CALLS)('%s names the provider that was agreed to', async (_name, call) => {
+        const { client, sent } = adding(FW);
+        const done = call(client);
+        await settle();
+        expect(sent).toEqual([]);
+        await answer(true);
+        await done;
+        expect(sent).toEqual([expect.objectContaining({ imageReader: 'fireworks' })]);
+    });
+
+    it.each(FILE_CALLS)('%s names this PC when nobody had to be asked', async (_name, call) => {
+        const { client, sent } = adding({ ...IMAGES_LOCAL, image_reader: 'this_pc' });
+        await call(client);
+        expect(asks()).toEqual([]);
+        expect(sent).toEqual([expect.objectContaining({ imageReader: 'this_pc' })]);
+    });
+
+    it.each(FILE_CALLS)('%s names nobody to an older PC', async (_name, call) => {
+        const { client, sent } = adding(IMAGES_LOCAL);
+        await call(client);
+        expect(sent[0]?.imageReader).toBeUndefined();
+    });
+
+    it("names the PC's own words for a reader it can't place, and asks as such", async () => {
+        const { client, sent } = adding(CANT_TELL);
+        const done = client.reindexDocument('d');
+        await settle();
+        expect(asks()[0]!.place).toEqual({ where: 'unknown' });
+        await answer(true);
+        await done;
+        expect(sent).toEqual([{ imageReader: 'model:studio.vision' }]);
+    });
+
+    it("names the person's own server with where it is", async () => {
+        const { client, sent } = adding({ ...CLOUD_IMAGES('studio', 'Studio', 'local_network'), image_reader: 'studio@local_network' });
+        const done = client.reindexDocument('d');
+        await settle();
+        await answer(true);
+        await done;
+        expect(sent).toEqual([{ imageReader: 'studio@local_network' }]);
+    });
+
+    it('asks again, and names the new one, when the provider changes behind the question', async () => {
+        const { client, sent, state } = adding(FW);
+        const done = client.uploadDocument({} as never, { batch: { files: 1 } });
+        await settle();
+        state.active = AMD;
+        await answer(true);
+        expect(asks()[0]!.place).toMatchObject({ provider: 'amd' });
+        expect(sent).toEqual([]);
+        await answer(true);
+        await done;
+        expect(sent).toEqual([expect.objectContaining({ imageReader: 'amd' })]);
+    });
+
+    it('asks for Read again even about a provider allowed before, and sends nothing on Cancel', async () => {
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        const { client, sent } = adding(FW);
+        await client.reindexDocument('d');
+        expect(sent).toHaveLength(1);
+
+        const again = client.reindexDocument('d', { held: true });
+        const refused = expect(again).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()[0]).toMatchObject({ about: 'file', adding: 'file', place: { provider: 'fireworks' } });
+        await answer(false);
+        await refused;
+        expect(sent).toHaveLength(1);
+
+        const yes = client.reindexDocument('d', { held: true });
+        await settle();
+        await answer(true);
+        await yes;
+        expect(sent[1]).toMatchObject({ imageReader: 'fireworks' });
+    });
+
+    it('says a changed file is sent again without asking only for an older PC', async () => {
+        for (const [active, rereads] of [[FW, false], [CLOUD_IMAGES('fireworks', 'Fireworks AI'), true]] as const) {
+            const { client } = adding(active);
+            const add = client.indexFolder('/a', false, 'c').catch(() => undefined);
+            await settle();
+            expect(asks()[0]!.rereads).toBe(rereads);
+            await answer(false);
+            await add;
+        }
+    });
+});

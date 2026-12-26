@@ -32,6 +32,8 @@ import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
 import { localizeDiskFull } from '../utils/diskFull.core';
 import { needsRetry, serverFailureText, serverNotAddedText, waitsForServerReturn } from '../utils/documentFailure';
+import { heldImagesOf } from '../utils/heldImages';
+import { HeldImages } from './HeldImages';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './DocumentLibrary.css';
 import { visibleName } from './CalendarApproval';
@@ -113,7 +115,7 @@ export function resetFolderJobWatchers(): void {
 
 export function DocumentLibrary() {
     const t = useT();
-    const { documents, setDocuments, setShowDocLibrary, openFileBrowserFromLibrary, openSettings,
+    const { documents, setDocuments, setShowDocLibrary, openFileBrowserFromLibrary, openSettings, jumpToSetting,
             currentSessionId, sessions, updateSessionInList,
             draftDocumentIds, addDraftDocuments, removeDraftDocument } = useChatStore();
     // Document search off under Settings › Abilities: the server refuses adds, so don't offer them.
@@ -308,7 +310,8 @@ export function DocumentLibrary() {
     // The row waiting on Undo is already gone from the list, so from the count too.
     const shownDocs = documents.filter((d) => d.id !== pendingRemoval?.id);
     const shownCount = shownDocs.length;
-    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed');
+    // A file waiting for a yes to its images says so in its row; it isn't damaged.
+    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed' && !heldImagesOf(d));
     // A file that failed only because the model server was down isn't unreadable.
     const serverWaitCount = failedDocs.filter((d) => waitsForServerReturn(d.error_kind)).length;
     const retryCount = failedDocs.filter((d) => needsRetry(d.error_kind)).length;
@@ -733,13 +736,13 @@ export function DocumentLibrary() {
         }
     }, [documents, setDocuments, t]);
 
-    const handleReindex = useCallback(async (id: string) => {
+    const handleReindex = useCallback(async (id: string, imageReader?: string) => {
         if (reindexingIds.has(id)) return; // guard against double-click
         const doc = documents.find((d) => d.id === id);
         log.doc.info(`Reindexing document: ${doc?.filename || id}`);
         setReindexingIds((s) => new Set(s).add(id));
         try {
-            await api.reindexDocument(id);
+            await (imageReader ? api.reindexDocument(id, imageReader) : api.reindexDocument(id));
             log.doc.info(`Reindex complete for: ${doc?.filename || id}`);
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -793,6 +796,21 @@ export function DocumentLibrary() {
         if (added) setFolderPath('');
     }, [folderPath, uploadFile, pathNeeds, pathInputId, t]);
 
+    // Outlives a row that shows its progress in between.
+    const heldReaders = useRef(new Map<string, string>());
+    const renderHeldImages = (doc: Document, held: NonNullable<Document['images_held']>) => (
+        <HeldImages
+            name={visibleName(doc.filename)}
+            docId={doc.id}
+            held={held}
+            lastReaders={heldReaders.current}
+            reading={reindexingIds.has(doc.id)}
+            disabled={docsOff}
+            onRead={() => void handleReindex(doc.id, held.reader)}
+            onOpenSetting={() => { setShowDocLibrary(false); jumpToSetting({ section: 'images', target: '#vision-model' }); }}
+        />
+    );
+
     const renderDocStatus = (doc: Document) => {
         const status = doc.indexing_status || 'complete';
         const startTime = indexingStartTimes.current.get(doc.id);
@@ -841,6 +859,8 @@ export function DocumentLibrary() {
                 );
             }
             case 'failed': {
+                const held = heldImagesOf(doc);
+                if (held) return renderHeldImages(doc, held);
                 const hint = failureHint(t, doc.error_kind);
                 const serverReason = serverFailureText(doc.error_kind, t);
                 const waiting = waitsForServerReturn(doc.error_kind);
@@ -903,7 +923,7 @@ export function DocumentLibrary() {
                 );
             default: {
                 const usage = usageText(doc);
-                return (
+                const meta = (
                     <span className="doc-meta">
                         <span className="doc-meta-items">
                             {/* The span, not the bdi, carries the dot, so it sits on the UI's own side. */}
@@ -917,6 +937,8 @@ export function DocumentLibrary() {
                         </span>
                     </span>
                 );
+                if (!doc.images_held) return meta;
+                return <>{meta}{renderHeldImages(doc, doc.images_held)}</>;
             }
         }
     };

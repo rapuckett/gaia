@@ -217,6 +217,9 @@ describe('createHttpClient requests', () => {
         ['deleteDocument', (c) => c.deleteDocument('d 1'), 'DELETE', '/api/documents/d%201', UI_HEADERS, undefined],
         ['getDocumentStatus', (c) => c.getDocumentStatus('d 1'), 'GET', '/api/documents/d%201/status', UI_HEADERS, undefined],
         ['reindexDocument', (c) => c.reindexDocument('d 1'), 'POST', '/api/documents/d%201/reindex', UI_HEADERS, undefined],
+        ['reindexDocument, for an agreed reader', (c) => c.reindexDocument('d 1', { imageReader: 'amd', held: true }), 'POST', '/api/documents/d%201/reindex', JSON_HEADERS, { image_reader: 'amd' }],
+        ['uploadDocumentByPath, for an agreed reader', (c) => c.uploadDocumentByPath('/a.pdf', 's1', { imageReader: 'amd' }), 'POST', '/api/documents/upload-path?session_id=s1', JSON_HEADERS, { filepath: '/a.pdf', image_reader: 'amd' }],
+        ['indexFolder, for an agreed reader', (c) => c.indexFolder('/a', true, 's1', { imageReader: 'this_pc' }), 'POST', '/api/documents/index-folder?session_id=s1', JSON_HEADERS, { folder_path: '/a', recursive: true, image_reader: 'this_pc' }],
         ['cancelChat', (c) => c.cancelChat('s1'), 'POST', '/api/chat/cancel', JSON_HEADERS, { session_id: 's1' }],
         [
             'confirmTool, allow once',

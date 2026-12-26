@@ -97,6 +97,63 @@ GAIA says it can't read it instead of answering from its old text.
 
 </Accordion>
 
+<Accordion title="Images and scanned pages, and who reads them">
+
+GAIA reads a document's text on your PC. Its images and scanned pages are read
+by the model that reads images, which may run at a cloud provider. When you add
+a document on the PC, that model reads them.
+
+When a document changes later and GAIA reads it again on its own, its images go
+only to a model on your PC or to the image model you picked in Settings. That
+also holds for a document you added from your phone for another provider: once
+you edit it, its images may go to the model picked in Settings. Otherwise GAIA
+reads the new text and the document's row in the library names the provider the
+images would go to:
+
+- **Read again** under a changed document sends its images to the provider that
+  line names, and to no other.
+- **Send to** and the provider's name does the same for a document added from
+  your phone, when the images would now go to a provider you weren't asked
+  about there.
+
+When a model on your PC reads images, GAIA soon reads the waiting ones there by
+itself, and the line says so. If that didn't work, **Read again** tries once
+more on your PC and sends nothing to a provider.
+
+If the provider changed since the line was shown, nothing is sent: the line and
+the button show the new name, and you decide again. A changed picture or a scan
+without any typed text stays as it was until GAIA may read it by itself or you
+press the button.
+
+If you choose a model under **Settings › Models › Reading images**, GAIA uses it
+to read the waiting images of documents that changed on your PC, without asking
+again. Waiting images of a document you just added are read on their own only by
+a model on your PC; for a cloud model, press **Send to**.
+
+Chats follow the same rules for every document in the library, attached to the
+chat or not: an unchanged document's images go only to the provider it was added
+for (or, if none is recorded, the model picked in Settings), or to a model on
+your PC. GAIA says which files have images it didn't read.
+The same goes for folders a chat watches. A changed scan nobody has read again is
+left out of answers rather than quoted from its old version.
+
+An agent program older than this version of the app doesn't know these rules. In
+its chats, attaching or opening a document sends its images to the model that
+reads images, even when they are waiting for your answer in the library.
+
+Some documents aren't covered by these rules yet:
+
+- A file you both renamed and edited counts as a new one.
+- A copy, under another name, of a document GAIA hasn't read yet counts as a new
+  file.
+- A document you add from your phone while GAIA is replying is covered from the
+  next reply on.
+- The terminal app and the command line don't know these rules. With the
+  Full-featured agent (`gaiapy`), opening a waiting document there sends its
+  images to the model that reads images.
+
+</Accordion>
+
 <Accordion title="Limits, indexing progress and links to pages">
 
 A chat searches at most 100 documents, or 10,000 passages (about nine long

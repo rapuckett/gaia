@@ -12,6 +12,12 @@ from gaia.ui.run_manager import RunManager
 
 
 @pytest.fixture(autouse=True)
+def _forget_who_reads_images(monkeypatch):
+    """The model list of the last test's fake server says nothing about this one's."""
+    monkeypatch.setattr("gaia.ui.library_reading._proven", {})
+
+
+@pytest.fixture(autouse=True)
 def _isolate_gaia_logging(monkeypatch):
     """Undo a ``configure()`` made by a test that runs ``server_main()``.
 

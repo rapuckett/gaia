@@ -3,9 +3,9 @@
 
 /** Types shared across the GAIA Agent UI frontend. */
 
-import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, IndexFailure, TurnSummaryResponse } from './api.gen';
+import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, ImagesHeld, IndexFailure, TurnSummaryResponse } from './api.gen';
 
-export type { IndexFailure };
+export type { ImagesHeld, IndexFailure };
 import type { PageElementWire } from '../../services/browser-pane/contract';
 import type { SetupNpuProblem } from './setup';
 import type { LibraryNotice } from '../utils/libraryNotices.core';
@@ -635,6 +635,8 @@ export interface Document {
     last_error?: string | null;
     /** Set when retrying can't help until the file is fixed: corrupted, encrypted, empty (no text), empty_file (nothing to index), unsupported_workbook (.xls or password-protected) or workbook_too_large (past the .xlsx size, row or cell caps). */
     error_kind?: string | null;
+    /** Set while the document's images wait for a yes to the reader it names. */
+    images_held?: ImagesHeld | null;
 }
 
 /** A file attached to a message before sending. */
@@ -1072,6 +1074,8 @@ export interface ActiveModel {
     images_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     /** `POST /api/chat/send` takes `images_allowed`; absent from an older PC. */
     takes_images_allowed?: boolean | null;
+    /** Who reads a library file's images now, as adding or reading one again takes it; absent from an older PC. */
+    image_reader?: string | null;
     /** A switch only: what Settings › Abilities › Features changed to suit the new model. */
     features_changed?: import('./harness').FeaturesChanged | null;
     /** `pending` while the model server is still starting; ask again. */

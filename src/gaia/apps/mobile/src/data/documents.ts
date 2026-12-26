@@ -13,6 +13,7 @@ import type {
     DocumentListResponse,
     DocumentResponse,
     IndexProgress,
+    ReindexOptions,
 } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
@@ -34,8 +35,8 @@ export function useCancelIndexing() {
 export function useReindexDocument() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<DocumentResponse, Error, string>({
-        mutationFn: (docId) => requireClient(client).reindexDocument(docId),
+    return useMutation<DocumentResponse, Error, { id: string } & ReindexOptions>({
+        mutationFn: ({ id, ...options }) => requireClient(client).reindexDocument(id, options),
         onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.documents }),
     });
 }

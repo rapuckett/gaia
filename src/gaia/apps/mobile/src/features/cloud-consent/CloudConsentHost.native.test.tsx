@@ -229,13 +229,13 @@ describeNative('the cloud question', () => {
         }
     });
 
-    it('says that a changed file is read again, only for files added by their path', async () => {
+    it('says that a changed file is read again, only for an older PC that still does so without asking', async () => {
         await mount();
-        await act(async () => void askConsent(adds(FIREWORKS.place, { adding: 'files' })));
+        await act(async () => void askConsent(adds(FIREWORKS.place, { adding: 'folder', byPath: true, rereads: false })));
         expect(all()).not.toContain(CHANGED);
         await act(async () => cancelConsentAsks());
         for (const place of [FIREWORKS.place, { where: 'unknown' } as const]) {
-            await act(async () => void askConsent(adds(place, { key: place.where, adding: 'folder', byPath: true })));
+            await act(async () => void askConsent(adds(place, { key: place.where, adding: 'folder', byPath: true, rereads: true })));
             expect(all()).toContain(CHANGED);
             await act(async () => cancelConsentAsks());
         }

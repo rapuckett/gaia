@@ -287,6 +287,13 @@ can't run on this PC. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 before an image it opens goes to a model not proven to run on this PC. See
 [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
+**Does your app keep a document library? Send `library_files`** (contract ≥
+2.37) with every turn: for each file, who may read its images and the hash it
+was stored with. An unchanged file's images go only to that reader or a model on
+this PC; a changed file's to a model on this PC or the image model picked in
+Settings. The result says which images went unread. See
+[`SPEC.md` §5.1](./SPEC.md#51-endpoints).
+
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`
 and `full_access`, on a request with no `session_id`. They apply to that run
